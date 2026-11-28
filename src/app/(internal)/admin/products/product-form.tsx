@@ -1,0 +1,383 @@
+'use client';
+
+import { useRef, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { Controller, useFieldArray, useForm, useWatch, type FieldErrors } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { ChipInput } from '@/components/chip-input';
+import { Button } from '@/components/ui/button';
+import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
+import { BRAND_LABEL, BRANDS } from '@/lib/types';
+import { GST_RATES, productSchema, type ProductData, type ProductInput } from '@/lib/validation/product';
+import { deleteProduct, discardUploads, saveProduct } from './actions';
+import { VariantImages } from './variant-images';
+
+const EMPTY: ProductInput = {
+  sku_code: '',
+  name: '',
+  brand: 'WESTLA',
+  sub_brand: '',
+  categories: [],
+  tags: [],
+  description: '',
+  specs: { dimensions: '', material: '', weight: '', warranty: '', extra: [] },
+  manufacturer_info: '',
+  dp_price: Number.NaN,
+  mrp_price: Number.NaN,
+  gst_rate: 18,
+  pieces_per_set: 1,
+  is_active: true,
+  variants: [{ variant_sku: '', color_name: '', color_hex: '#8B5A2B', price_delta: 0, images: [], is_hero: true, is_active: true }],
+};
+
+function firstError(errors: FieldErrors): string | undefined {
+  for (const value of Object.values(errors)) {
+    if (!value) continue;
+    if (typeof (value as { message?: unknown }).message === 'string') return (value as { message: string }).message;
+    if (typeof value === 'object') {
+      const nested = firstError(value as FieldErrors);
+      if (nested) return nested;
+    }
+  }
+}
+
+export function ProductForm({
+  initial,
+  categorySuggestions,
+  signedUrls,
+}: {
+  initial?: ProductInput;
+  categorySuggestions: string[];
+  signedUrls: Record<string, string>;
+}) {
+  const router = useRouter();
+  const [saving, startSave] = useTransition();
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [watermark, setWatermark] = useState(false);
+  const uploadedThisSession = useRef<string[]>([]);
+
+  const form = useForm<ProductInput, unknown, ProductData>({
+    resolver: zodResolver(productSchema),
+    defaultValues: initial ?? EMPTY,
+    mode: 'onTouched',
+  });
+  const { register, control, handleSubmit, setValue, getValues, formState } = form;
+  const { errors } = formState;
+  const variants = useFieldArray({ control, name: 'variants', keyName: 'key' });
+  const extraSpecs = useFieldArray({ control, name: 'specs.extra' });
+  const [skuCode, brand] = useWatch({ control, name: ['sku_code', 'brand'] });
+  const normalizedSku = (skuCode ?? '').trim().toUpperCase();
+
+  const onSubmit = handleSubmit(
+    (data) => {
+      setServerError(null);
+      setSaved(false);
+      startSave(async () => {
+        const res = await saveProduct(data);
+        if (!res.ok) return setServerError(res.error);
+        uploadedThisSession.current = [];
+        setSaved(true);
+        if (!initial?.id) router.replace(`/admin/products/${res.data.id}`);
+        else router.refresh();
+      });
+    },
+    (errs) => setServerError(firstError(errs as FieldErrors) ?? 'Check the highlighted fields.'),
+  );
+
+  function suggestVariantSku(index: number) {
+    const v = getValues(`variants.${index}`);
+    if (v.variant_sku || !normalizedSku || !v.color_name) return;
+    const color = v.color_name.toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(0, 8);
+    setValue(`variants.${index}.variant_sku`, `${normalizedSku}-${color}`, { shouldValidate: true });
+  }
+
+  function setHero(index: number) {
+    getValues('variants').forEach((_, i) => setValue(`variants.${i}.is_hero`, i === index, { shouldDirty: true }));
+  }
+
+  async function cancel() {
+    if (uploadedThisSession.current.length) await discardUploads(uploadedThisSession.current);
+    router.push('/admin/products');
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="flex flex-col gap-4 pb-24" noValidate>
+      <Card>
+        <CardHeader>
+          <CardTitle>Product</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <Field label="SKU code" htmlFor="sku_code" error={errors.sku_code?.message} hint="Printed on stickers, e.g. WL-DC-101">
+            <Input id="sku_code" {...register('sku_code')} className="uppercase" autoCapitalize="characters" aria-invalid={!!errors.sku_code} />
+          </Field>
+          <Field label="Product name" htmlFor="name" error={errors.name?.message}>
+            <Input id="name" {...register('name')} aria-invalid={!!errors.name} />
+          </Field>
+          <Field label="Brand" htmlFor="brand" error={errors.brand?.message}>
+            <Select id="brand" {...register('brand')}>
+              {BRANDS.map((b) => (
+                <option key={b} value={b}>
+                  {BRAND_LABEL[b]}
+                  {b === 'GENERAL' ? ' (agency brands)' : ''}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Sub-brand" htmlFor="sub_brand" hint="Optional, e.g. Mango" error={errors.sub_brand?.message}>
+            <Input id="sub_brand" {...register('sub_brand')} />
+          </Field>
+          <Field label="Categories" htmlFor="categories" className="sm:col-span-2" error={errors.categories?.message} hint="The product appears under every category you add. Press Enter after each.">
+            <Controller
+              control={control}
+              name="categories"
+              render={({ field }) => (
+                <ChipInput id="categories" value={field.value ?? []} onChange={field.onChange} suggestions={categorySuggestions} placeholder="Dining Chair, Armless Chair" invalid={!!errors.categories} />
+              )}
+            />
+          </Field>
+          <Field label="Search tags" htmlFor="tags" className="sm:col-span-2" hint="Optional words staff may search for, e.g. teak, bestseller">
+            <Controller control={control} name="tags" render={({ field }) => <ChipInput id="tags" value={field.value ?? []} onChange={field.onChange} />} />
+          </Field>
+          <Field label="Description" htmlFor="description" className="sm:col-span-2">
+            <Textarea id="description" rows={3} {...register('description')} />
+          </Field>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Price and tax</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-4">
+          <Field label="Dealer price (DP) ₹" htmlFor="dp_price" error={errors.dp_price?.message}>
+            <Input id="dp_price" type="number" inputMode="decimal" step="0.01" min="0" {...register('dp_price', { valueAsNumber: true })} aria-invalid={!!errors.dp_price} />
+          </Field>
+          <Field label="MRP ₹" htmlFor="mrp_price" error={errors.mrp_price?.message}>
+            <Input id="mrp_price" type="number" inputMode="decimal" step="0.01" min="0" {...register('mrp_price', { valueAsNumber: true })} aria-invalid={!!errors.mrp_price} />
+          </Field>
+          <Field label="GST" htmlFor="gst_rate" error={errors.gst_rate?.message}>
+            <Select id="gst_rate" {...register('gst_rate', { valueAsNumber: true })}>
+              {GST_RATES.map((r) => (
+                <option key={r} value={r}>
+                  {r}%
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Pieces per set" htmlFor="pieces_per_set" error={errors.pieces_per_set?.message}>
+            <Input id="pieces_per_set" type="number" inputMode="numeric" min="1" step="1" {...register('pieces_per_set', { valueAsNumber: true })} />
+          </Field>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Specifications</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <Field label="Dimensions" htmlFor="dimensions">
+            <Input id="dimensions" placeholder="W 45 x D 52 x H 86 cm" {...register('specs.dimensions')} />
+          </Field>
+          <Field label="Material" htmlFor="material">
+            <Input id="material" {...register('specs.material')} />
+          </Field>
+          <Field label="Weight" htmlFor="weight">
+            <Input id="weight" {...register('specs.weight')} />
+          </Field>
+          <Field label="Warranty" htmlFor="warranty">
+            <Input id="warranty" {...register('specs.warranty')} />
+          </Field>
+          {extraSpecs.fields.map((f, i) => (
+            <div key={f.id} className="flex items-end gap-2 sm:col-span-2">
+              <Field label="Detail" className="flex-1" error={errors.specs?.extra?.[i]?.key?.message}>
+                <Input placeholder="Seat height" {...register(`specs.extra.${i}.key`)} />
+              </Field>
+              <Field label="Value" className="flex-1" error={errors.specs?.extra?.[i]?.value?.message}>
+                <Input placeholder="46 cm" {...register(`specs.extra.${i}.value`)} />
+              </Field>
+              <Button variant="ghost" size="icon" aria-label="Remove detail" onClick={() => extraSpecs.remove(i)}>
+                <Trash2 />
+              </Button>
+            </div>
+          ))}
+          <div className="sm:col-span-2">
+            <Button variant="outline" size="sm" onClick={() => extraSpecs.append({ key: '', value: '' })}>
+              <Plus /> Add detail
+            </Button>
+          </div>
+          <Field label="Manufacturer details" htmlFor="manufacturer_info" className="sm:col-span-2">
+            <Textarea id="manufacturer_info" rows={2} {...register('manufacturer_info')} />
+          </Field>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
+          <CardTitle>Colours and photos</CardTitle>
+          <Checkbox label="Stamp brand and SKU on new photos" checked={watermark} onChange={(e) => setWatermark(e.target.checked)} />
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          {typeof errors.variants?.message === 'string' ? <Alert tone="error">{errors.variants.message}</Alert> : null}
+          {errors.variants?.root?.message ? <Alert tone="error">{errors.variants.root.message}</Alert> : null}
+          {variants.fields.map((field, i) => (
+            <VariantEditor
+              key={field.key}
+              index={i}
+              form={form}
+              normalizedSku={normalizedSku}
+              watermarkText={watermark ? `${BRAND_LABEL[brand ?? 'WESTLA']} · ${normalizedSku}` : null}
+              signedUrls={signedUrls}
+              onSuggestSku={() => suggestVariantSku(i)}
+              onHero={() => setHero(i)}
+              onRemove={variants.fields.length > 1 ? () => {
+                const wasHero = getValues(`variants.${i}.is_hero`);
+                variants.remove(i);
+                if (wasHero) setHero(0);
+              } : undefined}
+              onUploaded={(p) => uploadedThisSession.current.push(p)}
+            />
+          ))}
+          <div>
+            <Button
+              variant="outline"
+              onClick={() =>
+                variants.append({ variant_sku: '', color_name: '', color_hex: '#8B5A2B', price_delta: 0, images: [], is_hero: false, is_active: true })
+              }
+            >
+              <Plus /> Add colour
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Checkbox label="Show this product in the catalogue" {...register('is_active')} />
+
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 backdrop-blur">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-2 px-4 py-3">
+          <Button type="submit" disabled={saving}>
+            {saving ? <Loader2 className="animate-spin" /> : null} Save product
+          </Button>
+          <Button variant="outline" onClick={cancel} disabled={saving}>
+            Cancel
+          </Button>
+          {initial?.id ? (
+            <Button
+              variant="ghost"
+              className="ml-auto text-danger"
+              disabled={saving}
+              onClick={() => {
+                if (!confirm('Delete this product, its colours and photos? This cannot be undone.')) return;
+                startSave(async () => {
+                  const res = await deleteProduct(initial.id!);
+                  if (!res.ok) return setServerError(res.error);
+                  router.push('/admin/products');
+                });
+              }}
+            >
+              <Trash2 /> Delete product
+            </Button>
+          ) : null}
+          <div className="w-full text-sm" aria-live="polite">
+            {serverError ? <span className="text-danger">{serverError}</span> : saved ? <span className="text-ok">Product saved.</span> : null}
+          </div>
+        </div>
+      </div>
+    </form>
+  );
+}
+
+function VariantEditor({
+  index,
+  form,
+  normalizedSku,
+  watermarkText,
+  signedUrls,
+  onSuggestSku,
+  onHero,
+  onRemove,
+  onUploaded,
+}: {
+  index: number;
+  form: ReturnType<typeof useForm<ProductInput, unknown, ProductData>>;
+  normalizedSku: string;
+  watermarkText: string | null;
+  signedUrls: Record<string, string>;
+  onSuggestSku: () => void;
+  onHero: () => void;
+  onRemove?: () => void;
+  onUploaded: (path: string) => void;
+}) {
+  const { register, control, formState } = form;
+  const err = formState.errors.variants?.[index];
+  const [variantSku, isHero, colorHex] = useWatch({
+    control,
+    name: [`variants.${index}.variant_sku`, `variants.${index}.is_hero`, `variants.${index}.color_hex`],
+  });
+
+  return (
+    <fieldset className="rounded-lg border border-line p-3">
+      <legend className="flex items-center gap-2 px-1 text-sm font-semibold">
+        <span className="size-3.5 rounded-full border border-line" style={{ background: colorHex || '#ccc' }} />
+        Colour {index + 1}
+        {isHero ? <span className="rounded-sm bg-accent px-1.5 text-xs text-ink">Main colour</span> : null}
+      </legend>
+      <div className="grid gap-3 sm:grid-cols-4">
+        <Field label="Colour name" error={err?.color_name?.message}>
+          <Input {...register(`variants.${index}.color_name`, { onBlur: onSuggestSku })} placeholder="Walnut" aria-invalid={!!err?.color_name} />
+        </Field>
+        <Field label="Colour SKU" error={err?.variant_sku?.message}>
+          <Input {...register(`variants.${index}.variant_sku`)} className="uppercase" placeholder={normalizedSku ? `${normalizedSku}-WAL` : ''} aria-invalid={!!err?.variant_sku} />
+        </Field>
+        <Field label="Swatch" error={err?.color_hex?.message}>
+          <div className="flex gap-2">
+            <Controller
+              control={control}
+              name={`variants.${index}.color_hex`}
+              render={({ field }) => (
+                <>
+                  <input type="color" aria-label="Pick swatch colour" value={field.value || '#cccccc'} onChange={(e) => field.onChange(e.target.value.toUpperCase())} className="h-10 w-12 cursor-pointer rounded-md border border-line bg-surface p-1" />
+                  <Input value={field.value ?? ''} onChange={field.onChange} onBlur={field.onBlur} className="uppercase" />
+                </>
+              )}
+            />
+          </div>
+        </Field>
+        <Field label="Extra price ₹" hint="Added to DP and MRP" error={err?.price_delta?.message}>
+          <Input type="number" inputMode="decimal" step="0.01" {...register(`variants.${index}.price_delta`, { valueAsNumber: true })} />
+        </Field>
+      </div>
+      <div className="mt-3">
+        <Controller
+          control={control}
+          name={`variants.${index}.images`}
+          render={({ field }) => (
+            <VariantImages
+              paths={field.value ?? []}
+              onChange={field.onChange}
+              signedUrls={signedUrls}
+              skuCode={normalizedSku}
+              variantSku={(variantSku ?? '').trim().toUpperCase()}
+              watermarkText={watermarkText}
+              onUploaded={onUploaded}
+            />
+          )}
+        />
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-4">
+        <label className="inline-flex cursor-pointer items-center gap-2 text-sm">
+          <input type="radio" name="hero" checked={!!isHero} onChange={onHero} className="size-4 accent-[var(--accent-strong)]" />
+          Main colour (card photo)
+        </label>
+        <Checkbox label="Available" {...register(`variants.${index}.is_active`)} />
+        {onRemove ? (
+          <Button variant="ghost" size="sm" className="ml-auto text-danger" onClick={onRemove}>
+            <Trash2 /> Remove colour
+          </Button>
+        ) : null}
+      </div>
+    </fieldset>
+  );
+}

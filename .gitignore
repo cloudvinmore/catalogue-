@@ -1,0 +1,27 @@
+# deps / build
+node_modules/
+.next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# env (keep the example)
+.env*
+!.env.example
+
+# logs / os
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Claude Code: commit project skills + CLAUDE.md, ignore local state
+.claude/settings.local.json
+.claude/*.local.*
+.claude/plans/
+.agents/
+.skills-cache/
+
+# supabase cli local state
+supabase/.temp/
+supabase/.branches/

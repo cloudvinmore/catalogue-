@@ -1,0 +1,105 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
+import { authorize } from '@/lib/auth/session';
+import { createClient } from '@/lib/supabase/server';
+import { PRODUCT_IMAGES_BUCKET } from '@/lib/products';
+import { productSchema, toRpcProduct } from '@/lib/validation/product';
+import type { ActionResult } from '@/lib/utils';
+
+function friendlyDbError(message: string): string {
+  if (/products_sku_code_key/.test(message)) return 'Another product already uses this SKU code.';
+  if (/product_variants_variant_sku_key/.test(message)) return 'One of the colour SKUs is already used by another product.';
+  if (/product_variants_one_hero/.test(message)) return 'Only one colour can be the main colour.';
+  return message;
+}
+
+async function existingImages(supabase: Awaited<ReturnType<typeof createClient>>, productIds: string[]) {
+  if (productIds.length === 0) return [] as string[];
+  const { data } = await supabase.from('product_variants').select('images').in('product_id', productIds);
+  return (data ?? []).flatMap((r) => (r.images as string[]) ?? []);
+}
+
+export async function saveProduct(input: unknown): Promise<ActionResult<{ id: string }>> {
+  const auth = await authorize(['super_admin']);
+  if (!auth.ok) return auth;
+
+  const parsed = productSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the highlighted fields.' };
+
+  const supabase = await createClient();
+  const before = parsed.data.id ? await existingImages(supabase, [parsed.data.id]) : [];
+
+  const { data, error } = await supabase.rpc('admin_upsert_products', {
+    p_products: [toRpcProduct(parsed.data)],
+    p_prune_variants: true,
+  });
+  if (error) return { ok: false, error: friendlyDbError(error.message) };
+
+  const id = (data as { ids: string[] }).ids[0];
+
+  // Delete photos that are no longer referenced by this product.
+  const kept = new Set(parsed.data.variants.flatMap((v) => v.images));
+  const orphans = before.filter((p) => !kept.has(p));
+  if (orphans.length) await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove(orphans);
+
+  revalidatePath('/admin/products');
+  revalidatePath(`/admin/products/${id}`);
+  return { ok: true, data: { id } };
+}
+
+export async function deleteProduct(id: string): Promise<ActionResult> {
+  const auth = await authorize(['super_admin']);
+  if (!auth.ok) return auth;
+  if (!z.string().uuid().safeParse(id).success) return { ok: false, error: 'Unknown product.' };
+
+  const supabase = await createClient();
+  const images = await existingImages(supabase, [id]);
+  const { error } = await supabase.from('products').delete().eq('id', id);
+  if (error) return { ok: false, error: error.message };
+  if (images.length) await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove(images);
+
+  revalidatePath('/admin/products');
+  return { ok: true };
+}
+
+/** Remove photos uploaded during an unsaved edit (called when the form is abandoned). */
+export async function discardUploads(paths: string[]): Promise<ActionResult> {
+  const auth = await authorize(['super_admin']);
+  if (!auth.ok) return auth;
+  const safe = z.array(z.string().regex(/^products\/[A-Z0-9._-]+\/[A-Z0-9._-]+\/[0-9a-f-]{36}\.webp$/)).max(50).safeParse(paths);
+  if (!safe.success || safe.data.length === 0) return { ok: true };
+
+  const supabase = await createClient();
+  // Never delete a path that a saved variant still references.
+  const { data } = await supabase.from('product_variants').select('images').overlaps('images', safe.data);
+  const referenced = new Set((data ?? []).flatMap((r) => (r.images as string[]) ?? []));
+  const removable = safe.data.filter((p) => !referenced.has(p));
+  if (removable.length) await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove(removable);
+  return { ok: true };
+}
+
+const importBatch = z.array(productSchema).min(1).max(100);
+
+export async function importProducts(input: unknown): Promise<ActionResult<{ products: number; variants: number }>> {
+  const auth = await authorize(['super_admin']);
+  if (!auth.ok) return auth;
+
+  const parsed = importBatch.safeParse(input);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return { ok: false, error: `Row data is invalid (${issue?.path.join('.')}: ${issue?.message}). Re-check the file.` };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('admin_upsert_products', {
+    p_products: parsed.data.map(toRpcProduct),
+    p_prune_variants: false,
+  });
+  if (error) return { ok: false, error: friendlyDbError(error.message) };
+
+  revalidatePath('/admin/products');
+  const result = data as { products: number; variants: number };
+  return { ok: true, data: { products: result.products, variants: result.variants } };
+}

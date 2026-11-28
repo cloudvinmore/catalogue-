@@ -1,0 +1,19 @@
+import type { Metadata } from 'next';
+import { ImportView } from './import-view';
+
+export const metadata: Metadata = { title: 'Bulk import' };
+
+export default function ImportPage() {
+  return (
+    <div className="flex flex-col gap-4">
+      <div>
+        <h1 className="text-xl font-bold">Bulk import from Excel</h1>
+        <p className="max-w-prose text-sm text-muted">
+          One row per colour. Rows with the same SKU code become one product with several colours. Importing a SKU that already exists
+          updates it and keeps its photos. Add photos afterwards from each product page.
+        </p>
+      </div>
+      <ImportView />
+    </div>
+  );
+}

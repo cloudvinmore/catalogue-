@@ -1,0 +1,328 @@
+-- =====================================================================
+-- INDFURN Smart Catalogue — 002_rls_policies.sql
+-- Idempotent. Run AFTER 001_initial_schema.sql.
+--
+-- Price isolation model:
+--   * public.products / public.product_variants (base tables, contain prices)
+--       SELECT only for super_admin + sales_staff.
+--   * public.products_public / public.product_variants_public (views, NO price
+--       columns) for every active internal role incl. warehouse_staff.
+--   * public.products_dealer (Phase 2 view) — brand-pool + rule filtered;
+--       dp_price is NULL for dealer_staff, marked_up_price computed in SQL.
+--   * anon has no grants on anything in public.
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- Schema + function privileges
+-- ---------------------------------------------------------------------
+grant usage on schema app to authenticated, service_role;
+revoke all on all functions in schema app from public, anon;
+grant execute on all functions in schema app to authenticated, service_role;
+
+revoke all on function public.next_doc_number(text) from public, anon;
+grant execute on function public.next_doc_number(text) to authenticated, service_role;
+revoke all on function public.admin_upsert_products(jsonb, boolean) from public, anon;
+grant execute on function public.admin_upsert_products(jsonb, boolean) to authenticated, service_role;
+
+-- Nothing in this app is public: strip anon from every table/view/sequence.
+revoke all on all tables in schema public from anon;
+revoke all on all sequences in schema public from anon;
+alter default privileges in schema public revoke all on tables from anon;
+alter default privileges in schema public revoke all on sequences from anon;
+alter default privileges in schema public revoke execute on functions from anon;
+
+-- ---------------------------------------------------------------------
+-- Enable RLS on all tables
+-- ---------------------------------------------------------------------
+alter table public.profiles               enable row level security;
+alter table public.dealer_orgs            enable row level security;
+alter table public.products               enable row level security;
+alter table public.product_variants       enable row level security;
+alter table public.dealer_catalogue_rules enable row level security;
+alter table public.customers              enable row level security;
+alter table public.customer_visits        enable row level security;
+alter table public.gst_cache              enable row level security;
+alter table public.orders_quotes          enable row level security;
+alter table public.order_items            enable row level security;
+alter table public.payment_links          enable row level security;
+alter table public.damage_claims          enable row level security;
+alter table public.share_logs             enable row level security;
+alter table public.app_settings           enable row level security;
+alter table public.doc_sequences          enable row level security;   -- no policies: function-only
+
+-- ---------------------------------------------------------------------
+-- profiles  (inserts/role changes go through the service role only)
+-- ---------------------------------------------------------------------
+drop policy if exists profiles_select_self on public.profiles;
+create policy profiles_select_self on public.profiles for select to authenticated
+  using (id = (select auth.uid()));
+
+drop policy if exists profiles_select_internal on public.profiles;
+create policy profiles_select_internal on public.profiles for select to authenticated
+  using ((select app.is_internal()) and role in ('super_admin','sales_staff','warehouse_staff'));
+
+drop policy if exists profiles_select_admin on public.profiles;
+create policy profiles_select_admin on public.profiles for select to authenticated
+  using ((select app.is_admin()));
+
+drop policy if exists profiles_select_dealer_org on public.profiles;
+create policy profiles_select_dealer_org on public.profiles for select to authenticated
+  using (dealer_org_id is not null and dealer_org_id = (select app.dealer_org_id()));
+
+drop policy if exists profiles_update_admin on public.profiles;
+create policy profiles_update_admin on public.profiles for update to authenticated
+  using ((select app.is_admin())) with check ((select app.is_admin()));
+
+-- ---------------------------------------------------------------------
+-- dealer_orgs
+-- ---------------------------------------------------------------------
+drop policy if exists dealer_orgs_admin_all on public.dealer_orgs;
+create policy dealer_orgs_admin_all on public.dealer_orgs for all to authenticated
+  using ((select app.is_admin())) with check ((select app.is_admin()));
+
+drop policy if exists dealer_orgs_member_select on public.dealer_orgs;
+create policy dealer_orgs_member_select on public.dealer_orgs for select to authenticated
+  using (id = (select app.dealer_org_id()));
+
+drop policy if exists dealer_orgs_owner_update on public.dealer_orgs;
+create policy dealer_orgs_owner_update on public.dealer_orgs for update to authenticated
+  using (id = (select app.dealer_org_id()) and (select app.role()) = 'dealer_owner')
+  with check (id = (select app.dealer_org_id()) and (select app.role()) = 'dealer_owner');
+
+-- ---------------------------------------------------------------------
+-- products / product_variants (base tables WITH prices)
+-- ---------------------------------------------------------------------
+drop policy if exists products_select_sales on public.products;
+create policy products_select_sales on public.products for select to authenticated
+  using ((select app.is_sales_or_admin()));
+
+drop policy if exists products_admin_insert on public.products;
+create policy products_admin_insert on public.products for insert to authenticated
+  with check ((select app.is_admin()));
+drop policy if exists products_admin_update on public.products;
+create policy products_admin_update on public.products for update to authenticated
+  using ((select app.is_admin())) with check ((select app.is_admin()));
+drop policy if exists products_admin_delete on public.products;
+create policy products_admin_delete on public.products for delete to authenticated
+  using ((select app.is_admin()));
+
+drop policy if exists variants_select_sales on public.product_variants;
+create policy variants_select_sales on public.product_variants for select to authenticated
+  using ((select app.is_sales_or_admin()));
+
+drop policy if exists variants_admin_insert on public.product_variants;
+create policy variants_admin_insert on public.product_variants for insert to authenticated
+  with check ((select app.is_admin()));
+drop policy if exists variants_admin_update on public.product_variants;
+create policy variants_admin_update on public.product_variants for update to authenticated
+  using ((select app.is_admin())) with check ((select app.is_admin()));
+drop policy if exists variants_admin_delete on public.product_variants;
+create policy variants_admin_delete on public.product_variants for delete to authenticated
+  using ((select app.is_admin()));
+
+-- ---------------------------------------------------------------------
+-- Price-free views for every internal role (warehouse uses ONLY these).
+-- security_invoker = false: the view reads the base table as its owner, so the
+-- WHERE clause below is the access control. It requires a signed-in, active,
+-- approved internal user and only exposes active rows.
+-- ---------------------------------------------------------------------
+create or replace view public.products_public with (security_invoker = false) as
+  select p.id, p.sku_code, p.name, p.brand, p.sub_brand, p.categories, p.description,
+         p.specs, p.manufacturer_info, p.pieces_per_set, p.tags, p.is_active,
+         p.created_at, p.updated_at
+    from public.products p
+   where (select auth.uid()) is not null
+     and p.is_active = true
+     and (select app.is_internal());
+
+create or replace view public.product_variants_public with (security_invoker = false) as
+  select v.id, v.product_id, v.variant_sku, v.color_name, v.color_hex, v.images,
+         v.is_hero, v.is_active
+    from public.product_variants v
+    join public.products p on p.id = v.product_id
+   where (select auth.uid()) is not null
+     and v.is_active = true
+     and p.is_active = true
+     and (select app.is_internal());
+
+-- Phase 2: dealer catalogue. Brand pool (+GENERAL) and per-SKU visibility are
+-- enforced here; dp_price is NULL unless the caller is the dealer_owner.
+create or replace view public.products_dealer with (security_invoker = false) as
+  select p.id, p.sku_code, p.name, p.brand, p.sub_brand, p.categories, p.description,
+         p.specs, p.manufacturer_info, p.pieces_per_set, p.tags,
+         case when me.role = 'dealer_owner' then p.dp_price end as dp_price,
+         round(case o.default_markup_type
+                 when 'PERCENT' then p.dp_price * (1 + coalesce(r.custom_markup_override, o.default_markup_value) / 100)
+                 else p.dp_price + coalesce(r.custom_markup_override, o.default_markup_value)
+               end, 2) as marked_up_price
+    from public.products p
+    join public.profiles me on me.id = (select auth.uid())
+    join public.dealer_orgs o on o.id = me.dealer_org_id
+    left join public.dealer_catalogue_rules r on r.dealer_org_id = o.id and r.product_id = p.id
+   where (select auth.uid()) is not null
+     and me.role in ('dealer_owner','dealer_staff')
+     and me.is_active and me.approval_status = 'APPROVED'
+     and p.is_active = true
+     and coalesce(r.is_visible, true)
+     and (p.brand = 'GENERAL' or o.assigned_brand = 'BOTH' or p.brand::text = o.assigned_brand::text);
+
+revoke all on public.products_public, public.product_variants_public, public.products_dealer from public, anon;
+grant select on public.products_public, public.product_variants_public, public.products_dealer to authenticated;
+
+-- ---------------------------------------------------------------------
+-- dealer_catalogue_rules (Phase 2)
+-- ---------------------------------------------------------------------
+drop policy if exists dealer_rules_admin_all on public.dealer_catalogue_rules;
+create policy dealer_rules_admin_all on public.dealer_catalogue_rules for all to authenticated
+  using ((select app.is_admin())) with check ((select app.is_admin()));
+drop policy if exists dealer_rules_owner_select on public.dealer_catalogue_rules;
+create policy dealer_rules_owner_select on public.dealer_catalogue_rules for select to authenticated
+  using (dealer_org_id = (select app.dealer_org_id()) and (select app.role()) = 'dealer_owner');
+
+-- ---------------------------------------------------------------------
+-- customers / customer_visits  (sales + admin only; delete admin only)
+-- ---------------------------------------------------------------------
+drop policy if exists customers_sales_select on public.customers;
+create policy customers_sales_select on public.customers for select to authenticated
+  using ((select app.is_sales_or_admin()));
+drop policy if exists customers_sales_insert on public.customers;
+create policy customers_sales_insert on public.customers for insert to authenticated
+  with check ((select app.is_sales_or_admin()));
+drop policy if exists customers_sales_update on public.customers;
+create policy customers_sales_update on public.customers for update to authenticated
+  using ((select app.is_sales_or_admin())) with check ((select app.is_sales_or_admin()));
+drop policy if exists customers_admin_delete on public.customers;
+create policy customers_admin_delete on public.customers for delete to authenticated
+  using ((select app.is_admin()));
+
+drop policy if exists visits_sales_select on public.customer_visits;
+create policy visits_sales_select on public.customer_visits for select to authenticated
+  using ((select app.is_sales_or_admin()));
+drop policy if exists visits_sales_insert on public.customer_visits;
+create policy visits_sales_insert on public.customer_visits for insert to authenticated
+  with check ((select app.is_sales_or_admin()));
+drop policy if exists visits_sales_update on public.customer_visits;
+create policy visits_sales_update on public.customer_visits for update to authenticated
+  using ((select app.is_sales_or_admin())) with check ((select app.is_sales_or_admin()));
+drop policy if exists visits_admin_delete on public.customer_visits;
+create policy visits_admin_delete on public.customer_visits for delete to authenticated
+  using ((select app.is_admin()));
+
+-- ---------------------------------------------------------------------
+-- gst_cache: server (service role) writes; admin may read for audits.
+-- ---------------------------------------------------------------------
+drop policy if exists gst_cache_admin_select on public.gst_cache;
+create policy gst_cache_admin_select on public.gst_cache for select to authenticated
+  using ((select app.is_admin()));
+
+-- ---------------------------------------------------------------------
+-- orders_quotes / order_items (locked-PI guard is a trigger in 001)
+-- ---------------------------------------------------------------------
+drop policy if exists orders_sales_select on public.orders_quotes;
+create policy orders_sales_select on public.orders_quotes for select to authenticated
+  using ((select app.is_sales_or_admin()));
+drop policy if exists orders_sales_insert on public.orders_quotes;
+create policy orders_sales_insert on public.orders_quotes for insert to authenticated
+  with check ((select app.is_sales_or_admin()));
+drop policy if exists orders_sales_update on public.orders_quotes;
+create policy orders_sales_update on public.orders_quotes for update to authenticated
+  using ((select app.is_sales_or_admin())) with check ((select app.is_sales_or_admin()));
+drop policy if exists orders_admin_delete on public.orders_quotes;
+create policy orders_admin_delete on public.orders_quotes for delete to authenticated
+  using ((select app.is_admin()) and status = 'DRAFT');
+
+drop policy if exists items_sales_select on public.order_items;
+create policy items_sales_select on public.order_items for select to authenticated
+  using ((select app.is_sales_or_admin()));
+drop policy if exists items_sales_insert on public.order_items;
+create policy items_sales_insert on public.order_items for insert to authenticated
+  with check ((select app.is_sales_or_admin()));
+drop policy if exists items_sales_update on public.order_items;
+create policy items_sales_update on public.order_items for update to authenticated
+  using ((select app.is_sales_or_admin())) with check ((select app.is_sales_or_admin()));
+drop policy if exists items_sales_delete on public.order_items;
+create policy items_sales_delete on public.order_items for delete to authenticated
+  using ((select app.is_sales_or_admin()));
+
+-- ---------------------------------------------------------------------
+-- payment_links: read by sales/admin; written only by the server (service role).
+-- ---------------------------------------------------------------------
+drop policy if exists payment_links_sales_select on public.payment_links;
+create policy payment_links_sales_select on public.payment_links for select to authenticated
+  using ((select app.is_sales_or_admin()));
+
+-- ---------------------------------------------------------------------
+-- damage_claims: any internal user logs; admin sees/resolves all.
+-- ---------------------------------------------------------------------
+drop policy if exists claims_internal_insert on public.damage_claims;
+create policy claims_internal_insert on public.damage_claims for insert to authenticated
+  with check ((select app.is_internal()) and logged_by = (select auth.uid()) and status = 'OPEN');
+drop policy if exists claims_select on public.damage_claims;
+create policy claims_select on public.damage_claims for select to authenticated
+  using ((select app.is_admin()) or ((select app.is_internal()) and logged_by = (select auth.uid())));
+drop policy if exists claims_admin_update on public.damage_claims;
+create policy claims_admin_update on public.damage_claims for update to authenticated
+  using ((select app.is_admin())) with check ((select app.is_admin()));
+drop policy if exists claims_admin_delete on public.damage_claims;
+create policy claims_admin_delete on public.damage_claims for delete to authenticated
+  using ((select app.is_admin()));
+
+-- ---------------------------------------------------------------------
+-- share_logs (Phase 2)
+-- ---------------------------------------------------------------------
+drop policy if exists share_logs_dealer_insert on public.share_logs;
+create policy share_logs_dealer_insert on public.share_logs for insert to authenticated
+  with check (
+    dealer_user_id = (select auth.uid())
+    and (select app.dealer_org_id()) is not null
+    and exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.can_share)
+  );
+drop policy if exists share_logs_select on public.share_logs;
+create policy share_logs_select on public.share_logs for select to authenticated
+  using (dealer_user_id = (select auth.uid()) or (select app.is_admin()));
+
+-- ---------------------------------------------------------------------
+-- app_settings: sales/admin read (bank details, terms); admin writes.
+-- ---------------------------------------------------------------------
+drop policy if exists settings_sales_select on public.app_settings;
+create policy settings_sales_select on public.app_settings for select to authenticated
+  using ((select app.is_sales_or_admin()));
+drop policy if exists settings_admin_write on public.app_settings;
+create policy settings_admin_write on public.app_settings for all to authenticated
+  using ((select app.is_admin())) with check ((select app.is_admin()));
+
+-- ---------------------------------------------------------------------
+-- Storage policies (buckets created in 001; all private)
+-- ---------------------------------------------------------------------
+drop policy if exists "product images: internal read" on storage.objects;
+create policy "product images: internal read" on storage.objects for select to authenticated
+  using (bucket_id = 'product-images' and ((select app.is_internal()) or (select app.dealer_org_id()) is not null));
+drop policy if exists "product images: admin insert" on storage.objects;
+create policy "product images: admin insert" on storage.objects for insert to authenticated
+  with check (bucket_id = 'product-images' and (select app.is_admin()));
+drop policy if exists "product images: admin update" on storage.objects;
+create policy "product images: admin update" on storage.objects for update to authenticated
+  using (bucket_id = 'product-images' and (select app.is_admin()));
+drop policy if exists "product images: admin delete" on storage.objects;
+create policy "product images: admin delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'product-images' and (select app.is_admin()));
+
+drop policy if exists "visiting cards: sales read" on storage.objects;
+create policy "visiting cards: sales read" on storage.objects for select to authenticated
+  using (bucket_id = 'visiting-cards' and (select app.is_sales_or_admin()));
+drop policy if exists "visiting cards: sales insert" on storage.objects;
+create policy "visiting cards: sales insert" on storage.objects for insert to authenticated
+  with check (bucket_id = 'visiting-cards' and (select app.is_sales_or_admin()));
+drop policy if exists "visiting cards: admin delete" on storage.objects;
+create policy "visiting cards: admin delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'visiting-cards' and (select app.is_admin()));
+
+drop policy if exists "claim photos: internal insert" on storage.objects;
+create policy "claim photos: internal insert" on storage.objects for insert to authenticated
+  with check (bucket_id = 'claim-photos' and (select app.is_internal()));
+drop policy if exists "claim photos: read own or admin" on storage.objects;
+create policy "claim photos: read own or admin" on storage.objects for select to authenticated
+  using (bucket_id = 'claim-photos' and ((select app.is_admin()) or owner_id = (select auth.uid())::text));
+drop policy if exists "claim photos: admin delete" on storage.objects;
+create policy "claim photos: admin delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'claim-photos' and (select app.is_admin()));

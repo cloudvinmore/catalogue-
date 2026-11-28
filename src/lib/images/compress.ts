@@ -1,0 +1,57 @@
+'use client';
+
+import imageCompression from 'browser-image-compression';
+
+const MAX_DIMENSION = 1200;
+const TARGET_MB = 0.14; // ~140 KB
+
+/**
+ * Resize to ≤1200px and encode as WebP (~100–150 KB) in the browser.
+ * Optionally stamps a subtle bottom-right watermark such as "WESTLA · WL-DC-101".
+ */
+export async function compressToWebp(file: File | Blob, opts: { watermark?: string | null } = {}): Promise<Blob> {
+  const input = file instanceof File ? file : new File([file], 'image', { type: file.type });
+  let out: Blob = await imageCompression(input, {
+    maxWidthOrHeight: MAX_DIMENSION,
+    maxSizeMB: TARGET_MB,
+    fileType: 'image/webp',
+    initialQuality: 0.82,
+    useWebWorker: true,
+  });
+
+  if (opts.watermark) {
+    out = await stampWatermark(out, opts.watermark);
+    if (out.size > TARGET_MB * 1024 * 1024 * 1.15) {
+      out = await imageCompression(new File([out], 'image.webp', { type: 'image/webp' }), {
+        maxWidthOrHeight: MAX_DIMENSION,
+        maxSizeMB: TARGET_MB,
+        fileType: 'image/webp',
+        useWebWorker: true,
+      });
+    }
+  }
+  return out;
+}
+
+async function stampWatermark(blob: Blob, text: string): Promise<Blob> {
+  const bitmap = await createImageBitmap(blob);
+  const canvas = document.createElement('canvas');
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return blob;
+  ctx.drawImage(bitmap, 0, 0);
+  bitmap.close();
+
+  const size = Math.max(12, Math.round(canvas.width * 0.026));
+  const pad = Math.round(size * 0.9);
+  ctx.font = `600 ${size}px system-ui, sans-serif`;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'bottom';
+  ctx.shadowColor = 'rgba(0,0,0,0.35)';
+  ctx.shadowBlur = Math.round(size / 3);
+  ctx.fillStyle = 'rgba(255,255,255,0.72)';
+  ctx.fillText(text, canvas.width - pad, canvas.height - pad);
+
+  return new Promise((resolve) => canvas.toBlob((b) => resolve(b ?? blob), 'image/webp', 0.82));
+}

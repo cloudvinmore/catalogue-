@@ -1,0 +1,81 @@
+# INDFURN Smart Catalogue
+
+Internal showroom/expo catalogue, customer profiling and Quotation/PI app for INDFURN (B2B furniture, Kerala).
+Phase 1 (internal staff only) must ship before **2026-12-10**. Full spec: `docs/PRD.md`. Progress: `docs/TASKS.md`.
+Schema reference: `docs/DB_SCHEMA.md`. Update TASKS.md (`- [x]`) as work lands.
+
+## Stack
+- Next.js 15 App Router + TypeScript (strict), React 19, `output: 'standalone'`
+- Tailwind v4 (CSS-first tokens in `src/app/globals.css`) + shadcn-style components in `src/components/ui`, lucide-react
+- Supabase: Postgres + Auth + Storage via `@supabase/ssr`. No ORM, no generated types (domain types in `src/lib/types.ts`)
+- Zod 4 (shared client/server schemas in `src/lib/validation`) + React Hook Form
+- `jspdf` + `qrcode` (sticker/ID PDFs), `html5-qrcode` (scanner), `xlsx` (SheetJS CDN build), `browser-image-compression`
+- Integrations (M4/M5): Sandbox.co.in GSP + Razorpay Payment Links, both behind `GST_MOCK_MODE` / `PAYMENT_MOCK_MODE`
+
+## Folder map
+```
+supabase/migrations/   001 schema+triggers+functions, 002 RLS+views+storage policies; seed.sql = app_settings
+scripts/create-admin.ts  bootstrap first super_admin (service role)
+src/middleware.ts       session refresh + redirect unauthenticated → /login (covers /p/[sku])
+src/lib/supabase/       server.ts (RSC/actions), client.ts (browser), admin.ts (service role, server-only)
+src/lib/auth/           roles.ts (capabilities), session.ts (getSessionProfile, requireRole)
+src/lib/validation/     zod schemas shared by forms, server actions, bulk import
+src/lib/images/         WebP compression + canvas watermark (client only)
+src/lib/qr/             QR payloads + A4/thermal sticker PDF builder
+src/app/login/          Employee ID QR scan / typed code + mandatory password
+src/app/(internal)/     authenticated shell; admin/* = super_admin only
+src/app/p/[sku]/        QR resolver (auth required)
+```
+
+## Non-negotiable rules
+1. **Warehouse sees zero prices.** `warehouse_staff` must never receive `dp_price`, `mrp_price`, `price_delta`
+   or any computed price in any payload (RSC props, JSON, action results). Warehouse code paths read ONLY
+   `products_public` / `product_variants_public`. Base tables `products` / `product_variants` are RLS-limited
+   to `super_admin` + `sales_staff`.
+2. **DP is B2B-only.** When the active customer is `RETAIL` or `ARCHITECT_DESIGNER`, server code must select
+   MRP-only columns; never ship `dp_price` to the client "hidden". `dealer_staff` (Phase 2) reads
+   `products_dealer` where `dp_price` is NULL and only `marked_up_price` is set.
+3. **QR never authenticates.** Employee ID QR only fills the employee code; Supabase password sign-in is always
+   required. `/api/auth/employee-lookup` returns a greeting only (first name + designation), rate limited.
+4. **Every server action / route handler** calls `requireRole(...)` (or `requireSession`) before doing work and
+   validates input with Zod. Never trust client-provided role, price or totals.
+5. **Service role key is server-only** (`src/lib/supabase/admin.ts` imports `server-only`). Use it only for
+   auth admin (create/reset staff), gst_cache, payment webhooks. Everything else uses the user's session so RLS applies.
+6. **Locked PIs are immutable** (DB trigger `app.guard_locked_order` + API guard). Revisions = new document.
+7. **GENERAL brand is always included** in Westla/Wonderwood/Both views.
+8. **No public data.** anon has no grants; all buckets private (serve via signed URLs). Offline PWA caching is
+   for internal staff only; never cache for dealer roles.
+9. Secrets never use `NEXT_PUBLIC_`. `.env*` is git-ignored (except `.env.example`).
+10. Money: `numeric` in DB, round to 2 decimals in one place (`src/lib/money.ts`), display with `en-IN` ₹ format.
+
+## Roles
+`super_admin` (everything) · `sales_staff` (catalogue, customers, cart/QT/PI, payments, claims) ·
+`warehouse_staff` (search, scan, price-free product view, claims) · Phase 2: `dealer_owner`, `dealer_staff`.
+A role only counts when `profiles.is_active` and `approval_status = 'APPROVED'` (`app.role()` returns NULL otherwise).
+
+## Auth details
+Staff sign in with a synthetic email `<employee_code lowercased>@staff.indfurn.local` + password
+(`src/lib/auth/employee.ts`). Admin creates staff from `/admin/employees` (service role `auth.admin.createUser`).
+
+## Conventions
+- Server Components by default; `'use client'` only for interactive leaves. Async `params`/`searchParams`/`cookies()`.
+- Mutations = Server Actions in `actions.ts` next to the route, returning `{ ok: true, ... } | { ok: false, error }`.
+- Product writes go through RPC `admin_upsert_products(jsonb, prune)` (atomic product + variants).
+- Images are stored as Storage object paths (not URLs) in `product_variants.images`; sign with `createSignedUrls` in batches.
+- SKU codes are uppercase (DB trigger normalises). Categories are free-text arrays, matched case-sensitively as entered.
+- UI copy: sentence case, plain verbs ("Save product", not "Submit"). Mobile-first; test at 375px.
+
+## Commands
+```
+npm run dev          # http://localhost:3000
+npm run typecheck    # tsc --noEmit
+npm run lint
+npm run build
+npm run create-admin # interactive: first super_admin (needs SUPABASE_SERVICE_ROLE_KEY in .env.local)
+```
+Migrations: run `supabase/migrations/001_*.sql`, `002_*.sql`, then `supabase/seed.sql` in the Supabase SQL editor
+(all idempotent). After changing SQL, update `docs/DB_SCHEMA.md`.
+
+## Project skills (.claude/skills)
+next-best-practices, vercel-react-best-practices, supabase-postgres-best-practices, frontend-design.
+Load supabase-postgres-best-practices before any SQL/RLS change.

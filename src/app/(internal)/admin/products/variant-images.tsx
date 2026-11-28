@@ -1,0 +1,127 @@
+'use client';
+
+import { useRef, useState } from 'react';
+import { ArrowLeft, ImagePlus, Loader2, Star, Trash2 } from 'lucide-react';
+import { compressToWebp } from '@/lib/images/compress';
+import { getBrowserClient } from '@/lib/supabase/client';
+import { Button } from '@/components/ui/button';
+
+const BUCKET = 'product-images';
+
+/**
+ * Multi-angle photos for one colour. Compresses to WebP in the browser, uploads straight to
+ * the private `product-images` bucket (admin-only write policy) and returns storage paths.
+ * The first photo is the main angle.
+ */
+export function VariantImages({
+  paths,
+  onChange,
+  signedUrls,
+  skuCode,
+  variantSku,
+  watermarkText,
+  onUploaded,
+}: {
+  paths: string[];
+  onChange: (next: string[]) => void;
+  signedUrls: Record<string, string>;
+  skuCode: string;
+  variantSku: string;
+  watermarkText: string | null;
+  onUploaded: (path: string) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [previews, setPreviews] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const ready = /^[A-Z0-9][A-Z0-9._-]+$/.test(skuCode) && /^[A-Z0-9][A-Z0-9._-]+$/.test(variantSku);
+
+  async function upload(files: FileList) {
+    setError(null);
+    const supabase = getBrowserClient();
+    const added: string[] = [];
+    let i = 0;
+    for (const file of Array.from(files)) {
+      i++;
+      if (!file.type.startsWith('image/')) continue;
+      setBusy(`Compressing ${i} of ${files.length}…`);
+      try {
+        const blob = await compressToWebp(file, { watermark: watermarkText });
+        const path = `products/${skuCode}/${variantSku}/${crypto.randomUUID()}.webp`;
+        setBusy(`Uploading ${i} of ${files.length} (${Math.round(blob.size / 1024)} KB)…`);
+        const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, blob, {
+          contentType: 'image/webp',
+          cacheControl: '31536000',
+          upsert: false,
+        });
+        if (upErr) throw upErr;
+        added.push(path);
+        onUploaded(path);
+        setPreviews((p) => ({ ...p, [path]: URL.createObjectURL(blob) }));
+      } catch (e) {
+        setError(`${file.name}: ${e instanceof Error ? e.message : 'upload failed'}`);
+      }
+    }
+    if (added.length) onChange([...paths, ...added]);
+    setBusy(null);
+    if (inputRef.current) inputRef.current.value = '';
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        {paths.map((path, idx) => {
+          const src = previews[path] ?? signedUrls[path];
+          return (
+            <figure key={path} className="relative size-24 overflow-hidden rounded-md border border-line bg-paper">
+              {src ? <img src={src} alt={`Photo ${idx + 1}`} className="size-full object-cover" /> : null}
+              {idx === 0 ? (
+                <span className="absolute top-1 left-1 rounded-sm bg-ink/80 px-1 text-[10px] text-white">Main</span>
+              ) : null}
+              <div className="absolute inset-x-0 bottom-0 flex justify-between bg-ink/60 p-0.5">
+                <button
+                  type="button"
+                  aria-label="Make main photo"
+                  disabled={idx === 0}
+                  onClick={() => onChange([path, ...paths.filter((p) => p !== path)])}
+                  className="rounded p-1 text-white disabled:opacity-30"
+                >
+                  {idx === 0 ? <Star className="size-3.5" /> : <ArrowLeft className="size-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Remove photo"
+                  onClick={() => onChange(paths.filter((p) => p !== path))}
+                  className="rounded p-1 text-white"
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              </div>
+            </figure>
+          );
+        })}
+        <Button
+          variant="outline"
+          className="size-24 flex-col text-xs"
+          disabled={!ready || !!busy || paths.length >= 10}
+          onClick={() => inputRef.current?.click()}
+        >
+          {busy ? <Loader2 className="animate-spin" /> : <ImagePlus />}
+          Add photos
+        </Button>
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          onChange={(e) => e.target.files && e.target.files.length && upload(e.target.files)}
+        />
+      </div>
+      {!ready ? <p className="text-xs text-muted">Enter the product SKU and colour SKU before adding photos.</p> : null}
+      {busy ? <p className="text-xs text-muted">{busy}</p> : null}
+      {error ? <p className="text-xs text-danger">{error}</p> : null}
+    </div>
+  );
+}
