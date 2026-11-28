@@ -129,7 +129,7 @@ create policy variants_admin_delete on public.product_variants for delete to aut
 create or replace view public.products_public with (security_invoker = false) as
   select p.id, p.sku_code, p.name, p.brand, p.sub_brand, p.categories, p.description,
          p.specs, p.manufacturer_info, p.pieces_per_set, p.tags, p.is_active,
-         p.created_at, p.updated_at
+         p.created_at, p.updated_at, p.search_text
     from public.products p
    where (select auth.uid()) is not null
      and p.is_active = true
@@ -319,7 +319,12 @@ create policy "visiting cards: admin delete" on storage.objects for delete to au
 
 drop policy if exists "claim photos: internal insert" on storage.objects;
 create policy "claim photos: internal insert" on storage.objects for insert to authenticated
-  with check (bucket_id = 'claim-photos' and (select app.is_internal()));
+  with check (
+    bucket_id = 'claim-photos'
+    and (select app.is_internal())
+    and (storage.foldername(name))[1] = 'claims'
+    and (storage.foldername(name))[2] = (select auth.uid())::text
+  );
 drop policy if exists "claim photos: read own or admin" on storage.objects;
 create policy "claim photos: read own or admin" on storage.objects for select to authenticated
   using (bucket_id = 'claim-photos' and ((select app.is_admin()) or owner_id = (select auth.uid())::text));

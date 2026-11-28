@@ -1,0 +1,108 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { createClient } from '@/lib/supabase/server';
+import { signPrivatePaths } from '@/lib/products';
+import { CLAIM_BUCKET, CLAIM_STATUSES, CLAIM_STATUS_LABEL, type ClaimStatus, type ClaimType } from '@/lib/validation/claim';
+import { cn } from '@/lib/utils';
+import { ClaimReviewCard, type AdminClaim } from './claim-review-card';
+
+export const metadata: Metadata = { title: 'Claims' };
+
+type Row = {
+  id: string;
+  product_id: string | null;
+  sku_scanned: string | null;
+  claim_type: ClaimType;
+  status: ClaimStatus;
+  photos: string[];
+  notes: string | null;
+  resolution_note: string | null;
+  logged_by: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+};
+
+export default async function AdminClaimsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+  const { status: raw } = await searchParams;
+  const status = (CLAIM_STATUSES as readonly string[]).includes(raw ?? '') ? (raw as ClaimStatus) : raw === 'ALL' ? null : 'OPEN';
+
+  const supabase = await createClient();
+  let query = supabase
+    .from('damage_claims')
+    .select('id, product_id, sku_scanned, claim_type, status, photos, notes, resolution_note, logged_by, reviewed_by, reviewed_at, created_at')
+    .order('created_at', { ascending: false })
+    .limit(200);
+  if (status) query = query.eq('status', status);
+  const [{ data }, { data: counts }] = await Promise.all([query, supabase.from('damage_claims').select('status')]);
+  const rows = (data ?? []) as Row[];
+
+  const peopleIds = [...new Set(rows.flatMap((r) => [r.logged_by, r.reviewed_by]).filter((x): x is string => !!x))];
+  const productIds = [...new Set(rows.map((r) => r.product_id).filter((x): x is string => !!x))];
+  const [{ data: people }, { data: products }, urls] = await Promise.all([
+    peopleIds.length ? supabase.from('profiles').select('id, full_name, employee_code').in('id', peopleIds) : Promise.resolve({ data: [] }),
+    productIds.length ? supabase.from('products').select('id, name').in('id', productIds) : Promise.resolve({ data: [] }),
+    signPrivatePaths(CLAIM_BUCKET, rows.flatMap((r) => r.photos), 60 * 60),
+  ]);
+  const person = new Map((people ?? []).map((p) => [p.id, `${p.full_name} (${p.employee_code ?? '—'})`]));
+  const productName = new Map((products ?? []).map((p) => [p.id, p.name as string]));
+
+  const tally = new Map<string, number>();
+  for (const c of counts ?? []) tally.set(c.status, (tally.get(c.status) ?? 0) + 1);
+
+  const claims: AdminClaim[] = rows.map((r) => ({
+    id: r.id,
+    sku: r.sku_scanned,
+    productName: r.product_id ? productName.get(r.product_id) ?? null : null,
+    productId: r.product_id,
+    claimType: r.claim_type,
+    status: r.status,
+    photos: r.photos.map((p) => urls[p]).filter(Boolean),
+    notes: r.notes,
+    resolutionNote: r.resolution_note,
+    loggedBy: r.logged_by ? person.get(r.logged_by) ?? 'Unknown' : 'Unknown',
+    reviewedBy: r.reviewed_by ? person.get(r.reviewed_by) ?? null : null,
+    reviewedAt: r.reviewed_at,
+    createdAt: r.created_at,
+  }));
+
+  const tabs: { key: string; label: string; count: number }[] = [
+    ...CLAIM_STATUSES.map((s) => ({ key: s, label: CLAIM_STATUS_LABEL[s], count: tally.get(s) ?? 0 })),
+    { key: 'ALL', label: 'All', count: (counts ?? []).length },
+  ];
+  const current = status ?? 'ALL';
+
+  return (
+    <div className="flex flex-col gap-4">
+      <h1 className="text-xl font-bold">Damage and return claims</h1>
+      <nav aria-label="Claim status" className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none]">
+        <ul className="flex min-w-max gap-2">
+          {tabs.map((t) => (
+            <li key={t.key}>
+              <Link
+                href={`/admin/claims?status=${t.key}`}
+                aria-current={current === t.key ? 'page' : undefined}
+                className={cn('block rounded-full border border-line bg-surface px-3 py-1.5 text-sm', current === t.key && 'border-ink bg-ink text-white')}
+              >
+                {t.label} <span className="opacity-70">{t.count}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      {claims.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-line bg-surface p-6 text-center text-sm text-muted">
+          No {status ? CLAIM_STATUS_LABEL[status].toLowerCase() : ''} claims.
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {claims.map((c) => (
+            <li key={c.id}>
+              <ClaimReviewCard claim={c} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

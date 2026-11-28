@@ -37,18 +37,25 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] `npm run typecheck`, `npm run lint`, `npm run build` pass
 
 ## Milestone 3 — Catalogue, global search/QR & warehouse mode
-- [ ] Persistent top bar: global search (name/SKU/category), category chips, scan button, active customer pill
-- [ ] `/catalogue`: brand pills Westla / Wonderwood / Both (+GENERAL) and General-only chip
-- [ ] Product cards: lazy hero WebP, brand badge, name, SKU, colour dots, segment-appropriate price
-- [ ] Product detail `/products/[id]` + `/p/[sku]`: gallery, colour swatches swap images + variant SKU
-- [ ] Negotiation strip (sales/admin): qty, `%`/`₹` discount, net unit + line total, save to draft (logs interest)
-- [ ] Server-side price projection by active customer segment (no DP for retail/architect)
-- [ ] `/scan`: continuous html5-qrcode, parses `/p/<SKU>` or raw SKU
-- [ ] Warehouse landing (search + big scan button) and price-free product view
-- [ ] `/claims/new` (prefilled SKU, type, customer link, 1–4 photos, notes) + `/admin/claims` workflow
-- [ ] Verify warehouse network payloads contain no price fields
+- [x] `003_catalogue_search_claims.sql`: `products.search_text` (+trigram index, backfill), `catalogue_categories()`,
+      claim review fields + stamp trigger, claim photos restricted to `claims/<uid>/`; 001/002 updated so re-runs stay safe
+- [x] Persistent top bar: live search (name/SKU/colour SKU/colour/category/tag), category chips on focus, 1-tap scan
+      button, active-customer slot (placeholder until M4), price-view toggle for sales/admin
+- [x] `/catalogue`: Westla / Wonderwood / Both (GENERAL always included) + General-only chip; brand remembered in cookie
+- [x] Product cards: lazy hero WebP (stable signed URLs, cached 5 h), brand badge, name, SKU, colour dots, role price
+- [x] Product detail `/products/[id]` + `/p/[sku]` (product or colour SKU): swipe gallery, swatches swap photos + SKU (`?color=`)
+- [x] Server-side price projection: warehouse → views only + `assertPriceFree`; sales/admin → MRP only by default,
+      DP fetched only in "DP + MRP" mode (cookie). M4 replaces the toggle with the active customer's segment
+- [x] `/scan`: continuous html5-qrcode, parses `/p/<SKU>` or raw SKU
+- [x] Warehouse landing (big scan button + category chips only) and price-free product view with claim button
+- [x] `/claims/new` (prefilled SKU, type, 1–4 compressed photos, notes) + `/claims` (mine) + `/admin/claims` review workflow
+- [x] Verify warehouse network payloads contain no price fields (mock Supabase audit, see log)
+- [ ] Negotiation strip (qty, `%`/`₹` discount, save to draft) — moved to M5: needs the M4 active customer + draft order
+- [ ] Claim → optional customer link — moved to M4: needs the customers module
 
 ## Milestone 4 — Customers, returning lookup & GST health
+- [ ] Replace top-bar customer slot + price toggle with the active session customer (segment decides DP vs MRP)
+- [ ] Claim form: optional customer link (sales/admin)
 - [ ] `/api/customers/lookup` (GSTIN first, then mobile) + Returning visitor card + start new visit
 - [ ] Guided onboarding flow (exact PRD order, no email)
 - [ ] `/api/gst/verify`: Zod, rate limit, 30-day `gst_cache`, Sandbox.co.in adapter + `GST_MOCK_MODE`
@@ -58,6 +65,7 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] `/admin/leads`: filters + one-click `.xlsx` export
 
 ## Milestone 5 — Cart → Quotation / locked PI → payment
+- [ ] Negotiation strip on product page (qty, `%`/`₹` discount, net unit + line total, save to draft, log interest)
 - [ ] `/orders/[id]` draft: qty + `%`/`₹` discount per line, subtotal, discounts, CGST+SGST / IGST, grand total
 - [ ] Quotation `QT-YYYY-NNNN`: B2B policy reminder, PDF with disclaimer, WhatsApp share
 - [ ] PI path: PENDING_STOCK_CHECK → verified qty + notes → STOCK_VERIFIED (verified_by/at)
@@ -79,5 +87,13 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
       `products`/`product_variants` and no price columns in views, anon denied on tables and views, PI lock trigger blocks
       total/item edits but allows advance recording, `admin_upsert_products` admin-only, keeps photos, re-assigns hero on prune.
 - [x] 2026-11-28: `npm run typecheck`, `npm run lint`, `npm run build` pass; unauthenticated `/`, `/admin/*`, `/p/<SKU>`, `/scan` redirect to `/login`.
+- [x] 2026-11-28 (M3): 003 tested in PGlite on the M2 schema (upgrade path) and with 001/002/003 re-run in mixed orders;
+      search_text backfill leaves `updated_at` untouched; categories RPC denied to anon; warehouse cannot update claims;
+      claim-photo uploads outside `claims/<own uid>/` rejected; admin review stamps reviewer + time.
+- [x] 2026-11-28 (M3): app run against a mock Supabase whose base tables return PRICED rows to every role. Warehouse:
+      40 responses (HTML + RSC flight payload for 17 screens, 3 search calls) contain zero price values, price keys or ₹.
+      Sales in MRP-only mode: no DP values anywhere; DP appears only in DP + MRP mode. Hidden product 404 for non-admins.
+      End-to-end claim at 375px: WebP compression (36 KB) → upload → submit → My claims → admin review → resolved.
+- [x] 2026-11-28 (M3): typecheck, lint, build clean.
 - [ ] Live Supabase end-to-end: create admin, sign in, add product with photos, import Excel, print stickers, scan one
-- [ ] Live check: warehouse login → network payloads contain no price fields
+- [ ] Live check: warehouse login → browser DevTools network shows no price fields (repeat the mock audit on real data)

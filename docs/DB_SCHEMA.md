@@ -1,7 +1,9 @@
 # Database schema reference
 
-Source of truth: `supabase/migrations/001_initial_schema.sql` (tables, enums, triggers, functions, buckets)
-and `002_rls_policies.sql` (RLS, views, grants, storage policies). Keep this file in sync.
+Source of truth: `supabase/migrations/001_initial_schema.sql` (tables, enums, triggers, functions, buckets),
+`002_rls_policies.sql` (RLS, views, grants, storage policies) and `003_catalogue_search_claims.sql` (M3: search,
+category chips, claim review; also the upgrade path for databases created with the M2 versions of 001/002).
+All files are idempotent and safe to re-run in any order after the first 001 → 002 → 003 run. Keep this file in sync.
 
 ## Enums (schema `public`)
 | Enum | Values |
@@ -28,7 +30,7 @@ and `002_rls_policies.sql` (RLS, views, grants, storage policies). Keep this fil
 |---|---|---|
 | 1 | profiles | id (PK→auth.users, cascade), employee_code (unique, UPPER, required for internal roles), username (unique), full_name, phone, designation, department, role, dealer_org_id→dealer_orgs, approval_status (APPROVED), assigned_salesman_id→profiles, can_share (false), is_active (true), created_at, updated_at |
 | 2 | dealer_orgs *(P2)* | id, shop_name, gstin, assigned_brand brand_view (BOTH), default_markup_type (PERCENT), default_markup_value (0), created_at |
-| 3 | products | id, sku_code (unique, UPPER, 2–40), name, brand brand_pool, sub_brand, categories text[] (GIN), description, specs jsonb, manufacturer_info, dp_price numeric(10,2), mrp_price numeric(10,2), gst_rate (18.00, 0–28), pieces_per_set (1), tags text[] (GIN, lowercased), is_active, created_at, updated_at. Trigram index on name |
+| 3 | products | id, sku_code (unique, UPPER, 2–40), name, brand brand_pool, sub_brand, categories text[] (GIN), description, specs jsonb, manufacturer_info, dp_price numeric(10,2), mrp_price numeric(10,2), gst_rate (18.00, 0–28), pieces_per_set (1), tags text[] (GIN, lowercased), is_active, created_at, updated_at, search_text (lowercase SKU + name + sub-brand + categories + tags, trigger-maintained, trigram index). Trigram index on name |
 | 4 | product_variants | id, product_id→products (cascade), variant_sku (unique, UPPER), color_name, color_hex (#RRGGBB), price_delta (0), images text[] (storage paths in `product-images`), is_hero (max one per product, partial unique index), is_active, created_at, updated_at |
 | 5 | dealer_catalogue_rules *(P2)* | id, dealer_org_id→dealer_orgs, product_id→products, is_visible (true), custom_markup_override; unique(dealer_org_id, product_id) |
 | 6 | customers | id, full_name, mobile_number (indexed, `^[6-9]\d{9}$`), whatsapp_number, business_name, segment, gstin (unique, GSTIN regex, UPPER), gst_health_status (NOT_CHECKED), billing_address, shipping_address, assigned_salesman_id→profiles, default_brand_view (BOTH), card_front_url, card_back_url, visit_count (1), last_visited_at, notes, created_by→profiles, created_at |
@@ -37,7 +39,7 @@ and `002_rls_policies.sql` (RLS, views, grants, storage policies). Keep this fil
 | 9 | orders_quotes | id, doc_type (DRAFT), doc_number (unique, `QT-YYYY-NNNN`/`PI-YYYY-NNNN`), customer_id→customers (restrict), visit_id→customer_visits, created_by, status (DRAFT), pricing_tier (MRP), subtotal, item_discount_total, advance_paid, advance_discount_rate (10), advance_discount_amount, advance_payment_mode, gst_type (INTRA_STATE), gst_amount, grand_total, balance_payable, verified_by, verified_at, locked_at, notes, created_at, updated_at |
 | 10 | order_items | id, order_id→orders_quotes (cascade), product_id, variant_id (set null), sku_snapshot, name_snapshot, color_snapshot, image_snapshot, requested_qty (>0), verified_qty, base_unit_price, discount_type, discount_value (0), net_unit_price, gst_rate (18), line_total, created_at |
 | 11 | payment_links | id, order_id→orders_quotes (restrict), gateway, gateway_link_id (unique), short_url, qr_image_url, amount (>0), advance_discount_rate, status (ACTIVE), expires_at, utr_number, payment_method, paid_at, raw_webhook jsonb, created_at |
-| 12 | damage_claims | id, product_id, variant_id, sku_scanned, customer_id, claim_type, photos text[] (≤4, paths in `claim-photos`), notes, status (OPEN), logged_by (default auth.uid()), created_at, updated_at |
+| 12 | damage_claims | id, product_id, variant_id, sku_scanned, customer_id, claim_type, photos text[] (≤4, paths `claims/<uid>/<uuid>.webp` in `claim-photos`), notes, status (OPEN), logged_by (default auth.uid()), resolution_note, reviewed_by→profiles, reviewed_at, created_at, updated_at |
 | 13 | share_logs *(P2)* | id, dealer_user_id→profiles (default auth.uid()), product_id, recipient_name, recipient_phone, shared_at |
 | 14 | app_settings | key (PK), value jsonb, updated_at. Keys: default_advance_discount_rate, company_profile, company_bank_details, quotation_disclaimer, pi_terms |
 | 15 | doc_sequences *(internal)* | prefix ('QT'/'PI'), year, last_value; PK(prefix, year). No RLS policies — only via `next_doc_number()` |
@@ -45,7 +47,7 @@ and `002_rls_policies.sql` (RLS, views, grants, storage policies). Keep this fil
 ## Views (security_invoker = false; the WHERE clause is the access check; anon revoked)
 | View | Who | Columns / filter |
 |---|---|---|
-| products_public | any active internal role | products minus dp_price/mrp_price; `auth.uid() is not null AND is_active AND app.is_internal()` |
+| products_public | any active internal role | products minus dp_price/mrp_price/gst_rate (+ search_text); `auth.uid() is not null AND is_active AND app.is_internal()` |
 | product_variants_public | any active internal role | variants minus price_delta; active variant of active product |
 | products_dealer *(P2)* | approved dealer_owner / dealer_staff | brand pool + GENERAL, rule visibility; `dp_price` NULL for dealer_staff; `marked_up_price` from org default or per-SKU override |
 
@@ -56,11 +58,14 @@ and `002_rls_policies.sql` (RLS, views, grants, storage policies). Keep this fil
 | app.is_admin(), app.is_sales_or_admin(), app.is_internal() | boolean wrappers used in policies as `(select app.x())` |
 | app.dealer_org_id() → uuid | caller's dealer org (approved dealer roles only) |
 | public.next_doc_number(prefix) → text | `PI-2026-0001`; Asia/Kolkata year; sales/admin or service role |
+| public.catalogue_categories(brands brand_pool[] = null) → (category, products) | category chips with counts, read from products_public (security invoker, internal only) |
+| app.product_search_text(sku, name, sub_brand, categories, tags) → text | builds `products.search_text` |
 | public.admin_upsert_products(jsonb, prune bool) → jsonb | atomic product+variant upsert (by id, else sku_code / variant_sku); keeps existing images when payload has none; guarantees one hero; admin only |
 
 ## Triggers
 - `app.set_updated_at` on profiles, products, product_variants, orders_quotes, damage_claims, app_settings
-- `app.normalize_product` (UPPER sku, dedupe/trim categories, lowercase tags), `app.normalize_variant`, `app.normalize_customer` (UPPER gstin)
+- `app.normalize_product` (UPPER sku, dedupe/trim categories, lowercase tags, refresh search_text), `app.normalize_variant`, `app.normalize_customer` (UPPER gstin)
+- `app.stamp_claim_review` (damage_claims UPDATE): sets reviewed_by/reviewed_at when status or resolution_note changes
 - `app.guard_locked_order` (orders_quotes UPDATE/DELETE): once PI_LOCKED/ADVANCE_PAID/FULLY_PAID, totals/doc fields frozen; only payment fields, notes and forward status changes allowed; delete blocked
 - `app.guard_locked_items` (order_items INSERT/UPDATE/DELETE): blocked when parent order is locked
 
@@ -79,4 +84,5 @@ and `002_rls_policies.sql` (RLS, views, grants, storage policies). Keep this fil
 ## Storage buckets (private, 1 MB, webp/jpeg/png)
 - `product-images`: read internal + approved dealers; write admin. Path `products/<SKU>/<VARIANT_SKU>/<uuid>.webp`
 - `visiting-cards`: sales/admin read/insert; admin delete
-- `claim-photos`: internal insert; read own or admin; admin delete
+- `claim-photos`: internal insert only under `claims/<own uid>/`; read own or admin; admin delete (staff cannot delete submitted evidence;
+  abandoned uploads are removed server-side only when no claim references them)

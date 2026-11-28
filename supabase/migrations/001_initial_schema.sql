@@ -144,12 +144,26 @@ create index if not exists products_tags_gin on public.products using gin (tags)
 create index if not exists products_brand_idx on public.products(brand) where is_active;
 create index if not exists products_name_trgm on public.products using gin (name extensions.gin_trgm_ops);
 
+-- Lowercase searchable text (SKU, name, sub-brand, categories, tags); kept fresh by the
+-- normalize trigger, exposed in products_public. Added in M3 (see 003 for the backfill).
+alter table public.products add column if not exists search_text text not null default '';
+create index if not exists products_search_trgm on public.products using gin (search_text extensions.gin_trgm_ops);
+
+create or replace function app.product_search_text(
+  p_sku text, p_name text, p_sub_brand text, p_categories text[], p_tags text[]
+) returns text
+language sql immutable set search_path = '' as $$
+  select lower(concat_ws(' ', p_sku, p_name, p_sub_brand,
+                         array_to_string(p_categories, ' '), array_to_string(p_tags, ' ')))
+$$;
+
 create or replace function app.normalize_product() returns trigger
 language plpgsql set search_path = '' as $$
 begin
   new.sku_code := upper(btrim(new.sku_code));
   new.categories := coalesce(array(select distinct btrim(c) from unnest(new.categories) c where btrim(c) <> ''), '{}');
   new.tags := coalesce(array(select distinct lower(btrim(t)) from unnest(new.tags) t where btrim(t) <> ''), '{}');
+  new.search_text := app.product_search_text(new.sku_code, new.name, new.sub_brand, new.categories, new.tags);
   return new;
 end $$;
 drop trigger if exists products_normalize on public.products;

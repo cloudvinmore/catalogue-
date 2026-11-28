@@ -9,9 +9,11 @@ Spec: [docs/PRD.md](docs/PRD.md) · Progress: [docs/TASKS.md](docs/TASKS.md) · 
 2. **Database** (Supabase dashboard → SQL Editor → New query). Run each file's full contents, in order:
    1. `supabase/migrations/001_initial_schema.sql`
    2. `supabase/migrations/002_rls_policies.sql`
-   3. `supabase/seed.sql`
+   3. `supabase/migrations/003_catalogue_search_claims.sql`
+   4. `supabase/seed.sql`
 
-   All three are idempotent: re-running them is safe.
+   All files are idempotent: re-running them is safe. If you already ran the Milestone 2 versions of 001/002,
+   just run `003` (it adds catalogue search and claim review on top).
 3. **Environment**: copy `.env.example` to `.env.local` and fill
    - `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (Project Settings → API / API Keys)
    - `SUPABASE_SERVICE_ROLE_KEY` (same page, *secret* — server only)

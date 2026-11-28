@@ -51,6 +51,14 @@ export async function middleware(request: NextRequest) {
     return redirect;
   }
 
+  // Remember the presented brand pool so search/category links keep it (M4 sets it per customer).
+  if (pathname === '/catalogue') {
+    const brand = request.nextUrl.searchParams.get('brand')?.toUpperCase();
+    if (brand && ['WESTLA', 'WONDERWOOD', 'BOTH', 'GENERAL'].includes(brand) && request.cookies.get('indfurn_brand')?.value !== brand) {
+      response.cookies.set('indfurn_brand', brand, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 12 * 60 * 60 });
+    }
+  }
+
   response.headers.set('Cache-Control', 'private, no-store');
   return response;
 }

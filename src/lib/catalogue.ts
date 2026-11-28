@@ -1,0 +1,250 @@
+import 'server-only';
+import { cache } from 'react';
+import { cookies } from 'next/headers';
+import { createClient } from '@/lib/supabase/server';
+import { getSessionProfile } from '@/lib/auth/session';
+import { can } from '@/lib/auth/roles';
+import { assertPriceFree } from '@/lib/price-guard';
+import { round2 } from '@/lib/money';
+import { sanitizeSearch, signImagePaths } from '@/lib/products';
+import {
+  BRAND_COOKIE,
+  DEFAULT_BRAND_VIEW,
+  PRICE_MODE_COOKIE,
+  brandsForView,
+  parseBrandView,
+  type BrandView,
+  type CatalogueCard,
+  type CategoryChip,
+  type DetailVariant,
+  type Price,
+  type PriceMode,
+  type ProductDetail,
+  type SearchHit,
+} from '@/lib/catalogue-shared';
+import type { Brand, SessionProfile } from '@/lib/types';
+
+/*
+ * Role-aware catalogue reads.
+ *   priced viewers (super_admin, sales_staff) → base tables, explicit columns;
+ *       dp_price is selected ONLY in 'dealer' price mode.
+ *   everyone else (warehouse_staff)          → products_public / product_variants_public
+ *       ONLY, and the result passes assertPriceFree before leaving this module.
+ */
+
+export type Viewer = {
+  profile: SessionProfile;
+  priced: boolean;
+  priceMode: PriceMode | null; // null = no prices at all
+};
+
+export const getViewer = cache(async (): Promise<Viewer | null> => {
+  const profile = await getSessionProfile();
+  if (!profile) return null;
+  const priced = can(profile.role, 'viewPrices');
+  let priceMode: PriceMode | null = null;
+  if (priced) priceMode = (await cookies()).get(PRICE_MODE_COOKIE)?.value === 'dealer' ? 'dealer' : 'mrp';
+  return { profile, priced, priceMode };
+});
+
+export async function getBrandView(param?: string): Promise<BrandView> {
+  return parseBrandView(param) ?? parseBrandView((await cookies()).get(BRAND_COOKIE)?.value) ?? DEFAULT_BRAND_VIEW;
+}
+
+const CARD_COLS = 'id, sku_code, name, brand, sub_brand';
+const DETAIL_COLS = 'id, sku_code, name, brand, sub_brand, categories, description, specs, manufacturer_info, pieces_per_set, is_active';
+
+function priceCols(mode: PriceMode) {
+  return mode === 'dealer' ? 'mrp_price, dp_price' : 'mrp_price';
+}
+
+function toPrice(row: Record<string, unknown>, mode: PriceMode, delta = 0): Price {
+  const price: Price = { mrp: round2(Number(row.mrp_price) + delta) };
+  if (mode === 'dealer' && row.dp_price != null) price.dp = round2(Number(row.dp_price) + delta);
+  return price;
+}
+
+/** Product ids whose colour SKU or colour name matches the term (price-free view, any role). */
+async function variantMatches(supabase: Awaited<ReturnType<typeof createClient>>, term: string) {
+  const { data } = await supabase
+    .from('product_variants_public')
+    .select('product_id, variant_sku')
+    .or(`variant_sku.ilike.%${term}%,color_name.ilike.%${term}%`)
+    .limit(60);
+  return (data ?? []) as { product_id: string; variant_sku: string }[];
+}
+
+/** PostgREST filter: every word must appear in search_text, OR the product has a matching colour. */
+function searchFilter(term: string, variantProductIds: string[]) {
+  const words = term.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 5);
+  const all = words.map((w) => `search_text.ilike.%${w}%`).join(',');
+  const textClause = words.length > 1 ? `and(${all})` : all;
+  return variantProductIds.length ? `${textClause},id.in.(${[...new Set(variantProductIds)].join(',')})` : textClause;
+}
+
+export const getCategoryChips = cache(async (view?: BrandView): Promise<CategoryChip[]> => {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc('catalogue_categories', view ? { p_brands: brandsForView(view) } : {});
+  return ((data ?? []) as { category: string; products: number }[]).map((r) => ({ category: r.category, products: Number(r.products) }));
+});
+
+export type CatalogueQuery = { view: BrandView; q?: string; category?: string; limit: number };
+
+export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Promise<{ cards: CatalogueCard[]; hasMore: boolean }> {
+  const supabase = await createClient();
+  const term = sanitizeSearch(query.q);
+  const matches = term ? await variantMatches(supabase, term) : [];
+
+  const source = viewer.priced && viewer.priceMode ? 'products' : 'products_public';
+  const cols = viewer.priced && viewer.priceMode ? `${CARD_COLS}, ${priceCols(viewer.priceMode)}` : CARD_COLS;
+
+  let q = supabase.from(source).select(cols).in('brand', brandsForView(query.view)).order('name').limit(query.limit + 1);
+  if (source === 'products') q = q.eq('is_active', true);
+  if (query.category) q = q.contains('categories', [query.category]);
+  if (term) q = q.or(searchFilter(term, matches.map((m) => m.product_id)));
+
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as unknown as (Record<string, unknown> & { id: string })[];
+  const hasMore = rows.length > query.limit;
+  const page = rows.slice(0, query.limit);
+
+  // Swatches + hero photo always come from the price-free variants view.
+  const ids = page.map((r) => r.id);
+  const { data: variantRows } = ids.length
+    ? await supabase.from('product_variants_public').select('product_id, color_name, color_hex, images, is_hero').in('product_id', ids).order('is_hero', { ascending: false })
+    : { data: [] };
+  const byProduct = new Map<string, { color_name: string; color_hex: string | null; images: string[]; is_hero: boolean }[]>();
+  for (const v of variantRows ?? []) {
+    const list = byProduct.get(v.product_id) ?? [];
+    list.push(v);
+    byProduct.set(v.product_id, list);
+  }
+  const heroPath = (id: string) => {
+    const vs = byProduct.get(id) ?? [];
+    return (vs.find((v) => v.is_hero && v.images.length) ?? vs.find((v) => v.images.length))?.images[0] ?? null;
+  };
+  const urls = await signImagePaths(ids.map(heroPath).filter((p): p is string => !!p));
+
+  const cards: CatalogueCard[] = page.map((r) => {
+    const hero = heroPath(r.id);
+    const card: CatalogueCard = {
+      id: r.id,
+      sku_code: r.sku_code as string,
+      name: r.name as string,
+      brand: r.brand as Brand,
+      sub_brand: (r.sub_brand as string | null) ?? null,
+      heroUrl: hero ? urls[hero] ?? null : null,
+      swatches: (byProduct.get(r.id) ?? []).map((v) => ({ name: v.color_name, hex: v.color_hex })),
+    };
+    if (viewer.priced && viewer.priceMode) card.price = toPrice(r, viewer.priceMode);
+    return card;
+  });
+
+  return { cards: viewer.priced ? cards : assertPriceFree(cards, 'catalogue'), hasMore };
+}
+
+/** Resolve a sticker/URL SKU (product SKU or colour SKU) to a product id the viewer may see. */
+export async function resolveSku(viewer: Viewer, sku: string): Promise<{ productId: string; variantSku: string | null } | null> {
+  const supabase = await createClient();
+  const isAdmin = viewer.profile.role === 'super_admin';
+  // Admin may open hidden products through the base tables; everyone else uses the public views.
+  const variantSource = isAdmin ? 'product_variants' : 'product_variants_public';
+  const productSource = isAdmin ? 'products' : 'products_public';
+
+  const { data: v } = await supabase.from(variantSource).select('product_id, variant_sku').eq('variant_sku', sku).maybeSingle();
+  if (v) return { productId: v.product_id, variantSku: v.variant_sku };
+  const { data: p } = await supabase.from(productSource).select('id').eq('sku_code', sku).maybeSingle();
+  return p ? { productId: p.id, variantSku: null } : null;
+}
+
+export async function getProductDetail(viewer: Viewer, productId: string): Promise<ProductDetail | null> {
+  const supabase = await createClient();
+  const priced = viewer.priced && viewer.priceMode;
+  const isAdmin = viewer.profile.role === 'super_admin';
+
+  const productQuery = priced
+    ? supabase.from('products').select(`${DETAIL_COLS}, gst_rate, ${priceCols(viewer.priceMode!)}`).eq('id', productId)
+    : supabase.from('products_public').select(DETAIL_COLS).eq('id', productId);
+  const variantQuery = priced
+    ? supabase.from('product_variants').select('id, variant_sku, color_name, color_hex, is_hero, images, is_active, price_delta').eq('product_id', productId)
+    : supabase.from('product_variants_public').select('id, variant_sku, color_name, color_hex, is_hero, images, is_active').eq('product_id', productId);
+
+  const [{ data: row }, { data: variantRows }] = await Promise.all([
+    (isAdmin ? productQuery : productQuery.eq('is_active', true)).maybeSingle(),
+    variantQuery.order('is_hero', { ascending: false }).order('variant_sku'),
+  ]);
+  if (!row) return null;
+  const r = row as unknown as Record<string, unknown>;
+
+  const variants = ((variantRows ?? []) as unknown as (Record<string, unknown> & { images: string[]; is_active: boolean })[]).filter(
+    (v) => v.is_active || isAdmin,
+  );
+  const urls = await signImagePaths(variants.flatMap((v) => v.images));
+
+  const detail: ProductDetail = {
+    id: r.id as string,
+    sku_code: r.sku_code as string,
+    name: r.name as string,
+    brand: r.brand as Brand,
+    sub_brand: (r.sub_brand as string | null) ?? null,
+    categories: (r.categories as string[]) ?? [],
+    description: (r.description as string | null) ?? null,
+    specs: Object.fromEntries(Object.entries((r.specs as Record<string, unknown>) ?? {}).map(([k, v]) => [k, String(v ?? '')]).filter(([, v]) => v)),
+    manufacturer_info: (r.manufacturer_info as string | null) ?? null,
+    pieces_per_set: Number(r.pieces_per_set ?? 1),
+    is_active: Boolean(r.is_active),
+    variants: variants.map((v) => {
+      const out: DetailVariant = {
+        id: v.id as string,
+        variant_sku: v.variant_sku as string,
+        color_name: v.color_name as string,
+        color_hex: (v.color_hex as string | null) ?? null,
+        is_hero: Boolean(v.is_hero),
+        images: v.images.map((p) => urls[p]).filter(Boolean),
+      };
+      if (priced) out.price = toPrice(r, viewer.priceMode!, Number(v.price_delta ?? 0));
+      return out;
+    }),
+  };
+  if (priced) detail.gst_rate = Number(r.gst_rate);
+  return viewer.priced ? detail : assertPriceFree(detail, 'product');
+}
+
+/** Top-bar suggestions. Price-free for every role. */
+export async function searchProducts(term: string, limit = 8): Promise<SearchHit[]> {
+  const t = sanitizeSearch(term);
+  if (t.length < 2) return [];
+  const supabase = await createClient();
+  const matches = await variantMatches(supabase, t);
+  const { data } = await supabase
+    .from('products_public')
+    .select('id, sku_code, name, brand')
+    .or(searchFilter(t, matches.map((m) => m.product_id)))
+    .order('name')
+    .limit(limit);
+  const rows = (data ?? []) as { id: string; sku_code: string; name: string; brand: Brand }[];
+  if (!rows.length) return [];
+
+  const { data: vs } = await supabase
+    .from('product_variants_public')
+    .select('product_id, images, is_hero')
+    .in('product_id', rows.map((r) => r.id))
+    .order('is_hero', { ascending: false });
+  const thumbPath = new Map<string, string>();
+  for (const v of (vs ?? []) as { product_id: string; images: string[] }[]) if (!thumbPath.has(v.product_id) && v.images[0]) thumbPath.set(v.product_id, v.images[0]);
+  const urls = await signImagePaths([...thumbPath.values()]);
+  const upper = t.toUpperCase();
+
+  return assertPriceFree(
+    rows.map((r) => ({
+      id: r.id,
+      sku_code: r.sku_code,
+      name: r.name,
+      brand: r.brand,
+      thumbUrl: thumbPath.has(r.id) ? urls[thumbPath.get(r.id)!] ?? null : null,
+      matchedVariant: matches.find((m) => m.product_id === r.id && m.variant_sku.includes(upper))?.variant_sku ?? null,
+    })),
+    'search',
+  );
+}

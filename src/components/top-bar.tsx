@@ -1,32 +1,35 @@
 import Link from 'next/link';
-import { LogOut, QrCode, Search } from 'lucide-react';
+import { LogOut, QrCode, UserRound } from 'lucide-react';
 import { signOut } from '@/app/login/actions';
-import { can } from '@/lib/auth/roles';
+import { GlobalSearch } from '@/components/global-search';
+import { PriceModeToggle } from '@/components/price-mode-toggle';
+import type { CategoryChip, PriceMode } from '@/lib/catalogue-shared';
 import { ROLE_LABEL, type SessionProfile } from '@/lib/types';
 
-/** Persistent top bar on every internal screen: home, search, one-tap scanner, account. */
-export function TopBar({ profile }: { profile: SessionProfile }) {
-  // Catalogue search lands in Milestone 3; until then admin search goes to the product manager.
-  const searchAction = can(profile.role, 'manageProducts') ? '/admin/products' : undefined;
-
+/**
+ * Persistent bar on every internal screen: home, live search with category chips,
+ * one-tap scanner, account. Sales/admin get a second row with the active-customer slot
+ * (wired in M4) and the price view toggle.
+ */
+export function TopBar({
+  profile,
+  categories,
+  priceMode,
+}: {
+  profile: SessionProfile;
+  categories: CategoryChip[];
+  priceMode: PriceMode | null;
+}) {
   return (
-    <header className="sticky top-0 z-30 bg-ink text-white shadow-[0_1px_0_rgba(255,255,255,0.08)]">
-      <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 px-4">
-        <Link href="/" className="shrink-0 text-lg font-bold tracking-tight">
-          INDFURN<span className="text-accent">.</span>
+    <header className="sticky top-0 z-30 bg-ink text-white">
+      <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-4 sm:gap-3">
+        <Link href="/" className="shrink-0 text-lg font-bold tracking-tight" aria-label="INDFURN home">
+          <span className="hidden sm:inline">INDFURN</span>
+          <span className="sm:hidden">IF</span>
+          <span className="text-accent">.</span>
         </Link>
 
-        <form action={searchAction} className="relative min-w-0 flex-1" role="search">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
-          <input
-            name="q"
-            type="search"
-            disabled={!searchAction}
-            placeholder={searchAction ? 'Search name or SKU' : 'Search opens with the catalogue'}
-            aria-label="Search products"
-            className="h-10 w-full rounded-md bg-white pr-3 pl-9 text-sm text-ink placeholder:text-muted disabled:bg-white/85"
-          />
-        </form>
+        <GlobalSearch categories={categories} />
 
         <Link
           href="/scan"
@@ -36,7 +39,7 @@ export function TopBar({ profile }: { profile: SessionProfile }) {
           <QrCode className="size-5" />
         </Link>
 
-        <div className="hidden shrink-0 text-right leading-tight sm:block">
+        <div className="hidden shrink-0 text-right leading-tight md:block">
           <p className="text-sm font-medium">{profile.full_name.split(/\s+/)[0]}</p>
           <p className="text-xs text-white/60">{ROLE_LABEL[profile.role]}</p>
         </div>
@@ -46,6 +49,23 @@ export function TopBar({ profile }: { profile: SessionProfile }) {
           </button>
         </form>
       </div>
+
+      {priceMode ? (
+        <div className="border-t border-white/10 bg-ink-2">
+          <div className="mx-auto flex h-10 w-full max-w-6xl items-center justify-between gap-2 px-4">
+            {/* Active customer context pill — M4 replaces this slot with the live session customer. */}
+            <span
+              aria-disabled="true"
+              title="Customer visits arrive in the next update"
+              className="flex min-w-0 items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs text-white/75"
+            >
+              <UserRound className="size-3.5 shrink-0" />
+              <span className="truncate">No customer selected</span>
+            </span>
+            <PriceModeToggle mode={priceMode} />
+          </div>
+        </div>
+      ) : null}
     </header>
   );
 }
