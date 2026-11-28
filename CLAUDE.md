@@ -16,6 +16,7 @@ Schema reference: `docs/DB_SCHEMA.md`. Update TASKS.md (`- [x]`) as work lands.
 ```
 supabase/migrations/   001 schema+triggers+functions, 002 RLS+views+storage policies, 003 search+claims; seed.sql
 scripts/create-admin.ts  bootstrap first super_admin (service role)
+scripts/local-supabase/ zero-Docker local Supabase (PGlite + Auth/REST/Storage shim), dev seed, `dev:local` runner. Dev tooling only: src/ never branches on it
 src/middleware.ts       session refresh + redirect unauthenticated → /login (covers /p/[sku])
 src/lib/supabase/       server.ts (RSC/actions), client.ts (browser), admin.ts (service role, server-only)
 src/lib/auth/           roles.ts (capabilities), session.ts (getSessionProfile, requireRole)
@@ -78,7 +79,11 @@ npm run typecheck    # tsc --noEmit
 npm run lint
 npm run build
 npm run create-admin # interactive: first super_admin (needs SUPABASE_SERVICE_ROLE_KEY in .env.local)
+npm run dev:local    # local Supabase (PGlite, no Docker/cloud) + Next.js; writes .env.local, prints logins (EMP-001/002/003)
+npm run local:reset  # wipe + re-seed .local-supabase (stop dev:local first)
+npm run local:smoke  # self-test of the running local Supabase via supabase-js (52 checks)
 ```
+Local dev: `npm run dev:local` re-applies 00_platform + migrations + seed.sql automatically when those files change (hash in `.local-supabase/state.json`), so new migrations need no manual step. The shim runs every request as the caller's Postgres role, so RLS is real; if the app starts using a PostgREST/Storage feature the shim lacks, extend `scripts/local-supabase/` and add a check to `smoke.ts`.
 Migrations: run `001_*.sql`, `002_*.sql`, `003_*.sql`, then `supabase/seed.sql` in the Supabase SQL editor (all
 idempotent; keep them re-runnable in any order). Test SQL changes in PGlite with stubbed `auth`/`storage` before
 handing them over. After changing SQL, update `docs/DB_SCHEMA.md`.

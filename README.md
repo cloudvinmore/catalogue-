@@ -3,7 +3,31 @@
 Internal showroom and expo catalogue for INDFURN staff (Phase 1, before 10 Dec 2026).
 Spec: [docs/PRD.md](docs/PRD.md) · Progress: [docs/TASKS.md](docs/TASKS.md) · Schema: [docs/DB_SCHEMA.md](docs/DB_SCHEMA.md) · Rules for contributors/agents: [CLAUDE.md](CLAUDE.md)
 
-## First-time setup
+## Quick start without a cloud project (Windows-friendly, no Docker)
+
+```
+npm install
+npm run dev:local
+```
+One command starts a local stand-in for Supabase (real Postgres via PGlite + Auth/REST/Storage on
+`http://127.0.0.1:54321`, data in the git-ignored `.local-supabase/`), writes `.env.local`, applies the migrations and
+seed on startup, and runs Next.js on <http://localhost:3000>. It prints a login cheat sheet:
+
+| Role | Employee ID | Password |
+|---|---|---|
+| Super Admin | `EMP-001` | `Admin@12345` |
+| Sales Staff | `EMP-002` | `Sales@12345` |
+| Warehouse Staff | `EMP-003` | `Store@12345` |
+
+Eight sample products (WESTLA / WONDERWOOD / GENERAL, with colour variants) and one open claim are pre-loaded.
+`npm run local:reset` wipes the local data and rebuilds it (stop `dev:local` first). `npm run local:smoke` checks the
+local server with the real `supabase-js` client (auth, embedded selects, RPC, RLS/price isolation, storage).
+`src/` has no local-mode branches: it only reads `NEXT_PUBLIC_SUPABASE_URL` and the keys, so moving to a real Supabase
+(cloud or self-hosted on a VPS) means replacing `.env.local` with the values from `.env.example` and following the
+setup below. If you already had a `.env.local`, `dev:local` keeps a copy as `.env.local.backup`.
+Local only: fixed dev keys, no email sending, throwaway data. Never use it for real customers.
+
+## First-time setup (real Supabase project)
 
 1. **Install**: `npm install`
 2. **Database** (Supabase dashboard → SQL Editor → New query). Run each file's full contents, in order:
@@ -27,7 +51,11 @@ Spec: [docs/PRD.md](docs/PRD.md) · Progress: [docs/TASKS.md](docs/TASKS.md) · 
 ## Scripts
 | Command | What it does |
 |---|---|
-| `npm run dev` | Dev server |
+| `npm run dev` | Dev server (against whatever `.env.local` points at) |
+| `npm run dev:local` | Local Supabase stand-in + Next.js dev server, one command, no Docker or cloud project |
+| `npm run local:supabase` | Only the local Supabase stand-in (run `npm run dev` yourself in another terminal) |
+| `npm run local:reset` | Wipe and rebuild the local database, photos and sample data |
+| `npm run local:smoke` | Self-test of the running local Supabase through `supabase-js` |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
 | `npm run build` / `npm start` | Production build / serve |

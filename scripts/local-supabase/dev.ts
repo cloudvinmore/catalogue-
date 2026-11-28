@@ -1,0 +1,131 @@
+/**
+ * `npm run dev:local` — one command, no Docker, no cloud project:
+ *   1. writes/refreshes .env.local with local Supabase values (backing up any real one first)
+ *   2. starts the local Supabase stand-in (PGlite + Auth/REST/Storage shim), applying migrations + seed
+ *   3. starts `next dev`, then prints the login cheat sheet once Next.js is ready
+ * Nothing under src/ knows about any of this: it only reads NEXT_PUBLIC_SUPABASE_URL & friends.
+ */
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import { ANON_KEY, API_URL, DEV_USERS, ENV_MARKER, ROOT, SERVICE_ROLE_KEY, envFileBody } from './config';
+import { isOurServerRunning, startLocalSupabase, type LocalSupabase } from './server';
+
+const ENV_FILE = path.join(ROOT, '.env.local');
+
+function portFree(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const s = net.createServer();
+    s.once('error', () => resolve(false));
+    s.once('listening', () => s.close(() => resolve(true)));
+    s.listen(port);
+  });
+}
+
+async function pickAppPort(): Promise<number> {
+  const wanted = Number(process.env.PORT ?? 3000);
+  for (let p = wanted; p < wanted + 10; p++) if (await portFree(p)) return p;
+  throw new Error(`No free port between ${wanted} and ${wanted + 9} for Next.js.`);
+}
+
+function writeEnvFile(appUrl: string) {
+  const body = envFileBody(appUrl);
+  if (fs.existsSync(ENV_FILE)) {
+    const current = fs.readFileSync(ENV_FILE, 'utf8');
+    if (current === body) return;
+    if (!current.includes(ENV_MARKER)) {
+      let backup = path.join(ROOT, '.env.local.backup');
+      if (fs.existsSync(backup)) backup = path.join(ROOT, `.env.local.backup-${Date.now()}`);
+      fs.copyFileSync(ENV_FILE, backup);
+      console.log(`Your existing .env.local was kept as ${path.basename(backup)} (git-ignored). Copy it back over .env.local to use that Supabase again.`);
+    }
+  }
+  fs.writeFileSync(ENV_FILE, body);
+}
+
+function cheatSheet(appUrl: string) {
+  const line = '-'.repeat(66);
+  const rows = DEV_USERS.map((u) => `   ${u.label.padEnd(16)} ${u.code.padEnd(8)}  ${u.password}`).join('\n');
+  console.log(`
+${line}
+ INDFURN local dev is ready
+${line}
+ App                ${appUrl}
+ Local Supabase     ${API_URL}   (Auth + REST + Storage; data in .local-supabase/)
+
+ Log in at ${appUrl}/login  (Employee ID, then password)
+   ${'Role'.padEnd(16)} ${'ID'.padEnd(8)}  Password
+${rows}
+
+ Reset local data   Ctrl+C here, then:  npm run local:reset
+ Use real Supabase  replace .env.local with your cloud/VPS values (see .env.example),
+                    then run:  npm run dev      (src/ needs no changes)
+ Request log        .local-supabase/server.log
+${line}
+`);
+}
+
+function killTree(child: ChildProcess | null) {
+  if (!child || child.pid === undefined || child.exitCode !== null) return;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+  else child.kill('SIGTERM');
+}
+
+async function main() {
+  const nextBin = path.join(ROOT, 'node_modules', 'next', 'dist', 'bin', 'next');
+  if (!fs.existsSync(nextBin)) throw new Error('Dependencies are missing. Run "npm install" first.');
+
+  const appPort = await pickAppPort();
+  const appUrl = `http://localhost:${appPort}`;
+  writeEnvFile(appUrl);
+
+  let sb: LocalSupabase | null = null;
+  if (await isOurServerRunning()) {
+    console.log(`Local Supabase is already running at ${API_URL}; reusing it.`);
+  } else {
+    console.log('Starting the local Supabase (the first run builds the database, this can take ~30 seconds)...');
+    sb = await startLocalSupabase();
+    console.log(`Local Supabase ready at ${API_URL}`);
+  }
+
+  const env = {
+    ...process.env,
+    NEXT_PUBLIC_SUPABASE_URL: API_URL,
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: ANON_KEY,
+    SUPABASE_SERVICE_ROLE_KEY: SERVICE_ROLE_KEY,
+    NEXT_PUBLIC_APP_URL: appUrl,
+    FORCE_COLOR: '1',
+  };
+  const next = spawn(process.execPath, [nextBin, 'dev', '-p', String(appPort)], { cwd: ROOT, env, stdio: ['inherit', 'pipe', 'pipe'] });
+
+  let sheetShown = false;
+  const forward = (stream: NodeJS.WriteStream) => (chunk: Buffer) => {
+    stream.write(chunk);
+    if (!sheetShown && /Ready in/.test(chunk.toString('utf8'))) {
+      sheetShown = true;
+      cheatSheet(appUrl);
+    }
+  };
+  next.stdout?.on('data', forward(process.stdout));
+  next.stderr?.on('data', forward(process.stderr));
+
+  let stopping = false;
+  const shutdown = async (code: number) => {
+    if (stopping) return;
+    stopping = true;
+    console.log('\nStopping...');
+    killTree(next);
+    await sb?.close();
+    process.exit(code);
+  };
+  process.on('SIGINT', () => void shutdown(0));
+  process.on('SIGTERM', () => void shutdown(0));
+  process.on('SIGHUP', () => void shutdown(0));
+  next.on('exit', (code) => void shutdown(code ?? 0));
+}
+
+main().catch((e) => {
+  console.error(`\nCould not start: ${e instanceof Error ? e.message : e}`);
+  process.exit(1);
+});

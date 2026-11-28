@@ -53,6 +53,13 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] Negotiation strip (qty, `%`/`₹` discount, save to draft) — moved to M5: needs the M4 active customer + draft order
 - [ ] Claim → optional customer link — moved to M4: needs the customers module
 
+## Dev tooling — local Supabase (no Docker, no cloud)
+- [x] `npm run dev:local`: PGlite-backed Auth + PostgREST + Storage stand-in (`scripts/local-supabase/`), `.env.local` writer,
+      Next.js dev server, login cheat sheet; migrations + `seed.sql` auto-applied (re-applied when the SQL changes)
+- [x] Dev seed: EMP-001 super_admin, EMP-002 sales_staff, EMP-003 warehouse_staff; 8 products with colour variants + photos; 1 claim
+- [x] `npm run local:reset` (wipe + rebuild), `npm run local:smoke` (52 supabase-js checks), `.local-supabase/` git-ignored
+- [ ] Extend the shim when M4/M5 need more (e.g. `gst_cache` upserts, payment webhook route): add a check to `smoke.ts` first
+
 ## Milestone 4 — Customers, returning lookup & GST health
 - [ ] Replace top-bar customer slot + price toggle with the active session customer (segment decides DP vs MRP)
 - [ ] Claim form: optional customer link (sales/admin)
@@ -97,3 +104,9 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] 2026-11-28 (M3): typecheck, lint, build clean.
 - [ ] Live Supabase end-to-end: create admin, sign in, add product with photos, import Excel, print stickers, scan one
 - [ ] Live check: warehouse login → browser DevTools network shows no price fields (repeat the mock audit on real data)
+- [x] 2026-11-28 (local Supabase): `npm run dev:local` verified end to end in the browser against the PGlite stand-in —
+      sign in as EMP-001/002/003 (ID lookup, password, session cookies, sign out); `/admin/products` (embedded
+      `product_variants(*)`, signed hero photos), `/catalogue`, `/scan`, `/claims/new` (browser WebP upload to Storage →
+      claim saved → thumbnail), all `/admin/*` pages, price toggle; warehouse HTML/RSC/JSON for catalogue, product,
+      `/p/<SKU>`, search and claims contain no price keys or ₹; `local:reset` and a force-killed server recover cleanly;
+      sessions survive a reset (fixed user ids). `local:smoke` 52/52, typecheck and lint clean.

@@ -25,3 +25,6 @@ Thumbs.db
 # supabase cli local state
 supabase/.temp/
 supabase/.branches/
+
+# local Supabase stand-in (npm run dev:local): database, photos, logs
+.local-supabase/
