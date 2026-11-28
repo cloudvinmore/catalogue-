@@ -145,8 +145,8 @@ async function putObject(db: Db, bucket: string, name: string, data: Buffer, mim
 const svgObject = (db: Db, bucket: string, name: string, svg: string, ownerId: string | null) => putObject(db, bucket, name, Buffer.from(svg, 'utf8'), 'image/svg+xml', ownerId);
 
 /** `sampleProducts: false` when the real catalogue in products/ will be imported instead. */
-export async function seedDev(db: Db, log: (m: string) => void = () => {}, opts: { sampleProducts?: boolean } = {}) {
-  // ---- staff ----
+/** Idempotent: inserts any dev login that is missing (so existing local databases gain new test users). */
+export async function ensureDevUsers(db: Db) {
   for (const u of DEV_USERS) {
     const email = `${u.code.toLowerCase()}@staff.indfurn.local`;
     await db.query(
@@ -156,12 +156,19 @@ export async function seedDev(db: Db, log: (m: string) => void = () => {}, opts:
       [u.id, email, u.password, JSON.stringify({ employee_code: u.code })],
     );
     await db.query(
-      `insert into public.profiles (id, employee_code, full_name, designation, department, role, approval_status, is_active)
-       values ($1::uuid, $2, $3, $4, $5, $6::public.user_role, 'APPROVED', true)
+      `insert into public.profiles (id, employee_code, full_name, designation, department, role, approval_status, is_active,
+                                    organisation, doj, blood_group, phone, emergency_phone)
+       values ($1::uuid, $2, $3, $4, $5, $6::public.user_role, 'APPROVED', true,
+               coalesce($7, 'Indfurn'), $8::date, $9, $10, $11)
        on conflict (id) do nothing`,
-      [u.id, u.code, u.name, u.designation, u.department, u.role],
+      [u.id, u.code, u.name, u.designation, u.department, u.role, u.organisation ?? null, u.doj ?? null, u.blood_group ?? null, u.phone ?? null, u.emergency_phone ?? null],
     );
   }
+}
+
+/** `sampleProducts: false` when the real catalogue in products/ will be imported instead. */
+export async function seedDev(db: Db, log: (m: string) => void = () => {}, opts: { sampleProducts?: boolean } = {}) {
+  await ensureDevUsers(db);
   const admin = DEV_USERS[0];
 
   if (opts.sampleProducts === false) {

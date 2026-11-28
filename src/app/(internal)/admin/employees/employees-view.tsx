@@ -9,7 +9,8 @@ import { Button } from '@/components/ui/button';
 import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox, Field, Input, Select } from '@/components/ui/form';
-import { employeeSchema, type EmployeeInput } from '@/lib/validation/employee';
+import { BLOOD_GROUPS, employeeSchema, type EmployeeInput } from '@/lib/validation/employee';
+import { buildStaffCardText } from '@/lib/auth/employee';
 import { INTERNAL_ROLES, ROLE_LABEL, type EmployeeRow, type InternalRole } from '@/lib/types';
 import { buildStickerPdf, downloadBlob, type StickerLayout } from '@/lib/qr/stickers';
 import { cn } from '@/lib/utils';
@@ -20,6 +21,7 @@ export function EmployeesView({ employees, currentUserId }: { employees: Employe
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [layout, setLayout] = useState<StickerLayout>('A4_24');
   const [printing, setPrinting] = useState(false);
+  const [cardQr, setCardQr] = useState(true); // full company card text vs. compact code-only QR
 
   async function printQr() {
     const chosen = employees.filter((e) => selected.has(e.id) && e.employee_code);
@@ -27,7 +29,11 @@ export function EmployeesView({ employees, currentUserId }: { employees: Employe
     setPrinting(true);
     try {
       const blob = await buildStickerPdf(
-        chosen.map((e) => ({ qr: e.employee_code!, title: e.full_name, lines: [e.employee_code!, e.designation ?? ROLE_LABEL[e.role], 'INDFURN staff ID'] })),
+        chosen.map((e) => ({
+          qr: cardQr ? buildStaffCardText({ ...e, employee_code: e.employee_code! }) : e.employee_code!,
+          title: e.full_name,
+          lines: [e.employee_code!, e.designation ?? ROLE_LABEL[e.role], 'INDFURN staff ID'],
+        })),
         layout,
       );
       downloadBlob(blob, `indfurn-staff-id-qr-${new Date().toISOString().slice(0, 10)}.pdf`);
@@ -43,11 +49,17 @@ export function EmployeesView({ employees, currentUserId }: { employees: Employe
           <UserPlus /> {showCreate ? 'Close form' : 'Add staff member'}
         </Button>
         <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Checkbox
+            label="Full card QR"
+            checked={cardQr}
+            onChange={(ev) => setCardQr(ev.target.checked)}
+            title="On: the QR holds the whole company card text (name, ID, designation, blood group, phones). Off: only the employee ID. Either way the QR only fills in the ID at sign-in."
+          />
           <Select value={layout} onChange={(e) => setLayout(e.target.value as StickerLayout)} className="w-auto" aria-label="ID QR label format">
             <option value="A4_24">A4 · 24 per sheet</option>
             <option value="A4_40">A4 · 40 per sheet</option>
             <option value="T50x50">Thermal 50 × 50 mm</option>
-            <option value="T50x25">Thermal 50 × 25 mm</option>
+            <option value="T50x25">Thermal 50 × 25 mm (code-only QR)</option>
           </Select>
           <Button variant="outline" onClick={printQr} disabled={!selected.size || printing}>
             {printing ? <Loader2 className="animate-spin" /> : <Printer />} ID card QR ({selected.size})
@@ -85,7 +97,19 @@ function CreateEmployee({ onDone }: { onDone: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const { register, handleSubmit, formState, reset } = useForm<EmployeeInput>({
     resolver: zodResolver(employeeSchema),
-    defaultValues: { employee_code: '', full_name: '', phone: '', designation: '', department: '', role: 'sales_staff', password: '' },
+    defaultValues: {
+      employee_code: '',
+      full_name: '',
+      phone: '',
+      designation: '',
+      department: '',
+      organisation: 'Indfurn',
+      doj: '',
+      blood_group: '',
+      emergency_phone: '',
+      role: 'sales_staff',
+      password: '',
+    },
   });
   const err = formState.errors;
 
@@ -110,19 +134,38 @@ function CreateEmployee({ onDone }: { onDone: () => void }) {
           )}
         >
           <Field label="Employee ID" error={err.employee_code?.message}>
-            <Input {...register('employee_code')} placeholder="EMP-014" className="uppercase" />
+            <Input {...register('employee_code')} placeholder="IN1026" className="uppercase" />
           </Field>
           <Field label="Full name" error={err.full_name?.message}>
             <Input {...register('full_name')} />
           </Field>
-          <Field label="Mobile" error={err.phone?.message}>
-            <Input {...register('phone')} inputMode="numeric" maxLength={10} />
+          <Field label="Mobile" error={err.phone?.message} hint="Spaces and +91 are fine">
+            <Input {...register('phone')} inputMode="tel" autoComplete="off" />
           </Field>
           <Field label="Designation" error={err.designation?.message}>
             <Input {...register('designation')} placeholder="Sales Executive" />
           </Field>
           <Field label="Department" error={err.department?.message}>
             <Input {...register('department')} placeholder="Showroom" />
+          </Field>
+          <Field label="Organisation" error={err.organisation?.message}>
+            <Input {...register('organisation')} />
+          </Field>
+          <Field label="Date of joining" error={err.doj?.message}>
+            <Input type="date" {...register('doj')} />
+          </Field>
+          <Field label="Blood group" error={err.blood_group?.message}>
+            <Select {...register('blood_group')}>
+              <option value="">Not set</option>
+              {BLOOD_GROUPS.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Emergency number" error={err.emergency_phone?.message}>
+            <Input {...register('emergency_phone')} inputMode="tel" autoComplete="off" />
           </Field>
           <Field label="App role" error={err.role?.message}>
             <Select {...register('role')}>
@@ -168,6 +211,10 @@ function EmployeeItem({
     phone: e.phone ?? '',
     designation: e.designation ?? '',
     department: e.department ?? '',
+    organisation: e.organisation ?? '',
+    doj: e.doj ?? '',
+    blood_group: e.blood_group ?? '',
+    emergency_phone: e.emergency_phone ?? '',
     role: e.role as InternalRole,
   });
   const [newPassword, setNewPassword] = useState('');
@@ -182,13 +229,14 @@ function EmployeeItem({
   return (
     <li className={cn('p-3', !e.is_active && 'bg-paper')}>
       <div className="flex flex-wrap items-center gap-3">
-        <input type="checkbox" aria-label={`Select ${e.full_name}`} checked={selected} onChange={(ev) => onSelect(ev.target.checked)} className="size-4 accent-[var(--accent-strong)]" />
+        <input type="checkbox" aria-label={`Select ${e.full_name}`} checked={selected} onChange={(ev) => onSelect(ev.target.checked)} className="size-4 accent-[var(--ink)]" />
         <div className="min-w-0 flex-1">
           <p className="font-semibold">
             {e.full_name} {isSelf ? <span className="text-xs font-normal text-muted">(you)</span> : null}
           </p>
           <p className="text-sm text-muted">
-            {e.employee_code} · {e.designation ?? '—'} {e.phone ? `· ${e.phone}` : ''}
+            {e.employee_code}, {e.designation ?? 'no designation'}
+            {e.phone ? `, ${e.phone}` : ''}
           </p>
         </div>
         <Badge>{ROLE_LABEL[e.role]}</Badge>
@@ -204,7 +252,7 @@ function EmployeeItem({
             <Input value={form.full_name} onChange={(ev) => setForm({ ...form, full_name: ev.target.value })} />
           </Field>
           <Field label="Mobile">
-            <Input value={form.phone} inputMode="numeric" maxLength={10} onChange={(ev) => setForm({ ...form, phone: ev.target.value })} />
+            <Input value={form.phone} inputMode="tel" onChange={(ev) => setForm({ ...form, phone: ev.target.value })} />
           </Field>
           <Field label="App role">
             <Select value={form.role} disabled={isSelf} onChange={(ev) => setForm({ ...form, role: ev.target.value as InternalRole })}>
@@ -220,6 +268,25 @@ function EmployeeItem({
           </Field>
           <Field label="Department">
             <Input value={form.department} onChange={(ev) => setForm({ ...form, department: ev.target.value })} />
+          </Field>
+          <Field label="Organisation">
+            <Input value={form.organisation} onChange={(ev) => setForm({ ...form, organisation: ev.target.value })} />
+          </Field>
+          <Field label="Date of joining">
+            <Input type="date" value={form.doj} onChange={(ev) => setForm({ ...form, doj: ev.target.value })} />
+          </Field>
+          <Field label="Blood group">
+            <Select value={form.blood_group} onChange={(ev) => setForm({ ...form, blood_group: ev.target.value })}>
+              <option value="">Not set</option>
+              {BLOOD_GROUPS.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Emergency number">
+            <Input value={form.emergency_phone} inputMode="tel" onChange={(ev) => setForm({ ...form, emergency_phone: ev.target.value })} />
           </Field>
           <div className="flex items-end">
             <Button variant="dark" disabled={pending} onClick={() => run(() => updateEmployee({ id: e.id, ...form }), 'Details saved.')}>

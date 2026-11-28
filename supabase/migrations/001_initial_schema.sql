@@ -66,6 +66,10 @@ create table if not exists public.profiles (
   phone                 text,
   designation           text,
   department            text,
+  organisation          text default 'Indfurn',   -- ID card details (004 adds the same columns to existing databases)
+  doj                   date,
+  blood_group           text,
+  emergency_phone       text,
   role                  public.user_role not null,
   dealer_org_id         uuid references public.dealer_orgs(id) on delete set null,
   approval_status       public.approval_status not null default 'APPROVED',

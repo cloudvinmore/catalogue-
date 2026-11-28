@@ -9,16 +9,61 @@ export const password = z
   .regex(/[A-Za-z]/, 'Include a letter')
   .regex(/[0-9]/, 'Include a number');
 
+/**
+ * "799 414 6444", "799-414-6444", "(799) 414 6444", "+91 79941 46444", "07994146444" -> "7994146444".
+ * Anything that still is not 10 digits is returned as-is so validation reports it.
+ */
+export function normalizePhone(raw: string): string {
+  let v = raw.replace(/[\s\-().]/g, '');
+  if (/^\+?91[0-9]{10}$/.test(v)) v = v.slice(-10);
+  else if (/^0[0-9]{10}$/.test(v)) v = v.slice(1);
+  return v;
+}
+
+/** "b+", "B +VE", "b positive", "ab-ve" -> "B+ve" / "AB-ve". Unrecognised text is returned unchanged. */
+export function normalizeBloodGroup(raw: string): string {
+  const v = raw.trim().toLowerCase().replace(/\s+/g, '');
+  const m = /^(ab|a|b|o)(\+|-|positive|negative|pos|neg)(ve)?$/.exec(v);
+  if (!m) return raw.trim();
+  return `${m[1].toUpperCase()}${m[2].startsWith('+') || m[2].startsWith('pos') ? '+' : '-'}ve`;
+}
+
+export const BLOOD_GROUPS = ['A+ve', 'A-ve', 'B+ve', 'B-ve', 'AB+ve', 'AB-ve', 'O+ve', 'O-ve'] as const;
+
+/** Optional 10-digit Indian mobile, tolerant of spaces, hyphens and +91. */
+export const mobile = z
+  .string()
+  .default('')
+  .transform((v) => normalizePhone(v.trim()))
+  .pipe(z.string().regex(/^([6-9][0-9]{9})?$/, '10-digit mobile number'));
+
+const isoDate = z
+  .string()
+  .trim()
+  .default('')
+  .refine((v) => v === '' || (/^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))), 'Pick a valid date');
+
+const bloodGroup = z
+  .string()
+  .default('')
+  .transform((v) => normalizeBloodGroup(v))
+  .pipe(z.string().refine((v) => v === '' || (BLOOD_GROUPS as readonly string[]).includes(v), 'Choose a blood group'));
+
+/** Optional staff ID card details (also printed in the card QR). */
+export const cardFields = {
+  organisation: z.string().trim().max(60).default('Indfurn'),
+  doj: isoDate,
+  blood_group: bloodGroup,
+  emergency_phone: mobile,
+};
+
 export const employeeSchema = z.object({
-  employee_code: z.string().trim().toUpperCase().regex(EMPLOYEE_CODE_RE, 'Like EMP-014 (letters, numbers, dash)'),
+  employee_code: z.string().trim().toUpperCase().regex(EMPLOYEE_CODE_RE, 'Like IN1026 or EMP-014 (letters, numbers, dash)'),
   full_name: z.string().trim().min(2, 'Enter the full name').max(100),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^([6-9][0-9]{9})?$/, '10-digit mobile number')
-    .default(''),
+  phone: mobile,
   designation: z.string().trim().max(60).default(''),
   department: z.string().trim().max(60).default(''),
+  ...cardFields,
   role: z.enum(INTERNAL_ROLES, { error: 'Choose a role' }),
   password,
 });

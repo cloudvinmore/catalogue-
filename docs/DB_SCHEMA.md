@@ -2,8 +2,9 @@
 
 Source of truth: `supabase/migrations/001_initial_schema.sql` (tables, enums, triggers, functions, buckets),
 `002_rls_policies.sql` (RLS, views, grants, storage policies) and `003_catalogue_search_claims.sql` (M3: search,
-category chips, claim review; also the upgrade path for databases created with the M2 versions of 001/002).
-All files are idempotent and safe to re-run in any order after the first 001 → 002 → 003 run. Keep this file in sync.
+category chips, claim review; also the upgrade path for databases created with the M2 versions of 001/002) and
+`004_staff_card_fields.sql` (staff ID card columns on `profiles`; 001 declares them too for fresh installs).
+All files are idempotent and safe to re-run in any order after the first 001 → 002 → 003 → 004 run. Keep this file in sync.
 
 ## Enums (schema `public`)
 | Enum | Values |
@@ -28,7 +29,7 @@ All files are idempotent and safe to re-run in any order after the first 001 →
 ## Tables
 | # | Table | Columns (key constraints) |
 |---|---|---|
-| 1 | profiles | id (PK→auth.users, cascade), employee_code (unique, UPPER, required for internal roles), username (unique), full_name, phone, designation, department, role, dealer_org_id→dealer_orgs, approval_status (APPROVED), assigned_salesman_id→profiles, can_share (false), is_active (true), created_at, updated_at |
+| 1 | profiles | id (PK→auth.users, cascade), employee_code (unique, UPPER, required for internal roles), username (unique), full_name, phone, designation, department, organisation ('Indfurn'), doj (date), blood_group (`A|B|AB|O` + `+ve`/`-ve`), emergency_phone (`^[6-9]\d{9}$`), role, dealer_org_id→dealer_orgs, approval_status (APPROVED), assigned_salesman_id→profiles, can_share (false), is_active (true), created_at, updated_at |
 | 2 | dealer_orgs *(P2)* | id, shop_name, gstin, assigned_brand brand_view (BOTH), default_markup_type (PERCENT), default_markup_value (0), created_at |
 | 3 | products | id, sku_code (unique, UPPER, 2–40), name, brand brand_pool, sub_brand, categories text[] (GIN), description, specs jsonb, manufacturer_info, dp_price numeric(10,2), mrp_price numeric(10,2), gst_rate (18.00, 0–28), pieces_per_set (1), tags text[] (GIN, lowercased), is_active, created_at, updated_at, search_text (lowercase SKU + name + sub-brand + categories + tags, trigger-maintained, trigram index). Trigram index on name |
 | 4 | product_variants | id, product_id→products (cascade), variant_sku (unique, UPPER), color_name, color_hex (#RRGGBB), price_delta (0), images text[] (storage paths in `product-images`), is_hero (max one per product, partial unique index), is_active, created_at, updated_at |

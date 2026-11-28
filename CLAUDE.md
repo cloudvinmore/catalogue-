@@ -14,7 +14,7 @@ Schema reference: `docs/DB_SCHEMA.md`. Update TASKS.md (`- [x]`) as work lands.
 
 ## Folder map
 ```
-supabase/migrations/   001 schema+triggers+functions, 002 RLS+views+storage policies, 003 search+claims; seed.sql
+supabase/migrations/   001 schema+triggers+functions, 002 RLS+views+storage policies, 003 search+claims, 004 staff ID card fields; seed.sql
 scripts/create-admin.ts  bootstrap first super_admin (service role)
 scripts/local-supabase/ zero-Docker local Supabase (PGlite + Auth/REST/Storage shim), dev seed, `dev:local` runner. Dev tooling only: src/ never branches on it
 src/middleware.ts       session refresh + redirect unauthenticated → /login (covers /p/[sku])
@@ -62,6 +62,11 @@ A role only counts when `profiles.is_active` and `approval_status = 'APPROVED'` 
 ## Auth details
 Staff sign in with a synthetic email `<employee_code lowercased>@staff.indfurn.local` + password
 (`src/lib/auth/employee.ts`). Admin creates staff from `/admin/employees` (service role `auth.admin.createUser`).
+The company ID card QR holds readable multi-line text (`Staff Name: ...`, `Staff ID: IN1026`, `Designation`, `Organisation`, `Department`,
+`DOJ`, `Blood Group`, `Phone No`, `EM NO`). `parseEmployeeQr` extracts ONLY the `employee_code` from it (also accepts bare codes and `?emp=` URLs);
+role, active status and the password always come from Supabase, never from the QR. `buildStaffCardText` produces the card text for printing
+(admin can switch to a code-only QR). Phones are normalised (`normalizePhone`) and card fields live on `profiles` (migration 004).
+The owner (`super_admin`) signs in with ID + password; carrying a card is optional.
 
 ## Look and feel
 Quiet showroom: alabaster canvas `#FAF9F7`, white hairline surfaces, charcoal `#18181B` text AND primary actions (no coloured buttons).
@@ -89,10 +94,10 @@ npm run create-admin # interactive: first super_admin (needs SUPABASE_SERVICE_RO
 npm run dev:local    # local Supabase (PGlite, no Docker/cloud) + Next.js; writes .env.local, prints logins (EMP-001/002/003)
 npm run local:reset  # wipe + re-seed .local-supabase (stop dev:local first)
 npm run import:products # real catalogue from products/ (git-ignored) -> products, colours, WebP photos; dev:local runs it for you
-npm run local:smoke  # self-test of the running local Supabase via supabase-js (52 checks)
+npm run local:smoke  # self-test of the running local Supabase via supabase-js (62 checks)
 ```
 Local dev: `npm run dev:local` re-applies 00_platform + migrations + seed.sql automatically when those files change (hash in `.local-supabase/state.json`), so new migrations need no manual step. The shim runs every request as the caller's Postgres role, so RLS is real; if the app starts using a PostgREST/Storage feature the shim lacks, extend `scripts/local-supabase/` and add a check to `smoke.ts`.
-Migrations: run `001_*.sql`, `002_*.sql`, `003_*.sql`, then `supabase/seed.sql` in the Supabase SQL editor (all
+Migrations: run `001_*.sql` … `004_*.sql` in order, then `supabase/seed.sql` in the Supabase SQL editor (all
 idempotent; keep them re-runnable in any order). Test SQL changes in PGlite with stubbed `auth`/`storage` before
 handing them over. After changing SQL, update `docs/DB_SCHEMA.md`.
 

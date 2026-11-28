@@ -64,11 +64,45 @@ export const ANON_KEY = signJwt({ iss: 'supabase-local', role: 'anon', iat: 1_70
 export const SERVICE_ROLE_KEY = signJwt({ iss: 'supabase-local', role: 'service_role', iat: 1_700_000_000, exp: FAR_FUTURE });
 
 /** Fixed ids so browser sessions stay valid across `local:reset`. */
-export const DEV_USERS = [
+export type DevUser = {
+  id: string;
+  code: string;
+  name: string;
+  designation: string;
+  department: string;
+  role: 'super_admin' | 'sales_staff' | 'warehouse_staff';
+  password: string;
+  label: string;
+  /** Optional company ID card details (migration 004). */
+  organisation?: string;
+  doj?: string;
+  blood_group?: string;
+  phone?: string;
+  emergency_phone?: string;
+};
+
+export const DEV_USERS: readonly DevUser[] = [
   { id: '00000000-0000-4000-8000-000000000001', code: 'EMP-001', name: 'Local Admin', designation: 'Managing Director', department: 'Management', role: 'super_admin', password: 'Admin@12345', label: 'Super Admin' },
   { id: '00000000-0000-4000-8000-000000000002', code: 'EMP-002', name: 'Local Sales', designation: 'Sales Executive', department: 'Sales', role: 'sales_staff', password: 'Sales@12345', label: 'Sales Staff' },
   { id: '00000000-0000-4000-8000-000000000003', code: 'EMP-003', name: 'Local Warehouse', designation: 'Warehouse Executive', department: 'Warehouse', role: 'warehouse_staff', password: 'Store@12345', label: 'Warehouse Staff' },
-] as const;
+  {
+    id: '00000000-0000-4000-8000-000000000004',
+    code: 'IN1026',
+    name: 'Thouheed Sha',
+    designation: 'Manager - Warehouse & Logistics',
+    department: 'Warehouse & Logistics',
+    role: 'warehouse_staff',
+    password: 'Store@12345',
+    label: 'Warehouse (ID card test)',
+    organisation: 'Indfurn',
+    doj: '2026-07-01',
+    blood_group: 'B+ve',
+    phone: '7994146444',
+    emergency_phone: '8714102523',
+  },
+];
+
+export const TEST_ID_CARD_PNG = path.join(DATA_DIR, 'test-id-card-IN1026.png');
 
 export function envFileBody(appUrl: string): string {
   return [

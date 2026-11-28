@@ -31,6 +31,10 @@ export interface SessionProfile {
 
 export interface EmployeeRow extends SessionProfile {
   phone: string | null;
+  organisation: string | null;
+  doj: string | null;
+  blood_group: string | null;
+  emergency_phone: string | null;
   is_active: boolean;
   approval_status: 'APPROVED' | 'PENDING' | 'REJECTED';
   created_at: string;

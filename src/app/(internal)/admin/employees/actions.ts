@@ -6,7 +6,7 @@ import { authorize } from '@/lib/auth/session';
 import { employeeEmail } from '@/lib/auth/employee';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
-import { employeeSchema, password } from '@/lib/validation/employee';
+import { cardFields, employeeSchema, mobile, password } from '@/lib/validation/employee';
 import { INTERNAL_ROLES } from '@/lib/types';
 import type { ActionResult } from '@/lib/utils';
 
@@ -39,6 +39,10 @@ export async function createEmployee(input: unknown): Promise<ActionResult> {
     phone: e.phone || null,
     designation: e.designation || null,
     department: e.department || null,
+    organisation: e.organisation || null,
+    doj: e.doj || null,
+    blood_group: e.blood_group || null,
+    emergency_phone: e.emergency_phone || null,
     role: e.role,
     approval_status: 'APPROVED',
     is_active: true,
@@ -55,9 +59,10 @@ export async function createEmployee(input: unknown): Promise<ActionResult> {
 const updateSchema = z.object({
   id: uuid,
   full_name: z.string().trim().min(2).max(100),
-  phone: z.string().trim().regex(/^([6-9][0-9]{9})?$/, '10-digit mobile number'),
+  phone: mobile,
   designation: z.string().trim().max(60),
   department: z.string().trim().max(60),
+  ...cardFields,
   role: z.enum(INTERNAL_ROLES),
 });
 
@@ -72,7 +77,17 @@ export async function updateEmployee(input: unknown): Promise<ActionResult> {
   const supabase = await createClient();
   const { error } = await supabase
     .from('profiles')
-    .update({ full_name: u.full_name, phone: u.phone || null, designation: u.designation || null, department: u.department || null, role: u.role })
+    .update({
+      full_name: u.full_name,
+      phone: u.phone || null,
+      designation: u.designation || null,
+      department: u.department || null,
+      organisation: u.organisation || null,
+      doj: u.doj || null,
+      blood_group: u.blood_group || null,
+      emergency_phone: u.emergency_phone || null,
+      role: u.role,
+    })
     .eq('id', u.id);
   if (error) return { ok: false, error: error.message };
   revalidatePath('/admin/employees');

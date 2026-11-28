@@ -9,7 +9,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { ANON_KEY, API_URL, DEV_USERS, ENV_MARKER, ROOT, SERVICE_ROLE_KEY, envFileBody } from './config';
+import { ANON_KEY, API_URL, DEV_USERS, ENV_MARKER, ROOT, SERVICE_ROLE_KEY, TEST_ID_CARD_PNG, envFileBody } from './config';
 import { ensureRealProducts } from './ensure-data';
 import { isOurServerRunning, startLocalSupabase, type LocalSupabase } from './server';
 
@@ -47,7 +47,7 @@ function writeEnvFile(appUrl: string) {
 
 function cheatSheet(appUrl: string) {
   const line = '-'.repeat(66);
-  const rows = DEV_USERS.map((u) => `   ${u.label.padEnd(16)} ${u.code.padEnd(8)}  ${u.password}`).join('\n');
+  const rows = DEV_USERS.map((u) => `   ${u.label.padEnd(24)} ${u.code.padEnd(8)}  ${u.password}`).join('\n');
   console.log(`
 ${line}
  INDFURN local dev is ready
@@ -56,9 +56,11 @@ ${line}
  Local Supabase     ${API_URL}   (Auth + REST + Storage; data in .local-supabase/)
 
  Log in at ${appUrl}/login  (Employee ID, then password)
-   ${'Role'.padEnd(16)} ${'ID'.padEnd(8)}  Password
+   ${'Role'.padEnd(24)} ${'ID'.padEnd(8)}  Password
 ${rows}
 
+ ID card QR test    ${path.relative(ROOT, TEST_ID_CARD_PNG)}
+                    (scan it on /login: phone camera, or "Scan from photo")
  Reset local data   Ctrl+C here, then:  npm run local:reset
  Use real Supabase  replace .env.local with your cloud/VPS values (see .env.example),
                     then run:  npm run dev      (src/ needs no changes)

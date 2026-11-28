@@ -18,6 +18,10 @@ seed on startup, and runs Next.js on <http://localhost:3000>. It prints a login 
 | Super Admin | `EMP-001` | `Admin@12345` |
 | Sales Staff | `EMP-002` | `Sales@12345` |
 | Warehouse Staff | `EMP-003` | `Store@12345` |
+| Warehouse Manager (ID card test) | `IN1026` (Thouheed Sha) | `Store@12345` |
+
+`dev:local` also writes `.local-supabase/test-id-card-IN1026.png`, the full company ID card QR for IN1026. On `/login` choose
+"Scan employee ID card", then point the phone camera at the PNG on another screen or use "Scan from photo". It greets "Thouheed", then asks for the password.
 
 The real catalogue in `products/` (git-ignored; brand folders `VESLA` = Westla, `WONTERWUD` = Wonderwood, `GENERAL`) is imported
 automatically: ~200 products with colour variants and compressed photos, plus one open claim. Without a `products/` folder, 8 generated
@@ -36,10 +40,11 @@ Local only: fixed dev keys, no email sending, throwaway data. Never use it for r
    1. `supabase/migrations/001_initial_schema.sql`
    2. `supabase/migrations/002_rls_policies.sql`
    3. `supabase/migrations/003_catalogue_search_claims.sql`
-   4. `supabase/seed.sql`
+   4. `supabase/migrations/004_staff_card_fields.sql`
+   5. `supabase/seed.sql`
 
    All files are idempotent: re-running them is safe. If you already ran the Milestone 2 versions of 001/002,
-   just run `003` (it adds catalogue search and claim review on top).
+   just run `003` and `004` (catalogue search, claim review, staff ID card fields).
 3. **Environment**: copy `.env.example` to `.env.local` and fill
    - `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (Project Settings → API / API Keys)
    - `SUPABASE_SERVICE_ROLE_KEY` (same page, *secret* — server only)

@@ -71,6 +71,14 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
       the other 163 carry placeholder prices and the tag `price-tbc`. Replace them (Excel import or the product form), then drop the tag.
 - [ ] Confirm whether the PDF prices are DP or MRP, and whether they include GST
 
+## Staff ID card login (pre-M4)
+- [x] `004_staff_card_fields.sql` (organisation, doj, blood_group, emergency_phone; format checks) + same columns in 001 for fresh installs; DB_SCHEMA updated
+- [x] `parseEmployeeQr`: company multi-line card text (also flattened), bare codes, `?emp=` URLs; extracts only the employee code
+- [x] Phone normaliser (spaces, hyphens, +91, leading 0) and blood-group normaliser in `src/lib/validation/employee.ts`
+- [x] `/admin/employees`: Organisation, Date of joining, Blood group, Emergency number on create and edit; ID card PDF has a "Full card QR" toggle (off = code-only)
+- [x] Dev seed: IN1026 Thouheed Sha (warehouse_staff, `Store@12345`) + `.local-supabase/test-id-card-IN1026.png`; `local:smoke` now 62 checks
+- [ ] Real staff: bulk-create from the staff Excel (needs the sheet columns; same fields as the form)
+
 ## Milestone 4 — Customers, returning lookup & GST health
 - [ ] Replace top-bar customer slot + price toggle with the active session customer (segment decides DP vs MRP)
 - [ ] Claim form: optional customer link (sales/admin)

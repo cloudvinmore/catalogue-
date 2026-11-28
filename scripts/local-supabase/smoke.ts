@@ -3,6 +3,8 @@
  * (the same calls the app makes): auth, embedded selects, RPC, RLS/price isolation, storage.
  */
 import { createClient } from '@supabase/supabase-js';
+import { parseEmployeeQr, buildStaffCardText } from '../../src/lib/auth/employee';
+import { normalizeBloodGroup, normalizePhone, employeeSchema } from '../../src/lib/validation/employee';
 import { ANON_KEY, API_URL, DEV_USERS, SERVICE_ROLE_KEY } from './config';
 
 let failures = 0;
@@ -127,6 +129,69 @@ async function main() {
   const settings = await a.from('app_settings').upsert([{ key: 'smoke_key', value: { a: 1 } }], { onConflict: 'key' });
   check('upsert with onConflict', !settings.error, settings.error);
   await a.from('app_settings').delete().eq('key', 'smoke_key');
+
+  // ---- staff ID card: QR parsing, validation, profile columns ----
+  const cardLines = [
+    'Staff Name: Thouheed Sha',
+    'Staff ID: IN1026',
+    'Designation: Manager - Warehouse & Logistics',
+    'Organisation: Indfurn',
+    'Department: Warehouse & Logistics',
+    'DOJ: 01-07-2026',
+    'Blood Group: B+ve',
+    'Phone No: 7994146444',
+    'EM NO: 8714102523',
+  ];
+  const qrCases: [string, string | null][] = [
+    [cardLines.join('\n'), 'IN1026'],
+    [cardLines.join('\r\n'), 'IN1026'],
+    [cardLines.join(' '), 'IN1026'],
+    [['Employee ID: emp-001', 'Role: super_admin', 'Password: hunter2'].join('\n'), 'EMP-001'],
+    ['ID: IN1026', 'IN1026'],
+    ['IN1026', 'IN1026'],
+    ['EMP-001', 'EMP-001'],
+    ['INDFURN:EMP-014', 'EMP-014'],
+    ['https://example.test/login?emp=EMP-014', 'EMP-014'],
+    [['Staff Name: Nobody', 'Designation: Manager'].join('\n'), null],
+    ['hello world', null],
+  ];
+  const badCases = qrCases.filter(([input, want]) => parseEmployeeQr(input) !== want).map(([input]) => input.slice(0, 30));
+  check('ID card QR parser: multi-line, flattened, bare, URL, and garbage', badCases.length === 0, badCases);
+  const cardWithRole = parseEmployeeQr(['Staff ID: EMP-003', 'Role: super_admin', 'Password: x'].join('\n'));
+  check('QR text can never carry a role or password (only the code is read)', cardWithRole === 'EMP-003');
+  check('phone normaliser: spaces, hyphens, +91, leading 0', ['799 414 6444', '799-414-6444', '+91 79941 46444', '07994146444', '(799) 414 6444'].every((p) => normalizePhone(p) === '7994146444'));
+  check('blood group normaliser', normalizeBloodGroup('b+') === 'B+ve' && normalizeBloodGroup('ab negative') === 'AB-ve' && normalizeBloodGroup('B+ve') === 'B+ve');
+  const parsedEmp = employeeSchema.safeParse({
+    employee_code: 'in1026',
+    full_name: 'Thouheed Sha',
+    phone: '799 414 6444',
+    emergency_phone: '871 410-2523',
+    blood_group: 'b+',
+    doj: '2026-07-01',
+    role: 'warehouse_staff',
+    password: 'Store@12345',
+  });
+  check(
+    'employeeSchema accepts the real card and normalises it',
+    parsedEmp.success && parsedEmp.data.phone === '7994146444' && parsedEmp.data.emergency_phone === '8714102523' && parsedEmp.data.blood_group === 'B+ve' && parsedEmp.data.employee_code === 'IN1026',
+    parsedEmp.success ? parsedEmp.data : parsedEmp.error.issues,
+  );
+  const th = await a.from('profiles').select('employee_code, role, organisation, doj, blood_group, phone, emergency_phone').eq('employee_code', 'IN1026').single();
+  check(
+    'IN1026 (Thouheed Sha) is seeded as warehouse_staff with all card fields',
+    th.data?.role === 'warehouse_staff' && th.data.doj === '2026-07-01' && th.data.blood_group === 'B+ve' && th.data.emergency_phone === '8714102523' && th.data.organisation === 'Indfurn',
+    th.error ?? th.data,
+  );
+  const roundTrip = th.data
+    ? parseEmployeeQr(buildStaffCardText({ full_name: 'Thouheed Sha', employee_code: 'IN1026', organisation: th.data.organisation, doj: th.data.doj, blood_group: th.data.blood_group, phone: th.data.phone, emergency_phone: th.data.emergency_phone }))
+    : null;
+  check('card text built from the profile round-trips to its code', roundTrip === 'IN1026', roundTrip);
+  const badBlood = await a.from('profiles').update({ blood_group: 'XYZ' }).eq('employee_code', 'IN1026');
+  check('DB rejects a malformed blood group', !!badBlood.error, badBlood);
+  const badPhone = await a.from('profiles').update({ emergency_phone: '12345' }).eq('employee_code', 'IN1026');
+  check('DB rejects a malformed emergency phone', !!badPhone.error, badPhone);
+  const thLogin = await mk(ANON_KEY).auth.signInWithPassword({ email: email('IN1026'), password: 'Store@12345' });
+  check('IN1026 signs in with its password', !!thLogin.data.session, thLogin.error);
 
   // ---- storage ----
   const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
