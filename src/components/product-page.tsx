@@ -26,8 +26,8 @@ export function ProductPage({ viewer, detail, initialSku }: { viewer: Viewer; de
   const showcase = viewer.priced ? showcaseProps : assertPriceFree(showcaseProps, 'showcase');
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-5">
-      <Link href="/catalogue" className="inline-flex items-center gap-1 self-start text-sm text-muted hover:text-ink">
+    <div className="mx-auto flex max-w-5xl flex-col gap-6">
+      <Link href="/catalogue" className="inline-flex items-center gap-1.5 self-start rounded-full py-1 pr-3 text-sm font-medium text-muted hover:text-ink">
         <ArrowLeft className="size-4" /> Catalogue
       </Link>
 
@@ -39,14 +39,18 @@ export function ProductPage({ viewer, detail, initialSku }: { viewer: Viewer; de
 
       <ProductShowcase product={showcase} initialSku={initialSku} mode={mode} />
 
-      <section className="grid gap-5 md:grid-cols-2">
-        <div className="rounded-lg border border-line bg-surface p-4">
-          <h2 className="mb-3 text-base font-semibold">Specifications</h2>
+      <section className="grid gap-4 md:grid-cols-2">
+        <div className="rounded-2xl border border-line bg-surface p-5">
+          <h2 className="mb-3 text-base font-semibold">Details</h2>
           <dl className="grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-4 gap-y-2 text-sm">
-            <dt className="text-muted">Product SKU</dt>
+            <dt className="text-muted">Product code</dt>
             <dd className="font-mono">{detail.sku_code}</dd>
-            <dt className="text-muted">Pieces per set</dt>
-            <dd>{detail.pieces_per_set}</dd>
+            {detail.pieces_per_set > 1 ? (
+              <>
+                <dt className="text-muted">Pieces per set</dt>
+                <dd>{detail.pieces_per_set}</dd>
+              </>
+            ) : null}
             {specs.map(([k, v]) => (
               <div key={k} className="contents">
                 <dt className="text-muted capitalize">{k.replace(/_/g, ' ')}</dt>
@@ -57,7 +61,7 @@ export function ProductPage({ viewer, detail, initialSku }: { viewer: Viewer; de
           {detail.categories.length ? (
             <div className="mt-4 flex flex-wrap gap-2">
               {detail.categories.map((c) => (
-                <Link key={c} href={categoryHref(c)} className="rounded-full border border-line px-3 py-1 text-sm hover:border-ink">
+                <Link key={c} href={categoryHref(c)} className="rounded-full border border-line px-3.5 py-1.5 text-sm font-medium hover:border-ink">
                   {c}
                 </Link>
               ))}
@@ -66,7 +70,7 @@ export function ProductPage({ viewer, detail, initialSku }: { viewer: Viewer; de
         </div>
 
         {detail.description || detail.manufacturer_info ? (
-          <div className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4">
+          <div className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5">
             {detail.description ? (
               <div>
                 <h2 className="mb-1 text-base font-semibold">About this product</h2>

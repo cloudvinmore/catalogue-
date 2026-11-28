@@ -31,7 +31,7 @@ export function ScanView() {
           open(manual);
         }}
       >
-        <Input value={manual} onChange={(e) => setManual(e.target.value)} placeholder="Or type a SKU" className="uppercase" aria-label="SKU" />
+        <Input value={manual} onChange={(e) => setManual(e.target.value)} placeholder="Or type a code, like GN-CAF-ALEXA-GRY" className="uppercase" aria-label="SKU" />
         <Button type="submit" variant="dark">
           Open
         </Button>

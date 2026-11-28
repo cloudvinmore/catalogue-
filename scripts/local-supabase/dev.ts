@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { ANON_KEY, API_URL, DEV_USERS, ENV_MARKER, ROOT, SERVICE_ROLE_KEY, envFileBody } from './config';
+import { ensureRealProducts } from './ensure-data';
 import { isOurServerRunning, startLocalSupabase, type LocalSupabase } from './server';
 
 const ENV_FILE = path.join(ROOT, '.env.local');
@@ -87,6 +88,7 @@ async function main() {
     console.log('Starting the local Supabase (the first run builds the database, this can take ~30 seconds)...');
     sb = await startLocalSupabase();
     console.log(`Local Supabase ready at ${API_URL}`);
+    await ensureRealProducts(sb);
   }
 
   const env = {

@@ -12,7 +12,8 @@
     "dev:local": "tsx scripts/local-supabase/dev.ts",
     "local:supabase": "tsx scripts/local-supabase/serve.ts",
     "local:reset": "tsx scripts/local-supabase/reset.ts",
-    "local:smoke": "tsx scripts/local-supabase/smoke.ts"
+    "local:smoke": "tsx scripts/local-supabase/smoke.ts",
+    "import:products": "tsx scripts/import-real-products.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.9",
@@ -45,6 +46,8 @@
     "dotenv": "^18.0.10",
     "eslint": "^9.39.5",
     "eslint-config-next": "^15.5.29",
+    "pdfjs-dist": "^4.10.38",
+    "sharp": "^0.35.5",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3"

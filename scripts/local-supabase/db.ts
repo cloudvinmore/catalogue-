@@ -9,21 +9,22 @@ import path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
-import { DATA_DIR, MIGRATIONS_DIR, PGDATA_DIR, SEED_FILE, SQL_DIR, STATE_FILE } from './config';
+import { catalogueSignature } from './real-products';
+import { DATA_DIR, MIGRATIONS_DIR, PRODUCTS_DIR, PGDATA_DIR, SEED_FILE, SQL_DIR, STATE_FILE } from './config';
 import { seedDev } from './seed-dev';
 
 export type Db = PGlite;
 
-type State = { sqlHash?: string; devSeeded?: boolean };
+export type State = { sqlHash?: string; devSeeded?: boolean; catalogue?: string };
 
-function readState(): State {
+export function readState(): State {
   try {
     return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) as State;
   } catch {
     return {};
   }
 }
-function writeState(state: State) {
+export function writeState(state: State) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2));
 }
@@ -65,7 +66,7 @@ export async function openDb(opts: { log?: (msg: string) => void } = {}): Promis
 
   if (!state.devSeeded) {
     log('Seeding staff logins and sample products');
-    await seedDev(db, log);
+    await seedDev(db, log, { sampleProducts: catalogueSignature(PRODUCTS_DIR) === null });
     state.devSeeded = true;
     writeState(state);
   }

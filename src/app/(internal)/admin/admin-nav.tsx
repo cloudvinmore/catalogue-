@@ -13,22 +13,23 @@ const links = [
   { href: '/admin/settings', label: 'Settings', exact: false },
 ];
 
+/** Phone/tablet tab strip between admin pages. On desktop the sidebar lists the same pages. */
 export function AdminNav() {
   const pathname = usePathname();
   const active = (href: string, exact: boolean) =>
     exact ? pathname === href : pathname === href || (pathname.startsWith(href + '/') && !pathname.startsWith('/admin/products/import'));
 
   return (
-    <nav aria-label="Admin" className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none]">
-      <ul className="flex min-w-max gap-1 border-b border-line">
+    <nav aria-label="Admin" className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:hidden">
+      <ul className="flex min-w-max gap-2">
         {links.map((l) => (
           <li key={l.href}>
             <Link
               href={l.href}
               aria-current={active(l.href, l.exact) ? 'page' : undefined}
               className={cn(
-                'block border-b-2 border-transparent px-3 py-2 text-sm font-medium text-muted hover:text-ink',
-                active(l.href, l.exact) && 'border-accent-strong text-ink',
+                'block rounded-full border px-4 py-2 text-sm font-medium',
+                active(l.href, l.exact) ? 'border-ink bg-ink text-white' : 'border-line bg-surface text-muted hover:border-line-strong hover:text-ink',
               )}
             >
               {l.label}

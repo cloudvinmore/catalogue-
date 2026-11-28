@@ -2,7 +2,7 @@ import * as React from 'react';
 import { cn } from '@/lib/utils';
 
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('rounded-lg border border-line bg-surface', className)} {...props} />;
+  return <div className={cn('rounded-xl border border-line bg-surface', className)} {...props} />;
 }
 
 export function CardHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
@@ -22,7 +22,7 @@ export function Alert({ tone = 'info', className, ...props }: React.HTMLAttribut
     <div
       role={tone === 'error' ? 'alert' : 'status'}
       className={cn(
-        'rounded-md border px-3 py-2 text-sm',
+        'rounded-lg border px-3.5 py-2.5 text-sm',
         tone === 'error' && 'border-danger/30 bg-danger/5 text-danger',
         tone === 'ok' && 'border-ok/30 bg-ok/5 text-ok',
         tone === 'info' && 'border-line bg-paper text-ink',

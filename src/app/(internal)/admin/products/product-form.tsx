@@ -322,7 +322,7 @@ function VariantEditor({
       <legend className="flex items-center gap-2 px-1 text-sm font-semibold">
         <span className="size-3.5 rounded-full border border-line" style={{ background: colorHex || '#ccc' }} />
         Colour {index + 1}
-        {isHero ? <span className="rounded-sm bg-accent px-1.5 text-xs text-ink">Main colour</span> : null}
+        {isHero ? <span className="rounded-full bg-ink px-2 py-0.5 text-xs text-white">Main colour</span> : null}
       </legend>
       <div className="grid gap-3 sm:grid-cols-4">
         <Field label="Colour name" error={err?.color_name?.message}>

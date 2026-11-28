@@ -1,11 +1,75 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
-import { Alert } from '@/components/ui/card';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { CameraOff, ImagePlus, Loader2, RefreshCw, SwitchCamera } from 'lucide-react';
+import type { Html5Qrcode } from 'html5-qrcode';
+import { Button } from '@/components/ui/button';
+
+type Phase = 'starting' | 'scanning' | 'error';
+type ErrorKind = 'insecure' | 'denied' | 'no-camera' | 'busy' | 'unknown';
+type Camera = { id: string; label: string };
+
+const CAMERA_KEY = 'indfurn.camera';
+
+const ERROR_COPY: Record<ErrorKind, { title: string; body: string }> = {
+  insecure: {
+    title: 'Camera needs a secure page',
+    body: 'Browsers only allow the camera on https:// or http://localhost. Open this app from localhost or a secure link, or scan from a photo.',
+  },
+  denied: {
+    title: 'Camera permission is off',
+    body: 'Allow the camera for this site (lock icon in the address bar), then tap Retry camera. You can also scan from a photo.',
+  },
+  'no-camera': {
+    title: 'No camera found',
+    body: 'This device has no usable camera. Scan from a photo instead.',
+  },
+  busy: {
+    title: 'Camera is in use',
+    body: 'Another app or browser tab is using the camera. Close it, then tap Retry camera.',
+  },
+  unknown: {
+    title: 'Camera could not start',
+    body: 'Tap Retry camera, or scan from a photo.',
+  },
+};
+
+function classify(e: unknown): ErrorKind {
+  const text = `${e instanceof Error ? `${e.name} ${e.message}` : String(e)}`;
+  if (/notallowed|permission|denied|dismissed/i.test(text)) return 'denied';
+  if (/securityerror|secure context|insecure/i.test(text)) return 'insecure';
+  if (/notfound|devicesnotfound|no camera|requested device not found/i.test(text)) return 'no-camera';
+  if (/notreadable|trackstart|could not start video|in use|abort/i.test(text)) return 'busy';
+  return 'unknown';
+}
+
+/** Phone photos are huge; decoding is far more reliable on a ~1600px copy. */
+async function downscale(file: File, max = 1600): Promise<File> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+    if (scale === 1) return file;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'));
+    return blob ? new File([blob], 'qr.png', { type: 'image/png' }) : file;
+  } catch {
+    return file;
+  }
+}
 
 /**
- * Camera QR scanner (html5-qrcode, rear camera). Calls onResult for each distinct decode.
- * `continuous` keeps scanning after a hit (warehouse); otherwise the parent unmounts it.
+ * Camera QR scanner built on html5-qrcode.
+ *
+ * Lifecycle: every start/stop goes through ONE promise queue, so React 19 Strict Mode's
+ * mount -> unmount -> mount (and fast route changes) can never run two camera sessions at once or
+ * leave the camera locked. A fresh Html5Qrcode is created per start and always stopped + cleared.
+ *
+ * Camera choice: rear camera first, then any camera (laptops), then the front camera; the last
+ * working camera is remembered. Switching is offered when the device has more than one.
+ * Fallbacks: friendly error panel with Retry, and "Scan from photo" (scanFile) when live video is impossible.
  */
 export function QrScanner({
   onResult,
@@ -16,72 +80,253 @@ export function QrScanner({
   continuous?: boolean;
   className?: string;
 }) {
-  const id = useId().replace(/:/g, '');
-  const elementId = `qr-${id}`;
-  const onResultRef = useRef(onResult);
-  const [error, setError] = useState<string | null>(null);
+  const reactId = useId().replace(/:/g, '');
+  const viewId = `qr-view-${reactId}`;
+  const fileViewId = `qr-file-${reactId}`;
 
+  const onResultRef = useRef(onResult);
+  const continuousRef = useRef(continuous);
   useEffect(() => {
     onResultRef.current = onResult;
-  }, [onResult]);
+    continuousRef.current = continuous;
+  }, [onResult, continuous]);
 
-  useEffect(() => {
-    let cancelled = false;
-    let lastText = '';
-    let lastAt = 0;
-    let scanner: import('html5-qrcode').Html5Qrcode | null = null;
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const activeScanner = useRef<Html5Qrcode | null>(null);
+  const generation = useRef(0); // bumps on unmount / retry so stale starts abandon themselves
+  const lastHit = useRef({ text: '', at: 0 });
+  const fileInput = useRef<HTMLInputElement>(null);
 
-    (async () => {
+  const [phase, setPhase] = useState<Phase>('starting');
+  const [errorKind, setErrorKind] = useState<ErrorKind>('unknown');
+  const [cameras, setCameras] = useState<Camera[]>([]);
+  const [currentCamera, setCurrentCamera] = useState<string | null>(null);
+  const [photoMessage, setPhotoMessage] = useState<string | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+
+  const enqueue = useCallback((job: () => Promise<void>) => {
+    queue.current = queue.current.then(job, job);
+    return queue.current;
+  }, []);
+
+  const handleDecode = useCallback((text: string) => {
+    const now = Date.now();
+    if (text === lastHit.current.text && now - lastHit.current.at < 2500) return; // same frame burst
+    lastHit.current = { text, at: now };
+    onResultRef.current(text);
+    const s = activeScanner.current;
+    if (!continuousRef.current && s?.isScanning) void s.pause(true);
+  }, []);
+
+  const stopNow = useCallback(async () => {
+    const s = activeScanner.current;
+    activeScanner.current = null;
+    if (!s) return;
+    try {
+      if (s.isScanning) await s.stop();
+    } catch {
+      /* already stopped */
+    }
+    try {
+      s.clear();
+    } catch {
+      /* element already gone */
+    }
+  }, []);
+
+  const startNow = useCallback(
+    async (gen: number, preferredId?: string) => {
+      if (gen !== generation.current) return;
+      setPhase('starting');
+      await stopNow();
+
+      if (typeof window === 'undefined' || !window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+        setErrorKind('insecure');
+        setPhase('error');
+        return;
+      }
       const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import('html5-qrcode');
-      if (cancelled) return;
-      scanner = new Html5Qrcode(elementId, { formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE], verbose: false });
+      if (gen !== generation.current) return;
+
+      const config = {
+        fps: 10,
+        qrbox: (w: number, h: number) => {
+          const side = Math.floor(Math.min(w, h) * 0.7);
+          return { width: side, height: side };
+        },
+      };
+      const attempt = async (cameraConfig: string | MediaTrackConstraints) => {
+        const scanner = new Html5Qrcode(viewId, { formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE], verbose: false, useBarCodeDetectorIfSupported: true });
+        activeScanner.current = scanner;
+        try {
+          await scanner.start(cameraConfig, config, handleDecode, () => {});
+        } catch (e) {
+          await stopNow();
+          throw e;
+        }
+        if (gen !== generation.current) {
+          await stopNow(); // unmounted (or retried) while the camera was opening
+          return false;
+        }
+        return true;
+      };
+
+      let remembered: string | null = null;
       try {
-        await scanner.start(
-          { facingMode: 'environment' },
-          { fps: 10, qrbox: (w, h) => { const s = Math.floor(Math.min(w, h) * 0.7); return { width: s, height: s }; } },
-          (text) => {
-            const now = Date.now();
-            if (text === lastText && now - lastAt < 2500) return; // de-duplicate repeated frames
-            lastText = text;
-            lastAt = now;
-            onResultRef.current(text);
-            if (!continuous && scanner?.isScanning) void scanner.pause(true);
-          },
-          () => {},
-        );
-        if (cancelled && scanner.isScanning) await scanner.stop();
-      } catch (e) {
-        if (!cancelled) {
-          const msg = e instanceof Error ? e.message : String(e);
-          setError(
-            /permission|notallowed/i.test(msg)
-              ? 'Camera access is blocked. Allow camera for this site in your browser settings, or type the code instead.'
-              : 'Camera could not start. Type the code instead.',
-          );
+        remembered = window.localStorage.getItem(CAMERA_KEY);
+      } catch {
+        /* storage blocked */
+      }
+
+      let lastError: unknown = null;
+      const plans: (() => Promise<string | MediaTrackConstraints | null>)[] = [];
+      if (preferredId) plans.push(async () => preferredId);
+      else {
+        if (remembered) plans.push(async () => remembered);
+        plans.push(async () => ({ facingMode: 'environment' }));
+        plans.push(async () => {
+          const list = await Html5Qrcode.getCameras().catch(() => []);
+          const rear = list.find((c) => /back|rear|environment/i.test(c.label)) ?? list[0];
+          return rear ? rear.id : null;
+        });
+        plans.push(async () => ({ facingMode: 'user' }));
+      }
+
+      for (const plan of plans) {
+        if (gen !== generation.current) return;
+        const cameraConfig = await plan();
+        if (cameraConfig === null) continue;
+        try {
+          const ok = await attempt(cameraConfig);
+          if (!ok) return;
+          lastError = null;
+          break;
+        } catch (e) {
+          lastError = e;
+          const kind = classify(e);
+          if (kind === 'denied' || kind === 'insecure') break; // retrying other cameras cannot help
         }
       }
-    })();
 
-    return () => {
-      cancelled = true;
-      const s = scanner;
-      if (s) {
-        (async () => {
-          try {
-            if (s.isScanning) await s.stop();
-            s.clear();
-          } catch {
-            /* already stopped */
-          }
-        })();
+      if (lastError !== null || !activeScanner.current) {
+        if (gen === generation.current) {
+          setErrorKind(lastError ? classify(lastError) : 'no-camera');
+          setPhase('error');
+        }
+        return;
       }
+
+      setPhase('scanning');
+      const settings = activeScanner.current.getRunningTrackSettings();
+      const deviceId = typeof settings.deviceId === 'string' ? settings.deviceId : null;
+      setCurrentCamera(deviceId);
+      if (deviceId) {
+        try {
+          window.localStorage.setItem(CAMERA_KEY, deviceId);
+        } catch {
+          /* storage blocked */
+        }
+      }
+      // labels only exist once permission was granted, so list cameras after a successful start
+      const list = await Html5Qrcode.getCameras().catch(() => []);
+      if (gen === generation.current) setCameras(list.map((c, i) => ({ id: c.id, label: c.label || `Camera ${i + 1}` })));
+    },
+    [handleDecode, stopNow, viewId],
+  );
+
+  const start = useCallback(
+    (preferredId?: string) => {
+      generation.current += 1;
+      const gen = generation.current;
+      return enqueue(() => startNow(gen, preferredId));
+    },
+    [enqueue, startNow],
+  );
+
+  useEffect(() => {
+    void start();
+    return () => {
+      generation.current += 1; // abandon any in-flight start
+      void enqueue(stopNow);
     };
-  }, [elementId, continuous]);
+  }, [start, enqueue, stopNow]);
+
+  function switchCamera() {
+    if (cameras.length < 2) return;
+    const index = cameras.findIndex((c) => c.id === currentCamera);
+    const next = cameras[(index + 1) % cameras.length];
+    void start(next.id);
+  }
+
+  async function scanPhoto(file: File | undefined) {
+    if (!file) return;
+    setPhotoBusy(true);
+    setPhotoMessage(null);
+    const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import('html5-qrcode');
+    const fileScanner = new Html5Qrcode(fileViewId, { formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE], verbose: false });
+    try {
+      const text = await fileScanner.scanFile(await downscale(file), false);
+      lastHit.current = { text: '', at: 0 };
+      onResultRef.current(text);
+    } catch {
+      setPhotoMessage('No QR code found in that photo. Fill the frame with the code, keep it sharp and well lit, and try again.');
+    } finally {
+      try {
+        fileScanner.clear();
+      } catch {
+        /* nothing rendered */
+      }
+      setPhotoBusy(false);
+      if (fileInput.current) fileInput.current.value = '';
+    }
+  }
+
+  const copy = ERROR_COPY[errorKind];
 
   return (
     <div className={className}>
-      <div id={elementId} className="overflow-hidden rounded-lg bg-ink [&_video]:!w-full [&_video]:object-cover" />
-      {error ? <Alert tone="error" className="mt-2">{error}</Alert> : null}
+      <div className="relative min-h-72 w-full overflow-hidden rounded-2xl bg-ink">
+        {/* html5-qrcode owns this element; React never renders children into it */}
+        {/* natural aspect ratio: html5-qrcode maps its scan box assuming the video is not cropped */}
+        <div id={viewId} className="w-full [&_video]:!h-auto [&_video]:!w-full" />
+        {phase === 'starting' ? (
+          <div className="absolute inset-0 grid place-items-center text-sm text-white/80" role="status">
+            <span className="flex items-center gap-2">
+              <Loader2 className="size-4 animate-spin" /> Starting camera
+            </span>
+          </div>
+        ) : null}
+        {phase === 'error' ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-ink p-6 text-center text-white" role="alert">
+            <CameraOff className="size-8 text-white/70" />
+            <div>
+              <p className="font-semibold">{copy.title}</p>
+              <p className="mt-1 text-sm text-white/70">{copy.body}</p>
+            </div>
+            <Button onClick={() => void start()}>
+              <RefreshCw /> Retry camera
+            </Button>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button variant="outline" onClick={() => fileInput.current?.click()} disabled={photoBusy}>
+          {photoBusy ? <Loader2 className="animate-spin" /> : <ImagePlus />} Scan from photo
+        </Button>
+        {phase === 'scanning' && cameras.length > 1 ? (
+          <Button variant="outline" onClick={switchCamera}>
+            <SwitchCamera /> Switch camera
+          </Button>
+        ) : null}
+        <input ref={fileInput} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-label="Choose a photo of a QR code" onChange={(e) => void scanPhoto(e.target.files?.[0])} />
+      </div>
+      {photoMessage ? (
+        <p role="alert" className="mt-2 text-sm text-danger">
+          {photoMessage}
+        </p>
+      ) : null}
+      <div id={fileViewId} className="hidden" aria-hidden />
     </div>
   );
 }

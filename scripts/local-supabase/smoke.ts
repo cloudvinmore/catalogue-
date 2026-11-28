@@ -61,19 +61,24 @@ async function main() {
   const s = await signIn(sales.code, sales.password);
   const w = await signIn(wh.code, wh.password);
 
-  const emb = await a.from('products').select('*, product_variants(*)').eq('brand', 'WESTLA').order('sku_code');
-  check('embedded select: products + product_variants(*)', !emb.error && (emb.data?.length ?? 0) === 3 && Array.isArray(emb.data?.[0]?.product_variants) && emb.data![0].product_variants.length === 3, emb.error ?? emb.data?.[0]);
+  const emb = await a.from('products').select('*, product_variants(*)').eq('brand', 'WESTLA').order('sku_code').limit(40);
+  const embOk = !emb.error && (emb.data?.length ?? 0) > 0 && emb.data!.every((p) => Array.isArray(p.product_variants)) && emb.data!.some((p) => p.product_variants.length >= 1 && p.product_variants[0].product_id === p.id);
+  check('embedded select: products + product_variants(*)', embOk, emb.error ?? emb.data?.[0]);
   check('numerics arrive as JSON numbers', typeof emb.data?.[0]?.dp_price === 'number', emb.data?.[0]?.dp_price);
-  const one = await a.from('products').select('id, sku_code').eq('sku_code', 'WL-DC-101').single();
-  check('.single()', !one.error && one.data?.sku_code === 'WL-DC-101', one.error);
+  const sample = emb.data?.[0]?.sku_code as string;
+  const one = await a.from('products').select('id, sku_code').eq('sku_code', sample).single();
+  check('.single()', !one.error && one.data?.sku_code === sample, one.error);
   const none = await a.from('products').select('id').eq('sku_code', 'NOPE').maybeSingle();
   check('.maybeSingle() with no row', !none.error && none.data === null, none.error);
   const cnt = await a.from('products').select('id', { count: 'exact', head: true });
-  check('count: exact + head', cnt.count === 8, cnt);
+  const all = await a.from('products').select('id').limit(5000);
+  check('count: exact + head', typeof cnt.count === 'number' && cnt.count > 0 && cnt.count === all.data?.length, { count: cnt.count, rows: all.data?.length });
   const flt = await a.from('products').select('sku_code').or('name.ilike.%chair%,sku_code.ilike.%stool%').in('brand', ['WESTLA', 'GENERAL']).order('sku_code').limit(10);
   check('or() + in() + ilike + order + limit', !flt.error && (flt.data?.length ?? 0) >= 3, flt.error);
-  const ovl = await a.from('products').select('sku_code').overlaps('categories', ['Stool', 'Bed']);
-  check('overlaps() on text[]', ovl.data?.length === 2, ovl.error ?? ovl.data);
+  const cats = (await a.from('products').select('categories').limit(50)).data?.flatMap((r) => r.categories as string[]) ?? [];
+  const pick = [...new Set(cats)].slice(0, 2);
+  const ovl = await a.from('products').select('sku_code, categories').overlaps('categories', pick);
+  check('overlaps() on text[]', !ovl.error && (ovl.data?.length ?? 0) > 0 && ovl.data!.every((p) => (p.categories as string[]).some((c) => pick.includes(c))), ovl.error ?? ovl.data?.length);
   const cat = await w.rpc('catalogue_categories', { p_brands: ['WESTLA', 'GENERAL'] });
   check('rpc with enum[] arg (warehouse)', !cat.error && (cat.data?.length ?? 0) > 3, cat.error);
 
@@ -113,7 +118,7 @@ async function main() {
   const sClaims = await s.from('damage_claims').select('id');
   check('sales cannot see the warehouse claims', sClaims.data?.length === 0, sClaims.error ?? sClaims.data);
   const aClaims = await a.from('damage_claims').select('id, logger:profiles!logged_by(full_name, employee_code)');
-  check('admin sees all claims; embedded to-one via FK hint profiles!logged_by', (aClaims.data?.length ?? 0) >= 2 && !aClaims.error && aClaims.data!.every((c) => (c.logger as { employee_code?: string } | null)?.employee_code === 'EMP-003'), aClaims.error ?? aClaims.data);
+  check('admin sees all claims; embedded to-one via FK hint profiles!logged_by', (aClaims.data?.length ?? 0) >= 1 && !aClaims.error && aClaims.data!.every((c) => typeof (c.logger as { employee_code?: string } | null)?.employee_code === 'string'), aClaims.error ?? aClaims.data);
   await a.from('damage_claims').update({ status: 'UNDER_REVIEW', resolution_note: 'checking' }).eq('id', claim.data!.id);
   const reviewed = await a.from('damage_claims').select('status, reviewed_by').eq('id', claim.data!.id).single();
   check('admin update + review trigger stamps reviewed_by', reviewed.data?.status === 'UNDER_REVIEW' && reviewed.data.reviewed_by === admin.id, reviewed.error ?? reviewed.data);

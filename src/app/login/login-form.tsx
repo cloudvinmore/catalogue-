@@ -53,7 +53,7 @@ export function LoginForm({ next }: { next: string }) {
   if (scanning) {
     return (
       <div className="flex flex-col gap-3">
-        <p className="text-sm text-white/80">Hold your ID card QR inside the frame.</p>
+        <p className="text-sm text-muted">Hold your ID card QR inside the frame.</p>
         <QrScanner onResult={onScan} />
         <Button variant="outline" onClick={() => setScanning(false)}>
           <X /> Cancel scan
@@ -74,13 +74,11 @@ export function LoginForm({ next }: { next: string }) {
         <Button size="lg" onClick={() => setScanning(true)}>
           <QrCode /> Scan employee ID card
         </Button>
-        <div className="flex items-center gap-3 text-xs text-white/50">
-          <span className="h-px flex-1 bg-white/20" /> or type it <span className="h-px flex-1 bg-white/20" />
+        <div className="flex items-center gap-3 text-xs text-muted">
+          <span className="h-px flex-1 bg-line" /> or type it <span className="h-px flex-1 bg-line" />
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="employee_code" className="text-white">
-            Employee ID
-          </Label>
+          <Label htmlFor="employee_code">Employee ID</Label>
           <Input
             id="employee_code"
             name="employee_code"
@@ -89,7 +87,7 @@ export function LoginForm({ next }: { next: string }) {
             placeholder="EMP-014"
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            className="h-12 text-base uppercase"
+            className="h-12 text-base uppercase tracking-wide"
           />
         </div>
         {lookupError ? <Alert tone="error">{lookupError}</Alert> : null}
@@ -103,17 +101,15 @@ export function LoginForm({ next }: { next: string }) {
   return (
     <form action={formAction} className="flex flex-col gap-4">
       <div>
-        <p className="text-xl font-semibold">Welcome, {greeting.first_name}</p>
-        <p className="text-sm text-white/70">
-          {greeting.designation ?? 'INDFURN staff'} · {greeting.employee_code}
+        <p className="text-2xl font-semibold">Welcome, {greeting.first_name}</p>
+        <p className="text-sm text-muted">
+          {greeting.designation ?? 'INDFURN staff'}, {greeting.employee_code}
         </p>
       </div>
       <input type="hidden" name="employee_code" value={greeting.employee_code} />
       <input type="hidden" name="next" value={next} />
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="password" className="text-white">
-          Password
-        </Label>
+        <Label htmlFor="password">Password</Label>
         <Input ref={passwordRef} id="password" name="password" type="password" autoComplete="current-password" required className="h-12 text-base" />
       </div>
       {state.error ? <Alert tone="error">{state.error}</Alert> : null}
@@ -122,7 +118,6 @@ export function LoginForm({ next }: { next: string }) {
       </Button>
       <Button
         variant="ghost"
-        className="text-white hover:bg-white/10"
         onClick={() => {
           setGreeting(null);
           setCode('');

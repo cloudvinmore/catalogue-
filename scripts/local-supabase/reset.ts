@@ -1,8 +1,8 @@
 /** `npm run local:reset` — wipe the local database + storage and rebuild it (migrations, seed, sample data). */
 import fs from 'node:fs';
 import { API_URL, DATA_DIR, DEV_USERS, PGDATA_DIR, STATE_FILE, STORAGE_DIR } from './config';
-import { closeDb, openDb } from './db';
-import { isOurServerRunning } from './server';
+import { ensureRealProducts } from './ensure-data';
+import { isOurServerRunning, startLocalSupabase } from './server';
 
 async function main() {
   if (await isOurServerRunning()) {
@@ -13,8 +13,12 @@ async function main() {
   for (const target of [PGDATA_DIR, STORAGE_DIR, STATE_FILE]) fs.rmSync(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   fs.mkdirSync(DATA_DIR, { recursive: true });
 
-  const db = await openDb({ log: (m) => console.log(m) });
-  await closeDb(db);
+  const sb = await startLocalSupabase({ log: (m) => console.log(m) });
+  try {
+    await ensureRealProducts(sb);
+  } finally {
+    await sb.close();
+  }
   console.log('\nLocal data reset. Logins (employee ID / password):');
   for (const u of DEV_USERS) console.log(`  ${u.code}  ${u.password}  (${u.label})`);
   console.log('\nStart again with: npm run dev:local');

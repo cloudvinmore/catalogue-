@@ -1,25 +1,26 @@
 @import 'tailwindcss';
 
 /*
-  INDFURN tokens. Showroom tool used on phones under bright expo lighting:
-  ink-blue chrome, plain white work surfaces, one amber action colour, and a
-  colour per brand pool so staff can tell Westla / Wonderwood / General apart at a glance.
+  INDFURN design tokens: a quiet showroom. Warm alabaster canvas, white hairline surfaces, charcoal type and
+  charcoal actions. Colour is reserved for the brands (Westla slate-navy, Wonderwood teak, General stone) and
+  for the product photography, which is the loudest thing on every screen.
 */
 :root {
-  --ink: #1b2430;
-  --ink-2: #2c3a4b;
-  --paper: #f4f6f8;
+  --paper: #faf9f7; /* canvas */
   --surface: #ffffff;
-  --line: #dfe3e8;
-  --muted: #5e6b7a;
-  --accent: #f0a71c;
-  --accent-strong: #d48c06;
+  --line: #e9e6e0; /* hairline */
+  --line-strong: #d6d2ca;
+  --ink: #18181b;
+  --ink-2: #3f3f46;
+  --muted: #6e6a63;
+  --accent: #b9791f; /* teak amber highlight (warnings, "new") */
+  --accent-strong: #8f5a12;
   --danger: #b42318;
   --ok: #157347;
-  --westla: #1f6b52;
-  --wonderwood: #8a5a2b;
-  --general: #4a5868;
-  --radius: 10px;
+  --westla: #2e3f5e;
+  --wonderwood: #a8691c;
+  --general: #6b665e;
+  --radius: 16px;
 }
 
 @theme inline {
@@ -28,6 +29,7 @@
   --color-paper: var(--paper);
   --color-surface: var(--surface);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
@@ -36,27 +38,38 @@
   --color-westla: var(--westla);
   --color-wonderwood: var(--wonderwood);
   --color-general: var(--general);
+  --radius-sm: 8px;
+  --radius-md: 12px;
   --radius-lg: var(--radius);
-  --radius-md: calc(var(--radius) - 3px);
-  --radius-sm: calc(var(--radius) - 5px);
-  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+  --radius-xl: 22px;
+  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
 }
 
 html {
   -webkit-tap-highlight-color: transparent;
+  scroll-padding-top: 5rem;
 }
 
 body {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--font-sans);
-  font-feature-settings: 'tnum' 1;
+  font-size: 15px;
+  line-height: 1.5;
+  letter-spacing: -0.003em;
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.022em;
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent-strong);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
+
 
 @media (prefers-reduced-motion: reduce) {
   *,

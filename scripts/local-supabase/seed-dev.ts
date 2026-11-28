@@ -106,6 +106,8 @@ const PRODUCTS: Product[] = [
   },
 ];
 
+export const SAMPLE_SKUS = PRODUCTS.map((p) => p.sku);
+
 function esc(s: string) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -128,12 +130,11 @@ function placeholderSvg(title: string, sku: string, hex: string, angle: string):
 </svg>`;
 }
 
-async function putObject(db: Db, bucket: string, name: string, svg: string, ownerId: string | null) {
+async function putObject(db: Db, bucket: string, name: string, data: Buffer, mimetype: string, ownerId: string | null) {
   const file = path.join(STORAGE_DIR, bucket, ...name.split('/'));
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const data = Buffer.from(svg, 'utf8');
   fs.writeFileSync(file, data);
-  const meta = { size: data.length, mimetype: 'image/svg+xml', cacheControl: 'max-age=31536000', lastModified: new Date().toISOString(), contentLength: data.length, httpStatusCode: 200 };
+  const meta = { size: data.length, mimetype, cacheControl: 'max-age=31536000', lastModified: new Date().toISOString(), contentLength: data.length, httpStatusCode: 200 };
   await db.query(
     `insert into storage.objects (bucket_id, name, owner, owner_id, metadata) values ($1, $2, $3::uuid, $3, $4::jsonb)
      on conflict (bucket_id, name) do update set metadata = excluded.metadata, updated_at = now()`,
@@ -141,7 +142,10 @@ async function putObject(db: Db, bucket: string, name: string, svg: string, owne
   );
 }
 
-export async function seedDev(db: Db, log: (m: string) => void = () => {}) {
+const svgObject = (db: Db, bucket: string, name: string, svg: string, ownerId: string | null) => putObject(db, bucket, name, Buffer.from(svg, 'utf8'), 'image/svg+xml', ownerId);
+
+/** `sampleProducts: false` when the real catalogue in products/ will be imported instead. */
+export async function seedDev(db: Db, log: (m: string) => void = () => {}, opts: { sampleProducts?: boolean } = {}) {
   // ---- staff ----
   for (const u of DEV_USERS) {
     const email = `${u.code.toLowerCase()}@staff.indfurn.local`;
@@ -159,10 +163,11 @@ export async function seedDev(db: Db, log: (m: string) => void = () => {}) {
     );
   }
   const admin = DEV_USERS[0];
-  const warehouse = DEV_USERS[2];
-  const adminWho = { role: 'authenticated' as const, sub: admin.id, claims: { sub: admin.id, role: 'authenticated', email: `${admin.code.toLowerCase()}@staff.indfurn.local` } };
-  const whWho = { role: 'authenticated' as const, sub: warehouse.id, claims: { sub: warehouse.id, role: 'authenticated', email: `${warehouse.code.toLowerCase()}@staff.indfurn.local` } };
 
+  if (opts.sampleProducts === false) {
+    log(`  seeded ${DEV_USERS.length} staff logins (products come from the real catalogue import)`);
+    return;
+  }
   // ---- photos (placeholder SVGs served as the product images) ----
   const angles = ['Front view', 'Side view', 'Detail'];
   const payload: Record<string, unknown>[] = [];
@@ -172,7 +177,7 @@ export async function seedDev(db: Db, log: (m: string) => void = () => {}) {
       const images: string[] = [];
       for (let i = 0; i < v.photos; i++) {
         const name = `products/${p.sku}/${v.sku}/seed-${i + 1}.webp`;
-        await putObject(db, 'product-images', name, placeholderSvg(p.name, v.sku, v.hex, angles[i % angles.length]), null);
+        await svgObject(db, 'product-images', name, placeholderSvg(p.name, v.sku, v.hex, angles[i % angles.length]), null);
         images.push(name);
       }
       variants.push({ variant_sku: v.sku, color_name: v.color, color_hex: v.hex, price_delta: v.delta ?? 0, images, is_hero: v.hero ?? false, is_active: true });
@@ -185,21 +190,42 @@ export async function seedDev(db: Db, log: (m: string) => void = () => {}) {
   }
 
   // ---- products through the real RPC, as the seeded super admin ----
+  const adminWho = principalOf(admin);
   await asPrincipal(db, adminWho, {}, async (tx) => {
     await tx.query(`select public.admin_upsert_products($1::jsonb, true)`, [JSON.stringify(payload)]);
   });
 
-  // ---- one open claim from the warehouse login ----
+  await seedSampleClaim(db);
+  log(`  seeded ${DEV_USERS.length} staff logins, ${PRODUCTS.length} products, 1 claim`);
+}
+
+function principalOf(u: (typeof DEV_USERS)[number]) {
+  return { role: 'authenticated' as const, sub: u.id, claims: { sub: u.id, role: 'authenticated', email: `${u.code.toLowerCase()}@staff.indfurn.local` } };
+}
+
+/** One open claim from the warehouse login (reuses a catalogue photo) so /admin/claims is not empty. No-op if claims exist. */
+export async function seedSampleClaim(db: Db): Promise<boolean> {
+  const existing = await db.query<{ n: number }>(`select count(*)::int as n from public.damage_claims`);
+  if (existing.rows[0].n > 0) return false;
+  const warehouse = DEV_USERS[2];
+  const pick = await db.query<{ variant_sku: string; img: string; mimetype: string | null }>(
+    `select v.variant_sku, v.images[1] as img, o.metadata->>'mimetype' as mimetype
+       from public.product_variants v join storage.objects o on o.bucket_id = 'product-images' and o.name = v.images[1]
+      where cardinality(v.images) > 0 order by v.variant_sku limit 1`,
+  );
+  const row = pick.rows[0];
+  if (!row) return false;
   const claimPhoto = `claims/${warehouse.id}/seed-1.webp`;
-  await putObject(db, 'claim-photos', claimPhoto, placeholderSvg('Scratched arm rest', 'WL-DC-101-BLK', '#7a7a7a', 'Damage photo'), warehouse.id);
-  await asPrincipal(db, whWho, {}, async (tx) => {
+  const bytes = fs.readFileSync(path.join(STORAGE_DIR, 'product-images', ...row.img.split('/')));
+  await putObject(db, 'claim-photos', claimPhoto, bytes, row.mimetype ?? 'image/webp', warehouse.id);
+  await asPrincipal(db, principalOf(warehouse), {}, async (tx) => {
     await tx.query(
       `insert into public.damage_claims (product_id, variant_id, sku_scanned, claim_type, photos, notes, status)
-       select p.id, v.id, v.variant_sku, 'TRANSIT_DAMAGE', array[$1], 'Scratch on the arm rest, found while unloading the truck.', 'OPEN'
+       select p.id, v.id, v.variant_sku, 'TRANSIT_DAMAGE', array[$1], 'Scratch found while unloading the truck (sample claim).', 'OPEN'
          from public.product_variants_public v join public.products_public p on p.id = v.product_id
-        where v.variant_sku = 'WL-DC-101-BLK'`,
-      [claimPhoto],
+        where v.variant_sku = $2`,
+      [claimPhoto, row.variant_sku],
     );
   });
-  log(`  seeded ${DEV_USERS.length} staff logins, ${PRODUCTS.length} products, 1 claim`);
+  return true;
 }

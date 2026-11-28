@@ -19,7 +19,9 @@ seed on startup, and runs Next.js on <http://localhost:3000>. It prints a login 
 | Sales Staff | `EMP-002` | `Sales@12345` |
 | Warehouse Staff | `EMP-003` | `Store@12345` |
 
-Eight sample products (WESTLA / WONDERWOOD / GENERAL, with colour variants) and one open claim are pre-loaded.
+The real catalogue in `products/` (git-ignored; brand folders `VESLA` = Westla, `WONTERWUD` = Wonderwood, `GENERAL`) is imported
+automatically: ~200 products with colour variants and compressed photos, plus one open claim. Without a `products/` folder, 8 generated
+sample products are used instead. Re-run the import any time with `npm run import:products`.
 `npm run local:reset` wipes the local data and rebuilds it (stop `dev:local` first). `npm run local:smoke` checks the
 local server with the real `supabase-js` client (auth, embedded selects, RPC, RLS/price isolation, storage).
 `src/` has no local-mode branches: it only reads `NEXT_PUBLIC_SUPABASE_URL` and the keys, so moving to a real Supabase
@@ -56,6 +58,7 @@ Local only: fixed dev keys, no email sending, throwaway data. Never use it for r
 | `npm run local:supabase` | Only the local Supabase stand-in (run `npm run dev` yourself in another terminal) |
 | `npm run local:reset` | Wipe and rebuild the local database, photos and sample data |
 | `npm run local:smoke` | Self-test of the running local Supabase through `supabase-js` |
+| `npm run import:products` | Import the real catalogue from `products/` (photos to WebP + Storage, products + colours). `-- --dry-run` previews |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
 | `npm run build` / `npm start` | Production build / serve |

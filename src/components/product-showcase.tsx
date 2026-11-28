@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, ImageOff, Pencil, ScanLine } from 'lucide-react';
+import { ImageOff, Pencil, ScanLine, TriangleAlert } from 'lucide-react';
 import type { DetailVariant, Price, ProductDetail } from '@/lib/catalogue-shared';
 import { formatINR } from '@/lib/money';
 import { BrandBadge } from '@/components/ui/badge';
@@ -24,6 +24,7 @@ export function ProductShowcase({ product, initialSku, mode }: Props) {
   const [index, setIndex] = useState(startIndex);
   const active: DetailVariant | undefined = product.variants[index];
   const sku = active?.variant_sku ?? product.sku_code;
+  const big = mode === 'warehouse';
 
   function pick(i: number) {
     setIndex(i);
@@ -33,26 +34,29 @@ export function ProductShowcase({ product, initialSku, mode }: Props) {
   }
 
   return (
-    <div className="grid gap-5 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-      <Gallery key={active?.id ?? 'none'} images={active?.images ?? []} alt={`${product.name}${active ? ` in ${active.color_name}` : ''}`} />
+    <div className="grid gap-6 md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] md:gap-10">
+      <div className="md:sticky md:top-24 md:self-start">
+        <Gallery key={active?.id ?? 'none'} images={active?.images ?? []} alt={`${product.name}${active ? ` in ${active.color_name}` : ''}`} />
+      </div>
 
-      <div className="flex flex-col gap-3">
-        <BrandBadge brand={product.brand} subBrand={product.sub_brand} className="self-start" />
-        <h1 className="text-2xl leading-tight font-bold tracking-tight">{product.name}</h1>
-        <p className={cn('font-mono text-sm', mode === 'warehouse' ? 'text-lg font-semibold text-ink' : 'text-muted')}>
-          {sku}
-          {active ? <span className="ml-2 font-sans text-muted">· {active.color_name}</span> : null}
-        </p>
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-2.5">
+          <BrandBadge brand={product.brand} subBrand={product.sub_brand} className="self-start border border-line" />
+          <h1 className="text-[28px] leading-tight font-semibold md:text-[34px]">{product.name}</h1>
+          <div>
+            {active ? <p className="font-medium">{active.color_name}</p> : null}
+            <p className={cn('font-mono tabular-nums', big ? 'text-xl font-semibold' : 'text-sm text-muted')}>{sku}</p>
+          </div>
+        </div>
 
         {active?.price ? <PriceBlock price={active.price} gstRate={product.gst_rate} /> : null}
 
-        {product.variants.length > 0 ? (
+        {product.variants.length > 1 ? (
           <div>
-            <p className="mb-2 text-sm">
-              Colour: <span className="font-semibold">{active?.color_name}</span>
-              <span className="text-muted"> · {product.variants.length} {product.variants.length === 1 ? 'colour' : 'colours'}</span>
+            <p className="mb-2.5 text-sm text-muted">
+              {product.variants.length} colours. Selected: <span className="font-semibold text-ink">{active?.color_name}</span>
             </p>
-            <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-2">
+            <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-3">
               {product.variants.map((v, i) => (
                 <button
                   key={v.id}
@@ -62,31 +66,29 @@ export function ProductShowcase({ product, initialSku, mode }: Props) {
                   aria-label={`${v.color_name} (${v.variant_sku})`}
                   title={v.color_name}
                   onClick={() => pick(i)}
-                  className={cn(
-                    'flex items-center gap-2 rounded-full border border-line bg-surface py-1 pr-3 pl-1 text-sm',
-                    i === index && 'border-ink ring-2 ring-ink',
-                  )}
+                  className={cn('rounded-full p-1 transition-shadow', i === index ? 'ring-2 ring-ink' : 'ring-1 ring-line-strong hover:ring-ink/50')}
                 >
-                  <span className="size-7 rounded-full border border-black/15" style={{ background: v.color_hex ?? '#d4d4d4' }} />
-                  {v.color_name}
+                  <span className="block size-9 rounded-full ring-1 ring-black/15 ring-inset" style={{ background: v.color_hex ?? '#d9d6d0' }} />
                 </button>
               ))}
             </div>
           </div>
         ) : null}
 
-        <p className="text-sm">
-          <span className="text-muted">Pieces per set:</span> <span className="font-semibold">{product.pieces_per_set}</span>
-        </p>
+        {product.pieces_per_set > 1 ? (
+          <p className="text-sm">
+            <span className="text-muted">Sold as a set of</span> <span className="font-semibold">{product.pieces_per_set}</span>
+          </p>
+        ) : null}
 
-        <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:flex-wrap">
+        <div className="flex flex-col gap-2.5 pt-1 sm:flex-row sm:flex-wrap">
           <Link
             href={`/claims/new?sku=${encodeURIComponent(sku)}`}
-            className={cn(buttonVariants({ variant: mode === 'warehouse' ? 'default' : 'outline', size: mode === 'warehouse' ? 'lg' : 'default' }), mode === 'warehouse' && 'w-full sm:w-auto')}
+            className={cn(buttonVariants({ variant: big ? 'default' : 'outline', size: big ? 'lg' : 'default' }), big && 'w-full sm:w-auto')}
           >
-            <AlertTriangle /> Log damage / return claim
+            <TriangleAlert /> Log a claim
           </Link>
-          <Link href="/scan" className={buttonVariants({ variant: 'outline', size: mode === 'warehouse' ? 'lg' : 'default' })}>
+          <Link href="/scan" className={buttonVariants({ variant: 'outline', size: big ? 'lg' : 'default' })}>
             <ScanLine /> Scan next
           </Link>
           {mode === 'admin' ? (
@@ -100,38 +102,41 @@ export function ProductShowcase({ product, initialSku, mode }: Props) {
   );
 }
 
+/** Drop ".00" on whole-rupee prices; keep paise when present. */
+const rupees = (n: number) => formatINR(n, { whole: Number.isInteger(n) });
+
 function PriceBlock({ price, gstRate }: { price: Price; gstRate?: number }) {
   return (
-    <div className="rounded-lg border border-line bg-surface p-3">
+    <div>
       {price.dp != null ? (
         <>
           <p className="flex items-baseline gap-2">
-            <span className="text-sm font-semibold text-muted">DP</span>
-            <span className="text-3xl font-bold tracking-tight">{formatINR(price.dp)}</span>
+            <span className="text-4xl font-semibold tracking-tight tabular-nums">{rupees(price.dp)}</span>
+            <span className="text-sm text-muted">dealer price</span>
           </p>
-          <p className="text-sm text-muted">
-            MRP <span className="line-through">{formatINR(price.mrp)}</span>
+          <p className="mt-0.5 text-sm text-muted tabular-nums">
+            MRP <span className="line-through">{rupees(price.mrp)}</span>
           </p>
         </>
       ) : (
         <p className="flex items-baseline gap-2">
-          <span className="text-3xl font-bold tracking-tight">{formatINR(price.mrp)}</span>
-          <span className="text-sm font-semibold text-muted">MRP</span>
+          <span className="text-4xl font-semibold tracking-tight tabular-nums">{rupees(price.mrp)}</span>
+          <span className="text-sm text-muted">MRP</span>
         </p>
       )}
-      {gstRate != null ? <p className="mt-1 text-xs text-muted">GST rate {gstRate}%</p> : null}
+      {gstRate != null ? <p className="mt-1 text-xs text-muted">GST {gstRate}% extra</p> : null}
     </div>
   );
 }
 
-/** Swipeable multi-angle gallery: scroll-snap track, dots, and thumbnails. */
+/** Swipeable multi-angle gallery: scroll-snap track, dots, and thumbnails. Whole photo is always visible. */
 function Gallery({ images, alt }: { images: string[]; alt: string }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(0);
 
   if (images.length === 0) {
     return (
-      <div className="flex aspect-square items-center justify-center rounded-lg border border-line bg-white text-sm text-muted">
+      <div className="flex aspect-[4/5] items-center justify-center rounded-3xl border border-line bg-white text-sm text-muted">
         <span className="flex flex-col items-center gap-2">
           <ImageOff className="size-8" /> No photo for this colour yet
         </span>
@@ -145,7 +150,7 @@ function Gallery({ images, alt }: { images: string[]; alt: string }) {
   };
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       <div className="relative">
         <div
           ref={trackRef}
@@ -154,7 +159,7 @@ function Gallery({ images, alt }: { images: string[]; alt: string }) {
             const i = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
             if (i !== current) setCurrent(i);
           }}
-          className="flex aspect-square snap-x snap-mandatory overflow-x-auto rounded-lg border border-line bg-white [scrollbar-width:none]"
+          className="flex aspect-[4/5] snap-x snap-mandatory overflow-x-auto rounded-3xl border border-line bg-white [scrollbar-width:none]"
           aria-label="Product photos"
         >
           {images.map((src, i) => (
@@ -169,9 +174,9 @@ function Gallery({ images, alt }: { images: string[]; alt: string }) {
           ))}
         </div>
         {images.length > 1 ? (
-          <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center gap-1.5">
+          <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center gap-1.5">
             {images.map((src, i) => (
-              <span key={src} className={cn('size-2 rounded-full bg-ink/25', i === current && 'bg-ink')} />
+              <span key={src} className={cn('size-1.5 rounded-full bg-ink/25', i === current && 'w-4 bg-ink')} />
             ))}
           </div>
         ) : null}
@@ -185,9 +190,9 @@ function Gallery({ images, alt }: { images: string[]; alt: string }) {
               onClick={() => go(i)}
               aria-label={`Show photo ${i + 1}`}
               aria-current={i === current ? 'true' : undefined}
-              className={cn('size-16 shrink-0 overflow-hidden rounded-md border border-line bg-white', i === current && 'border-ink ring-1 ring-ink')}
+              className={cn('size-16 shrink-0 overflow-hidden rounded-xl border border-line bg-white', i === current && 'border-ink ring-1 ring-ink')}
             >
-              <img src={src} alt="" loading="lazy" className="size-full object-contain" />
+              <img src={src} alt="" loading="lazy" className="size-full object-cover" />
             </button>
           ))}
         </div>

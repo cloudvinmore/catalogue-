@@ -63,6 +63,13 @@ A role only counts when `profiles.is_active` and `approval_status = 'APPROVED'` 
 Staff sign in with a synthetic email `<employee_code lowercased>@staff.indfurn.local` + password
 (`src/lib/auth/employee.ts`). Admin creates staff from `/admin/employees` (service role `auth.admin.createUser`).
 
+## Look and feel
+Quiet showroom: alabaster canvas `#FAF9F7`, white hairline surfaces, charcoal `#18181B` text AND primary actions (no coloured buttons).
+Colour is reserved for brands (Westla slate-navy, Wonderwood teak, General stone, shown as a dot beside the name) and the product photos.
+One typeface (Instrument Sans), sentence case, no all-caps labels. Navigation: `src/lib/nav.ts` is the single role-aware list; phones get the
+fixed bottom bar (Scan is the filled item), desktop the sidebar. Cards are image-first (1:1 crop biased low to hide baked-in titles; the detail
+gallery shows the whole 4:5 photo). Tokens live in `src/app/globals.css`.
+
 ## Conventions
 - Server Components by default; `'use client'` only for interactive leaves. Async `params`/`searchParams`/`cookies()`.
 - Mutations = Server Actions in `actions.ts` next to the route, returning `{ ok: true, ... } | { ok: false, error }`.
@@ -81,6 +88,7 @@ npm run build
 npm run create-admin # interactive: first super_admin (needs SUPABASE_SERVICE_ROLE_KEY in .env.local)
 npm run dev:local    # local Supabase (PGlite, no Docker/cloud) + Next.js; writes .env.local, prints logins (EMP-001/002/003)
 npm run local:reset  # wipe + re-seed .local-supabase (stop dev:local first)
+npm run import:products # real catalogue from products/ (git-ignored) -> products, colours, WebP photos; dev:local runs it for you
 npm run local:smoke  # self-test of the running local Supabase via supabase-js (52 checks)
 ```
 Local dev: `npm run dev:local` re-applies 00_platform + migrations + seed.sql automatically when those files change (hash in `.local-supabase/state.json`), so new migrations need no manual step. The shim runs every request as the caller's Postgres role, so RLS is real; if the app starts using a PostgREST/Storage feature the shim lacks, extend `scripts/local-supabase/` and add a check to `smoke.ts`.

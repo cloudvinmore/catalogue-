@@ -60,6 +60,17 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] `npm run local:reset` (wipe + rebuild), `npm run local:smoke` (52 supabase-js checks), `.local-supabase/` git-ignored
 - [ ] Extend the shim when M4/M5 need more (e.g. `gst_cache` upserts, payment webhook route): add a check to `smoke.ts` first
 
+## Pre-M4 polish (real data, scanner, UI)
+- [x] `products/` is git-ignored; `npm run import:products` (`scripts/import-real-products.ts`) turns it into 198 products /
+      324 colours / 331 WebP photos (<=1200px, avg ~68 KB) across WESTLA / WONDERWOOD / GENERAL; `dev:local` and `local:reset` run it automatically
+- [x] QR scanner rebuilt: serialised start/stop (Strict Mode safe), rear -> any -> front camera, switch camera, friendly insecure/denied/busy/no-camera states
+      with Retry, "Scan from photo" (`scanFile`) fallback
+- [x] UI redesign: alabaster/charcoal tokens, Instrument Sans, role-aware bottom nav (phone) + sidebar (desktop), image-first cards, photo brand tiles on Home,
+      light login; warehouse payloads re-audited (0 price keys / ₹ in 19 responses)
+- [ ] Prices for imported products are provisional: only the 35 GENERAL models in `OTHERS F.pdf` have a real price (read as DP, MRP = DP x 1.65 rounded);
+      the other 163 carry placeholder prices and the tag `price-tbc`. Replace them (Excel import or the product form), then drop the tag.
+- [ ] Confirm whether the PDF prices are DP or MRP, and whether they include GST
+
 ## Milestone 4 — Customers, returning lookup & GST health
 - [ ] Replace top-bar customer slot + price toggle with the active session customer (segment decides DP vs MRP)
 - [ ] Claim form: optional customer link (sales/admin)

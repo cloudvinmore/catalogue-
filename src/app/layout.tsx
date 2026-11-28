@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from 'next';
-import { Figtree } from 'next/font/google';
+import { Instrument_Sans } from 'next/font/google';
 import './globals.css';
 
-const figtree = Figtree({ subsets: ['latin'], variable: '--font-figtree', display: 'swap' });
+const instrument = Instrument_Sans({ subsets: ['latin'], variable: '--font-instrument', display: 'swap' });
 
 export const metadata: Metadata = {
   title: { default: 'INDFURN Catalogue', template: '%s · INDFURN' },
@@ -13,12 +13,12 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#1b2430',
+  themeColor: '#faf9f7',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-IN" className={figtree.variable}>
+    <html lang="en-IN" className={instrument.variable}>
       <body className="min-h-dvh antialiased">{children}</body>
     </html>
   );

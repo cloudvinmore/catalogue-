@@ -28,3 +28,6 @@ supabase/.branches/
 
 # local Supabase stand-in (npm run dev:local): database, photos, logs
 .local-supabase/
+
+# raw source product photos/docs (never commit)
+products/

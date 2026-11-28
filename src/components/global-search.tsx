@@ -74,7 +74,7 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
         router.push(`/catalogue?q=${encodeURIComponent(term)}`);
       }}
     >
-      <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
+      <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" aria-hidden />
       <input
         ref={inputRef}
         name="q"
@@ -86,7 +86,7 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={(e) => e.key === 'Escape' && close()}
-        placeholder="Search name or SKU"
+        placeholder="Search products"
         aria-label="Search products"
         role="combobox"
         aria-autocomplete="list"
@@ -94,7 +94,7 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
         aria-controls="global-search-panel"
         autoComplete="off"
         enterKeyHint="search"
-        className="h-10 w-full rounded-md bg-white pr-9 pl-9 text-sm text-ink placeholder:text-muted [&::-webkit-search-cancel-button]:appearance-none"
+        className="h-11 w-full rounded-full border border-line-strong bg-white pr-10 pl-10 text-[15px] text-ink placeholder:text-muted focus-visible:border-ink focus-visible:outline-2 focus-visible:outline-ink [&::-webkit-search-cancel-button]:appearance-none"
       />
       {q ? (
         <button
@@ -105,7 +105,7 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
             setHits([]);
             inputRef.current?.focus();
           }}
-          className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-muted hover:text-ink"
+          className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full p-1 text-muted hover:text-ink"
         >
           <X className="size-4" />
         </button>
@@ -114,7 +114,7 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
       {open ? (
         <div
           id="global-search-panel"
-          className="fixed inset-x-0 top-14 z-40 max-h-[75dvh] overflow-y-auto border-b border-line bg-surface text-ink shadow-lg sm:absolute sm:inset-x-auto sm:top-full sm:left-0 sm:mt-1 sm:w-[34rem] sm:rounded-lg sm:border"
+          className="fixed inset-x-3 top-[4.25rem] z-40 max-h-[70dvh] overflow-y-auto rounded-2xl border border-line bg-surface text-ink shadow-xl sm:absolute sm:inset-x-auto sm:top-full sm:left-0 sm:mt-2 sm:w-[34rem]"
         >
           {active ? (
             <div className="py-1">
@@ -133,7 +133,7 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
                         onClick={close}
                         className="flex items-center gap-3 px-4 py-2 hover:bg-paper"
                       >
-                        <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-md bg-paper">
+                        <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-paper">
                           {h.thumbUrl ? <img src={h.thumbUrl} alt="" className="size-full object-cover" /> : <ImageOff className="size-4 text-muted" />}
                         </span>
                         <span className="min-w-0 flex-1">

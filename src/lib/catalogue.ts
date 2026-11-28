@@ -248,3 +248,39 @@ export async function searchProducts(term: string, limit = 8): Promise<SearchHit
     'search',
   );
 }
+
+export type BrandTile = { brand: Brand; view: BrandView; count: number; photoUrl: string | null; name: string | null };
+
+/**
+ * One photo + product count per brand for the Home tiles. Reads ONLY the price-free views, so the result is
+ * safe for every role (the hero product is a lounge/upholstered chair when the brand has one).
+ */
+export async function getBrandTiles(): Promise<BrandTile[]> {
+  const supabase = await createClient();
+  const brands: { brand: Brand; view: BrandView }[] = [
+    { brand: 'WESTLA', view: 'WESTLA' },
+    { brand: 'WONDERWOOD', view: 'WONDERWOOD' },
+    { brand: 'GENERAL', view: 'GENERAL' },
+  ];
+  const tiles = await Promise.all(
+    brands.map(async ({ brand, view }) => {
+      const [{ count }, { data: preferred }] = await Promise.all([
+        supabase.from('products_public').select('id', { count: 'exact', head: true }).eq('brand', brand),
+        supabase.from('products_public').select('id, name').eq('brand', brand).overlaps('categories', ['Lounge Chair', 'Upholstered Chair']).order('name').limit(1),
+      ]);
+      let pick = (preferred ?? [])[0] as { id: string; name: string } | undefined;
+      if (!pick) {
+        const { data: any1 } = await supabase.from('products_public').select('id, name').eq('brand', brand).order('name').limit(1);
+        pick = (any1 ?? [])[0] as { id: string; name: string } | undefined;
+      }
+      let path: string | null = null;
+      if (pick) {
+        const { data: vs } = await supabase.from('product_variants_public').select('images, is_hero').eq('product_id', pick.id).order('is_hero', { ascending: false });
+        path = ((vs ?? []) as { images: string[] }[]).find((v) => v.images.length)?.images[0] ?? null;
+      }
+      return { brand, view, count: count ?? 0, path, name: pick?.name ?? null };
+    }),
+  );
+  const urls = await signImagePaths(tiles.map((t) => t.path).filter((p): p is string => !!p));
+  return tiles.map((t) => ({ brand: t.brand, view: t.view, count: t.count, name: t.name, photoUrl: t.path ? urls[t.path] ?? null : null }));
+}

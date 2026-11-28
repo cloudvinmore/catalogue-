@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { X } from 'lucide-react';
 import { getBrandView, getCategoryChips, getViewer, listCatalogue } from '@/lib/catalogue';
-import { BRAND_VIEW_LABEL, type BrandView } from '@/lib/catalogue-shared';
+import type { BrandView } from '@/lib/catalogue-shared';
 import { CategoryChipRow } from '@/components/category-chips';
 import { ProductCard } from '@/components/product-card';
 import { buttonVariants } from '@/components/ui/button';
@@ -12,7 +12,14 @@ import { cn } from '@/lib/utils';
 export const metadata: Metadata = { title: 'Catalogue' };
 
 const PAGE = 48;
-const MAIN_VIEWS: BrandView[] = ['WESTLA', 'WONDERWOOD', 'BOTH'];
+
+/** Westla and Wonderwood views always include General (agency) products; General only is its own view. */
+const VIEWS: { view: BrandView; label: string; dot?: string }[] = [
+  { view: 'BOTH', label: 'All brands' },
+  { view: 'WESTLA', label: 'Westla', dot: 'bg-westla' },
+  { view: 'WONDERWOOD', label: 'Wonderwood', dot: 'bg-wonderwood' },
+  { view: 'GENERAL', label: 'General only', dot: 'bg-general' },
+];
 
 type Search = { brand?: string; q?: string; cat?: string; show?: string };
 
@@ -37,63 +44,59 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
+      <div className="flex items-baseline justify-between gap-3">
+        <h1 className="text-[26px] leading-tight font-semibold md:text-3xl">Catalogue</h1>
+        <p className="text-sm text-muted">
+          {cards.length}
+          {hasMore ? '+' : ''} {cards.length === 1 ? 'product' : 'products'}
+        </p>
+      </div>
+
       <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <div role="group" aria-label="Brand" className="flex rounded-lg border border-line bg-surface p-1">
-            {MAIN_VIEWS.map((v) => (
+        <div role="group" aria-label="Brand" className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0">
+          <div className="flex w-max gap-1 rounded-full bg-ink/6 p-1">
+            {VIEWS.map((v) => (
               <Link
-                key={v}
-                href={href({ brand: v })}
-                aria-current={view === v ? 'true' : undefined}
-                className={cn('rounded-md px-3 py-1.5 text-sm font-semibold text-muted', view === v && 'bg-ink text-white')}
+                key={v.view}
+                href={href({ brand: v.view })}
+                aria-current={view === v.view ? 'true' : undefined}
+                className={cn('flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold whitespace-nowrap text-muted transition-colors', view === v.view && 'bg-white text-ink shadow-[0_0_0_1px_var(--line)]')}
               >
-                {BRAND_VIEW_LABEL[v]}
+                {v.dot ? <span className={cn('size-2 rounded-full', v.dot)} aria-hidden /> : null}
+                {v.label}
               </Link>
             ))}
           </div>
-          <Link
-            href={href({ brand: view === 'GENERAL' ? 'BOTH' : 'GENERAL' })}
-            aria-current={view === 'GENERAL' ? 'true' : undefined}
-            className={cn('rounded-full border border-line bg-surface px-3 py-1.5 text-sm', view === 'GENERAL' && 'border-general bg-general text-white')}
-          >
-            General only
-          </Link>
         </div>
-        <p className="text-xs text-muted">
-          {view === 'GENERAL'
-            ? 'Showing agency brands only.'
-            : `Showing ${view === 'BOTH' ? 'Westla and Wonderwood' : BRAND_VIEW_LABEL[view]} with General agency brands.`}
-        </p>
+        {view === 'WESTLA' || view === 'WONDERWOOD' ? <p className="text-sm text-muted">Includes General products.</p> : null}
       </div>
 
       {categories.length ? <CategoryChipRow categories={categories} active={cat} /> : null}
 
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="font-semibold">
-          {cards.length}
-          {hasMore ? '+' : ''} {cards.length === 1 ? 'product' : 'products'}
-        </span>
-        {q ? (
-          <Link href={href({ q: undefined })} className="inline-flex items-center gap-1 rounded-full bg-paper px-2.5 py-1 hover:bg-line">
-            “{q}” <X className="size-3.5" aria-label="Clear search" />
-          </Link>
-        ) : null}
-        {cat ? (
-          <Link href={href({ cat: undefined })} className="inline-flex items-center gap-1 rounded-full bg-paper px-2.5 py-1 hover:bg-line">
-            {cat} <X className="size-3.5" aria-label="Clear category" />
-          </Link>
-        ) : null}
-      </div>
+      {q || cat ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          {q ? (
+            <Link href={href({ q: undefined })} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface py-1.5 pr-2.5 pl-3.5 hover:border-line-strong">
+              “{q}” <X className="size-3.5" aria-label="Clear search" />
+            </Link>
+          ) : null}
+          {cat ? (
+            <Link href={href({ cat: undefined })} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface py-1.5 pr-2.5 pl-3.5 hover:border-line-strong">
+              {cat} <X className="size-3.5" aria-label="Clear category" />
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
 
       {cards.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-line bg-surface p-8 text-center">
-          <p className="font-medium">{q || cat ? 'Nothing matches this search in the selected brands.' : 'No products in this brand yet.'}</p>
+        <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-10 text-center">
+          <p className="font-semibold">{q || cat ? 'Nothing matches this search.' : 'No products here yet.'}</p>
           <p className="mt-1 text-sm text-muted">
             {q || cat ? (
               <>
                 Try another word, or{' '}
-                <Link className="underline" href={href({ brand: 'BOTH', q: undefined, cat: undefined })}>
+                <Link className="underline underline-offset-4" href={href({ brand: 'BOTH', q: undefined, cat: undefined })}>
                   show everything
                 </Link>
                 .
@@ -104,7 +107,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
           </p>
         </div>
       ) : (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        <ul className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 md:gap-x-5 lg:grid-cols-4">
           {cards.map((c, i) => (
             <li key={c.id} className="flex">
               <ProductCard card={c} eager={i < 4} />
