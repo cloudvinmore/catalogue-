@@ -116,6 +116,7 @@ export function envFileBody(appUrl: string): string {
     `NEXT_PUBLIC_APP_URL=${appUrl}`,
     'GST_MOCK_MODE=true',
     'PAYMENT_MOCK_MODE=true',
+    'RAZORPAY_WEBHOOK_SECRET=local-dev-razorpay-webhook-secret',
     '',
   ].join('\n');
 }

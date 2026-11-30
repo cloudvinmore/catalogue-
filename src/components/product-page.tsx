@@ -4,12 +4,30 @@ import type { Viewer } from '@/lib/catalogue';
 import type { ProductDetail } from '@/lib/catalogue-shared';
 import { categoryHref } from '@/components/category-chips';
 import { InterestTracker } from '@/components/interest-tracker';
+import type { NegotiationData } from '@/components/negotiation-strip';
 import { ProductShowcase } from '@/components/product-showcase';
 import { Alert } from '@/components/ui/card';
+import { isMrpOnlySegment } from '@/lib/customer-shared';
+import { draftLinesFor } from '@/lib/orders';
 import { assertPriceFree } from '@/lib/price-guard';
 
 /** Shared body for /products/[id] and /p/[sku]. `detail` is already role-projected. */
-export function ProductPage({ viewer, detail, initialSku }: { viewer: Viewer; detail: ProductDetail; initialSku: string | null }) {
+/**
+ * What the add-to-draft strip may show. Sales and owner only: warehouse gets nothing, not even a key.
+ * Dealer price is offered only for a B2B customer while the screen is in Dealer view; retail and architects are MRP-only.
+ */
+async function negotiationFor(viewer: Viewer, productId: string): Promise<NegotiationData | undefined> {
+  if (viewer.profile.role === 'warehouse_staff' || !viewer.priced) return undefined;
+  const c = viewer.customer;
+  if (!c) return { state: 'needs_customer' };
+  const name = c.business_name || c.full_name;
+  const mrpOnly = isMrpOnlySegment(c.segment);
+  if (!mrpOnly && viewer.priceMode !== 'dealer') return { state: 'dealer_hidden', customerName: name };
+  const draft = await draftLinesFor(c.customerId, productId);
+  return { state: 'ready', tier: mrpOnly ? 'MRP' : 'DP', customerName: name, productId, draftId: draft.draftId, itemCount: draft.itemCount, lines: draft.lines };
+}
+
+export async function ProductPage({ viewer, detail, initialSku }: { viewer: Viewer; detail: ProductDetail; initialSku: string | null }) {
   const mode = viewer.profile.role === 'warehouse_staff' ? 'warehouse' : viewer.profile.role === 'super_admin' ? 'admin' : 'sales';
   const specs = Object.entries(detail.specs);
   const showcaseProps = {
@@ -25,6 +43,7 @@ export function ProductPage({ viewer, detail, initialSku }: { viewer: Viewer; de
   };
   // Last check at the client boundary: price-free viewers must not receive even an empty price key.
   const showcase = viewer.priced ? showcaseProps : assertPriceFree(showcaseProps, 'showcase');
+  const negotiation = await negotiationFor(viewer, detail.id);
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
@@ -39,7 +58,7 @@ export function ProductPage({ viewer, detail, initialSku }: { viewer: Viewer; de
       ) : null}
 
       {viewer.customer ? <InterestTracker productId={detail.id} visitId={viewer.customer.visitId} /> : null}
-      <ProductShowcase product={showcase} initialSku={initialSku} mode={mode} />
+      <ProductShowcase product={showcase} initialSku={initialSku} mode={mode} {...(negotiation ? { negotiation } : {})} />
 
       <section className="grid gap-4 md:grid-cols-2">
         <div className="rounded-2xl border border-line bg-surface p-5">

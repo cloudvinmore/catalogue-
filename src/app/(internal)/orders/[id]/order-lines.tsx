@@ -1,0 +1,203 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { ImageOff, Minus, Plus, Trash2 } from 'lucide-react';
+import { discountError, formatRupees, lineFigures, type DiscountType } from '@/lib/money';
+import { patchOrder } from '@/lib/orders-client';
+import type { OrderLine } from '@/lib/orders-shared';
+import { cn } from '@/lib/utils';
+
+function Thumb({ url, name }: { url: string | null; name: string }) {
+  return url ? (
+    <img src={url} alt={name} width={64} height={64} loading="lazy" className="size-16 shrink-0 rounded-xl border border-line bg-paper object-cover object-[50%_72%]" />
+  ) : (
+    <span className="flex size-16 shrink-0 items-center justify-center rounded-xl border border-dashed border-line-strong text-muted">
+      <ImageOff className="size-5" aria-label="No photo" />
+    </span>
+  );
+}
+
+const discountLabel = (l: OrderLine) => (l.discountValue > 0 ? (l.discountType === 'PERCENT' ? `${l.discountValue}% off` : `${formatRupees(l.discountValue)} off each`) : 'No discount');
+
+/** Draft: every line is editable and saves itself a moment after you stop typing. */
+export function EditableLines({ orderId, items }: { orderId: string; items: OrderLine[] }) {
+  if (items.length === 0) {
+    return (
+      <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-8 text-center">
+        <p className="font-semibold">This draft is empty.</p>
+        <p className="mt-1 text-sm text-muted">Open a product and use Add to draft.</p>
+      </div>
+    );
+  }
+  return (
+    <ul className="flex flex-col gap-3">
+      {items.map((l) => (
+        <li key={l.id}>
+          <EditableLine orderId={orderId} line={l} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function EditableLine({ orderId, line }: { orderId: string; line: OrderLine }) {
+  const router = useRouter();
+  const [qty, setQty] = useState(line.requestedQty);
+  const [type, setType] = useState<DiscountType>(line.discountType ?? 'PERCENT');
+  const [value, setValue] = useState(line.discountValue > 0 ? String(line.discountValue) : '');
+  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [error, setError] = useState<string | null>(null);
+  const first = useRef(true);
+  const [removing, setRemoving] = useState(false);
+  useEffect(() => {
+    if (!removing) return;
+    const t = setTimeout(() => setRemoving(false), 5000);
+    return () => clearTimeout(t);
+  }, [removing]);
+
+  const discount = value === '' ? 0 : Number(value);
+  const problem = Number.isFinite(discount) ? discountError(line.base, type, discount) : 'Enter a number.';
+  const fig = lineFigures({ base: line.base, qty, discountType: type, discountValue: Number.isFinite(discount) ? discount : 0, gstRate: line.gstRate });
+
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (problem) return;
+    setState('saving');
+    const t = setTimeout(async () => {
+      const r = await patchOrder(orderId, { op: 'update_item', item_id: line.id, qty, discount_type: discount > 0 ? type : null, discount_value: discount });
+      if (!r.ok) {
+        setState('error');
+        setError(r.error);
+        return;
+      }
+      setError(null);
+      setState('saved');
+      router.refresh();
+    }, 600);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qty, type, value]);
+
+  async function remove() {
+    const r = await patchOrder(orderId, { op: 'remove_item', item_id: line.id });
+    if (!r.ok) {
+      setState('error');
+      return setError(r.error);
+    }
+    router.refresh();
+  }
+
+  return (
+    <div className="rounded-2xl border border-line bg-surface p-4">
+      <div className="flex gap-3">
+        <Thumb url={line.imageUrl} name={line.name} />
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold">{line.name}</p>
+          <p className="text-sm text-muted">
+            {line.color ? `${line.color}, ` : ''}
+            <span className="font-mono">{line.sku}</span>
+          </p>
+          <p className="mt-0.5 text-sm text-muted tabular-nums">Rate {formatRupees(line.base)}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => (removing ? remove() : setRemoving(true))}
+          aria-label={removing ? `Tap again to remove ${line.name}` : `Remove ${line.name}`}
+          className={cn('flex shrink-0 items-center justify-center rounded-full text-sm font-semibold hover:bg-ink/5', removing ? 'h-11 px-3 text-danger' : 'size-11 text-muted hover:text-danger')}
+        >
+          {removing ? 'Remove?' : <Trash2 className="size-[18px]" aria-hidden />}
+        </button>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-3">
+        <div className="inline-flex items-center rounded-full border border-line-strong focus-within:border-ink focus-within:ring-2 focus-within:ring-ink/15" role="group" aria-label={`Quantity of ${line.name}`}>
+          <button type="button" aria-label="One fewer" disabled={qty <= 1} onClick={() => setQty((q) => Math.max(1, q - 1))} className="flex size-10 items-center justify-center rounded-full hover:bg-ink/5 disabled:opacity-35">
+            <Minus className="size-4" />
+          </button>
+          <input
+            aria-label="Quantity"
+            name="qty"
+            autoComplete="off"
+            spellCheck={false}
+            inputMode="numeric"
+            value={qty}
+            onChange={(e) => {
+              const n = Math.floor(Number(e.target.value.replace(/\D/g, '')));
+              setQty(Number.isFinite(n) && n > 0 ? Math.min(9999, n) : 1);
+            }}
+            className="w-12 bg-transparent text-center font-semibold tabular-nums"
+          />
+          <button type="button" aria-label="One more" onClick={() => setQty((q) => Math.min(9999, q + 1))} className="flex size-10 items-center justify-center rounded-full hover:bg-ink/5">
+            <Plus className="size-4" />
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div role="group" aria-label="Discount type" className="inline-flex rounded-full border border-line-strong p-0.5">
+            {(['PERCENT', 'FIXED'] as const).map((t) => (
+              <button key={t} type="button" aria-pressed={type === t} aria-label={t === 'PERCENT' ? 'Percentage' : 'Flat rupees'} onClick={() => setType(t)} className={cn('h-9 w-10 rounded-full text-sm font-semibold', type === t ? 'bg-ink text-white' : 'text-muted hover:text-ink')}>
+                {t === 'PERCENT' ? '%' : '₹'}
+              </button>
+            ))}
+          </div>
+          <input
+            aria-label={`Discount for ${line.name}`}
+            aria-invalid={Boolean(problem)}
+            name="discount"
+            autoComplete="off"
+            spellCheck={false}
+            inputMode="decimal"
+            placeholder="0"
+            value={value}
+            onChange={(e) => setValue(e.target.value.replace(/[^\d.]/g, '').slice(0, 10))}
+            className={cn('h-10 w-24 rounded-full border bg-surface px-4 tabular-nums focus-visible:border-ink', problem ? 'border-danger' : 'border-line-strong')}
+          />
+        </div>
+
+        <div className="ml-auto text-right">
+          <p className="text-xs text-muted tabular-nums">
+            {formatRupees(fig.netUnit)} each{fig.discountPerUnit > 0 ? `, ${formatRupees(fig.discountPerUnit)} off` : ''}
+          </p>
+          <p className="text-lg font-semibold tabular-nums">{formatRupees(fig.lineTotal)}</p>
+        </div>
+      </div>
+
+      <p className="mt-1 min-h-4 text-xs" role="status" aria-live="polite">
+        {problem ? <span className="text-danger">{problem}</span> : error ? <span className="text-danger">{error}</span> : state === 'saving' ? <span className="text-muted">Saving…</span> : state === 'saved' ? <span className="text-muted">Saved</span> : null}
+      </p>
+    </div>
+  );
+}
+
+/** Quotation and PI: lines as they appear on the document. */
+export function ReadOnlyLines({ items, showRequested }: { items: OrderLine[]; showRequested: boolean }) {
+  return (
+    <ul className="overflow-hidden rounded-2xl border border-line bg-surface">
+      {items.map((l) => {
+        const short = showRequested && l.verifiedQty != null && l.verifiedQty < l.requestedQty;
+        return (
+          <li key={l.id} className="flex gap-3 border-b border-line p-4 last:border-b-0">
+            <Thumb url={l.imageUrl} name={l.name} />
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">{l.name}</p>
+              <p className="text-sm text-muted">
+                {l.color ? `${l.color}, ` : ''}
+                <span className="font-mono">{l.sku}</span>
+              </p>
+              <p className="mt-1 text-sm text-muted tabular-nums">
+                {l.qty} x {formatRupees(l.netUnit)}
+                {l.discountValue > 0 ? `, ${discountLabel(l)}` : ''}
+              </p>
+              {short ? <p className="mt-0.5 text-xs font-semibold text-accent-strong">Only {l.verifiedQty} of {l.requestedQty} in stock</p> : null}
+            </div>
+            <p className={cn('shrink-0 text-right font-semibold tabular-nums', l.qty === 0 && 'text-muted line-through')}>{formatRupees(l.lineTotal)}</p>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

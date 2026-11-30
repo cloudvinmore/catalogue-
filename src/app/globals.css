@@ -79,3 +79,14 @@ h3 {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Taps respond at once (no double-tap-to-zoom delay) on every control. */
+button,
+a,
+input,
+select,
+textarea,
+label,
+summary {
+  touch-action: manipulation;
+}

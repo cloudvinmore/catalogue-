@@ -107,15 +107,17 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] Not done (needs live credentials): confirm the Sandbox.co.in endpoints/fields with a real key and set `GST_MOCK_MODE=false`
 
 ## Milestone 5 — Cart → Quotation / locked PI → payment
-- [ ] Negotiation strip on product page (qty, `%`/`₹` discount, net unit + line total, save to draft, log interest)
-- [ ] `/orders/[id]` draft: qty + `%`/`₹` discount per line, subtotal, discounts, CGST+SGST / IGST, grand total
-- [ ] Quotation `QT-YYYY-NNNN`: B2B policy reminder, PDF with disclaimer, WhatsApp share
-- [ ] PI path: PENDING_STOCK_CHECK → verified qty + notes → STOCK_VERIFIED (verified_by/at)
-- [ ] Lock & generate PI `PI-YYYY-NNNN`: snapshot, PI_LOCKED, PDF with bank details, WhatsApp share
-- [ ] Advance calculator (rate from settings) + offline cash/bank advance
-- [ ] `/api/payments/create-link`: Razorpay Payment Links adapter + `PAYMENT_MOCK_MODE`, expiry, QR, countdown
-- [ ] `/api/webhooks/razorpay`: constant-time HMAC, idempotent, ADVANCE_PAID / FULLY_PAID
-- [ ] API guard tests for locked PI edits
+- [x] Negotiation strip on `/products/[id]` and `/p/[sku]` (sales/owner only, never rendered or fetched for warehouse): qty stepper, `%` / `₹` per-unit discount, live net unit price + line total, Add / Update draft, one-tap prompt to start a visit when none is active; B2B sees DP only in Dealer view
+- [x] Add to draft: server derives price from the segment (retail/architect MRP-only, DP never selected), recomputes everything with `src/lib/money.ts`, stores snapshots (sku, name, colour, image, base, discount, net, GST rate, line total); same colour again updates the line
+- [x] `/orders` (filter by status group, document type, customer) and `/orders/[id]` draft editor: qty, discounts, remove (two-tap), notes, GST split (intra-state CGST+SGST by default / GSTIN 32, inter-state IGST), live summary; Orders in bottom nav + sidebar with a draft item badge, hidden from warehouse
+- [x] Path A: quotation `QT-YYYY-NNNN` with no stock check, calm B2B policy reminder, PDF + WhatsApp share (Web Share API with file, `wa.me` fallback)
+- [x] Path B: Verify stock for PI → PENDING_STOCK_CHECK → checklist with verified qty + notes → Confirm stock verified (`verified_by/at`) → two-tap Lock & generate PI `PI-YYYY-NNNN`; lock disabled until verified; locked PIs immutable (trigger + API); Create new revision clones into a fresh draft
+- [x] `GET /api/docs/[id]/pdf`: A4 quotation (header, customer, items, GST summary, disclaimer) and PI (GSTIN, bill/ship to, GST table, advance block, bank + UPI, terms, signatory); download or `?inline=1`
+- [x] Advance incentive: presets 25% / 50% / Full settlement / Custom, live discount + balance, overpayment refused (app + DB); `apply_advance` is atomic and idempotent
+- [x] `/api/payments/create-link` (Razorpay adapter + `PAYMENT_MOCK_MODE`), 15–60 min expiry, QR, countdown, WhatsApp send; one payable link at a time
+- [x] `/api/webhooks/razorpay`: constant-time HMAC-SHA256, UTR + method recorded, replay never double-credits; "Simulate payment paid (mock)" goes through the same signed route; offline cash / bank advance works on PI_LOCKED
+- [x] Migration `007_orders_workflow.sql` (mirrored into 001/002, `docs/DB_SCHEMA.md`), M5 smoke tests (money, lifecycle, gate, immutability, webhook, offline, access control)
+- [ ] Not done: product thumbnails on the quotation PDF (the PDF fonts/images pipeline is text-only for now); real Razorpay test-mode run (endpoints and webhook fields follow their docs, unverified without keys); company GSTIN, address and bank details must be entered in `/admin/settings` before PDFs are shared
 
 ## Milestone 6 — PWA offline, QA & deploy
 - [ ] Serwist service worker: app shell, product JSON, thumbnails; internal roles only
@@ -155,3 +157,6 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
       `/admin/leads`. Found and fixed: onboarding form overflowed 375px (`w-full`), and an active visit survived sign-out (cookie now cleared on sign-in / sign-out /
       passkey sign-in, and a visit only activates for the user who started it).
 - [ ] Not verified: `.xlsx` download clicked in a real browser (SheetJS output checked in Node: 16 columns); real Sandbox.co.in responses; real-Supabase run of 006
+- [x] 2026-11-30 (M5, local Supabase): `007` applied to the existing local DB and proven on an empty PGlite database (fresh install, second run, 007 alone, numbered migrations in reverse order). `local:smoke` = 241 checks pass, including draft maths vs the shared money functions, retail/architect forged price + tier ignored (MRP only), quotation, stock gate (app 409 + DB trigger), locked-PI immutability (even admin delete), signed webhook (bad/tampered/missing signature, wrong amount, 4x replay = one credit), mock-paid path, expired link, offline cash, full settlement to Rs 0, warehouse 403 on every order/PDF/payment route and no Orders link anywhere in its shell.
+- [x] 2026-11-30 (M5): Quotation and PI PDFs rendered to images and read: correct totals, GST split, advance block, terms. Browser pass at 375px and desktop: strip, draft, quotation, stock check, locked PI, payment link + mock paid. Found and fixed: strip and order page overflowed at 375px (grid min-content), blank thumbnails (crop), hydration-unsafe countdown, immediate line removal.
+- [ ] Not verified: a real browser download/share of the PDF on a phone (Web Share API with files), real Razorpay test mode, `npm run build` of the final state (see below)

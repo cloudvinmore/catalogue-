@@ -5,8 +5,9 @@ Source of truth: `supabase/migrations/001_initial_schema.sql` (tables, enums, tr
 category chips, claim review; also the upgrade path for databases created with the M2 versions of 001/002) and
 `004_staff_card_fields.sql` (staff ID card columns on `profiles`; 001 declares them too for fresh installs) and
 `005_webauthn_passkeys.sql` (Face ID / fingerprint tables; 001 declares the tables, 002 the RLS, 005 adds both to existing databases).
-`006_customer_visits.sql` (M4: visit RPCs, customer indexes, claim→customer RLS, visiting-card path rule; 001/002 carry the same objects for fresh installs).
-All files are idempotent and safe to re-run in any order after the first 001 → 002 → 003 → 004 → 005 → 006 run. Keep this file in sync.
+`006_customer_visits.sql` (M4: visit RPCs, customer indexes, claim→customer RLS, visiting-card path rule; 001/002 carry the same objects for fresh installs) and
+`007_orders_workflow.sql` (M5: order status machine + item guard, `order_payments` ledger, order lifecycle and advance RPCs, `revision_of_id`/`stock_notes`; mirrored into 001/002).
+All files are idempotent and safe to re-run in any order after the first 001 → 002 → 003 → 004 → 005 → 006 → 007 run. Keep this file in sync.
 
 ## Enums (schema `public`)
 | Enum | Values |
@@ -39,8 +40,9 @@ All files are idempotent and safe to re-run in any order after the first 001 →
 | 6 | customers | id, full_name, mobile_number (indexed, `^[6-9]\d{9}$`), whatsapp_number, business_name, segment, gstin (unique, GSTIN regex, UPPER), gst_health_status (NOT_CHECKED), billing_address, shipping_address, assigned_salesman_id→profiles, default_brand_view (BOTH), card_front_url, card_back_url, visit_count (1), last_visited_at, notes, created_by→profiles, created_at |
 | 7 | customer_visits | id, customer_id→customers (cascade), handled_by→profiles, event_tag ('DEC_2026_EXPO'), brand_presented brand_view, interested_categories text[], interested_product_ids uuid[], visit_notes, visited_at |
 | 8 | gst_cache | gstin (PK), legal_name, trade_name, status, address, filing_history jsonb, health_rating gst_health, raw_response jsonb, fetched_at, expires_at (now()+30d) |
-| 9 | orders_quotes | id, doc_type (DRAFT), doc_number (unique, `QT-YYYY-NNNN`/`PI-YYYY-NNNN`), customer_id→customers (restrict), visit_id→customer_visits, created_by, status (DRAFT), pricing_tier (MRP), subtotal, item_discount_total, advance_paid, advance_discount_rate (10), advance_discount_amount, advance_payment_mode, gst_type (INTRA_STATE), gst_amount, grand_total, balance_payable, verified_by, verified_at, locked_at, notes, created_at, updated_at |
+| 9 | orders_quotes | id, doc_type (DRAFT), doc_number (unique, `QT-YYYY-NNNN`/`PI-YYYY-NNNN`), customer_id→customers (restrict), visit_id→customer_visits, created_by, status (DRAFT), pricing_tier (MRP), subtotal, item_discount_total, advance_paid, advance_discount_rate (10), advance_discount_amount, advance_payment_mode, gst_type (INTRA_STATE), gst_amount, grand_total, balance_payable, verified_by, verified_at, locked_at, notes, revision_of_id→orders_quotes (M5: a revision is a NEW draft), stock_notes (M5), created_at, updated_at |
 | 10 | order_items | id, order_id→orders_quotes (cascade), product_id, variant_id (set null), sku_snapshot, name_snapshot, color_snapshot, image_snapshot, requested_qty (>0), verified_qty, base_unit_price, discount_type, discount_value (0), net_unit_price, gst_rate (18), line_total, created_at |
+| 15 | order_payments (M5) | id, order_id→orders_quotes (restrict), mode payment_mode, amount (>0), reference, utr_number, payment_method, payment_link_id→payment_links, gateway_event_id (UNIQUE: webhook idempotency key), recorded_by, created_at. Written only by `apply_advance` |
 | 11 | payment_links | id, order_id→orders_quotes (restrict), gateway, gateway_link_id (unique), short_url, qr_image_url, amount (>0), advance_discount_rate, status (ACTIVE), expires_at, utr_number, payment_method, paid_at, raw_webhook jsonb, created_at |
 | 12 | damage_claims | id, product_id, variant_id, sku_scanned, customer_id, claim_type, photos text[] (≤4, paths `claims/<uid>/<uuid>.webp` in `claim-photos`), notes, status (OPEN), logged_by (default auth.uid()), resolution_note, reviewed_by→profiles, reviewed_at, created_at, updated_at |
 | 13 | share_logs *(P2)* | id, dealer_user_id→profiles (default auth.uid()), product_id, recipient_name, recipient_phone, shared_at |
@@ -68,6 +70,12 @@ All files are idempotent and safe to re-run in any order after the first 001 →
 | public.start_customer_visit(p_customer uuid, p_brand brand_view) → uuid | M4. Returning visitor: `visit_count + 1`, `last_visited_at = now()`, remembers the brand, inserts a visit (returns its id). No duplicate profile. Sales/admin only |
 | public.record_visit_interest(p_visit uuid, p_product uuid, p_categories text[]) → void | M4. Appends the product id and its categories to a visit, de-duplicated. Sales/admin only |
 | app.product_search_text(sku, name, sub_brand, categories, tags) → text | builds `products.search_text` |
+| public.finalize_quotation(order) → jsonb | M5. DRAFT → QUOTATION_SENT, assigns `QT-YYYY-NNNN`. Needs items. Sales/admin (security invoker) |
+| public.request_stock_check(order) / reopen_draft(order) | M5. DRAFT → PENDING_STOCK_CHECK (doc_type PI, items freeze) / back to DRAFT (clears verification) |
+| public.confirm_stock_verified(order, items jsonb, totals jsonb, notes) | M5. Needs EVERY item (`{id, verified_qty ≤ requested, line_total}`) and totals that add up; sets STOCK_VERIFIED + `verified_by/at` + stock_notes |
+| public.lock_pi(order) → jsonb | M5. Only from STOCK_VERIFIED: assigns `PI-YYYY-NNNN`, PI_LOCKED, `locked_at`, snapshots `default_advance_discount_rate` into the order |
+| public.create_order_revision(order) → uuid | M5. New DRAFT cloned from a QUOTATION_SENT or PI_LOCKED order (verified quantities), `revision_of_id` set; the source is never touched |
+| public.apply_advance(order, amount, mode, reference, utr, method, link, event, raw) → jsonb | M5, security definer (sales/admin or service role). Locks the order row, ignores a repeated `event` (idempotent), rejects overpayment, then `advance_paid`, `advance_discount_amount = round2(advance_paid × rate/100)`, `balance_payable = max(0, grand_total − advance_paid − discount)`, status ADVANCE_PAID / FULLY_PAID, link → PAID |
 | public.admin_upsert_products(jsonb, prune bool) → jsonb | atomic product+variant upsert (by id, else sku_code / variant_sku); keeps existing images when payload has none; guarantees one hero; admin only |
 
 ## Triggers
@@ -75,7 +83,8 @@ All files are idempotent and safe to re-run in any order after the first 001 →
 - `app.normalize_product` (UPPER sku, dedupe/trim categories, lowercase tags, refresh search_text), `app.normalize_variant`, `app.normalize_customer` (UPPER gstin)
 - `app.stamp_claim_review` (damage_claims UPDATE): sets reviewed_by/reviewed_at when status or resolution_note changes
 - `app.guard_locked_order` (orders_quotes UPDATE/DELETE): once PI_LOCKED/ADVANCE_PAID/FULLY_PAID, totals/doc fields frozen; only payment fields, notes and forward status changes allowed; delete blocked
-- `app.guard_locked_items` (order_items INSERT/UPDATE/DELETE): blocked when parent order is locked
+- `app.guard_order_status` (orders_quotes UPDATE, M5): allowed moves only: DRAFT→QUOTATION_SENT/PENDING_STOCK_CHECK/CANCELLED, PENDING_STOCK_CHECK→STOCK_VERIFIED/DRAFT/CANCELLED, STOCK_VERIFIED→PI_LOCKED/DRAFT/CANCELLED, QUOTATION_SENT→CANCELLED, PI_LOCKED→ADVANCE_PAID/FULLY_PAID/CANCELLED, ADVANCE_PAID→FULLY_PAID. STOCK_VERIFIED needs verified_by/at; PI_LOCKED needs them plus a `PI-` number; QUOTATION_SENT needs a `QT-` number
+- `app.guard_locked_items` (order_items INSERT/UPDATE/DELETE): items change only while the parent is a DRAFT; during PENDING_STOCK_CHECK only `verified_qty`/`line_total` may change; any locked status is frozen
 
 ## RLS summary
 | Table | select | insert/update | delete |
@@ -85,6 +94,7 @@ All files are idempotent and safe to re-run in any order after the first 001 →
 | customers, customer_visits, orders_quotes, order_items | sales/admin | sales/admin | admin (orders: DRAFT only; items: sales/admin) |
 | gst_cache | admin (the app never reads it with a user session: `/api/gst/verify` uses the service role after `authorize`) | service role | service role |
 | payment_links | sales/admin | service role | — |
+| order_payments | sales/admin | none directly (`apply_advance` only) | — |
 | damage_claims | admin all; internal own | internal insert (own, OPEN; `customer_id` only when the caller is sales/admin, M4); admin update | admin |
 | app_settings | sales/admin | admin | admin |
 | user_passkeys | own rows only | service role (after server-side WebAuthn verification) | own rows (remove a device) |

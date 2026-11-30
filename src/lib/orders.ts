@@ -1,0 +1,527 @@
+import 'server-only';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { createClient } from '@/lib/supabase/server';
+import type { Viewer } from '@/lib/catalogue';
+import { isMrpOnlySegment, type Segment } from '@/lib/customer-shared';
+import {
+  advanceFigures,
+  defaultGstType,
+  discountError,
+  lineFigures,
+  maxAdditionalAdvance,
+  orderTotals,
+  round2,
+  type DiscountType,
+  type GstType,
+} from '@/lib/money';
+import { sanitizeSearch, signImagePaths } from '@/lib/products';
+import {
+  effectiveQty,
+  isLockedStatus,
+  type DocType,
+  type LinkRow,
+  type OrderLine,
+  type OrderListRow,
+  type OrderStatus,
+  type OrderView,
+  type PaymentRow,
+} from '@/lib/orders-shared';
+import type { AddItemInput, OrderOp } from '@/lib/validation/order';
+import { addItemSchema } from '@/lib/validation/order';
+
+/*
+ * Orders for sales and admin ONLY (every caller runs authorize/requireRole first; RLS also limits these tables to sales/admin).
+ * All prices are derived here, on the server, from the database. A client can send a product, a colour, a quantity and a
+ * discount: never a price, tier, total or tax figure.
+ */
+
+export class OrderError extends Error {
+  constructor(
+    message: string,
+    public status = 400,
+  ) {
+    super(message);
+  }
+}
+
+type Sb = Awaited<ReturnType<typeof createClient>>;
+type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const num = (v: unknown) => Number(v ?? 0);
+
+/** Postgres exceptions raised on purpose (P0001) carry a message meant for staff; anything else stays generic. */
+function dbFail(error: { code?: string; message: string }, fallback = 'Could not save that. Try again.'): OrderError {
+  if (error.code === 'P0001') return new OrderError(error.message, 409);
+  if (error.code === 'P0002') return new OrderError('Order not found.', 404);
+  if (error.code === '42501') return new OrderError('You are not allowed to do that.', 403);
+  return new OrderError(fallback, 500);
+}
+
+/* ----------------------------------------------------------------------------- settings */
+
+export type OrderSettings = {
+  company: { name: string; gstin: string; address: string; state: string; stateCode: string; phone: string; email: string };
+  bank: { accountName: string; bankName: string; accountNumber: string; ifsc: string; branch: string; upiId: string };
+  disclaimer: string;
+  piTerms: string;
+  advanceRate: number;
+};
+
+export async function getOrderSettings(supabase?: Sb): Promise<OrderSettings> {
+  const sb = supabase ?? (await createClient());
+  const { data } = await sb.from('app_settings').select('key, value').in('key', ['company_profile', 'company_bank_details', 'quotation_disclaimer', 'pi_terms', 'default_advance_discount_rate']);
+  const s = Object.fromEntries((data ?? []).map((r: Row) => [r.key, r.value]));
+  const c: Row = s.company_profile ?? {};
+  const b: Row = s.company_bank_details ?? {};
+  const rate = Number(s.default_advance_discount_rate ?? 10);
+  return {
+    company: { name: c.name || 'INDFURN', gstin: c.gstin ?? '', address: c.address ?? '', state: c.state || 'Kerala', stateCode: c.state_code || '32', phone: c.phone ?? '', email: c.email ?? '' },
+    bank: { accountName: b.account_name ?? '', bankName: b.bank_name ?? '', accountNumber: b.account_number ?? '', ifsc: b.ifsc ?? '', branch: b.branch ?? '', upiId: b.upi_id ?? '' },
+    disclaimer: typeof s.quotation_disclaimer === 'string' && s.quotation_disclaimer ? s.quotation_disclaimer : 'Subject to stock availability at the time of order confirmation.',
+    piTerms: typeof s.pi_terms === 'string' ? s.pi_terms : '',
+    advanceRate: Number.isFinite(rate) ? Math.min(100, Math.max(0, rate)) : 10,
+  };
+}
+
+/* ----------------------------------------------------------------------------- the open draft */
+
+/** The customer's most recently updated open DRAFT, or null. */
+export async function findOpenDraft(supabase: Sb, customerId: string): Promise<{ id: string; gstType: GstType } | null> {
+  const { data } = await supabase
+    .from('orders_quotes')
+    .select('id, gst_type')
+    .eq('customer_id', customerId)
+    .eq('status', 'DRAFT')
+    .order('updated_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data ? { id: data.id as string, gstType: data.gst_type as GstType } : null;
+}
+
+/** Items in the active customer's open draft (for the Orders badge). */
+export async function draftItemCount(customerId: string): Promise<number> {
+  const supabase = await createClient();
+  const draft = await findOpenDraft(supabase, customerId);
+  if (!draft) return 0;
+  const { count } = await supabase.from('order_items').select('id', { count: 'exact', head: true }).eq('order_id', draft.id);
+  return count ?? 0;
+}
+
+/** What the negotiation strip needs to prefill: the lines already in the open draft (no prices). */
+export async function draftLinesFor(customerId: string, productId: string) {
+  const supabase = await createClient();
+  const draft = await findOpenDraft(supabase, customerId);
+  if (!draft) return { draftId: null as string | null, itemCount: 0, lines: {} as Record<string, { qty: number; discountType: DiscountType | null; discountValue: number }> };
+  const { data } = await supabase.from('order_items').select('product_id, variant_id, requested_qty, discount_type, discount_value').eq('order_id', draft.id);
+  const rows = (data ?? []) as Row[];
+  const lines: Record<string, { qty: number; discountType: DiscountType | null; discountValue: number }> = {};
+  for (const r of rows) {
+    if (r.product_id === productId && r.variant_id) lines[r.variant_id as string] = { qty: r.requested_qty, discountType: r.discount_type, discountValue: num(r.discount_value) };
+  }
+  return { draftId: draft.id, itemCount: rows.length, lines };
+}
+
+/** Recompute and store the draft's totals from its stored lines. */
+export async function recalcOrder(supabase: Sb, orderId: string): Promise<void> {
+  const [{ data: order }, { data: items }] = await Promise.all([
+    supabase.from('orders_quotes').select('gst_type, status').eq('id', orderId).maybeSingle(),
+    supabase.from('order_items').select('requested_qty, base_unit_price, net_unit_price, gst_rate').eq('order_id', orderId),
+  ]);
+  if (!order) throw new OrderError('Order not found.', 404);
+  const totals = orderTotals(
+    ((items ?? []) as Row[]).map((i) => ({ base: num(i.base_unit_price), qty: i.requested_qty, netUnit: num(i.net_unit_price), gstRate: num(i.gst_rate) })),
+    order.gst_type as GstType,
+  );
+  const { error } = await supabase
+    .from('orders_quotes')
+    .update({ subtotal: totals.subtotal, item_discount_total: totals.itemDiscountTotal, gst_amount: totals.gstAmount, grand_total: totals.grandTotal, balance_payable: totals.grandTotal })
+    .eq('id', orderId);
+  if (error) throw dbFail(error);
+}
+
+/* ----------------------------------------------------------------------------- add / edit lines */
+
+export async function addItemToDraft(viewer: Viewer, raw: AddItemInput): Promise<{ orderId: string; itemCount: number; updated: boolean }> {
+  const input = addItemSchema.parse(raw);
+  const customer = viewer.customer;
+  if (!customer) throw new OrderError('Start a customer visit before adding to a draft.', 409);
+  const supabase = await createClient();
+
+  // Tier comes from the customer's segment, never from the client: retail and architects are MRP-only (dp_price is never selected for them).
+  const tier: 'DP' | 'MRP' = isMrpOnlySegment(customer.segment) ? 'MRP' : 'DP';
+  const productCols = tier === 'DP' ? 'id, sku_code, name, gst_rate, is_active, mrp_price, dp_price' : 'id, sku_code, name, gst_rate, is_active, mrp_price';
+  const [{ data: product }, { data: variant }] = await Promise.all([
+    supabase.from('products').select(productCols).eq('id', input.product_id).eq('is_active', true).maybeSingle(),
+    supabase.from('product_variants').select('id, variant_sku, color_name, images, price_delta, is_active').eq('id', input.variant_id).eq('product_id', input.product_id).eq('is_active', true).maybeSingle(),
+  ]);
+  if (!product || !variant) throw new OrderError('That product or colour is not available.', 404);
+  const p = product as unknown as Row;
+  const v = variant as unknown as Row;
+
+  const base = round2((tier === 'DP' ? num(p.dp_price) : num(p.mrp_price)) + num(v.price_delta));
+  if (!(base >= 0)) throw new OrderError('This product has no price yet.', 409);
+  const discountType = (input.discount_type ?? null) as DiscountType | null;
+  const dErr = discountError(base, discountType, input.discount_value);
+  if (dErr) throw new OrderError(dErr, 400);
+
+  let draft = await findOpenDraft(supabase, customer.customerId);
+  if (!draft) {
+    const { data: cust } = await supabase.from('customers').select('gstin').eq('id', customer.customerId).maybeSingle();
+    const gstType = defaultGstType(cust?.gstin as string | null);
+    const { data: created, error } = await supabase
+      .from('orders_quotes')
+      .insert({ customer_id: customer.customerId, visit_id: customer.visitId, created_by: viewer.profile.id, pricing_tier: tier, gst_type: gstType })
+      .select('id')
+      .single();
+    if (error || !created) throw dbFail(error ?? { message: 'insert failed' });
+    draft = { id: created.id as string, gstType };
+  }
+
+  const fig = lineFigures({ base, qty: input.qty, discountType, discountValue: input.discount_value, gstRate: num(p.gst_rate) });
+  const row = {
+    order_id: draft.id,
+    product_id: input.product_id,
+    variant_id: input.variant_id,
+    sku_snapshot: v.variant_sku as string,
+    name_snapshot: p.name as string,
+    color_snapshot: (v.color_name as string | null) ?? null,
+    image_snapshot: ((v.images as string[] | null) ?? [])[0] ?? null,
+    requested_qty: input.qty,
+    base_unit_price: base,
+    discount_type: input.discount_value > 0 ? discountType : null,
+    discount_value: input.discount_value,
+    net_unit_price: fig.netUnit,
+    gst_rate: num(p.gst_rate),
+    line_total: fig.lineTotal,
+  };
+
+  const { data: existing } = await supabase.from('order_items').select('id').eq('order_id', draft.id).eq('variant_id', input.variant_id).maybeSingle();
+  if (existing) {
+    const { error } = await supabase.from('order_items').update(row).eq('id', existing.id);
+    if (error) throw dbFail(error);
+  } else {
+    const { error } = await supabase.from('order_items').insert(row);
+    if (error) throw dbFail(error);
+  }
+  await recalcOrder(supabase, draft.id);
+  const { count } = await supabase.from('order_items').select('id', { count: 'exact', head: true }).eq('order_id', draft.id);
+  return { orderId: draft.id, itemCount: count ?? 0, updated: Boolean(existing) };
+}
+
+/* ----------------------------------------------------------------------------- reading */
+
+export async function loadOrder(id: string): Promise<OrderView | null> {
+  const supabase = await createClient();
+  const { data: o } = await supabase
+    .from('orders_quotes')
+    .select(
+      `id, doc_type, doc_number, status, pricing_tier, gst_type, notes, stock_notes, created_at, updated_at, locked_at, verified_at, verified_by, revision_of_id,
+       subtotal, item_discount_total, gst_amount, grand_total, advance_paid, advance_discount_rate, advance_discount_amount, balance_payable, advance_payment_mode,
+       customer:customers(id, full_name, business_name, mobile_number, whatsapp_number, gstin, billing_address, shipping_address, segment)`,
+    )
+    .eq('id', id)
+    .maybeSingle();
+  if (!o) return null;
+  const order = o as unknown as Row;
+  const status = order.status as OrderStatus;
+
+  const [{ data: items }, { data: pays }, { data: links }, verifier, revision] = await Promise.all([
+    supabase.from('order_items').select('*').eq('order_id', id).order('created_at'),
+    supabase.from('order_payments').select('id, mode, amount, reference, utr_number, payment_method, created_at').eq('order_id', id).order('created_at'),
+    supabase.from('payment_links').select('id, short_url, amount, status, expires_at, created_at, gateway, utr_number').eq('order_id', id).order('created_at', { ascending: false }),
+    order.verified_by ? supabase.from('profiles').select('full_name').eq('id', order.verified_by).maybeSingle() : Promise.resolve({ data: null }),
+    order.revision_of_id ? supabase.from('orders_quotes').select('doc_number').eq('id', order.revision_of_id).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+
+  const itemRows = (items ?? []) as Row[];
+  const urls = await signImagePaths(itemRows.map((i) => i.image_snapshot as string).filter(Boolean));
+  const lines: OrderLine[] = itemRows.map((i) => {
+    const qty = effectiveQty(i.requested_qty, i.verified_qty ?? null, status);
+    return {
+      id: i.id,
+      productId: i.product_id ?? null,
+      variantId: i.variant_id ?? null,
+      sku: i.sku_snapshot,
+      name: i.name_snapshot,
+      color: i.color_snapshot ?? null,
+      imageUrl: i.image_snapshot ? (urls[i.image_snapshot] ?? null) : null,
+      requestedQty: i.requested_qty,
+      verifiedQty: i.verified_qty ?? null,
+      qty,
+      base: num(i.base_unit_price),
+      discountType: (i.discount_type as DiscountType | null) ?? null,
+      discountValue: num(i.discount_value),
+      netUnit: num(i.net_unit_price),
+      gstRate: num(i.gst_rate),
+      lineTotal: num(i.line_total),
+    };
+  });
+
+  const gstType = order.gst_type as GstType;
+  const counted = lines.filter((l) => l.qty > 0);
+  const computed = orderTotals(counted.map((l) => ({ base: l.base, qty: l.qty, netUnit: l.netUnit, gstRate: l.gstRate })), gstType);
+  // Locked documents show exactly what was stored at lock time.
+  const totals = isLockedStatus(status)
+    ? { ...computed, subtotal: num(order.subtotal), itemDiscountTotal: num(order.item_discount_total), gstAmount: num(order.gst_amount), grandTotal: num(order.grand_total) }
+    : computed;
+
+  const c = order.customer as Row;
+  return {
+    id: order.id,
+    docType: order.doc_type as DocType,
+    docNumber: order.doc_number ?? null,
+    status,
+    pricingTier: order.pricing_tier,
+    gstType,
+    notes: order.notes ?? null,
+    stockNotes: order.stock_notes ?? null,
+    createdAt: order.created_at,
+    updatedAt: order.updated_at,
+    lockedAt: order.locked_at ?? null,
+    verifiedAt: order.verified_at ?? null,
+    verifiedBy: (verifier.data as Row | null)?.full_name ?? null,
+    revisionOfId: order.revision_of_id ?? null,
+    revisionOfNumber: (revision.data as Row | null)?.doc_number ?? null,
+    customer: {
+      id: c.id,
+      name: c.full_name,
+      business: c.business_name ?? null,
+      mobile: c.mobile_number,
+      whatsapp: c.whatsapp_number ?? null,
+      gstin: c.gstin ?? null,
+      billing: c.billing_address ?? null,
+      shipping: c.shipping_address ?? null,
+      segment: c.segment as Segment,
+    },
+    items: lines,
+    totals,
+    advance: {
+      rate: num(order.advance_discount_rate),
+      paid: num(order.advance_paid),
+      discount: num(order.advance_discount_amount),
+      balance: isLockedStatus(status) ? num(order.balance_payable) : totals.grandTotal,
+      mode: order.advance_payment_mode ?? null,
+    },
+    payments: ((pays ?? []) as Row[]).map(
+      (p): PaymentRow => ({ id: p.id, mode: p.mode, amount: num(p.amount), reference: p.reference ?? null, utr: p.utr_number ?? null, method: p.payment_method ?? null, at: p.created_at }),
+    ),
+    links: ((links ?? []) as Row[]).map(
+      (l): LinkRow => ({
+        id: l.id,
+        shortUrl: l.short_url ?? null,
+        amount: num(l.amount),
+        // An ACTIVE link past its expiry is expired for every purpose, whether or not a job has flipped the row yet.
+        status: l.status === 'ACTIVE' && new Date(l.expires_at).getTime() <= Date.now() ? 'EXPIRED' : l.status,
+        expiresAt: l.expires_at,
+        createdAt: l.created_at,
+        gateway: l.gateway,
+        utr: l.utr_number ?? null,
+      }),
+    ),
+  };
+}
+
+export type OrderFilters = { group?: string; docType?: string; q?: string };
+export const ORDER_GROUPS: Record<string, { label: string; statuses: OrderStatus[] }> = {
+  draft: { label: 'Drafts', statuses: ['DRAFT'] },
+  quotation: { label: 'Quotations', statuses: ['QUOTATION_SENT'] },
+  stock: { label: 'Stock checks', statuses: ['PENDING_STOCK_CHECK', 'STOCK_VERIFIED'] },
+  pi: { label: 'Locked PIs', statuses: ['PI_LOCKED'] },
+  paid: { label: 'Paid', statuses: ['ADVANCE_PAID', 'FULLY_PAID'] },
+  cancelled: { label: 'Cancelled', statuses: ['CANCELLED'] },
+};
+
+export async function listOrders(f: OrderFilters): Promise<OrderListRow[]> {
+  const supabase = await createClient();
+  let query = supabase
+    .from('orders_quotes')
+    .select('id, doc_type, doc_number, status, customer_id, grand_total, balance_payable, updated_at, customer:customers(full_name, business_name)')
+    .order('updated_at', { ascending: false })
+    .limit(300);
+
+  const group = f.group ? ORDER_GROUPS[f.group] : undefined;
+  if (group) query = query.in('status', group.statuses);
+  if (f.docType && ['DRAFT', 'QUOTATION', 'PI'].includes(f.docType)) query = query.eq('doc_type', f.docType);
+
+  const term = sanitizeSearch(f.q);
+  if (term.length >= 2) {
+    const { data: found } = await supabase
+      .from('customers')
+      .select('id')
+      .or(`full_name.ilike.%${term}%,business_name.ilike.%${term}%,mobile_number.ilike.%${term}%`)
+      .limit(100);
+    const ids = ((found ?? []) as Row[]).map((c) => c.id as string);
+    if (ids.length === 0) return [];
+    query = query.in('customer_id', ids);
+  }
+
+  const { data } = await query;
+  const rows = (data ?? []) as unknown as Row[];
+  const counts = new Map<string, number>();
+  for (let i = 0; i < rows.length; i += 100) {
+    const ids = rows.slice(i, i + 100).map((r) => r.id as string);
+    const { data: items } = await supabase.from('order_items').select('order_id').in('order_id', ids);
+    for (const it of (items ?? []) as Row[]) counts.set(it.order_id, (counts.get(it.order_id) ?? 0) + 1);
+  }
+  return rows.map((r) => ({
+    id: r.id,
+    docType: r.doc_type,
+    docNumber: r.doc_number ?? null,
+    status: r.status,
+    customerId: r.customer_id,
+    customerName: r.customer?.full_name ?? 'Customer',
+    customerBusiness: r.customer?.business_name ?? null,
+    itemCount: counts.get(r.id) ?? 0,
+    grandTotal: num(r.grand_total),
+    balance: num(r.balance_payable),
+    updatedAt: r.updated_at,
+  }));
+}
+
+/* ----------------------------------------------------------------------------- lifecycle operations */
+
+export type OpResult = { id?: string; docNumber?: string; message?: string; [k: string]: unknown };
+
+export async function runOrderOp(orderId: string, op: OrderOp): Promise<OpResult> {
+  const supabase = await createClient();
+  const order = await loadOrderRow(supabase, orderId);
+
+  switch (op.op) {
+    case 'update_item': {
+      requireStatus(order, ['DRAFT'], 'Items can only be changed while the order is a draft.');
+      const { data: item } = await supabase.from('order_items').select('id, base_unit_price, gst_rate').eq('id', op.item_id).eq('order_id', orderId).maybeSingle();
+      if (!item) throw new OrderError('Item not found.', 404);
+      const type = (op.discount_type ?? null) as DiscountType | null;
+      const dErr = discountError(num(item.base_unit_price), type, op.discount_value);
+      if (dErr) throw new OrderError(dErr, 400);
+      const fig = lineFigures({ base: num(item.base_unit_price), qty: op.qty, discountType: type, discountValue: op.discount_value, gstRate: num(item.gst_rate) });
+      const { error } = await supabase
+        .from('order_items')
+        .update({ requested_qty: op.qty, discount_type: op.discount_value > 0 ? type : null, discount_value: op.discount_value, net_unit_price: fig.netUnit, line_total: fig.lineTotal })
+        .eq('id', op.item_id);
+      if (error) throw dbFail(error);
+      await recalcOrder(supabase, orderId);
+      return {};
+    }
+    case 'remove_item': {
+      requireStatus(order, ['DRAFT'], 'Items can only be removed while the order is a draft.');
+      const { error } = await supabase.from('order_items').delete().eq('id', op.item_id).eq('order_id', orderId);
+      if (error) throw dbFail(error);
+      await recalcOrder(supabase, orderId);
+      return {};
+    }
+    case 'set_gst': {
+      requireStatus(order, ['DRAFT'], 'The GST type can only be changed while the order is a draft.');
+      const { error } = await supabase.from('orders_quotes').update({ gst_type: op.gst_type }).eq('id', orderId);
+      if (error) throw dbFail(error);
+      await recalcOrder(supabase, orderId);
+      return {};
+    }
+    case 'set_notes': {
+      requireStatus(order, ['DRAFT', 'QUOTATION_SENT', 'PENDING_STOCK_CHECK', 'STOCK_VERIFIED', 'PI_LOCKED', 'ADVANCE_PAID', 'FULLY_PAID'], 'This order is cancelled.');
+      const { error } = await supabase.from('orders_quotes').update({ notes: op.notes || null }).eq('id', orderId);
+      if (error) throw dbFail(error);
+      return {};
+    }
+    case 'quote': {
+      requireStatus(order, ['DRAFT'], 'Only a draft can become a quotation.');
+      await recalcOrder(supabase, orderId);
+      const { data, error } = await supabase.rpc('finalize_quotation', { p_order: orderId });
+      if (error) throw dbFail(error);
+      return { id: orderId, docNumber: (data as Row).doc_number as string };
+    }
+    case 'request_stock': {
+      requireStatus(order, ['DRAFT'], 'Only a draft can go for stock verification.');
+      await recalcOrder(supabase, orderId);
+      const { error } = await supabase.rpc('request_stock_check', { p_order: orderId });
+      if (error) throw dbFail(error);
+      return { id: orderId };
+    }
+    case 'reopen': {
+      const { error } = await supabase.rpc('reopen_draft', { p_order: orderId });
+      if (error) throw dbFail(error);
+      return { id: orderId };
+    }
+    case 'confirm_stock': {
+      requireStatus(order, ['PENDING_STOCK_CHECK'], 'Request a stock check first.');
+      const { data: items } = await supabase.from('order_items').select('id, requested_qty, base_unit_price, net_unit_price, gst_rate').eq('order_id', orderId);
+      const rows = (items ?? []) as Row[];
+      const byId = new Map(op.items.map((i) => [i.id, i.verified_qty]));
+      if (rows.length !== op.items.length || rows.some((r) => !byId.has(r.id))) throw new OrderError('Check every item before confirming.', 400);
+      const lines = rows.map((r) => {
+        const verified = byId.get(r.id)!;
+        if (verified > r.requested_qty) throw new OrderError(`Verified quantity cannot be more than the ${r.requested_qty} requested.`, 400);
+        return { id: r.id as string, verified, base: num(r.base_unit_price), netUnit: num(r.net_unit_price), gstRate: num(r.gst_rate) };
+      });
+      const totals = orderTotals(lines.map((l) => ({ base: l.base, qty: l.verified, netUnit: l.netUnit, gstRate: l.gstRate })), order.gst_type);
+      const payload = lines.map((l) => ({ id: l.id, verified_qty: l.verified, line_total: round2(l.netUnit * l.verified) }));
+      const { error } = await supabase.rpc('confirm_stock_verified', {
+        p_order: orderId,
+        p_items: payload,
+        p_totals: { subtotal: totals.subtotal, item_discount_total: totals.itemDiscountTotal, gst_amount: totals.gstAmount, grand_total: totals.grandTotal },
+        p_notes: op.notes ?? null,
+      });
+      if (error) throw dbFail(error);
+      return { id: orderId };
+    }
+    case 'lock': {
+      const { data, error } = await supabase.rpc('lock_pi', { p_order: orderId });
+      if (error) throw dbFail(error);
+      return { id: orderId, docNumber: (data as Row).doc_number as string };
+    }
+    case 'revise': {
+      const { data, error } = await supabase.rpc('create_order_revision', { p_order: orderId });
+      if (error) throw dbFail(error);
+      const newId = data as unknown as string;
+      await recalcOrder(supabase, newId);
+      return { id: newId };
+    }
+    case 'cancel': {
+      requireStatus(order, ['DRAFT', 'QUOTATION_SENT', 'PENDING_STOCK_CHECK', 'STOCK_VERIFIED', 'PI_LOCKED'], 'This order can no longer be cancelled.');
+      const { error } = await supabase.from('orders_quotes').update({ status: 'CANCELLED' }).eq('id', orderId);
+      if (error) throw dbFail(error);
+      // A cancelled order must not leave a payable link behind.
+      await createAdminClient().from('payment_links').update({ status: 'CANCELLED' }).eq('order_id', orderId).eq('status', 'ACTIVE');
+      return { id: orderId };
+    }
+    case 'record_advance': {
+      requireStatus(order, ['PI_LOCKED', 'ADVANCE_PAID'], 'Advances can be recorded on a locked PI only.');
+      assertAdvanceFits(order, op.amount);
+      const { data, error } = await supabase.rpc('apply_advance', {
+        p_order: orderId,
+        p_amount: op.amount,
+        p_mode: op.mode,
+        p_reference: op.reference ?? null,
+      });
+      if (error) throw dbFail(error);
+      return { id: orderId, ...(data as Row) };
+    }
+  }
+}
+
+type OrderRow = { id: string; status: OrderStatus; gst_type: GstType; grand_total: number; advance_paid: number; advance_discount_rate: number };
+
+async function loadOrderRow(supabase: Sb, id: string): Promise<OrderRow> {
+  const { data } = await supabase.from('orders_quotes').select('id, status, gst_type, grand_total, advance_paid, advance_discount_rate').eq('id', id).maybeSingle();
+  if (!data) throw new OrderError('Order not found.', 404);
+  const d = data as Row;
+  return { id: d.id, status: d.status, gst_type: d.gst_type, grand_total: num(d.grand_total), advance_paid: num(d.advance_paid), advance_discount_rate: num(d.advance_discount_rate) };
+}
+
+function requireStatus(order: OrderRow, allowed: OrderStatus[], message: string) {
+  if (!allowed.includes(order.status)) throw new OrderError(message, 409);
+}
+
+/** Server-side overpayment guard (the database repeats it). */
+export function assertAdvanceFits(order: { grand_total: number; advance_paid: number; advance_discount_rate: number }, amount: number) {
+  const f = advanceFigures(order.grand_total, order.advance_paid, amount, order.advance_discount_rate);
+  if (f.overpaid) {
+    const room = maxAdditionalAdvance(order.grand_total, order.advance_paid, order.advance_discount_rate);
+    throw new OrderError(`That is more than this order needs. The most you can take now is ${room.toFixed(2)}.`, 409);
+  }
+}
+
+export async function loadOrderRowForPayments(supabase: Sb, id: string) {
+  const row = await loadOrderRow(supabase, id);
+  return row;
+}
+

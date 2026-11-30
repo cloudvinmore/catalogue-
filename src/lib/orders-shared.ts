@@ -1,0 +1,135 @@
+// Shared (client + server) order types and labels. No server imports here. Warehouse never receives any of this.
+import type { DiscountType, GstType, OrderTotals } from '@/lib/money';
+import type { Segment } from '@/lib/customer-shared';
+
+export const ORDER_STATUSES = ['DRAFT', 'QUOTATION_SENT', 'PENDING_STOCK_CHECK', 'STOCK_VERIFIED', 'PI_LOCKED', 'ADVANCE_PAID', 'FULLY_PAID', 'CANCELLED'] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+export const DOC_TYPES = ['DRAFT', 'QUOTATION', 'PI'] as const;
+export type DocType = (typeof DOC_TYPES)[number];
+
+export const STATUS_LABEL: Record<OrderStatus, string> = {
+  DRAFT: 'Draft',
+  QUOTATION_SENT: 'Quotation',
+  PENDING_STOCK_CHECK: 'Checking stock',
+  STOCK_VERIFIED: 'Stock verified',
+  PI_LOCKED: 'PI locked',
+  ADVANCE_PAID: 'Advance paid',
+  FULLY_PAID: 'Paid in full',
+  CANCELLED: 'Cancelled',
+};
+
+export const DOC_TYPE_LABEL: Record<DocType, string> = { DRAFT: 'Draft', QUOTATION: 'Quotation', PI: 'Proforma invoice' };
+
+export const isLockedStatus = (s: OrderStatus) => s === 'PI_LOCKED' || s === 'ADVANCE_PAID' || s === 'FULLY_PAID';
+/** Statuses where the quantities on the document are the verified ones. */
+export const usesVerifiedQty = (s: OrderStatus) => s === 'STOCK_VERIFIED' || isLockedStatus(s);
+export const canCollectAdvance = (s: OrderStatus) => s === 'PI_LOCKED' || s === 'ADVANCE_PAID';
+export const effectiveQty = (requested: number, verified: number | null, status: OrderStatus) => (usesVerifiedQty(status) ? (verified ?? requested) : requested);
+
+export type OrderLine = {
+  id: string;
+  productId: string | null;
+  variantId: string | null;
+  sku: string;
+  name: string;
+  color: string | null;
+  imageUrl: string | null;
+  requestedQty: number;
+  verifiedQty: number | null;
+  /** Quantity used for the document: verified once stock is verified, else requested. */
+  qty: number;
+  base: number;
+  discountType: DiscountType | null;
+  discountValue: number;
+  netUnit: number;
+  gstRate: number;
+  lineTotal: number;
+};
+
+export type PaymentRow = {
+  id: string;
+  mode: 'PAYMENT_LINK' | 'CASH' | 'BANK_TRANSFER';
+  amount: number;
+  reference: string | null;
+  utr: string | null;
+  method: string | null;
+  at: string;
+};
+
+export type LinkRow = {
+  id: string;
+  shortUrl: string | null;
+  amount: number;
+  status: 'ACTIVE' | 'PAID' | 'EXPIRED' | 'CANCELLED';
+  expiresAt: string;
+  createdAt: string;
+  gateway: 'RAZORPAY' | 'CASHFREE' | 'MOCK';
+  utr: string | null;
+};
+
+export type OrderCustomer = {
+  id: string;
+  name: string;
+  business: string | null;
+  mobile: string;
+  whatsapp: string | null;
+  gstin: string | null;
+  billing: string | null;
+  shipping: string | null;
+  segment: Segment;
+};
+
+export type OrderView = {
+  id: string;
+  docType: DocType;
+  docNumber: string | null;
+  status: OrderStatus;
+  pricingTier: 'DP' | 'MRP';
+  gstType: GstType;
+  notes: string | null;
+  stockNotes: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lockedAt: string | null;
+  verifiedAt: string | null;
+  verifiedBy: string | null;
+  revisionOfId: string | null;
+  revisionOfNumber: string | null;
+  customer: OrderCustomer;
+  items: OrderLine[];
+  totals: OrderTotals;
+  advance: { rate: number; paid: number; discount: number; balance: number; mode: PaymentRow['mode'] | null };
+  payments: PaymentRow[];
+  links: LinkRow[];
+};
+
+export type OrderListRow = {
+  id: string;
+  docType: DocType;
+  docNumber: string | null;
+  status: OrderStatus;
+  customerId: string;
+  customerName: string;
+  customerBusiness: string | null;
+  itemCount: number;
+  grandTotal: number;
+  balance: number;
+  updatedAt: string;
+};
+
+/** Which output path is open for an order in this status. */
+export function nextSteps(status: OrderStatus) {
+  return {
+    canEdit: status === 'DRAFT',
+    canQuote: status === 'DRAFT',
+    canRequestStock: status === 'DRAFT',
+    isStockCheck: status === 'PENDING_STOCK_CHECK',
+    canLock: status === 'STOCK_VERIFIED',
+    canRevise: status === 'QUOTATION_SENT' || status === 'PI_LOCKED',
+    canCancel: status === 'DRAFT' || status === 'QUOTATION_SENT' || status === 'PENDING_STOCK_CHECK' || status === 'STOCK_VERIFIED' || status === 'PI_LOCKED',
+    hasPdf: status === 'QUOTATION_SENT' || isLockedStatus(status),
+    canCollect: canCollectAdvance(status),
+  };
+}
+
+export const B2B_QUOTE_REMINDER = 'Policy reminder: avoid sharing B2B quotations unless the order is confirmed.';

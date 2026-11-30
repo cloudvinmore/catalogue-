@@ -1,0 +1,25 @@
+import { failure, guardSalesRoute, json } from '@/lib/api-utils';
+import { getViewer } from '@/lib/catalogue';
+import { addItemToDraft } from '@/lib/orders';
+import { addItemSchema } from '@/lib/validation/order';
+
+/**
+ * Add (or update) one product colour in the ACTIVE customer's open draft.
+ * The body carries a product, a colour, a quantity and a discount, nothing else: the unit price, tier, GST and totals are
+ * derived on the server from the database and the customer's segment. Extra keys (even a forged price) are dropped.
+ */
+export async function POST(req: Request) {
+  const g = await guardSalesRoute(req, { bucket: 'order-items', limit: 120 });
+  if (!g.ok) return g.res;
+  const parsed = addItemSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return json({ ok: false, error: 'Check the quantity and discount.' }, 400);
+  const viewer = await getViewer();
+  if (!viewer) return json({ ok: false, error: 'Your session has ended. Sign in again.' }, 401);
+  try {
+    // The response carries no prices: a dealer price must never travel back to a screen the customer may be watching.
+    const r = await addItemToDraft(viewer, parsed.data);
+    return json({ ok: true, orderId: r.orderId, itemCount: r.itemCount, updated: r.updated });
+  } catch (e) {
+    return failure(e);
+  }
+}

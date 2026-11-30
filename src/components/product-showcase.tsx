@@ -6,6 +6,7 @@ import { ImageOff, Pencil, ScanLine, TriangleAlert } from 'lucide-react';
 import type { DetailVariant, Price, ProductDetail } from '@/lib/catalogue-shared';
 import { formatINR } from '@/lib/money';
 import { BrandBadge } from '@/components/ui/badge';
+import { NegotiationStrip, type NegotiationData } from '@/components/negotiation-strip';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -13,13 +14,15 @@ type Props = {
   product: Pick<ProductDetail, 'id' | 'sku_code' | 'name' | 'brand' | 'sub_brand' | 'variants' | 'gst_rate' | 'pieces_per_set'>;
   initialSku: string | null;
   mode: 'warehouse' | 'sales' | 'admin';
+  /** Sales/owner only. Never passed for warehouse (the key is simply absent). */
+  negotiation?: NegotiationData;
 };
 
 /**
  * Gallery + colour swatches + price + actions. Picking a colour swaps photos and the active
  * colour SKU in place (no navigation) and keeps the URL shareable via ?color=.
  */
-export function ProductShowcase({ product, initialSku, mode }: Props) {
+export function ProductShowcase({ product, initialSku, mode, negotiation }: Props) {
   const startIndex = Math.max(0, product.variants.findIndex((v) => v.variant_sku === initialSku));
   const [index, setIndex] = useState(startIndex);
   const active: DetailVariant | undefined = product.variants[index];
@@ -34,7 +37,7 @@ export function ProductShowcase({ product, initialSku, mode }: Props) {
   }
 
   return (
-    <div className="grid gap-6 md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] md:gap-10">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] md:gap-10">
       <div className="md:sticky md:top-24 md:self-start">
         <Gallery key={active?.id ?? 'none'} images={active?.images ?? []} alt={`${product.name}${active ? ` in ${active.color_name}` : ''}`} />
       </div>
@@ -74,6 +77,8 @@ export function ProductShowcase({ product, initialSku, mode }: Props) {
             </div>
           </div>
         ) : null}
+
+        {negotiation ? <NegotiationStrip data={negotiation} variant={active} gstRate={product.gst_rate ?? 18} /> : null}
 
         {product.pieces_per_set > 1 ? (
           <p className="text-sm">

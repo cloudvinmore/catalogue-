@@ -1,6 +1,6 @@
 import type { UserRole } from '@/lib/types';
 
-export type IconKey = 'home' | 'catalogue' | 'scan' | 'claims' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads';
+export type IconKey = 'home' | 'catalogue' | 'scan' | 'claims' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders';
 
 export type NavItem = {
   href: string;
@@ -10,23 +10,36 @@ export type NavItem = {
   exact?: boolean;
   prefixes?: string[];
   exclude?: string[];
+  /** Small count shown on the item (e.g. items in the active customer's draft). */
+  badge?: number;
 };
 
-/** The few places staff go all day. Role-aware: admin swaps "Claims" for the review queue and gets "Admin". */
+/**
+ * The few places staff go all day (five tabs at most so labels stay readable at 375px).
+ * Customers and Orders are for sales and the owner only: warehouse never sees them, in any nav.
+ */
 export function primaryNav(role: UserRole): NavItem[] {
   const items: NavItem[] = [
     { href: '/', label: 'Home', icon: 'home', exact: true },
     { href: '/catalogue', label: 'Catalogue', icon: 'catalogue', prefixes: ['/catalogue', '/products', '/p/'] },
     { href: '/scan', label: 'Scan', icon: 'scan', prefixes: ['/scan'] },
   ];
-  // Customers is for sales and the owner only; warehouse never sees it. Five tabs at most so labels stay readable at 375px.
-  if (role !== 'warehouse_staff') items.push({ href: '/customers', label: 'Customers', icon: 'customers', prefixes: ['/customers'] });
+  const orders: NavItem = { href: '/orders', label: 'Orders', icon: 'orders', prefixes: ['/orders'] };
   if (role === 'super_admin') {
-    items.push({ href: '/admin/products', label: 'Admin', icon: 'admin', prefixes: ['/admin'] });
+    items.push(orders, { href: '/admin/products', label: 'Admin', icon: 'admin', prefixes: ['/admin'] });
+  } else if (role === 'sales_staff') {
+    items.push({ href: '/customers', label: 'Customers', icon: 'customers', prefixes: ['/customers'] }, orders);
   } else {
     items.push({ href: '/claims', label: 'Claims', icon: 'claims', prefixes: ['/claims'] });
   }
   return items;
+}
+
+/** Desktop sidebar only: destinations that do not fit the five phone tabs. */
+export function sideExtraNav(role: UserRole): NavItem[] {
+  if (role === 'sales_staff') return [{ href: '/claims', label: 'Claims', icon: 'claims', prefixes: ['/claims'] }];
+  if (role === 'super_admin') return [{ href: '/customers', label: 'Customers', icon: 'customers', prefixes: ['/customers'] }];
+  return [];
 }
 
 /** Super admin management pages, listed in the desktop sidebar. */

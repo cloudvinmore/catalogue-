@@ -14,6 +14,7 @@ type Action = { href: string; label: string; note: string; icon: typeof Boxes; c
 const visits: Action[] = [
   { href: '/customers/new', label: 'New customer visit', note: 'Save the visitor and open the catalogue', icon: UserPlus, cap: 'customers' },
   { href: '/customers', label: 'Customers', note: 'Find a dealer or past visitor', icon: Contact, cap: 'customers' },
+  { href: '/orders', label: 'Orders', note: 'Drafts, quotations and proforma invoices', icon: ClipboardList, cap: 'customers' },
 ];
 
 const daily: Action[] = [

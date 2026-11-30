@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Boxes, Contact, Download, FileSpreadsheet, House, LayoutGrid, QrCode, ScanLine, Settings, ShieldCheck, TriangleAlert, Users } from 'lucide-react';
+import { Boxes, ClipboardList, Contact, Download, FileSpreadsheet, House, LayoutGrid, QrCode, ScanLine, Settings, ShieldCheck, TriangleAlert, Users } from 'lucide-react';
 import { isActive, type IconKey, type NavItem } from '@/lib/nav';
 import { cn } from '@/lib/utils';
 
@@ -19,7 +19,17 @@ const ICONS: Record<IconKey, typeof House> = {
   settings: Settings,
   customers: Contact,
   leads: Download,
+  orders: ClipboardList,
 };
+
+function Badge({ n, className }: { n?: number; className?: string }) {
+  if (!n) return null;
+  return (
+    <span className={cn('inline-flex min-w-5 items-center justify-center rounded-full bg-ink px-1.5 text-[11px] leading-5 font-semibold text-white', className)} aria-label={`${n} in draft`}>
+      {n > 99 ? '99+' : n}
+    </span>
+  );
+}
 
 /** Fixed bottom bar for phones and tablets. Scan is the one filled, primary destination. */
 export function BottomNav({ items }: { items: NavItem[] }) {
@@ -38,8 +48,9 @@ export function BottomNav({ items }: { items: NavItem[] }) {
                 aria-current={active ? 'page' : undefined}
                 className={cn('flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium', active || primary ? 'text-ink' : 'text-muted')}
               >
-                <span className={cn('flex h-8 w-12 items-center justify-center rounded-full transition-colors', primary ? 'bg-ink text-white' : active ? 'bg-ink/8' : '')}>
+                <span className={cn('relative flex h-8 w-12 items-center justify-center rounded-full transition-colors', primary ? 'bg-ink text-white' : active ? 'bg-ink/8' : '')}>
                   <Icon className="size-[22px]" strokeWidth={active || primary ? 2.2 : 1.8} />
+                  <Badge n={item.badge} className="absolute -top-0.5 right-0 ring-2 ring-white" />
                 </span>
                 {item.label}
               </Link>
@@ -64,7 +75,8 @@ function SideLink({ item, pathname }: { item: NavItem; pathname: string }) {
       )}
     >
       <Icon className="size-[18px]" strokeWidth={active ? 2.2 : 1.8} />
-      {item.label}
+      <span className="flex-1">{item.label}</span>
+      <Badge n={item.badge} />
     </Link>
   );
 }

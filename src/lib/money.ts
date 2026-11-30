@@ -11,3 +11,188 @@ export function formatINR(value: number | string | null | undefined, opts?: { wh
   if (!Number.isFinite(n)) return '—';
   return (opts?.whole ? inrWhole : inr).format(n);
 }
+
+/** Whole rupees when there are no paise, otherwise 2 decimals. */
+export const formatRupees = (n: number) => formatINR(n, { whole: Number.isInteger(n) });
+
+/** Plain-text amount for PDFs (the built-in PDF fonts have no rupee glyph): "Rs. 1,23,456.00". */
+export function formatRsPlain(value: number): string {
+  return `Rs. ${new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)}`;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Orders (Milestone 5). Prices are GST-EXCLUSIVE ("GST extra"):
+ *   net unit    = base minus the manual discount (PERCENT of base, or FIXED rupees off EACH unit)
+ *   line total  = net unit * qty                      (taxable value)
+ *   line GST    = line total * gst_rate / 100         (rounded per line)
+ *   subtotal    = sum(base * qty)                     (list value before discounts)
+ *   discounts   = subtotal - sum(line totals)
+ *   grand total = sum(line totals) + GST
+ * Everything is computed in integer paise so the browser preview and the server always agree to the paisa.
+ * The server recomputes every figure from the database; nothing a client sends is trusted.
+ * ---------------------------------------------------------------------------------------------- */
+
+export type DiscountType = 'PERCENT' | 'FIXED';
+export type GstType = 'INTRA_STATE' | 'INTER_STATE';
+
+const paise = (rupees: number) => Math.round(rupees * 100);
+const rupees = (p: number) => p / 100;
+/** Integer division rounding half up (all values here are non-negative). */
+const divRound = (num: number, den: number) => Math.floor((num * 2 + den) / (den * 2));
+
+/** The discount rules: percent 0-100, flat rupees 0 up to the base price (per unit). Returns an error message or null. */
+export function discountError(base: number, type: DiscountType | null, value: number): string | null {
+  if (!Number.isFinite(value) || value < 0) return 'Discount cannot be negative.';
+  if (!type || value === 0) return null;
+  if (type === 'PERCENT' && value > 100) return 'A percentage discount cannot be above 100%.';
+  if (type === 'FIXED' && paise(value) > paise(base)) return 'A flat discount cannot be more than the price.';
+  return null;
+}
+
+export function netUnitPrice(base: number, type: DiscountType | null, value: number): number {
+  const b = paise(base);
+  if (!type || !(value > 0)) return rupees(b);
+  if (type === 'PERCENT') return rupees(divRound(b * (10000 - Math.min(10000, paise(value))), 10000));
+  return rupees(Math.max(0, b - paise(value)));
+}
+
+export type LineInput = { base: number; qty: number; discountType: DiscountType | null; discountValue: number; gstRate: number };
+export type LineFigures = {
+  netUnit: number;
+  /** Discount per unit in rupees. */
+  discountPerUnit: number;
+  /** Taxable value: net unit * qty. */
+  lineTotal: number;
+  /** base * qty before the discount. */
+  listTotal: number;
+  gst: number;
+  /** lineTotal + gst. */
+  withGst: number;
+};
+
+export function lineFigures(l: LineInput): LineFigures {
+  const qty = Math.max(0, Math.floor(l.qty));
+  const netUnit = netUnitPrice(l.base, l.discountType, l.discountValue);
+  const lineP = paise(netUnit) * qty;
+  const gstP = divRound(lineP * paise(l.gstRate), 10000);
+  return {
+    netUnit,
+    discountPerUnit: rupees(paise(l.base) - paise(netUnit)),
+    lineTotal: rupees(lineP),
+    listTotal: rupees(paise(l.base) * qty),
+    gst: rupees(gstP),
+    withGst: rupees(lineP + gstP),
+  };
+}
+
+export type OrderTotals = {
+  subtotal: number;
+  itemDiscountTotal: number;
+  /** Sum of line totals (taxable value). */
+  taxable: number;
+  gstAmount: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  grandTotal: number;
+  /** GST grouped by rate, for the PDF and the summary. */
+  byRate: { rate: number; taxable: number; gst: number }[];
+};
+
+export function orderTotals(lines: { base: number; qty: number; netUnit: number; gstRate: number }[], gstType: GstType): OrderTotals {
+  let subtotalP = 0;
+  let taxableP = 0;
+  let gstP = 0;
+  const groups = new Map<number, { taxable: number; gst: number }>();
+  for (const l of lines) {
+    const qty = Math.max(0, Math.floor(l.qty));
+    const lineP = paise(l.netUnit) * qty;
+    const lineGstP = divRound(lineP * paise(l.gstRate), 10000);
+    subtotalP += paise(l.base) * qty;
+    taxableP += lineP;
+    gstP += lineGstP;
+    const g = groups.get(l.gstRate) ?? { taxable: 0, gst: 0 };
+    g.taxable += lineP;
+    g.gst += lineGstP;
+    groups.set(l.gstRate, g);
+  }
+  const cgstP = gstType === 'INTRA_STATE' ? Math.floor(gstP / 2) : 0;
+  const sgstP = gstType === 'INTRA_STATE' ? gstP - cgstP : 0;
+  return {
+    subtotal: rupees(subtotalP),
+    itemDiscountTotal: rupees(subtotalP - taxableP),
+    taxable: rupees(taxableP),
+    gstAmount: rupees(gstP),
+    cgst: rupees(cgstP),
+    sgst: rupees(sgstP),
+    igst: gstType === 'INTER_STATE' ? rupees(gstP) : 0,
+    grandTotal: rupees(taxableP + gstP),
+    byRate: [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([rate, g]) => ({ rate, taxable: rupees(g.taxable), gst: rupees(g.gst) })),
+  };
+}
+
+/** INTRA_STATE for Kerala (GSTIN starting with the company state code, or no GSTIN at all); INTER_STATE for any other state code. */
+export function defaultGstType(customerGstin: string | null | undefined, companyStateCode = '32'): GstType {
+  const code = (customerGstin ?? '').trim().slice(0, 2);
+  return /^\d{2}$/.test(code) && code !== companyStateCode ? 'INTER_STATE' : 'INTRA_STATE';
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Advance payment incentive. The prompt-payment discount is earned ONLY on the advance actually paid:
+ *   advance_discount_amount = round2(advance_paid * rate / 100)
+ *   balance_payable         = max(0, round2(grand_total - advance_paid - advance_discount_amount))
+ * One paisa of rounding slack is allowed so "Full settlement" can reach exactly Rs. 0 (mirrors public.apply_advance).
+ * ---------------------------------------------------------------------------------------------- */
+
+const discountP = (advanceP: number, ratePct: number) => divRound(advanceP * paise(ratePct), 10000);
+
+export type AdvanceFigures = {
+  advancePaid: number;
+  discount: number;
+  balance: number;
+  status: 'ADVANCE_PAID' | 'FULLY_PAID';
+  /** True when this advance would be more than the order needs. */
+  overpaid: boolean;
+};
+
+export function advanceFigures(grandTotal: number, alreadyPaid: number, add: number, ratePct: number): AdvanceFigures {
+  const totalP = paise(grandTotal);
+  const paidP = paise(alreadyPaid) + paise(add);
+  const discP = discountP(paidP, ratePct);
+  const rawP = totalP - paidP - discP;
+  let balanceP = Math.max(0, rawP);
+  if (balanceP <= 1) balanceP = 0;
+  return {
+    advancePaid: rupees(paidP),
+    discount: rupees(discP),
+    balance: rupees(balanceP),
+    status: balanceP === 0 ? 'FULLY_PAID' : 'ADVANCE_PAID',
+    overpaid: rawP < -1,
+  };
+}
+
+/** The most that can still be collected as an additional advance without overpaying (the "Full settlement" amount). */
+export function maxAdditionalAdvance(grandTotal: number, alreadyPaid: number, ratePct: number): number {
+  const totalP = paise(grandTotal);
+  const paidP = paise(alreadyPaid);
+  // Never collect more than the order needs: the remainder must be >= 0 (the one-paisa slack above is for input, not for presets).
+  const ok = (aP: number) => totalP - aP - discountP(aP, ratePct) >= 0;
+  let a = Math.max(paidP, Math.floor((totalP * 10000) / (10000 + paise(ratePct))));
+  while (ok(a + 1)) a += 1;
+  while (a > paidP && !ok(a)) a -= 1;
+  return rupees(Math.max(0, a - paidP));
+}
+
+/** Quick presets: a percentage of the order total as the advance (capped to what is still collectable), or full settlement. */
+export function presetAdvance(grandTotal: number, alreadyPaid: number, ratePct: number, preset: 25 | 50 | 'FULL'): number {
+  const room = maxAdditionalAdvance(grandTotal, alreadyPaid, ratePct);
+  if (preset === 'FULL') return room;
+  return Math.min(room, rupees(divRound(paise(grandTotal) * preset, 100)));
+}
+
+/** WhatsApp deep link. Numbers are stored as 10 digits; wa.me needs the country code. */
+export function whatsappLink(phone: string | null | undefined, text: string): string {
+  const digits = (phone ?? '').replace(/\D/g, '');
+  const withCountry = digits.length === 10 ? `91${digits}` : digits;
+  return `https://wa.me/${withCountry}?text=${encodeURIComponent(text)}`;
+}

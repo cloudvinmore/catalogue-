@@ -45,6 +45,7 @@ alter table public.gst_cache              enable row level security;
 alter table public.orders_quotes          enable row level security;
 alter table public.order_items            enable row level security;
 alter table public.payment_links          enable row level security;
+alter table public.order_payments         enable row level security;
 alter table public.damage_claims          enable row level security;
 alter table public.share_logs             enable row level security;
 alter table public.app_settings           enable row level security;
@@ -368,3 +369,25 @@ create policy "visiting cards: sales insert" on storage.objects for insert to au
     and (storage.foldername(name))[1] = 'cards'
     and (storage.foldername(name))[2] = (select auth.uid())::text
   );
+
+-- ---------------------------------------------------------------------
+-- Milestone 5 (also in 007): order_payments is read-only for sales/admin; advances are written only by public.apply_advance
+-- ---------------------------------------------------------------------
+drop policy if exists order_payments_sales_select on public.order_payments;
+create policy order_payments_sales_select on public.order_payments for select to authenticated
+  using ((select app.is_sales_or_admin()));
+
+revoke all on function public.finalize_quotation(uuid) from public, anon;
+revoke all on function public.request_stock_check(uuid) from public, anon;
+revoke all on function public.reopen_draft(uuid) from public, anon;
+revoke all on function public.confirm_stock_verified(uuid, jsonb, jsonb, text) from public, anon;
+revoke all on function public.lock_pi(uuid) from public, anon;
+revoke all on function public.create_order_revision(uuid) from public, anon;
+revoke all on function public.apply_advance(uuid, numeric, public.payment_mode, text, text, text, uuid, text, jsonb) from public, anon;
+grant execute on function public.finalize_quotation(uuid) to authenticated, service_role;
+grant execute on function public.request_stock_check(uuid) to authenticated, service_role;
+grant execute on function public.reopen_draft(uuid) to authenticated, service_role;
+grant execute on function public.confirm_stock_verified(uuid, jsonb, jsonb, text) to authenticated, service_role;
+grant execute on function public.lock_pi(uuid) to authenticated, service_role;
+grant execute on function public.create_order_revision(uuid) to authenticated, service_role;
+grant execute on function public.apply_advance(uuid, numeric, public.payment_mode, text, text, text, uuid, text, jsonb) to authenticated, service_role;

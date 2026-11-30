@@ -4,7 +4,8 @@ import { LogOut } from 'lucide-react';
 import { signOut } from '@/app/login/actions';
 import { isInternalRole } from '@/lib/auth/roles';
 import { getBrandView, getCategoryChips, getViewer } from '@/lib/catalogue';
-import { manageNav, primaryNav } from '@/lib/nav';
+import { manageNav, primaryNav, sideExtraNav } from '@/lib/nav';
+import { draftItemCount } from '@/lib/orders';
 import { ROLE_LABEL } from '@/lib/types';
 import { BottomNav, SideNav } from '@/components/nav-links';
 import { PasskeyPrompt } from '@/components/passkey-prompt';
@@ -16,7 +17,11 @@ export default async function InternalLayout({ children }: { children: React.Rea
   const categories = await getCategoryChips(brand);
   if (!viewer || !isInternalRole(viewer.profile.role)) redirect('/login');
   const { profile } = viewer;
-  const main = primaryNav(profile.role);
+  // Orders badge: items in the active customer's open draft. Warehouse has no Orders tab and never reaches this query.
+  const draftCount = profile.role !== 'warehouse_staff' && viewer.customer ? await draftItemCount(viewer.customer.customerId) : 0;
+  const withBadge = (items: ReturnType<typeof primaryNav>) => items.map((i) => (i.icon === 'orders' && draftCount ? { ...i, badge: draftCount } : i));
+  const main = withBadge(primaryNav(profile.role));
+  const sideMain = [...main.filter((i) => i.icon !== 'admin'), ...sideExtraNav(profile.role)];
   const manage = manageNav(profile.role);
 
   return (
@@ -26,7 +31,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
           <Link href="/" className="px-3 text-xl font-bold tracking-tight" aria-label="INDFURN home">
             INDFURN
           </Link>
-          <SideNav main={main.filter((i) => i.icon !== 'admin')} manage={manage} />
+          <SideNav main={sideMain} manage={manage} />
         </div>
         <div className="flex items-center gap-3 rounded-2xl border border-line bg-white p-3">
           <Link href="/account" className="flex min-w-0 flex-1 items-center gap-3" title="My account and Face ID / fingerprint">

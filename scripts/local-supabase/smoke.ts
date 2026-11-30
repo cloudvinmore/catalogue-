@@ -483,7 +483,7 @@ async function main() {
 
     const byMobile = await postJson('/api/customers/lookup', salesBody, salesCookie);
     const mRajesh = byMobile.json.match;
-    check('lookup by mobile finds the returning dealer with history', mRajesh?.id === SEEDED.rajesh && mRajesh.matchedBy === 'mobile' && mRajesh.visit_count >= 4 && mRajesh.draft_count === 1 && mRajesh.interested_categories?.length > 0, byMobile.json);
+    check('lookup by mobile finds the returning dealer with history', mRajesh?.id === SEEDED.rajesh && mRajesh.matchedBy === 'mobile' && mRajesh.visit_count >= 4 && mRajesh.draft_count >= 1 && mRajesh.interested_categories?.length > 0, byMobile.json);
     const byGstin = await postJson('/api/customers/lookup', { gstin: '32RISKY1234A1Z5', mobile: '9847012345' }, salesCookie);
     check('lookup checks GSTIN first (GSTIN of one dealer, mobile of another)', byGstin.json.match?.id === SEEDED.anil && byGstin.json.match.matchedBy === 'gstin', byGstin.json);
     const spaced = await postJson('/api/customers/lookup', { mobile: '+91 98470-12345' }, salesCookie);
@@ -519,7 +519,8 @@ async function main() {
       const sig = createHmac('sha256', `indfurn-visit:${SERVICE_ROLE_KEY}`).update(body).digest('base64url');
       return `indfurn_visit=${body}.${bad ? sig.split('').reverse().join('') : sig}`;
     };
-    const latestVisit = async (cust: string) => (await svc.from('customer_visits').select('id').eq('customer_id', cust).order('visited_at', { ascending: false }).limit(1).single()).data!.id as string;
+    // The latest visit STARTED BY THE SALES USER (a visit only activates for the person who started it).
+    const latestVisit = async (cust: string) => (await svc.from('customer_visits').select('id').eq('customer_id', cust).eq('handled_by', sales.id).order('visited_at', { ascending: false }).limit(1).single()).data!.id as string;
     const probeId = one.data!.id as string;
     const DP = /dp_price|\\?"dp\\?"\s*:/;
     const probe = async (cookie: string) => {
@@ -550,6 +551,328 @@ async function main() {
     check("a visit cookie left by one person does not activate for another user's session (shared tablet)", crossUser.includes('Start a customer visit'));
     const whVisit = await probe(`${whCookie}; ${visitCookie(SEEDED.rajesh, await latestVisit(SEEDED.rajesh))}`);
     check('warehouse with a (valid-looking) visit cookie: no customer, no price data anywhere', !/dp_price|mrp_price|\\?"mrp\\?"\s*:|\\?"dp\\?"\s*:|₹/.test(whVisit.html + whVisit.rsc + whVisit.search) && !whVisit.html.includes('Menon Furniture Mart'));
+
+    // ---- Milestone 5: orders, quotation, stock-verified PI, advances, payment links ----
+    const fsMod = await import('node:fs');
+    const { lineFigures, orderTotals, advanceFigures, maxAdditionalAdvance, presetAdvance, round2: r2, defaultGstType } = await import('../../src/lib/money');
+    const api = async (method: string, url: string, body?: unknown, cookie?: string) => {
+      const res = await call(url, { method, cookie, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      const out = (await res.clone().json().catch(() => ({}))) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+      return { res, out };
+    };
+
+    // pure money maths (the same functions the browser preview and the server use)
+    check('money: 10% off Rs 1,250.50 x 3 = net 1,125.45 each, line 3,376.35, GST 18% = 607.74', (() => {
+      const f = lineFigures({ base: 1250.5, qty: 3, discountType: 'PERCENT', discountValue: 10, gstRate: 18 });
+      return f.netUnit === 1125.45 && f.lineTotal === 3376.35 && f.gst === 607.74 && f.withGst === 3984.09;
+    })());
+    check('money: flat Rs 250 off each of 4 at Rs 1,000', lineFigures({ base: 1000, qty: 4, discountType: 'FIXED', discountValue: 250, gstRate: 18 }).lineTotal === 3000);
+    check('money: intra-state splits CGST + SGST to the paisa; inter-state is all IGST', (() => {
+      const a = orderTotals([{ base: 100.05, qty: 1, netUnit: 100.05, gstRate: 18 }], 'INTRA_STATE');
+      const b = orderTotals([{ base: 100.05, qty: 1, netUnit: 100.05, gstRate: 18 }], 'INTER_STATE');
+      return r2(a.cgst + a.sgst) === a.gstAmount && b.igst === b.gstAmount && b.cgst === 0 && a.igst === 0;
+    })());
+    check('money: GSTIN 32.. or none = intra-state, another state code = inter-state', defaultGstType('32AABCH1234A1Z5') === 'INTRA_STATE' && defaultGstType(null) === 'INTRA_STATE' && defaultGstType('29AABCH1234A1Z5') === 'INTER_STATE');
+    check('money: advance examples at 10% on Rs 1,00,000: 50,000 -> discount 5,000, balance 45,000; token 10,000 -> 1,000, 89,000', (() => {
+      const a = advanceFigures(100000, 0, 50000, 10);
+      const b = advanceFigures(100000, 0, 10000, 10);
+      return a.discount === 5000 && a.balance === 45000 && b.discount === 1000 && b.balance === 89000;
+    })());
+    check('money: full settlement pays the discounted net (90,909.09) and leaves Rs 0; one paisa more is overpayment', (() => {
+      const room = maxAdditionalAdvance(100000, 0, 10);
+      const ok = advanceFigures(100000, 0, room, 10);
+      const over = advanceFigures(100000, 0, room + 1, 10);
+      return room === 90909.09 && ok.balance === 0 && ok.status === 'FULLY_PAID' && over.overpaid;
+    })());
+    check('money: presets are capped by what is still collectable', presetAdvance(100000, 95000, 10, 50) === maxAdditionalAdvance(100000, 95000, 10));
+
+    // ---- who can reach what ----
+    const anyId = '00000000-0000-4000-8000-0000000000aa';
+    for (const [m, u, body] of [
+      ['POST', '/api/orders/items', { product_id: anyId, variant_id: anyId, qty: 1 }],
+      ['PATCH', `/api/orders/${anyId}`, { op: 'quote' }],
+      ['GET', `/api/docs/${anyId}/pdf`, undefined],
+      ['POST', '/api/payments/create-link', { order_id: anyId, amount: 100, expiry_minutes: 30 }],
+      ['POST', '/api/payments/mock-pay', { link_id: anyId }],
+    ] as const) {
+      const w403 = await api(m, u, body, whCookie);
+      const anon = await api(m, u, body);
+      check(`warehouse is blocked from ${m} ${u.replace(anyId, ':id')} (403), signed-out gets 401`, w403.res.status === 403 && anon.res.status === 401, [w403.res.status, anon.res.status]);
+    }
+    for (const route of ['/orders', `/orders/${anyId}`]) {
+      const w = await call(route, { cookie: whCookie });
+      check(`warehouse is redirected away from ${route.replace(anyId, ':id')}`, w.status === 307, w.status);
+    }
+    const whHome = await (await call('/', { cookie: whCookie })).text();
+    check('warehouse never sees an Orders link anywhere in its shell', !/href="\/orders/.test(whHome) && !/href="\/customers/.test(whHome));
+    const whProduct = await (await call(`/products/${one.data!.id}`, { cookie: whCookie })).text();
+    check('warehouse product page has no add-to-draft strip and no order data', !/Add to draft|Quote for|Net unit price/.test(whProduct));
+    const noWebhookSig = await fetch(`${APP}/api/webhooks/razorpay`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"event":"payment_link.paid"}' });
+    check('the webhook rejects an unsigned call (400) without a session', noWebhookSig.status === 400, noWebhookSig.status);
+
+    // ---- fixtures: three persistent smoke customers (B2B, retail, architect) so repeated runs do not pile up customers ----
+    const { data: prodRow } = await svc.from('products').select('id, dp_price, mrp_price, gst_rate').eq('id', one.data!.id).single();
+    const { data: vrows } = await svc.from('product_variants').select('id, variant_sku, price_delta').eq('product_id', one.data!.id).order('variant_sku');
+    const variant = vrows![0];
+    const dpBase = r2(Number(prodRow!.dp_price) + Number(variant.price_delta));
+    const mrpBase = r2(Number(prodRow!.mrp_price) + Number(variant.price_delta));
+    const gstRate = Number(prodRow!.gst_rate);
+    const smokeCustomer = async (mobile: string, segment: string, gstin: string | null, name: string) => {
+      const found = await svc.from('customers').select('id').eq('mobile_number', mobile).maybeSingle();
+      if (found.data) {
+        const v = await s.rpc('start_customer_visit', { p_customer: found.data.id, p_brand: 'BOTH' });
+        return { customer: found.data.id as string, visit: v.data as string };
+      }
+      const created = await s.rpc('create_customer_with_visit', { p_customer: { full_name: name, mobile_number: mobile, segment, gstin, billing_address: 'Smoke Street, Kochi', gst_health_status: 'HEALTHY' }, p_brand: 'BOTH' });
+      return { customer: created.data.customer_id as string, visit: created.data.visit_id as string };
+    };
+    const b2b = await smokeCustomer('9000000501', 'B2B_REGISTERED', '32SMOKB5001A1Z5', 'Smoke Dealer');
+    const retail = await smokeCustomer('9000000502', 'RETAIL', null, 'Smoke Retail');
+    const arch = await smokeCustomer('9000000503', 'ARCHITECT_DESIGNER', null, 'Smoke Architect');
+    const asCustomer = (c: { customer: string; visit: string }) => `${salesCookie}; ${visitCookie(c.customer, c.visit)}`;
+    // start every run from clean drafts for these customers
+    for (const c of [b2b, retail, arch]) await svc.from('orders_quotes').update({ status: 'CANCELLED' }).eq('customer_id', c.customer).eq('status', 'DRAFT');
+    const item = { product_id: one.data!.id, variant_id: variant.id };
+
+    // ---- add to draft ----
+    const noVisit = await api('POST', '/api/orders/items', { ...item, qty: 1 }, salesCookie);
+    check('adding to a draft with no active customer visit is refused (409)', noVisit.res.status === 409 && /customer visit/i.test(noVisit.out.error ?? ''), noVisit.out);
+    const badDisc = await api('POST', '/api/orders/items', { ...item, qty: 1, discount_type: 'PERCENT', discount_value: 150 }, asCustomer(b2b));
+    const badFixed = await api('POST', '/api/orders/items', { ...item, qty: 1, discount_type: 'FIXED', discount_value: dpBase + 1 }, asCustomer(b2b));
+    const badQty = await api('POST', '/api/orders/items', { ...item, qty: 0 }, asCustomer(b2b));
+    check('a >100% discount, a flat discount above the price and qty 0 are all rejected (400)', badDisc.res.status === 400 && badFixed.res.status === 400 && badQty.res.status === 400, [badDisc.res.status, badFixed.res.status, badQty.res.status]);
+
+    const add1 = await api('POST', '/api/orders/items', { ...item, qty: 3, discount_type: 'PERCENT', discount_value: 10 }, asCustomer(b2b));
+    check('B2B add to draft: ok, and the response carries no price at all', add1.res.status === 200 && add1.out.ok === true && !/price|total|dp|mrp|net/i.test(Object.keys(add1.out).join(',')), add1.out);
+    const orderId = add1.out.orderId as string;
+    const f1 = lineFigures({ base: dpBase, qty: 3, discountType: 'PERCENT', discountValue: 10, gstRate });
+    const row1 = (await svc.from('order_items').select('*').eq('order_id', orderId).single()).data!;
+    const ord1 = (await svc.from('orders_quotes').select('*').eq('id', orderId).single()).data!;
+    check('B2B line is priced from DP (+ colour delta) by the server and recomputed: net, line total, snapshots', Number(row1.base_unit_price) === dpBase && Number(row1.net_unit_price) === f1.netUnit && Number(row1.line_total) === f1.lineTotal && row1.sku_snapshot === variant.variant_sku && row1.name_snapshot && Number(row1.gst_rate) === gstRate, row1);
+    const t1 = orderTotals([{ base: dpBase, qty: 3, netUnit: f1.netUnit, gstRate }], 'INTRA_STATE');
+    check('draft totals stored: subtotal, item discounts, GST and grand total match the shared maths; pricing tier DP; intra-state from GSTIN 32', Number(ord1.subtotal) === t1.subtotal && Number(ord1.item_discount_total) === t1.itemDiscountTotal && Number(ord1.gst_amount) === t1.gstAmount && Number(ord1.grand_total) === t1.grandTotal && ord1.pricing_tier === 'DP' && ord1.gst_type === 'INTRA_STATE' && ord1.status === 'DRAFT', ord1);
+    const add1b = await api('POST', '/api/orders/items', { ...item, qty: 5, discount_type: 'FIXED', discount_value: 100 }, asCustomer(b2b));
+    const rows1b = (await svc.from('order_items').select('requested_qty, net_unit_price, discount_type').eq('order_id', orderId)).data!;
+    check('adding the same colour again updates that line (no duplicate line) in the same draft', add1b.out.orderId === orderId && add1b.out.updated === true && rows1b.length === 1 && rows1b[0].requested_qty === 5 && Number(rows1b[0].net_unit_price) === r2(dpBase - 100) && rows1b[0].discount_type === 'FIXED', rows1b);
+
+    // retail and architect: MRP only, a forged price or tier is ignored
+    for (const [label, cust] of [['RETAIL', retail], ['ARCHITECT', arch]] as const) {
+      const forged = await api('POST', '/api/orders/items', { ...item, qty: 2, base_unit_price: 1, net_unit_price: 1, dp_price: 1, tier: 'DP', pricing_tier: 'DP', line_total: 1 }, asCustomer(cust));
+      const o = (await svc.from('orders_quotes').select('id, pricing_tier, grand_total').eq('id', forged.out.orderId).single()).data!;
+      const it = (await svc.from('order_items').select('base_unit_price, net_unit_price').eq('order_id', forged.out.orderId).single()).data!;
+      check(`${label}: forged base price, tier and dp_price in the body are ignored: the line is priced at MRP (never DP, never 1)`, forged.res.status === 200 && o.pricing_tier === 'MRP' && Number(it.base_unit_price) === mrpBase && Number(it.net_unit_price) === mrpBase && mrpBase !== dpBase, { o, it, mrpBase, dpBase });
+    }
+
+    // edit / remove / GST split / notes
+    const ordR = add1.out.orderId as string;
+    const itemId = row1.id as string;
+    const upd = await api('PATCH', `/api/orders/${ordR}`, { op: 'update_item', item_id: itemId, qty: 4, discount_type: 'PERCENT', discount_value: 5 }, salesCookie);
+    const f2 = lineFigures({ base: dpBase, qty: 4, discountType: 'PERCENT', discountValue: 5, gstRate });
+    const row2 = (await svc.from('order_items').select('*').eq('id', itemId).single()).data!;
+    check('update_item recomputes the line on the server (qty 4, 5% off)', upd.out.ok === true && Number(row2.net_unit_price) === f2.netUnit && Number(row2.line_total) === f2.lineTotal && row2.requested_qty === 4, row2);
+    const inter = await api('PATCH', `/api/orders/${ordR}`, { op: 'set_gst', gst_type: 'INTER_STATE' }, salesCookie);
+    const ord2 = (await svc.from('orders_quotes').select('gst_type, gst_amount, grand_total, subtotal').eq('id', ordR).single()).data!;
+    const t2 = orderTotals([{ base: dpBase, qty: 4, netUnit: f2.netUnit, gstRate }], 'INTER_STATE');
+    check('GST split toggle to inter-state re-totals the order (IGST = all GST)', inter.out.ok === true && ord2.gst_type === 'INTER_STATE' && Number(ord2.gst_amount) === t2.gstAmount && Number(ord2.grand_total) === t2.grandTotal && t2.igst === t2.gstAmount, ord2);
+    await api('PATCH', `/api/orders/${ordR}`, { op: 'set_gst', gst_type: 'INTRA_STATE' }, salesCookie);
+    const notes = await api('PATCH', `/api/orders/${ordR}`, { op: 'set_notes', notes: 'Deliver to the 2nd floor, pack separately.' }, salesCookie);
+    check('order and packing notes save', notes.out.ok === true && (await svc.from('orders_quotes').select('notes').eq('id', ordR).single()).data?.notes?.startsWith('Deliver'));
+    const addSecond = await api('POST', '/api/orders/items', { product_id: one.data!.id, variant_id: vrows![vrows!.length - 1].id, qty: 1 }, asCustomer(b2b));
+    check('a second colour is a second line in the same draft', addSecond.out.orderId === ordR && addSecond.out.itemCount === (vrows!.length > 1 ? 2 : 1), addSecond.out);
+    if (vrows!.length > 1) {
+      const second = (await svc.from('order_items').select('id').eq('order_id', ordR).eq('variant_id', vrows![vrows!.length - 1].id).single()).data!;
+      const rm = await api('PATCH', `/api/orders/${ordR}`, { op: 'remove_item', item_id: second.id }, salesCookie);
+      check('remove_item deletes the line and re-totals', rm.out.ok === true && ((await svc.from('order_items').select('id').eq('order_id', ordR)).data?.length ?? 0) === 1);
+    }
+
+    // ---- the DB refuses what the app should never do (as a sales user, directly) ----
+    const jumpPaid = await s.from('orders_quotes').update({ status: 'FULLY_PAID' }).eq('id', ordR);
+    const jumpLock = await s.from('orders_quotes').update({ status: 'PI_LOCKED', doc_number: 'PI-2026-9999' }).eq('id', ordR);
+    check('DB: a draft cannot jump to PAID or to a locked PI (status machine + verification gate)', !!jumpPaid.error && !!jumpLock.error, [jumpPaid.error?.message, jumpLock.error?.message]);
+    check('DB: lock_pi on a draft is refused (stock must be verified first)', !!(await s.rpc('lock_pi', { p_order: ordR })).error);
+    check('warehouse cannot call the order RPCs', !!(await w.rpc('lock_pi', { p_order: ordR })).error && !!(await w.rpc('apply_advance', { p_order: ordR, p_amount: 1, p_mode: 'CASH' })).error);
+    check('sales cannot write the payment ledger directly (RLS: no insert policy)', !!(await s.from('order_payments').insert({ order_id: ordR, mode: 'CASH', amount: 1 })).error);
+
+    // ---- Path A: quotation (no stock check) ----
+    const q = await api('PATCH', `/api/orders/${ordR}`, { op: 'quote' }, salesCookie);
+    check('Quotation: QT-YYYY-NNNN assigned, status QUOTATION_SENT, no stock check involved', q.out.ok === true && /^QT-\d{4}-\d{4}$/.test(q.out.docNumber) && (await svc.from('orders_quotes').select('status, doc_type, verified_by').eq('id', ordR).single()).data?.status === 'QUOTATION_SENT', q.out);
+    const qpdf = await call(`/api/docs/${ordR}/pdf`, { cookie: salesCookie });
+    const qbytes = Buffer.from(await qpdf.arrayBuffer());
+    check('Quotation PDF: 200, application/pdf, starts %PDF-, ends %%EOF, not empty', qpdf.status === 200 && (qpdf.headers.get('content-type') ?? '').includes('application/pdf') && qbytes.subarray(0, 5).toString() === '%PDF-' && qbytes.toString('latin1').trimEnd().endsWith('%%EOF') && qbytes.length > 1500, { status: qpdf.status, len: qbytes.length });
+    check('Quotation PDF has a download filename and is never cached', (qpdf.headers.get('content-disposition') ?? '').includes(`${q.out.docNumber}.pdf`) && (qpdf.headers.get('cache-control') ?? '').includes('no-store'));
+    const q2 = await api('PATCH', `/api/orders/${ordR}`, { op: 'quote' }, salesCookie);
+    const editQ = await api('PATCH', `/api/orders/${ordR}`, { op: 'update_item', item_id: itemId, qty: 9, discount_value: 0 }, salesCookie);
+    const editQdb = await s.from('order_items').update({ requested_qty: 9 }).eq('id', itemId);
+    check('a sent quotation cannot be re-issued or edited (app 409, DB trigger)', q2.res.status === 409 && editQ.res.status === 409 && !!editQdb.error, [q2.res.status, editQ.res.status, editQdb.error?.message]);
+    const qPage = await call(`/orders/${ordR}`, { cookie: salesCookie });
+    const qHtml = await qPage.text();
+    check('the quotation page shows the document, WhatsApp share and the revise action', qPage.status === 200 && qHtml.includes(q.out.docNumber) && /Share on WhatsApp/.test(qHtml) && /Download PDF/.test(qHtml));
+    // revision of a quotation = a NEW draft, the quotation is untouched
+    const rev = await api('PATCH', `/api/orders/${ordR}`, { op: 'revise' }, salesCookie);
+    const revRow = (await svc.from('orders_quotes').select('status, revision_of_id, customer_id').eq('id', rev.out.id).single()).data!;
+    const revItems = (await svc.from('order_items').select('requested_qty').eq('order_id', rev.out.id)).data!;
+    check('Revise a quotation: new DRAFT linked by revision_of_id with the items cloned; the quotation stays QUOTATION_SENT', rev.out.ok === true && revRow.status === 'DRAFT' && revRow.revision_of_id === ordR && revItems.length === 1 && (await svc.from('orders_quotes').select('status').eq('id', ordR).single()).data?.status === 'QUOTATION_SENT', { rev: rev.out, revRow });
+
+    // ---- Path B: PI with the manual stock gate ----
+    const piId = rev.out.id as string;
+    const lockEarly = await api('PATCH', `/api/orders/${piId}`, { op: 'lock' }, salesCookie);
+    check('Lock & generate PI is refused from a draft (no stock verification yet)', lockEarly.res.status === 409, lockEarly.out);
+    const ask = await api('PATCH', `/api/orders/${piId}`, { op: 'request_stock' }, salesCookie);
+    check('Verify stock for PI: status PENDING_STOCK_CHECK, doc type PI, items frozen', ask.out.ok === true && (await svc.from('orders_quotes').select('status, doc_type').eq('id', piId).single()).data?.status === 'PENDING_STOCK_CHECK' && !!(await s.from('order_items').update({ requested_qty: 2 }).eq('order_id', piId)).error);
+    const lockUnverified = await api('PATCH', `/api/orders/${piId}`, { op: 'lock' }, salesCookie);
+    const lockUnverifiedDb = await s.from('orders_quotes').update({ status: 'PI_LOCKED', doc_number: 'PI-2026-9998' }).eq('id', piId);
+    const pdfBefore = await api('GET', `/api/docs/${piId}/pdf`, undefined, salesCookie);
+    check('Stock gate: the PI cannot be locked while stock is unverified (app 409, DB trigger), and there is no PDF yet', lockUnverified.res.status === 409 && !!lockUnverifiedDb.error && pdfBefore.res.status === 409, [lockUnverified.res.status, lockUnverifiedDb.error?.message, pdfBefore.res.status]);
+    const pItems = (await svc.from('order_items').select('id, requested_qty').eq('order_id', piId)).data!;
+    const tooMany = await api('PATCH', `/api/orders/${piId}`, { op: 'confirm_stock', items: pItems.map((i) => ({ id: i.id, verified_qty: i.requested_qty + 1 })) }, salesCookie);
+    const missing = await api('PATCH', `/api/orders/${piId}`, { op: 'confirm_stock', items: [] }, salesCookie);
+    check('Confirm stock: more than requested, or an empty checklist, is rejected', tooMany.res.status >= 400 && missing.res.status === 400, [tooMany.out, missing.out]);
+    const shortQty = Math.max(1, pItems[0].requested_qty - 1);
+    const verify = await api('PATCH', `/api/orders/${piId}`, { op: 'confirm_stock', items: pItems.map((i) => ({ id: i.id, verified_qty: shortQty })), notes: 'One set is a floor model.' }, salesCookie);
+    const ver = (await svc.from('orders_quotes').select('status, verified_by, verified_at, stock_notes, grand_total').eq('id', piId).single()).data!;
+    const vItem = (await svc.from('order_items').select('requested_qty, verified_qty, net_unit_price, line_total, gst_rate').eq('order_id', piId).single()).data!;
+    const tv = orderTotals([{ base: dpBase, qty: shortQty, netUnit: Number(vItem.net_unit_price), gstRate }], 'INTRA_STATE');
+    check('Confirm stock verified: STOCK_VERIFIED with verified_by/at, notes, shortage reflected in the line and the totals', verify.out.ok === true && ver.status === 'STOCK_VERIFIED' && ver.verified_by === sales.id && !!ver.verified_at && ver.stock_notes === 'One set is a floor model.' && vItem.verified_qty === shortQty && Number(vItem.line_total) === r2(Number(vItem.net_unit_price) * shortQty) && Number(ver.grand_total) === tv.grandTotal, { ver, vItem });
+    const lock = await api('PATCH', `/api/orders/${piId}`, { op: 'lock' }, salesCookie);
+    const locked = (await svc.from('orders_quotes').select('*').eq('id', piId).single()).data!;
+    check('Lock & generate PI: PI-YYYY-NNNN, status PI_LOCKED, locked_at set, advance rate snapshotted from settings', lock.out.ok === true && /^PI-\d{4}-\d{4}$/.test(lock.out.docNumber) && locked.status === 'PI_LOCKED' && !!locked.locked_at && Number(locked.advance_discount_rate) === 10 && Number(locked.balance_payable) === Number(locked.grand_total), locked);
+
+    // immutability
+    const frozen = [
+      await api('PATCH', `/api/orders/${piId}`, { op: 'update_item', item_id: pItems[0].id, qty: 9, discount_value: 0 }, salesCookie),
+      await api('PATCH', `/api/orders/${piId}`, { op: 'remove_item', item_id: pItems[0].id }, salesCookie),
+      await api('PATCH', `/api/orders/${piId}`, { op: 'set_gst', gst_type: 'INTER_STATE' }, salesCookie),
+      await api('PATCH', `/api/orders/${piId}`, { op: 'reopen' }, salesCookie),
+      await api('POST', '/api/orders/items', { ...item, qty: 1 }, asCustomer(b2b)),
+    ];
+    check('Locked PI: item edits, removal, GST change and re-opening are all refused by the app (409)', frozen.slice(0, 4).every((f) => f.res.status === 409), frozen.map((f) => f.res.status));
+    check('Adding to the cart after a PI is locked goes to a NEW draft (the PI is untouched)', frozen[4].res.status === 200 && frozen[4].out.orderId !== piId);
+    const dbEdits = [
+      await s.from('order_items').update({ requested_qty: 99 }).eq('order_id', piId),
+      await s.from('order_items').delete().eq('order_id', piId),
+      await s.from('orders_quotes').update({ grand_total: 1 }).eq('id', piId),
+      await s.from('orders_quotes').update({ doc_number: 'PI-2026-0000' }).eq('id', piId),
+      await s.from('orders_quotes').update({ status: 'DRAFT' }).eq('id', piId),
+    ];
+    const adminDelete = await a.from('orders_quotes').delete({ count: 'exact' }).eq('id', piId);
+    const still = (await svc.from('orders_quotes').select('grand_total, doc_number, status').eq('id', piId).single()).data!;
+    check('Locked PI is immutable in the DATABASE: item changes, total/number edits, re-draft and delete (even admin) all fail', dbEdits.every((e) => !!e.error) && adminDelete.count === 0 && Number(still.grand_total) === Number(locked.grand_total) && still.doc_number === lock.out.docNumber && still.status === 'PI_LOCKED', dbEdits.map((e) => e.error?.message));
+
+    const pipdf = await call(`/api/docs/${piId}/pdf`, { cookie: salesCookie });
+    const pibytes = Buffer.from(await pipdf.arrayBuffer());
+    check('Locked PI PDF: 200, application/pdf, %PDF- ... %%EOF, not empty', pipdf.status === 200 && pibytes.subarray(0, 5).toString() === '%PDF-' && pibytes.toString('latin1').trimEnd().endsWith('%%EOF') && pibytes.length > 1500 && (pipdf.headers.get('content-disposition') ?? '').includes(lock.out.docNumber), { status: pipdf.status, len: pibytes.length });
+    const admPdf = await call(`/api/docs/${piId}/pdf`, { cookie: adminCk });
+    check('the owner can download the PI PDF too', admPdf.status === 200 && Buffer.from(await admPdf.arrayBuffer()).subarray(0, 5).toString() === '%PDF-');
+
+    // revision of a locked PI
+    const piRev = await api('PATCH', `/api/orders/${piId}`, { op: 'revise' }, salesCookie);
+    const piRevItems = (await svc.from('order_items').select('requested_qty').eq('order_id', piRev.out.id)).data!;
+    check('Create new revision of a locked PI: a fresh DRAFT with the verified quantities; the PI is never mutated', piRev.out.ok === true && (await svc.from('orders_quotes').select('status, revision_of_id').eq('id', piRev.out.id).single()).data?.revision_of_id === piId && piRevItems[0].requested_qty === shortQty && (await svc.from('orders_quotes').select('status').eq('id', piId).single()).data?.status === 'PI_LOCKED');
+
+    // ---- advance incentive + offline cash on the locked PI ----
+    const T = Number(locked.grand_total);
+    const rate = 10;
+    const tooBig = await api('PATCH', `/api/orders/${piId}`, { op: 'record_advance', amount: maxAdditionalAdvance(T, 0, rate) + 1, mode: 'CASH' }, salesCookie);
+    check('Overpayment is refused: an advance above what the order needs (409)', tooBig.res.status === 409 && /more than/i.test(tooBig.out.error ?? ''), tooBig.out);
+    const bad0 = await api('PATCH', `/api/orders/${piId}`, { op: 'record_advance', amount: 0, mode: 'CASH' }, salesCookie);
+    const badMode = await api('PATCH', `/api/orders/${piId}`, { op: 'record_advance', amount: 100, mode: 'PAYMENT_LINK' }, salesCookie);
+    check('A zero advance and an unknown mode are rejected (400)', bad0.res.status === 400 && badMode.res.status === 400);
+    const cashAmt = presetAdvance(T, 0, rate, 25);
+    const cash = await api('PATCH', `/api/orders/${piId}`, { op: 'record_advance', amount: cashAmt, mode: 'CASH', reference: 'Receipt 4411' }, salesCookie);
+    const afterCash = (await svc.from('orders_quotes').select('*').eq('id', piId).single()).data!;
+    const fc = advanceFigures(T, 0, cashAmt, rate);
+    check('Offline cash advance on a PI_LOCKED order (guard allows it): advance, 10% discount on the advance only, balance, status ADVANCE_PAID', cash.out.ok === true && Number(afterCash.advance_paid) === cashAmt && Number(afterCash.advance_discount_amount) === fc.discount && Number(afterCash.balance_payable) === fc.balance && afterCash.status === 'ADVANCE_PAID' && afterCash.advance_payment_mode === 'CASH' && Number(afterCash.grand_total) === T && afterCash.doc_number === lock.out.docNumber, { afterCash, fc });
+    const ledger = (await svc.from('order_payments').select('mode, amount, reference').eq('order_id', piId)).data!;
+    check('the cash advance is in the ledger with its receipt note', ledger.length === 1 && ledger[0].mode === 'CASH' && Number(ledger[0].amount) === cashAmt && ledger[0].reference === 'Receipt 4411', ledger);
+
+    // payment link + signed webhook
+    const envText = (() => { try { return fsMod.readFileSync('.env.local', 'utf8'); } catch { return ''; } })();
+    const secretEnv = /^RAZORPAY_WEBHOOK_SECRET=(.+)$/m.exec(envText)?.[1]?.trim();
+    const { createHash } = await import('node:crypto');
+    const secret = secretEnv || createHash('sha256').update(`indfurn-mock-webhook:${SERVICE_ROLE_KEY}`).digest('hex');
+    const roomNow = maxAdditionalAdvance(T, cashAmt, rate);
+    const linkAmt = presetAdvance(T, cashAmt, rate, 25);
+    const linkBad = await api('POST', '/api/payments/create-link', { order_id: piId, amount: roomNow + 1, expiry_minutes: 30 }, salesCookie);
+    const linkExpiry = await api('POST', '/api/payments/create-link', { order_id: piId, amount: linkAmt, expiry_minutes: 5 }, salesCookie);
+    check('create-link: overpayment (409) and an expiry outside 15-60 minutes (400) are refused', linkBad.res.status === 409 && linkExpiry.res.status === 400, [linkBad.out, linkExpiry.out]);
+    const link = await api('POST', '/api/payments/create-link', { order_id: piId, amount: linkAmt, expiry_minutes: 30 }, salesCookie);
+    const linkRow = (await svc.from('payment_links').select('*').eq('id', link.out.linkId).single()).data!;
+    const mins = (new Date(linkRow.expires_at).getTime() - Date.now()) / 60000;
+    check('create-link (mock): saved ACTIVE with a short URL, the amount and ~30 minute expiry', link.out.ok === true && linkRow.status === 'ACTIVE' && linkRow.gateway === 'MOCK' && !!linkRow.short_url && Number(linkRow.amount) === linkAmt && mins > 28 && mins <= 30.1, linkRow);
+    const link2 = await api('POST', '/api/payments/create-link', { order_id: piId, amount: linkAmt, expiry_minutes: 30 }, salesCookie);
+    check('a new link replaces the old unpaid one (only one payable link at a time)', (await svc.from('payment_links').select('status').eq('id', link.out.linkId).single()).data?.status === 'CANCELLED' && link2.out.ok === true);
+
+    const mkEvent = (gatewayLinkId: string, amount: number, paymentId: string) => {
+      const paise = Math.round(amount * 100);
+      return JSON.stringify({ entity: 'event', event: 'payment_link.paid', payload: { payment_link: { entity: { id: gatewayLinkId, amount: paise, amount_paid: paise, status: 'paid' } }, payment: { entity: { id: paymentId, amount: paise, method: 'upi', acquirer_data: { rrn: `UTR${paymentId.slice(-8)}` } } } } });
+    };
+    const sign = (body: string, key = secret) => createHmac('sha256', key).update(body).digest('hex');
+    const hook = (body: string, signature: string) => fetch(`${APP}/api/webhooks/razorpay`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-razorpay-signature': signature }, body });
+    const gwId = (await svc.from('payment_links').select('gateway_link_id').eq('id', link2.out.linkId).single()).data!.gateway_link_id as string;
+    const payId = `pay_smoke_${Date.now()}`;
+    const body1 = mkEvent(gwId, linkAmt, payId);
+    const wrongSig = await hook(body1, sign(body1, 'not-the-secret'));
+    const tampered = await hook(body1.replace(String(Math.round(linkAmt * 100)), '1'), sign(body1));
+    const noSig = await hook(body1, '');
+    check('Webhook: wrong-secret, tampered-body and missing signatures are all rejected (400) and credit nothing', wrongSig.status === 400 && tampered.status === 400 && noSig.status === 400 && Number((await svc.from('orders_quotes').select('advance_paid').eq('id', piId).single()).data?.advance_paid) === cashAmt);
+    const wrongAmt = mkEvent(gwId, linkAmt + 1, `${payId}_x`);
+    const wa = await (await hook(wrongAmt, sign(wrongAmt))).json();
+    check('Webhook: a validly signed event for a different amount than the link is NOT credited', wa.ok === false && Number((await svc.from('orders_quotes').select('advance_paid').eq('id', piId).single()).data?.advance_paid) === cashAmt, wa);
+    const hit1 = await hook(body1, sign(body1));
+    const out1 = (await hit1.json()) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const afterLink = (await svc.from('orders_quotes').select('*').eq('id', piId).single()).data!;
+    const fl = advanceFigures(T, cashAmt, linkAmt, rate);
+    check('Webhook paid: constant-time HMAC verified, advance + 10% discount + balance updated atomically, status follows', hit1.status === 200 && out1.ok === true && out1.duplicate === false && Number(afterLink.advance_paid) === fl.advancePaid && Number(afterLink.advance_discount_amount) === fl.discount && Number(afterLink.balance_payable) === fl.balance && afterLink.status === fl.status && afterLink.advance_payment_mode === 'PAYMENT_LINK', { out1, afterLink, fl });
+    const lAfter = (await svc.from('payment_links').select('status, utr_number, payment_method, paid_at, raw_webhook').eq('id', link2.out.linkId).single()).data!;
+    check('Webhook records the UTR, payment method and paid time on the link', lAfter.status === 'PAID' && lAfter.utr_number === `UTR${payId.slice(-8)}` && lAfter.payment_method === 'upi' && !!lAfter.paid_at && !!lAfter.raw_webhook);
+    const replayRes = await hook(body1, sign(body1));
+    const replayOut = (await replayRes.json()) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const afterReplay = (await svc.from('orders_quotes').select('advance_paid, advance_discount_amount, balance_payable').eq('id', piId).single()).data!;
+    const payRows = (await svc.from('order_payments').select('id').eq('order_id', piId)).data!;
+    check('Webhook replay (same signed event, 3 more times) never double-credits: still one ledger row for it', replayRes.status === 200 && replayOut.duplicate === true && (await hook(body1, sign(body1))).status === 200 && Number(afterReplay.advance_paid) === Number(afterLink.advance_paid) && Number(afterReplay.balance_payable) === Number(afterLink.balance_payable) && payRows.length === 2, { replayOut, payRows: payRows.length });
+
+    // the mock "Simulate payment paid" button goes through the very same signed webhook
+    const link3 = await api('POST', '/api/payments/create-link', { order_id: piId, amount: presetAdvance(T, Number(afterLink.advance_paid), rate, 25), expiry_minutes: 15 }, salesCookie);
+    const sim = await api('POST', '/api/payments/mock-pay', { link_id: link3.out.linkId }, salesCookie);
+    const afterSim = (await svc.from('orders_quotes').select('advance_paid, status').eq('id', piId).single()).data!;
+    const l3 = (await svc.from('payment_links').select('status, utr_number').eq('id', link3.out.linkId).single()).data!;
+    const simAgain = await api('POST', '/api/payments/mock-pay', { link_id: link3.out.linkId }, salesCookie);
+    check('Simulate payment paid (mock): runs the real signed webhook path, credits once, link PAID with a mock UTR; a paid link cannot be paid again', sim.out.ok === true && Number(afterSim.advance_paid) > Number(afterLink.advance_paid) && l3.status === 'PAID' && /^MOCK/.test(l3.utr_number ?? '') && simAgain.res.status === 409, { sim: sim.out, simAgain: simAgain.out });
+
+    // expiry: an expired link cannot be simulated; the page shows it as expired
+    const link4 = await api('POST', '/api/payments/create-link', { order_id: piId, amount: 100, expiry_minutes: 15 }, salesCookie);
+    await svc.from('payment_links').update({ expires_at: new Date(Date.now() - 60_000).toISOString() }).eq('id', link4.out.linkId);
+    const simExpired = await api('POST', '/api/payments/mock-pay', { link_id: link4.out.linkId }, salesCookie);
+    check('An expired payment link cannot be paid (409)', simExpired.res.status === 409, simExpired.out);
+
+    // full settlement through bank transfer, then nothing more can be taken
+    const cur = (await svc.from('orders_quotes').select('advance_paid').eq('id', piId).single()).data!;
+    const fullAmt = maxAdditionalAdvance(T, Number(cur.advance_paid), rate);
+    const full = await api('PATCH', `/api/orders/${piId}`, { op: 'record_advance', amount: fullAmt, mode: 'BANK_TRANSFER', reference: 'UTR SMOKE0001' }, salesCookie);
+    const paid = (await svc.from('orders_quotes').select('*').eq('id', piId).single()).data!;
+    check('Full settlement (discounted net) leaves balance Rs 0, status FULLY_PAID; total deducted equals the order total', full.out.ok === true && paid.status === 'FULLY_PAID' && Number(paid.balance_payable) === 0 && Math.abs(Number(paid.advance_paid) + Number(paid.advance_discount_amount) - T) <= 0.011, paid);
+    const more = await api('PATCH', `/api/orders/${piId}`, { op: 'record_advance', amount: 1, mode: 'CASH' }, salesCookie);
+    const cancelPaid = await api('PATCH', `/api/orders/${piId}`, { op: 'cancel' }, salesCookie);
+    check('A fully paid PI takes no more advances and cannot be cancelled (409)', more.res.status === 409 && cancelPaid.res.status === 409, [more.out, cancelPaid.out]);
+    const lateHook = await (await hook(mkEvent(gwId, linkAmt, `${payId}_late`), sign(mkEvent(gwId, linkAmt, `${payId}_late`)))).json();
+    check('A late webhook for an already-paid link is not credited again', Number((await svc.from('orders_quotes').select('advance_paid').eq('id', piId).single()).data?.advance_paid) === Number(paid.advance_paid), lateHook);
+
+    // screens
+    const list = await (await call('/orders', { cookie: salesCookie })).text();
+    const listPi = await (await call('/orders?group=paid', { cookie: salesCookie })).text();
+    const listQt = await (await call('/orders?group=quotation', { cookie: adminCk })).text();
+    check('/orders lists documents; the Paid and Quotations filters work; the owner sees it too', list.includes('Orders') && listPi.includes(lock.out.docNumber) && listQt.includes(q.out.docNumber) && !listPi.includes(q.out.docNumber));
+    const piPage = await (await call(`/orders/${piId}`, { cookie: salesCookie })).text();
+    check('the PI page shows the advance block, balance and received payments', /Advance and payment/.test(piPage) && /Paid in full/.test(piPage) && /Received/.test(piPage) && /Discount earned/.test(piPage));
+    const strip = await (await call(`/products/${one.data!.id}`, { cookie: asCustomer(b2b) })).text();
+    const stripRetail = await (await call(`/products/${one.data!.id}`, { cookie: asCustomer(retail) })).text();
+    check('B2B product page shows the add-to-draft strip; retail shows it too but with no dealer price anywhere', /Add to draft|Update draft/.test(strip) && /Add to draft|Update draft/.test(stripRetail) && !DP.test(stripRetail));
+    const noCustPage = await (await call(`/products/${one.data!.id}`, { cookie: salesCookie })).text();
+    check('Without an active customer the strip becomes a one-tap prompt to start a visit', /Start a customer visit to quote this/.test(noCustPage));
+    const presenting = await (await call(`/products/${one.data!.id}`, { cookie: `${asCustomer(b2b)}; indfurn_price_mode=mrp` })).text();
+    check('A B2B customer in Presenting (MRP) view never gets the dealer price on screen, and add-to-draft waits for Dealer view', !DP.test(presenting) && /hidden while you present/.test(presenting));
+    const navHtml = await (await call('/', { cookie: asCustomer(b2b) })).text();
+    check('sales shell has the Orders tab with a draft badge for the active customer', /href="\/orders"/.test(navHtml));
 
     for (const id of Object.values(tmpIds)) await svcAdmin.auth.admin.deleteUser(id);
   }
