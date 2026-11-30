@@ -79,6 +79,13 @@ async function main() {
   const nextBin = path.join(ROOT, 'node_modules', 'next', 'dist', 'bin', 'next');
   if (!fs.existsSync(nextBin)) throw new Error('Dependencies are missing. Run "npm install" first.');
 
+  // A leftover production build (`next build` in this folder) makes `next dev` serve broken chunks (404 / text/plain). Dev never writes BUILD_ID.
+  const nextDir = path.join(ROOT, '.next');
+  if (fs.existsSync(path.join(nextDir, 'BUILD_ID'))) {
+    console.log('Removing a stale production build from .next so the dev server starts clean...');
+    fs.rmSync(nextDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+
   const appPort = await pickAppPort();
   const appUrl = `http://localhost:${appPort}`;
   writeEnvFile(appUrl);

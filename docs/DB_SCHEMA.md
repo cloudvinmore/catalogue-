@@ -3,8 +3,10 @@
 Source of truth: `supabase/migrations/001_initial_schema.sql` (tables, enums, triggers, functions, buckets),
 `002_rls_policies.sql` (RLS, views, grants, storage policies) and `003_catalogue_search_claims.sql` (M3: search,
 category chips, claim review; also the upgrade path for databases created with the M2 versions of 001/002) and
-`004_staff_card_fields.sql` (staff ID card columns on `profiles`; 001 declares them too for fresh installs).
-All files are idempotent and safe to re-run in any order after the first 001 → 002 → 003 → 004 run. Keep this file in sync.
+`004_staff_card_fields.sql` (staff ID card columns on `profiles`; 001 declares them too for fresh installs) and
+`005_webauthn_passkeys.sql` (Face ID / fingerprint tables; 001 declares the tables, 002 the RLS, 005 adds both to existing databases).
+`006_customer_visits.sql` (M4: visit RPCs, customer indexes, claim→customer RLS, visiting-card path rule; 001/002 carry the same objects for fresh installs).
+All files are idempotent and safe to re-run in any order after the first 001 → 002 → 003 → 004 → 005 → 006 run. Keep this file in sync.
 
 ## Enums (schema `public`)
 | Enum | Values |
@@ -44,6 +46,8 @@ All files are idempotent and safe to re-run in any order after the first 001 →
 | 13 | share_logs *(P2)* | id, dealer_user_id→profiles (default auth.uid()), product_id, recipient_name, recipient_phone, shared_at |
 | 14 | app_settings | key (PK), value jsonb, updated_at. Keys: default_advance_discount_rate, company_profile, company_bank_details, quotation_disclaimer, pi_terms |
 | 15 | doc_sequences *(internal)* | prefix ('QT'/'PI'), year, last_value; PK(prefix, year). No RLS policies — only via `next_doc_number()` |
+| 16 | user_passkeys | id, user_id→profiles (cascade), credential_id (unique, base64url), public_key (base64url COSE), counter (0), transports text[], device_name, created_at, last_used_at. Written by the server after it verifies the WebAuthn response (service role) |
+| 17 | webauthn_challenges *(internal)* | id, challenge, purpose ('register'/'authenticate'), user_id→profiles (null for sign-in), rp_id, origin, expires_at (now()+5 min). Single use, service role only |
 
 ## Views (security_invoker = false; the WHERE clause is the access check; anon revoked)
 | View | Who | Columns / filter |
@@ -60,6 +64,9 @@ All files are idempotent and safe to re-run in any order after the first 001 →
 | app.dealer_org_id() → uuid | caller's dealer org (approved dealer roles only) |
 | public.next_doc_number(prefix) → text | `PI-2026-0001`; Asia/Kolkata year; sales/admin or service role |
 | public.catalogue_categories(brands brand_pool[] = null) → (category, products) | category chips with counts, read from products_public (security invoker, internal only) |
+| public.create_customer_with_visit(p_customer jsonb, p_brand brand_view) → jsonb `{customer_id, visit_id}` | M4. Atomic: customer row (created_by = caller, default_brand_view = brand) + first `customer_visits` row. Security invoker; raises 42501 unless sales/admin; the GSTIN unique constraint rejects duplicates |
+| public.start_customer_visit(p_customer uuid, p_brand brand_view) → uuid | M4. Returning visitor: `visit_count + 1`, `last_visited_at = now()`, remembers the brand, inserts a visit (returns its id). No duplicate profile. Sales/admin only |
+| public.record_visit_interest(p_visit uuid, p_product uuid, p_categories text[]) → void | M4. Appends the product id and its categories to a visit, de-duplicated. Sales/admin only |
 | app.product_search_text(sku, name, sub_brand, categories, tags) → text | builds `products.search_text` |
 | public.admin_upsert_products(jsonb, prune bool) → jsonb | atomic product+variant upsert (by id, else sku_code / variant_sku); keeps existing images when payload has none; guarantees one hero; admin only |
 
@@ -76,14 +83,16 @@ All files are idempotent and safe to re-run in any order after the first 001 →
 | profiles | self; internal→internal staff; admin all; dealer org members | admin update (insert via service role) | service role |
 | products, product_variants | super_admin, sales_staff | admin | admin |
 | customers, customer_visits, orders_quotes, order_items | sales/admin | sales/admin | admin (orders: DRAFT only; items: sales/admin) |
-| gst_cache | admin | service role | service role |
+| gst_cache | admin (the app never reads it with a user session: `/api/gst/verify` uses the service role after `authorize`) | service role | service role |
 | payment_links | sales/admin | service role | — |
-| damage_claims | admin all; internal own | internal insert (own, OPEN); admin update | admin |
+| damage_claims | admin all; internal own | internal insert (own, OPEN; `customer_id` only when the caller is sales/admin, M4); admin update | admin |
 | app_settings | sales/admin | admin | admin |
+| user_passkeys | own rows only | service role (after server-side WebAuthn verification) | own rows (remove a device) |
+| webauthn_challenges | none (service role only) | service role | service role |
 | dealer_orgs / dealer_catalogue_rules / share_logs | per Phase 2 rules in 002 | | |
 
 ## Storage buckets (private, 1 MB, webp/jpeg/png)
 - `product-images`: read internal + approved dealers; write admin. Path `products/<SKU>/<VARIANT_SKU>/<uuid>.webp`
-- `visiting-cards`: sales/admin read/insert; admin delete
+- `visiting-cards`: sales/admin read; insert only into `cards/<own uid>/...` (M4); admin delete. Path `cards/<uploader uid>/<uuid>-front|back.webp`
 - `claim-photos`: internal insert only under `claims/<own uid>/`; read own or admin; admin delete (staff cannot delete submitted evidence;
   abandoned uploads are removed server-side only when no claim references them)

@@ -12,6 +12,7 @@ export const CAPABILITIES = {
   scan: ['super_admin', 'sales_staff', 'warehouse_staff'],
   claims: ['super_admin', 'sales_staff', 'warehouse_staff'],
   resolveClaims: ['super_admin'],
+  leads: ['super_admin'],
 } as const satisfies Record<string, readonly UserRole[]>;
 
 export type Capability = keyof typeof CAPABILITIES;

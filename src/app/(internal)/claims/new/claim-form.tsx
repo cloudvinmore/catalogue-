@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Camera, Loader2, ScanLine, Trash2 } from 'lucide-react';
@@ -17,7 +17,21 @@ export type ClaimProduct = { sku: string; name: string; productSku: string; colo
 
 type Photo = { path: string; preview: string; kb: number };
 
-export function ClaimForm({ userId, initialSku, product }: { userId: string; initialSku: string; product: ClaimProduct | null }) {
+type PickedCustomer = { id: string; name: string };
+
+export function ClaimForm({
+  userId,
+  initialSku,
+  product,
+  canLinkCustomer = false,
+  defaultCustomer = null,
+}: {
+  userId: string;
+  initialSku: string;
+  product: ClaimProduct | null;
+  canLinkCustomer?: boolean;
+  defaultCustomer?: PickedCustomer | null;
+}) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [sku, setSku] = useState(product?.sku ?? initialSku);
@@ -26,6 +40,7 @@ export function ClaimForm({ userId, initialSku, product }: { userId: string; ini
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [uploading, setUploading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [customer, setCustomer] = useState<PickedCustomer | null>(defaultCustomer);
   const [saving, startSave] = useTransition();
 
   async function addPhotos(files: FileList) {
@@ -57,7 +72,7 @@ export function ClaimForm({ userId, initialSku, product }: { userId: string; ini
 
   function submit() {
     setError(null);
-    const parsed = newClaimSchema.safeParse({ sku, claim_type: claimType ?? undefined, notes, photos: photos.map((p) => p.path) });
+    const parsed = newClaimSchema.safeParse({ sku, claim_type: claimType ?? undefined, notes, photos: photos.map((p) => p.path), customer_id: canLinkCustomer ? customer?.id : undefined });
     if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? 'Check the form.');
     startSave(async () => {
       const res = await createClaim(parsed.data);
@@ -150,6 +165,8 @@ export function ClaimForm({ userId, initialSku, product }: { userId: string; ini
         {uploading ? <p className="mt-1 text-xs text-muted">{uploading}</p> : null}
       </div>
 
+      {canLinkCustomer ? <CustomerPicker value={customer} onChange={setCustomer} /> : null}
+
       <Field label="Notes" htmlFor="claim-notes" hint="Which part, box number, vehicle or customer — anything that helps the review.">
         <Textarea id="claim-notes" value={notes} maxLength={1000} rows={3} onChange={(e) => setNotes(e.target.value)} />
       </Field>
@@ -159,6 +176,75 @@ export function ClaimForm({ userId, initialSku, product }: { userId: string; ini
       <Button size="lg" onClick={submit} disabled={saving || !!uploading}>
         {saving ? <Loader2 className="animate-spin" /> : null} Submit claim
       </Button>
+    </div>
+  );
+}
+
+/** Optional customer link (sales and admin only). Pre-filled from the active visit; otherwise search by name, business, mobile or GSTIN. */
+function CustomerPicker({ value, onChange }: { value: PickedCustomer | null; onChange: (c: PickedCustomer | null) => void }) {
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState<{ id: string; name: string; business: string | null; mobile: string }[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  useEffect(() => {
+    if (q.trim().length < 2) {
+      setResults([]);
+      return;
+    }
+    const t = setTimeout(async () => {
+      setSearching(true);
+      try {
+        const res = await fetch('/api/customers/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q }) });
+        const body = (await res.json().catch(() => ({}))) as { results?: typeof results };
+        setResults(body.results ?? []);
+      } finally {
+        setSearching(false);
+      }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm font-medium">
+        Customer <span className="font-normal text-muted">(optional)</span>
+      </p>
+      {value ? (
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3">
+          <span className="min-w-0 truncate font-medium">{value.name}</span>
+          <Button variant="ghost" size="sm" onClick={() => onChange(null)}>
+            Remove
+          </Button>
+        </div>
+      ) : (
+        <div className="relative">
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, business, mobile or GSTIN" autoComplete="off" />
+          {searching ? <Loader2 className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-muted" /> : null}
+          {results.length ? (
+            <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-2xl border border-line bg-white shadow-lg">
+              {results.map((r) => (
+                <li key={r.id}>
+                  <button
+                    type="button"
+                    className="flex w-full flex-col px-4 py-2.5 text-left hover:bg-paper"
+                    onClick={() => {
+                      onChange({ id: r.id, name: r.business || r.name });
+                      setQ('');
+                      setResults([]);
+                    }}
+                  >
+                    <span className="font-medium">{r.business || r.name}</span>
+                    <span className="text-xs text-muted">
+                      {r.business ? `${r.name}, ` : ''}
+                      {r.mobile}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }

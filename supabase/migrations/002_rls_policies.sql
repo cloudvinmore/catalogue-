@@ -49,6 +49,8 @@ alter table public.damage_claims          enable row level security;
 alter table public.share_logs             enable row level security;
 alter table public.app_settings           enable row level security;
 alter table public.doc_sequences          enable row level security;   -- no policies: function-only
+alter table public.user_passkeys          enable row level security;
+alter table public.webauthn_challenges    enable row level security;   -- no policies: service role only
 
 -- ---------------------------------------------------------------------
 -- profiles  (inserts/role changes go through the service role only)
@@ -254,9 +256,6 @@ create policy payment_links_sales_select on public.payment_links for select to a
 -- ---------------------------------------------------------------------
 -- damage_claims: any internal user logs; admin sees/resolves all.
 -- ---------------------------------------------------------------------
-drop policy if exists claims_internal_insert on public.damage_claims;
-create policy claims_internal_insert on public.damage_claims for insert to authenticated
-  with check ((select app.is_internal()) and logged_by = (select auth.uid()) and status = 'OPEN');
 drop policy if exists claims_select on public.damage_claims;
 create policy claims_select on public.damage_claims for select to authenticated
   using ((select app.is_admin()) or ((select app.is_internal()) and logged_by = (select auth.uid())));
@@ -310,9 +309,6 @@ create policy "product images: admin delete" on storage.objects for delete to au
 drop policy if exists "visiting cards: sales read" on storage.objects;
 create policy "visiting cards: sales read" on storage.objects for select to authenticated
   using (bucket_id = 'visiting-cards' and (select app.is_sales_or_admin()));
-drop policy if exists "visiting cards: sales insert" on storage.objects;
-create policy "visiting cards: sales insert" on storage.objects for insert to authenticated
-  with check (bucket_id = 'visiting-cards' and (select app.is_sales_or_admin()));
 drop policy if exists "visiting cards: admin delete" on storage.objects;
 create policy "visiting cards: admin delete" on storage.objects for delete to authenticated
   using (bucket_id = 'visiting-cards' and (select app.is_admin()));
@@ -331,3 +327,44 @@ create policy "claim photos: read own or admin" on storage.objects for select to
 drop policy if exists "claim photos: admin delete" on storage.objects;
 create policy "claim photos: admin delete" on storage.objects for delete to authenticated
   using (bucket_id = 'claim-photos' and (select app.is_admin()));
+
+-- ---------------------------------------------------------------------
+-- Passkeys: a user reads/removes only their own devices; inserts and challenges are service role only
+-- ---------------------------------------------------------------------
+revoke all on public.user_passkeys, public.webauthn_challenges from anon, authenticated;
+grant select, delete on public.user_passkeys to authenticated;
+drop policy if exists passkeys_select_own on public.user_passkeys;
+create policy passkeys_select_own on public.user_passkeys for select to authenticated using (user_id = (select auth.uid()));
+drop policy if exists passkeys_delete_own on public.user_passkeys;
+create policy passkeys_delete_own on public.user_passkeys for delete to authenticated using (user_id = (select auth.uid()));
+
+-- ---------------------------------------------------------------------
+-- Milestone 4 (also in 006): visit RPC grants, claims customer link, visiting-card path rule
+-- ---------------------------------------------------------------------
+revoke all on function public.create_customer_with_visit(jsonb, public.brand_view) from public, anon;
+revoke all on function public.start_customer_visit(uuid, public.brand_view) from public, anon;
+revoke all on function public.record_visit_interest(uuid, uuid, text[]) from public, anon;
+grant execute on function public.create_customer_with_visit(jsonb, public.brand_view) to authenticated, service_role;
+grant execute on function public.start_customer_visit(uuid, public.brand_view) to authenticated, service_role;
+grant execute on function public.record_visit_interest(uuid, uuid, text[]) to authenticated, service_role;
+
+-- ---------------------------------------------------------------------
+-- Claims: warehouse logs claims but never links a customer (customer data is sales/admin only)
+-- ---------------------------------------------------------------------
+drop policy if exists claims_internal_insert on public.damage_claims;
+create policy claims_internal_insert on public.damage_claims for insert to authenticated
+  with check (
+    (select app.is_internal()) and logged_by = (select auth.uid()) and status = 'OPEN'
+    and (customer_id is null or (select app.is_sales_or_admin()))
+  );
+
+-- ---------------------------------------------------------------------
+-- Visiting cards: upload only into cards/<your own uid>/...
+-- ---------------------------------------------------------------------
+drop policy if exists "visiting cards: sales insert" on storage.objects;
+create policy "visiting cards: sales insert" on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'visiting-cards' and (select app.is_sales_or_admin())
+    and (storage.foldername(name))[1] = 'cards'
+    and (storage.foldername(name))[2] = (select auth.uid())::text
+  );

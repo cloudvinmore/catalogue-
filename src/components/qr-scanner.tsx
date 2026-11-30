@@ -43,6 +43,13 @@ function classify(e: unknown): ErrorKind {
   return 'unknown';
 }
 
+type Formats = typeof import('html5-qrcode').Html5QrcodeSupportedFormats;
+
+/** QR always; for ID cards also every common 1D barcode (the staff ID is printed as Code 128, but cards vary). */
+function formatsFor(wide: boolean, F: Formats) {
+  return wide ? [F.QR_CODE, F.CODE_128, F.CODE_39, F.CODE_93, F.CODABAR, F.EAN_13, F.EAN_8, F.ITF] : [F.QR_CODE];
+}
+
 /** Phone photos are huge; decoding is far more reliable on a ~1600px copy. */
 async function downscale(file: File, max = 1600): Promise<File> {
   try {
@@ -74,10 +81,13 @@ async function downscale(file: File, max = 1600): Promise<File> {
 export function QrScanner({
   onResult,
   continuous = false,
+  mode = 'qr',
   className,
 }: {
   onResult: (text: string) => void;
   continuous?: boolean;
+  /** 'qr' = QR stickers only (square box). 'id' = staff ID cards: QR plus 1D barcodes (Code 128/39/93, Codabar, EAN, ITF) in a wide box. */
+  mode?: 'qr' | 'id';
   className?: string;
 }) {
   const reactId = useId().replace(/:/g, '');
@@ -86,10 +96,12 @@ export function QrScanner({
 
   const onResultRef = useRef(onResult);
   const continuousRef = useRef(continuous);
+  const modeRef = useRef(mode);
   useEffect(() => {
     onResultRef.current = onResult;
     continuousRef.current = continuous;
-  }, [onResult, continuous]);
+    modeRef.current = mode;
+  }, [onResult, continuous, mode]);
 
   const queue = useRef<Promise<void>>(Promise.resolve());
   const activeScanner = useRef<Html5Qrcode | null>(null);
@@ -148,15 +160,19 @@ export function QrScanner({
       const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import('html5-qrcode');
       if (gen !== generation.current) return;
 
+      const wide = modeRef.current === 'id';
       const config = {
-        fps: 10,
+        fps: wide ? 15 : 10,
+        // A horizontal 1D barcode needs a wide, short box; a QR needs height too, so the box is wide but not thin.
         qrbox: (w: number, h: number) => {
+          if (wide) return { width: Math.floor(w * 0.9), height: Math.floor(Math.min(h * 0.8, w * 0.55)) };
           const side = Math.floor(Math.min(w, h) * 0.7);
           return { width: side, height: side };
         },
       };
+      const formats = formatsFor(wide, Html5QrcodeSupportedFormats);
       const attempt = async (cameraConfig: string | MediaTrackConstraints) => {
-        const scanner = new Html5Qrcode(viewId, { formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE], verbose: false, useBarCodeDetectorIfSupported: true });
+        const scanner = new Html5Qrcode(viewId, { formatsToSupport: formats, verbose: false, useBarCodeDetectorIfSupported: true });
         activeScanner.current = scanner;
         try {
           await scanner.start(cameraConfig, config, handleDecode, () => {});
@@ -263,13 +279,13 @@ export function QrScanner({
     setPhotoBusy(true);
     setPhotoMessage(null);
     const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import('html5-qrcode');
-    const fileScanner = new Html5Qrcode(fileViewId, { formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE], verbose: false });
+    const fileScanner = new Html5Qrcode(fileViewId, { formatsToSupport: formatsFor(modeRef.current === 'id', Html5QrcodeSupportedFormats), verbose: false });
     try {
       const text = await fileScanner.scanFile(await downscale(file), false);
       lastHit.current = { text: '', at: 0 };
       onResultRef.current(text);
     } catch {
-      setPhotoMessage('No QR code found in that photo. Fill the frame with the code, keep it sharp and well lit, and try again.');
+      setPhotoMessage('No code found in that photo. Fill the frame with the barcode or QR code, keep it sharp and well lit, and try again.');
     } finally {
       try {
         fileScanner.clear();

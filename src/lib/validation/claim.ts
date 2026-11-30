@@ -42,6 +42,8 @@ export const newClaimSchema = z.object({
   claim_type: z.enum(CLAIM_TYPES, { error: 'Choose what happened' }),
   notes: z.string().trim().max(1000, 'At most 1000 characters').default(''),
   photos: z.array(z.string()).min(1, 'Add at least one photo').max(MAX_CLAIM_PHOTOS, `At most ${MAX_CLAIM_PHOTOS} photos`),
+  /** Optional dealer/customer link. Honoured for sales and admin only; the server ignores it for warehouse. */
+  customer_id: z.string().uuid().optional(),
 });
 export type NewClaimInput = z.input<typeof newClaimSchema>;
 

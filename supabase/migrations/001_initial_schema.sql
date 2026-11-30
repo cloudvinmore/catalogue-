@@ -656,6 +656,137 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------
+-- Milestone 4: customer visit RPCs + directory indexes (006 adds the same to existing databases)
+-- ---------------------------------------------------------------------
+create index if not exists customers_segment_idx   on public.customers(segment);
+create index if not exists customers_health_idx    on public.customers(gst_health_status);
+create index if not exists customers_last_visit_idx on public.customers(last_visited_at desc);
+create index if not exists customer_visits_visited_idx on public.customer_visits(visited_at desc);
+
+-- ---------------------------------------------------------------------
+-- New customer + their first visit in one transaction.
+-- p_customer keys: full_name, mobile_number, whatsapp_number, business_name, segment, gstin, gst_health_status,
+--                  billing_address, shipping_address, assigned_salesman_id, card_front_url, card_back_url, notes
+-- ---------------------------------------------------------------------
+create or replace function public.create_customer_with_visit(p_customer jsonb, p_brand public.brand_view default 'BOTH')
+returns jsonb
+language plpgsql security invoker set search_path = '' as $$
+declare
+  v_customer uuid;
+  v_visit    uuid;
+begin
+  if not app.is_sales_or_admin() then
+    raise exception 'Only sales staff and admins can add customers' using errcode = '42501';
+  end if;
+
+  insert into public.customers (
+    full_name, mobile_number, whatsapp_number, business_name, segment, gstin, gst_health_status,
+    billing_address, shipping_address, assigned_salesman_id, default_brand_view,
+    card_front_url, card_back_url, notes, created_by)
+  values (
+    p_customer->>'full_name',
+    p_customer->>'mobile_number',
+    nullif(p_customer->>'whatsapp_number', ''),
+    nullif(p_customer->>'business_name', ''),
+    (p_customer->>'segment')::public.customer_segment,
+    nullif(p_customer->>'gstin', ''),
+    coalesce(nullif(p_customer->>'gst_health_status', ''), 'NOT_CHECKED')::public.gst_health,
+    nullif(p_customer->>'billing_address', ''),
+    nullif(p_customer->>'shipping_address', ''),
+    nullif(p_customer->>'assigned_salesman_id', '')::uuid,
+    p_brand,
+    nullif(p_customer->>'card_front_url', ''),
+    nullif(p_customer->>'card_back_url', ''),
+    nullif(p_customer->>'notes', ''),
+    auth.uid())
+  returning id into v_customer;
+
+  insert into public.customer_visits (customer_id, handled_by, brand_presented)
+  values (v_customer, auth.uid(), p_brand)
+  returning id into v_visit;
+
+  return jsonb_build_object('customer_id', v_customer, 'visit_id', v_visit);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Returning visitor: new visit row, visit_count + 1, last_visited_at = now(), remember the brand shown.
+-- ---------------------------------------------------------------------
+create or replace function public.start_customer_visit(p_customer uuid, p_brand public.brand_view default 'BOTH')
+returns uuid
+language plpgsql security invoker set search_path = '' as $$
+declare
+  v_id    uuid;
+  v_visit uuid;
+begin
+  if not app.is_sales_or_admin() then
+    raise exception 'Only sales staff and admins can start a visit' using errcode = '42501';
+  end if;
+
+  update public.customers
+     set visit_count = visit_count + 1, last_visited_at = now(), default_brand_view = p_brand
+   where id = p_customer
+  returning id into v_id;
+  if v_id is null then
+    raise exception 'Customer not found' using errcode = 'P0002';
+  end if;
+
+  insert into public.customer_visits (customer_id, handled_by, brand_presented)
+  values (p_customer, auth.uid(), p_brand)
+  returning id into v_visit;
+  return v_visit;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Interest tracking: add a viewed product and its categories to a visit, de-duplicated.
+-- ---------------------------------------------------------------------
+create or replace function public.record_visit_interest(p_visit uuid, p_product uuid, p_categories text[] default '{}')
+returns void
+language plpgsql security invoker set search_path = '' as $$
+begin
+  if not app.is_sales_or_admin() then
+    raise exception 'Only sales staff and admins can record interest' using errcode = '42501';
+  end if;
+
+  update public.customer_visits v
+     set interested_product_ids =
+           case when p_product = any (v.interested_product_ids) then v.interested_product_ids
+                else (v.interested_product_ids || p_product) end,
+         interested_categories =
+           (select coalesce(array_agg(distinct c order by c), '{}')
+              from unnest(v.interested_categories || coalesce(p_categories, '{}')) c
+             where btrim(c) <> '')
+   where v.id = p_visit;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- WebAuthn passkeys (Face ID / fingerprint). RLS in 002; 005 adds the same objects to existing databases.
+-- ---------------------------------------------------------------------
+create table if not exists public.user_passkeys (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null references public.profiles(id) on delete cascade,
+  credential_id text not null unique,                 -- base64url
+  public_key    text not null,                        -- base64url COSE public key
+  counter       bigint not null default 0,
+  transports    text[] not null default '{}',
+  device_name   text,
+  created_at    timestamptz not null default now(),
+  last_used_at  timestamptz
+);
+create index if not exists user_passkeys_user_idx on public.user_passkeys(user_id);
+
+create table if not exists public.webauthn_challenges (
+  id          uuid primary key default gen_random_uuid(),
+  challenge   text not null,
+  purpose     text not null check (purpose in ('register', 'authenticate')),
+  user_id     uuid references public.profiles(id) on delete cascade,
+  rp_id       text not null,
+  origin      text not null,
+  expires_at  timestamptz not null default now() + interval '5 minutes',
+  created_at  timestamptz not null default now()
+);
+create index if not exists webauthn_challenges_expires_idx on public.webauthn_challenges(expires_at);
+
+-- ---------------------------------------------------------------------
 -- Storage buckets (private). Policies in 002.
 -- ---------------------------------------------------------------------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values

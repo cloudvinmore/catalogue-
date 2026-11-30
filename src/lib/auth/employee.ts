@@ -14,7 +14,8 @@ const CARD_ID_RE =
   /(?:^|[\s,;|])(?:(?:staff|employee|emp)\s*(?:id|no\.?|code|number)|id(?:\s*(?:no\.?|number))?)\s*[:=#-]\s*([A-Za-z0-9][A-Za-z0-9-]{1,19})(?![A-Za-z0-9-])/i;
 
 /**
- * Reads ONLY the employee code out of a scanned ID card QR. Accepted shapes:
+ * Reads ONLY the employee code out of a scanned ID card (QR or 1D barcode). Accepted shapes:
+ *   - the Code 128 barcode on the card: just the Staff ID ("IN1026")
  *   - company card text ("Staff Name: ... Staff ID: IN1026 Designation: ..."), multi-line or flattened
  *   - bare codes: "IN1026", "EMP-014", "INDFURN:EMP-014"
  *   - legacy URLs: "https://host/login?emp=EMP-014"
@@ -40,9 +41,13 @@ export function parseEmployeeQr(text: string): string | null {
     // not a URL
   }
   if (/\s/.test(value)) return null; // free text that is not an ID card
+  value = value.replace(/^\*+|\*+$/g, ''); // Code 39 readers may keep the start/stop asterisks
   value = normalizeEmployeeCode(value.replace(/^INDFURN[:\-]/i, ''));
   return EMPLOYEE_CODE_RE.test(value) ? value : null;
 }
+
+/** Same function under the name used by the scanners: a 1D barcode (bare Staff ID) or the card QR text both give just the code. */
+export const parseStaffIdScan = parseEmployeeQr;
 
 /** The fields printed on the physical card. Role and password are deliberately not part of it. */
 export type StaffCard = {

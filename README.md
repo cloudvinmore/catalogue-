@@ -28,7 +28,12 @@ automatically: ~200 products with colour variants and compressed photos, plus on
 sample products are used instead. Re-run the import any time with `npm run import:products`.
 `npm run local:reset` wipes the local data and rebuilds it (stop `dev:local` first). `npm run local:smoke` checks the
 local server with the real `supabase-js` client (auth, embedded selects, RPC, RLS/price isolation, storage).
-`src/` has no local-mode branches: it only reads `NEXT_PUBLIC_SUPABASE_URL` and the keys, so moving to a real Supabase
+Staff sign in at `/login` (scan the ID card barcode or QR, or type the ID); owner/admin use `/admin/login`. Face ID / fingerprint can be enabled
+after a first sign-in (Account menu) and works on `localhost` and on a Cloudflare Quick Tunnel (https). Over a tunnel, run the tunnel against port 3000 only: the
+app proxies its own local Supabase, so no second tunnel is needed.
+
+`src/` reads only `NEXT_PUBLIC_SUPABASE_URL` and the keys (plus one small helper, `src/lib/supabase/local-proxy.ts`, that does nothing unless the URL is
+local), so moving to a real Supabase
 (cloud or self-hosted on a VPS) means replacing `.env.local` with the values from `.env.example` and following the
 setup below. If you already had a `.env.local`, `dev:local` keeps a copy as `.env.local.backup`.
 Local only: fixed dev keys, no email sending, throwaway data. Never use it for real customers.

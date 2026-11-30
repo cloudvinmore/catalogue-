@@ -29,7 +29,13 @@ export default async function NewClaimPage({ searchParams }: { searchParams: Pro
         <h1 className="text-xl font-bold">Log damage / return claim</h1>
         <p className="text-sm text-muted">Photos and notes go to the admin for review.</p>
       </div>
-      <ClaimForm userId={viewer.profile.id} initialSku={sku} product={product} />
+      <ClaimForm
+        userId={viewer.profile.id}
+        initialSku={sku}
+        product={product}
+        canLinkCustomer={viewer.profile.role !== 'warehouse_staff'}
+        defaultCustomer={viewer.customer ? { id: viewer.customer.customerId, name: viewer.customer.business_name || viewer.customer.full_name } : null}
+      />
     </div>
   );
 }

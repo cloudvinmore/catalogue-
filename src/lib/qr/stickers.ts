@@ -1,5 +1,7 @@
 'use client';
 
+import { barcodeDataUrl } from '@/lib/qr/id-card';
+
 /**
  * Print-ready sticker PDFs (client-side, jsPDF + qrcode).
  *   A4_24   3 × 8  labels, 70 × 37.1 mm  (full-bleed A4 sheet)
@@ -16,7 +18,9 @@ export const STICKER_LAYOUTS = {
 export type StickerLayout = keyof typeof STICKER_LAYOUTS;
 
 export type Sticker = {
-  qr: string; // encoded value (URL or employee code)
+  qr: string; // encoded value (URL, employee code, or card text)
+  /** 'barcode' draws `qr` as a Code 128 barcode instead of a QR (staff ID cards). */
+  kind?: 'qr' | 'barcode';
   title: string; // bold first line (e.g. SKU)
   lines: string[]; // smaller lines (brand, name, colour, set label)
 };
@@ -30,11 +34,12 @@ export async function buildStickerPdf(stickers: Sticker[], layout: StickerLayout
       : new jsPDF({ unit: 'mm', format: [L.w, L.h], orientation: L.w > L.h ? 'landscape' : 'portrait', compress: true });
 
   const qrCache = new Map<string, string>();
-  const qrFor = async (value: string) => {
-    let url = qrCache.get(value);
+  const qrFor = async (value: string, kind: 'qr' | 'barcode' = 'qr') => {
+    const key = `${kind}:${value}`;
+    let url = qrCache.get(key);
     if (!url) {
-      url = await QRCode.toDataURL(value, { errorCorrectionLevel: 'M', margin: 1, width: 360 });
-      qrCache.set(value, url);
+      url = kind === 'barcode' ? await barcodeDataUrl(value) : await QRCode.toDataURL(value, { errorCorrectionLevel: 'M', margin: 1, width: value.length > 120 ? 520 : 360 });
+      qrCache.set(key, url);
     }
     return url;
   };
@@ -45,9 +50,19 @@ export async function buildStickerPdf(stickers: Sticker[], layout: StickerLayout
     if (i > 0 && slot === 0) doc.addPage(L.kind === 'sheet' ? 'a4' : [L.w, L.h], L.w > L.h && L.kind === 'roll' ? 'landscape' : 'portrait');
     const x = (slot % L.cols) * L.w;
     const y = Math.floor(slot / L.cols) * L.h;
-    drawSticker(doc, stickers[i], await qrFor(stickers[i].qr), x, y, L.w, L.h);
+    if (stickers[i].kind === 'barcode') drawBarcodeSticker(doc, stickers[i], await qrFor(stickers[i].qr, 'barcode'), x, y, L.w, L.h);
+    else drawSticker(doc, stickers[i], await qrFor(stickers[i].qr), x, y, L.w, L.h);
   }
   return doc.output('blob');
+}
+
+/** Wide barcode across the label, name and ID below it. */
+function drawBarcodeSticker(doc: Doc, s: Sticker, barcodeUrl: string, x: number, y: number, w: number, h: number) {
+  const pad = Math.min(w, h) * 0.07;
+  const bw = w - pad * 2;
+  const bh = Math.min(h * 0.5, bw * 0.28);
+  doc.addImage(barcodeUrl, 'PNG', x + pad, y + pad * 0.8, bw, bh);
+  writeText(doc, s, x + pad, y + pad * 0.8 + bh + pad * 0.3, bw, y + h - (y + pad * 0.8 + bh + pad * 0.3) - pad * 0.3, h, true);
 }
 
 type Doc = InstanceType<(typeof import('jspdf'))['jsPDF']>;

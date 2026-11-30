@@ -1,5 +1,6 @@
 import 'server-only';
 import { createClient } from '@/lib/supabase/server';
+import { viaLocalProxy } from '@/lib/supabase/local-proxy';
 import type { Brand, ProductRow, VariantRow } from '@/lib/types';
 import { BRANDS } from '@/lib/types';
 
@@ -77,8 +78,9 @@ export async function signImagePaths(paths: string[]): Promise<Record<string, st
   if (signedCache.size > MAX_CACHED) signedCache.clear();
   for (const item of data ?? []) {
     if (item.path && item.signedUrl) {
-      out[item.path] = item.signedUrl;
-      signedCache.set(item.path, { url: item.signedUrl, until: now + REUSE_MS });
+      const url = viaLocalProxy(item.signedUrl);
+      out[item.path] = url;
+      signedCache.set(item.path, { url, until: now + REUSE_MS });
     }
   }
   return out;
@@ -91,7 +93,7 @@ export async function signPrivatePaths(bucket: string, paths: string[], expiresI
   const supabase = await createClient();
   const { data } = await supabase.storage.from(bucket).createSignedUrls(unique, expiresIn);
   const out: Record<string, string> = {};
-  for (const item of data ?? []) if (item.path && item.signedUrl) out[item.path] = item.signedUrl;
+  for (const item of data ?? []) if (item.path && item.signedUrl) out[item.path] = viaLocalProxy(item.signedUrl);
   return out;
 }
 

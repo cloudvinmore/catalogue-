@@ -1,7 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 
-const PUBLIC_PATHS = ['/login', '/api/auth/employee-lookup', '/api/webhooks/'];
+// Public on purpose: both sign-in portals, the pre-login greeting, the passkey sign-in endpoints (they verify a signed
+// WebAuthn assertion themselves), payment webhooks, and the dev-only local Supabase proxy (rewrite exists only when local).
+// Every OTHER /admin/* route stays protected: /admin/login is matched exactly, never by prefix.
+const PUBLIC_PATHS = ['/login', '/admin/login', '/api/auth/employee-lookup', '/api/webauthn/login/', '/api/webhooks/', '/api/local-supabase/'];
 
 function isPublic(pathname: string) {
   return PUBLIC_PATHS.some((p) => (p.endsWith('/') ? pathname.startsWith(p) : pathname === p));
@@ -43,7 +46,7 @@ export async function middleware(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = '/login';
+    loginUrl.pathname = pathname.startsWith('/admin') ? '/admin/login' : '/login';
     loginUrl.search = '';
     if (pathname !== '/') loginUrl.searchParams.set('next', pathname + search);
     const redirect = NextResponse.redirect(loginUrl);

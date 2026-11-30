@@ -10,6 +10,7 @@ import { buildStaffCardText } from '../../src/lib/auth/employee';
 import { ANON_KEY, API_URL, DEV_USERS, IMPORT_CACHE_DIR, PRODUCTS_DIR, TEST_ID_CARD_PNG } from './config';
 import { readState, writeState } from './db';
 import { catalogueSignature, importRealProducts } from './real-products';
+import { seedSampleCustomers } from './seed-customers';
 import { SAMPLE_SKUS, ensureDevUsers, seedSampleClaim } from './seed-dev';
 import type { LocalSupabase } from './server';
 
@@ -55,4 +56,5 @@ export async function ensureRealProducts(sb: LocalSupabase, log: (m: string) => 
     writeState({ ...readState(), catalogue: sig });
   }
   await seedSampleClaim(sb.db);
+  if (await seedSampleCustomers(sb.db)) log('Seeded 4 sample customers (healthy dealer, high-risk dealer, walk-in retail, architect).');
 }

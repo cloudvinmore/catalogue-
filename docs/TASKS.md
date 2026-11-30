@@ -51,14 +51,14 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] `/claims/new` (prefilled SKU, type, 1–4 compressed photos, notes) + `/claims` (mine) + `/admin/claims` review workflow
 - [x] Verify warehouse network payloads contain no price fields (mock Supabase audit, see log)
 - [ ] Negotiation strip (qty, `%`/`₹` discount, save to draft) — moved to M5: needs the M4 active customer + draft order
-- [ ] Claim → optional customer link — moved to M4: needs the customers module
+- [x] Claim → optional customer link (done in M4)
 
 ## Dev tooling — local Supabase (no Docker, no cloud)
 - [x] `npm run dev:local`: PGlite-backed Auth + PostgREST + Storage stand-in (`scripts/local-supabase/`), `.env.local` writer,
       Next.js dev server, login cheat sheet; migrations + `seed.sql` auto-applied (re-applied when the SQL changes)
 - [x] Dev seed: EMP-001 super_admin, EMP-002 sales_staff, EMP-003 warehouse_staff; 8 products with colour variants + photos; 1 claim
-- [x] `npm run local:reset` (wipe + rebuild), `npm run local:smoke` (52 supabase-js checks), `.local-supabase/` git-ignored
-- [ ] Extend the shim when M4/M5 need more (e.g. `gst_cache` upserts, payment webhook route): add a check to `smoke.ts` first
+- [x] `npm run local:reset` (wipe + rebuild), `npm run local:smoke` (160+ supabase-js and HTTP checks), `.local-supabase/` git-ignored
+- [x] Shim extended for M4 (embedded `!inner` + embedded filters, `gst_cache` upserts, visiting-card path policy), checked in `smoke.ts` (164 checks); M5 payment webhook route still to do
 
 ## Pre-M4 polish (real data, scanner, UI)
 - [x] `products/` is git-ignored; `npm run import:products` (`scripts/import-real-products.ts`) turns it into 198 products /
@@ -79,16 +79,32 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Dev seed: IN1026 Thouheed Sha (warehouse_staff, `Store@12345`) + `.local-supabase/test-id-card-IN1026.png`; `local:smoke` now 62 checks
 - [ ] Real staff: bulk-create from the staff Excel (needs the sheet columns; same fields as the form)
 
+## Login architecture (pre-M4)
+- [x] Tunnel fixes: `allowedDevOrigins`, `/api/local-supabase/*` proxy for browser Supabase calls and signed image URLs (local only), `icon.svg`, stale `.next` cleanup in `dev:local`
+- [x] Scanner reads QR + Code 128/39/93, Codabar, EAN-13/8, ITF in a wide box (`mode="id"`); `parseStaffIdScan` takes the bare Staff ID or the card QR text
+- [x] `/admin/employees`: previews both codes per person; prints ID card (CR80, QR + barcode), full QR labels, ID-only QR labels, or Code 128 barcode labels
+- [x] Two doors: `/login` (staff) and `/admin/login` (owner/admin); portal enforced server-side; `/admin/login` public by exact match, other `/admin/*` protected
+- [x] `005_webauthn_passkeys.sql` (+ 001/002 mirrors, DB_SCHEMA): `user_passkeys`, `webauthn_challenges` with RLS (own rows only; challenges service-role only)
+- [x] Passkeys: register from Account menu / `/account` / first-login banner; list + remove devices; staff 1-tap unlock after ID scan; owner 1-tap on `/admin/login`
+- [x] Local shim: `admin/generate_link` + `verify` so passkey sign-in mints a real session (same calls as real Supabase)
+- [x] `local:smoke` covers barcode parsing, portals/routes, and a software authenticator (register, assert, replay, counter rollback, tamper, origin, user verification, wrong portal)
+- [ ] Test on a real phone over a Cloudflare tunnel (HTTPS): enable Face ID / fingerprint, sign out, unlock
+- [ ] Production: set `NEXT_PUBLIC_APP_URL` to the real domain (passkeys are bound to it; changing domain means re-registering devices)
+
 ## Milestone 4 — Customers, returning lookup & GST health
-- [ ] Replace top-bar customer slot + price toggle with the active session customer (segment decides DP vs MRP)
-- [ ] Claim form: optional customer link (sales/admin)
-- [ ] `/api/customers/lookup` (GSTIN first, then mobile) + Returning visitor card + start new visit
-- [ ] Guided onboarding flow (exact PRD order, no email)
-- [ ] `/api/gst/verify`: Zod, rate limit, 30-day `gst_cache`, Sandbox.co.in adapter + `GST_MOCK_MODE`
-- [ ] Health rating (HEALTHY / CAUTION / HIGH_RISK) from 12-month GSTR-1/3B timeline; autofill name/address
-- [ ] Visiting card front/back capture (WebP ~100KB, `visiting-cards` bucket)
-- [ ] Session brand selection → active session customer → catalogue
-- [ ] `/admin/leads`: filters + one-click `.xlsx` export
+- [x] Active session customer replaces the top-bar slot: pill (name, segment badge, brand, Switch / End), segment decides DP vs MRP (RETAIL/ARCHITECT locked to MRP-only columns)
+- [x] Claim form: optional customer link (sales/admin; warehouse stays customer-free, enforced by RLS too)
+- [x] `/api/customers/lookup` (GSTIN first, then mobile, POST only) + Returning visitor card + 1-tap start new visit (no duplicate profile)
+- [x] Guided onboarding flow `/customers/new` (exact PRD order, no email, WhatsApp same-as-mobile, shipping same-as-billing, salesman assignment)
+- [x] `/api/gst/verify`: Zod, rate limit, 30-day `gst_cache` (`cached: true`), Sandbox.co.in adapter + `GST_MOCK_MODE` (3 documented test GSTINs)
+- [x] Health rating (HEALTHY / CAUTION / HIGH_RISK) from 12-month GSTR-1/3B timeline; autofill business name + billing address; never blocks saving
+- [x] Visiting card front/back capture (WebP ~100KB, private `visiting-cards` bucket, own-folder path rule, manual entry only)
+- [x] Session brand selection (Westla / Wonderwood / Both, GENERAL always included; returning dealers preselect their last brand) -> active customer -> catalogue
+- [x] Interest tracking on product pages (categories + product ids appended to the visit, de-duplicated)
+- [x] `/customers` directory (search + segment/GST filters) and `/customers/[id]` (timeline, GST card + refresh, signed card viewer, linked claims); hidden from warehouse
+- [x] `/admin/leads`: date range / event tag / segment / GST health / salesman filters, card previews, visit badges, one-click `.xlsx` export
+- [x] Migration `006_customer_visits.sql` (mirrored into 001/002), local seed of 4 customers, M4 smoke tests (RPCs, RLS, GST cache, pricing isolation)
+- [ ] Not done (needs live credentials): confirm the Sandbox.co.in endpoints/fields with a real key and set `GST_MOCK_MODE=false`
 
 ## Milestone 5 — Cart → Quotation / locked PI → payment
 - [ ] Negotiation strip on product page (qty, `%`/`₹` discount, net unit + line total, save to draft, log interest)
@@ -129,3 +145,13 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
       claim saved → thumbnail), all `/admin/*` pages, price toggle; warehouse HTML/RSC/JSON for catalogue, product,
       `/p/<SKU>`, search and claims contain no price keys or ₹; `local:reset` and a force-killed server recover cleanly;
       sessions survive a reset (fixed user ids). `local:smoke` 52/52, typecheck and lint clean.
+- [x] 2026-11-30 (M4, local Supabase): migration 006 applied to PGlite along with 001/002/seed; `local:smoke` = 166 checks pass (visit RPCs,
+      customer/visit/gst_cache RLS, warehouse blocked from customer tables, RPCs, `/customers*`, `/api/customers/*`, `/api/gst/verify`, `/admin/leads`;
+      GST mock ratings + 30-day cache; visiting-card path policy + signed URLs; claims customer link; leads filters). Over HTTP, a sales session with an active
+      RETAIL or ARCHITECT visit gets zero `dp_price` keys/values in `/catalogue`, `/products/[id]`, `/p/[sku]`, their RSC payloads and `/api/search`, even
+      with a forged `indfurn_price_mode=dealer` cookie (control: a B2B visit does carry DP). Warehouse with a valid-looking visit cookie: no customer, no prices.
+- [x] 2026-11-30 (M4): `typecheck`, `lint`, `build` clean. Browser pass at 375px and desktop: onboarding, returning-visitor card, GST card (healthy / caution /
+      high risk), active-customer pill in `/catalogue` (dealer = DP + MRP, retail = MRP only with the Dealer toggle locked), `/customers`, `/customers/[id]`,
+      `/admin/leads`. Found and fixed: onboarding form overflowed 375px (`w-full`), and an active visit survived sign-out (cookie now cleared on sign-in / sign-out /
+      passkey sign-in, and a visit only activates for the user who started it).
+- [ ] Not verified: `.xlsx` download clicked in a real browser (SheetJS output checked in Node: 16 columns); real Sandbox.co.in responses; real-Supabase run of 006

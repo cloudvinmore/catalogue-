@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Boxes, FileSpreadsheet, House, LayoutGrid, QrCode, ScanLine, Settings, ShieldCheck, TriangleAlert, Users } from 'lucide-react';
+import { Boxes, Contact, Download, FileSpreadsheet, House, LayoutGrid, QrCode, ScanLine, Settings, ShieldCheck, TriangleAlert, Users } from 'lucide-react';
 import { isActive, type IconKey, type NavItem } from '@/lib/nav';
 import { cn } from '@/lib/utils';
 
@@ -17,6 +17,8 @@ const ICONS: Record<IconKey, typeof House> = {
   qr: QrCode,
   staff: Users,
   settings: Settings,
+  customers: Contact,
+  leads: Download,
 };
 
 /** Fixed bottom bar for phones and tablets. Scan is the one filled, primary destination. */

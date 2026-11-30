@@ -3,6 +3,7 @@ import { ArrowLeft, EyeOff } from 'lucide-react';
 import type { Viewer } from '@/lib/catalogue';
 import type { ProductDetail } from '@/lib/catalogue-shared';
 import { categoryHref } from '@/components/category-chips';
+import { InterestTracker } from '@/components/interest-tracker';
 import { ProductShowcase } from '@/components/product-showcase';
 import { Alert } from '@/components/ui/card';
 import { assertPriceFree } from '@/lib/price-guard';
@@ -37,6 +38,7 @@ export function ProductPage({ viewer, detail, initialSku }: { viewer: Viewer; de
         </Alert>
       ) : null}
 
+      {viewer.customer ? <InterestTracker productId={detail.id} visitId={viewer.customer.visitId} /> : null}
       <ProductShowcase product={showcase} initialSku={initialSku} mode={mode} />
 
       <section className="grid gap-4 md:grid-cols-2">

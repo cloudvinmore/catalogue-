@@ -3,6 +3,8 @@ import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
 import { getSessionProfile } from '@/lib/auth/session';
+import { getActiveCustomer } from '@/lib/customer-session';
+import { isB2B, isMrpOnlySegment, type ActiveCustomer } from '@/lib/customer-shared';
 import { can } from '@/lib/auth/roles';
 import { assertPriceFree } from '@/lib/price-guard';
 import { round2 } from '@/lib/money';
@@ -36,6 +38,10 @@ export type Viewer = {
   profile: SessionProfile;
   priced: boolean;
   priceMode: PriceMode | null; // null = no prices at all
+  /** The customer being presented to (sales/admin only; always null for warehouse). */
+  customer: ActiveCustomer | null;
+  /** True while presenting to a retail buyer or architect: the price view cannot be switched to dealer price. */
+  priceLocked: boolean;
 };
 
 export const getViewer = cache(async (): Promise<Viewer | null> => {
@@ -43,8 +49,22 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
   if (!profile) return null;
   const priced = can(profile.role, 'viewPrices');
   let priceMode: PriceMode | null = null;
-  if (priced) priceMode = (await cookies()).get(PRICE_MODE_COOKIE)?.value === 'dealer' ? 'dealer' : 'mrp';
-  return { profile, priced, priceMode };
+  let customer: ActiveCustomer | null = null;
+  let priceLocked = false;
+  if (priced) {
+    customer = await getActiveCustomer();
+    const pref = (await cookies()).get(PRICE_MODE_COOKIE)?.value;
+    if (customer && isMrpOnlySegment(customer.segment)) {
+      // Rule 2: retail buyers and architects get MRP-only COLUMNS from the server (dp_price is never selected), not a hidden DP.
+      priceMode = 'mrp';
+      priceLocked = true;
+    } else if (customer && isB2B(customer.segment)) {
+      priceMode = pref === 'mrp' ? 'mrp' : 'dealer'; // dealers see DP + MRP unless staff chose to hide DP on screen
+    } else {
+      priceMode = pref === 'dealer' ? 'dealer' : 'mrp';
+    }
+  }
+  return { profile, priced, priceMode, customer, priceLocked };
 });
 
 export async function getBrandView(param?: string): Promise<BrandView> {

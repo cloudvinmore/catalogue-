@@ -17,6 +17,7 @@ type Row = {
   photos: string[];
   notes: string | null;
   resolution_note: string | null;
+  customer_id: string | null;
   logged_by: string | null;
   reviewed_by: string | null;
   reviewed_at: string | null;
@@ -30,7 +31,7 @@ export default async function AdminClaimsPage({ searchParams }: { searchParams: 
   const supabase = await createClient();
   let query = supabase
     .from('damage_claims')
-    .select('id, product_id, sku_scanned, claim_type, status, photos, notes, resolution_note, logged_by, reviewed_by, reviewed_at, created_at')
+    .select('id, product_id, customer_id, sku_scanned, claim_type, status, photos, notes, resolution_note, logged_by, reviewed_by, reviewed_at, created_at')
     .order('created_at', { ascending: false })
     .limit(200);
   if (status) query = query.eq('status', status);
@@ -39,12 +40,15 @@ export default async function AdminClaimsPage({ searchParams }: { searchParams: 
 
   const peopleIds = [...new Set(rows.flatMap((r) => [r.logged_by, r.reviewed_by]).filter((x): x is string => !!x))];
   const productIds = [...new Set(rows.map((r) => r.product_id).filter((x): x is string => !!x))];
-  const [{ data: people }, { data: products }, urls] = await Promise.all([
+  const customerIds = [...new Set(rows.map((r) => r.customer_id).filter((x): x is string => !!x))];
+  const [{ data: people }, { data: products }, { data: customers }, urls] = await Promise.all([
     peopleIds.length ? supabase.from('profiles').select('id, full_name, employee_code').in('id', peopleIds) : Promise.resolve({ data: [] }),
     productIds.length ? supabase.from('products').select('id, name').in('id', productIds) : Promise.resolve({ data: [] }),
+    customerIds.length ? supabase.from('customers').select('id, full_name, business_name').in('id', customerIds) : Promise.resolve({ data: [] }),
     signPrivatePaths(CLAIM_BUCKET, rows.flatMap((r) => r.photos), 60 * 60),
   ]);
   const person = new Map((people ?? []).map((p) => [p.id, `${p.full_name} (${p.employee_code ?? '—'})`]));
+  const customerName = new Map((customers ?? []).map((c) => [c.id, (c.business_name as string | null) || (c.full_name as string)]));
   const productName = new Map((products ?? []).map((p) => [p.id, p.name as string]));
 
   const tally = new Map<string, number>();
@@ -55,6 +59,8 @@ export default async function AdminClaimsPage({ searchParams }: { searchParams: 
     sku: r.sku_scanned,
     productName: r.product_id ? productName.get(r.product_id) ?? null : null,
     productId: r.product_id,
+    customerId: r.customer_id,
+    customerName: r.customer_id ? customerName.get(r.customer_id) ?? null : null,
     claimType: r.claim_type,
     status: r.status,
     photos: r.photos.map((p) => urls[p]).filter(Boolean),

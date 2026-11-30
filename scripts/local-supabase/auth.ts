@@ -64,7 +64,12 @@ function banUntil(duration: string): string | null {
   return new Date(Date.now() + ms).toISOString();
 }
 
+const OTP_TTL_S = 5 * 60;
+
 export function createAuthHandler(db: Db) {
+  /** One-time token hashes already redeemed (single use, like GoTrue). Cleared on restart, which also expires them. */
+  const redeemed = new Set<string>();
+
   async function loadUser(id: string): Promise<UserRow | null> {
     const r = await db.query<UserRow>(`select ${USER_COLS} from auth.users where id = $1::uuid and deleted_at is null`, [id]);
     return r.rows[0] ?? null;
@@ -231,6 +236,22 @@ export function createAuthHandler(db: Db) {
       }
     }
 
+    // verifyOtp({ type: 'magiclink' | 'email', token_hash }): exchanges a one-time token (from admin.generateLink) for a session
+    if (path === '/verify' && method === 'POST') {
+      const body = (parseJsonBody<Record<string, unknown>>(req) ?? {}) as Record<string, unknown>;
+      const v = verifyJwt(typeof body.token_hash === 'string' ? body.token_hash : '');
+      if (!v.ok || v.claims.typ !== 'otp' || typeof v.claims.sub !== 'string' || typeof v.claims.jti !== 'string') {
+        throw authError(403, 'otp_expired', 'Email link is invalid or has expired');
+      }
+      if (redeemed.has(v.claims.jti)) throw authError(403, 'otp_expired', 'Email link is invalid or has expired');
+      redeemed.add(v.claims.jti);
+      const u = await loadUser(v.claims.sub);
+      if (!u) throw authError(403, 'otp_expired', 'Email link is invalid or has expired');
+      assertSignInAllowed(u);
+      await db.query(`update auth.users set last_sign_in_at = now() where id = $1::uuid`, [u.id]);
+      return json(200, sessionFor({ ...u, last_sign_in_at: new Date().toISOString() }));
+    }
+
     if (path === '/logout' && method === 'POST') {
       principalFrom(req, 'auth');
       return { status: 204 };
@@ -244,6 +265,26 @@ export function createAuthHandler(db: Db) {
       return json(200, {});
     }
 
+    if (path === '/admin/generate_link' && method === 'POST') {
+      requireAdmin(req);
+      const body = (parseJsonBody<Record<string, unknown>>(req) ?? {}) as Record<string, unknown>;
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      const type = typeof body.type === 'string' ? body.type : 'magiclink';
+      if (!['magiclink', 'recovery', 'signup', 'invite'].includes(type)) throw authError(400, 'validation_failed', `unsupported link type '${type}'`);
+      const found = await db.query<UserRow>(`select ${USER_COLS} from auth.users where lower(email) = $1 and deleted_at is null`, [email]);
+      const u = found.rows[0];
+      if (!u) throw authError(404, 'user_not_found', 'User not found');
+      const hashed = signJwt({ typ: 'otp', sub: u.id, ev: type, jti: randomUUID() }, OTP_TTL_S);
+      return json(200, {
+        ...toUser(u),
+        action_link: `${API_URL}/auth/v1/verify?token=${hashed}&type=${type}`,
+        email_otp: '000000',
+        hashed_token: hashed,
+        redirect_to: typeof body.redirect_to === 'string' ? body.redirect_to : '',
+        verification_type: type,
+      });
+    }
+
     // ---- admin API (service role only) ----
     if (path.startsWith('/admin/users')) {
       requireAdmin(req);
@@ -253,8 +294,8 @@ export function createAuthHandler(db: Db) {
         return json(200, toUser(await createUser(body)));
       }
       if (path === '/admin/users' && method === 'GET') {
-        const page = Math.max(1, Number(req.url.searchParams.get('page') ?? 1));
-        const perPage = Math.min(1000, Math.max(1, Number(req.url.searchParams.get('per_page') ?? 50)));
+        const page = Math.max(1, Number(req.url.searchParams.get('page')) || 1);
+        const perPage = Math.min(1000, Math.max(1, Number(req.url.searchParams.get('per_page')) || 50));
         const total = Number((await db.query<{ n: number }>(`select count(*)::int as n from auth.users where deleted_at is null`)).rows[0].n);
         const r = await db.query<UserRow>(`select ${USER_COLS} from auth.users where deleted_at is null order by created_at limit $1 offset $2`, [perPage, (page - 1) * perPage]);
         return json(200, { users: r.rows.map(toUser), aud: 'authenticated', total, nextPage: page * perPage < total ? page + 1 : null, lastPage: Math.max(1, Math.ceil(total / perPage)) });

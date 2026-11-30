@@ -14,6 +14,8 @@ export type AdminClaim = {
   id: string;
   sku: string | null;
   productName: string | null;
+  customerId: string | null;
+  customerName: string | null;
   productId: string | null;
   claimType: ClaimType;
   status: ClaimStatus;
@@ -72,6 +74,15 @@ export function ClaimReviewCard({ claim }: { claim: AdminClaim }) {
         <p className="text-xs text-muted sm:text-right">
           {fmt.format(new Date(claim.createdAt))}
           <span className="sm:block"> · by {claim.loggedBy}</span>
+          {claim.customerId ? (
+            <span className="sm:block">
+              {' '}
+              · customer{' '}
+              <Link href={`/customers/${claim.customerId}`} className="underline underline-offset-2">
+                {claim.customerName ?? 'View'}
+              </Link>
+            </span>
+          ) : null}
         </p>
       </header>
 

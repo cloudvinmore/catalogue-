@@ -8,6 +8,7 @@ const links = [
   { href: '/admin/products', label: 'Products', exact: false },
   { href: '/admin/products/import', label: 'Bulk import', exact: true },
   { href: '/admin/qr-studio', label: 'QR stickers', exact: false },
+  { href: '/admin/leads', label: 'Expo leads', exact: false },
   { href: '/admin/claims', label: 'Claims', exact: false },
   { href: '/admin/employees', label: 'Staff', exact: false },
   { href: '/admin/settings', label: 'Settings', exact: false },

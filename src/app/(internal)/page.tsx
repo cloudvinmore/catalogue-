@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { Boxes, ClipboardList, FileSpreadsheet, ImageOff, QrCode, ScanLine, Settings, TriangleAlert, Users } from 'lucide-react';
+import { Boxes, ClipboardList, Contact, Download, FileSpreadsheet, ImageOff, QrCode, ScanLine, Settings, TriangleAlert, UserPlus, Users } from 'lucide-react';
 import { can, type Capability } from '@/lib/auth/roles';
 import { getBrandTiles, getBrandView, getCategoryChips, getViewer } from '@/lib/catalogue';
 import { BRAND_VIEW_LABEL } from '@/lib/catalogue-shared';
@@ -11,6 +11,11 @@ import { cn } from '@/lib/utils';
 
 type Action = { href: string; label: string; note: string; icon: typeof Boxes; cap: Capability };
 
+const visits: Action[] = [
+  { href: '/customers/new', label: 'New customer visit', note: 'Save the visitor and open the catalogue', icon: UserPlus, cap: 'customers' },
+  { href: '/customers', label: 'Customers', note: 'Find a dealer or past visitor', icon: Contact, cap: 'customers' },
+];
+
 const daily: Action[] = [
   { href: '/scan', label: 'Scan a product', note: 'Point the camera at a sticker', icon: ScanLine, cap: 'scan' },
   { href: '/claims/new', label: 'Log a claim', note: 'Damage, missing part or return', icon: TriangleAlert, cap: 'claims' },
@@ -19,6 +24,7 @@ const daily: Action[] = [
 ];
 
 const manage: Action[] = [
+  { href: '/admin/leads', label: 'Expo leads', note: 'Visitors, filters and Excel export', icon: Download, cap: 'leads' },
   { href: '/admin/products', label: 'Products', note: 'Add and edit products and photos', icon: Boxes, cap: 'manageProducts' },
   { href: '/admin/products/import', label: 'Bulk import', note: 'Add many products from Excel', icon: FileSpreadsheet, cap: 'manageProducts' },
   { href: '/admin/qr-studio', label: 'QR stickers', note: 'Print sheets or thermal labels', icon: QrCode, cap: 'qrStudio' },
@@ -102,7 +108,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   }
 
   const tiles = await getBrandTiles();
-  const dailyActions = daily.filter((a) => can(profile.role, a.cap) && !(profile.role === 'super_admin' && a.href === '/claims'));
+  const dailyActions = [...visits, ...daily].filter((a) => can(profile.role, a.cap) && !(profile.role === 'super_admin' && a.href === '/claims'));
   const manageActions = manage.filter((a) => can(profile.role, a.cap));
 
   return (
@@ -169,7 +175,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </section>
       ) : null}
 
-      {profile.role === 'sales_staff' ? <p className="text-sm text-muted">Customer visits and quotations are coming soon.</p> : null}
+      {profile.role === 'sales_staff' ? <p className="text-sm text-muted">Quotations and proforma invoices are coming next.</p> : null}
     </div>
   );
 }

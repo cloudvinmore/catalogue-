@@ -7,11 +7,13 @@ import { getBrandView, getCategoryChips, getViewer } from '@/lib/catalogue';
 import { manageNav, primaryNav } from '@/lib/nav';
 import { ROLE_LABEL } from '@/lib/types';
 import { BottomNav, SideNav } from '@/components/nav-links';
+import { PasskeyPrompt } from '@/components/passkey-prompt';
 import { TopBar } from '@/components/top-bar';
 
 export default async function InternalLayout({ children }: { children: React.ReactNode }) {
   // Independent reads in parallel; the chips RPC returns nothing to a non-internal session anyway.
-  const [viewer, categories] = await Promise.all([getViewer(), getBrandView().then(getCategoryChips)]);
+  const [viewer, brand] = await Promise.all([getViewer(), getBrandView()]);
+  const categories = await getCategoryChips(brand);
   if (!viewer || !isInternalRole(viewer.profile.role)) redirect('/login');
   const { profile } = viewer;
   const main = primaryNav(profile.role);
@@ -27,13 +29,15 @@ export default async function InternalLayout({ children }: { children: React.Rea
           <SideNav main={main.filter((i) => i.icon !== 'admin')} manage={manage} />
         </div>
         <div className="flex items-center gap-3 rounded-2xl border border-line bg-white p-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-ink text-sm font-semibold text-white">
-            {profile.full_name.slice(0, 1).toUpperCase()}
-          </span>
-          <div className="min-w-0 flex-1 leading-tight">
-            <p className="truncate text-sm font-semibold">{profile.full_name}</p>
-            <p className="truncate text-xs text-muted">{ROLE_LABEL[profile.role]}</p>
-          </div>
+          <Link href="/account" className="flex min-w-0 flex-1 items-center gap-3" title="My account and Face ID / fingerprint">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-ink text-sm font-semibold text-white">
+              {profile.full_name.slice(0, 1).toUpperCase()}
+            </span>
+            <div className="min-w-0 flex-1 leading-tight">
+              <p className="truncate text-sm font-semibold">{profile.full_name}</p>
+              <p className="truncate text-xs text-muted">{ROLE_LABEL[profile.role]}</p>
+            </div>
+          </Link>
           <form action={signOut}>
             <button type="submit" aria-label="Sign out" className="flex size-9 items-center justify-center rounded-full text-muted hover:bg-ink/5 hover:text-ink">
               <LogOut className="size-4" />
@@ -43,8 +47,11 @@ export default async function InternalLayout({ children }: { children: React.Rea
       </aside>
 
       <div className="flex min-h-dvh flex-col">
-        <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} />
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-8 md:pt-7 md:pb-12">{children}</main>
+        <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} customer={viewer.customer} brand={brand} priceLocked={viewer.priceLocked} />
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-8 md:pt-7 md:pb-12">
+          <PasskeyPrompt userId={profile.id} />
+          {children}
+        </main>
       </div>
       <BottomNav items={main} />
     </div>

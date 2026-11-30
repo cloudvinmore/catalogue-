@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { LogOut } from 'lucide-react';
+import Link from 'next/link';
+import { Fingerprint, LogOut } from 'lucide-react';
 import { signOut } from '@/app/login/actions';
 
 /** Phone-only account button: who is signed in, and Sign out. Desktop shows this in the sidebar. */
@@ -42,6 +43,9 @@ export function AccountMenu({ name, role }: { name: string; role: string }) {
             <p className="font-semibold">{name}</p>
             <p className="text-sm text-muted">{role}</p>
           </div>
+          <Link href="/account" onClick={() => setOpen(false)} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-ink/5">
+            <Fingerprint className="size-4" /> Face ID / fingerprint
+          </Link>
           <form action={signOut}>
             <button type="submit" className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-ink/5">
               <LogOut className="size-4" /> Sign out

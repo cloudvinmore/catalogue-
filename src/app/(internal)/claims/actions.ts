@@ -15,6 +15,14 @@ export async function createClaim(input: unknown): Promise<ActionResult<{ id: st
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the form.' };
   const c = parsed.data;
 
+  // Customer data is sales/admin only: a warehouse claim stays customer-free whatever the browser sent.
+  let customerId: string | null = null;
+  if (c.customer_id && auth.profile.role !== 'warehouse_staff') {
+    const check = await (await createClient()).from('customers').select('id').eq('id', c.customer_id).maybeSingle();
+    if (!check.data) return { ok: false, error: 'That customer was not found.' };
+    customerId = check.data.id;
+  }
+
   const own = claimPathFor(auth.profile.id);
   if (!c.photos.every((p) => own.test(p))) return { ok: false, error: 'Photo upload is not valid. Take the photos again.' };
 
@@ -31,6 +39,7 @@ export async function createClaim(input: unknown): Promise<ActionResult<{ id: st
     .insert({
       product_id: productId,
       variant_id: variant?.id ?? null,
+      customer_id: customerId,
       sku_scanned: c.sku,
       claim_type: c.claim_type,
       photos: c.photos,

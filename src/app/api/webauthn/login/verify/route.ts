@@ -1,0 +1,89 @@
+import { NextResponse } from 'next/server';
+import { verifyAuthenticationResponse, type AuthenticationResponseJSON } from '@simplewebauthn/server';
+import { z } from 'zod';
+import { employeeEmail } from '@/lib/auth/employee';
+import { isInternalRole } from '@/lib/auth/roles';
+import { parsePortal, roleAllowedInPortal } from '@/lib/auth/portal';
+import { deactivateVisit } from '@/lib/customer-session';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { createClient } from '@/lib/supabase/server';
+import { clientIp, rateLimit } from '@/lib/rate-limit';
+import { safeNextPath } from '@/lib/utils';
+import { PasskeyHostError, relyingParty } from '@/lib/webauthn/rp';
+import { consumeChallenge, fromB64, passkeyByCredential } from '@/lib/webauthn/store';
+
+const noStore = { 'Cache-Control': 'no-store' };
+const GENERIC = 'Face ID / fingerprint sign-in did not work. Use your password instead.';
+const fail = (error = GENERIC, status = 401) => NextResponse.json({ error }, { status, headers: noStore });
+
+const Body = z.object({
+  challengeId: z.string().uuid(),
+  response: z.custom<AuthenticationResponseJSON>((v) => typeof v === 'object' && v !== null && 'id' in v && 'response' in v),
+  portal: z.string().optional(),
+  next: z.string().optional(),
+});
+
+/**
+ * Verifies the signed WebAuthn assertion (challenge, origin, rpID, signature, counter, user verification), applies the
+ * same role/active checks as the password sign-in, then mints a normal Supabase session for that user. The session is
+ * created by redeeming a one-time link generated with the service role (works with real Supabase and the local stand-in).
+ */
+export async function POST(req: Request) {
+  if (!rateLimit(`pk-login:${clientIp(req.headers)}`, 20, 10 * 60_000).ok) return fail('Too many attempts. Wait a few minutes.', 429);
+  const parsed = Body.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return fail('Invalid request.', 400);
+  const { challengeId, response, next } = parsed.data;
+  const portal = parsePortal(parsed.data.portal);
+
+  let rp: { rpID: string; origin: string };
+  try {
+    rp = relyingParty(req.headers);
+  } catch (e) {
+    if (e instanceof PasskeyHostError) return fail(e.message, 400);
+    throw e;
+  }
+
+  const challenge = await consumeChallenge(challengeId, 'authenticate');
+  if (!challenge || challenge.rp_id !== rp.rpID || challenge.origin !== rp.origin) return fail();
+
+  const passkey = await passkeyByCredential(response.id);
+  if (!passkey) return fail();
+  if (challenge.user_id && challenge.user_id !== passkey.user_id) return fail();
+
+  const admin = createAdminClient();
+  const { data: profile } = await admin.from('profiles').select('id, employee_code, role, is_active, approval_status').eq('id', passkey.user_id).maybeSingle();
+  if (!profile?.employee_code || !profile.is_active || profile.approval_status !== 'APPROVED' || !isInternalRole(profile.role)) return fail();
+  if (!roleAllowedInPortal(portal, profile.role)) {
+    return fail(portal === 'admin' ? 'This account signs in on the staff page.' : 'Owner and admin accounts sign in on the Owner / Admin page.', 403);
+  }
+
+  let verified;
+  try {
+    verified = await verifyAuthenticationResponse({
+      response,
+      expectedChallenge: challenge.challenge,
+      expectedOrigin: rp.origin,
+      expectedRPID: rp.rpID,
+      requireUserVerification: true,
+      credential: { id: passkey.credential_id, publicKey: fromB64(passkey.public_key), counter: Number(passkey.counter), transports: passkey.transports as AuthenticatorTransport[] },
+    });
+  } catch {
+    return fail();
+  }
+  if (!verified.verified) return fail();
+
+  await admin.from('user_passkeys').update({ counter: verified.authenticationInfo.newCounter, last_used_at: new Date().toISOString() }).eq('id', passkey.id);
+
+  const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: 'magiclink', email: employeeEmail(profile.employee_code) });
+  const tokenHash = link?.properties?.hashed_token;
+  if (linkError || !tokenHash) return fail('Could not start your session. Use your password instead.', 500);
+
+  const supabase = await createClient();
+  const { data: session, error } = await supabase.auth.verifyOtp({ type: 'magiclink', token_hash: tokenHash });
+  if (error || session.user?.id !== profile.id) {
+    await supabase.auth.signOut();
+    return fail('Could not start your session. Use your password instead.', 500);
+  }
+  await deactivateVisit(); // never inherit the previous person's active customer on a shared device
+  return NextResponse.json({ ok: true, redirect: safeNextPath(next, '/') }, { headers: noStore });
+}

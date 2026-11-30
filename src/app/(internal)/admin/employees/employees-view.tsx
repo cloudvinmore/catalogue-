@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -10,33 +10,52 @@ import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui
 import { Badge } from '@/components/ui/badge';
 import { Checkbox, Field, Input, Select } from '@/components/ui/form';
 import { BLOOD_GROUPS, employeeSchema, type EmployeeInput } from '@/lib/validation/employee';
-import { buildStaffCardText } from '@/lib/auth/employee';
+import { buildStaffCardText, type StaffCard } from '@/lib/auth/employee';
+import { barcodeDataUrl, buildIdCardPdf, cardQrDataUrl } from '@/lib/qr/id-card';
 import { INTERNAL_ROLES, ROLE_LABEL, type EmployeeRow, type InternalRole } from '@/lib/types';
 import { buildStickerPdf, downloadBlob, type StickerLayout } from '@/lib/qr/stickers';
 import { cn } from '@/lib/utils';
 import { createEmployee, resetEmployeePassword, setEmployeeActive, updateEmployee } from './actions';
+
+type CodeType = 'qr-full' | 'qr-code' | 'barcode' | 'card';
+
+const toCard = (e: EmployeeRow): StaffCard => ({
+  full_name: e.full_name,
+  employee_code: e.employee_code ?? '',
+  designation: e.designation,
+  organisation: e.organisation,
+  department: e.department,
+  doj: e.doj,
+  blood_group: e.blood_group,
+  phone: e.phone,
+  emergency_phone: e.emergency_phone,
+});
 
 export function EmployeesView({ employees, currentUserId }: { employees: EmployeeRow[]; currentUserId: string }) {
   const [showCreate, setShowCreate] = useState(employees.length <= 1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [layout, setLayout] = useState<StickerLayout>('A4_24');
   const [printing, setPrinting] = useState(false);
-  const [cardQr, setCardQr] = useState(true); // full company card text vs. compact code-only QR
+  const [codeType, setCodeType] = useState<CodeType>('card');
 
   async function printQr() {
     const chosen = employees.filter((e) => selected.has(e.id) && e.employee_code);
     if (!chosen.length) return;
     setPrinting(true);
     try {
-      const blob = await buildStickerPdf(
-        chosen.map((e) => ({
-          qr: cardQr ? buildStaffCardText({ ...e, employee_code: e.employee_code! }) : e.employee_code!,
-          title: e.full_name,
-          lines: [e.employee_code!, e.designation ?? ROLE_LABEL[e.role], 'INDFURN staff ID'],
-        })),
-        layout,
-      );
-      downloadBlob(blob, `indfurn-staff-id-qr-${new Date().toISOString().slice(0, 10)}.pdf`);
+      const blob =
+        codeType === 'card'
+          ? await buildIdCardPdf(chosen.map(toCard))
+          : await buildStickerPdf(
+              chosen.map((e) => ({
+                kind: codeType === 'barcode' ? ('barcode' as const) : ('qr' as const),
+                qr: codeType === 'qr-full' ? buildStaffCardText(toCard(e)) : e.employee_code!,
+                title: e.full_name,
+                lines: [e.employee_code!, e.designation ?? ROLE_LABEL[e.role], 'INDFURN staff ID'],
+              })),
+              layout,
+            );
+      downloadBlob(blob, `indfurn-staff-id-${codeType}-${new Date().toISOString().slice(0, 10)}.pdf`);
     } finally {
       setPrinting(false);
     }
@@ -49,20 +68,20 @@ export function EmployeesView({ employees, currentUserId }: { employees: Employe
           <UserPlus /> {showCreate ? 'Close form' : 'Add staff member'}
         </Button>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Checkbox
-            label="Full card QR"
-            checked={cardQr}
-            onChange={(ev) => setCardQr(ev.target.checked)}
-            title="On: the QR holds the whole company card text (name, ID, designation, blood group, phones). Off: only the employee ID. Either way the QR only fills in the ID at sign-in."
-          />
-          <Select value={layout} onChange={(e) => setLayout(e.target.value as StickerLayout)} className="w-auto" aria-label="ID QR label format">
+          <Select value={codeType} onChange={(e) => setCodeType(e.target.value as CodeType)} className="w-auto" aria-label="What to print">
+            <option value="card">ID card (QR and barcode)</option>
+            <option value="qr-full">Full details QR labels</option>
+            <option value="qr-code">ID-only QR labels</option>
+            <option value="barcode">Staff ID barcode labels</option>
+          </Select>
+          <Select value={layout} onChange={(e) => setLayout(e.target.value as StickerLayout)} disabled={codeType === 'card'} className="w-auto" aria-label="Label format">
             <option value="A4_24">A4 · 24 per sheet</option>
             <option value="A4_40">A4 · 40 per sheet</option>
             <option value="T50x50">Thermal 50 × 50 mm</option>
-            <option value="T50x25">Thermal 50 × 25 mm (code-only QR)</option>
+            <option value="T50x25">Thermal 50 × 25 mm (barcode or ID-only QR)</option>
           </Select>
           <Button variant="outline" onClick={printQr} disabled={!selected.size || printing}>
-            {printing ? <Loader2 className="animate-spin" /> : <Printer />} ID card QR ({selected.size})
+            {printing ? <Loader2 className="animate-spin" /> : <Printer />} Print ({selected.size})
           </Button>
         </div>
       </div>
@@ -309,6 +328,9 @@ function EmployeeItem({
               <KeyRound /> Set password
             </Button>
           </div>
+          <div className="sm:col-span-3">
+            <CardPreview card={toCard(e)} />
+          </div>
           <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
             {!isSelf ? (
               <Checkbox
@@ -324,5 +346,34 @@ function EmployeeItem({
         </div>
       ) : null}
     </li>
+  );
+}
+
+/** Shows the two codes that go on this person's card: the full-details QR and the Staff ID barcode. */
+function CardPreview({ card }: { card: StaffCard }) {
+  const [urls, setUrls] = useState<{ qr: string; bar: string } | null>(null);
+  const key = JSON.stringify(card);
+
+  useEffect(() => {
+    let live = true;
+    void Promise.all([cardQrDataUrl(card, 360), barcodeDataUrl(card.employee_code, { height: 70 })]).then(([qr, bar]) => live && setUrls({ qr, bar }));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  return (
+    <div className="flex flex-wrap items-center gap-5 rounded-xl border border-line bg-paper p-3">
+      <figure className="flex flex-col items-center gap-1">
+        {urls ? <img src={urls.qr} alt={`Full details QR for ${card.full_name}`} className="size-32 rounded-md bg-white" /> : <div className="size-32 rounded-md bg-white" />}
+        <figcaption className="text-xs text-muted">Full details QR</figcaption>
+      </figure>
+      <figure className="flex flex-col items-center gap-1">
+        {urls ? <img src={urls.bar} alt={`Staff ID barcode for ${card.employee_code}`} className="h-20 max-w-full rounded-md bg-white" /> : <div className="h-20 w-56 rounded-md bg-white" />}
+        <figcaption className="text-xs text-muted">Staff ID barcode ({card.employee_code})</figcaption>
+      </figure>
+      <p className="max-w-xs text-sm text-muted">Both only help find the account. Signing in still needs the password or Face ID / fingerprint.</p>
+    </div>
   );
 }
