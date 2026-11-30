@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { getProductDetail, getViewer, resolveSku } from '@/lib/catalogue';
+import { canAccess } from '@/lib/auth/permissions';
 import { SKU_RE } from '@/lib/qr/payload';
 import { ProductPage } from '@/components/product-page';
 
@@ -14,6 +15,7 @@ export const metadata: Metadata = { title: 'Product' };
 export default async function SkuRoute({ params, searchParams }: { params: Promise<{ sku: string }>; searchParams: Promise<{ color?: string }> }) {
   const [{ sku: raw }, { color }, viewer] = await Promise.all([params, searchParams, getViewer()]);
   if (!viewer) redirect('/login');
+  if (!canAccess(viewer.profile, 'view_catalogue')) redirect('/?denied=1');
 
   const sku = decodeURIComponent(raw).trim().toUpperCase();
   if (!SKU_RE.test(sku)) notFound();

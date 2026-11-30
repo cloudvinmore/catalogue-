@@ -1,12 +1,12 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { authorize } from '@/lib/auth/session';
+import { authorizePermission } from '@/lib/auth/session';
 import { searchProducts } from '@/lib/catalogue';
 import { rateLimit } from '@/lib/rate-limit';
 
-/** Top-bar live search. Internal roles only; results never contain prices. */
+/** Top-bar live search. Needs view_catalogue; results never contain prices. */
 export async function GET(req: NextRequest) {
-  const auth = await authorize(['super_admin', 'sales_staff', 'warehouse_staff']);
-  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: 401 });
+  const auth = await authorizePermission('view_catalogue');
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.error.includes('session') ? 401 : 403 });
 
   const limited = rateLimit(`search:${auth.profile.id}`, 120, 60_000);
   if (!limited.ok) return NextResponse.json({ hits: [] }, { status: 429 });

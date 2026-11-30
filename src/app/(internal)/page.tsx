@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { Boxes, ClipboardList, Contact, Download, FileSpreadsheet, ImageOff, QrCode, ScanLine, Settings, TriangleAlert, UserPlus, Users } from 'lucide-react';
+import { Boxes, ClipboardList, Contact, Download, FileSpreadsheet, ImageOff, QrCode, ScanLine, Settings, TriangleAlert, UserPlus, Users, UsersRound } from 'lucide-react';
 import { can, type Capability } from '@/lib/auth/roles';
 import { getBrandTiles, getBrandView, getCategoryChips, getViewer } from '@/lib/catalogue';
 import { BRAND_VIEW_LABEL } from '@/lib/catalogue-shared';
@@ -14,8 +14,10 @@ type Action = { href: string; label: string; note: string; icon: typeof Boxes; c
 const visits: Action[] = [
   { href: '/customers/new', label: 'New customer visit', note: 'Save the visitor and open the catalogue', icon: UserPlus, cap: 'customers' },
   { href: '/customers', label: 'Customers', note: 'Find a dealer or past visitor', icon: Contact, cap: 'customers' },
-  { href: '/orders', label: 'Orders', note: 'Drafts, quotations and proforma invoices', icon: ClipboardList, cap: 'customers' },
+  { href: '/orders', label: 'Orders', note: 'Drafts, quotations and proforma invoices', icon: ClipboardList, cap: 'orders' },
 ];
+
+const team: Action[] = [{ href: '/team', label: 'My team', note: 'Add staff, switch features, print ID cards', icon: UsersRound, cap: 'team' }];
 
 const daily: Action[] = [
   { href: '/scan', label: 'Scan a product', note: 'Point the camera at a sticker', icon: ScanLine, cap: 'scan' },
@@ -64,53 +66,64 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   if (!viewer) redirect('/login');
   const { profile } = viewer;
   const first = profile.full_name.split(/\s+/)[0];
-  const deniedNote = denied ? <Alert tone="error">That page is not available for your role.</Alert> : null;
+  const deniedNote = denied ? <Alert tone="error">That page is not available for your account.</Alert> : null;
 
-  if (profile.role === 'warehouse_staff') {
-    const categories = await getCategoryChips(await getBrandView());
+  // Price-free people (warehouse, production): big scan button + category chips only, and only what their flags allow.
+  if (!viewer.priced) {
+    const browse = can(profile, 'catalogue');
+    const categories = browse ? await getCategoryChips(await getBrandView()) : [];
+    const cards = [...team, ...daily.filter((a) => a.href.startsWith('/claims'))].filter((a) => can(profile, a.cap));
     return (
       <div className="mx-auto flex max-w-xl flex-col gap-7">
         <div>
           <h1 className="text-[26px] leading-tight font-semibold">
             {greeting()}, {first}
           </h1>
-          <p className="text-muted">{profile.designation ?? 'Warehouse'}</p>
+          <p className="text-muted">{profile.designation ?? 'INDFURN staff'}</p>
         </div>
         {deniedNote}
-        <Link href="/scan" className="flex h-36 flex-col items-start justify-between rounded-3xl bg-ink p-5 text-white transition-colors hover:bg-ink-2">
-          <span className="flex size-12 items-center justify-center rounded-full bg-white/12">
-            <ScanLine className="size-6" />
-          </span>
-          <span>
-            <span className="block text-xl font-semibold">Scan a product or box</span>
-            <span className="block text-sm text-white/70">Opens the product with its colour and SKU</span>
-          </span>
-        </Link>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <ActionCard action={daily[1]} />
-          <ActionCard action={daily[2]} />
-        </div>
-        <section>
-          <h2 className="mb-3 text-base font-semibold">Find by category</h2>
-          {categories.length ? (
-            <div className="flex flex-wrap gap-2">
-              {categories.map((c) => (
-                <Link key={c.category} href={categoryHref(c.category)} className="rounded-full border border-line bg-surface px-4 py-2.5 text-[15px] font-medium hover:border-ink">
-                  {c.category}
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-muted">No products yet. Use the search bar or scan a sticker.</p>
-          )}
-        </section>
+        {browse ? (
+          <Link href="/scan" className="flex h-36 flex-col items-start justify-between rounded-3xl bg-ink p-5 text-white transition-colors hover:bg-ink-2">
+            <span className="flex size-12 items-center justify-center rounded-full bg-white/12">
+              <ScanLine className="size-6" />
+            </span>
+            <span>
+              <span className="block text-xl font-semibold">Scan a product or box</span>
+              <span className="block text-sm text-white/70">Opens the product with its colour and SKU</span>
+            </span>
+          </Link>
+        ) : null}
+        {cards.length ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {cards.map((a) => (
+              <ActionCard key={a.href} action={a} />
+            ))}
+          </div>
+        ) : null}
+        {browse ? (
+          <section>
+            <h2 className="mb-3 text-base font-semibold">Find by category</h2>
+            {categories.length ? (
+              <div className="flex flex-wrap gap-2">
+                {categories.map((c) => (
+                  <Link key={c.category} href={categoryHref(c.category)} className="rounded-full border border-line bg-surface px-4 py-2.5 text-[15px] font-medium hover:border-ink">
+                    {c.category}
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted">No products yet. Use the search bar or scan a sticker.</p>
+            )}
+          </section>
+        ) : null}
+        {!browse && !cards.length ? <p className="text-muted">Nothing is switched on for your account yet. Ask your manager.</p> : null}
       </div>
     );
   }
 
-  const tiles = await getBrandTiles();
-  const dailyActions = [...visits, ...daily].filter((a) => can(profile.role, a.cap) && !(profile.role === 'super_admin' && a.href === '/claims'));
-  const manageActions = manage.filter((a) => can(profile.role, a.cap));
+  const tiles = can(profile, 'catalogue') ? await getBrandTiles() : [];
+  const dailyActions = [...team, ...visits, ...daily].filter((a) => can(profile, a.cap) && !(profile.role === 'super_admin' && a.href === '/claims'));
+  const manageActions = manage.filter((a) => can(profile, a.cap));
 
   return (
     <div className="flex flex-col gap-8">
@@ -122,6 +135,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </div>
       {deniedNote}
 
+      {tiles.length ? (
       <section aria-labelledby="brands-h">
         <h2 id="brands-h" className="mb-3 text-base font-semibold">
           Browse the catalogue
@@ -151,7 +165,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           ))}
         </ul>
       </section>
+      ) : null}
 
+      {dailyActions.length ? (
       <section aria-labelledby="daily-h">
         <h2 id="daily-h" className="mb-3 text-base font-semibold">
           Quick actions
@@ -162,6 +178,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           ))}
         </div>
       </section>
+      ) : null}
 
       {manageActions.length ? (
         <section aria-labelledby="manage-h">
@@ -176,7 +193,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </section>
       ) : null}
 
-      {profile.role === 'sales_staff' ? <p className="text-sm text-muted">Quotations and proforma invoices are coming next.</p> : null}
     </div>
   );
 }

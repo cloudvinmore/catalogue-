@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Plus } from 'lucide-react';
 import { getViewer } from '@/lib/catalogue';
+import { canAccess } from '@/lib/auth/permissions';
 import { createClient } from '@/lib/supabase/server';
 import { signPrivatePaths } from '@/lib/products';
 import { CLAIM_BUCKET, CLAIM_TYPE_LABEL, type ClaimStatus, type ClaimType } from '@/lib/validation/claim';
@@ -17,6 +18,7 @@ type Row = { id: string; sku_scanned: string | null; claim_type: ClaimType; stat
 export default async function MyClaimsPage({ searchParams }: { searchParams: Promise<{ logged?: string }> }) {
   const [{ logged }, viewer] = await Promise.all([searchParams, getViewer()]);
   if (!viewer) redirect('/login');
+  if (!canAccess(viewer.profile, 'log_claims')) redirect('/?denied=1');
 
   const supabase = await createClient();
   const { data } = await supabase

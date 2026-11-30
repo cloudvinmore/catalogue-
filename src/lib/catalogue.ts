@@ -5,8 +5,8 @@ import { createClient } from '@/lib/supabase/server';
 import { getSessionProfile } from '@/lib/auth/session';
 import { getActiveCustomer } from '@/lib/customer-session';
 import { isB2B, isMrpOnlySegment, type ActiveCustomer } from '@/lib/customer-shared';
-import { can } from '@/lib/auth/roles';
-import { assertPriceFree } from '@/lib/price-guard';
+import { canAccess } from '@/lib/auth/permissions';
+import { assertPriceFree, guardPricePayload, type PriceAccess } from '@/lib/price-guard';
 import { round2 } from '@/lib/money';
 import { sanitizeSearch, signImagePaths } from '@/lib/products';
 import {
@@ -27,11 +27,12 @@ import {
 import type { Brand, SessionProfile } from '@/lib/types';
 
 /*
- * Role-aware catalogue reads.
- *   priced viewers (super_admin, sales_staff) → base tables, explicit columns;
- *       dp_price is selected ONLY in 'dealer' price mode.
- *   everyone else (warehouse_staff)          → products_public / product_variants_public
- *       ONLY, and the result passes assertPriceFree before leaving this module.
+ * Permission-aware catalogue reads (flags from profiles.permissions with the SQL ceilings applied).
+ *   view_mrp + 'dealer' mode (needs view_dp) → base `products` (the only relation with dp_price) + product_variants
+ *   view_mrp + 'mrp' mode                     → `products_mrp` view (no dp_price column at all) + product_variants
+ *   no view_mrp (warehouse, production, …)    → products_public / product_variants_public ONLY, and the result passes
+ *       assertPriceFree before leaving this module.
+ * RLS mirrors this: products needs view_dp, products_mrp / product_variants need view_mrp.
  */
 
 export type Viewer = {
@@ -47,7 +48,8 @@ export type Viewer = {
 export const getViewer = cache(async (): Promise<Viewer | null> => {
   const profile = await getSessionProfile();
   if (!profile) return null;
-  const priced = can(profile.role, 'viewPrices');
+  const priced = canAccess(profile, 'view_mrp');
+  const canDp = canAccess(profile, 'view_dp'); // never true without view_mrp, never for warehouse / production (SQL ceiling)
   let priceMode: PriceMode | null = null;
   let customer: ActiveCustomer | null = null;
   let priceLocked = false;
@@ -56,6 +58,10 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
     const pref = (await cookies()).get(PRICE_MODE_COOKIE)?.value;
     if (customer && isMrpOnlySegment(customer.segment)) {
       // Rule 2: retail buyers and architects get MRP-only COLUMNS from the server (dp_price is never selected), not a hidden DP.
+      priceMode = 'mrp';
+      priceLocked = true;
+    } else if (!canDp) {
+      // No view_dp: MRP only, whatever the customer or the cookie says (the toggle is not even rendered).
       priceMode = 'mrp';
       priceLocked = true;
     } else if (customer && isB2B(customer.segment)) {
@@ -73,6 +79,18 @@ export async function getBrandView(param?: string): Promise<BrandView> {
 
 const CARD_COLS = 'id, sku_code, name, brand, sub_brand';
 const DETAIL_COLS = 'id, sku_code, name, brand, sub_brand, categories, description, specs, manufacturer_info, pieces_per_set, is_active';
+
+/** What this viewer's product payloads may carry right now (dealer mode only when view_dp allowed it in getViewer). */
+export function payloadAccess(viewer: Viewer): PriceAccess {
+  if (!viewer.priced || !viewer.priceMode) return 'none';
+  return viewer.priceMode === 'dealer' ? 'dp' : 'mrp';
+}
+
+/** The relation a viewer's product rows come from: DP table only in dealer mode, MRP-only view otherwise, price-free view without view_mrp. */
+function pricedSource(viewer: Viewer): 'products' | 'products_mrp' | 'products_public' {
+  if (!viewer.priced || !viewer.priceMode) return 'products_public';
+  return viewer.priceMode === 'dealer' ? 'products' : 'products_mrp';
+}
 
 function priceCols(mode: PriceMode) {
   return mode === 'dealer' ? 'mrp_price, dp_price' : 'mrp_price';
@@ -115,11 +133,11 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
   const term = sanitizeSearch(query.q);
   const matches = term ? await variantMatches(supabase, term) : [];
 
-  const source = viewer.priced && viewer.priceMode ? 'products' : 'products_public';
+  const source = pricedSource(viewer);
   const cols = viewer.priced && viewer.priceMode ? `${CARD_COLS}, ${priceCols(viewer.priceMode)}` : CARD_COLS;
 
   let q = supabase.from(source).select(cols).in('brand', brandsForView(query.view)).order('name').limit(query.limit + 1);
-  if (source === 'products') q = q.eq('is_active', true);
+  if (source !== 'products_public') q = q.eq('is_active', true);
   if (query.category) q = q.contains('categories', [query.category]);
   if (term) q = q.or(searchFilter(term, matches.map((m) => m.product_id)));
 
@@ -161,7 +179,7 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
     return card;
   });
 
-  return { cards: viewer.priced ? cards : assertPriceFree(cards, 'catalogue'), hasMore };
+  return { cards: guardPricePayload(cards, payloadAccess(viewer), 'catalogue'), hasMore };
 }
 
 /** Resolve a sticker/URL SKU (product SKU or colour SKU) to a product id the viewer may see. */
@@ -184,7 +202,7 @@ export async function getProductDetail(viewer: Viewer, productId: string): Promi
   const isAdmin = viewer.profile.role === 'super_admin';
 
   const productQuery = priced
-    ? supabase.from('products').select(`${DETAIL_COLS}, gst_rate, ${priceCols(viewer.priceMode!)}`).eq('id', productId)
+    ? supabase.from(pricedSource(viewer)).select(`${DETAIL_COLS}, gst_rate, ${priceCols(viewer.priceMode!)}`).eq('id', productId)
     : supabase.from('products_public').select(DETAIL_COLS).eq('id', productId);
   const variantQuery = priced
     ? supabase.from('product_variants').select('id, variant_sku, color_name, color_hex, is_hero, images, is_active, price_delta').eq('product_id', productId)
@@ -228,7 +246,7 @@ export async function getProductDetail(viewer: Viewer, productId: string): Promi
     }),
   };
   if (priced) detail.gst_rate = Number(r.gst_rate);
-  return viewer.priced ? detail : assertPriceFree(detail, 'product');
+  return guardPricePayload(detail, payloadAccess(viewer), 'product');
 }
 
 /** Top-bar suggestions. Price-free for every role. */

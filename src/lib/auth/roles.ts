@@ -1,26 +1,34 @@
-import type { UserRole } from '@/lib/types';
+import { canAccess, canManageTeam, canWorkOrders, type PermissionSet } from '@/lib/auth/permissions';
+import { INTERNAL_ROLES, type UserRole } from '@/lib/types';
 
-/** Capability map mirroring PRD §4. UI hints only — the database (RLS/views) is the real gate. */
+type Who = { role: UserRole; permissions: PermissionSet } | null | undefined;
+
+/**
+ * Capability map for nav and home tiles, driven by the person's effective permissions (owner-only pages stay owner-only).
+ * UI hints only: the database (RLS, views, triggers) and requireRole / requirePermission are the real gates.
+ */
 export const CAPABILITIES = {
-  manageProducts: ['super_admin'],
-  manageEmployees: ['super_admin'],
-  manageSettings: ['super_admin'],
-  qrStudio: ['super_admin'],
-  viewPrices: ['super_admin', 'sales_staff'],
-  customers: ['super_admin', 'sales_staff'],
-  orders: ['super_admin', 'sales_staff'],
-  scan: ['super_admin', 'sales_staff', 'warehouse_staff'],
-  claims: ['super_admin', 'sales_staff', 'warehouse_staff'],
-  resolveClaims: ['super_admin'],
-  leads: ['super_admin'],
-} as const satisfies Record<string, readonly UserRole[]>;
+  manageProducts: (p: Who) => p?.role === 'super_admin',
+  manageEmployees: (p: Who) => p?.role === 'super_admin',
+  manageSettings: (p: Who) => p?.role === 'super_admin',
+  qrStudio: (p: Who) => p?.role === 'super_admin',
+  resolveClaims: (p: Who) => p?.role === 'super_admin',
+  leads: (p: Who) => p?.role === 'super_admin',
+  team: (p: Who) => canManageTeam(p),
+  catalogue: (p: Who) => canAccess(p, 'view_catalogue'),
+  viewPrices: (p: Who) => canAccess(p, 'view_mrp'),
+  customers: (p: Who) => canAccess(p, 'manage_customers'),
+  orders: (p: Who) => canWorkOrders(p),
+  scan: (p: Who) => canAccess(p, 'view_catalogue'),
+  claims: (p: Who) => canAccess(p, 'log_claims'),
+} as const satisfies Record<string, (p: Who) => boolean>;
 
 export type Capability = keyof typeof CAPABILITIES;
 
-export function can(role: UserRole | null | undefined, capability: Capability): boolean {
-  return !!role && (CAPABILITIES[capability] as readonly UserRole[]).includes(role);
+export function can(profile: Who, capability: Capability): boolean {
+  return CAPABILITIES[capability](profile);
 }
 
-export function isInternalRole(role: UserRole | null | undefined): boolean {
-  return role === 'super_admin' || role === 'sales_staff' || role === 'warehouse_staff';
+export function isInternalRole(role: UserRole | string | null | undefined): boolean {
+  return (INTERNAL_ROLES as readonly string[]).includes(role ?? '');
 }

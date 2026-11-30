@@ -70,15 +70,21 @@ export type DevUser = {
   name: string;
   designation: string;
   department: string;
-  role: 'super_admin' | 'sales_staff' | 'warehouse_staff';
+  role: 'super_admin' | 'manager' | 'sales_staff' | 'warehouse_staff' | 'accounts_staff' | 'production_staff';
   password: string;
   label: string;
+  /** Employee code of the manager this person reports to (Phase A); the manager must come earlier in DEV_USERS. */
+  managerCode?: string;
   /** Optional company ID card details (migration 004). */
   organisation?: string;
   doj?: string;
   blood_group?: string;
   phone?: string;
   emergency_phone?: string;
+  /** Seeded switched off (and banned), like the roster's cook / housekeeping / security. */
+  inactive?: boolean;
+  /** Explicit stored flags; left out = the role's defaults (managers fall back to DEV_MANAGER_PERMISSIONS). */
+  permissions?: Record<string, boolean>;
 };
 
 export const DEV_USERS: readonly DevUser[] = [
@@ -86,21 +92,97 @@ export const DEV_USERS: readonly DevUser[] = [
   { id: '00000000-0000-4000-8000-000000000002', code: 'EMP-002', name: 'Local Sales', designation: 'Sales Executive', department: 'Sales', role: 'sales_staff', password: 'Sales@12345', label: 'Sales Staff' },
   { id: '00000000-0000-4000-8000-000000000003', code: 'EMP-003', name: 'Local Warehouse', designation: 'Warehouse Executive', department: 'Warehouse', role: 'warehouse_staff', password: 'Store@12345', label: 'Warehouse Staff' },
   {
+    // Phase B: IN1026 is the warehouse MANAGER, as on the real roster (no prices: the Warehouse department ceiling), and keeps the ID-card test card.
     id: '00000000-0000-4000-8000-000000000004',
     code: 'IN1026',
     name: 'Thouheed Sha',
     designation: 'Manager - Warehouse & Logistics',
     department: 'Warehouse & Logistics',
-    role: 'warehouse_staff',
+    role: 'manager',
     password: 'Store@12345',
-    label: 'Warehouse (ID card test)',
+    label: 'Warehouse manager (ID card)',
     organisation: 'Indfurn',
     doj: '2026-07-01',
     blood_group: 'B+ve',
     phone: '7994146444',
     emergency_phone: '8714102523',
+    permissions: { view_catalogue: true, verify_stock: true, log_claims: true, manage_team: true },
+  },
+  // Phase A hierarchy: a sales manager WITHOUT dealer price (so escalation checks have something to refuse) and an accounts person on their team.
+  // Codes stay out of the real roster's range (IN/VN) so `npm run import:staff` never collides with them.
+  { id: '00000000-0000-4000-8000-000000000005', code: 'EMP-004', name: 'Local Manager', designation: 'Sales Manager', department: 'Sales', role: 'manager', password: 'Manager@12345', label: 'Manager (no DP)' },
+  {
+    id: '00000000-0000-4000-8000-000000000006',
+    code: 'EMP-005',
+    name: 'Local Accounts',
+    designation: 'Accounts Executive',
+    department: 'Accounts',
+    role: 'accounts_staff',
+    password: 'Accounts@12345',
+    label: 'Accounts (team of EMP-004)',
+    managerCode: 'EMP-004',
+  },
+  // Phase B: people that exist on the real roster, seeded so the permission and control-panel checks run without the private spreadsheet.
+  // The roster import updates these in place (same codes) and leaves their passwords alone.
+  {
+    id: '00000000-0000-4000-8000-000000000007',
+    code: 'VN1004',
+    name: 'Dev Sales Manager',
+    designation: 'Sales Manager',
+    department: 'Sales & Marketing',
+    role: 'manager',
+    password: 'Manager@12345',
+    label: 'Sales manager (full flags)',
+    permissions: { view_catalogue: true, view_mrp: true, view_dp: true, manage_customers: true, create_orders: true, verify_stock: true, log_claims: true, manage_team: true },
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000008',
+    code: 'IN1032',
+    name: 'Dev Warehouse Assistant',
+    designation: 'Warehouse Assistant',
+    department: 'Warehouse & Logistics',
+    role: 'warehouse_staff',
+    password: 'Store@12345',
+    label: 'Warehouse (team of IN1026)',
+    managerCode: 'IN1026',
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000009',
+    code: 'IN1027',
+    name: 'Dev Sales Executive',
+    designation: 'Assistant Sales Manager',
+    department: 'Sales & Marketing',
+    role: 'sales_staff',
+    password: 'Sales@12345',
+    label: 'Sales (team of VN1004)',
+    managerCode: 'VN1004',
+  },
+  {
+    id: '00000000-0000-4000-8000-00000000000a',
+    code: 'IN1001',
+    name: 'Dev Inactive Staff',
+    designation: 'Sr. Cook',
+    department: 'Accounts & Admin',
+    role: 'accounts_staff',
+    password: 'Cook@12345',
+    label: 'Inactive (blocked)',
+    inactive: true,
+    permissions: { view_catalogue: false, view_mrp: false, view_dp: false, manage_customers: false, create_orders: false, verify_stock: false, log_claims: false, manage_products: false, manage_team: false },
   },
 ];
+
+/** Flags the seeded manager holds: everything a manager gets by default EXCEPT dealer price. */
+export const DEV_MANAGER_PERMISSIONS = {
+  view_catalogue: true,
+  view_mrp: true,
+  view_dp: false,
+  manage_customers: true,
+  create_orders: true,
+  verify_stock: true,
+  log_claims: true,
+  manage_products: false,
+  manage_team: true,
+} as const;
 
 export const TEST_ID_CARD_PNG = path.join(DATA_DIR, 'test-id-card-IN1026.png');
 

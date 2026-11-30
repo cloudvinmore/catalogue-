@@ -31,3 +31,8 @@ supabase/.branches/
 
 # raw source product photos/docs (never commit)
 products/
+
+# real employee data (PII): the staff roster workbook and the one-time passwords it generates (never commit)
+staff-data/
+*Staff List*.xlsx
+*Staff*.xlsx

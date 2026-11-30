@@ -1,4 +1,5 @@
-import type { UserRole } from '@/lib/types';
+import { can } from '@/lib/auth/roles';
+import type { SessionProfile } from '@/lib/types';
 
 export type IconKey = 'home' | 'catalogue' | 'scan' | 'claims' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders';
 
@@ -14,37 +15,48 @@ export type NavItem = {
   badge?: number;
 };
 
+type NavProfile = Pick<SessionProfile, 'role' | 'permissions'>;
+
+const CUSTOMERS: NavItem = { href: '/customers', label: 'Customers', icon: 'customers', prefixes: ['/customers'] };
+const ORDERS: NavItem = { href: '/orders', label: 'Orders', icon: 'orders', prefixes: ['/orders'] };
+const CLAIMS: NavItem = { href: '/claims', label: 'Claims', icon: 'claims', prefixes: ['/claims'] };
+const TEAM: NavItem = { href: '/team', label: 'Team', icon: 'staff', prefixes: ['/team'] };
+
 /**
- * The few places staff go all day (five tabs at most so labels stay readable at 375px).
- * Customers and Orders are for sales and the owner only: warehouse never sees them, in any nav.
+ * The few places staff go all day (five tabs at most so labels stay readable at 375px), from the person's effective
+ * permissions. Customers and Orders need their flags, which warehouse / production can never hold, so they never see them.
  */
-export function primaryNav(role: UserRole): NavItem[] {
-  const items: NavItem[] = [
-    { href: '/', label: 'Home', icon: 'home', exact: true },
-    { href: '/catalogue', label: 'Catalogue', icon: 'catalogue', prefixes: ['/catalogue', '/products', '/p/'] },
-    { href: '/scan', label: 'Scan', icon: 'scan', prefixes: ['/scan'] },
-  ];
-  const orders: NavItem = { href: '/orders', label: 'Orders', icon: 'orders', prefixes: ['/orders'] };
-  if (role === 'super_admin') {
-    items.push(orders, { href: '/admin/products', label: 'Admin', icon: 'admin', prefixes: ['/admin'] });
-  } else if (role === 'sales_staff') {
-    items.push({ href: '/customers', label: 'Customers', icon: 'customers', prefixes: ['/customers'] }, orders);
-  } else {
-    items.push({ href: '/claims', label: 'Claims', icon: 'claims', prefixes: ['/claims'] });
+export function primaryNav(profile: NavProfile): NavItem[] {
+  const items: NavItem[] = [{ href: '/', label: 'Home', icon: 'home', exact: true }];
+  if (can(profile, 'catalogue')) items.push({ href: '/catalogue', label: 'Catalogue', icon: 'catalogue', prefixes: ['/catalogue', '/products', '/p/'] });
+  if (can(profile, 'scan')) items.push({ href: '/scan', label: 'Scan', icon: 'scan', prefixes: ['/scan'] });
+  if (profile.role === 'super_admin') {
+    items.push(ORDERS, { href: '/admin/products', label: 'Admin', icon: 'admin', prefixes: ['/admin'] });
+    return items;
   }
+  // Up to two flag-driven tabs, most-used first.
+  const extra = [can(profile, 'team') ? TEAM : null, can(profile, 'customers') ? CUSTOMERS : null, can(profile, 'orders') ? ORDERS : null, can(profile, 'claims') ? CLAIMS : null];
+  items.push(...extra.filter((i): i is NavItem => !!i).slice(0, 5 - items.length));
   return items;
 }
 
 /** Desktop sidebar only: destinations that do not fit the five phone tabs. */
-export function sideExtraNav(role: UserRole): NavItem[] {
-  if (role === 'sales_staff') return [{ href: '/claims', label: 'Claims', icon: 'claims', prefixes: ['/claims'] }];
-  if (role === 'super_admin') return [{ href: '/customers', label: 'Customers', icon: 'customers', prefixes: ['/customers'] }];
-  return [];
+export function sideExtraNav(profile: NavProfile): NavItem[] {
+  const shown = new Set(primaryNav(profile).map((i) => i.href));
+  const candidates: NavItem[] = [];
+  if (profile.role === 'super_admin') candidates.push(CUSTOMERS); // the owner manages people from /admin/employees
+  else {
+    if (can(profile, 'team')) candidates.push(TEAM);
+    if (can(profile, 'customers')) candidates.push(CUSTOMERS);
+    if (can(profile, 'orders')) candidates.push(ORDERS);
+    if (can(profile, 'claims')) candidates.push(CLAIMS);
+  }
+  return candidates.filter((i) => !shown.has(i.href));
 }
 
-/** Super admin management pages, listed in the desktop sidebar. */
-export function manageNav(role: UserRole): NavItem[] {
-  if (role !== 'super_admin') return [];
+/** Owner management pages, listed in the desktop sidebar. */
+export function manageNav(profile: NavProfile): NavItem[] {
+  if (profile.role !== 'super_admin') return [];
   return [
     { href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products'], exclude: ['/admin/products/import'] },
     { href: '/admin/products/import', label: 'Bulk import', icon: 'import', prefixes: ['/admin/products/import'] },

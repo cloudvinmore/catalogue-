@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useActionState, useEffect, useState } from 'react';
 import { Fingerprint, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -10,8 +9,8 @@ import { normalizeEmployeeCode } from '@/lib/auth/employee';
 import { biometricsAvailable, biometricsBlockedReason, signInWithBiometrics } from '@/lib/webauthn/client';
 import { signIn, type SignInState } from '@/app/login/actions';
 
-/** Owner / Admin / Manager sign-in: ID + password, or one tap with Face ID / fingerprint. No card scanning here. */
-export function AdminLoginForm({ next }: { next: string }) {
+/** Owner sign-in: ID + password, or one tap with Face ID / fingerprint. No card scanning and no links to other doors. */
+export function OwnerLoginForm({ next }: { next: string }) {
   const [state, formAction, signingIn] = useActionState<SignInState, FormData>(signIn, {});
   const [code, setCode] = useState('');
   const [bio, setBio] = useState(false);
@@ -28,7 +27,7 @@ export function AdminLoginForm({ next }: { next: string }) {
     setBioBusy(true);
     setBioError(null);
     // With an ID typed the browser is pointed at that person's device; empty = it offers the passkeys it holds for this site.
-    const res = await signInWithBiometrics({ portal: 'admin', employeeCode: code.trim() ? normalizeEmployeeCode(code) : undefined, next });
+    const res = await signInWithBiometrics({ portal: 'owner', employeeCode: code.trim() ? normalizeEmployeeCode(code) : undefined, next: next || undefined });
     if (res.ok) {
       window.location.assign(res.redirect);
       return;
@@ -54,16 +53,16 @@ export function AdminLoginForm({ next }: { next: string }) {
       ) : null}
 
       <form action={formAction} className="flex flex-col gap-4">
-        <input type="hidden" name="next" value={next} />
-        <input type="hidden" name="portal" value="admin" />
+        {next ? <input type="hidden" name="next" value={next} /> : null}
+        <input type="hidden" name="portal" value="owner" />
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="employee_code">Owner / Admin ID</Label>
+          <Label htmlFor="employee_code">Owner ID</Label>
           <Input
             id="employee_code"
             name="employee_code"
             autoComplete="username"
             autoCapitalize="characters"
-            placeholder="EMP-001"
+            spellCheck={false}
             value={code}
             onChange={(e) => setCode(e.target.value)}
             required
@@ -74,24 +73,11 @@ export function AdminLoginForm({ next }: { next: string }) {
           <Label htmlFor="password">Password</Label>
           <Input id="password" name="password" type="password" autoComplete="current-password" required className="h-12 text-base" />
         </div>
-        {state.error ? (
-          <Alert tone="error">
-            {state.error}{' '}
-            {state.wrongPortal === 'staff' ? (
-              <Link href="/login" className="font-semibold underline underline-offset-4">
-                Go to staff sign in
-              </Link>
-            ) : null}
-          </Alert>
-        ) : null}
+        {state.error ? <Alert tone="error">{state.error}</Alert> : null}
         <Button type="submit" size="lg" variant={bio ? 'outline' : 'default'} disabled={signingIn}>
           {signingIn ? <Loader2 className="animate-spin" /> : null} Sign in with password
         </Button>
       </form>
-
-      <Link href="/login" className="self-center text-sm text-muted underline-offset-4 hover:text-ink hover:underline">
-        Staff sign in
-      </Link>
     </div>
   );
 }

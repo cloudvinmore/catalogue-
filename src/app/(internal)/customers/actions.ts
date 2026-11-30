@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { authorize } from '@/lib/auth/session';
+import { authorizePermission } from '@/lib/auth/session';
 import { cookies } from 'next/headers';
 import { activateVisit, deactivateVisit, getActiveCustomer } from '@/lib/customer-session';
 import { findReturningCustomer } from '@/lib/customers';
@@ -16,7 +16,6 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import type { ActionResult } from '@/lib/utils';
 
 const uuid = z.string().uuid();
-const SALES = ['super_admin', 'sales_staff'] as const;
 
 export type CreateCustomerResult = { ok: false; error: string; existingId?: string; field?: string };
 
@@ -27,7 +26,7 @@ export type CreateCustomerResult = { ok: false; error: string; existingId?: stri
  * never trusted from the browser, and a failed GST check never blocks saving.
  */
 export async function createCustomerAndStartVisit(input: unknown): Promise<CreateCustomerResult> {
-  const auth = await authorize(SALES);
+  const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return { ok: false, error: auth.error };
   const parsed = onboardingSchema.safeParse(input);
   if (!parsed.success) {
@@ -95,7 +94,7 @@ export async function createCustomerAndStartVisit(input: unknown): Promise<Creat
 
 /** Returning customer: a new visit row, visit_count + 1, and straight to the catalogue. No duplicate profile. */
 export async function startCustomerSession(customerId: string, brand?: SessionBrand): Promise<ActionResult> {
-  const auth = await authorize(SALES);
+  const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
   if (!uuid.safeParse(customerId).success) return { ok: false, error: 'Unknown customer.' };
   const supabase = await createClient();
@@ -110,7 +109,7 @@ export async function startCustomerSession(customerId: string, brand?: SessionBr
 }
 
 export async function endCustomerSession(): Promise<ActionResult> {
-  const auth = await authorize(SALES);
+  const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
   await deactivateVisit();
   revalidatePath('/', 'layout');
@@ -119,7 +118,7 @@ export async function endCustomerSession(): Promise<ActionResult> {
 
 /** Change the brand pool shown to the active customer (also remembered on the visit and as their default). */
 export async function switchCustomerBrand(brand: SessionBrand): Promise<ActionResult> {
-  const auth = await authorize(SALES);
+  const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
   if (!SESSION_BRANDS.includes(brand)) return { ok: false, error: 'Unknown brand.' };
   const active = await getActiveCustomer();
@@ -136,7 +135,7 @@ export async function switchCustomerBrand(brand: SessionBrand): Promise<ActionRe
 
 /** "Refresh GST" on a customer: ignores the cache, re-fetches, and stores the new rating on the customer. */
 export async function refreshCustomerGst(customerId: string): Promise<ActionResult> {
-  const auth = await authorize(SALES);
+  const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
   if (!uuid.safeParse(customerId).success) return { ok: false, error: 'Unknown customer.' };
   const supabase = await createClient();
@@ -154,7 +153,7 @@ export async function refreshCustomerGst(customerId: string): Promise<ActionResu
 
 /** Called from the product page while presenting: adds the product and its categories to the visit (de-duplicated). */
 export async function recordInterest(productId: string): Promise<ActionResult> {
-  const auth = await authorize(SALES);
+  const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
   if (!uuid.safeParse(productId).success) return { ok: false, error: 'Unknown product.' };
   const active = await getActiveCustomer();
@@ -168,7 +167,7 @@ export async function recordInterest(productId: string): Promise<ActionResult> {
 
 /** Removes visiting-card uploads the user abandoned (service role, only paths under their own folder). */
 export async function discardCardUploads(paths: string[]): Promise<ActionResult> {
-  const auth = await authorize(SALES);
+  const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
   const own = cardPathFor(auth.profile.id);
   const safe = (Array.isArray(paths) ? paths : []).filter((p) => typeof p === 'string' && own.test(p)).slice(0, 4);

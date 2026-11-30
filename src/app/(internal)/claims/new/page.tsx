@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getViewer } from '@/lib/catalogue';
+import { canAccess } from '@/lib/auth/permissions';
 import { createClient } from '@/lib/supabase/server';
 import { SKU_RE } from '@/lib/qr/payload';
 import { ClaimForm, type ClaimProduct } from './claim-form';
@@ -11,6 +12,7 @@ export const metadata: Metadata = { title: 'Log a claim' };
 export default async function NewClaimPage({ searchParams }: { searchParams: Promise<{ sku?: string }> }) {
   const [{ sku: raw }, viewer] = await Promise.all([searchParams, getViewer()]);
   if (!viewer) redirect('/login');
+  if (!canAccess(viewer.profile, 'log_claims')) redirect('/?denied=1');
 
   const sku = raw?.trim().toUpperCase() ?? '';
   let product: ClaimProduct | null = null;
@@ -33,7 +35,7 @@ export default async function NewClaimPage({ searchParams }: { searchParams: Pro
         userId={viewer.profile.id}
         initialSku={sku}
         product={product}
-        canLinkCustomer={viewer.profile.role !== 'warehouse_staff'}
+        canLinkCustomer={canAccess(viewer.profile, 'manage_customers')}
         defaultCustomer={viewer.customer ? { id: viewer.customer.customerId, name: viewer.customer.business_name || viewer.customer.full_name } : null}
       />
     </div>

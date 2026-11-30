@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ArrowLeft, EyeOff } from 'lucide-react';
-import type { Viewer } from '@/lib/catalogue';
+import { payloadAccess, type Viewer } from '@/lib/catalogue';
 import type { ProductDetail } from '@/lib/catalogue-shared';
 import { categoryHref } from '@/components/category-chips';
 import { InterestTracker } from '@/components/interest-tracker';
@@ -9,7 +9,8 @@ import { ProductShowcase } from '@/components/product-showcase';
 import { Alert } from '@/components/ui/card';
 import { isMrpOnlySegment } from '@/lib/customer-shared';
 import { draftLinesFor } from '@/lib/orders';
-import { assertPriceFree } from '@/lib/price-guard';
+import { guardPricePayload } from '@/lib/price-guard';
+import { canAccess } from '@/lib/auth/permissions';
 
 /** Shared body for /products/[id] and /p/[sku]. `detail` is already role-projected. */
 /**
@@ -17,7 +18,7 @@ import { assertPriceFree } from '@/lib/price-guard';
  * Dealer price is offered only for a B2B customer while the screen is in Dealer view; retail and architects are MRP-only.
  */
 async function negotiationFor(viewer: Viewer, productId: string): Promise<NegotiationData | undefined> {
-  if (viewer.profile.role === 'warehouse_staff' || !viewer.priced) return undefined;
+  if (!viewer.priced || !canAccess(viewer.profile, 'create_orders')) return undefined;
   const c = viewer.customer;
   if (!c) return { state: 'needs_customer' };
   const name = c.business_name || c.full_name;
@@ -28,7 +29,7 @@ async function negotiationFor(viewer: Viewer, productId: string): Promise<Negoti
 }
 
 export async function ProductPage({ viewer, detail, initialSku }: { viewer: Viewer; detail: ProductDetail; initialSku: string | null }) {
-  const mode = viewer.profile.role === 'warehouse_staff' ? 'warehouse' : viewer.profile.role === 'super_admin' ? 'admin' : 'sales';
+  const mode = !viewer.priced ? 'warehouse' : viewer.profile.role === 'super_admin' ? 'admin' : 'sales';
   const specs = Object.entries(detail.specs);
   const showcaseProps = {
     id: detail.id,
@@ -41,8 +42,8 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
     // Spread only when present: an `undefined` key is still serialized into the RSC payload.
     ...(detail.gst_rate != null ? { gst_rate: detail.gst_rate } : {}),
   };
-  // Last check at the client boundary: price-free viewers must not receive even an empty price key.
-  const showcase = viewer.priced ? showcaseProps : assertPriceFree(showcaseProps, 'showcase');
+  // Last check at the client boundary: price-free viewers get no price key at all, MRP-only viewers no DP key.
+  const showcase = guardPricePayload(showcaseProps, payloadAccess(viewer), 'showcase');
   const negotiation = await negotiationFor(viewer, detail.id);
 
   return (

@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft, MessageCircle, Phone } from 'lucide-react';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
 import { ClaimStatusBadge } from '@/components/claim-status-badge';
-import { requireRole } from '@/lib/auth/session';
+import { requirePermission } from '@/lib/auth/session';
 import { getCustomerDetail } from '@/lib/customers';
 import { peekGstProfile } from '@/lib/gst/adapter';
 import { SESSION_BRAND_LABEL, type Segment, type SessionBrand } from '@/lib/customer-shared';
@@ -16,13 +16,13 @@ const fmt = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'n
 const CLAIM_LABEL: Record<string, string> = { MANUFACTURING_DEFECT: 'Manufacturing defect', TRANSIT_DAMAGE: 'Transit damage', MISSING_PART: 'Missing part', CUSTOMER_RETURN: 'Customer return' };
 
 export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireRole(['super_admin', 'sales_staff']);
+  await requirePermission('manage_customers');
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const detail = await getCustomerDetail(id);
   if (!detail) notFound();
   const { customer: c, visits, claims, drafts, cardFront, cardBack } = detail;
-  // Service-role read of the cache, only after requireRole above (RLS makes gst_cache admin-only for sessions).
+  // Service-role read of the cache, only after requirePermission above (RLS makes gst_cache admin-only for sessions).
   const gst = c.gstin ? await peekGstProfile(c.gstin) : null;
   const wa = c.whatsapp_number ?? c.mobile_number;
 

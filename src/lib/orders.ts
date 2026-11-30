@@ -1,4 +1,5 @@
 import 'server-only';
+import { canAccess } from '@/lib/auth/permissions';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import type { Viewer } from '@/lib/catalogue';
@@ -148,9 +149,15 @@ export async function addItemToDraft(viewer: Viewer, raw: AddItemInput): Promise
 
   // Tier comes from the customer's segment, never from the client: retail and architects are MRP-only (dp_price is never selected for them).
   const tier: 'DP' | 'MRP' = isMrpOnlySegment(customer.segment) ? 'MRP' : 'DP';
-  const productCols = tier === 'DP' ? 'id, sku_code, name, gst_rate, is_active, mrp_price, dp_price' : 'id, sku_code, name, gst_rate, is_active, mrp_price';
+  if (!canAccess(viewer.profile, 'create_orders')) throw new OrderError('Your account cannot create orders.', 403);
+  if (tier === 'DP' && !canAccess(viewer.profile, 'view_dp')) throw new OrderError('Dealer price is not available for your account. Ask your manager.', 403);
+  // DP orders read the base table (needs view_dp); MRP orders read products_mrp, which has no dp_price column at all.
+  const productQuery =
+    tier === 'DP'
+      ? supabase.from('products').select('id, sku_code, name, gst_rate, is_active, mrp_price, dp_price')
+      : supabase.from('products_mrp').select('id, sku_code, name, gst_rate, is_active, mrp_price');
   const [{ data: product }, { data: variant }] = await Promise.all([
-    supabase.from('products').select(productCols).eq('id', input.product_id).eq('is_active', true).maybeSingle(),
+    productQuery.eq('id', input.product_id).eq('is_active', true).maybeSingle(),
     supabase.from('product_variants').select('id, variant_sku, color_name, images, price_delta, is_active').eq('id', input.variant_id).eq('product_id', input.product_id).eq('is_active', true).maybeSingle(),
   ]);
   if (!product || !variant) throw new OrderError('That product or colour is not available.', 404);

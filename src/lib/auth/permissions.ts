@@ -1,0 +1,184 @@
+// Shared (client + server) permission model for the Owner → Managers → feature-controlled staff hierarchy.
+// The database is the real gate: app.effective_permissions / app.has_permission / app.guard_profile_write in
+// supabase/migrations/008_manager_hierarchy_permissions.sql. This file mirrors those rules for routing and UI, and
+// `npm run local:smoke` checks that both give the same answer. Change them together.
+import type { InternalRole, UserRole } from '@/lib/types';
+
+export const PERMISSIONS = [
+  'view_catalogue',
+  'view_mrp',
+  'view_dp',
+  'manage_customers',
+  'create_orders',
+  'verify_stock',
+  'log_claims',
+  'manage_products',
+  'manage_team',
+] as const;
+export type Permission = (typeof PERMISSIONS)[number];
+export type PermissionSet = Record<Permission, boolean>;
+
+/** Sentence-case labels and one-line notes for the /team and /admin/employees permission pickers. */
+export const PERMISSION_LABEL: Record<Permission, { label: string; note: string }> = {
+  view_catalogue: { label: 'Browse catalogue', note: 'Catalogue, brands and categories' },
+  view_mrp: { label: 'See MRP', note: 'Retail prices on cards and product pages' },
+  view_dp: { label: 'See dealer price', note: 'DP for B2B customers (needs MRP)' },
+  manage_customers: { label: 'Customers and visits', note: 'Add customers, start visits, GST check' },
+  create_orders: { label: 'Create orders', note: 'Drafts, quotations, PIs and payments (needs MRP)' },
+  verify_stock: { label: 'Verify stock', note: 'Confirm quantities before a PI is locked (needs MRP)' },
+  log_claims: { label: 'Log claims', note: 'Damage, missing part or return' },
+  manage_products: { label: 'Manage products', note: 'Edit products and prices (needs dealer price)' },
+  manage_team: { label: 'Manage team', note: 'Managers only: add and edit their own staff' },
+};
+
+/** Roles a manager may create and manage. Never super_admin, manager or dealer roles. */
+export const TEAM_ROLES = ['sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff'] as const satisfies readonly InternalRole[];
+export type TeamRole = (typeof TEAM_ROLES)[number];
+
+export function isTeamRole(role: string | null | undefined): role is TeamRole {
+  return (TEAM_ROLES as readonly string[]).includes(role ?? '');
+}
+
+const INTERNAL: readonly string[] = ['super_admin', 'manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff'];
+
+const ROLE_DEFAULTS: Record<InternalRole, readonly Permission[]> = {
+  super_admin: PERMISSIONS,
+  manager: ['view_catalogue', 'view_mrp', 'view_dp', 'manage_customers', 'create_orders', 'verify_stock', 'log_claims', 'manage_team'],
+  sales_staff: ['view_catalogue', 'view_mrp', 'view_dp', 'manage_customers', 'create_orders', 'verify_stock', 'log_claims'],
+  accounts_staff: ['view_catalogue', 'view_mrp', 'view_dp', 'create_orders', 'verify_stock'],
+  warehouse_staff: ['view_catalogue', 'log_claims'],
+  production_staff: ['view_catalogue', 'log_claims'],
+};
+
+const PRICE_BLOCKED_DEPARTMENT = /(warehouse|production)/i;
+
+function fromList(list: readonly Permission[]): PermissionSet {
+  return Object.fromEntries(PERMISSIONS.map((k) => [k, list.includes(k)])) as PermissionSet;
+}
+
+export const NO_PERMISSIONS: PermissionSet = fromList([]);
+
+/** Flags a role starts with (SQL: app.default_permissions). */
+export function defaultPermissions(role: UserRole | string | null | undefined): PermissionSet {
+  return fromList(ROLE_DEFAULTS[role as InternalRole] ?? []);
+}
+
+/** Warehouse / production roles and anyone in a Warehouse or Production department: no prices, customers or orders (SQL: app.is_price_blocked). */
+export function isPriceBlocked(role: UserRole | string | null | undefined, department: string | null | undefined): boolean {
+  if (role === 'warehouse_staff' || role === 'production_staff') return true;
+  return role !== 'super_admin' && PRICE_BLOCKED_DEPARTMENT.test(department ?? '');
+}
+
+/**
+ * Applies every ceiling to stored flags (SQL: app.effective_permissions). Fails closed: anything that is not literally
+ * `true` is false, unknown keys are ignored, a non-internal role gets nothing, the owner gets everything.
+ */
+export function effectivePermissions(role: UserRole | string | null | undefined, department: string | null | undefined, stored: unknown): PermissionSet {
+  if (role === 'super_admin') return defaultPermissions('super_admin');
+  if (!INTERNAL.includes(role ?? '')) return { ...NO_PERMISSIONS };
+  const f = (stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {}) as Record<string, unknown>;
+  const on = (k: Permission) => f[k] === true;
+  const blocked = isPriceBlocked(role, department);
+  const mrp = on('view_mrp') && !blocked;
+  const dp = on('view_dp') && mrp;
+  return {
+    view_catalogue: on('view_catalogue'),
+    view_mrp: mrp,
+    view_dp: dp,
+    manage_customers: on('manage_customers') && !blocked,
+    create_orders: on('create_orders') && mrp,
+    verify_stock: on('verify_stock') && mrp,
+    log_claims: on('log_claims'),
+    manage_products: on('manage_products') && dp,
+    manage_team: on('manage_team') && role === 'manager',
+  };
+}
+
+type WithPermissions = { role: UserRole; permissions: PermissionSet } | null | undefined;
+
+/** One flag, or any of several. UI and routing hint only: RLS and the SQL guards are the real gate. */
+export function canAccess(profile: { permissions: PermissionSet } | null | undefined, permission: Permission | readonly Permission[]): boolean {
+  if (!profile) return false;
+  const list = typeof permission === 'string' ? [permission] : permission;
+  return list.some((p) => profile.permissions[p] === true);
+}
+
+/** Can open order screens at all (create drafts, or verify stock). */
+export function canWorkOrders(profile: WithPermissions): boolean {
+  return canAccess(profile, ['create_orders', 'verify_stock']);
+}
+
+/** May open /team: managers (with manage_team) and the owner. */
+export function canManageTeam(profile: WithPermissions): boolean {
+  return !!profile && (profile.role === 'super_admin' || (profile.role === 'manager' && profile.permissions.manage_team));
+}
+
+/**
+ * Where a person lands after signing in (and the fallback when no `next` is given). Every target is a page the person can
+ * open, and the last fallback (/, the home page) needs no flag, so a denied redirect can never loop.
+ */
+export function getHomeRouteForUser(profile: WithPermissions): string {
+  if (!profile) return '/login';
+  if (profile.role === 'super_admin') return '/admin/employees';
+  if (canManageTeam(profile)) return '/team';
+  const p = profile.permissions;
+  if (p.view_catalogue && p.manage_customers) return '/catalogue'; // sales
+  if (p.create_orders || p.verify_stock) return '/orders'; // accounts / orders desk
+  if (!p.view_catalogue) return '/'; // nothing to browse: the home page lists what this account can do
+  if (!p.view_mrp) return '/scan'; // warehouse, production: price-free scanning
+  return '/catalogue';
+}
+
+/** The four departments on the staff list (filter pills, department picker). Free text is still allowed in the database. */
+export const DEPARTMENTS = ['Sales & Marketing', 'Warehouse & Logistics', 'Production', 'Accounts & Admin'] as const;
+
+/** Case-insensitive department match for filter pills. */
+export function sameDepartment(a: string | null | undefined, b: string | null | undefined): boolean {
+  return (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
+}
+
+/** Shown once above the switches (not on every row) when a department or role ceiling removes the price, customer and order features. */
+export const PRICE_BLOCK_REASON = 'Warehouse and production never see prices, customers or orders';
+
+export type PermissionState = { checked: boolean; disabled: boolean; reason?: string };
+
+/**
+ * What a permission switch should look like for one person: the EFFECTIVE value, and whether it can be flipped.
+ * `holder` is the flags of the person making the change (a manager); leave it out for the owner. Mirrors the SQL ceilings
+ * and app.guard_profile_write: nobody can switch on a flag a ceiling forbids, and a manager cannot switch on a flag they lack
+ * (switching one OFF is always allowed). The database re-checks all of it, this only keeps the UI honest.
+ */
+export function permissionStates(
+  role: UserRole | string,
+  department: string | null | undefined,
+  stored: unknown,
+  holder?: PermissionSet,
+): Record<Permission, PermissionState> {
+  const eff = effectivePermissions(role, department, stored);
+  const blocked = isPriceBlocked(role, department);
+  const out = {} as Record<Permission, PermissionState>;
+  for (const key of PERMISSIONS) {
+    let reason: string | undefined;
+    if (blocked && PRICE_DEPENDENT.includes(key)) reason = PRICE_BLOCK_REASON;
+    else if ((key === 'view_dp' || key === 'create_orders' || key === 'verify_stock') && !eff.view_mrp) reason = 'Switch on "See MRP" first';
+    else if (key === 'manage_products' && !eff.view_dp) reason = 'Switch on "See dealer price" first';
+    else if (key === 'manage_team' && role !== 'manager') reason = 'Only managers can manage a team';
+    else if (holder && !holder[key]) reason = 'You do not have this yourself';
+    out[key] = { checked: eff[key], disabled: !!reason && !eff[key], reason };
+  }
+  return out;
+}
+
+const PRICE_DEPENDENT: readonly Permission[] = ['view_mrp', 'view_dp', 'manage_customers', 'create_orders', 'verify_stock', 'manage_products'];
+
+/** Flags after flipping one switch, with every ceiling applied (turning MRP off also turns off dealer price, orders, ...). */
+export function togglePermission(
+  role: UserRole | string,
+  department: string | null | undefined,
+  stored: unknown,
+  key: Permission,
+  value: boolean,
+): PermissionSet {
+  const current = effectivePermissions(role, department, stored);
+  return effectivePermissions(role, department, { ...current, [key]: value });
+}

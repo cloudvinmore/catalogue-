@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { Search, UserPlus } from 'lucide-react';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
 import { buttonVariants } from '@/components/ui/button';
-import { requireRole } from '@/lib/auth/session';
+import { requirePermission } from '@/lib/auth/session';
 import { listCustomers } from '@/lib/customers';
 import { SEGMENTS, SEGMENT_LABEL } from '@/lib/customer-shared';
 import { HEALTH_LABEL } from '@/lib/gst/types';
@@ -18,7 +18,7 @@ const HEALTHS = ['HEALTHY', 'CAUTION', 'HIGH_RISK', 'NOT_CHECKED'] as const;
 const chip = 'shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors';
 
 export default async function CustomersPage({ searchParams }: { searchParams: Promise<Search> }) {
-  await requireRole(['super_admin', 'sales_staff']); // warehouse is redirected home, never shown a customer
+  await requirePermission('manage_customers'); // warehouse is redirected home, never shown a customer
   const sp = await searchParams;
   const limit = Math.min(Math.max(Number(sp.show) || PAGE, PAGE), 400);
   const q = sp.q?.trim().slice(0, 60) || undefined;

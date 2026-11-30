@@ -36,11 +36,11 @@ export function TopBar({
         <Link href="/" className="shrink-0 text-[17px] font-bold tracking-tight md:hidden" aria-label="INDFURN home">
           INDFURN
         </Link>
-        <GlobalSearch categories={categories} />
+        {profile.permissions.view_catalogue ? <GlobalSearch categories={categories} /> : <span className="flex-1" />}
         {priceMode ? (
           <div className="hidden shrink-0 items-center gap-2 md:flex">
             {customerPill}
-            <PriceModeToggle mode={priceMode} locked={priceLocked} />
+            {profile.permissions.view_dp ? <PriceModeToggle mode={priceMode} locked={priceLocked} /> : null}
           </div>
         ) : null}
         <AccountMenu name={first} role={ROLE_LABEL[profile.role]} />
@@ -48,7 +48,7 @@ export function TopBar({
       {priceMode ? (
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-4 pb-2.5 md:hidden">
           {customerPill}
-          <PriceModeToggle mode={priceMode} locked={priceLocked} />
+          {profile.permissions.view_dp ? <PriceModeToggle mode={priceMode} locked={priceLocked} /> : null}
         </div>
       ) : null}
     </header>

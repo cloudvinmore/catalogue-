@@ -6,13 +6,16 @@ category chips, claim review; also the upgrade path for databases created with t
 `004_staff_card_fields.sql` (staff ID card columns on `profiles`; 001 declares them too for fresh installs) and
 `005_webauthn_passkeys.sql` (Face ID / fingerprint tables; 001 declares the tables, 002 the RLS, 005 adds both to existing databases).
 `006_customer_visits.sql` (M4: visit RPCs, customer indexes, claim→customer RLS, visiting-card path rule; 001/002 carry the same objects for fresh installs) and
-`007_orders_workflow.sql` (M5: order status machine + item guard, `order_payments` ledger, order lifecycle and advance RPCs, `revision_of_id`/`stock_notes`; mirrored into 001/002).
-All files are idempotent and safe to re-run in any order after the first 001 → 002 → 003 → 004 → 005 → 006 → 007 run. Keep this file in sync.
+`007_orders_workflow.sql` (M5: order status machine + item guard, `order_payments` ledger, order lifecycle and advance RPCs, `revision_of_id`/`stock_notes`; mirrored into 001/002) and
+`008_manager_hierarchy_permissions.sql` (Phase A: manager / accounts / production roles, `profiles.manager_id` + `permissions`, permission helpers and ceilings, profile write guard,
+permission-driven RLS, `products_mrp` view). Its four `-- >>> 008:<name>` blocks are copied verbatim into 001 (enum, columns, functions) and 002 (policies); `local:smoke` checks they match.
+New enum values are compared as text in 008 because Postgres refuses to use an enum value in the transaction that added it (the SQL editor runs a file as one transaction).
+All files are idempotent and safe to re-run in any order after the first 001 → … → 008 run. Keep this file in sync.
 
 ## Enums (schema `public`)
 | Enum | Values |
 |---|---|
-| user_role | super_admin, sales_staff, warehouse_staff, dealer_owner, dealer_staff |
+| user_role | super_admin, sales_staff, warehouse_staff, dealer_owner, dealer_staff, manager, accounts_staff, production_staff (last three: 008) |
 | approval_status | APPROVED, PENDING, REJECTED |
 | brand_pool | WESTLA, WONDERWOOD, GENERAL |
 | brand_view | WESTLA, WONDERWOOD, BOTH |
@@ -32,7 +35,7 @@ All files are idempotent and safe to re-run in any order after the first 001 →
 ## Tables
 | # | Table | Columns (key constraints) |
 |---|---|---|
-| 1 | profiles | id (PK→auth.users, cascade), employee_code (unique, UPPER, required for internal roles), username (unique), full_name, phone, designation, department, organisation ('Indfurn'), doj (date), blood_group (`A|B|AB|O` + `+ve`/`-ve`), emergency_phone (`^[6-9]\d{9}$`), role, dealer_org_id→dealer_orgs, approval_status (APPROVED), assigned_salesman_id→profiles, can_share (false), is_active (true), created_at, updated_at |
+| 1 | profiles | id (PK→auth.users, cascade), employee_code (unique, UPPER, required for internal roles), username (unique), full_name, phone, designation, department, organisation ('Indfurn'), doj (date), blood_group (`A|B|AB|O` + `+ve`/`-ve`), emergency_phone (`^[6-9]\d{9}$`), role, dealer_org_id→dealer_orgs, approval_status (APPROVED), assigned_salesman_id→profiles, can_share (false), is_active (true), created_at, updated_at, manager_id→profiles (set null, indexed; must be a manager or the owner; 008), permissions jsonb (`{}`; nine boolean flags, stored already clamped; 008). Checks: `profiles_internal_has_code` (every internal role incl. manager/accounts/production), `profiles_permissions_object`, `profiles_dp_needs_mrp`, `profiles_price_ceiling` |
 | 2 | dealer_orgs *(P2)* | id, shop_name, gstin, assigned_brand brand_view (BOTH), default_markup_type (PERCENT), default_markup_value (0), created_at |
 | 3 | products | id, sku_code (unique, UPPER, 2–40), name, brand brand_pool, sub_brand, categories text[] (GIN), description, specs jsonb, manufacturer_info, dp_price numeric(10,2), mrp_price numeric(10,2), gst_rate (18.00, 0–28), pieces_per_set (1), tags text[] (GIN, lowercased), is_active, created_at, updated_at, search_text (lowercase SKU + name + sub-brand + categories + tags, trigger-maintained, trigram index). Trigram index on name |
 | 4 | product_variants | id, product_id→products (cascade), variant_sku (unique, UPPER), color_name, color_hex (#RRGGBB), price_delta (0), images text[] (storage paths in `product-images`), is_hero (max one per product, partial unique index), is_active, created_at, updated_at |
@@ -56,13 +59,22 @@ All files are idempotent and safe to re-run in any order after the first 001 →
 |---|---|---|
 | products_public | any active internal role | products minus dp_price/mrp_price/gst_rate (+ search_text); `auth.uid() is not null AND is_active AND app.is_internal()` |
 | product_variants_public | any active internal role | variants minus price_delta; active variant of active product |
+| products_mrp (008) | anyone with `view_mrp` | every product column except dp_price (mrp_price, gst_rate, search_text, …); active rows (hidden ones for the owner too). The MRP-only read path |
 | products_dealer *(P2)* | approved dealer_owner / dealer_staff | brand pool + GENERAL, rule visibility; `dp_price` NULL for dealer_staff; `marked_up_price` from org default or per-SKU override |
 
 ## Functions
 | Function | Notes |
 |---|---|
 | app.role() → user_role | caller's role if active + APPROVED, else NULL (security definer) |
-| app.is_admin(), app.is_sales_or_admin(), app.is_internal() | boolean wrappers used in policies as `(select app.x())` |
+| app.is_admin(), app.is_internal() | boolean wrappers used in policies as `(select app.x())`; is_internal covers all six internal roles (008) |
+| app.is_sales_or_admin() | 008: owner OR `can_manage_customers()` OR `can_work_orders()` (same answer as before for the three original roles); kept for the M4/M5 RPC checks, `next_doc_number`, app_settings read |
+| app.permission_keys() | the nine flags: view_catalogue, view_mrp, view_dp, manage_customers, create_orders, verify_stock, log_claims, manage_products, manage_team |
+| app.default_permissions(role text) → jsonb | role defaults (all nine keys). owner: all; manager: all but manage_products; sales: all but manage_products/manage_team; accounts: catalogue, MRP, DP, orders, verify; warehouse/production: catalogue, claims |
+| app.is_price_blocked(role text, department text) | warehouse_staff, production_staff, or (not owner and department ~* `warehouse|production`) |
+| app.effective_permissions(role text, department text, flags jsonb) → jsonb | ceilings: view_dp ⇒ view_mrp; create_orders/verify_stock ⇒ view_mrp; manage_products ⇒ view_dp; price-blocked ⇒ no view_mrp/view_dp/manage_customers/create_orders/verify_stock/manage_products; manage_team only for managers; owner all; non-internal none. Mirrored by `effectivePermissions` in `src/lib/auth/permissions.ts` |
+| app.has_permission(text) → boolean | security definer; caller's effective flag (false when signed out, inactive, unapproved or unknown key) |
+| app.is_manager(), app.can_manage_customers(), app.can_work_orders(), app.is_internal_role(text), app.is_team_role(text) | 008 policy helpers. Team roles = sales, warehouse, accounts, production |
+| public.my_permissions() → jsonb | 008 RPC: the caller's effective flags (all false when not active + approved) |
 | app.dealer_org_id() → uuid | caller's dealer org (approved dealer roles only) |
 | public.next_doc_number(prefix) → text | `PI-2026-0001`; Asia/Kolkata year; sales/admin or service role |
 | public.catalogue_categories(brands brand_pool[] = null) → (category, products) | category chips with counts, read from products_public (security invoker, internal only) |
@@ -85,24 +97,34 @@ All files are idempotent and safe to re-run in any order after the first 001 →
 - `app.guard_locked_order` (orders_quotes UPDATE/DELETE): once PI_LOCKED/ADVANCE_PAID/FULLY_PAID, totals/doc fields frozen; only payment fields, notes and forward status changes allowed; delete blocked
 - `app.guard_order_status` (orders_quotes UPDATE, M5): allowed moves only: DRAFT→QUOTATION_SENT/PENDING_STOCK_CHECK/CANCELLED, PENDING_STOCK_CHECK→STOCK_VERIFIED/DRAFT/CANCELLED, STOCK_VERIFIED→PI_LOCKED/DRAFT/CANCELLED, QUOTATION_SENT→CANCELLED, PI_LOCKED→ADVANCE_PAID/FULLY_PAID/CANCELLED, ADVANCE_PAID→FULLY_PAID. STOCK_VERIFIED needs verified_by/at; PI_LOCKED needs them plus a `PI-` number; QUOTATION_SENT needs a `QT-` number
 - `app.guard_locked_items` (order_items INSERT/UPDATE/DELETE): items change only while the parent is a DRAFT; during PENDING_STOCK_CHECK only `verified_qty`/`line_total` may change; any locked status is frozen
+- `app.guard_profile_write` (profiles BEFORE INSERT/UPDATE, security definer, 008): permissions must be an object of known keys with boolean values; `{}` on insert (or a role change that leaves the flags untouched) becomes the role defaults; `manager_id` must point at a manager or the owner and never at yourself; the owner has no manager. Caller rules: service role / SQL (no `auth.uid()`) and the owner may write anything; a **manager** only rows with `manager_id = auth.uid()` and a team role (never super_admin, manager or dealer roles, no dealer org) and may never grant a flag the row did not already have unless the manager holds it; any other session is refused. Finally stores `effective_permissions(...)`
 
 ## RLS summary
 | Table | select | insert/update | delete |
 |---|---|---|---|
-| profiles | self; internal→internal staff; admin all; dealer org members | admin update (insert via service role) | service role |
-| products, product_variants | super_admin, sales_staff | admin | admin |
-| customers, customer_visits, orders_quotes, order_items | sales/admin | sales/admin | admin (orders: DRAFT only; items: sales/admin) |
+| profiles | self; internal→internal staff (all six roles); admin all; dealer org members | admin insert/update; manager insert/update only `manager_id = auth.uid()` + team role (008, plus the trigger) | service role |
+| products | `view_dp` (008: dp_price lives here) | admin | admin |
+| product_variants | `view_mrp` (008) | admin | admin |
+| customers, customer_visits | `manage_customers` OR order handlers (create_orders / verify_stock) | `manage_customers` | admin |
+| orders_quotes, order_items | order handlers (create_orders / verify_stock) | insert: `create_orders`; update: order handlers | orders: admin, DRAFT only; items: `create_orders` |
 | gst_cache | admin (the app never reads it with a user session: `/api/gst/verify` uses the service role after `authorize`) | service role | service role |
-| payment_links | sales/admin | service role | — |
-| order_payments | sales/admin | none directly (`apply_advance` only) | — |
-| damage_claims | admin all; internal own | internal insert (own, OPEN; `customer_id` only when the caller is sales/admin, M4); admin update | admin |
-| app_settings | sales/admin | admin | admin |
+| payment_links | order handlers | service role | — |
+| order_payments | order handlers | none directly (`apply_advance` only) | — |
+| damage_claims | admin all; internal own | `log_claims` insert (own, OPEN; `customer_id` only with `manage_customers`); admin update | admin |
+| app_settings | `is_sales_or_admin()` (owner, customer or order handlers) | admin | admin |
 | user_passkeys | own rows only | service role (after server-side WebAuthn verification) | own rows (remove a device) |
 | webauthn_challenges | none (service role only) | service role | service role |
 | dealer_orgs / dealer_catalogue_rules / share_logs | per Phase 2 rules in 002 | | |
 
 ## Storage buckets (private, 1 MB, webp/jpeg/png)
 - `product-images`: read internal + approved dealers; write admin. Path `products/<SKU>/<VARIANT_SKU>/<uuid>.webp`
-- `visiting-cards`: sales/admin read; insert only into `cards/<own uid>/...` (M4); admin delete. Path `cards/<uploader uid>/<uuid>-front|back.webp`
+- `visiting-cards`: `manage_customers` read; insert only into `cards/<own uid>/...` (M4, `manage_customers` since 008); admin delete. Path `cards/<uploader uid>/<uuid>-front|back.webp`
 - `claim-photos`: internal insert only under `claims/<own uid>/`; read own or admin; admin delete (staff cannot delete submitted evidence;
   abandoned uploads are removed server-side only when no claim references them)
+
+## Phase B (control panels, roster importer): no schema change
+Migration 008 is unchanged. What Phase B adds on top of it, for anyone reading the data:
+- `/team` and `/admin/employees` write `profiles` through the caller's session, so `profiles_insert_manager` / `profiles_update_manager` and `app.guard_profile_write` decide. The service role is used only for Auth (create login, ban / unban, password reset), and only after a session write or read proved the person is on the caller's team.
+- `npm run import:staff` writes `profiles` with the service role (no `auth.uid()`, so the trigger treats it as the owner) in two passes: the four department managers first (`manager_id` null), then their teams (`manager_id` = that manager's id). Flags are sent as all nine booleans, so the trigger never substitutes role defaults, and `effective_permissions` still clamps them (IN1026 asks for `verify_stock`; the Warehouse department ceiling stores it as false).
+- Switched-off staff (production team, cook, housekeeping, security) have `is_active = false` and a banned Auth user. Cook / housekeeping / security keep role `accounts_staff` with all nine flags false.
+- Dev seed codes `IN1026`, `VN1004`, `IN1032`, `IN1027`, `IN1001` match real roster IDs on purpose (the import updates them in place); `EMP-004` / `EMP-005` replace the old `VN1001` / `VN1002` seed users, which clashed with real IDs.

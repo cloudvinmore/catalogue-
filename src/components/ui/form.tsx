@@ -29,6 +29,10 @@ export function Checkbox({ className, label, ...props }: React.ComponentProps<'i
   );
 }
 
+/**
+ * Label + control + error/hint. When the child is one of our controls (Input, Select, Textarea) the label is tied to it
+ * (generated id + htmlFor) so screen readers and tap-the-label both work; wrappers like a <div> are left alone.
+ */
 export function Field({
   label,
   htmlFor,
@@ -44,10 +48,14 @@ export function Field({
   className?: string;
   children: React.ReactNode;
 }) {
+  const generated = React.useId();
+  const only = React.Children.count(children) === 1 && React.isValidElement<{ id?: string }>(children) ? children : null;
+  const tiesLabel = !!only && typeof only.type !== 'string';
+  const id = htmlFor ?? (tiesLabel ? (only.props.id ?? generated) : undefined);
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
-      <Label htmlFor={htmlFor}>{label}</Label>
-      {children}
+      <Label htmlFor={id}>{label}</Label>
+      {tiesLabel && only && !htmlFor && !only.props.id ? React.cloneElement(only, { id }) : children}
       {error ? <p className="text-xs text-danger">{error}</p> : hint ? <p className="text-xs text-muted">{hint}</p> : null}
     </div>
   );

@@ -5,7 +5,7 @@ import { ArrowLeft } from 'lucide-react';
 import { OrderStatusBadge } from '@/components/order-status-badge';
 import { SegmentBadge } from '@/components/customer-badges';
 import { UUID_RE } from '@/lib/api-utils';
-import { requireRole } from '@/lib/auth/session';
+import { requirePermission } from '@/lib/auth/session';
 import { isB2B } from '@/lib/customer-shared';
 import { formatRupees } from '@/lib/money';
 import { getOrderSettings, loadOrder } from '@/lib/orders';
@@ -20,7 +20,7 @@ import { ShareButtons } from './share-buttons';
 export const metadata: Metadata = { title: 'Order' };
 
 export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
-  const profile = await requireRole(['super_admin', 'sales_staff']); // warehouse is sent home before anything is read
+  const profile = await requirePermission(['create_orders', 'verify_stock']); // warehouse is sent home before anything is read
   const { id } = await params;
   if (!UUID_RE.test(id)) notFound();
   const order = await loadOrder(id);

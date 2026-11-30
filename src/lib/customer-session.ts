@@ -1,7 +1,7 @@
 import 'server-only';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { cache } from 'react';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { getSessionProfile } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 import { BRAND_COOKIE, PRICE_MODE_COOKIE, type BrandView } from '@/lib/catalogue-shared';
@@ -40,7 +40,19 @@ export function decodeVisitCookie(raw: string | undefined, now = Date.now()): { 
   return { customerId, visitId };
 }
 
-export const cookieOptions = { httpOnly: true, sameSite: 'lax' as const, path: '/', maxAge: MAX_AGE_S, secure: process.env.NODE_ENV === 'production' };
+/**
+ * `Secure` follows the scheme the browser actually used (x-forwarded-proto from a tunnel / reverse proxy), not NODE_ENV: a Secure
+ * cookie is dropped by Safari on http://localhost, and a tunnel is https even while Next runs in dev.
+ */
+export async function isHttpsRequest(): Promise<boolean> {
+  const h = await headers();
+  const proto = h.get('x-forwarded-proto')?.split(',')[0].trim();
+  return proto ? proto === 'https' : process.env.NODE_ENV === 'production' && !/^localhost(:\d+)?$/i.test(h.get('host') ?? '');
+}
+
+export async function cookieOptions() {
+  return { httpOnly: true, sameSite: 'lax' as const, path: '/', maxAge: MAX_AGE_S, secure: await isHttpsRequest() };
+}
 
 /** The customer being presented to right now, or null. Cached per request (many components ask). */
 export const getActiveCustomer = cache(async (): Promise<ActiveCustomer | null> => {
@@ -68,8 +80,8 @@ export const getActiveCustomer = cache(async (): Promise<ActiveCustomer | null> 
 /** Server actions only. Starts presenting to this customer: sets the visit cookie and the brand pool, resets the DP/MRP presentation choice. */
 export async function activateVisit(customerId: string, visitId: string, brand: BrandView) {
   const jar = await cookies();
-  jar.set(VISIT_COOKIE, encodeVisitCookie(customerId, visitId), cookieOptions);
-  jar.set(BRAND_COOKIE, brand, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: MAX_AGE_S });
+  jar.set(VISIT_COOKIE, encodeVisitCookie(customerId, visitId), await cookieOptions());
+  jar.set(BRAND_COOKIE, brand, { httpOnly: true, sameSite: 'lax', secure: await isHttpsRequest(), path: '/', maxAge: MAX_AGE_S });
   jar.delete(PRICE_MODE_COOKIE); // a new customer starts from that segment's default (dealers: DP + MRP, retail/architect: MRP only)
 }
 

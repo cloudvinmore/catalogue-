@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { requireRole } from '@/lib/auth/session';
+import { requirePermission } from '@/lib/auth/session';
 import { listSalesExecutives } from '@/lib/customers';
 import { isGstMockMode } from '@/lib/gst/adapter';
 import { OnboardingForm } from './onboarding-form';
@@ -7,7 +7,7 @@ import { OnboardingForm } from './onboarding-form';
 export const metadata: Metadata = { title: 'New customer visit' };
 
 export default async function NewCustomerPage() {
-  const profile = await requireRole(['super_admin', 'sales_staff']);
+  const profile = await requirePermission('manage_customers');
   const executives = await listSalesExecutives();
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-5">

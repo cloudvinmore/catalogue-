@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { LogOut } from 'lucide-react';
 import { signOut } from '@/app/login/actions';
 import { isInternalRole } from '@/lib/auth/roles';
+import { canAccess } from '@/lib/auth/permissions';
 import { getBrandView, getCategoryChips, getViewer } from '@/lib/catalogue';
 import { manageNav, primaryNav, sideExtraNav } from '@/lib/nav';
 import { draftItemCount } from '@/lib/orders';
@@ -14,15 +15,15 @@ import { TopBar } from '@/components/top-bar';
 export default async function InternalLayout({ children }: { children: React.ReactNode }) {
   // Independent reads in parallel; the chips RPC returns nothing to a non-internal session anyway.
   const [viewer, brand] = await Promise.all([getViewer(), getBrandView()]);
-  const categories = await getCategoryChips(brand);
   if (!viewer || !isInternalRole(viewer.profile.role)) redirect('/login');
   const { profile } = viewer;
-  // Orders badge: items in the active customer's open draft. Warehouse has no Orders tab and never reaches this query.
-  const draftCount = profile.role !== 'warehouse_staff' && viewer.customer ? await draftItemCount(viewer.customer.customerId) : 0;
+  const categories = canAccess(profile, 'view_catalogue') ? await getCategoryChips(brand) : [];
+  // Orders badge: items in the active customer's open draft. Only people who create orders reach this query (never warehouse).
+  const draftCount = canAccess(profile, 'create_orders') && viewer.customer ? await draftItemCount(viewer.customer.customerId) : 0;
   const withBadge = (items: ReturnType<typeof primaryNav>) => items.map((i) => (i.icon === 'orders' && draftCount ? { ...i, badge: draftCount } : i));
-  const main = withBadge(primaryNav(profile.role));
-  const sideMain = [...main.filter((i) => i.icon !== 'admin'), ...sideExtraNav(profile.role)];
-  const manage = manageNav(profile.role);
+  const main = withBadge(primaryNav(profile));
+  const sideMain = [...main.filter((i) => i.icon !== 'admin'), ...sideExtraNav(profile)];
+  const manage = manageNav(profile);
 
   return (
     <div className="min-h-dvh md:pl-64">

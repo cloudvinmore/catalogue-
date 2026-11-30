@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
+import { requirePermission } from '@/lib/auth/session';
 import { ScanView } from './scan-view';
 
 export const metadata: Metadata = { title: 'Scan' };
 
-export default function ScanPage() {
+export default async function ScanPage() {
+  await requirePermission('view_catalogue');
   return (
     <div className="mx-auto flex max-w-md flex-col gap-5">
       <div>

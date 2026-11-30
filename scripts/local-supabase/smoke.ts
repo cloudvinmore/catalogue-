@@ -5,8 +5,15 @@
 import { createClient } from '@supabase/supabase-js';
 import { parseEmployeeQr, buildStaffCardText } from '../../src/lib/auth/employee';
 import { normalizeBloodGroup, normalizePhone, employeeSchema } from '../../src/lib/validation/employee';
-import { ANON_KEY, API_URL, DEV_USERS, SERVICE_ROLE_KEY } from './config';
+import fs from 'node:fs';
+import path from 'node:path';
+import { PERMISSIONS, defaultPermissions, effectivePermissions, getHomeRouteForUser } from '../../src/lib/auth/permissions';
+import { ANON_KEY, API_URL, DEV_MANAGER_PERMISSIONS as DEV_MANAGER_FLAGS, DEV_USERS, MIGRATIONS_DIR, SERVICE_ROLE_KEY } from './config';
 import { SoftAuthenticator } from './soft-authenticator';
+import * as XLSX from 'xlsx';
+import { roleAllowedInPortal } from '../../src/lib/auth/portal';
+import { DEPARTMENTS, permissionStates, togglePermission } from '../../src/lib/auth/permissions';
+import { DEPT_RULES, normalizeDateCell, normalizePhoneCell, parseStaffFile, parseStaffWorkbook, planStaff } from '../import-staff-excel';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail?: unknown) {
@@ -179,8 +186,8 @@ async function main() {
   );
   const th = await a.from('profiles').select('employee_code, role, organisation, doj, blood_group, phone, emergency_phone').eq('employee_code', 'IN1026').single();
   check(
-    'IN1026 (Thouheed Sha) is seeded as warehouse_staff with all card fields',
-    th.data?.role === 'warehouse_staff' && th.data.doj === '2026-07-01' && th.data.blood_group === 'B+ve' && th.data.emergency_phone === '8714102523' && th.data.organisation === 'Indfurn',
+    'IN1026 (Thouheed Sha) is seeded as the warehouse manager with all card fields',
+    th.data?.role === 'manager' && th.data.doj === '2026-07-01' && th.data.blood_group === 'B+ve' && th.data.emergency_phone === '8714102523' && th.data.organisation === 'Indfurn',
     th.error ?? th.data,
   );
   const roundTrip = th.data
@@ -284,6 +291,312 @@ async function main() {
   check('the seeded visiting card is served through a signed URL', !!seedSigned.data?.signedUrl && (await fetch(seedSigned.data.signedUrl)).status === 200, seedSigned.error);
   await svc.storage.from('visiting-cards').remove([`cards/${sales.id}/00000000-0000-4000-8000-0000000000aa-front.webp`]);
 
+  // ---- Phase A: Owner → Managers → feature-controlled staff (permissions, ceilings, manager writes) ----
+  const mgrUser = DEV_USERS.find((u) => u.code === 'EMP-004')!;
+  const accUser = DEV_USERS.find((u) => u.code === 'EMP-005')!;
+  const m = await signIn(mgrUser.code, mgrUser.password);
+  const acc = await signIn(accUser.code, accUser.password);
+  const sorted = (o: unknown) => JSON.stringify(Object.fromEntries(Object.entries((o ?? {}) as Record<string, unknown>).sort(([x], [y]) => x.localeCompare(y))));
+
+  // 001/002 carry the 008 blocks verbatim (fresh installs get the same objects)
+  {
+    const m008 = fs.readFileSync(path.join(MIGRATIONS_DIR, '008_manager_hierarchy_permissions.sql'), 'utf8').replace(/\r\n/g, '\n');
+    const m001 = fs.readFileSync(path.join(MIGRATIONS_DIR, '001_initial_schema.sql'), 'utf8').replace(/\r\n/g, '\n');
+    const m002 = fs.readFileSync(path.join(MIGRATIONS_DIR, '002_rls_policies.sql'), 'utf8').replace(/\r\n/g, '\n');
+    const blockOf = (src: string, name: string) => {
+      const s = src.indexOf(`-- >>> 008:${name}\n`);
+      const e = src.indexOf(`-- <<< 008:${name}\n`);
+      return s >= 0 && e > s ? src.slice(s, e) : null;
+    };
+    for (const [name, mirror] of [['enum', m001], ['columns', m001], ['functions', m001], ['policies', m002]] as const) {
+      const src = blockOf(m008, name);
+      check(`008:${name} is mirrored verbatim in ${mirror === m001 ? '001' : '002'}`, !!src && blockOf(mirror, name) === src);
+    }
+  }
+
+  // TS mirror (src/lib/auth/permissions.ts) gives the same answer as SQL for every seeded person...
+  for (const [who, client] of [[admin, a], [sales, s], [wh, w], [mgrUser, m], [accUser, acc]] as const) {
+    const sql = await client.rpc('my_permissions');
+    const row = (await svc.from('profiles').select('role, department, permissions').eq('employee_code', who.code).single()).data!;
+    const ts = effectivePermissions(row.role, row.department, row.permissions);
+    check(`my_permissions() (SQL) equals effectivePermissions() (TS) for ${who.code}`, !sql.error && sorted(sql.data) === sorted(ts), { sql: sql.data, ts, error: sql.error });
+  }
+  check('seeded defaults: sales, warehouse and accounts carry their role defaults; the owner has every flag', ...(await (async () => {
+    const rows = (await svc.from('profiles').select('employee_code, role, permissions').in('employee_code', [admin.code, sales.code, wh.code, accUser.code])).data ?? [];
+    const bad = rows.filter((r) => sorted(r.permissions) !== sorted(defaultPermissions(r.role)));
+    return [rows.length === 4 && bad.length === 0, bad] as const;
+  })()));
+  check('seeded manager EMP-004 has no dealer price and reports to nobody; EMP-005 reports to EMP-004', ...(await (async () => {
+    const rows = (await svc.from('profiles').select('id, employee_code, manager_id, permissions').in('employee_code', ['EMP-004', 'EMP-005'])).data ?? [];
+    const mg = rows.find((r) => r.employee_code === 'EMP-004');
+    const ac = rows.find((r) => r.employee_code === 'EMP-005');
+    return [!!mg && !!ac && mg.permissions.view_dp === false && mg.permissions.manage_team === true && ac.manager_id === mg.id, rows] as const;
+  })()));
+
+  // ...and for a matrix of roles × departments × flag sets written through the trigger (stored value = SQL clamp)
+  {
+    const probeEmail = `smoke-perm-${Date.now()}@staff.indfurn.local`;
+    const probe = await svc.auth.admin.createUser({ email: probeEmail, password: 'Probe1234pw', email_confirm: true });
+    const pid = probe.data.user!.id;
+    await svc.from('profiles').insert({ id: pid, employee_code: 'SMK-PERM', full_name: 'Smoke perm', role: 'sales_staff', is_active: true, approval_status: 'APPROVED' });
+    const allTrue = Object.fromEntries(PERMISSIONS.map((k) => [k, true]));
+    const flagSets: Record<string, boolean>[] = [allTrue, {}, { view_dp: true }, { view_mrp: true, create_orders: true, verify_stock: true }, { view_mrp: true, view_dp: true, manage_products: true, manage_team: true }];
+    const mismatches: unknown[] = [];
+    let cases = 0;
+    for (const role of ['super_admin', 'manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff']) {
+      for (const department of ['Sales', 'Warehouse & Logistics', 'Production', null]) {
+        await svc.from('profiles').update({ role, department }).eq('id', pid);
+        for (const flags of flagSets) {
+          const upd = await svc.from('profiles').update({ permissions: flags }).eq('id', pid).select('permissions').single();
+          const ts = effectivePermissions(role, department, flags);
+          cases++;
+          if (upd.error || sorted(upd.data?.permissions) !== sorted(ts)) mismatches.push({ role, department, flags, sql: upd.data?.permissions, ts, error: upd.error?.message });
+        }
+      }
+    }
+    check(`SQL clamp equals TS effectivePermissions for ${cases} role × department × flag cases`, mismatches.length === 0 && cases === 120, mismatches.slice(0, 3));
+    await svc.auth.admin.deleteUser(pid);
+  }
+
+  // hard price ceilings in Postgres
+  const mProducts = await m.from('products').select('id, dp_price').limit(5);
+  check('manager without view_dp: base products (has dp_price) returns no rows', !mProducts.error && mProducts.data?.length === 0, mProducts.error ?? mProducts.data);
+  const mMrp = await m.from('products_mrp').select('*').limit(5);
+  check('manager without view_dp: products_mrp returns rows with MRP and no dp_price column', !mMrp.error && (mMrp.data?.length ?? 0) > 0 && mMrp.data!.every((r) => 'mrp_price' in r && !('dp_price' in r)), mMrp.error ?? mMrp.data?.[0]);
+  const mMrpDp = await m.from('products_mrp').select('dp_price').limit(1);
+  check('products_mrp has no dp_price to select', !!mMrpDp.error, mMrpDp.data);
+  check('manager with view_mrp reads product_variants (price_delta)', ((await m.from('product_variants').select('id').limit(1)).data?.length ?? 0) === 1);
+  check('warehouse: products_mrp and product_variants give no rows', ((await w.from('products_mrp').select('id').limit(1)).data?.length ?? -1) === 0 && ((await w.from('product_variants').select('id').limit(1)).data?.length ?? -1) === 0);
+  check('accounts (view_dp by default): base products readable', ((await acc.from('products').select('id, dp_price').limit(1)).data?.length ?? 0) === 1);
+  const accCust = await acc.from('customers').select('id').limit(1);
+  const accCustIns = await acc.from('customers').insert({ full_name: 'Smoke Acc', mobile_number: '9000000001', segment: 'RETAIL' }).select('id');
+  check('accounts reads customers (orders show them) but cannot create one (no manage_customers)', !accCust.error && !!accCustIns.error, { read: accCust.error, insert: accCustIns.data });
+  const whPerm = await svc.from('profiles').update({ permissions: { view_catalogue: true, view_mrp: true, view_dp: true, log_claims: true } }).eq('employee_code', wh.code).select('permissions').single();
+  check('owner/service setting price flags on warehouse is clamped to false (role ceiling)', whPerm.data?.permissions.view_mrp === false && whPerm.data?.permissions.view_dp === false, whPerm.data);
+  const badKey = await svc.from('profiles').update({ permissions: { see_everything: true } }).eq('employee_code', wh.code);
+  check('unknown permission keys are rejected', !!badKey.error, badKey.error);
+  const whMy = await w.rpc('my_permissions');
+  check('warehouse my_permissions(): no prices, no customers, no orders', !whMy.error && !whMy.data.view_mrp && !whMy.data.view_dp && !whMy.data.manage_customers && !whMy.data.create_orders, whMy.data);
+
+  // manager team writes: own team only, operational roles only, never a flag the manager lacks
+  {
+    const mk1 = await svc.auth.admin.createUser({ email: email('SMK-TEAM1'), password: 'Team1234pw', email_confirm: true });
+    const mk2 = await svc.auth.admin.createUser({ email: email('SMK-TEAM2'), password: 'Team1234pw', email_confirm: true });
+    const t1 = mk1.data.user?.id ?? (await svc.from('profiles').select('id').eq('employee_code', 'SMK-TEAM1').maybeSingle()).data?.id;
+    const t2 = mk2.data.user?.id;
+    const base = { full_name: 'Smoke team', department: 'Sales', is_active: true, approval_status: 'APPROVED' };
+    const ok1 = await m.from('profiles').insert({ ...base, id: t1, employee_code: 'SMK-TEAM1', role: 'sales_staff', manager_id: mgrUser.id, permissions: { view_catalogue: true, view_mrp: true, manage_customers: true, create_orders: true } });
+    check('manager adds a sales person to their own team with flags they hold', !ok1.error, ok1.error);
+    const dp = await m.from('profiles').insert({ ...base, id: t2, employee_code: 'SMK-TEAM2', role: 'sales_staff', manager_id: mgrUser.id, permissions: { view_catalogue: true, view_mrp: true, view_dp: true } });
+    check('manager cannot grant view_dp they do not hold (trigger)', !!dp.error && /view_dp/.test(dp.error.message), dp.error);
+    const dflt = await m.from('profiles').insert({ ...base, id: t2, employee_code: 'SMK-TEAM2', role: 'sales_staff', manager_id: mgrUser.id });
+    check('manager cannot sneak view_dp in through role defaults', !!dflt.error && /view_dp/.test(dflt.error.message), dflt.error);
+    const asMgr = await m.from('profiles').insert({ ...base, id: t2, employee_code: 'SMK-TEAM2', role: 'manager', manager_id: mgrUser.id, permissions: { view_catalogue: true } });
+    const asOwner = await m.from('profiles').insert({ ...base, id: t2, employee_code: 'SMK-TEAM2', role: 'super_admin', permissions: {} });
+    check('manager cannot create a manager or an owner', !!asMgr.error && !!asOwner.error, { asMgr: asMgr.error, asOwner: asOwner.error });
+    const otherTeam = await m.from('profiles').insert({ ...base, id: t2, employee_code: 'SMK-TEAM2', role: 'sales_staff', manager_id: admin.id, permissions: { view_catalogue: true } });
+    check('manager cannot add staff under someone else', !!otherTeam.error, otherTeam.error);
+    const salesIns = await s.from('profiles').insert({ ...base, id: t2, employee_code: 'SMK-TEAM2', role: 'sales_staff', permissions: { view_catalogue: true } });
+    check('sales staff cannot create profiles', !!salesIns.error, salesIns.error);
+    const grant = await m.from('profiles').update({ permissions: { view_catalogue: true, view_mrp: true, manage_products: true } }).eq('id', t1).select('id');
+    check('manager cannot grant manage_products to own staff', !!grant.error && /manage_products/.test(grant.error.message), grant.error ?? grant.data);
+    const deact = await m.from('profiles').update({ is_active: false }).eq('id', t1).select('id');
+    check('manager deactivates their own staff', !deact.error && deact.data?.length === 1, deact.error ?? deact.data);
+    const foreign = await m.from('profiles').update({ is_active: false }).eq('employee_code', sales.code).select('id');
+    check('manager cannot touch staff outside their team (0 rows)', !foreign.error && foreign.data?.length === 0, foreign.error ?? foreign.data);
+    const self = await m.from('profiles').update({ permissions: { ...defaultPermissions('manager') } }).eq('id', mgrUser.id).select('id');
+    check('manager cannot edit their own profile to raise flags (0 rows)', !self.error && self.data?.length === 0, self.error ?? self.data);
+    const promote = await m.from('profiles').update({ role: 'manager' }).eq('id', t1).select('id');
+    check('manager cannot promote own staff to manager', !!promote.error || promote.data?.length === 0, promote.error ?? promote.data);
+    const accVisible = await m.from('profiles').select('employee_code, permissions').eq('manager_id', mgrUser.id);
+    check('manager lists their team (accounts person + new hire)', !accVisible.error && ['EMP-005', 'SMK-TEAM1'].every((c) => accVisible.data!.some((r) => r.employee_code === c)), accVisible.error ?? accVisible.data);
+    for (const id of [t1, t2]) if (id) await svc.auth.admin.deleteUser(id);
+  }
+
+
+  // ---- Phase B: control panels, the staff roster importer, and what each real-roster person can do ----
+  {
+    // roster importer: pure parsing + planning (a synthetic 43-person workbook, no real data needed)
+    const eq = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    check('phone cells: numbers, sci-notation floats, +91 / hyphens / spaces / leading 0 all become 10 digits', eq(
+      [7994146444, '7.994146444E+9', '+91 799 414 6444', '+91-79941-46444', ' 79941 46444', '07994146444', 8714102523.0, '8714102523.0'].map(normalizePhoneCell),
+      ['7994146444', '7994146444', '7994146444', '7994146444', '7994146444', '7994146444', '8714102523', '8714102523'],
+    ), [7994146444, '7.994146444E+9', '+91 799 414 6444'].map(normalizePhoneCell));
+    check('phone cells: empty, short and non-numeric values become null (never a unique-key problem)', eq([null, undefined, '', '   ', '12345', 'abc', 5994146444].map(normalizePhoneCell), [null, null, null, null, null, null, null]));
+    check('date cells: Excel serial, ISO and dd/mm/yyyy become YYYY-MM-DD; empty is null', eq([46204, '2026-07-01', '01/07/2026', null, ''].map(normalizeDateCell), ['2026-07-01', '2026-07-01', '2026-07-01', null, null]));
+
+    const ROSTER: Record<string, string[]> = {
+      'Warehouse & Logistics': ['IN1026', 'IN1032', 'IN1011', 'IN1006', 'VN1001', 'IN1009', 'IN1005', 'IN1034', 'IN1035', 'IN1003', 'IN1017', 'IN1041', 'IN1038'],
+      'Sales & Marketing': ['VN1011', 'VN1013', 'IN1025', 'IN1007', 'VN1004', 'IN1029', 'IN1031', 'IN1027', 'IN1022', 'IN1008'],
+      Production: ['VN1014', 'IN1002', 'IN1036', 'VN1012', 'VN1015', 'VN1010', 'IN1018', 'IN1010', 'IN1012', 'IN1020', 'IN1021'],
+      'Accounts & Admin': ['IN1001', 'VN1007', 'IN1016', 'VN1008', 'VN1005', 'VN1002', 'IN1039', 'IN1040', 'IN1037'],
+    };
+    const phoneCells: unknown[] = [7994146444, '+91 799 414 6444', '799 414 6444', '7.994146444E+9', null, ' 99999 99999', 8714102523];
+    let n = 0;
+    const aoa: unknown[][] = [['SL No.', 'Staff Name', 'Staff ID', 'Designation', 'Organisation', 'Department', 'DOJ', 'Blood Group', 'Phone No', 'EM NO']];
+    for (const [dept, codes] of Object.entries(ROSTER)) {
+      for (const code of codes) {
+        n++;
+        const bare = code === 'IN1038' || code === 'IN1037';
+        aoa.push([n, `Person ${code}`, code, 'Staff', bare ? null : dept === 'Production' ? 'Vinmore' : 'Indfurn', dept, bare ? null : 46204, bare ? null : 'B+ve', phoneCells[n % phoneCells.length], n % 3 ? null : 6235222266]);
+      }
+    }
+    const book = (rows: unknown[][]) => {
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Sheet1');
+      return wb;
+    };
+    const parsed = parseStaffWorkbook(book(aoa));
+    check('importer parses 43 people with no errors; shared phone numbers are only a warning', parsed.rows.length === 43 && parsed.errors.length === 0 && parsed.warnings.some((w) => /Shared phone/.test(w)), { rows: parsed.rows.length, errors: parsed.errors });
+    const in1038 = parsed.rows.find((r) => r.employee_code === 'IN1038');
+    check('a missing Organisation becomes Indfurn; missing DOJ, blood group, phone and EM NO become null', in1038?.organisation === 'Indfurn' && in1038.doj === null && in1038.blood_group === null, in1038);
+    const badSheet = parseStaffWorkbook(book([...aoa, [99, 'Mr Bad', 'XX1000', 'Staff', 'Indfurn', 'Production', null, null, null, null], [100, 'Mr Twice', 'IN1026', 'Staff', 'Indfurn', 'Warehouse & Logistics', null, null, null, null]]));
+    check('an ID that is not INxxxx / VNxxxx, and a repeated ID, are errors (nothing is silently dropped)', badSheet.errors.length === 2, badSheet.errors);
+
+    const plan = planStaff(parsed.rows);
+    const of = (code: string) => plan.people.find((p) => p.row.employee_code === code)!;
+    const countBy = (dept: string) => plan.people.filter((p) => p.row.department === dept).length;
+    check('plan: Sales 10, Warehouse 13, Production 11, Accounts 9 (43 in all) and no problems', plan.errors.length === 0 && countBy('Sales & Marketing') === 10 && countBy('Warehouse & Logistics') === 13 && countBy('Production') === 11 && countBy('Accounts & Admin') === 9, plan.errors);
+    check(
+      'plan: exactly four managers (VN1004, IN1026, IN1002, IN1037) and everyone else reports to their own department manager',
+      eq(plan.people.filter((p) => p.role === 'manager').map((p) => p.row.employee_code).sort(), ['IN1002', 'IN1026', 'IN1037', 'VN1004']) &&
+        plan.people.filter((p) => !p.isManager).every((p) => p.managerCode === DEPT_RULES.find((r) => r.department === p.row.department)!.manager),
+    );
+    check('plan: sales team is sales_staff, warehouse is warehouse_staff, production is production_staff, accounts executives are accounts_staff', of('IN1027').role === 'sales_staff' && of('VN1013').role === 'sales_staff' && of('IN1032').role === 'warehouse_staff' && of('VN1010').role === 'production_staff' && of('VN1008').role === 'accounts_staff');
+    const inactive = plan.people.filter((p) => !p.active).map((p) => p.row.employee_code).sort();
+    check(
+      'plan: all 10 production staff and the cook, housekeeping and security (IN1001, VN1007, IN1039, IN1040) are inactive; every manager and warehouse person is active',
+      inactive.length === 14 &&
+        ['IN1001', 'VN1007', 'IN1039', 'IN1040'].every((c) => inactive.includes(c)) &&
+        plan.people.filter((p) => p.row.department === 'Production' && !p.isManager).every((p) => !p.active) &&
+        plan.people.filter((p) => p.isManager || p.row.department === 'Warehouse & Logistics').every((p) => p.active),
+      inactive,
+    );
+    const flagList = (code: string) => PERMISSIONS.filter((k) => of(code).effective[k]);
+    check('plan: warehouse manager IN1026 has manage_team, view_catalogue, log_claims and NO view_mrp / view_dp (verify_stock is clamped off: it needs prices)', eq(flagList('IN1026'), ['view_catalogue', 'log_claims', 'manage_team']) && of('IN1026').clamped.includes('verify_stock'), { flags: flagList('IN1026'), clamped: of('IN1026').clamped });
+    check(
+      'plan: sales manager VN1004, accounts manager IN1037 and production manager IN1002 get exactly the flags in the brief',
+      eq(flagList('VN1004'), ['view_catalogue', 'view_mrp', 'view_dp', 'manage_customers', 'create_orders', 'verify_stock', 'log_claims', 'manage_team']) &&
+        eq(flagList('IN1037'), ['view_catalogue', 'view_mrp', 'view_dp', 'verify_stock', 'manage_team']) &&
+        eq(flagList('IN1002'), ['view_catalogue', 'log_claims', 'manage_team']),
+    );
+    check('plan: nobody in Warehouse or Production ends up with any price, customer or order flag', plan.people.filter((p) => ['Warehouse & Logistics', 'Production'].includes(p.row.department)).every((p) => !p.effective.view_mrp && !p.effective.view_dp && !p.effective.manage_customers && !p.effective.create_orders && !p.effective.manage_products));
+    check('plan: cook / housekeeping / security get no features at all', ['IN1001', 'VN1007', 'IN1039', 'IN1040'].every((c) => flagList(c).length === 0));
+    const realFile = path.join(process.cwd(), 'staff-data', 'Staff List (1).xlsx');
+    if (fs.existsSync(realFile)) {
+      const real = parseStaffFile(realFile);
+      const realPlan = planStaff(real.rows);
+      check(
+        'the real roster in staff-data/ parses to 43 people with no errors and the same 10 / 13 / 11 / 9 split',
+        real.errors.length === 0 && realPlan.errors.length === 0 && real.rows.length === 43 && ['Sales & Marketing', 'Warehouse & Logistics', 'Production', 'Accounts & Admin'].map((d) => realPlan.people.filter((p) => p.row.department === d).length).join() === '10,13,11,9',
+        { errors: [...real.errors, ...realPlan.errors], rows: real.rows.length },
+      );
+    } else console.log('NOTE  staff-data/Staff List (1).xlsx not found; skipping the real-roster parse check');
+    check('the department filter pills are the four departments in the brief', eq([...DEPARTMENTS], ['Sales & Marketing', 'Warehouse & Logistics', 'Production', 'Accounts & Admin']));
+
+    // doors: the same role rule the sign-in action, lookup and passkey routes use
+    const ALL_ROLES = ['super_admin', 'manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff', 'dealer_owner', 'dealer_staff'];
+    check('/login (staff door) refuses super_admin and dealers; /owner/login admits only super_admin', ALL_ROLES.filter((r) => roleAllowedInPortal('staff', r)).join() === 'manager,sales_staff,warehouse_staff,accounts_staff,production_staff' && ALL_ROLES.filter((r) => roleAllowedInPortal('owner', r)).join() === 'super_admin');
+
+    // switches: what the owner / manager UI shows and allows
+    const sw = permissionStates('warehouse_staff', 'Warehouse & Logistics', defaultPermissions('warehouse_staff'));
+    check('switches: for warehouse staff every price, customer and order switch is locked off', !sw.view_mrp.checked && sw.view_mrp.disabled && sw.view_dp.disabled && sw.manage_customers.disabled && sw.create_orders.disabled && !sw.log_claims.disabled);
+    const noMrp = permissionStates('sales_staff', 'Sales & Marketing', { view_catalogue: true, view_mrp: false });
+    check('switches: with MRP off, dealer price, orders and stock verification cannot be switched on', noMrp.view_dp.disabled && noMrp.create_orders.disabled && noMrp.verify_stock.disabled && !noMrp.view_mrp.disabled);
+    check('switches: turning MRP off also turns off dealer price and orders (cascade)', (() => {
+      const next = togglePermission('sales_staff', 'Sales & Marketing', defaultPermissions('sales_staff'), 'view_mrp', false);
+      return !next.view_mrp && !next.view_dp && !next.create_orders && !next.verify_stock && next.view_catalogue;
+    })());
+    const noDp = permissionStates('sales_staff', 'Sales & Marketing', { view_catalogue: true, view_mrp: true }, { ...defaultPermissions('manager'), view_dp: false });
+    check('switches: a manager without dealer price cannot switch it on for staff, but can switch on what they hold', noDp.view_dp.disabled && !noDp.view_mrp.disabled && noDp.view_dp.reason === 'You do not have this yourself');
+  }
+
+  // IN1026 (warehouse manager, no prices) and VN1004 (sales manager, full flags) exactly as on the real roster
+  const ig = await signIn('IN1026', DEV_USERS.find((u) => u.code === 'IN1026')!.password);
+  const iw = await signIn('IN1032', DEV_USERS.find((u) => u.code === 'IN1032')!.password);
+  const vm = await signIn('VN1004', DEV_USERS.find((u) => u.code === 'VN1004')!.password);
+  {
+    const idOf = async (code: string) => (await svc.from('profiles').select('id').eq('employee_code', code).single()).data!.id as string;
+    const ig1026 = await idOf('IN1026');
+    const vm1004 = await idOf('VN1004');
+    const igMy = await ig.rpc('my_permissions');
+    check('IN1026: manager with manage_team, catalogue and claims; no MRP, no dealer price, no customers, no orders', !igMy.error && igMy.data.manage_team && igMy.data.view_catalogue && igMy.data.log_claims && !igMy.data.view_mrp && !igMy.data.view_dp && !igMy.data.manage_customers && !igMy.data.create_orders && !igMy.data.verify_stock, igMy.data);
+    const vmMy = await vm.rpc('my_permissions');
+    check('VN1004: manager with every sales flag including dealer price', !vmMy.error && vmMy.data.manage_team && vmMy.data.view_dp && vmMy.data.view_mrp && vmMy.data.create_orders && vmMy.data.manage_customers && !vmMy.data.manage_products, vmMy.data);
+    const igTeam = await ig.from('profiles').select('employee_code').eq('manager_id', ig1026);
+    check('IN1026 sees IN1032 in their team and nobody from sales', !igTeam.error && igTeam.data!.some((r) => r.employee_code === 'IN1032') && !igTeam.data!.some((r) => r.employee_code === 'IN1027'), igTeam.error ?? igTeam.data);
+
+    // allowed: manage own warehouse staff and toggle flags the manager holds
+    const tog = await ig.from('profiles').update({ permissions: { view_catalogue: true, log_claims: false } }).eq('employee_code', 'IN1032').select('permissions');
+    check('IN1026 switches a held flag off for their warehouse person', !tog.error && tog.data?.length === 1 && tog.data[0].permissions.log_claims === false && tog.data[0].permissions.view_catalogue === true, tog.error ?? tog.data);
+    const togBack = await ig.from('profiles').update({ permissions: { view_catalogue: true, log_claims: true } }).eq('employee_code', 'IN1032').select('permissions');
+    check('IN1026 switches it back on (a flag they hold)', !togBack.error && togBack.data?.[0]?.permissions.log_claims === true, togBack.error ?? togBack.data);
+    const off = await ig.from('profiles').update({ is_active: false }).eq('employee_code', 'IN1032').select('is_active');
+    const on = await ig.from('profiles').update({ is_active: true }).eq('employee_code', 'IN1032').select('is_active');
+    check('IN1026 deactivates and reactivates their own warehouse person', off.data?.[0]?.is_active === false && on.data?.[0]?.is_active === true, { off: off.error ?? off.data, on: on.error ?? on.data });
+    const mkWh = await svc.auth.admin.createUser({ email: email('SMK-WH1'), password: 'Wh1234pwd', email_confirm: true });
+    const whId = mkWh.data.user!.id;
+    const addWh = await ig.from('profiles').insert({ id: whId, employee_code: 'SMK-WH1', full_name: 'Smoke warehouse', department: 'Warehouse & Logistics', role: 'warehouse_staff', manager_id: ig1026, is_active: true, approval_status: 'APPROVED' }).select('permissions');
+    check('IN1026 adds warehouse staff to their team (role defaults: catalogue + claims, no prices)', !addWh.error && addWh.data?.[0]?.permissions.view_catalogue === true && addWh.data[0].permissions.view_mrp === false, addWh.error ?? addWh.data);
+
+    // denied
+    for (const flag of ['view_dp', 'view_mrp', 'manage_customers', 'create_orders'] as const) {
+      const grant = await ig.from('profiles').update({ permissions: { view_catalogue: true, [flag]: true } }).eq('employee_code', 'IN1032').select('id');
+      check(`IN1026 is DENIED granting ${flag} to their staff`, !!grant.error && new RegExp(flag).test(grant.error.message), grant.error ?? grant.data);
+    }
+    const salesEdit = await ig.from('profiles').update({ full_name: 'Hacked', is_active: false }).eq('employee_code', 'IN1027').select('id');
+    const salesFlags = await ig.from('profiles').update({ permissions: { view_catalogue: false } }).eq('employee_code', 'IN1027').select('id');
+    const salesNow = (await svc.from('profiles').select('full_name, is_active').eq('employee_code', 'IN1027').single()).data;
+    check('IN1026 is DENIED editing a Sales person (0 rows, nothing changed)', !salesEdit.error && salesEdit.data?.length === 0 && !salesFlags.error && salesFlags.data?.length === 0 && salesNow?.full_name !== 'Hacked' && salesNow?.is_active === true, { salesEdit, salesFlags, salesNow });
+    const peer = await ig.from('profiles').update({ is_active: false }).eq('employee_code', 'VN1004').select('id');
+    check('IN1026 cannot edit another manager (0 rows)', !peer.error && peer.data?.length === 0, peer.error ?? peer.data);
+    const spare = async (code: string) => (await svc.auth.admin.createUser({ email: email(code), password: 'Spare1234pw', email_confirm: true })).data.user!.id; // a fresh login per denied insert, so a refusal can only come from the rules
+    const spareIds = [await spare('SMK-WH2'), await spare('SMK-WH3')];
+    const makeMgr = await ig.from('profiles').insert({ id: spareIds[0], employee_code: 'SMK-WH2', full_name: 'Smoke manager', department: 'Warehouse & Logistics', role: 'manager', manager_id: ig1026, is_active: true, approval_status: 'APPROVED' });
+    check('IN1026 is DENIED creating a manager', !!makeMgr.error, makeMgr.error);
+    const promote = await ig.from('profiles').update({ role: 'manager' }).eq('employee_code', 'IN1032').select('id');
+    check('IN1026 is DENIED promoting their staff to manager', !!promote.error || promote.data?.length === 0, promote.error ?? promote.data);
+    const asSales = await ig.from('profiles').insert({ id: spareIds[1], employee_code: 'SMK-WH3', full_name: 'Smoke sales', department: 'Warehouse & Logistics', role: 'sales_staff', manager_id: ig1026, is_active: true, approval_status: 'APPROVED' });
+    check('IN1026 cannot slip a sales role (customer + price defaults) into their team', !!asSales.error, asSales.error);
+    const steal = await ig.from('profiles').update({ manager_id: vm1004 }).eq('employee_code', 'IN1032').select('id');
+    check('IN1026 cannot hand their person to another manager', !!steal.error || steal.data?.length === 0, steal.error ?? steal.data);
+    const claim = await ig.from('profiles').update({ manager_id: ig1026 }).eq('employee_code', 'IN1027').select('id');
+    check('IN1026 cannot pull a sales person into their own team', !claim.error && claim.data?.length === 0, claim.error ?? claim.data);
+    for (const id of [whId, ...spareIds]) await svc.auth.admin.deleteUser(id);
+
+    // VN1004 (full flags) may hand out dealer price to their sales team, but cannot reach the warehouse team
+    const vmGrant = await vm.from('profiles').update({ permissions: { view_catalogue: true, view_mrp: true, view_dp: true, manage_customers: true, create_orders: true, verify_stock: true, log_claims: true } }).eq('employee_code', 'IN1027').select('permissions');
+    check('VN1004 can set dealer price for their own sales person (they hold it)', !vmGrant.error && vmGrant.data?.[0]?.permissions.view_dp === true, vmGrant.error ?? vmGrant.data);
+    const vmWh = await vm.from('profiles').update({ is_active: false }).eq('employee_code', 'IN1032').select('id');
+    check('VN1004 cannot touch IN1026’s warehouse person (0 rows)', !vmWh.error && vmWh.data?.length === 0, vmWh.error ?? vmWh.data);
+
+    // zero prices for the whole warehouse side, at the data layer
+    for (const [who, c] of [['IN1026', ig], ['IN1032', iw]] as const) {
+      const base = await c.from('products').select('id').limit(1);
+      const mrp = await c.from('products_mrp').select('id').limit(1);
+      const variants = await c.from('product_variants').select('id').limit(1);
+      const pub = await c.from('products_public').select('*').limit(1);
+      check(`${who}: no rows from products, products_mrp or product_variants; products_public has no price columns`, base.data?.length === 0 && mrp.data?.length === 0 && variants.data?.length === 0 && !Object.keys(pub.data?.[0] ?? {}).some((k) => /price|gst|delta/.test(k)) && (pub.data?.length ?? 0) === 1, { base: base.data, mrp: mrp.data, variants: variants.data });
+      const cust = await c.from('customers').select('id').limit(1);
+      const ord = await c.from('orders_quotes').select('id').limit(1);
+      check(`${who}: customers and orders return nothing`, !cust.error && cust.data?.length === 0 && !ord.error && ord.data?.length === 0, { cust: cust.data, ord: ord.data });
+    }
+
+    // inactive staff (the cook): blocked at sign-in and holding no features
+    const cook = await mk(ANON_KEY).auth.signInWithPassword({ email: email('IN1001'), password: DEV_USERS.find((u) => u.code === 'IN1001')!.password });
+    const cookRow = (await svc.from('profiles').select('is_active, role, permissions').eq('employee_code', 'IN1001').single()).data;
+    check('IN1001 (inactive) cannot sign in, and holds no features', !!cook.error && !cook.data.session && cookRow?.is_active === false && PERMISSIONS.every((k) => cookRow.permissions[k] === false), { error: cook.error?.message, cookRow });
+  }
+
+  // home routes for the seeded people (same helper the sign-in action and passkey route use)
+  check('getHomeRouteForUser: owner /admin/employees, manager /team, sales /catalogue, accounts /orders, warehouse /scan', [
+    getHomeRouteForUser({ role: 'super_admin', permissions: defaultPermissions('super_admin') }),
+    getHomeRouteForUser({ role: 'manager', permissions: effectivePermissions('manager', 'Sales', DEV_MANAGER_FLAGS) }),
+    getHomeRouteForUser({ role: 'sales_staff', permissions: defaultPermissions('sales_staff') }),
+    getHomeRouteForUser({ role: 'accounts_staff', permissions: defaultPermissions('accounts_staff') }),
+    getHomeRouteForUser({ role: 'warehouse_staff', permissions: defaultPermissions('warehouse_staff') }),
+  ].join() === '/admin/employees,/team,/catalogue,/orders,/scan');
+
   // ---- app routes + passkeys (needs `npm run dev:local`; skipped when the app is not running) ----
   const APP = process.env.LOCAL_APP_URL ?? 'http://localhost:3000';
   const appUp = await fetch(`${APP}/login`, { signal: AbortSignal.timeout(4000), redirect: 'manual' }).then((r) => r.status === 200, () => false);
@@ -302,10 +615,18 @@ async function main() {
       return { res, json: (await res.json().catch(() => ({}))) as Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
     };
 
-    const adminLogin = await call('/admin/login');
-    check('/admin/login is public and renders', adminLogin.status === 200 && (await adminLogin.text()).includes('Owner'), adminLogin.status);
+    const pathOf = (res: Response) => new URL(res.headers.get('location') ?? '/', APP).pathname;
+    const ownerLogin = await call('/owner/login');
+    const ownerHtml = await ownerLogin.text();
+    check('/owner/login is public, renders the owner form, has no scanner and is noindex', ownerLogin.status === 200 && ownerHtml.includes('Owner ID') && !/Scan ID card/.test(ownerHtml) && /noindex/.test(ownerHtml), ownerLogin.status);
+    const oldAdminLogin = await call('/admin/login');
+    check('/admin/login is gone: a signed-out visitor is sent to /login, never to the owner door', oldAdminLogin.status === 307 && pathOf(oldAdminLogin) === '/login' && !(oldAdminLogin.headers.get('location') ?? '').includes('owner'), oldAdminLogin.headers.get('location'));
     const anonAdmin = await call('/admin/products');
-    check('/admin/products redirects a signed-out visitor to /admin/login', anonAdmin.status === 307 && (anonAdmin.headers.get('location') ?? '').includes('/admin/login'), anonAdmin.headers.get('location'));
+    check('/admin/products redirects a signed-out visitor to /login (owner door never named)', anonAdmin.status === 307 && pathOf(anonAdmin) === '/login', anonAdmin.headers.get('location'));
+    const staffLoginHtml = await (await call('/login')).text();
+    check('/login renders the staff form with no link or mention of the owner door', staffLoginHtml.includes('Scan ID card') && !/owner\/login|admin\/login|Owner \/ Admin/i.test(staffLoginHtml));
+    const anonTeam = await call('/team');
+    check('/team redirects a signed-out visitor to /login', anonTeam.status === 307 && pathOf(anonTeam) === '/login', anonTeam.headers.get('location'));
     const anonStaffPage = await call('/catalogue');
     check('/catalogue redirects a signed-out visitor to /login', anonStaffPage.status === 307 && (anonStaffPage.headers.get('location') ?? '').includes('/login'), anonStaffPage.headers.get('location'));
     const anonAccount = await call('/account');
@@ -318,12 +639,19 @@ async function main() {
     // portal-aware pre-login lookup
     const lookupStaff = await postJson('/api/auth/employee-lookup', { employee_code: 'IN1026', portal: 'staff' });
     check('lookup: staff ID is found on the staff portal (no passkey yet)', lookupStaff.json.found === true && lookupStaff.json.hasPasskey === false && lookupStaff.json.first_name === 'Thouheed', lookupStaff.json);
-    const lookupWrong = await postJson('/api/auth/employee-lookup', { employee_code: 'IN1026', portal: 'admin' });
-    check('lookup: a staff ID is refused on the admin portal and pointed at /login', lookupWrong.json.found === false && lookupWrong.json.wrongPortal === 'staff', lookupWrong.json);
+    const lookupUnknown = await postJson('/api/auth/employee-lookup', { employee_code: 'ZZ9999', portal: 'staff' });
+    const lookupWrong = await postJson('/api/auth/employee-lookup', { employee_code: 'IN1026', portal: 'owner' });
+    check('lookup: a staff ID on the owner portal gets exactly the unknown-ID answer', JSON.stringify(lookupWrong.json) === JSON.stringify(lookupUnknown.json) && lookupWrong.json.found === false, lookupWrong.json);
     const lookupAdminOnStaff = await postJson('/api/auth/employee-lookup', { employee_code: 'EMP-001', portal: 'staff' });
-    check('lookup: the owner ID on the staff portal is pointed at /admin/login', lookupAdminOnStaff.json.found === false && lookupAdminOnStaff.json.wrongPortal === 'admin', lookupAdminOnStaff.json);
-    const lookupAdmin = await postJson('/api/auth/employee-lookup', { employee_code: 'EMP-001', portal: 'admin' });
-    check('lookup: the owner ID is found on the admin portal', lookupAdmin.json.found === true, lookupAdmin.json);
+    check('lookup: the owner ID on /login is indistinguishable from an unknown ID (no probing)', JSON.stringify(lookupAdminOnStaff.json) === JSON.stringify(lookupUnknown.json) && lookupAdminOnStaff.res.status === lookupUnknown.res.status, lookupAdminOnStaff.json);
+    const lookupAdmin = await postJson('/api/auth/employee-lookup', { employee_code: 'EMP-001', portal: 'owner' });
+    check('lookup: the owner ID is found on the owner portal', lookupAdmin.json.found === true, lookupAdmin.json);
+    const lookupLegacyAdmin = await postJson('/api/auth/employee-lookup', { employee_code: 'EMP-001', portal: 'admin' });
+    check('lookup: the retired portal name "admin" is treated as the staff door (owner not found)', lookupLegacyAdmin.json.found === false, lookupLegacyAdmin.json);
+    const lookupManager = await postJson('/api/auth/employee-lookup', { employee_code: 'VN1004', portal: 'staff' });
+    check('lookup: a VN manager ID is found on /login', lookupManager.json.found === true && lookupManager.json.employee_code === 'VN1004', lookupManager.json);
+    const lookupManagerOwner = await postJson('/api/auth/employee-lookup', { employee_code: 'VN1004', portal: 'owner' });
+    check('lookup: a manager on the owner portal gets the unknown-ID answer', JSON.stringify(lookupManagerOwner.json) === JSON.stringify(lookupUnknown.json), lookupManagerOwner.json);
 
     // session cookie for the app (same encoding @supabase/ssr writes)
     const cookieName = `sb-${new URL(API_URL).hostname.split('.')[0]}-auth-token`;
@@ -379,8 +707,8 @@ async function main() {
     const lookupWithKey = await postJson('/api/auth/employee-lookup', { employee_code: TMP_STAFF, portal: 'staff' });
     check('lookup now reports a Face ID / fingerprint device', lookupWithKey.json.hasPasskey === true, lookupWithKey.json);
 
-    const noKeyAdminPortal = await postJson('/api/webauthn/login/options', { employee_code: TMP_STAFF, portal: 'admin' });
-    check('login/options refuses a staff account on the admin portal', noKeyAdminPortal.res.status === 404, noKeyAdminPortal.json);
+    const noKeyAdminPortal = await postJson('/api/webauthn/login/options', { employee_code: TMP_STAFF, portal: 'owner' });
+    check('login/options refuses a staff account on the owner portal', noKeyAdminPortal.res.status === 404, noKeyAdminPortal.json);
     const loginOpt = await postJson('/api/webauthn/login/options', { employee_code: TMP_STAFF, portal: 'staff' });
     check('login/options offers only that user device', loginOpt.res.status === 200 && loginOpt.json.options?.allowCredentials?.length === 1 && loginOpt.json.options.allowCredentials[0].id === device.id, loginOpt.json);
 
@@ -396,7 +724,7 @@ async function main() {
     const loginOpt4 = await postJson('/api/webauthn/login/options', { employee_code: TMP_STAFF, portal: 'staff' });
     const goodAssertion = device.assert(loginOpt4.json.options, origin, rpId, { counter: 5 });
     const loginOk = await postJson('/api/webauthn/login/verify', { challengeId: loginOpt4.json.challengeId, response: goodAssertion, portal: 'staff' });
-    check('login/verify signs the user in and returns where to go', loginOk.res.status === 200 && loginOk.json.ok === true && loginOk.json.redirect === '/', loginOk.json);
+    check('login/verify signs the user in and returns the permission home (warehouse: /scan)', loginOk.res.status === 200 && loginOk.json.ok === true && loginOk.json.redirect === '/scan', loginOk.json);
     const minted = sessionCookies(loginOk.res);
     check('the passkey sign-in set a real Supabase session cookie', minted.startsWith(cookieName), minted.slice(0, 60));
     const home = await call('/', { cookie: minted });
@@ -420,18 +748,18 @@ async function main() {
     const aReg = await postJson('/api/webauthn/register/options', {}, adminCookie);
     const aRegOk = await postJson('/api/webauthn/register/verify', { challengeId: aReg.json.challengeId, response: adminDevice.register(aReg.json.options, origin), deviceName: 'Smoke laptop' }, adminCookie);
     check('owner registers a device', aRegOk.res.status === 200, aRegOk.json);
-    const aOpt = await postJson('/api/webauthn/login/options', { portal: 'admin' });
-    check('admin portal offers the browser its own passkeys (no ID needed)', aOpt.res.status === 200 && !aOpt.json.options?.allowCredentials?.length, aOpt.json);
-    const aLogin = await postJson('/api/webauthn/login/verify', { challengeId: aOpt.json.challengeId, response: adminDevice.assert(aOpt.json.options, origin, rpId, { counter: 2 }), portal: 'admin', next: '/admin/products' });
+    const aOpt = await postJson('/api/webauthn/login/options', { portal: 'owner' });
+    check('owner portal offers the browser its own passkeys (no ID needed)', aOpt.res.status === 200 && !aOpt.json.options?.allowCredentials?.length, aOpt.json);
+    const aLogin = await postJson('/api/webauthn/login/verify', { challengeId: aOpt.json.challengeId, response: adminDevice.assert(aOpt.json.options, origin, rpId, { counter: 2 }), portal: 'owner', next: '/admin/products' });
     check('owner 1-tap sign-in works and goes to /admin/products', aLogin.res.status === 200 && aLogin.json.redirect === '/admin/products', aLogin.json);
     const adminPage = await call('/admin/products', { cookie: sessionCookies(aLogin.res) });
     check('the owner passkey session opens /admin/products', adminPage.status === 200, adminPage.status);
     const aOptStaffPortal = await postJson('/api/webauthn/login/options', { portal: 'staff' });
     const aStaffPortal = await postJson('/api/webauthn/login/verify', { challengeId: aOptStaffPortal.json.challengeId, response: adminDevice.assert(aOptStaffPortal.json.options, origin, rpId, { counter: 3 }), portal: 'staff' });
-    check('an owner passkey is refused on the staff portal', aStaffPortal.res.status === 403, aStaffPortal.json);
-    const sOptAdminPortal = await postJson('/api/webauthn/login/options', { portal: 'admin' });
-    const sAdminPortal = await postJson('/api/webauthn/login/verify', { challengeId: sOptAdminPortal.json.challengeId, response: device.assert(sOptAdminPortal.json.options, origin, rpId, { counter: 9 }), portal: 'admin' });
-    check('a staff passkey is refused on the admin portal', sAdminPortal.res.status === 403, sAdminPortal.json);
+    check('an owner passkey is refused on the staff portal with the generic failure (no hint about the owner door)', aStaffPortal.res.status === 401 && !/owner|admin/i.test(JSON.stringify(aStaffPortal.json)), aStaffPortal.json);
+    const sOptAdminPortal = await postJson('/api/webauthn/login/options', { portal: 'owner' });
+    const sAdminPortal = await postJson('/api/webauthn/login/verify', { challengeId: sOptAdminPortal.json.challengeId, response: device.assert(sOptAdminPortal.json.options, origin, rpId, { counter: 9 }), portal: 'owner' });
+    check('a staff passkey is refused on the owner portal with the generic failure', sAdminPortal.res.status === 401 && !/staff page/i.test(JSON.stringify(sAdminPortal.json)), sAdminPortal.json);
 
     // password sign-in respects the portal too (server action; checked through the shim's role data)
     check('the staff passkey was not consumed by the refused attempts', ((await createClient(API_URL, SERVICE_ROLE_KEY, opts).from('user_passkeys').select('id').eq('credential_id', device.id)).data?.length ?? 0) === 1);
@@ -873,6 +1201,138 @@ async function main() {
     check('A B2B customer in Presenting (MRP) view never gets the dealer price on screen, and add-to-draft waits for Dealer view', !DP.test(presenting) && /hidden while you present/.test(presenting));
     const navHtml = await (await call('/', { cookie: asCustomer(b2b) })).text();
     check('sales shell has the Orders tab with a draft badge for the active customer', /href="\/orders"/.test(navHtml));
+
+    // ---- Phase A over HTTP: middleware role gates, permission-driven pages, no DP for a manager without view_dp ----
+    {
+      const DP_LEAK = /dp_price|\\?"dp\\?"\s*:/;
+      const mgrCookie = await cookieFor(mgrUser.code, mgrUser.password);
+      const accCookie = await cookieFor(accUser.code, accUser.password);
+      const team = await call('/team', { cookie: mgrCookie });
+      check('manager opens /team', team.status === 200 && (await team.text()).includes('Team'), team.status);
+      for (const route of ['/admin/employees', '/admin/products', '/admin/login']) {
+        const r = await call(route, { cookie: mgrCookie });
+        check(`middleware keeps a manager out of ${route}`, r.status === 307 && pathOf(r) === '/' && (r.headers.get('location') ?? '').includes('denied=1'), r.headers.get('location'));
+      }
+      for (const [who, ck] of [['sales', salesCookie], ['accounts', accCookie], ['warehouse', whCookie]] as const) {
+        const r = await call('/team', { cookie: ck });
+        check(`${who} cannot open /team`, r.status === 307 && pathOf(r) === '/', r.headers.get('location'));
+      }
+      const ownerTeam = await call('/team', { cookie: adminCk });
+      check('the owner can open /team', ownerTeam.status === 200, ownerTeam.status);
+      const mgrCat = await (await call('/catalogue', { cookie: `${mgrCookie}; indfurn_price_mode=dealer` })).text();
+      check('manager without view_dp: catalogue shows MRP and no dealer price, even with a forged dealer cookie', /₹/.test(mgrCat) && !DP_LEAK.test(mgrCat));
+      const mgrProduct = await (await call(`/products/${one.data!.id}`, { cookie: `${mgrCookie}; indfurn_price_mode=dealer` })).text();
+      check('manager without view_dp: product page has no dealer price and no price toggle', !DP_LEAK.test(mgrProduct) && !/aria-label="Price view"/.test(mgrProduct));
+      const accCustomers = await call('/customers', { cookie: accCookie });
+      const accOrders = await call('/orders', { cookie: accCookie });
+      check('accounts: /customers is refused, /orders opens', accCustomers.status === 307 && accOrders.status === 200, { customers: accCustomers.status, orders: accOrders.status });
+      const accApi = await postJson('/api/customers/search', { q: 'menon' }, accCookie);
+      check('accounts: customer API refused (403)', accApi.res.status === 403, accApi.res.status);
+      const accHome = await (await call('/', { cookie: accCookie })).text();
+      check('accounts shell: Orders tab, no Customers tab, no Team tab', /href="\/orders"/.test(accHome) && !/href="\/customers"/.test(accHome) && !/href="\/team"/.test(accHome));
+      const mgrHome = await (await call('/', { cookie: mgrCookie })).text();
+      check('manager shell: Team and Customers tabs, no owner links anywhere', /href="\/team"/.test(mgrHome) && /href="\/customers"/.test(mgrHome) && !/owner\/login|href="\/admin/.test(mgrHome));
+      const whHome = await (await call('/', { cookie: whCookie })).text();
+      check('no internal shell links to the owner door', !/owner\/login/.test(whHome) && !/owner\/login/.test(accHome));
+
+      // manager passkey: /login sends them to /team; the same passkey on the owner door is refused generically
+      const mgrDevice = new SoftAuthenticator();
+      const mReg = await postJson('/api/webauthn/register/options', {}, mgrCookie);
+      const mRegOk = await postJson('/api/webauthn/register/verify', { challengeId: mReg.json.challengeId, response: mgrDevice.register(mReg.json.options, origin), deviceName: 'Smoke manager' }, mgrCookie);
+      const mOpt = await postJson('/api/webauthn/login/options', { employee_code: mgrUser.code, portal: 'staff' });
+      const mLogin = await postJson('/api/webauthn/login/verify', { challengeId: mOpt.json.challengeId, response: mgrDevice.assert(mOpt.json.options, origin, rpId, { counter: 1 }), portal: 'staff' });
+      check('manager passkey sign-in on /login lands on /team', mRegOk.res.status === 200 && mLogin.res.status === 200 && mLogin.json.redirect === '/team', mLogin.json);
+      const mOwnerOpt = await postJson('/api/webauthn/login/options', { employee_code: mgrUser.code, portal: 'owner' });
+      check('manager ID gets no passkey options on the owner door (same 404 as unknown)', mOwnerOpt.res.status === 404, mOwnerOpt.json);
+      const mOwnerOpt2 = await postJson('/api/webauthn/login/options', { portal: 'owner' });
+      const mOwner = await postJson('/api/webauthn/login/verify', { challengeId: mOwnerOpt2.json.challengeId, response: mgrDevice.assert(mOwnerOpt2.json.options, origin, rpId, { counter: 2 }), portal: 'owner' });
+      check('manager passkey on the owner door: generic 401', mOwner.res.status === 401, mOwner.json);
+      await svcAdmin.from('user_passkeys').delete().eq('credential_id', mgrDevice.id);
+    }
+
+
+    // ---- Phase B over HTTP: team console scope, permission-driven pages, zero prices for the warehouse side, inactive and wrong-door rejections ----
+    {
+      const PRICE_LEAK = /dp_price|mrp_price|price_delta|₹|\\?"(?:dp|mrp)\\?"\s*:/;
+      const idOf = async (code: string) => (await svc.from('profiles').select('id').eq('employee_code', code).single()).data!.id as string;
+      const login = await (await call('/login')).text();
+      check('/login HTML has no link or reference to /owner/login or /admin/login', !/owner\/login|admin\/login/i.test(login), login.match(/.{40}(owner\/login|admin\/login).{20}/i)?.[0]);
+      const ownerOnStaff = await postJson('/api/auth/employee-lookup', { employee_code: 'EMP-001', portal: 'staff' });
+      const unknown = await postJson('/api/auth/employee-lookup', { employee_code: 'ZZ9999', portal: 'staff' });
+      check('super_admin is rejected on /login (lookup answers like an unknown ID)', JSON.stringify(ownerOnStaff.json) === JSON.stringify(unknown.json) && ownerOnStaff.json.found === false, ownerOnStaff.json);
+      for (const code of ['IN1026', 'VN1004', 'IN1032', 'IN1027']) {
+        const r = await postJson('/api/auth/employee-lookup', { employee_code: code, portal: 'owner' });
+        check(`${code} is rejected on /owner/login (lookup answers like an unknown ID)`, JSON.stringify(r.json) === JSON.stringify(unknown.json) && r.json.found === false, r.json);
+      }
+      const inactiveLookup = await postJson('/api/auth/employee-lookup', { employee_code: 'IN1001', portal: 'staff' });
+      check('inactive IN1001 is rejected at lookup (same answer as an unknown ID)', JSON.stringify(inactiveLookup.json) === JSON.stringify(unknown.json) && inactiveLookup.json.found === false, inactiveLookup.json);
+      const inactiveOpt = await postJson('/api/webauthn/login/options', { employee_code: 'IN1001', portal: 'staff' });
+      check('inactive IN1001 gets no passkey options', inactiveOpt.res.status === 404, inactiveOpt.json);
+      const inactiveSignIn = await mk(ANON_KEY).auth.signInWithPassword({ email: email('IN1001'), password: DEV_USERS.find((u) => u.code === 'IN1001')!.password });
+      check('inactive IN1001 is rejected at password sign-in (the account is blocked)', !!inactiveSignIn.error && !inactiveSignIn.data.session, inactiveSignIn.error);
+
+      const igCookie = await cookieFor('IN1026', DEV_USERS.find((u) => u.code === 'IN1026')!.password);
+      const iwCookie = await cookieFor('IN1032', DEV_USERS.find((u) => u.code === 'IN1032')!.password);
+      const vmCookie = await cookieFor('VN1004', DEV_USERS.find((u) => u.code === 'VN1004')!.password);
+
+      const igTeamHtml = await (await call('/team', { cookie: igCookie })).text();
+      check('IN1026 /team lists IN1032 and no sales person', /IN1032/.test(igTeamHtml) && !/IN1027/.test(igTeamHtml) && /Your team/.test(igTeamHtml));
+      const vmTeamHtml = await (await call('/team', { cookie: vmCookie })).text();
+      check('VN1004 /team lists IN1027 and no warehouse person', /IN1027/.test(vmTeamHtml) && !/IN1032/.test(vmTeamHtml));
+      const vmId = await idOf('VN1004');
+      const ownerTeamHtml = await (await call(`/team?manager=${vmId}`, { cookie: adminCk })).text();
+      check('the owner opens a manager’s team with ?manager=', /IN1027/.test(ownerTeamHtml) && !/IN1032/.test(ownerTeamHtml));
+      const mgrSnoop = await (await call(`/team?manager=${vmId}`, { cookie: igCookie })).text();
+      check('a manager cannot read another manager’s team through ?manager= (always their own)', /IN1032/.test(mgrSnoop) && !/IN1027/.test(mgrSnoop));
+      const iwTeam = await call('/team', { cookie: iwCookie });
+      check('IN1032 (no manage_team) is sent home from /team', iwTeam.status === 307 && pathOf(iwTeam) === '/', iwTeam.headers.get('location'));
+
+      // zero prices across HTML, RSC and JSON for the warehouse manager and the warehouse person
+      const sku = sample; // a product SKU read earlier as the owner
+      const routes = ['/', '/catalogue', '/catalogue?brand=WESTLA', '/scan', '/team', '/claims', '/claims/new', `/products/${one.data!.id}`, `/p/${sku}`, '/api/search?q=chair', '/account'];
+      for (const [who, ck] of [['IN1026', igCookie], ['IN1032', iwCookie]] as const) {
+        const leaks: string[] = [];
+        let seen = 0;
+        for (const route of routes) {
+          for (const rsc of [false, true]) {
+            const r = await call(route, { cookie: ck, headers: rsc ? { RSC: '1' } : {} });
+            if (r.status === 307 || r.status === 308) continue; // e.g. /team for IN1032: redirected before any data
+            const body = await r.text();
+            seen++;
+            if (PRICE_LEAK.test(body)) leaks.push(`${route}${rsc ? ' (RSC)' : ''}`);
+          }
+        }
+        check(`${who}: no mrp_price / dp_price / price_delta / ₹ in ${seen} HTML + RSC + JSON responses`, leaks.length === 0 && seen >= 14, leaks);
+      }
+
+      // routes and APIs that a flag guards are refused on the server for the warehouse side (not just hidden)
+      for (const [who, ck] of [['IN1026', igCookie], ['IN1032', iwCookie]] as const) {
+        for (const route of ['/customers', '/customers/new', '/orders', '/admin/employees', '/admin/products', '/admin/leads']) {
+          const r = await call(route, { cookie: ck });
+          check(`${who}: ${route} is refused on the server`, r.status === 307 && pathOf(r) === '/', { status: r.status, to: r.headers.get('location') });
+        }
+        for (const [route, body] of [['/api/customers/search', { q: 'menon' }], ['/api/customers/lookup', { mobile: '9847012345' }], ['/api/gst/verify', { gstin: '32AABCH1234A1Z5' }]] as const) {
+          check(`${who}: ${route} answers 403`, (await postJson(route, body, ck)).res.status === 403);
+        }
+        const orderApi = await postJson('/api/orders/items', { product_id: one.data!.id, qty: 1 }, ck);
+        check(`${who}: /api/orders/items answers 403`, orderApi.res.status === 403, orderApi.res.status);
+      }
+      const igHome = await (await call('/', { cookie: igCookie })).text();
+      check('IN1026 shell: Team and Scan, no Customers, Orders or admin link, no owner door', /href="\/team"/.test(igHome) && /href="\/scan"/.test(igHome) && !/href="\/customers"|href="\/orders"|href="\/admin/.test(igHome) && !/owner\/login/.test(igHome));
+      const vmHome = await (await call('/', { cookie: vmCookie })).text();
+      check('VN1004 shell: Team, Customers and Orders tabs, no admin link', /href="\/team"/.test(vmHome) && /href="\/customers"/.test(vmHome) && /href="\/orders"/.test(vmHome) && !/href="\/admin/.test(vmHome));
+
+      // a switched-off flag blocks the page on the server: take view_catalogue from IN1032 and catalogue, scan, product and search close
+      await svc.from('profiles').update({ permissions: { log_claims: true } }).eq('employee_code', 'IN1032');
+      const closed = await Promise.all(['/catalogue', '/scan', `/products/${one.data!.id}`, `/p/${sku}`].map((r) => call(r, { cookie: iwCookie })));
+      const closedSearch = await call('/api/search?q=chair', { cookie: iwCookie });
+      const closedHome = await (await call('/', { cookie: iwCookie })).text();
+      // pages with a loading.tsx stream a skeleton first, so their refusal arrives as an in-stream redirect (200) instead of a 307; either way no product data is sent
+      const refusedPage = async (r: Response) => (r.status === 307 && pathOf(r) === '/') || (r.status === 200 && /NEXT_REDIRECT;replace;\/\?denied=1/.test(await r.text()));
+      const refusals = await Promise.all(closed.map(refusedPage));
+      check('without view_catalogue: catalogue, scan and product pages are refused, search answers 403, and the shell has no Catalogue or Scan', refusals.every(Boolean) && closedSearch.status === 403 && !/href="\/catalogue"|href="\/scan"/.test(closedHome), { refusals, status: closed.map((r) => r.status) });
+      await svc.from('profiles').update({ permissions: { view_catalogue: true, log_claims: true } }).eq('employee_code', 'IN1032');
+    }
 
     for (const id of Object.values(tmpIds)) await svcAdmin.auth.admin.deleteUser(id);
   }

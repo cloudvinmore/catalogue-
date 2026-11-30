@@ -83,7 +83,7 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Tunnel fixes: `allowedDevOrigins`, `/api/local-supabase/*` proxy for browser Supabase calls and signed image URLs (local only), `icon.svg`, stale `.next` cleanup in `dev:local`
 - [x] Scanner reads QR + Code 128/39/93, Codabar, EAN-13/8, ITF in a wide box (`mode="id"`); `parseStaffIdScan` takes the bare Staff ID or the card QR text
 - [x] `/admin/employees`: previews both codes per person; prints ID card (CR80, QR + barcode), full QR labels, ID-only QR labels, or Code 128 barcode labels
-- [x] Two doors: `/login` (staff) and `/admin/login` (owner/admin); portal enforced server-side; `/admin/login` public by exact match, other `/admin/*` protected
+- [x] Two doors: `/login` (staff) and `/admin/login` (owner/admin); portal enforced server-side; `/admin/login` public by exact match, other `/admin/*` protected (replaced by `/owner/login` in Phase A)
 - [x] `005_webauthn_passkeys.sql` (+ 001/002 mirrors, DB_SCHEMA): `user_passkeys`, `webauthn_challenges` with RLS (own rows only; challenges service-role only)
 - [x] Passkeys: register from Account menu / `/account` / first-login banner; list + remove devices; staff 1-tap unlock after ID scan; owner 1-tap on `/admin/login`
 - [x] Local shim: `admin/generate_link` + `verify` so passkey sign-in mints a real session (same calls as real Supabase)
@@ -118,6 +118,32 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] `/api/webhooks/razorpay`: constant-time HMAC-SHA256, UTR + method recorded, replay never double-credits; "Simulate payment paid (mock)" goes through the same signed route; offline cash / bank advance works on PI_LOCKED
 - [x] Migration `007_orders_workflow.sql` (mirrored into 001/002, `docs/DB_SCHEMA.md`), M5 smoke tests (money, lifecycle, gate, immutability, webhook, offline, access control)
 - [ ] Not done: product thumbnails on the quotation PDF (the PDF fonts/images pipeline is text-only for now); real Razorpay test-mode run (endpoints and webhook fields follow their docs, unverified without keys); company GSTIN, address and bank details must be entered in `/admin/settings` before PDFs are shared
+
+## Phase A — 3-tier hierarchy (Owner → Managers → feature-controlled staff): schema, RLS, doors
+- [x] `008_manager_hierarchy_permissions.sql` (blocks mirrored verbatim into 001/002): roles manager / accounts_staff / production_staff; `profiles.manager_id` (indexed),
+      `profiles.permissions` (nine boolean flags); `app.has_permission`, `app.effective_permissions` ceilings, `public.my_permissions()`; backfill of role defaults
+- [x] Hard ceilings in Postgres: view_dp ⇒ view_mrp, warehouse/production roles and departments never get prices/customers/orders (trigger clamp + CHECK constraints +
+      `has_permission`); `products` needs view_dp, new `products_mrp` view and `product_variants` need view_mrp; customers/orders/claims RLS driven by flags
+- [x] Manager writes: `profiles_insert_manager` / `profiles_update_manager` (own team, team roles only) + `app.guard_profile_write` (never grant a flag you lack, no role defaults loophole)
+- [x] Doors: `/admin/login` removed; unlisted `/owner/login` (owner only, noindex, no scanner); `/login` for managers + staff (IN… / VN…), no owner link; wrong door, unknown,
+      inactive and unapproved IDs all get the identical answer (lookup, password, passkey); sign-out and signed-out redirects always go to `/login`
+- [x] `src/lib/auth/permissions.ts` (`canAccess`, `getHomeRouteForUser`, `effectivePermissions`, defaults), `requirePermission` / `authorizePermission`; pages, actions and
+      API routes gated by flags; middleware gates `/admin/*` (owner) and `/team/*` (owner, managers); `guardPricePayload` (no DP key for MRP-only viewers)
+- [x] Local: shim calls zero-argument RPCs; dev seed VN1001 manager (no DP) + VN1002 accounts on that team; `local:smoke` 300 checks (TS↔SQL parity over 120 cases,
+      manager escalation, ceilings, doors over HTTP, manager passkey → /team)
+- [x] Phase B: see the "Phase B" section below (team console, owner console, staff importer)
+- [ ] Phase B: `manage_products` is defined and clamped but product writes are still owner-only (`admin_upsert_products`); decide whether managers/staff may edit products
+- [ ] Run `008` on the real Supabase project (SQL editor, one run) and spot-check `select employee_code, role, permissions from profiles`
+
+## Phase B — control panels, permission-driven UI, roster importer
+- [x] Nav, Home cards, top-bar search and Scan built from effective flags; server guards added for catalogue, product pages, scan and `/api/search` (`view_catalogue`); home route falls back to `/` when nothing is switched on
+- [x] Owner console `/admin/employees`: Department pills (All, Sales & Marketing, Warehouse & Logistics, Production, Accounts & Admin), Status pills, search, Active switch, feature switches (auto-locked by the ceilings), role / department / reports-to pickers, ID cards
+- [x] Manager console `/team` (375px friendly): add staff (department + reporting line set by the server, role limited to team roles, flags limited to what the manager holds), activate / deactivate, reset password, switches, card preview and print
+- [x] `npm run import:staff`: INxxxx / VNxxxx IDs, phones and EM NO normalised (+91, spaces, hyphens, sci-notation floats, null, duplicates allowed), missing Organisation = Indfurn; 10 / 13 / 11 / 9 split verified against the real sheet; `staff-data/`, `*Staff*.xlsx`, `.local-supabase/` git-ignored
+- [x] `local:smoke` 386 checks: doors, inactive IN1001, IN1026 allowed / denied matrix, VN1004 scope, zero price keys for IN1026 and IN1032 across HTML + RSC + JSON, server refusal of guarded routes, importer parsing and planning
+- [ ] No "must change password" prompt yet for people whose password was set by a manager or the importer
+- [ ] `manage_products` still owner-only for writes (decision pending)
+- [ ] Run `import:staff` on the real Supabase (`--yes`) after `008` is applied there, then hand out the one-time passwords in person
 
 ## Milestone 6 — PWA offline, QA & deploy
 - [ ] Serwist service worker: app shell, product JSON, thumbnails; internal roles only
@@ -160,3 +186,10 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] 2026-11-30 (M5, local Supabase): `007` applied to the existing local DB and proven on an empty PGlite database (fresh install, second run, 007 alone, numbered migrations in reverse order). `local:smoke` = 241 checks pass, including draft maths vs the shared money functions, retail/architect forged price + tier ignored (MRP only), quotation, stock gate (app 409 + DB trigger), locked-PI immutability (even admin delete), signed webhook (bad/tampered/missing signature, wrong amount, 4x replay = one credit), mock-paid path, expired link, offline cash, full settlement to Rs 0, warehouse 403 on every order/PDF/payment route and no Orders link anywhere in its shell.
 - [x] 2026-11-30 (M5): Quotation and PI PDFs rendered to images and read: correct totals, GST split, advance block, terms. Browser pass at 375px and desktop: strip, draft, quotation, stock check, locked PI, payment link + mock paid. Found and fixed: strip and order page overflowed at 375px (grid min-content), blank thumbnails (crop), hydration-unsafe countdown, immediate line removal.
 - [ ] Not verified: a real browser download/share of the PDF on a phone (Web Share API with files), real Razorpay test mode, `npm run build` of the final state (see below)
+- [x] 2026-11-30 (Phase A): 008 tested in PGlite on a fresh install (twice), on an M5 database with only 008 run (SQL editor case: enum values added and used in one
+      transaction), with 001–008 re-run and in reverse order; 49 SQL checks (ceilings, CHECK constraints with the trigger off, manager escalation, cross-team writes, role-change
+      defaults). Applied by `dev:local` to the existing local DB; `local:smoke` 300/300 with the app up; `typecheck`, `lint`, `build` clean.
+- [ ] Not verified (Phase A): browser pass of `/login` and `/owner/login` at 375px; the password sign-in redirect (server action) is covered by code review only, the passkey
+      path that shares `getHomeRouteForUser` is covered by smoke
+- [x] 2026-11-30 (Phase B): `typecheck`, `lint`, `build` clean; `local:smoke` 386/386 with the app up, also after importing the real roster into the local DB twice (38 created + 5 seed users updated, then 43 updated, 0 created). Browser pass at 375px: `/login`, `/owner/login`, `/admin/employees`, `/team` as VN1004 (add, deactivate, MRP cascade) and IN1026 (no prices; Customers refused with the denied banner); password sign-in lands on `/team` (closes the Phase A "not verified" item for managers).
+- [ ] Not verified (Phase B): the password sign-in server action is not driven by smoke (door rule, lookup and passkey routes are); owner-console create / update actions only through shared code paths, not clicked; ID card PDF print not clicked in a real browser; importer against a non-local Supabase

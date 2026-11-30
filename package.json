@@ -13,7 +13,8 @@
     "local:supabase": "tsx scripts/local-supabase/serve.ts",
     "local:reset": "tsx scripts/local-supabase/reset.ts",
     "local:smoke": "tsx scripts/local-supabase/smoke.ts",
-    "import:products": "tsx scripts/import-real-products.ts"
+    "import:products": "tsx scripts/import-real-products.ts",
+    "import:staff": "tsx scripts/import-staff-excel.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.9",

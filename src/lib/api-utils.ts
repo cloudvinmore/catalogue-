@@ -1,6 +1,6 @@
 import 'server-only';
 import { NextResponse } from 'next/server';
-import { authorize } from '@/lib/auth/session';
+import { authorizePermission } from '@/lib/auth/session';
 import { OrderError } from '@/lib/orders';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 import type { SessionProfile } from '@/lib/types';
@@ -10,14 +10,14 @@ export const noStore = { 'Cache-Control': 'private, no-store' };
 export const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: noStore });
 
 /**
- * Money routes are for sales and the owner only. Warehouse gets 403 (signed-out callers 401) before anything is read.
+ * Money routes need create_orders or verify_stock (both imply view_mrp, so never warehouse/production). Others get 403 (signed-out callers 401) before anything is read.
  * Also requires a JSON body, so a cross-site form post can never reach a mutation.
  */
 export async function guardSalesRoute(
   req: Request,
   opts: { bucket: string; limit: number; windowMs?: number; needsJson?: boolean },
 ): Promise<{ ok: true; profile: SessionProfile } | { ok: false; res: NextResponse }> {
-  const auth = await authorize(['super_admin', 'sales_staff']);
+  const auth = await authorizePermission(['create_orders', 'verify_stock']);
   if (!auth.ok) return { ok: false, res: json({ ok: false, error: auth.error }, auth.error.includes('session') ? 401 : 403) };
   if (opts.needsJson !== false && !(req.headers.get('content-type') ?? '').includes('application/json')) {
     return { ok: false, res: json({ ok: false, error: 'Send JSON.' }, 415) };

@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useActionState, useEffect, useRef, useState, useTransition } from 'react';
 import { ArrowLeft, Fingerprint, Loader2, QrCode, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -14,14 +13,14 @@ import { signIn, type SignInState } from './actions';
 type Greeting = { employee_code: string; first_name: string; designation: string | null; hasPasskey: boolean };
 
 /**
- * Staff portal. Scan the ID card (barcode or QR) or type the ID, then unlock with Face ID / fingerprint when this
- * person has set it up, otherwise with the password. An ID alone never signs anyone in.
+ * Staff and manager portal. Scan the ID card (barcode or QR) or type the ID (IN… or VN…), then unlock with Face ID /
+ * fingerprint when this person has set it up, otherwise with the password. An ID alone never signs anyone in.
+ * There is deliberately no link to the owner door: an owner ID here gets the same "no active account" answer as an unknown one.
  */
 export function LoginForm({ next }: { next: string }) {
   const [code, setCode] = useState('');
   const [greeting, setGreeting] = useState<Greeting | null>(null);
   const [lookupError, setLookupError] = useState<string | null>(null);
-  const [wrongPortal, setWrongPortal] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [looking, startLookup] = useTransition();
   const [state, formAction, signingIn] = useActionState<SignInState, FormData>(signIn, {});
@@ -38,9 +37,8 @@ export function LoginForm({ next }: { next: string }) {
   function lookup(raw: string) {
     const value = normalizeEmployeeCode(raw);
     setLookupError(null);
-    setWrongPortal(false);
     if (!EMPLOYEE_CODE_RE.test(value)) {
-      setLookupError('Enter your staff ID, for example IN1026.');
+      setLookupError('Enter your staff ID, for example IN1026 or VN1001.');
       return;
     }
     startLookup(async () => {
@@ -51,7 +49,6 @@ export function LoginForm({ next }: { next: string }) {
       });
       const body = await res.json().catch(() => ({}));
       if (res.status === 429) return setLookupError(body.error ?? 'Too many attempts. Wait a minute.');
-      if (body.wrongPortal) return setWrongPortal(true);
       if (!body.found) return setLookupError(`No active staff account for ${value}. Check the ID or ask the admin.`);
       setCode(value);
       setGreeting(body);
@@ -73,7 +70,7 @@ export function LoginForm({ next }: { next: string }) {
     if (!greeting) return;
     setBioBusy(true);
     setBioError(null);
-    const res = await signInWithBiometrics({ portal: 'staff', employeeCode: greeting.employee_code, next });
+    const res = await signInWithBiometrics({ portal: 'staff', employeeCode: greeting.employee_code, next: next || undefined });
     if (res.ok) {
       window.location.assign(res.redirect);
       return;
@@ -126,22 +123,10 @@ export function LoginForm({ next }: { next: string }) {
             />
           </div>
           {lookupError ? <Alert tone="error">{lookupError}</Alert> : null}
-          {wrongPortal ? (
-            <Alert tone="info">
-              That ID belongs to an owner or admin account.{' '}
-              <Link href="/admin/login" className="font-semibold underline underline-offset-4">
-                Use Owner / Admin sign in
-              </Link>
-              .
-            </Alert>
-          ) : null}
           <Button type="submit" variant="outline" size="lg" disabled={looking || !code.trim()}>
             {looking ? <Loader2 className="animate-spin" /> : null} Continue
           </Button>
         </form>
-        <Link href="/admin/login" className="self-center text-sm text-muted underline-offset-4 hover:text-ink hover:underline">
-          Owner / Admin sign in →
-        </Link>
       </div>
     );
   }
@@ -167,7 +152,7 @@ export function LoginForm({ next }: { next: string }) {
       {showPassword ? (
         <form action={formAction} className="flex flex-col gap-4">
           <input type="hidden" name="employee_code" value={greeting.employee_code} />
-          <input type="hidden" name="next" value={next} />
+          {next ? <input type="hidden" name="next" value={next} /> : null}
           <input type="hidden" name="portal" value="staff" />
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="password">Password</Label>

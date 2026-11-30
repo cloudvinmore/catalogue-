@@ -28,7 +28,7 @@ automatically: ~200 products with colour variants and compressed photos, plus on
 sample products are used instead. Re-run the import any time with `npm run import:products`.
 `npm run local:reset` wipes the local data and rebuilds it (stop `dev:local` first). `npm run local:smoke` checks the
 local server with the real `supabase-js` client (auth, embedded selects, RPC, RLS/price isolation, storage).
-Staff sign in at `/login` (scan the ID card barcode or QR, or type the ID); owner/admin use `/admin/login`. Face ID / fingerprint can be enabled
+Staff and managers sign in at `/login` (scan the ID card barcode or QR, or type the IN… / VN… ID); the owner uses the unlisted `/owner/login`. Face ID / fingerprint can be enabled
 after a first sign-in (Account menu) and works on `localhost` and on a Cloudflare Quick Tunnel (https). Over a tunnel, run the tunnel against port 3000 only: the
 app proxies its own local Supabase, so no second tunnel is needed.
 

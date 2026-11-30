@@ -6,13 +6,14 @@ import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { EMPLOYEE_CODE_RE, employeeEmail, normalizeEmployeeCode } from '@/lib/auth/employee';
 import { isInternalRole } from '@/lib/auth/roles';
-import { getSessionProfile } from '@/lib/auth/session';
+import { effectivePermissions, getHomeRouteForUser } from '@/lib/auth/permissions';
 import { deactivateVisit } from '@/lib/customer-session';
-import { parsePortal, roleAllowedInPortal, type Portal } from '@/lib/auth/portal';
+import { STAFF_LOGIN_PATH, parsePortal, roleAllowedInPortal } from '@/lib/auth/portal';
+import type { UserRole } from '@/lib/types';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 import { safeNextPath } from '@/lib/utils';
 
-export type SignInState = { error?: string; wrongPortal?: Portal };
+export type SignInState = { error?: string };
 
 const SignIn = z.object({
   employee_code: z.string().transform(normalizeEmployeeCode).pipe(z.string().regex(EMPLOYEE_CODE_RE)),
@@ -21,6 +22,7 @@ const SignIn = z.object({
   portal: z.string().optional(),
 });
 
+/** The ONE failure message: wrong password, unknown ID, inactive or unapproved account, and wrong door all read the same. */
 const GENERIC_ERROR = 'Employee ID or password is incorrect.';
 
 export async function signIn(_prev: SignInState, formData: FormData): Promise<SignInState> {
@@ -44,31 +46,26 @@ export async function signIn(_prev: SignInState, formData: FormData): Promise<Si
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('role, is_active, approval_status')
+    .select('role, department, permissions, is_active, approval_status')
     .eq('id', data.user.id)
     .maybeSingle();
 
-  if (!profile || !profile.is_active || profile.approval_status !== 'APPROVED' || !isInternalRole(profile.role)) {
+  // Active + approved internal account at the right door, else the same generic answer (the owner ID is never confirmed on /login).
+  if (!profile || !profile.is_active || profile.approval_status !== 'APPROVED' || !isInternalRole(profile.role) || !roleAllowedInPortal(portal, profile.role)) {
     await supabase.auth.signOut();
-    return { error: 'This account is not active for the staff app. Ask the admin to check it.' };
-  }
-
-  // Owners/admins use their own door and floor staff theirs; the role always comes from the database.
-  if (!roleAllowedInPortal(portal, profile.role)) {
-    await supabase.auth.signOut();
-    return portal === 'admin'
-      ? { error: 'This account signs in on the staff page.', wrongPortal: 'staff' }
-      : { error: 'Owner and admin accounts sign in on the Owner / Admin page.', wrongPortal: 'admin' };
+    return { error: GENERIC_ERROR };
   }
 
   await deactivateVisit(); // never inherit the previous person's active customer on a shared device
-  redirect(safeNextPath(next, portal === 'admin' ? '/admin/products' : '/'));
+  const role = profile.role as UserRole;
+  const home = getHomeRouteForUser({ role, permissions: effectivePermissions(role, profile.department, profile.permissions) });
+  redirect(next ? safeNextPath(next, home) : home);
 }
 
+/** Everyone lands on the staff door after signing out, the owner too: a shared tablet never shows the owner URL to the next person. */
 export async function signOut() {
-  const profile = await getSessionProfile();
   const supabase = await createClient();
   await supabase.auth.signOut();
   await deactivateVisit();
-  redirect(profile?.role === 'super_admin' ? '/admin/login' : '/login');
+  redirect(STAFF_LOGIN_PATH);
 }

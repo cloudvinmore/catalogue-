@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { X } from 'lucide-react';
 import { getBrandView, getCategoryChips, getViewer, listCatalogue } from '@/lib/catalogue';
+import { canAccess } from '@/lib/auth/permissions';
 import type { BrandView } from '@/lib/catalogue-shared';
 import { CategoryChipRow } from '@/components/category-chips';
 import { ProductCard } from '@/components/product-card';
@@ -27,6 +28,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const [viewer, view] = await Promise.all([getViewer(), getBrandView(sp.brand)]);
   if (!viewer) redirect('/login');
+  if (!canAccess(viewer.profile, 'view_catalogue')) redirect('/?denied=1');
 
   const limit = Math.min(Math.max(Number(sp.show) || PAGE, PAGE), 600);
   const q = sp.q?.trim().slice(0, 60) || undefined;

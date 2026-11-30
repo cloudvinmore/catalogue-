@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { EMPLOYEE_CODE_RE, normalizeEmployeeCode } from '@/lib/auth/employee';
-import { otherPortal, parsePortal, roleAllowedInPortal } from '@/lib/auth/portal';
+import { parsePortal, roleAllowedInPortal } from '@/lib/auth/portal';
+import { isInternalRole } from '@/lib/auth/roles';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 import { passkeysForUser } from '@/lib/webauthn/store';
 
@@ -11,8 +12,9 @@ const noStore = { 'Cache-Control': 'no-store' };
 
 /**
  * Pre-login greeting for the portal the person is standing at. Returns ONLY first name, designation and whether a
- * Face ID / fingerprint device exists (to pick the first button), and only for an active account whose role belongs to
- * this portal. Never returns a token or session: the password or passkey step is always required.
+ * Face ID / fingerprint device exists (to pick the first button), and only for an active, approved account whose role
+ * belongs to this portal. Unknown, inactive, unapproved and wrong-door IDs (e.g. the owner's ID on /login) all get the
+ * identical `{ found: false }`. Never returns a token or session: the password or passkey step is always required.
  */
 export async function POST(req: NextRequest) {
   const limited = rateLimit(`lookup:${clientIp(req.headers)}`, 20, 60_000);
@@ -32,9 +34,9 @@ export async function POST(req: NextRequest) {
     .eq('employee_code', code)
     .maybeSingle();
 
-  const internal = data && ['super_admin', 'sales_staff', 'warehouse_staff'].includes(data.role);
-  if (!data || !internal || !data.is_active || data.approval_status !== 'APPROVED') return NextResponse.json({ found: false }, { headers: noStore });
-  if (!roleAllowedInPortal(portal, data.role)) return NextResponse.json({ found: false, wrongPortal: otherPortal(portal) }, { headers: noStore });
+  if (!data || !isInternalRole(data.role) || !data.is_active || data.approval_status !== 'APPROVED' || !roleAllowedInPortal(portal, data.role)) {
+    return NextResponse.json({ found: false }, { headers: noStore });
+  }
 
   const hasPasskey = (await passkeysForUser(data.id)).length > 0;
   return NextResponse.json(

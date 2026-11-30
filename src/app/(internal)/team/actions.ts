@@ -1,0 +1,146 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
+import { authorize } from '@/lib/auth/session';
+import { canManageTeam, isTeamRole, PERMISSIONS, type PermissionSet } from '@/lib/auth/permissions';
+import { employeeEmail } from '@/lib/auth/employee';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { createClient } from '@/lib/supabase/server';
+import { password, permissionsSchema, teamMemberSchema } from '@/lib/validation/employee';
+import type { ActionResult } from '@/lib/utils';
+import type { SessionProfile } from '@/lib/types';
+
+/**
+ * Team console writes. Who may do what is decided in Postgres (profiles_insert_manager / profiles_update_manager RLS plus the
+ * app.guard_profile_write trigger: own team only, operational roles only, never a flag the manager lacks), and every profile write
+ * here runs on the CALLER'S session so those rules apply. The service role is used only for what Auth needs: creating the login,
+ * banning / unbanning it, and resetting a password. Each of those happens only AFTER the session write proved the person is on
+ * the caller's team.
+ */
+
+const uuid = z.string().uuid();
+const BAN_FOREVER = '876000h'; // ~100 years
+
+type Gate = { ok: true; profile: SessionProfile; leaderId: string } | { ok: false; error: string };
+
+/** Managers always act on their own team (any client-sent leader id is ignored). The owner names which manager's team. */
+async function gate(leaderId: unknown): Promise<Gate> {
+  const auth = await authorize(['super_admin', 'manager']);
+  if (!auth.ok) return auth;
+  if (!canManageTeam(auth.profile)) return { ok: false, error: 'Your account cannot manage a team.' };
+  if (auth.profile.role === 'manager') return { ok: true, profile: auth.profile, leaderId: auth.profile.id };
+  const parsed = uuid.safeParse(leaderId);
+  if (!parsed.success) return { ok: false, error: 'Choose a team first.' };
+  return { ok: true, profile: auth.profile, leaderId: parsed.data };
+}
+
+/** The person must report to this leader and hold an operational role. Read with the caller's session. */
+async function loadMember(id: unknown, leaderId: string) {
+  if (!uuid.safeParse(id).success) return null;
+  const supabase = await createClient();
+  const { data } = await supabase.from('profiles').select('id, role, manager_id').eq('id', id as string).maybeSingle();
+  if (!data || data.manager_id !== leaderId || !isTeamRole(data.role)) return null;
+  return data;
+}
+
+const addSchema = teamMemberSchema.extend({ permissions: permissionsSchema.optional(), leaderId: z.string().optional() });
+
+export async function addTeamMember(input: unknown): Promise<ActionResult> {
+  const parsed = addSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the form.' };
+  const g = await gate(parsed.data.leaderId);
+  if (!g.ok) return g;
+  const e = parsed.data;
+
+  const supabase = await createClient();
+  const { data: leader } = await supabase.from('profiles').select('id, role, department, organisation').eq('id', g.leaderId).in('role', ['manager', 'super_admin']).maybeSingle();
+  if (!leader) return { ok: false, error: 'That team does not exist.' };
+
+  const { data: existing } = await supabase.from('profiles').select('id').eq('employee_code', e.employee_code).maybeSingle();
+  if (existing) return { ok: false, error: `${e.employee_code} already has an account.` };
+
+  const admin = createAdminClient();
+  const { data: created, error } = await admin.auth.admin.createUser({
+    email: employeeEmail(e.employee_code),
+    password: e.password,
+    email_confirm: true,
+    user_metadata: { employee_code: e.employee_code },
+  });
+  if (error || !created.user) return { ok: false, error: error?.message ?? 'Could not create the login.' };
+
+  // The caller's session writes the profile, so RLS and the guard trigger decide (a manager cannot hand out a flag they lack).
+  const { error: profileError } = await supabase.from('profiles').insert({
+    id: created.user.id,
+    employee_code: e.employee_code,
+    full_name: e.full_name,
+    phone: e.phone || null,
+    designation: e.designation || null,
+    department: leader.department,
+    organisation: e.organisation || leader.organisation || null,
+    doj: e.doj || null,
+    blood_group: e.blood_group || null,
+    emergency_phone: e.emergency_phone || null,
+    role: e.role,
+    manager_id: g.leaderId,
+    permissions: e.permissions ?? {},
+    approval_status: 'APPROVED',
+    is_active: true,
+  });
+  if (profileError) {
+    await admin.auth.admin.deleteUser(created.user.id);
+    return { ok: false, error: profileError.message };
+  }
+
+  revalidatePath('/team');
+  return { ok: true };
+}
+
+export async function setMemberActive(id: string, active: boolean, leaderId?: string): Promise<ActionResult> {
+  const g = await gate(leaderId);
+  if (!g.ok) return g;
+  if (!(await loadMember(id, g.leaderId))) return { ok: false, error: 'That person is not on your team.' };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.from('profiles').update({ is_active: active }).eq('id', id).eq('manager_id', g.leaderId).select('id');
+  if (error) return { ok: false, error: error.message };
+  if (!data?.length) return { ok: false, error: 'That person is not on your team.' };
+
+  // Ban also revokes refresh tokens, so a deactivated phone is signed out at its next refresh.
+  const { error: banError } = await createAdminClient().auth.admin.updateUserById(id, { ban_duration: active ? 'none' : BAN_FOREVER });
+  if (banError) return { ok: false, error: banError.message };
+
+  revalidatePath('/team');
+  return { ok: true };
+}
+
+export async function resetMemberPassword(id: string, newPassword: string, leaderId?: string): Promise<ActionResult> {
+  const g = await gate(leaderId);
+  if (!g.ok) return g;
+  const pw = password.safeParse(newPassword);
+  if (!pw.success) return { ok: false, error: pw.error.issues[0]?.message ?? 'Weak password.' };
+  if (!(await loadMember(id, g.leaderId))) return { ok: false, error: 'That person is not on your team.' };
+
+  const { error } = await createAdminClient().auth.admin.updateUserById(id, { password: pw.data });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+/** Feature switches. Sends the full set of nine flags; the trigger refuses any flag the manager does not hold themselves. */
+export async function setMemberPermissions(id: string, permissions: unknown, leaderId?: string): Promise<ActionResult> {
+  const g = await gate(leaderId);
+  if (!g.ok) return g;
+  const parsed = permissionsSchema.safeParse(permissions);
+  if (!parsed.success) return { ok: false, error: 'Unknown feature.' };
+  const member = await loadMember(id, g.leaderId);
+  if (!member) return { ok: false, error: 'That person is not on your team.' };
+
+  const complete = Object.fromEntries(PERMISSIONS.map((k) => [k, parsed.data[k] === true])) as PermissionSet;
+  const supabase = await createClient();
+  const { data, error } = await supabase.from('profiles').update({ permissions: complete }).eq('id', id).eq('manager_id', g.leaderId).select('id');
+  if (error) return { ok: false, error: error.message };
+  if (!data?.length) return { ok: false, error: 'That person is not on your team.' };
+
+  revalidatePath('/team');
+  return { ok: true };
+}

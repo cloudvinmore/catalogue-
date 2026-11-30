@@ -6,17 +6,19 @@ import { authorize } from '@/lib/auth/session';
 import { employeeEmail } from '@/lib/auth/employee';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
-import { cardFields, employeeSchema, mobile, password } from '@/lib/validation/employee';
+import { cardFields, employeeSchema, managerId, mobile, password, permissionsSchema } from '@/lib/validation/employee';
 import { INTERNAL_ROLES } from '@/lib/types';
 import type { ActionResult } from '@/lib/utils';
 
 const uuid = z.string().uuid();
 const BAN_FOREVER = '876000h'; // ~100 years
 
+const createSchema = employeeSchema.extend({ permissions: permissionsSchema.optional() });
+
 export async function createEmployee(input: unknown): Promise<ActionResult> {
   const auth = await authorize(['super_admin']);
   if (!auth.ok) return auth;
-  const parsed = employeeSchema.safeParse(input);
+  const parsed = createSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the form.' };
   const e = parsed.data;
 
@@ -44,6 +46,9 @@ export async function createEmployee(input: unknown): Promise<ActionResult> {
     blood_group: e.blood_group || null,
     emergency_phone: e.emergency_phone || null,
     role: e.role,
+    manager_id: e.manager_id || null,
+    // Empty = the role's defaults (trigger). Anything sent is clamped by the ceilings in app.guard_profile_write.
+    permissions: e.permissions ?? {},
     approval_status: 'APPROVED',
     is_active: true,
   });
@@ -64,6 +69,8 @@ const updateSchema = z.object({
   department: z.string().trim().max(60),
   ...cardFields,
   role: z.enum(INTERNAL_ROLES),
+  manager_id: managerId,
+  permissions: permissionsSchema.optional(),
 });
 
 export async function updateEmployee(input: unknown): Promise<ActionResult> {
@@ -87,9 +94,28 @@ export async function updateEmployee(input: unknown): Promise<ActionResult> {
       blood_group: u.blood_group || null,
       emergency_phone: u.emergency_phone || null,
       role: u.role,
+      manager_id: u.role === 'super_admin' ? null : u.manager_id || null,
+      // Left out = the trigger keeps the flags (or resets them to the new role's defaults when the role changed).
+      ...(u.permissions ? { permissions: u.permissions } : {}),
     })
     .eq('id', u.id);
   if (error) return { ok: false, error: error.message };
+  revalidatePath('/admin/employees');
+  return { ok: true };
+}
+
+/** One-tap feature switches. The owner may set any flag; the ceilings (no prices for warehouse / production, DP needs MRP, ...) still apply in SQL. */
+export async function setEmployeePermissions(id: string, permissions: unknown): Promise<ActionResult> {
+  const auth = await authorize(['super_admin']);
+  if (!auth.ok) return auth;
+  if (!uuid.safeParse(id).success) return { ok: false, error: 'Unknown employee.' };
+  const parsed = permissionsSchema.safeParse(permissions);
+  if (!parsed.success) return { ok: false, error: 'Unknown feature.' };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.from('profiles').update({ permissions: parsed.data }).eq('id', id).select('id');
+  if (error) return { ok: false, error: error.message };
+  if (!data?.length) return { ok: false, error: 'Unknown employee.' };
   revalidatePath('/admin/employees');
   return { ok: true };
 }

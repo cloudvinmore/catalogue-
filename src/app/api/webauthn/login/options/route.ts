@@ -3,6 +3,7 @@ import { generateAuthenticationOptions } from '@simplewebauthn/server';
 import { z } from 'zod';
 import { EMPLOYEE_CODE_RE, normalizeEmployeeCode } from '@/lib/auth/employee';
 import { parsePortal, roleAllowedInPortal } from '@/lib/auth/portal';
+import { isInternalRole } from '@/lib/auth/roles';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 import { PasskeyHostError, relyingParty } from '@/lib/webauthn/rp';
@@ -14,7 +15,8 @@ const Body = z.object({ employee_code: z.string().max(40).optional(), portal: z.
 /**
  * Pre-login: options for "Unlock with Face ID / fingerprint".
  *   - with an employee ID (staff portal): only that person's registered devices are offered;
- *   - without one (admin portal 1-tap): the browser shows the passkeys it holds for this site.
+ *   - without one (owner portal 1-tap): the browser shows the passkeys it holds for this site.
+ * Unknown, inactive, unapproved and wrong-door IDs all get the same 404 `no_passkey` as an account with no device.
  * Nothing here signs anyone in; /verify checks the signed assertion.
  */
 export async function POST(req: Request) {
@@ -39,7 +41,7 @@ export async function POST(req: Request) {
   if (code) {
     if (!EMPLOYEE_CODE_RE.test(code)) return NextResponse.json({ error: 'no_passkey' }, { status: 404, headers: noStore });
     const { data: p } = await createAdminClient().from('profiles').select('id, role, is_active, approval_status').eq('employee_code', code).maybeSingle();
-    if (!p || !p.is_active || p.approval_status !== 'APPROVED' || !roleAllowedInPortal(portal, p.role)) {
+    if (!p || !isInternalRole(p.role) || !p.is_active || p.approval_status !== 'APPROVED' || !roleAllowedInPortal(portal, p.role)) {
       return NextResponse.json({ error: 'no_passkey' }, { status: 404, headers: noStore });
     }
     const keys = await passkeysForUser(p.id);

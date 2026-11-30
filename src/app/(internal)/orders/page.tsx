@@ -4,7 +4,7 @@ import { ClipboardList, Search } from 'lucide-react';
 import { OrderStatusBadge } from '@/components/order-status-badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/form';
-import { requireRole } from '@/lib/auth/session';
+import { requirePermission } from '@/lib/auth/session';
 import { formatRupees } from '@/lib/money';
 import { listOrders, ORDER_GROUPS } from '@/lib/orders';
 import { cn } from '@/lib/utils';
@@ -16,7 +16,7 @@ type Search = { group?: string; doc?: string; q?: string };
 const when = (iso: string) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }).format(new Date(iso));
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<Search> }) {
-  await requireRole(['super_admin', 'sales_staff']); // warehouse is sent home
+  await requirePermission(['create_orders', 'verify_stock']); // warehouse is sent home
   const sp = await searchParams;
   const group = sp.group && ORDER_GROUPS[sp.group] ? sp.group : '';
   const rows = await listOrders({ group, docType: sp.doc, q: sp.q });

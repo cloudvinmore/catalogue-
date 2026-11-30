@@ -605,7 +605,8 @@ export function createRestHandler(db: Db) {
     return asPrincipal(db, who, { readOnly: isGet }, async (tx: Tx) => {
       const ctx = new Ctx(schema);
       const used = fn.argNames.map((n, i) => ({ n, t: fn.argTypes[i] })).filter((a) => keys.includes(a.n));
-      const argsJson = ctx.add(JSON.stringify(args), 'json');
+      // Bind the arguments only when the call uses them: a zero-argument function (e.g. my_permissions()) must get no bind parameter.
+      const argsJson = used.length ? ctx.add(JSON.stringify(args), 'json') : '';
       const record = used.length ? `json_to_record(${argsJson}) as _a(${used.map((a) => `${quoteIdent(a.n)} ${a.t}`).join(', ')}), lateral ` : '';
       const call = `${record}public.${quoteIdent(fn.name)}(${used.map((a) => `${quoteIdent(a.n)} => _a.${quoteIdent(a.n)}`).join(', ')}) as _fn`;
 

@@ -31,6 +31,12 @@ do $$ begin create type public.payment_gateway as enum ('RAZORPAY','CASHFREE','M
 do $$ begin create type public.link_status as enum ('ACTIVE','PAID','EXPIRED','CANCELLED'); exception when duplicate_object then null; end $$;
 do $$ begin create type public.claim_type as enum ('MANUFACTURING_DEFECT','TRANSIT_DAMAGE','MISSING_PART','CUSTOMER_RETURN'); exception when duplicate_object then null; end $$;
 do $$ begin create type public.claim_status as enum ('OPEN','UNDER_REVIEW','RESOLVED','REJECTED'); exception when duplicate_object then null; end $$;
+-- Phase A roles (also in 008; added with ALTER so existing databases gain them too)
+-- >>> 008:enum
+alter type public.user_role add value if not exists 'manager';
+alter type public.user_role add value if not exists 'accounts_staff';
+alter type public.user_role add value if not exists 'production_staff';
+-- <<< 008:enum
 
 -- ---------------------------------------------------------------------
 -- Generic triggers
@@ -89,6 +95,18 @@ drop trigger if exists profiles_updated_at on public.profiles;
 create trigger profiles_updated_at before update on public.profiles
   for each row execute function app.set_updated_at();
 
+-- Phase A: reporting line + feature flags (also in 008)
+-- >>> 008:columns
+alter table public.profiles add column if not exists manager_id uuid references public.profiles(id) on delete set null;
+alter table public.profiles add column if not exists permissions jsonb not null default '{}'::jsonb;
+create index if not exists profiles_manager_idx on public.profiles(manager_id);
+
+alter table public.profiles drop constraint if exists profiles_internal_has_code;
+alter table public.profiles add constraint profiles_internal_has_code check (
+  role::text not in ('super_admin','manager','sales_staff','warehouse_staff','accounts_staff','production_staff') or employee_code is not null
+);
+-- <<< 008:columns
+
 -- ---------------------------------------------------------------------
 -- Role helpers (security definer, read profiles bypassing RLS).
 -- A user only "has" a role when active and approved.
@@ -104,22 +122,238 @@ language sql stable security definer set search_path = '' as $$
   select coalesce(app.role() = 'super_admin', false)
 $$;
 
-create or replace function app.is_sales_or_admin() returns boolean
-language sql stable security definer set search_path = '' as $$
-  select coalesce(app.role() in ('super_admin','sales_staff'), false)
-$$;
-
-create or replace function app.is_internal() returns boolean
-language sql stable security definer set search_path = '' as $$
-  select coalesce(app.role() in ('super_admin','sales_staff','warehouse_staff'), false)
-$$;
-
 create or replace function app.dealer_org_id() returns uuid
 language sql stable security definer set search_path = '' as $$
   select p.dealer_org_id from public.profiles p
   where p.id = auth.uid() and p.is_active and p.approval_status = 'APPROVED'
     and p.role in ('dealer_owner','dealer_staff')
 $$;
+
+-- Phase A permission helpers, is_internal / is_sales_or_admin (permission-aware), profile write guard (also in 008)
+-- >>> 008:functions
+-- Pure helpers (immutable, no table access). Mirrored in TypeScript by src/lib/auth/permissions.ts (smoke checks parity).
+create or replace function app.permission_keys() returns text[]
+language sql immutable set search_path = '' as $$
+  select array['view_catalogue','view_mrp','view_dp','manage_customers','create_orders','verify_stock','log_claims','manage_products','manage_team']
+$$;
+
+create or replace function app.is_internal_role(p_role text) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(p_role in ('super_admin','manager','sales_staff','warehouse_staff','accounts_staff','production_staff'), false)
+$$;
+
+-- Roles a manager may create and manage (never super_admin, manager or dealer roles).
+create or replace function app.is_team_role(p_role text) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(p_role in ('sales_staff','warehouse_staff','accounts_staff','production_staff'), false)
+$$;
+
+-- Warehouse / production people never see a price, a customer or an order, whatever their flags say.
+create or replace function app.is_price_blocked(p_role text, p_department text) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(p_role in ('warehouse_staff','production_staff'), false)
+      or (coalesce(p_role, '') <> 'super_admin' and coalesce(p_department, '') ~* '(warehouse|production)')
+$$;
+
+-- Flags a role starts with (a new profile with '{}' or a role change that leaves the flags alone gets these).
+create or replace function app.default_permissions(p_role text) returns jsonb
+language sql immutable set search_path = '' as $$
+  select jsonb_object_agg(k, k = any(case coalesce(p_role, '')
+      when 'super_admin'      then app.permission_keys()
+      when 'manager'          then array['view_catalogue','view_mrp','view_dp','manage_customers','create_orders','verify_stock','log_claims','manage_team']
+      when 'sales_staff'      then array['view_catalogue','view_mrp','view_dp','manage_customers','create_orders','verify_stock','log_claims']
+      when 'accounts_staff'   then array['view_catalogue','view_mrp','view_dp','create_orders','verify_stock']
+      when 'warehouse_staff'  then array['view_catalogue','log_claims']
+      when 'production_staff' then array['view_catalogue','log_claims']
+      else array[]::text[] end))
+  from unnest(app.permission_keys()) as k
+$$;
+
+-- Applies every ceiling to a set of flags. Always returns all nine keys as booleans.
+create or replace function app.effective_permissions(p_role text, p_department text, p_permissions jsonb) returns jsonb
+language plpgsql immutable set search_path = '' as $$
+declare
+  f jsonb := coalesce(p_permissions, '{}'::jsonb);
+  blocked boolean := app.is_price_blocked(p_role, p_department);
+  v_mrp boolean; v_dp boolean;
+begin
+  if p_role = 'super_admin' then
+    return app.default_permissions('super_admin');
+  end if;
+  if not app.is_internal_role(p_role) then
+    return app.default_permissions(null);
+  end if;
+  v_mrp := f->'view_mrp' = 'true'::jsonb and not blocked;
+  v_dp  := f->'view_dp'  = 'true'::jsonb and v_mrp;
+  return jsonb_build_object(
+    'view_catalogue',   coalesce(f->'view_catalogue' = 'true'::jsonb, false),
+    'view_mrp',         coalesce(v_mrp, false),
+    'view_dp',          coalesce(v_dp, false),
+    'manage_customers', coalesce(f->'manage_customers' = 'true'::jsonb and not blocked, false),
+    'create_orders',    coalesce(f->'create_orders' = 'true'::jsonb and v_mrp, false),
+    'verify_stock',     coalesce(f->'verify_stock' = 'true'::jsonb and v_mrp, false),
+    'log_claims',       coalesce(f->'log_claims' = 'true'::jsonb, false),
+    'manage_products',  coalesce(f->'manage_products' = 'true'::jsonb and v_dp, false),
+    'manage_team',      coalesce(f->'manage_team' = 'true'::jsonb and p_role = 'manager', false)
+  );
+end $$;
+
+-- The caller's effective flag (false when signed out, inactive, unapproved or unknown key). Used by RLS and RPCs.
+create or replace function app.has_permission(p_permission text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce((
+    select app.effective_permissions(p.role::text, p.department, p.permissions) -> p_permission = 'true'::jsonb
+      from public.profiles p
+     where p.id = (select auth.uid()) and p.is_active and p.approval_status = 'APPROVED'
+  ), false)
+$$;
+
+create or replace function app.is_manager() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(app.role()::text = 'manager', false)
+$$;
+
+create or replace function app.is_internal() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select app.is_internal_role(app.role()::text)
+$$;
+
+create or replace function app.can_manage_customers() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select app.has_permission('manage_customers')
+$$;
+
+-- Orders, quotations, PIs and payments: anyone who creates orders or verifies stock (all of them need view_mrp).
+create or replace function app.can_work_orders() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select app.has_permission('create_orders') or app.has_permission('verify_stock')
+$$;
+
+-- Legacy name kept for the M4/M5 RPCs and policies: "a commercial user" = owner, customer handlers, order handlers.
+-- Same answer as before for super_admin / sales_staff / warehouse_staff with their default flags.
+create or replace function app.is_sales_or_admin() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(app.role()::text = 'super_admin', false) or app.can_manage_customers() or app.can_work_orders()
+$$;
+
+-- RPC for the app: the signed-in person's effective flags (all false when not active + approved).
+create or replace function public.my_permissions() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce((
+    select app.effective_permissions(p.role::text, p.department, p.permissions)
+      from public.profiles p
+     where p.id = (select auth.uid()) and p.is_active and p.approval_status = 'APPROVED'
+  ), app.default_permissions(null))
+$$;
+
+-- Guard for every profile write:
+--   1. permissions must be an object of known keys with boolean values
+--   2. defaults: INSERT with '{}' gets the role defaults; a role change that leaves the flags untouched gets the new role's defaults
+--   3. manager_id must point at a manager or the owner (checked when it changes); an owner has no manager; nobody manages themselves
+--   4. caller: service role / SQL (no auth.uid()) and the owner may write anything; a manager only their own team, only
+--      operational roles, and only flags they hold themselves; any other session is refused
+--   5. the ceilings are applied to what is stored (effective_permissions)
+create or replace function app.guard_profile_write() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid    uuid := auth.uid();
+  v_caller text;
+  v_key    text;
+  v_prev   jsonb;
+  v_mgr    text;
+begin
+  if new.permissions is null then
+    new.permissions := '{}'::jsonb;
+  end if;
+  if jsonb_typeof(new.permissions) <> 'object' then
+    raise exception 'permissions must be a JSON object' using errcode = '22023';
+  end if;
+  for v_key in select jsonb_object_keys(new.permissions) loop
+    if not (v_key = any(app.permission_keys())) then
+      raise exception 'Unknown permission "%"', v_key using errcode = '22023';
+    end if;
+    if jsonb_typeof(new.permissions -> v_key) <> 'boolean' then
+      raise exception 'Permission "%" must be true or false', v_key using errcode = '22023';
+    end if;
+  end loop;
+
+  if tg_op = 'INSERT' then
+    if new.permissions = '{}'::jsonb then
+      new.permissions := app.default_permissions(new.role::text);
+    end if;
+  elsif new.role is distinct from old.role and new.permissions = old.permissions then
+    new.permissions := app.default_permissions(new.role::text);
+  end if;
+
+  if new.manager_id is not null and (tg_op = 'INSERT' or new.manager_id is distinct from old.manager_id) then
+    if new.manager_id = new.id then
+      raise exception 'A person cannot be their own manager' using errcode = '22023';
+    end if;
+    select p.role::text into v_mgr from public.profiles p where p.id = new.manager_id;
+    if v_mgr is null or v_mgr not in ('manager','super_admin') then
+      raise exception 'manager_id must point at a manager or the owner' using errcode = '22023';
+    end if;
+  end if;
+  if new.role::text = 'super_admin' and new.manager_id is not null then
+    raise exception 'The owner account has no manager' using errcode = '22023';
+  end if;
+
+  if v_uid is not null and coalesce(auth.role(), '') <> 'service_role' then
+    v_caller := app.role()::text;
+    if v_caller = 'super_admin' then
+      null; -- the owner may set anything; the ceilings below still apply
+    elsif v_caller = 'manager' then
+      if not app.is_team_role(new.role::text) then
+        raise exception 'Managers can only add sales, warehouse, accounts or production staff' using errcode = '42501';
+      end if;
+      if new.manager_id is distinct from v_uid then
+        raise exception 'Managers can only manage people in their own team' using errcode = '42501';
+      end if;
+      if tg_op = 'UPDATE' and (old.manager_id is distinct from v_uid or not app.is_team_role(old.role::text)) then
+        raise exception 'Managers can only manage people in their own team' using errcode = '42501';
+      end if;
+      if new.dealer_org_id is not null then
+        raise exception 'Managers cannot attach dealer organisations' using errcode = '42501';
+      end if;
+      v_prev := case when tg_op = 'UPDATE' then app.effective_permissions(old.role::text, old.department, old.permissions) else '{}'::jsonb end;
+      foreach v_key in array app.permission_keys() loop
+        if new.permissions -> v_key = 'true'::jsonb
+           and coalesce(v_prev -> v_key, 'false'::jsonb) <> 'true'::jsonb
+           and not app.has_permission(v_key) then
+          raise exception 'You cannot grant "%" because you do not have it yourself', v_key using errcode = '42501';
+        end if;
+      end loop;
+    else
+      raise exception 'Only the owner or a manager can change staff accounts' using errcode = '42501';
+    end if;
+  end if;
+
+  new.permissions := app.effective_permissions(new.role::text, new.department, new.permissions);
+  return new;
+end $$;
+
+drop trigger if exists profiles_guard_write on public.profiles;
+create trigger profiles_guard_write before insert or update on public.profiles
+  for each row execute function app.guard_profile_write();
+
+-- Backfill: existing rows get their role defaults (the trigger clamps them). Rows that already have flags are re-clamped only.
+update public.profiles set permissions = app.default_permissions(role::text) where permissions = '{}'::jsonb;
+update public.profiles set permissions = permissions
+ where permissions is distinct from app.effective_permissions(role::text, department, permissions);
+
+-- Belt and braces: even with the trigger disabled, stored flags can never break the price ceilings.
+alter table public.profiles drop constraint if exists profiles_permissions_object;
+alter table public.profiles add constraint profiles_permissions_object check (jsonb_typeof(permissions) = 'object');
+alter table public.profiles drop constraint if exists profiles_dp_needs_mrp;
+alter table public.profiles add constraint profiles_dp_needs_mrp check (
+  permissions -> 'view_dp' is distinct from 'true'::jsonb or permissions -> 'view_mrp' = 'true'::jsonb
+);
+alter table public.profiles drop constraint if exists profiles_price_ceiling;
+alter table public.profiles add constraint profiles_price_ceiling check (
+  not app.is_price_blocked(role::text, department)
+  or (permissions -> 'view_mrp' is distinct from 'true'::jsonb and permissions -> 'view_dp' is distinct from 'true'::jsonb)
+);
+-- <<< 008:functions
 
 -- ---------------------------------------------------------------------
 -- 3. products

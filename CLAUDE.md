@@ -13,34 +13,35 @@ Schema reference: `docs/DB_SCHEMA.md`. Update TASKS.md (`- [x]`) as work lands.
 
 ## Folder map
 ```
-supabase/migrations/   001 schema+functions, 002 RLS+views+storage, 003 search+claims, 004 staff card fields, 005 passkeys, 006 customer visits (M4 RPCs); seed.sql
+supabase/migrations/   001 schema+functions, 002 RLS+views+storage, 003 search+claims, 004 staff card fields, 005 passkeys, 006 customer visits (M4 RPCs), 007 orders, 008 manager hierarchy + permissions; seed.sql
 scripts/local-supabase/ zero-Docker local Supabase (PGlite + Auth/REST/Storage shim), dev seeds, `dev:local` runner. Dev tooling only: the only src/ code aware of it is `src/lib/supabase/local-proxy.ts` (no-op with a real Supabase URL)
-scripts/create-admin.ts, src/middleware.ts  bootstrap first super_admin; session refresh + redirect unauthenticated → /login (covers /p/[sku])
+scripts/create-admin.ts, scripts/import-staff-excel.ts (`npm run import:staff`), src/middleware.ts  bootstrap first super_admin; session refresh + redirect unauthenticated → /login (covers /p/[sku])
 src/lib/supabase/       server.ts (RSC/actions), client.ts (browser), admin.ts (service role, server-only)
-src/lib/auth/           roles.ts (capabilities), session.ts (getSessionProfile, requireRole), portal.ts (which door a role may use)
+src/lib/auth/           permissions.ts (flags, ceilings, canAccess, getHomeRouteForUser; mirrors SQL), roles.ts (capabilities from flags), session.ts (getSessionProfile, requireRole/requirePermission, authorize/authorizePermission), portal.ts (which door a role may use)
 src/lib/catalogue.ts    ROLE-AWARE reads (getViewer, listCatalogue, getProductDetail, resolveSku, searchProducts). getViewer is the ONE place that decides price mode
-src/lib/catalogue-shared.ts, price-guard.ts  brand views/price mode/payload types (client-safe); assertPriceFree() throws if a price key reaches a price-free viewer
+src/lib/catalogue-shared.ts, price-guard.ts  brand views/price mode/payload types (client-safe); guardPricePayload(): no price key for a price-free viewer, no DP key for an MRP-only one
 src/lib/customer-session.ts  active visit: signed httpOnly cookie `indfurn_visit` (names the visit only; customer/segment re-read through RLS every request)
 src/lib/customers.ts, leads.ts  sales/admin reads: returning lookup, directory, detail, expo leads (server-only, RLS applies)
 src/lib/gst/            types + rateGstHealth, deterministic mock, adapter (Sandbox.co.in + 30-day gst_cache via service role)
 src/lib/validation/, images/, qr/  zod schemas shared by forms/actions/import; WebP compression + watermark (client); QR payloads + sticker PDFs
 src/lib/orders.ts, money.ts, payments/adapter.ts, pdf/order-pdf.ts  M5: server order logic, paise maths (shared with the browser preview), Razorpay + mock, A4 PDFs
 src/lib/webauthn/       passkeys: rp.ts (rpID/origin from the host, allowlisted), store.ts (service role), client.ts (browser)
-src/app/login/          STAFF portal (sales/warehouse): scan ID card barcode or QR / typed ID, then Face ID / fingerprint or password
-src/app/admin/login/    OWNER/ADMIN portal (super_admin): ID + password or 1-tap Face ID / fingerprint, no scanner
-src/app/(internal)/     authenticated shell: catalogue, products/[id], p/[sku], scan, claims, customers (new, [id]); orders (list, [id]); admin/* = super_admin only (admin/leads = expo leads + .xlsx)
+src/app/login/          STAFF portal (managers + all operational roles): scan ID card barcode or QR / typed ID, then Face ID / fingerprint or password
+src/app/owner/login/    OWNER portal (super_admin only, unlisted, noindex): ID + password or 1-tap Face ID / fingerprint, no scanner
+src/app/(internal)/     authenticated shell: catalogue, products/[id], p/[sku], scan, claims, customers (new, [id]); orders (list, [id]); team (owner + managers with manage_team: add staff, switches, reset password, ID cards); admin/* = super_admin only (admin/leads = expo leads + .xlsx)
 src/app/api/            auth/employee-lookup, webauthn/*, customers/{lookup,search} (POST only, PII never in URLs), gst/verify (sales/admin, rate limited), search, orders/{items,[id]}, docs/[id]/pdf, payments/{create-link,mock-pay}, webhooks/razorpay (public, HMAC)
 ```
 
 ## Non-negotiable rules
-1. **Warehouse sees zero prices.** `warehouse_staff` must never receive `dp_price`, `mrp_price`, `price_delta`
-   or any computed price in any payload (RSC props, JSON, action results). Warehouse code paths read ONLY
-   `products_public` / `product_variants_public` (all reads go through `src/lib/catalogue.ts`, which runs
-   `assertPriceFree` on warehouse payloads). Base tables `products` / `product_variants` are RLS-limited to
-   `super_admin` + `sales_staff`. Never pass `key: undefined` for a price to a client component: the key is still serialized.
+1. **Warehouse sees zero prices.** `warehouse_staff`, `production_staff` and anyone in a Warehouse/Production department never hold
+   `view_mrp`/`view_dp` (SQL ceiling) and must never receive `dp_price`, `mrp_price`, `price_delta` or any computed price in any payload
+   (RSC props, JSON, action results). Without `view_mrp`, code reads ONLY `products_public` / `product_variants_public` (all reads go through
+   `src/lib/catalogue.ts`, which runs `guardPricePayload`). RLS: `products` (has dp_price) needs `view_dp`; `products_mrp` (view, no dp_price)
+   and `product_variants` need `view_mrp`. Never pass `key: undefined` for a price to a client component: the key is still serialized.
 2. **DP is B2B-only.** Never ship `dp_price` to the client "hidden". `getViewer()` decides: active RETAIL/ARCHITECT_DESIGNER visit => server selects
    MRP-only columns and the DP toggle is locked (the `indfurn_price_mode` cookie is ignored, `setPriceMode` refuses 'dealer'); active B2B visit => DP + MRP
-   (cookie may drop to MRP for presenting); no active customer => cookie-driven, default MRP only. Warehouse never resolves a customer.
+   (cookie may drop to MRP for presenting); no active customer => cookie-driven, default MRP only. No `view_dp` => always MRP (`products_mrp`), no toggle,
+   B2B orders refused. Warehouse never resolves a customer.
    `dealer_staff` (Phase 2) reads `products_dealer` where `dp_price` is NULL and only `marked_up_price` is set.
 3. **A scan never authenticates.** The ID card barcode (Staff ID only) and QR (full details) only fill in the employee code.
    Sign-in always needs the password OR a verified passkey (Face ID / fingerprint, user verification required). Never read
@@ -72,17 +73,35 @@ src/app/api/            auth/employee-lookup, webauthn/*, customers/{lookup,sear
 - Advance: `apply_advance` (atomic, idempotent per payment id): discount = `round2(advance_paid × rate/100)`, balance = `max(0, total − advance − discount)`; overpayment refused; "Full settlement" = max advance with balance 0.
 - Webhook `/api/webhooks/razorpay` is public but trusts only the HMAC-SHA256 of the raw body (constant-time). `PAYMENT_MOCK_MODE` must be exactly `true` to mock; "Simulate payment" posts a SIGNED event to that same route.
 
-## Roles
-`super_admin` (everything) · `sales_staff` (catalogue, customers, orders/QT/PI, payments, claims) · `warehouse_staff` (search, scan, price-free product view, claims) ·
-Phase 2: `dealer_owner`, `dealer_staff`. A role counts only when `profiles.is_active` and `approval_status = 'APPROVED'` (`app.role()` is NULL otherwise).
+## Roles and permissions (Phase A, migration 008)
+Owner → Managers → feature-controlled staff. Roles: `super_admin` (owner, everything) · `manager` (own team via `manager_id`) · `sales_staff` · `warehouse_staff` ·
+`accounts_staff` · `production_staff` · Phase 2: `dealer_owner`, `dealer_staff`. A role counts only when `profiles.is_active` and `approval_status = 'APPROVED'`.
+- `profiles.permissions` jsonb flags: view_catalogue, view_mrp, view_dp, manage_customers, create_orders, verify_stock, log_claims, manage_products, manage_team.
+  Empty on insert (or a role change that leaves flags alone) = role defaults. The trigger `app.guard_profile_write` validates keys, applies ceilings and stores the result.
+- Ceilings (SQL `app.effective_permissions`, TS `effectivePermissions` must match; smoke checks 120 cases): view_dp needs view_mrp; create_orders/verify_stock need view_mrp;
+  manage_products needs view_dp; warehouse/production roles and Warehouse/Production departments get no prices, customers or orders; manage_team only for managers.
+- Gate with flags, not role lists: `requirePermission` / `authorizePermission` / `canAccess`; RLS uses `app.has_permission(text)`, `app.can_manage_customers()`,
+  `app.can_work_orders()`. `app.is_sales_or_admin()` is kept for the M4/M5 RPCs (= owner or customer/order handler). Owner-only pages stay `requireRole(['super_admin'])`.
+- Managers write `profiles` with THEIR session (never the service role), so RLS + trigger apply: only `manager_id = auth.uid()`, only TEAM_ROLES, never a flag they lack.
+  Product writes are still owner-only (`admin_upsert_products`) even with `manage_products`.
+
+## Control panels (Phase B)
+- **Pages and APIs are gated by flags on the server**, not by hidden buttons: catalogue, `/products/[id]`, `/p/[sku]`, `/scan`, `/api/search` need `view_catalogue`; customers `manage_customers`; orders `create_orders`/`verify_stock`; claims `log_claims`; `/admin/*` owner; `/team` owner or a manager with `manage_team`. A refused page redirects to `/?denied=1` (pages with a `loading.tsx` send it as an in-stream redirect, no data), a refused API answers 403 (401 only when the session ended). Nav, Home cards and the top-bar search/scan come from the same flags (`src/lib/nav.ts`, `can()` in `roles.ts`).
+- `/admin/employees` (owner): department + status pills, search, one-tap Active switch, per-person feature switches, role, department and `manager_id` pickers. `/team` (manager): only `manager_id = me` and team roles; the owner opens any manager's team with `?manager=<id>`. Both use `PermissionSwitches` (`permissionStates` / `togglePermission` in `permissions.ts`: locked when a ceiling or the manager's own flags forbid it; turning MRP off cascades). Postgres re-checks every write.
+- `/team` actions (`team/actions.ts`) write profiles with the caller's session; the service role only creates / bans / resets the Auth login, after membership is proven. A manager's new hire starts from role defaults AND-ed with the manager's own flags.
+- Roster import: `npm run import:staff [-- --file <path>] [-- --dry-run] [-- --password <temp>] [-- --yes]`; two-pass, idempotent, never touches an existing password; new people's one-time passwords go to `.local-supabase/staff-initial-passwords.csv`. Department -> manager/role rules live in `DEPT_RULES`. `staff-data/`, `*Staff*.xlsx` and `.local-supabase/` are git-ignored (real PII).
+- Dev seed: IN1026 (warehouse manager, no prices), VN1004 (sales manager), IN1032, IN1027, IN1001 (inactive) mirror real roster IDs; EMP-004 / EMP-005 are the no-DP manager + accounts. After pulling these changes run `npm run local:reset` (stop dev:local first), or the old VN1001/VN1002 seeds stay.
+- Smoke checks that `/login` has no owner/admin door reference; the password sign-in server action itself is not driven over HTTP (the door rule `roleAllowedInPortal`, lookup and passkey routes are).
 
 ## Sign-in doors and passkeys
-- `/login` = staff portal (`sales_staff`, `warehouse_staff`). `/admin/login` = owner/admin portal (`super_admin`). The rule lives in `src/lib/auth/portal.ts`
-  and is enforced on the server (sign-in action, lookup, passkey routes); the other door answers with a pointer, never a session.
-  Middleware: `/admin/login` is public by EXACT match; every other `/admin/*` stays protected.
+- `/login` = staff portal (managers + operational roles). `/owner/login` = owner portal (`super_admin`), unlisted: never linked, never a redirect target
+  (signed-out users and sign-out always go to `/login`). Rule in `src/lib/auth/portal.ts`, enforced on the server (sign-in action, lookup, passkey routes).
+  A wrong-door attempt gets the SAME answer as an unknown/inactive ID (lookup `{found:false}`, generic sign-in error, passkey 401): staff cannot probe owner IDs.
+- Middleware: `/owner/login` public by exact match; `/admin/*` needs super_admin and `/team/*` super_admin/manager (checked again in layouts).
+  After sign-in, no `next` => `getHomeRouteForUser` (owner /admin/employees, manager /team, sales /catalogue, accounts /orders, price-free /scan).
 - Passkeys (WebAuthn, `@simplewebauthn`): register after a normal sign-in (`/account`); `login/verify` checks challenge, origin, rpID, signature, counter and user verification, then
   mints a normal session (admin `generateLink` + `verifyOtp`). rpID/origin: localhost, `*.trycloudflare.com` (non-prod), the `NEXT_PUBLIC_APP_URL` host, `WEBAUTHN_ALLOWED_HOSTS`.
-- Dev tunnel: `allowedDevOrigins` lets `*.trycloudflare.com` load `/_next/*`; a local Supabase URL is proxied via `/api/local-supabase/*`.
+- Dev tunnel (phone over Cloudflare, localhost keeps working): `allowedDevOrigins` lets `*.trycloudflare.com` load `/_next/*`; `serverActions.allowedOrigins` trusts localhost:3000, `*.trycloudflare.com`, the `NEXT_PUBLIC_APP_URL` host and `WEBAUTHN_ALLOWED_HOSTS`; a local Supabase URL is proxied via `/api/local-supabase/*` (browser calls and image URLs). The passkey rpID/origin come from `x-forwarded-host` / `x-forwarded-proto`, so `NEXT_PUBLIC_APP_URL=http://localhost:3000` can stay (it only affects the URL printed on QR stickers). Middleware redirects are built from the forwarded host/proto (never nextUrl's localhost). Cookie `Secure` follows `x-forwarded-proto` (`isHttpsRequest`), not NODE_ENV. Start: `npm run dev:local`, then in a second terminal `cloudflared tunnel --url http://localhost:3000` and open the printed https URL on the phone.
 
 ## Auth details
 Staff sign in with a synthetic email `<employee_code lowercased>@staff.indfurn.local` + password (`src/lib/auth/employee.ts`); admin creates staff from `/admin/employees`.
@@ -108,10 +127,10 @@ npm run typecheck | lint | build   # tsc --noEmit | eslint | next build
 npm run create-admin # first super_admin (needs SUPABASE_SERVICE_ROLE_KEY in .env.local)
 npm run dev:local    # local Supabase (PGlite, no Docker/cloud) + Next.js; writes .env.local, prints logins (EMP-001/002/003)
 npm run local:reset  # wipe + re-seed .local-supabase (stop dev:local first); import:products = real catalogue from products/ (dev:local runs it)
-npm run local:smoke  # self-test of the running local Supabase + app (240+ checks; the HTTP, passkey, M4 and M5 checks need dev:local up)
+npm run local:smoke  # self-test of the running local Supabase + app (386 checks; the HTTP, passkey, M4 and M5 checks need dev:local up)
 ```
 Local dev: `dev:local` re-applies 00_platform + migrations + seed.sql when they change. The shim runs each request as the caller's Postgres role (RLS is real); if the app needs a
-PostgREST/Storage feature it lacks, extend `scripts/local-supabase/` and add a check to `smoke.ts`. Migrations: run `001_*.sql` … `007_*.sql` in order, then `supabase/seed.sql`
+PostgREST/Storage feature it lacks, extend `scripts/local-supabase/` and add a check to `smoke.ts`. Migrations: run `001_*.sql` … `008_*.sql` in order, then `supabase/seed.sql`
 (idempotent, any order). Test SQL in PGlite first. After changing SQL, update `docs/DB_SCHEMA.md`.
 
 ## Project skills (.claude/skills)

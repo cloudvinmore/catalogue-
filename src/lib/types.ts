@@ -1,4 +1,7 @@
-export const INTERNAL_ROLES = ['super_admin', 'sales_staff', 'warehouse_staff'] as const;
+import type { PermissionSet } from '@/lib/auth/permissions';
+
+/** Owner → Managers → feature-controlled staff. Order = the order roles are offered in pickers. */
+export const INTERNAL_ROLES = ['super_admin', 'manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff'] as const;
 export const DEALER_ROLES = ['dealer_owner', 'dealer_staff'] as const;
 export type InternalRole = (typeof INTERNAL_ROLES)[number];
 export type UserRole = InternalRole | (typeof DEALER_ROLES)[number];
@@ -13,9 +16,12 @@ export const BRAND_LABEL: Record<Brand, string> = {
 };
 
 export const ROLE_LABEL: Record<UserRole, string> = {
-  super_admin: 'Admin',
+  super_admin: 'Owner',
+  manager: 'Manager',
   sales_staff: 'Sales',
   warehouse_staff: 'Warehouse',
+  accounts_staff: 'Accounts',
+  production_staff: 'Production',
   dealer_owner: 'Dealer owner',
   dealer_staff: 'Dealer staff',
 };
@@ -27,9 +33,17 @@ export interface SessionProfile {
   designation: string | null;
   department: string | null;
   role: UserRole;
+  /** Reporting line (Phase A): the manager or owner this person reports to. */
+  manager_id: string | null;
+  /** Effective feature flags: stored flags with every role/department ceiling applied (see src/lib/auth/permissions.ts). */
+  permissions: PermissionSet;
 }
 
-export interface EmployeeRow extends SessionProfile {
+export interface EmployeeRow extends Omit<SessionProfile, 'permissions' | 'manager_id'> {
+  /** Reporting line: the manager (or owner) this person reports to. */
+  manager_id: string | null;
+  /** Stored flags (the effective set comes from effectivePermissions(role, department, permissions)). */
+  permissions: Record<string, unknown>;
   phone: string | null;
   organisation: string | null;
   doj: string | null;

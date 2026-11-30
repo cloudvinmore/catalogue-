@@ -1,0 +1,85 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { requireRole } from '@/lib/auth/session';
+import { TEAM_ROLES } from '@/lib/auth/permissions';
+import { createClient } from '@/lib/supabase/server';
+import { Select } from '@/components/ui/form';
+import type { EmployeeRow } from '@/lib/types';
+import { TeamView } from './team-view';
+
+export const metadata: Metadata = { title: 'Team' };
+
+const COLUMNS = 'id, employee_code, full_name, phone, designation, department, organisation, doj, blood_group, emergency_phone, role, is_active, approval_status, created_at, manager_id, permissions';
+
+/**
+ * A manager sees ONLY the people who report to them (manager_id = their id). The owner opens the same screen for any manager
+ * (?manager=<id>). The layout already requires the manage_team flag; every write is checked again in ./actions and in Postgres.
+ */
+export default async function TeamPage({ searchParams }: { searchParams: Promise<{ manager?: string }> }) {
+  const me = await requireRole(['super_admin', 'manager']);
+  const { manager } = await searchParams;
+  const supabase = await createClient();
+
+  let leader = { id: me.id, full_name: me.full_name, department: me.department, organisation: null as string | null };
+  let managers: { id: string; full_name: string; employee_code: string | null; department: string | null }[] = [];
+
+  if (me.role === 'super_admin') {
+    const { data } = await supabase.from('profiles').select('id, full_name, employee_code, department, organisation').eq('role', 'manager').eq('is_active', true).order('employee_code');
+    managers = data ?? [];
+    const chosen = (data ?? []).find((m) => m.id === manager) ?? (data ?? [])[0];
+    if (!chosen) {
+      return (
+        <div className="flex max-w-xl flex-col gap-2">
+          <h1 className="text-[26px] leading-tight font-semibold">Team</h1>
+          <p className="text-muted">There are no active managers yet. Add one from the staff list, then open their team here.</p>
+          <Link href="/admin/employees" className="underline underline-offset-4">
+            Go to staff
+          </Link>
+        </div>
+      );
+    }
+    leader = { id: chosen.id, full_name: chosen.full_name, department: chosen.department, organisation: chosen.organisation };
+  } else {
+    const { data } = await supabase.from('profiles').select('organisation').eq('id', me.id).maybeSingle();
+    leader.organisation = data?.organisation ?? null;
+  }
+
+  const { data } = await supabase.from('profiles').select(COLUMNS).eq('manager_id', leader.id).in('role', TEAM_ROLES).order('employee_code');
+  const team = (data ?? []) as EmployeeRow[];
+
+  return (
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+      <div>
+        <h1 className="text-[26px] leading-tight font-semibold">{me.role === 'super_admin' ? `${leader.full_name.split(/\s+/)[0]}’s team` : 'Your team'}</h1>
+        <p className="text-muted">{leader.department ?? 'Your department'}. Add people, switch features on or off, and print their ID cards.</p>
+      </div>
+
+      {me.role === 'super_admin' && managers.length > 1 ? (
+        <form className="flex items-center gap-2" action="/team" method="get">
+          <label htmlFor="manager" className="text-sm font-medium">
+            Team of
+          </label>
+          <Select id="manager" name="manager" defaultValue={leader.id} className="max-w-xs">
+            {managers.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.full_name} ({m.employee_code})
+              </option>
+            ))}
+          </Select>
+          <button className="h-11 rounded-full border border-line-strong bg-surface px-4 text-sm font-semibold hover:border-ink" type="submit">
+            Open
+          </button>
+        </form>
+      ) : null}
+
+      <TeamView
+        team={team}
+        leaderId={leader.id}
+        leaderDepartment={leader.department}
+        leaderOrganisation={leader.organisation}
+        holder={me.role === 'manager' ? me.permissions : undefined}
+        asOwner={me.role === 'super_admin'}
+      />
+    </div>
+  );
+}

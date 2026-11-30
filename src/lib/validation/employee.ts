@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { EMPLOYEE_CODE_RE } from '@/lib/auth/employee';
+import { PERMISSIONS, TEAM_ROLES, type Permission } from '@/lib/auth/permissions';
 import { INTERNAL_ROLES } from '@/lib/types';
 
 export const password = z
@@ -57,6 +58,15 @@ export const cardFields = {
   emergency_phone: mobile,
 };
 
+/** Feature flags sent from the console: known keys only, true/false only. Ceilings are applied by Postgres (and shown by permissionStates). */
+export const permissionsSchema = z
+  .object(Object.fromEntries(PERMISSIONS.map((k) => [k, z.boolean()])) as Record<Permission, z.ZodBoolean>)
+  .partial()
+  .strict();
+
+/** Reporting line: a profile id, or '' for nobody. The database checks that it is a manager or the owner. */
+export const managerId = z.union([z.string().uuid(), z.literal('')]).default('');
+
 export const employeeSchema = z.object({
   employee_code: z.string().trim().toUpperCase().regex(EMPLOYEE_CODE_RE, 'Like IN1026 or EMP-014 (letters, numbers, dash)'),
   full_name: z.string().trim().min(2, 'Enter the full name').max(100),
@@ -65,9 +75,22 @@ export const employeeSchema = z.object({
   department: z.string().trim().max(60).default(''),
   ...cardFields,
   role: z.enum(INTERNAL_ROLES, { error: 'Choose a role' }),
+  manager_id: managerId,
   password,
 });
 export type EmployeeInput = z.input<typeof employeeSchema>;
+
+/** A manager adding to their own team: no manager role, department and reporting line are set by the server. */
+export const teamMemberSchema = z.object({
+  employee_code: employeeSchema.shape.employee_code,
+  full_name: employeeSchema.shape.full_name,
+  phone: mobile,
+  designation: employeeSchema.shape.designation,
+  ...cardFields,
+  role: z.enum(TEAM_ROLES, { error: 'Choose a role' }),
+  password,
+});
+export type TeamMemberInput = z.input<typeof teamMemberSchema>;
 
 export const settingsSchema = z.object({
   default_advance_discount_rate: z.number().min(0).max(50),

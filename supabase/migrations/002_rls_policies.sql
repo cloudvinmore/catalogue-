@@ -3,8 +3,9 @@
 -- Idempotent. Run AFTER 001_initial_schema.sql.
 --
 -- Price isolation model:
---   * public.products / public.product_variants (base tables, contain prices)
---       SELECT only for super_admin + sales_staff.
+--   * public.products (base table, contains dp_price) SELECT needs the view_dp permission;
+--       public.product_variants needs view_mrp; public.products_mrp (view, no dp_price) needs view_mrp.
+--       Permissions and their hard ceilings live in the Phase A block (also 008_manager_hierarchy_permissions.sql).
 --   * public.products_public / public.product_variants_public (views, NO price
 --       columns) for every active internal role incl. warehouse_staff.
 --   * public.products_dealer (Phase 2 view) — brand-pool + rule filtered;
@@ -60,10 +61,6 @@ drop policy if exists profiles_select_self on public.profiles;
 create policy profiles_select_self on public.profiles for select to authenticated
   using (id = (select auth.uid()));
 
-drop policy if exists profiles_select_internal on public.profiles;
-create policy profiles_select_internal on public.profiles for select to authenticated
-  using ((select app.is_internal()) and role in ('super_admin','sales_staff','warehouse_staff'));
-
 drop policy if exists profiles_select_admin on public.profiles;
 create policy profiles_select_admin on public.profiles for select to authenticated
   using ((select app.is_admin()));
@@ -95,9 +92,6 @@ create policy dealer_orgs_owner_update on public.dealer_orgs for update to authe
 -- ---------------------------------------------------------------------
 -- products / product_variants (base tables WITH prices)
 -- ---------------------------------------------------------------------
-drop policy if exists products_select_sales on public.products;
-create policy products_select_sales on public.products for select to authenticated
-  using ((select app.is_sales_or_admin()));
 
 drop policy if exists products_admin_insert on public.products;
 create policy products_admin_insert on public.products for insert to authenticated
@@ -108,10 +102,6 @@ create policy products_admin_update on public.products for update to authenticat
 drop policy if exists products_admin_delete on public.products;
 create policy products_admin_delete on public.products for delete to authenticated
   using ((select app.is_admin()));
-
-drop policy if exists variants_select_sales on public.product_variants;
-create policy variants_select_sales on public.product_variants for select to authenticated
-  using ((select app.is_sales_or_admin()));
 
 drop policy if exists variants_admin_insert on public.product_variants;
 create policy variants_admin_insert on public.product_variants for insert to authenticated
@@ -185,28 +175,10 @@ create policy dealer_rules_owner_select on public.dealer_catalogue_rules for sel
 -- ---------------------------------------------------------------------
 -- customers / customer_visits  (sales + admin only; delete admin only)
 -- ---------------------------------------------------------------------
-drop policy if exists customers_sales_select on public.customers;
-create policy customers_sales_select on public.customers for select to authenticated
-  using ((select app.is_sales_or_admin()));
-drop policy if exists customers_sales_insert on public.customers;
-create policy customers_sales_insert on public.customers for insert to authenticated
-  with check ((select app.is_sales_or_admin()));
-drop policy if exists customers_sales_update on public.customers;
-create policy customers_sales_update on public.customers for update to authenticated
-  using ((select app.is_sales_or_admin())) with check ((select app.is_sales_or_admin()));
 drop policy if exists customers_admin_delete on public.customers;
 create policy customers_admin_delete on public.customers for delete to authenticated
   using ((select app.is_admin()));
 
-drop policy if exists visits_sales_select on public.customer_visits;
-create policy visits_sales_select on public.customer_visits for select to authenticated
-  using ((select app.is_sales_or_admin()));
-drop policy if exists visits_sales_insert on public.customer_visits;
-create policy visits_sales_insert on public.customer_visits for insert to authenticated
-  with check ((select app.is_sales_or_admin()));
-drop policy if exists visits_sales_update on public.customer_visits;
-create policy visits_sales_update on public.customer_visits for update to authenticated
-  using ((select app.is_sales_or_admin())) with check ((select app.is_sales_or_admin()));
 drop policy if exists visits_admin_delete on public.customer_visits;
 create policy visits_admin_delete on public.customer_visits for delete to authenticated
   using ((select app.is_admin()));
@@ -221,38 +193,9 @@ create policy gst_cache_admin_select on public.gst_cache for select to authentic
 -- ---------------------------------------------------------------------
 -- orders_quotes / order_items (locked-PI guard is a trigger in 001)
 -- ---------------------------------------------------------------------
-drop policy if exists orders_sales_select on public.orders_quotes;
-create policy orders_sales_select on public.orders_quotes for select to authenticated
-  using ((select app.is_sales_or_admin()));
-drop policy if exists orders_sales_insert on public.orders_quotes;
-create policy orders_sales_insert on public.orders_quotes for insert to authenticated
-  with check ((select app.is_sales_or_admin()));
-drop policy if exists orders_sales_update on public.orders_quotes;
-create policy orders_sales_update on public.orders_quotes for update to authenticated
-  using ((select app.is_sales_or_admin())) with check ((select app.is_sales_or_admin()));
 drop policy if exists orders_admin_delete on public.orders_quotes;
 create policy orders_admin_delete on public.orders_quotes for delete to authenticated
   using ((select app.is_admin()) and status = 'DRAFT');
-
-drop policy if exists items_sales_select on public.order_items;
-create policy items_sales_select on public.order_items for select to authenticated
-  using ((select app.is_sales_or_admin()));
-drop policy if exists items_sales_insert on public.order_items;
-create policy items_sales_insert on public.order_items for insert to authenticated
-  with check ((select app.is_sales_or_admin()));
-drop policy if exists items_sales_update on public.order_items;
-create policy items_sales_update on public.order_items for update to authenticated
-  using ((select app.is_sales_or_admin())) with check ((select app.is_sales_or_admin()));
-drop policy if exists items_sales_delete on public.order_items;
-create policy items_sales_delete on public.order_items for delete to authenticated
-  using ((select app.is_sales_or_admin()));
-
--- ---------------------------------------------------------------------
--- payment_links: read by sales/admin; written only by the server (service role).
--- ---------------------------------------------------------------------
-drop policy if exists payment_links_sales_select on public.payment_links;
-create policy payment_links_sales_select on public.payment_links for select to authenticated
-  using ((select app.is_sales_or_admin()));
 
 -- ---------------------------------------------------------------------
 -- damage_claims: any internal user logs; admin sees/resolves all.
@@ -307,9 +250,6 @@ drop policy if exists "product images: admin delete" on storage.objects;
 create policy "product images: admin delete" on storage.objects for delete to authenticated
   using (bucket_id = 'product-images' and (select app.is_admin()));
 
-drop policy if exists "visiting cards: sales read" on storage.objects;
-create policy "visiting cards: sales read" on storage.objects for select to authenticated
-  using (bucket_id = 'visiting-cards' and (select app.is_sales_or_admin()));
 drop policy if exists "visiting cards: admin delete" on storage.objects;
 create policy "visiting cards: admin delete" on storage.objects for delete to authenticated
   using (bucket_id = 'visiting-cards' and (select app.is_admin()));
@@ -350,32 +290,8 @@ grant execute on function public.start_customer_visit(uuid, public.brand_view) t
 grant execute on function public.record_visit_interest(uuid, uuid, text[]) to authenticated, service_role;
 
 -- ---------------------------------------------------------------------
--- Claims: warehouse logs claims but never links a customer (customer data is sales/admin only)
+-- Milestone 5 (also in 007): order RPC grants; advances are written only by public.apply_advance (order_payments read policy: Phase A block)
 -- ---------------------------------------------------------------------
-drop policy if exists claims_internal_insert on public.damage_claims;
-create policy claims_internal_insert on public.damage_claims for insert to authenticated
-  with check (
-    (select app.is_internal()) and logged_by = (select auth.uid()) and status = 'OPEN'
-    and (customer_id is null or (select app.is_sales_or_admin()))
-  );
-
--- ---------------------------------------------------------------------
--- Visiting cards: upload only into cards/<your own uid>/...
--- ---------------------------------------------------------------------
-drop policy if exists "visiting cards: sales insert" on storage.objects;
-create policy "visiting cards: sales insert" on storage.objects for insert to authenticated
-  with check (
-    bucket_id = 'visiting-cards' and (select app.is_sales_or_admin())
-    and (storage.foldername(name))[1] = 'cards'
-    and (storage.foldername(name))[2] = (select auth.uid())::text
-  );
-
--- ---------------------------------------------------------------------
--- Milestone 5 (also in 007): order_payments is read-only for sales/admin; advances are written only by public.apply_advance
--- ---------------------------------------------------------------------
-drop policy if exists order_payments_sales_select on public.order_payments;
-create policy order_payments_sales_select on public.order_payments for select to authenticated
-  using ((select app.is_sales_or_admin()));
 
 revoke all on function public.finalize_quotation(uuid) from public, anon;
 revoke all on function public.request_stock_check(uuid) from public, anon;
@@ -391,3 +307,126 @@ grant execute on function public.confirm_stock_verified(uuid, jsonb, jsonb, text
 grant execute on function public.lock_pi(uuid) to authenticated, service_role;
 grant execute on function public.create_order_revision(uuid) to authenticated, service_role;
 grant execute on function public.apply_advance(uuid, numeric, public.payment_mode, text, text, text, uuid, text, jsonb) to authenticated, service_role;
+
+-- ---------------------------------------------------------------------
+-- Phase A (also in 008): permission-driven policies, manager team writes, products_mrp view
+-- ---------------------------------------------------------------------
+-- >>> 008:policies
+-- Function privileges (app.* helpers are not exposed through the API schema; policies need EXECUTE).
+revoke all on all functions in schema app from public, anon;
+grant execute on all functions in schema app to authenticated, service_role;
+revoke all on function public.my_permissions() from public, anon;
+grant execute on function public.my_permissions() to authenticated, service_role;
+
+-- profiles: internal staff see internal staff; the owner writes anything; a manager inserts / updates ONLY their own team
+drop policy if exists profiles_select_internal on public.profiles;
+create policy profiles_select_internal on public.profiles for select to authenticated
+  using ((select app.is_internal()) and role::text in ('super_admin','manager','sales_staff','warehouse_staff','accounts_staff','production_staff'));
+
+drop policy if exists profiles_insert_admin on public.profiles;
+create policy profiles_insert_admin on public.profiles for insert to authenticated
+  with check ((select app.is_admin()));
+
+drop policy if exists profiles_insert_manager on public.profiles;
+create policy profiles_insert_manager on public.profiles for insert to authenticated
+  with check ((select app.is_manager()) and manager_id = (select auth.uid()) and app.is_team_role(role::text));
+
+drop policy if exists profiles_update_manager on public.profiles;
+create policy profiles_update_manager on public.profiles for update to authenticated
+  using ((select app.is_manager()) and manager_id = (select auth.uid()) and app.is_team_role(role::text))
+  with check ((select app.is_manager()) and manager_id = (select auth.uid()) and app.is_team_role(role::text));
+
+-- products / product_variants base tables: dp_price lives in `products`, so it needs view_dp.
+drop policy if exists products_select_sales on public.products;
+drop policy if exists products_select_dp on public.products;
+create policy products_select_dp on public.products for select to authenticated
+  using ((select app.has_permission('view_dp')));
+
+drop policy if exists variants_select_sales on public.product_variants;
+drop policy if exists variants_select_priced on public.product_variants;
+create policy variants_select_priced on public.product_variants for select to authenticated
+  using ((select app.has_permission('view_mrp')));
+
+-- MRP-only view: every product column except dp_price, for anyone with view_mrp. Hidden products only for the owner.
+create or replace view public.products_mrp with (security_invoker = false) as
+  select p.id, p.sku_code, p.name, p.brand, p.sub_brand, p.categories, p.description, p.specs, p.manufacturer_info,
+         p.mrp_price, p.gst_rate, p.pieces_per_set, p.tags, p.is_active, p.created_at, p.updated_at, p.search_text
+    from public.products p
+   where (select auth.uid()) is not null
+     and (select app.has_permission('view_mrp'))
+     and (p.is_active or (select app.is_admin()));
+revoke all on public.products_mrp from public, anon;
+grant select on public.products_mrp to authenticated;
+
+-- customers / visits: read by customer handlers and order handlers (orders show the customer), written by customer handlers
+drop policy if exists customers_sales_select on public.customers;
+create policy customers_sales_select on public.customers for select to authenticated
+  using ((select app.can_manage_customers()) or (select app.can_work_orders()));
+drop policy if exists customers_sales_insert on public.customers;
+create policy customers_sales_insert on public.customers for insert to authenticated
+  with check ((select app.can_manage_customers()));
+drop policy if exists customers_sales_update on public.customers;
+create policy customers_sales_update on public.customers for update to authenticated
+  using ((select app.can_manage_customers())) with check ((select app.can_manage_customers()));
+
+drop policy if exists visits_sales_select on public.customer_visits;
+create policy visits_sales_select on public.customer_visits for select to authenticated
+  using ((select app.can_manage_customers()) or (select app.can_work_orders()));
+drop policy if exists visits_sales_insert on public.customer_visits;
+create policy visits_sales_insert on public.customer_visits for insert to authenticated
+  with check ((select app.can_manage_customers()));
+drop policy if exists visits_sales_update on public.customer_visits;
+create policy visits_sales_update on public.customer_visits for update to authenticated
+  using ((select app.can_manage_customers())) with check ((select app.can_manage_customers()));
+
+-- orders / items / payments: order handlers only (rows carry prices, so all of them need view_mrp)
+drop policy if exists orders_sales_select on public.orders_quotes;
+create policy orders_sales_select on public.orders_quotes for select to authenticated
+  using ((select app.can_work_orders()));
+drop policy if exists orders_sales_insert on public.orders_quotes;
+create policy orders_sales_insert on public.orders_quotes for insert to authenticated
+  with check ((select app.has_permission('create_orders')));
+drop policy if exists orders_sales_update on public.orders_quotes;
+create policy orders_sales_update on public.orders_quotes for update to authenticated
+  using ((select app.can_work_orders())) with check ((select app.can_work_orders()));
+
+drop policy if exists items_sales_select on public.order_items;
+create policy items_sales_select on public.order_items for select to authenticated
+  using ((select app.can_work_orders()));
+drop policy if exists items_sales_insert on public.order_items;
+create policy items_sales_insert on public.order_items for insert to authenticated
+  with check ((select app.has_permission('create_orders')));
+drop policy if exists items_sales_update on public.order_items;
+create policy items_sales_update on public.order_items for update to authenticated
+  using ((select app.can_work_orders())) with check ((select app.can_work_orders()));
+drop policy if exists items_sales_delete on public.order_items;
+create policy items_sales_delete on public.order_items for delete to authenticated
+  using ((select app.has_permission('create_orders')));
+
+drop policy if exists payment_links_sales_select on public.payment_links;
+create policy payment_links_sales_select on public.payment_links for select to authenticated
+  using ((select app.can_work_orders()));
+drop policy if exists order_payments_sales_select on public.order_payments;
+create policy order_payments_sales_select on public.order_payments for select to authenticated
+  using ((select app.can_work_orders()));
+
+-- claims: log_claims to file one; linking a customer needs manage_customers
+drop policy if exists claims_internal_insert on public.damage_claims;
+create policy claims_internal_insert on public.damage_claims for insert to authenticated
+  with check (
+    (select app.has_permission('log_claims')) and logged_by = (select auth.uid()) and status = 'OPEN'
+    and (customer_id is null or (select app.can_manage_customers()))
+  );
+
+-- visiting cards: customer handlers only
+drop policy if exists "visiting cards: sales read" on storage.objects;
+create policy "visiting cards: sales read" on storage.objects for select to authenticated
+  using (bucket_id = 'visiting-cards' and (select app.can_manage_customers()));
+drop policy if exists "visiting cards: sales insert" on storage.objects;
+create policy "visiting cards: sales insert" on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'visiting-cards' and (select app.can_manage_customers())
+    and (storage.foldername(name))[1] = 'cards'
+    and (storage.foldername(name))[2] = (select auth.uid())::text
+  );
+-- <<< 008:policies

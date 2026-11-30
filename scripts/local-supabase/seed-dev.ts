@@ -1,6 +1,6 @@
 /**
  * Dev-only sample data, applied once to a brand-new local database:
- *   - three staff logins (Super Admin / Sales / Warehouse) with fixed ids and known passwords
+ *   - staff logins (Owner / Sales / Warehouse / ID-card warehouse / Manager / Accounts) with fixed ids and known passwords
  *   - eight sample products across WESTLA, WONDERWOOD and GENERAL with colour variants + placeholder photos
  *   - one open damage claim so /admin/claims is not empty
  * Products are written through the app's own RPC `admin_upsert_products` as the seeded admin,
@@ -8,7 +8,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { DEV_USERS, STORAGE_DIR } from './config';
+import { DEV_MANAGER_PERMISSIONS, DEV_USERS, STORAGE_DIR } from './config';
 import type { Db } from './db';
 import { asPrincipal } from './tx';
 
@@ -155,14 +155,18 @@ export async function ensureDevUsers(db: Db) {
        on conflict (id) do nothing`,
       [u.id, email, u.password, JSON.stringify({ employee_code: u.code })],
     );
+    // Empty permissions = role defaults (trigger app.guard_profile_write); the seeded manager deliberately lacks view_dp.
+    const permissions = u.permissions ?? (u.role === 'manager' ? DEV_MANAGER_PERMISSIONS : {});
     await db.query(
       `insert into public.profiles (id, employee_code, full_name, designation, department, role, approval_status, is_active,
-                                    organisation, doj, blood_group, phone, emergency_phone)
-       values ($1::uuid, $2, $3, $4, $5, $6::public.user_role, 'APPROVED', true,
-               coalesce($7, 'Indfurn'), $8::date, $9, $10, $11)
+                                    organisation, doj, blood_group, phone, emergency_phone, permissions, manager_id)
+       values ($1::uuid, $2, $3, $4, $5, $6::text::public.user_role, 'APPROVED', $14,
+               coalesce($7, 'Indfurn'), $8::date, $9, $10, $11, $12::jsonb,
+               (select m.id from public.profiles m where m.employee_code = $13))
        on conflict (id) do nothing`,
-      [u.id, u.code, u.name, u.designation, u.department, u.role, u.organisation ?? null, u.doj ?? null, u.blood_group ?? null, u.phone ?? null, u.emergency_phone ?? null],
+      [u.id, u.code, u.name, u.designation, u.department, u.role, u.organisation ?? null, u.doj ?? null, u.blood_group ?? null, u.phone ?? null, u.emergency_phone ?? null, JSON.stringify(permissions), u.managerCode ?? null, !u.inactive],
     );
+    if (u.inactive) await db.query(`update auth.users set banned_until = now() + interval '100 years' where id = $1::uuid and banned_until is null`, [u.id]);
   }
 }
 

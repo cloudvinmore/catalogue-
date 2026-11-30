@@ -47,7 +47,9 @@ function writeEnvFile(appUrl: string) {
 
 function cheatSheet(appUrl: string) {
   const line = '-'.repeat(66);
-  const rows = DEV_USERS.map((u) => `   ${u.label.padEnd(24)} ${u.code.padEnd(8)}  ${u.password}`).join('\n');
+  const row = (u: (typeof DEV_USERS)[number]) => `   ${u.label.padEnd(26)} ${u.code.padEnd(8)}  ${u.password}`;
+  const rows = DEV_USERS.filter((u) => u.role !== 'super_admin').map(row).join('\n');
+  const owners = DEV_USERS.filter((u) => u.role === 'super_admin').map(row).join('\n');
   console.log(`
 ${line}
  INDFURN local dev is ready
@@ -55,9 +57,11 @@ ${line}
  App                ${appUrl}
  Local Supabase     ${API_URL}   (Auth + REST + Storage; data in .local-supabase/)
 
- Log in at ${appUrl}/login  (Employee ID, then password)
-   ${'Role'.padEnd(24)} ${'ID'.padEnd(8)}  Password
+ Staff and managers: ${appUrl}/login  (Employee ID, then password)
+   ${'Role'.padEnd(26)} ${'ID'.padEnd(8)}  Password
 ${rows}
+ Owner (unlisted door, refused on /login): ${appUrl}/owner/login
+${owners}
 
  ID card QR test    ${path.relative(ROOT, TEST_ID_CARD_PNG)}
                     (scan it on /login: phone camera, or "Scan from photo")

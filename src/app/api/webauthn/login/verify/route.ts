@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { employeeEmail } from '@/lib/auth/employee';
 import { isInternalRole } from '@/lib/auth/roles';
 import { parsePortal, roleAllowedInPortal } from '@/lib/auth/portal';
+import { effectivePermissions, getHomeRouteForUser } from '@/lib/auth/permissions';
+import type { UserRole } from '@/lib/types';
 import { deactivateVisit } from '@/lib/customer-session';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
@@ -51,10 +53,14 @@ export async function POST(req: Request) {
   if (challenge.user_id && challenge.user_id !== passkey.user_id) return fail();
 
   const admin = createAdminClient();
-  const { data: profile } = await admin.from('profiles').select('id, employee_code, role, is_active, approval_status').eq('id', passkey.user_id).maybeSingle();
-  if (!profile?.employee_code || !profile.is_active || profile.approval_status !== 'APPROVED' || !isInternalRole(profile.role)) return fail();
-  if (!roleAllowedInPortal(portal, profile.role)) {
-    return fail(portal === 'admin' ? 'This account signs in on the staff page.' : 'Owner and admin accounts sign in on the Owner / Admin page.', 403);
+  const { data: profile } = await admin
+    .from('profiles')
+    .select('id, employee_code, role, department, permissions, is_active, approval_status')
+    .eq('id', passkey.user_id)
+    .maybeSingle();
+  // Wrong door gets the same generic failure as an inactive account: an owner passkey on /login reveals nothing.
+  if (!profile?.employee_code || !profile.is_active || profile.approval_status !== 'APPROVED' || !isInternalRole(profile.role) || !roleAllowedInPortal(portal, profile.role)) {
+    return fail();
   }
 
   let verified;
@@ -85,5 +91,7 @@ export async function POST(req: Request) {
     return fail('Could not start your session. Use your password instead.', 500);
   }
   await deactivateVisit(); // never inherit the previous person's active customer on a shared device
-  return NextResponse.json({ ok: true, redirect: safeNextPath(next, '/') }, { headers: noStore });
+  const role = profile.role as UserRole;
+  const home = getHomeRouteForUser({ role, permissions: effectivePermissions(role, profile.department, profile.permissions) });
+  return NextResponse.json({ ok: true, redirect: next ? safeNextPath(next, home) : home }, { headers: noStore });
 }

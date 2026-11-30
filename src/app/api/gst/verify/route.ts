@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { authorize } from '@/lib/auth/session';
+import { authorizePermission } from '@/lib/auth/session';
 import { getGstProfile, GstProviderError } from '@/lib/gst/adapter';
 import { gstinField } from '@/lib/validation/customer';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
@@ -15,7 +15,7 @@ const reply = (body: GstVerifyResult, status = 200) => NextResponse.json(body, {
  * Never blocks saving a visitor: the UI treats any failure as "check later".
  */
 export async function POST(req: Request) {
-  const auth = await authorize(['super_admin', 'sales_staff']);
+  const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return reply({ ok: false, error: auth.error }, auth.error.includes('session') ? 401 : 403);
 
   const parsed = Body.safeParse(await req.json().catch(() => null));

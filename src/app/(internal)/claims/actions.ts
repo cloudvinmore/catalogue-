@@ -1,7 +1,8 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { authorize } from '@/lib/auth/session';
+import { authorize, authorizePermission } from '@/lib/auth/session';
+import { canAccess } from '@/lib/auth/permissions';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { CLAIM_BUCKET, CLAIM_TRANSITIONS, claimPathFor, claimReviewSchema, newClaimSchema, type ClaimStatus } from '@/lib/validation/claim';
@@ -9,7 +10,7 @@ import type { ActionResult } from '@/lib/utils';
 
 /** Any internal role. Product/colour ids are resolved from the price-free views. */
 export async function createClaim(input: unknown): Promise<ActionResult<{ id: string }>> {
-  const auth = await authorize(['super_admin', 'sales_staff', 'warehouse_staff']);
+  const auth = await authorizePermission('log_claims');
   if (!auth.ok) return auth;
   const parsed = newClaimSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the form.' };
@@ -17,7 +18,7 @@ export async function createClaim(input: unknown): Promise<ActionResult<{ id: st
 
   // Customer data is sales/admin only: a warehouse claim stays customer-free whatever the browser sent.
   let customerId: string | null = null;
-  if (c.customer_id && auth.profile.role !== 'warehouse_staff') {
+  if (c.customer_id && canAccess(auth.profile, 'manage_customers')) {
     const check = await (await createClient()).from('customers').select('id').eq('id', c.customer_id).maybeSingle();
     if (!check.data) return { ok: false, error: 'That customer was not found.' };
     customerId = check.data.id;
@@ -62,7 +63,7 @@ export async function createClaim(input: unknown): Promise<ActionResult<{ id: st
  * with the service role and only deletes the caller's own paths that no claim references.
  */
 export async function discardClaimPhotos(paths: string[]): Promise<ActionResult> {
-  const auth = await authorize(['super_admin', 'sales_staff', 'warehouse_staff']);
+  const auth = await authorizePermission('log_claims');
   if (!auth.ok) return auth;
   const own = claimPathFor(auth.profile.id);
   const candidates = (Array.isArray(paths) ? paths : []).filter((p) => typeof p === 'string' && own.test(p)).slice(0, 8);

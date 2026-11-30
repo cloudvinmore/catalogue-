@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { requireRole } from '@/lib/auth/session';
+import { requireSession } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 import { PasskeyManager, type PasskeyItem } from '@/components/passkey-manager';
 import { ROLE_LABEL } from '@/lib/types';
@@ -8,7 +8,7 @@ import { removePasskey } from './actions';
 export const metadata: Metadata = { title: 'My account' };
 
 export default async function AccountPage() {
-  const profile = await requireRole(['super_admin', 'sales_staff', 'warehouse_staff']);
+  const profile = await requireSession();
   // RLS: a user can read only their own passkey rows.
   const supabase = await createClient();
   const { data } = await supabase.from('user_passkeys').select('id, device_name, created_at, last_used_at').order('created_at');
