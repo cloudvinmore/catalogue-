@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { Loader2, Repeat2 } from 'lucide-react';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
 import { Button } from '@/components/ui/button';
@@ -58,9 +59,17 @@ export function ReturningVisitorCard({ match, onStart, starting, error }: { matc
       ) : null}
 
       {error ? <p role="alert" className="mt-3 text-sm text-danger">{error}</p> : null}
-      <Button size="lg" className="mt-4 w-full" onClick={onStart} disabled={starting}>
-        {starting ? <Loader2 className="animate-spin" /> : null} Start new visit session
-      </Button>
+      <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+        <Button size="lg" className="flex-1" onClick={onStart} disabled={starting}>
+          {starting ? <Loader2 className="animate-spin" /> : null} Start new visit session
+        </Button>
+        <Link
+          href={`/customers/${match.id}`}
+          className="inline-flex h-12 items-center justify-center rounded-full border border-line-strong px-4 text-sm font-semibold hover:border-ink"
+        >
+          View history
+        </Link>
+      </div>
     </section>
   );
 }

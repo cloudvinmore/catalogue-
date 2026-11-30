@@ -30,7 +30,7 @@ supabase/.branches/
 .local-supabase/
 
 # raw source product photos/docs (never commit)
-products/
+/products/
 
 # real employee data (PII): the staff roster workbook and the one-time passwords it generates (never commit)
 staff-data/

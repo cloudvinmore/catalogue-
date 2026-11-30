@@ -93,5 +93,7 @@ export async function POST(req: Request) {
   await deactivateVisit(); // never inherit the previous person's active customer on a shared device
   const role = profile.role as UserRole;
   const home = getHomeRouteForUser({ role, permissions: effectivePermissions(role, profile.department, profile.permissions) });
-  return NextResponse.json({ ok: true, redirect: next ? safeNextPath(next, home) : home }, { headers: noStore });
+  let target = next ? safeNextPath(next, home) : home;
+  if (portal === 'staff' && (target === '/admin' || target.startsWith('/admin/'))) target = home;
+  return NextResponse.json({ ok: true, redirect: target }, { headers: noStore });
 }

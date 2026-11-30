@@ -70,7 +70,7 @@ async function main() {
     await admin.auth.admin.deleteUser(data.user.id);
     throw new Error(`Profile insert failed (did you run the migrations?): ${pErr.message}`);
   }
-  console.log(`\nCreated super_admin ${code} (${fullName}). Sign in at /login with ${code} and the password.`);
+  console.log(`\nCreated super_admin ${code} (${fullName}). Sign in at /owner/login with ${code} and the password.`);
 }
 
 main()

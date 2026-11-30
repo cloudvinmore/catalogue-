@@ -1,14 +1,22 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
+import { APP_URL } from '@/lib/env';
 import { getAdminProduct, listCategories, signImagePaths } from '@/lib/products';
 import { specsFromJson, type ProductInput } from '@/lib/validation/product';
 import { ProductForm } from '../product-form';
+import { ProductQrCard } from '../product-qr-card';
 
 export const metadata: Metadata = { title: 'Edit product' };
 
-export default async function EditProductPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function EditProductPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ created?: string }>;
+}) {
+  const [{ id }, { created }] = await Promise.all([params, searchParams]);
   if (!z.string().uuid().safeParse(id).success) notFound();
 
   const [product, categories] = await Promise.all([getAdminProduct(id), listCategories()]);
@@ -48,6 +56,21 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
       <h1 className="text-xl font-bold">
         {product.name} <span className="font-normal text-muted">{product.sku_code}</span>
       </h1>
+      <ProductQrCard
+        productName={product.name}
+        skuCode={product.sku_code}
+        brand={product.brand}
+        subBrand={product.sub_brand}
+        piecesPerSet={product.pieces_per_set}
+        variants={product.product_variants.map((v) => ({
+          id: v.id,
+          variant_sku: v.variant_sku,
+          color_name: v.color_name,
+          color_hex: v.color_hex,
+        }))}
+        appUrl={APP_URL}
+        justCreated={created === '1'}
+      />
       <ProductForm initial={initial} categorySuggestions={categories} signedUrls={signedUrls} />
     </div>
   );

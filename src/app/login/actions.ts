@@ -59,7 +59,9 @@ export async function signIn(_prev: SignInState, formData: FormData): Promise<Si
   await deactivateVisit(); // never inherit the previous person's active customer on a shared device
   const role = profile.role as UserRole;
   const home = getHomeRouteForUser({ role, permissions: effectivePermissions(role, profile.department, profile.permissions) });
-  redirect(next ? safeNextPath(next, home) : home);
+  let target = next ? safeNextPath(next, home) : home;
+  if (portal === 'staff' && (target === '/admin' || target.startsWith('/admin/'))) target = home;
+  redirect(target);
 }
 
 /** Everyone lands on the staff door after signing out, the owner too: a shared tablet never shows the owner URL to the next person. */

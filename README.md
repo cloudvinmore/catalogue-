@@ -41,15 +41,18 @@ Local only: fixed dev keys, no email sending, throwaway data. Never use it for r
 ## First-time setup (real Supabase project)
 
 1. **Install**: `npm install`
-2. **Database** (Supabase dashboard → SQL Editor → New query). Run each file's full contents, in order:
+2. **Database** (Supabase dashboard → SQL Editor → New query). Run each file's full contents, in exact order:
    1. `supabase/migrations/001_initial_schema.sql`
    2. `supabase/migrations/002_rls_policies.sql`
    3. `supabase/migrations/003_catalogue_search_claims.sql`
    4. `supabase/migrations/004_staff_card_fields.sql`
-   5. `supabase/seed.sql`
+   5. `supabase/migrations/005_webauthn_passkeys.sql`
+   6. `supabase/migrations/006_customer_visits.sql`
+   7. `supabase/migrations/007_orders_workflow.sql`
+   8. `supabase/migrations/008_manager_hierarchy_permissions.sql`
+   9. `supabase/seed.sql`
 
-   All files are idempotent: re-running them is safe. If you already ran the Milestone 2 versions of 001/002,
-   just run `003` and `004` (catalogue search, claim review, staff ID card fields).
+   All files are idempotent. If you ever re-run `002`, `006`, or `007`, re-run `008` afterward so its permission-driven policies remain active.
 3. **Environment**: copy `.env.example` to `.env.local` and fill
    - `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (Project Settings → API / API Keys)
    - `SUPABASE_SERVICE_ROLE_KEY` (same page, *secret* — server only)
@@ -58,7 +61,7 @@ Local only: fixed dev keys, no email sending, throwaway data. Never use it for r
    the app with confirmed emails, so "Confirm email" can stay on. Turn **off** "Allow new users to sign up" — nobody
    should self-register with the anon key.
 5. **First admin**: `npm run create-admin` and answer the prompts.
-6. **Run**: `npm run dev` → http://localhost:3000 → sign in with the employee ID and password.
+6. **Run**: `npm run dev` → sign in as the owner at http://localhost:3000/owner/login (staff sign in at `/login`).
 
 ## Scripts
 | Command | What it does |

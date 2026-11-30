@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
+import { safeNextPath } from '@/lib/utils';
 
 // Public on purpose: both sign-in doors (/owner/login is unlisted and matched exactly), the pre-login greeting, the passkey
 // sign-in endpoints (they verify a signed WebAuthn assertion themselves), payment webhooks, and the dev-only local Supabase
@@ -68,7 +69,8 @@ export async function middleware(request: NextRequest) {
     if (pathname.startsWith('/api/')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    const redirect = redirectTo(request, pathname !== '/' ? `/login?next=${encodeURIComponent(pathname + search)}` : '/login');
+    const target = pathname !== '/' ? safeNextPath(`${pathname}${search}`, '') : '';
+    const redirect = redirectTo(request, target ? `/login?next=${encodeURIComponent(target)}` : '/login');
     response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
     return redirect;
   }

@@ -10,7 +10,12 @@ export const metadata: Metadata = { title: 'Staff sign in' };
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const { next } = await searchParams;
   const profile = await getSessionProfile();
-  if (profile) redirect(safeNextPath(next, getHomeRouteForUser(profile)));
+  if (profile) {
+    const home = getHomeRouteForUser(profile);
+    let target = safeNextPath(next, home);
+    if (profile.role !== 'super_admin' && (target === '/admin' || target.startsWith('/admin/'))) target = home;
+    redirect(target);
+  }
 
   return (
     <main className="flex min-h-dvh flex-col bg-paper">

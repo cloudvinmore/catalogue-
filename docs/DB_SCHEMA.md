@@ -10,7 +10,7 @@ category chips, claim review; also the upgrade path for databases created with t
 `008_manager_hierarchy_permissions.sql` (Phase A: manager / accounts / production roles, `profiles.manager_id` + `permissions`, permission helpers and ceilings, profile write guard,
 permission-driven RLS, `products_mrp` view). Its four `-- >>> 008:<name>` blocks are copied verbatim into 001 (enum, columns, functions) and 002 (policies); `local:smoke` checks they match.
 New enum values are compared as text in 008 because Postgres refuses to use an enum value in the transaction that added it (the SQL editor runs a file as one transaction).
-All files are idempotent and safe to re-run in any order after the first 001 → … → 008 run. Keep this file in sync.
+All files are idempotent; run 001 → … → 008 in order (if you re-run 002, 006 or 007 later, re-run 008 afterward so its permission-driven policies stay active). Keep this file in sync.
 
 ## Enums (schema `public`)
 | Enum | Values |

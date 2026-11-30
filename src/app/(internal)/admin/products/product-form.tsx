@@ -80,7 +80,7 @@ export function ProductForm({
         if (!res.ok) return setServerError(res.error);
         uploadedThisSession.current = [];
         setSaved(true);
-        if (!initial?.id) router.replace(`/admin/products/${res.data.id}`);
+        if (!initial?.id) router.replace(`/admin/products/${res.data.id}?created=1`);
         else router.refresh();
       });
     },

@@ -7,6 +7,7 @@ import { Input, Label } from '@/components/ui/form';
 import { Alert } from '@/components/ui/card';
 import { QrScanner } from '@/components/qr-scanner';
 import { EMPLOYEE_CODE_RE, normalizeEmployeeCode, parseStaffIdScan } from '@/lib/auth/employee';
+import { safeNextPath } from '@/lib/utils';
 import { biometricsAvailable, signInWithBiometrics } from '@/lib/webauthn/client';
 import { signIn, type SignInState } from './actions';
 
@@ -18,6 +19,8 @@ type Greeting = { employee_code: string; first_name: string; designation: string
  * There is deliberately no link to the owner door: an owner ID here gets the same "no active account" answer as an unknown one.
  */
 export function LoginForm({ next }: { next: string }) {
+  const safeNext = safeNextPath(next, '');
+  const isProductScan = safeNext.startsWith('/p/') || safeNext.startsWith('/products/');
   const [code, setCode] = useState('');
   const [greeting, setGreeting] = useState<Greeting | null>(null);
   const [lookupError, setLookupError] = useState<string | null>(null);
@@ -70,7 +73,7 @@ export function LoginForm({ next }: { next: string }) {
     if (!greeting) return;
     setBioBusy(true);
     setBioError(null);
-    const res = await signInWithBiometrics({ portal: 'staff', employeeCode: greeting.employee_code, next: next || undefined });
+    const res = await signInWithBiometrics({ portal: 'staff', employeeCode: greeting.employee_code, next: safeNext || undefined });
     if (res.ok) {
       window.location.assign(res.redirect);
       return;
@@ -80,6 +83,12 @@ export function LoginForm({ next }: { next: string }) {
     setShowPassword(true);
     setTimeout(() => passwordRef.current?.focus(), 50);
   }
+
+  const scanHint = isProductScan ? (
+    <p className="rounded-2xl border border-line bg-paper px-3.5 py-2 text-xs text-muted">
+      Sign in to open the scanned product.
+    </p>
+  ) : null;
 
   if (scanning) {
     return (
@@ -96,6 +105,7 @@ export function LoginForm({ next }: { next: string }) {
   if (!greeting) {
     return (
       <div className="flex flex-col gap-5">
+        {scanHint}
         <form
           className="flex flex-col gap-4"
           onSubmit={(e) => {
@@ -152,7 +162,7 @@ export function LoginForm({ next }: { next: string }) {
       {showPassword ? (
         <form action={formAction} className="flex flex-col gap-4">
           <input type="hidden" name="employee_code" value={greeting.employee_code} />
-          {next ? <input type="hidden" name="next" value={next} /> : null}
+          {safeNext ? <input type="hidden" name="next" value={safeNext} /> : null}
           <input type="hidden" name="portal" value="staff" />
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="password">Password</Label>

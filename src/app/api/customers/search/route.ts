@@ -16,5 +16,19 @@ export async function POST(req: Request) {
   if (!rateLimit(`cust-search:${auth.profile.id}:${clientIp(req.headers)}`, 90, 60_000).ok) return NextResponse.json({ error: 'Slow down.' }, { status: 429, headers: noStore });
 
   const { rows } = await listCustomers({ q: parsed.data.q, limit: 8 });
-  return NextResponse.json({ results: rows.map((r) => ({ id: r.id, name: r.full_name, business: r.business_name, mobile: r.mobile_number })) }, { headers: noStore });
+  return NextResponse.json(
+    {
+      results: rows.map((r) => ({
+        id: r.id,
+        name: r.full_name,
+        business: r.business_name,
+        mobile: r.mobile_number,
+        visit_count: r.visit_count,
+        last_visited_at: r.last_visited_at,
+        segment: r.segment,
+        gst_health_status: r.gst_health_status,
+      })),
+    },
+    { headers: noStore },
+  );
 }

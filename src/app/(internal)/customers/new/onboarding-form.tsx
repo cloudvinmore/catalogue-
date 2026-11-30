@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
-import { Camera, CheckCircle2, ImagePlus, Loader2, ShieldCheck, X } from 'lucide-react';
+import { Camera, CheckCircle2, ChevronRight, ImagePlus, Loader2, Repeat2, ShieldCheck, X } from 'lucide-react';
 import { GstHealthCard } from '@/components/gst-health-card';
 import { ReturningVisitorCard } from '@/components/returning-visitor-card';
 import { Button } from '@/components/ui/button';
@@ -25,6 +25,7 @@ const SEGMENT_NOTE: Record<Segment, string> = {
 };
 
 type Card = { path: string; preview: string; kb: number };
+type SearchSuggestion = { id: string; name: string; business: string | null; mobile: string; visit_count?: number };
 
 export function OnboardingForm({ userId, executives, mockMode }: { userId: string; executives: { id: string; full_name: string }[]; mockMode: boolean }) {
   const [fullName, setFullName] = useState('');
@@ -47,6 +48,9 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
 
   const [match, setMatch] = useState<CustomerMatch | null>(null);
   const [matchError, setMatchError] = useState<string | null>(null);
+  const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
+  const [textSource, setTextSource] = useState<'name' | 'business'>('name');
+  const [dismissedQuery, setDismissedQuery] = useState<string | null>(null);
   const [starting, startReturning] = useTransition();
   const [saving, startSave] = useTransition();
 
@@ -83,6 +87,46 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
     }, 450);
     return () => clearTimeout(t);
   }, [gstin, mobile, gstinReady, mobileReady, gstinVisible]);
+
+  // Live returning-customer detection as staff types Personal Name or Business/Firm Name (min 2 chars, debounced).
+  const activeTextQuery =
+    textSource === 'business'
+      ? business.trim().length >= 2
+        ? business.trim()
+        : fullName.trim()
+      : fullName.trim().length >= 2
+        ? fullName.trim()
+        : business.trim();
+  const lastSearchQ = useRef('');
+  useEffect(() => {
+    if (activeTextQuery.length < 2) {
+      lastSearchQ.current = '';
+      setSuggestions([]);
+      return;
+    }
+    if (activeTextQuery === lastSearchQ.current) return;
+    const controller = new AbortController();
+    const t = setTimeout(async () => {
+      lastSearchQ.current = activeTextQuery;
+      try {
+        const res = await fetch('/api/customers/search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ q: activeTextQuery }),
+          signal: controller.signal,
+        });
+        if (!res.ok) return;
+        const body = (await res.json()) as { results?: SearchSuggestion[] };
+        setSuggestions(body.results ?? []);
+      } catch {
+        /* lookup is a convenience, never a blocker */
+      }
+    }, 350);
+    return () => {
+      controller.abort();
+      clearTimeout(t);
+    };
+  }, [activeTextQuery]);
 
   async function checkGst(refresh = false) {
     setGstError(null);
@@ -178,7 +222,18 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
 
       <div className="flex flex-col gap-5 rounded-3xl border border-line bg-surface p-5">
         <Field label="Name">
-          <Input value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="off" placeholder="Full name" className="h-12 text-base" autoFocus />
+          <Input
+            value={fullName}
+            onChange={(e) => {
+              setFullName(e.target.value);
+              setTextSource('name');
+              setDismissedQuery(null);
+            }}
+            autoComplete="off"
+            placeholder="Full name"
+            className="h-12 text-base"
+            autoFocus
+          />
         </Field>
 
         <Field label="Mobile number" hint="Spaces, hyphens and +91 are fine">
@@ -195,8 +250,26 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
         </div>
 
         <Field label="Business or firm name" hint="Skip this for a walk-in retail buyer">
-          <Input value={business} onChange={(e) => setBusiness(e.target.value)} autoComplete="off" className="h-12 text-base" />
+          <Input
+            value={business}
+            onChange={(e) => {
+              setBusiness(e.target.value);
+              setTextSource('business');
+              setDismissedQuery(null);
+            }}
+            autoComplete="off"
+            className="h-12 text-base"
+          />
         </Field>
+
+        <AlreadyVisitedSuggestions
+          suggestions={suggestions.filter((s) => s.id !== match?.id)}
+          hidden={dismissedQuery === activeTextQuery || activeTextQuery.length < 2}
+          starting={starting}
+          error={matchError}
+          onStart={startExisting}
+          onDismiss={() => setDismissedQuery(activeTextQuery)}
+        />
 
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-sm font-medium">Customer type</legend>
@@ -344,6 +417,76 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
         </Link>
       </div>
     </div>
+  );
+}
+
+function AlreadyVisitedSuggestions({
+  suggestions,
+  hidden,
+  starting,
+  error,
+  onStart,
+  onDismiss,
+}: {
+  suggestions: SearchSuggestion[];
+  hidden: boolean;
+  starting: boolean;
+  error: string | null;
+  onStart: (id: string) => void;
+  onDismiss: () => void;
+}) {
+  if (hidden || suggestions.length === 0) return null;
+  return (
+    <section aria-label="Already visited" className="rounded-2xl border border-ink/25 bg-paper p-3.5">
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="flex size-6 items-center justify-center rounded-full bg-ink text-white">
+            <Repeat2 className="size-3.5" />
+          </span>
+          <p className="text-sm font-semibold">Already Visited</p>
+        </div>
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="rounded-full p-1 text-muted hover:bg-white hover:text-ink"
+          aria-label="Dismiss suggestions"
+        >
+          <X className="size-4" />
+        </button>
+      </div>
+      <ul className="flex flex-col gap-2">
+        {suggestions.map((s) => {
+          const visits = s.visit_count ?? 1;
+          return (
+            <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface p-2.5">
+              <Link href={`/customers/${s.id}`} className="group flex min-w-0 flex-1 items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="truncate font-semibold group-hover:underline">{s.business || s.name}</span>
+                    <span className="rounded-full border border-line bg-paper px-2 py-0.5 text-[11px] font-medium tabular-nums">
+                      {visits} {visits === 1 ? 'visit' : 'visits'}
+                    </span>
+                  </div>
+                  <p className="truncate text-xs text-muted">
+                    {s.business ? `${s.name} · ` : ''}
+                    {s.mobile}
+                  </p>
+                </div>
+                <ChevronRight className="size-4 shrink-0 text-muted group-hover:text-ink" />
+              </Link>
+              <Button type="button" size="sm" onClick={() => onStart(s.id)} disabled={starting}>
+                {starting ? <Loader2 className="animate-spin" /> : null} Start visit
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+      {error ? (
+        <p role="alert" className="mt-2 text-xs text-danger">
+          {error}
+        </p>
+      ) : null}
+    </section>
   );
 }
 

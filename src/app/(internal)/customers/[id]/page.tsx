@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft, MessageCircle, Phone } from 'lucide-react';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
 import { ClaimStatusBadge } from '@/components/claim-status-badge';
+import { canWorkOrders } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
 import { getCustomerDetail } from '@/lib/customers';
 import { peekGstProfile } from '@/lib/gst/adapter';
@@ -16,7 +17,8 @@ const fmt = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'n
 const CLAIM_LABEL: Record<string, string> = { MANUFACTURING_DEFECT: 'Manufacturing defect', TRANSIT_DAMAGE: 'Transit damage', MISSING_PART: 'Missing part', CUSTOMER_RETURN: 'Customer return' };
 
 export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
-  await requirePermission('manage_customers');
+  const profile = await requirePermission('manage_customers');
+  const showOrders = canWorkOrders(profile);
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const detail = await getCustomerDetail(id);
@@ -144,9 +146,18 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           <h2 className="border-b border-line px-5 py-3 font-semibold">Drafts and PIs</h2>
           <ul className="divide-y divide-line text-sm">
             {drafts.map((d) => (
-              <li key={d.id} className="flex items-center justify-between gap-3 px-5 py-3">
-                <span className="font-medium">{d.doc_number ?? `${d.doc_type.toLowerCase()} draft`}</span>
-                <span className="text-muted">{d.status.replaceAll('_', ' ').toLowerCase()}</span>
+              <li key={d.id}>
+                {showOrders ? (
+                  <Link href={`/orders/${d.id}`} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-paper">
+                    <span className="font-medium">{d.doc_number ?? `${d.doc_type.toLowerCase()} draft`}</span>
+                    <span className="text-muted">{d.status.replaceAll('_', ' ').toLowerCase()}</span>
+                  </Link>
+                ) : (
+                  <div className="flex items-center justify-between gap-3 px-5 py-3">
+                    <span className="font-medium">{d.doc_number ?? `${d.doc_type.toLowerCase()} draft`}</span>
+                    <span className="text-muted">{d.status.replaceAll('_', ' ').toLowerCase()}</span>
+                  </div>
+                )}
               </li>
             ))}
           </ul>

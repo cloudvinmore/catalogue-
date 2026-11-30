@@ -14,6 +14,7 @@ import * as XLSX from 'xlsx';
 import { roleAllowedInPortal } from '../../src/lib/auth/portal';
 import { DEPARTMENTS, permissionStates, togglePermission } from '../../src/lib/auth/permissions';
 import { DEPT_RULES, normalizeDateCell, normalizePhoneCell, parseStaffFile, parseStaffWorkbook, planStaff } from '../import-staff-excel';
+import { safeNextPath } from '../../src/lib/utils';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail?: unknown) {
@@ -631,6 +632,19 @@ async function main() {
     check('/catalogue redirects a signed-out visitor to /login', anonStaffPage.status === 307 && (anonStaffPage.headers.get('location') ?? '').includes('/login'), anonStaffPage.headers.get('location'));
     const anonAccount = await call('/account');
     check('/account is protected', anonAccount.status === 307, anonAccount.status);
+    const anonSku = await call(`/p/${sample}`);
+    check('/p/<SKU> redirects signed-out phone to /login?next=/p/<SKU>', anonSku.status === 307 && Boolean(anonSku.headers.get('location')?.endsWith(`/login?next=${encodeURIComponent(`/p/${sample}`)}`)), anonSku.headers.get('location'));
+    const anonProdPage = await call(`/products/${one.data!.id}`);
+    check('/products/<id> redirects signed-out phone to /login?next=/products/<id>', anonProdPage.status === 307 && Boolean(anonProdPage.headers.get('location')?.endsWith(`/login?next=${encodeURIComponent(`/products/${one.data!.id}`)}`)), anonProdPage.headers.get('location'));
+    const anonOwnerUnknown = await call('/owner/unknown');
+    check('/owner/* redirects signed-out visitor to /login without leaking /owner in next', anonOwnerUnknown.status === 307 && pathOf(anonOwnerUnknown) === '/login' && !(anonOwnerUnknown.headers.get('location') ?? '').includes('owner'), anonOwnerUnknown.headers.get('location'));
+    const loginNextHtml = await (await call(`/login?next=${encodeURIComponent(`/p/${sample}`)}`)).text();
+    check('/login?next=/p/<SKU> shows scanned-product sign-in prompt', loginNextHtml.includes('Sign in to open the scanned product'));
+    check('safeNextPath accepts /p/<SKU> and /products/<id>, rejects //, https://, /owner/*, /login, /api/*', (() => {
+      const ok = safeNextPath(`/p/${sample}`, '/home') === `/p/${sample}` && safeNextPath(`/p/${sample}?color=WAL`, '/home') === `/p/${sample}?color=WAL` && safeNextPath(`/products/${one.data!.id}`, '/home') === `/products/${one.data!.id}`;
+      const bad = ['//evil.com', '/\\evil.com', 'https://evil.com', '/owner/login', '/owner/x', '/OWNER/login', '/login', '/api/search'].every((u) => safeNextPath(u, '/home') === '/home');
+      return ok && bad;
+    })());
     const icon = await call('/icon.svg');
     check('favicon icon.svg is served', icon.status === 200, icon.status);
     const anonRegister = await postJson('/api/webauthn/register/options', {});
@@ -741,6 +755,12 @@ async function main() {
     const loginOpt5 = await postJson('/api/webauthn/login/options', { employee_code: TMP_STAFF, portal: 'staff' });
     const rollback = await postJson('/api/webauthn/login/verify', { challengeId: loginOpt5.json.challengeId, response: device.assert(loginOpt5.json.options, origin, rpId, { counter: 3 }), portal: 'staff' });
     check('a signature counter that goes backwards (cloned key) is rejected', rollback.res.status === 401, rollback.json);
+    const loginOptNext = await postJson('/api/webauthn/login/options', { employee_code: TMP_STAFF, portal: 'staff' });
+    const nextOk = await postJson('/api/webauthn/login/verify', { challengeId: loginOptNext.json.challengeId, response: device.assert(loginOptNext.json.options, origin, rpId, { counter: 6 }), portal: 'staff', next: `/p/${sample}` });
+    check('staff passkey login with ?next=/p/<SKU> returns straight to that product', nextOk.res.status === 200 && nextOk.json.redirect === `/p/${sample}`, nextOk.json);
+    const loginOptEvil = await postJson('/api/webauthn/login/options', { employee_code: TMP_STAFF, portal: 'staff' });
+    const nextBad = await postJson('/api/webauthn/login/verify', { challengeId: loginOptEvil.json.challengeId, response: device.assert(loginOptEvil.json.options, origin, rpId, { counter: 7 }), portal: 'staff', next: '/owner/login' });
+    check('staff passkey login rejects /owner/* next and falls back to home', nextBad.res.status === 200 && nextBad.json.redirect === '/scan', nextBad.json);
 
     // ---- owner: discoverable (no ID typed) 1-tap on the admin portal ----
     const adminCookie = await cookieFor(TMP_OWNER, tmpPassword);
@@ -822,6 +842,13 @@ async function main() {
     check('lookup never creates a profile', dupFree.count === 1, dupFree.count);
     const searchHit = await postJson('/api/customers/search', { q: 'joseph' }, salesCookie);
     check('customer search (sales) finds by name', searchHit.json.results?.some((r: { id: string }) => r.id === SEEDED.anil), searchHit.json);
+    const byCompany = await postJson('/api/customers/search', { q: 'menon' }, salesCookie);
+    const byPerson = await postJson('/api/customers/search', { q: 'rajesh' }, salesCookie);
+    const menonHit = byCompany.json.results?.find((r: { id: string }) => r.id === SEEDED.rajesh);
+    const rajeshHit = byPerson.json.results?.find((r: { id: string }) => r.id === SEEDED.rajesh);
+    check('customer search finds by business or personal name and includes visit_count', !!menonHit && !!rajeshHit && menonHit.business === 'Menon Furniture Mart' && menonHit.name === 'Rajesh Menon' && menonHit.mobile === '9847012345' && menonHit.visit_count >= 4, { menonHit, rajeshHit });
+    const adminEditProd = await (await call(`/admin/products/${one.data!.id}`, { cookie: adminCk })).text();
+    check('/admin/products/[id] renders inline Product QR label, Download PNG and Print Label', adminEditProd.includes('Product QR label') && adminEditProd.includes('Download PNG') && adminEditProd.includes('Print Label'));
 
     // GST verify: mock mode, 30-day cache
     const rnd = String(Math.floor(1000 + Math.random() * 8999));
