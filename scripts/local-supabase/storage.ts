@@ -34,6 +34,22 @@ function diskPath(bucket: string, key: string): string {
   return full;
 }
 
+/** One `bytes=` range (start-end, start-, or -suffix) clamped to the file; null when it cannot be satisfied. Multi-range is not supported (browsers do not ask for it). */
+export function parseRange(value: string, size: number): { start: number; end: number } | null {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(value.trim());
+  if (!m || (m[1] === '' && m[2] === '') || size === 0) return null;
+  let start: number;
+  let end: number;
+  if (m[1] === '') {
+    start = Math.max(0, size - Number(m[2]));
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1);
+  }
+  return start <= end && start < size ? { start, end } : null;
+}
+
 function bytesOfUpload(req: Req): { data: Buffer; mime: string; cacheControl: string } {
   const ct = header(req, 'content-type') ?? 'application/octet-stream';
   const headerCache = header(req, 'cache-control');
@@ -102,10 +118,29 @@ export function createStorageHandler(db: Db) {
       'cache-control': String(meta?.cacheControl ?? 'max-age=3600'),
       etag,
       'last-modified': stat.mtime.toUTCString(),
+      'accept-ranges': 'bytes',
       'cross-origin-resource-policy': 'cross-origin',
       ...extra,
     };
     if (header(req, 'if-none-match') === etag) return { status: 304, headers };
+
+    // Byte ranges, like the hosted service: <video> asks for them, and iOS Safari will not play a clip without them.
+    const range = header(req, 'range');
+    if (range) {
+      const r = parseRange(range, stat.size);
+      if (!r) return { status: 416, headers: { ...headers, 'content-range': `bytes */${stat.size}` } };
+      headers['content-range'] = `bytes ${r.start}-${r.end}/${stat.size}`;
+      headers['content-length'] = String(r.end - r.start + 1);
+      if (req.method === 'HEAD') return { status: 206, headers };
+      const fd = fs.openSync(file, 'r');
+      try {
+        const buf = Buffer.alloc(r.end - r.start + 1);
+        fs.readSync(fd, buf, 0, buf.length, r.start);
+        return { status: 206, headers, body: buf };
+      } finally {
+        fs.closeSync(fd);
+      }
+    }
     headers['content-length'] = String(stat.size);
     return { status: 200, headers, body: req.method === 'HEAD' ? undefined : fs.readFileSync(file) };
   }

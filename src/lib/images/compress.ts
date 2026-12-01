@@ -7,13 +7,19 @@ const TARGET_MB = 0.14; // ~140 KB
 
 /**
  * Resize to ≤1200px and encode as WebP (~100–150 KB) in the browser.
- * Optionally stamps a subtle bottom-right watermark such as "WESTLA · WL-DC-101".
+ * Optionally stamps a subtle bottom-right watermark such as "VESLA · WL-DC-101".
+ * `maxDimension` / `targetMB` raise the limits for wide images such as the Home hero banners (default: product photos).
  */
-export async function compressToWebp(file: File | Blob, opts: { watermark?: string | null } = {}): Promise<Blob> {
+export async function compressToWebp(
+  file: File | Blob,
+  opts: { watermark?: string | null; maxDimension?: number; targetMB?: number } = {},
+): Promise<Blob> {
+  const maxDimension = opts.maxDimension ?? MAX_DIMENSION;
+  const targetMB = opts.targetMB ?? TARGET_MB;
   const input = file instanceof File ? file : new File([file], 'image', { type: file.type });
   let out: Blob = await imageCompression(input, {
-    maxWidthOrHeight: MAX_DIMENSION,
-    maxSizeMB: TARGET_MB,
+    maxWidthOrHeight: maxDimension,
+    maxSizeMB: targetMB,
     fileType: 'image/webp',
     initialQuality: 0.82,
     useWebWorker: true,
@@ -21,10 +27,10 @@ export async function compressToWebp(file: File | Blob, opts: { watermark?: stri
 
   if (opts.watermark) {
     out = await stampWatermark(out, opts.watermark);
-    if (out.size > TARGET_MB * 1024 * 1024 * 1.15) {
+    if (out.size > targetMB * 1024 * 1024 * 1.15) {
       out = await imageCompression(new File([out], 'image.webp', { type: 'image/webp' }), {
-        maxWidthOrHeight: MAX_DIMENSION,
-        maxSizeMB: TARGET_MB,
+        maxWidthOrHeight: maxDimension,
+        maxSizeMB: targetMB,
         fileType: 'image/webp',
         useWebWorker: true,
       });

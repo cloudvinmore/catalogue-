@@ -30,12 +30,10 @@ export type NegotiationData =
 export function NegotiationStrip({ data, variant, gstRate }: { data: NegotiationData; variant: DetailVariant | undefined; gstRate: number }) {
   if (data.state === 'needs_customer') {
     return (
-      <section className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4" aria-label="Add to draft">
+      <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5" aria-label="Add to draft">
         <div className="flex items-start gap-3">
-          <ShoppingBag className="mt-0.5 size-5 shrink-0 text-muted" aria-hidden />
-          <div>
-            <p className="font-semibold">Start a customer visit to quote this</p>
-          </div>
+          <ShoppingBag className="mt-0.5 size-5 shrink-0 text-primary" strokeWidth={1.6} aria-hidden />
+          <p className="font-semibold">Start a customer visit to quote this</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href="/customers/new" className={buttonVariants({ variant: 'default' })}>
@@ -50,8 +48,8 @@ export function NegotiationStrip({ data, variant, gstRate }: { data: Negotiation
   }
   if (data.state === 'dealer_hidden') {
     return (
-      <p className="rounded-2xl border border-line bg-surface p-4 text-sm text-muted">
-        Dealer prices are hidden while you present to {data.customerName}. Switch the top bar to <span className="font-semibold text-ink">Dealer</span> to add this to their draft.
+      <p className="rounded-2xl border border-line bg-surface p-5 text-sm leading-relaxed text-muted">
+        Dealer prices are hidden while you present to {data.customerName}. Switch the top bar to <span className="font-semibold text-ink">B2B</span> to add this to their draft.
       </p>
     );
   }
@@ -101,13 +99,13 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
   const draftHref = done ? `/orders/${done.orderId}` : data.draftId ? `/orders/${data.draftId}` : null;
 
   return (
-    <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4" aria-label="Add to draft">
+    <section className="flex flex-col gap-5 rounded-2xl border border-line bg-surface p-5" aria-label="Add to draft">
       <div className="flex items-baseline justify-between gap-3">
         <p className="text-sm text-muted">
           Quote for <span className="font-semibold text-ink">{data.customerName}</span>
         </p>
         {draftHref ? (
-          <Link href={draftHref} className="shrink-0 text-sm font-medium underline-offset-4 hover:underline">
+          <Link href={draftHref} className="shrink-0 text-[13px] font-semibold text-primary underline-offset-4 hover:underline">
             Draft{data.itemCount ? `, ${data.itemCount} ${data.itemCount === 1 ? 'item' : 'items'}` : ''}
           </Link>
         ) : null}
@@ -115,10 +113,10 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
         <div>
-          <p id="qty-label" className="mb-1.5 text-sm font-medium">
+          <p id="qty-label" className="mb-2 text-[13px] font-semibold text-ink-2">
             Quantity
           </p>
-          <div role="group" aria-labelledby="qty-label" className="inline-flex items-center rounded-full border border-line-strong focus-within:border-ink focus-within:ring-2 focus-within:ring-ink/15">
+          <div role="group" aria-labelledby="qty-label" className="inline-flex items-center rounded-full border border-line-strong focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
             <button type="button" aria-label="One fewer" disabled={qty <= 1} onClick={() => setQty((q) => Math.max(1, q - 1))} className="flex size-11 items-center justify-center rounded-full hover:bg-ink/5 disabled:opacity-35">
               <Minus className="size-4" />
             </button>
@@ -142,7 +140,7 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
         </div>
 
         <div>
-          <p id="disc-label" className="mb-1.5 text-sm font-medium">
+          <p id="disc-label" className="mb-2 text-[13px] font-semibold text-ink-2">
             Discount per unit
           </p>
           <div className="flex items-center gap-2">
@@ -154,7 +152,7 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
                   aria-pressed={type === t}
                   aria-label={t === 'PERCENT' ? 'Percentage' : 'Flat rupees'}
                   onClick={() => setType(t)}
-                  className={cn('h-10 w-11 rounded-full text-sm font-semibold transition-colors', type === t ? 'bg-ink text-white' : 'text-muted hover:text-ink')}
+                  className={cn('h-10 w-11 rounded-full text-sm font-semibold transition-colors', type === t ? 'bg-primary text-on-primary' : 'text-muted hover:text-ink')}
                 >
                   {t === 'PERCENT' ? '%' : '₹'}
                 </button>
@@ -170,31 +168,41 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
               placeholder="0"
               value={value}
               onChange={(e) => setValue(e.target.value.replace(/[^\d.]/g, '').slice(0, 10))}
-              className={cn('h-11 w-0 min-w-0 flex-1 rounded-full border bg-surface px-4 text-base tabular-nums focus-visible:border-ink', problem ? 'border-danger' : 'border-line-strong')}
+              className={cn('h-11 w-0 min-w-0 flex-1 rounded-full border bg-surface px-4 text-base tabular-nums focus-visible:border-primary', problem ? 'border-danger' : 'border-line-strong')}
             />
           </div>
           {problem ? <p className="mt-1.5 text-sm text-danger">{problem}</p> : null}
         </div>
       </div>
 
-      <dl className="grid grid-cols-2 gap-3 rounded-xl bg-paper p-3 text-sm" aria-live="polite">
+      <dl className="grid grid-cols-2 gap-4 rounded-xl bg-tint/60 p-4 text-sm" aria-live="polite">
         <div>
-          <dt className="text-muted">Net unit price</dt>
-          <dd className="text-lg font-semibold tabular-nums">{formatRupees(fig.netUnit)}</dd>
+          <dt className="micro text-muted">Net unit price</dt>
+          <dd className="mt-1 text-lg font-semibold tracking-[-0.01em] tabular-nums">{formatRupees(fig.netUnit)}</dd>
           {fig.discountPerUnit > 0 ? <dd className="text-xs text-muted tabular-nums">{formatRupees(fig.discountPerUnit)} off each</dd> : null}
         </div>
         <div>
-          <dt className="text-muted">Line total</dt>
-          <dd className="text-lg font-semibold tabular-nums">{formatRupees(fig.lineTotal)}</dd>
+          <dt className="micro text-muted">Line total</dt>
+          <dd className="mt-1 text-lg font-semibold tracking-[-0.01em] tabular-nums">{formatRupees(fig.lineTotal)}</dd>
           <dd className="text-xs text-muted">GST extra</dd>
         </div>
       </dl>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Button onClick={add} disabled={busy || Boolean(problem)} size="lg" className="w-full sm:w-auto">
+      {/*
+        The quote bar. Phones and tablets: it floats above the tab bar so Add to draft stays one thumb away while the salesperson scrolls
+        the photos and specs (ProductPage leaves room for it). Desktop: an ordinary row at the end of the strip.
+      */}
+      <div className="fixed inset-x-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 flex items-center gap-3 rounded-[22px] border border-line/80 bg-surface/92 p-2 pl-4 shadow-float backdrop-blur-xl sm:mx-auto sm:max-w-md lg:static lg:mx-0 lg:max-w-none lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
+        <p className="min-w-0 flex-1 leading-tight lg:hidden">
+          <span className="micro block text-[10px] text-muted">Line total</span>
+          <span className="block truncate text-[17px] font-semibold tracking-[-0.01em] tabular-nums">{formatRupees(fig.lineTotal)}</span>
+        </p>
+        <Button onClick={add} disabled={busy || Boolean(problem)} size="lg" className="shrink-0 lg:w-auto">
           {busy ? <Loader2 className="animate-spin" /> : done ? <Check /> : <ShoppingBag />}
           {existing || done?.updated ? 'Update draft' : 'Add to draft'}
         </Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-3 empty:hidden">
         {done ? (
           <p className="text-sm" role="status">
             {done.updated ? 'Draft updated.' : 'Added to the draft.'}{' '}

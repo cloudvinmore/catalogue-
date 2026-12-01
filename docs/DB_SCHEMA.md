@@ -9,8 +9,10 @@ category chips, claim review; also the upgrade path for databases created with t
 `007_orders_workflow.sql` (M5: order status machine + item guard, `order_payments` ledger, order lifecycle and advance RPCs, `revision_of_id`/`stock_notes`; mirrored into 001/002) and
 `008_manager_hierarchy_permissions.sql` (Phase A: manager / accounts / production roles, `profiles.manager_id` + `permissions`, permission helpers and ceilings, profile write guard,
 permission-driven RLS, `products_mrp` view). Its four `-- >>> 008:<name>` blocks are copied verbatim into 001 (enum, columns, functions) and 002 (policies); `local:smoke` checks they match.
+`009_catalogue_editor_and_claim_video.sql` (Update 3: `manage_products` writes products / variants / product images / the `hero_banners` setting, `damage_claims.video_path` + `claim-videos` bucket + evidence trigger,
+claim photo uploads need `log_claims`, `search_products_fuzzy`). Blocks `009:claims`, `009:upsert`, `009:bucket` are mirrored into 001 and `009:access` into 002 (smoke checks them too).
 New enum values are compared as text in 008 because Postgres refuses to use an enum value in the transaction that added it (the SQL editor runs a file as one transaction).
-All files are idempotent; run 001 → … → 008 in order (if you re-run 002, 006 or 007 later, re-run 008 afterward so its permission-driven policies stay active). Keep this file in sync.
+All files are idempotent; run 001 → … → 009 in order (if you re-run 002, 003, 006 or 007 later, re-run 008 and then 009 afterward so their policies stay active). Keep this file in sync.
 
 ## Enums (schema `public`)
 | Enum | Values |
@@ -47,9 +49,9 @@ All files are idempotent; run 001 → … → 008 in order (if you re-run 002, 0
 | 10 | order_items | id, order_id→orders_quotes (cascade), product_id, variant_id (set null), sku_snapshot, name_snapshot, color_snapshot, image_snapshot, requested_qty (>0), verified_qty, base_unit_price, discount_type, discount_value (0), net_unit_price, gst_rate (18), line_total, created_at |
 | 15 | order_payments (M5) | id, order_id→orders_quotes (restrict), mode payment_mode, amount (>0), reference, utr_number, payment_method, payment_link_id→payment_links, gateway_event_id (UNIQUE: webhook idempotency key), recorded_by, created_at. Written only by `apply_advance` |
 | 11 | payment_links | id, order_id→orders_quotes (restrict), gateway, gateway_link_id (unique), short_url, qr_image_url, amount (>0), advance_discount_rate, status (ACTIVE), expires_at, utr_number, payment_method, paid_at, raw_webhook jsonb, created_at |
-| 12 | damage_claims | id, product_id, variant_id, sku_scanned, customer_id, claim_type, photos text[] (≤4, paths `claims/<uid>/<uuid>.webp` in `claim-photos`), notes, status (OPEN), logged_by (default auth.uid()), resolution_note, reviewed_by→profiles, reviewed_at, created_at, updated_at |
+| 12 | damage_claims | id, product_id, variant_id, sku_scanned, customer_id, claim_type, photos text[] (≤4, paths `claims/<uid>/<uuid>.webp` in `claim-photos`), video_path (009, nullable, CHECK `claims/<uuid>/<uuid>.(mp4|webm|mov)` in `claim-videos`), notes, status (OPEN), logged_by (default auth.uid()), resolution_note, reviewed_by→profiles, reviewed_at, created_at, updated_at |
 | 13 | share_logs *(P2)* | id, dealer_user_id→profiles (default auth.uid()), product_id, recipient_name, recipient_phone, shared_at |
-| 14 | app_settings | key (PK), value jsonb, updated_at. Keys: default_advance_discount_rate, company_profile, company_bank_details, quotation_disclaimer, pi_terms |
+| 14 | app_settings | key (PK), value jsonb, updated_at. Keys: default_advance_discount_rate, company_profile, company_bank_details, quotation_disclaimer, pi_terms, hero_banners (Update 1: `{ WESTLA?, WONDERWOOD?, BOTH?, GENERAL? }` → storage path `banners/<view>-<stamp>.webp` in `product-images`; since 009 readable by every internal role and writable by `manage_products`, the only key split off) |
 | 15 | doc_sequences *(internal)* | prefix ('QT'/'PI'), year, last_value; PK(prefix, year). No RLS policies — only via `next_doc_number()` |
 | 16 | user_passkeys | id, user_id→profiles (cascade), credential_id (unique, base64url), public_key (base64url COSE), counter (0), transports text[], device_name, created_at, last_used_at. Written by the server after it verifies the WebAuthn response (service role) |
 | 17 | webauthn_challenges *(internal)* | id, challenge, purpose ('register'/'authenticate'), user_id→profiles (null for sign-in), rp_id, origin, expires_at (now()+5 min). Single use, service role only |
@@ -88,12 +90,14 @@ All files are idempotent; run 001 → … → 008 in order (if you re-run 002, 0
 | public.lock_pi(order) → jsonb | M5. Only from STOCK_VERIFIED: assigns `PI-YYYY-NNNN`, PI_LOCKED, `locked_at`, snapshots `default_advance_discount_rate` into the order |
 | public.create_order_revision(order) → uuid | M5. New DRAFT cloned from a QUOTATION_SENT or PI_LOCKED order (verified quantities), `revision_of_id` set; the source is never touched |
 | public.apply_advance(order, amount, mode, reference, utr, method, link, event, raw) → jsonb | M5, security definer (sales/admin or service role). Locks the order row, ignores a repeated `event` (idempotent), rejects overpayment, then `advance_paid`, `advance_discount_amount = round2(advance_paid × rate/100)`, `balance_payable = max(0, grand_total − advance_paid − discount)`, status ADVANCE_PAID / FULLY_PAID, link → PAID |
-| public.admin_upsert_products(jsonb, prune bool) → jsonb | atomic product+variant upsert (by id, else sku_code / variant_sku); keeps existing images when payload has none; guarantees one hero; admin only |
+| public.admin_upsert_products(jsonb, prune bool) → jsonb | atomic product+variant upsert (by id, else sku_code / variant_sku); keeps existing images when payload has none; guarantees one hero; needs `manage_products` (009; was owner only) |
+| public.search_products_fuzzy(term text, limit int = 8) → (id, sku_code, name, brand, score) | 009. Typo-tolerant search over `products_public` (pg_trgm `word_similarity` ≥ 0.45, terms of 3+ letters, ≤ 20 rows); security invoker, so internal-only and price-free; anon revoked. The app calls it only when the word search finds nothing |
 
 ## Triggers
 - `app.set_updated_at` on profiles, products, product_variants, orders_quotes, damage_claims, app_settings
 - `app.normalize_product` (UPPER sku, dedupe/trim categories, lowercase tags, refresh search_text), `app.normalize_variant`, `app.normalize_customer` (UPPER gstin)
 - `app.stamp_claim_review` (damage_claims UPDATE): sets reviewed_by/reviewed_at when status or resolution_note changes
+- `app.guard_claim_evidence` (damage_claims BEFORE INSERT or UPDATE OF photos, video_path; 009): every photo and the clip must be under `claims/<logged_by>/` (refuses another person's upload); older rows are only checked when that evidence changes
 - `app.guard_locked_order` (orders_quotes UPDATE/DELETE): once PI_LOCKED/ADVANCE_PAID/FULLY_PAID, totals/doc fields frozen; only payment fields, notes and forward status changes allowed; delete blocked
 - `app.guard_order_status` (orders_quotes UPDATE, M5): allowed moves only: DRAFT→QUOTATION_SENT/PENDING_STOCK_CHECK/CANCELLED, PENDING_STOCK_CHECK→STOCK_VERIFIED/DRAFT/CANCELLED, STOCK_VERIFIED→PI_LOCKED/DRAFT/CANCELLED, QUOTATION_SENT→CANCELLED, PI_LOCKED→ADVANCE_PAID/FULLY_PAID/CANCELLED, ADVANCE_PAID→FULLY_PAID. STOCK_VERIFIED needs verified_by/at; PI_LOCKED needs them plus a `PI-` number; QUOTATION_SENT needs a `QT-` number
 - `app.guard_locked_items` (order_items INSERT/UPDATE/DELETE): items change only while the parent is a DRAFT; during PENDING_STOCK_CHECK only `verified_qty`/`line_total` may change; any locked status is frozen
@@ -103,24 +107,25 @@ All files are idempotent; run 001 → … → 008 in order (if you re-run 002, 0
 | Table | select | insert/update | delete |
 |---|---|---|---|
 | profiles | self; internal→internal staff (all six roles); admin all; dealer org members | admin insert/update; manager insert/update only `manager_id = auth.uid()` + team role (008, plus the trigger) | service role |
-| products | `view_dp` (008: dp_price lives here) | admin | admin |
-| product_variants | `view_mrp` (008) | admin | admin |
+| products | `view_dp` (008: dp_price lives here) | `manage_products` (009, `products_editor_*`) | `manage_products` |
+| product_variants | `view_mrp` (008) | `manage_products` (009, `variants_editor_*`) | `manage_products` |
 | customers, customer_visits | `manage_customers` OR order handlers (create_orders / verify_stock) | `manage_customers` | admin |
 | orders_quotes, order_items | order handlers (create_orders / verify_stock) | insert: `create_orders`; update: order handlers | orders: admin, DRAFT only; items: `create_orders` |
 | gst_cache | admin (the app never reads it with a user session: `/api/gst/verify` uses the service role after `authorize`) | service role | service role |
 | payment_links | order handlers | service role | — |
 | order_payments | order handlers | none directly (`apply_advance` only) | — |
-| damage_claims | admin all; internal own | `log_claims` insert (own, OPEN; `customer_id` only with `manage_customers`); admin update | admin |
-| app_settings | `is_sales_or_admin()` (owner, customer or order handlers) | admin | admin |
+| damage_claims | admin all; internal own | `log_claims` insert (own, OPEN; `customer_id` only with `manage_customers`; evidence trigger); admin update | admin |
+| app_settings | `is_sales_or_admin()` (owner, customer or order handlers); key `hero_banners`: any internal role (009) | admin; key `hero_banners` also `manage_products` (009) | admin |
 | user_passkeys | own rows only | service role (after server-side WebAuthn verification) | own rows (remove a device) |
 | webauthn_challenges | none (service role only) | service role | service role |
 | dealer_orgs / dealer_catalogue_rules / share_logs | per Phase 2 rules in 002 | | |
 
-## Storage buckets (private, 1 MB, webp/jpeg/png)
-- `product-images`: read internal + approved dealers; write admin. Path `products/<SKU>/<VARIANT_SKU>/<uuid>.webp`
+## Storage buckets (private; 1 MB webp/jpeg/png unless noted)
+- `product-images`: read internal + approved dealers; insert / update / delete `manage_products` (009; owner included), and only under `products/` or `banners/`. Paths `products/<SKU>/<VARIANT_SKU>/<uuid>.webp`, `banners/<view>-<stamp>.webp`
 - `visiting-cards`: `manage_customers` read; insert only into `cards/<own uid>/...` (M4, `manage_customers` since 008); admin delete. Path `cards/<uploader uid>/<uuid>-front|back.webp`
-- `claim-photos`: internal insert only under `claims/<own uid>/`; read own or admin; admin delete (staff cannot delete submitted evidence;
+- `claim-photos`: `log_claims` insert (009; was any internal role) only under `claims/<own uid>/`; read own or admin; admin delete (staff cannot delete submitted evidence;
   abandoned uploads are removed server-side only when no claim references them)
+- `claim-videos` (009): 15 MB, `video/mp4`, `video/webm`, `video/quicktime`; same rules as `claim-photos` (`log_claims`, own folder, read own or admin, admin delete). Path `claims/<uploader uid>/<uuid>.mp4|webm|mov`
 
 ## Phase B (control panels, roster importer): no schema change
 Migration 008 is unchanged. What Phase B adds on top of it, for anyone reading the data:
@@ -128,3 +133,8 @@ Migration 008 is unchanged. What Phase B adds on top of it, for anyone reading t
 - `npm run import:staff` writes `profiles` with the service role (no `auth.uid()`, so the trigger treats it as the owner) in two passes: the four department managers first (`manager_id` null), then their teams (`manager_id` = that manager's id). Flags are sent as all nine booleans, so the trigger never substitutes role defaults, and `effective_permissions` still clamps them (IN1026 asks for `verify_stock`; the Warehouse department ceiling stores it as false).
 - Switched-off staff (production team, cook, housekeeping, security) have `is_active = false` and a banned Auth user. Cook / housekeeping / security keep role `accounts_staff` with all nine flags false.
 - Dev seed codes `IN1026`, `VN1004`, `IN1032`, `IN1027`, `IN1001` match real roster IDs on purpose (the import updates them in place); `EMP-004` / `EMP-005` replace the old `VN1001` / `VN1002` seed users, which clashed with real IDs.
+
+## Update 3 (migration 009): what a catalogue editor can and cannot reach
+- Can: `products` / `product_variants` insert, update, delete; `admin_upsert_products`; `product-images` under `products/` and `banners/`; the `hero_banners` row of `app_settings`.
+- Cannot (unchanged rules): `profiles` writes (owner / manager policies + `guard_profile_write`), customers and visits (`manage_customers`), orders and payments (order flags), claim review (`claims_admin_update`), every other `app_settings` key (`settings_admin_write`), `gst_cache`.
+- `manage_products` itself is only grantable where 008 allows it: needs `view_dp` (so `view_mrp`), and the warehouse / production ceiling stores it as false.

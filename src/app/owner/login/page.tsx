@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { getHomeRouteForUser } from '@/lib/auth/permissions';
 import { getSessionProfile } from '@/lib/auth/session';
 import { safeNextPath } from '@/lib/utils';
+import { DoorFrame } from '@/components/door-frame';
 import { OwnerLoginForm } from './owner-login-form';
 
 export const metadata: Metadata = { title: 'Sign in', robots: { index: false, follow: false } };
@@ -17,13 +18,14 @@ export default async function OwnerLoginPage({ searchParams }: { searchParams: P
   if (profile) redirect(profile.role === 'super_admin' ? safeNextPath(next, getHomeRouteForUser(profile)) : getHomeRouteForUser(profile));
 
   return (
-    <main className="flex min-h-dvh flex-col bg-paper">
-      <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center px-5 py-10">
-        <div className="mb-8">
-          <p className="text-3xl font-bold tracking-tight">INDFURN</p>
-          <p className="mt-1 text-muted">Owner sign in</p>
+    <main className="relative flex min-h-dvh flex-col bg-paper">
+      <DoorFrame />
+      <div className="relative mx-auto flex w-full max-w-[25rem] flex-1 flex-col justify-center px-6 py-14">
+        <div className="mb-10 flex flex-col items-center gap-4 text-center">
+          <p className="wordmark pl-[0.32em] text-[36px] leading-none md:text-[42px]">INDFURN</p>
+          <p className="micro text-muted">Owner sign in</p>
         </div>
-        <div className="rounded-3xl border border-line bg-white p-6 shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
+        <div className="rounded-3xl border border-line/70 bg-surface p-6 shadow-float sm:p-7">
           <OwnerLoginForm next={next ? safeNextPath(next, '') : ''} />
         </div>
       </div>

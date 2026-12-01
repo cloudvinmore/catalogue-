@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseBrand } from '@/lib/catalogue-shared';
 import { BRANDS } from '@/lib/types';
 import { productSchema, type ProductData } from '@/lib/validation/product';
 
@@ -14,8 +15,10 @@ export const IMPORT_COLUMNS = [
   'mrp_price',
   'gst_rate',
   'pieces_per_set',
+  'frame_material',
+  'leg_base',
   'dimensions',
-  'material',
+  'finish',
   'weight',
   'warranty',
   'description',
@@ -30,22 +33,23 @@ export const IMPORT_COLUMNS = [
 
 export const IMPORT_EXAMPLE_ROWS: Record<(typeof IMPORT_COLUMNS)[number], string | number>[] = [
   {
-    sku_code: 'WL-DC-101', name: 'Oslo dining chair', brand: 'WESTLA', sub_brand: '', categories: 'Dining Chair | Armless Chair',
+    sku_code: 'WL-DC-101', name: 'Oslo dining chair', brand: 'VESLA', sub_brand: '', categories: 'Dining Chair | Armless Chair',
     tags: 'solid wood | bestseller', dp_price: 2500, mrp_price: 5000, gst_rate: 18, pieces_per_set: 1,
-    dimensions: 'W 45 x D 52 x H 86 cm', material: 'Rubber wood', weight: '6.5 kg', warranty: '1 year',
+    frame_material: 'Rubber wood', leg_base: 'Tapered wooden legs', dimensions: 'W 45 x D 52 x H 86 cm', finish: 'Walnut stain, fabric seat',
+    weight: '6.5 kg', warranty: '1 year',
     description: 'Curved back dining chair', manufacturer_info: 'INDFURN', is_active: 'yes',
     variant_sku: 'WL-DC-101-WAL', color_name: 'Walnut', color_hex: '#5C3A21', price_delta: 0, is_hero: 'yes',
   },
   {
-    sku_code: 'WL-DC-101', name: 'Oslo dining chair', brand: 'WESTLA', sub_brand: '', categories: 'Dining Chair | Armless Chair',
-    tags: '', dp_price: 2500, mrp_price: 5000, gst_rate: 18, pieces_per_set: 1, dimensions: '', material: '', weight: '',
-    warranty: '', description: '', manufacturer_info: '', is_active: 'yes',
+    sku_code: 'WL-DC-101', name: 'Oslo dining chair', brand: 'VESLA', sub_brand: '', categories: 'Dining Chair | Armless Chair',
+    tags: '', dp_price: 2500, mrp_price: 5000, gst_rate: 18, pieces_per_set: 1, frame_material: '', leg_base: '', dimensions: '', finish: '',
+    weight: '', warranty: '', description: '', manufacturer_info: '', is_active: 'yes',
     variant_sku: 'WL-DC-101-BLK', color_name: 'Black', color_hex: '#1F1F1F', price_delta: 150, is_hero: 'no',
   },
   {
     sku_code: 'GN-MG-06', name: 'Mango stacking chair', brand: 'GENERAL', sub_brand: 'Mango', categories: 'Plastic Chair | Armless Chair',
-    tags: '', dp_price: 650, mrp_price: 1100, gst_rate: 18, pieces_per_set: 6, dimensions: '', material: 'Polypropylene', weight: '',
-    warranty: '', description: 'Sold in cartons of 6', manufacturer_info: 'Mango Furniture', is_active: 'yes',
+    tags: '', dp_price: 650, mrp_price: 1100, gst_rate: 18, pieces_per_set: 6, frame_material: 'Polypropylene', leg_base: 'Metal frame with leg',
+    dimensions: '', finish: '', weight: '', warranty: '', description: 'Sold in cartons of 6', manufacturer_info: 'Mango Furniture', is_active: 'yes',
     variant_sku: '', color_name: 'Red', color_hex: '#B42318', price_delta: 0, is_hero: 'yes',
   },
 ];
@@ -74,7 +78,8 @@ const list = z.preprocess(
 export const importRowSchema = z.object({
   sku_code: str,
   name: str,
-  brand: z.preprocess((v) => String(v ?? '').trim().toUpperCase(), z.enum(BRANDS, { error: 'Use WESTLA, WONDERWOOD or GENERAL' })),
+  // VESLA / WESTLA and Wonderwud / WONDERWOOD both import; the stored value stays the Postgres enum (WESTLA, WONDERWOOD, GENERAL).
+  brand: z.preprocess((v) => parseBrand(v) ?? String(v ?? '').trim().toUpperCase(), z.enum(BRANDS, { error: 'Use VESLA, Wonderwud or General' })),
   sub_brand: str,
   categories: list,
   tags: list,
@@ -82,10 +87,14 @@ export const importRowSchema = z.object({
   mrp_price: num(),
   gst_rate: num(18),
   pieces_per_set: num(1),
+  frame_material: str,
+  leg_base: str,
   dimensions: str,
-  material: str,
+  finish: str,
   weight: str,
   warranty: str,
+  /** Older templates had a single `material` column: it fills frame_material when that column is empty. */
+  material: str,
   description: str,
   manufacturer_info: str,
   is_active: bool(true),
@@ -150,7 +159,15 @@ export function planImport(rows: Record<string, unknown>[], rowOffset = 2): Impo
       categories: f.categories,
       tags: f.tags,
       description: f.description,
-      specs: { dimensions: f.dimensions, material: f.material, weight: f.weight, warranty: f.warranty, extra: [] },
+      specs: {
+        frame_material: f.frame_material || f.material,
+        leg_base: f.leg_base,
+        dimensions: f.dimensions,
+        finish: f.finish,
+        weight: f.weight,
+        warranty: f.warranty,
+        extra: [],
+      },
       manufacturer_info: f.manufacturer_info,
       dp_price: f.dp_price,
       mrp_price: f.mrp_price,

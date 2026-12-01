@@ -99,7 +99,7 @@ function EditableLine({ orderId, line }: { orderId: string; line: OrderLine }) {
           <p className="font-semibold">{line.name}</p>
           <p className="text-sm text-muted">
             {line.color ? `${line.color}, ` : ''}
-            <span className="font-mono">{line.sku}</span>
+            <span className="tabular-nums tracking-[0.03em]">{line.sku}</span>
           </p>
           <p className="mt-0.5 text-sm text-muted tabular-nums">Rate {formatRupees(line.base)}</p>
         </div>
@@ -114,7 +114,7 @@ function EditableLine({ orderId, line }: { orderId: string; line: OrderLine }) {
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-3">
-        <div className="inline-flex items-center rounded-full border border-line-strong focus-within:border-ink focus-within:ring-2 focus-within:ring-ink/15" role="group" aria-label={`Quantity of ${line.name}`}>
+        <div className="inline-flex items-center rounded-full border border-line-strong focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15" role="group" aria-label={`Quantity of ${line.name}`}>
           <button type="button" aria-label="One fewer" disabled={qty <= 1} onClick={() => setQty((q) => Math.max(1, q - 1))} className="flex size-10 items-center justify-center rounded-full hover:bg-ink/5 disabled:opacity-35">
             <Minus className="size-4" />
           </button>
@@ -139,7 +139,7 @@ function EditableLine({ orderId, line }: { orderId: string; line: OrderLine }) {
         <div className="flex items-center gap-2">
           <div role="group" aria-label="Discount type" className="inline-flex rounded-full border border-line-strong p-0.5">
             {(['PERCENT', 'FIXED'] as const).map((t) => (
-              <button key={t} type="button" aria-pressed={type === t} aria-label={t === 'PERCENT' ? 'Percentage' : 'Flat rupees'} onClick={() => setType(t)} className={cn('h-9 w-10 rounded-full text-sm font-semibold', type === t ? 'bg-ink text-white' : 'text-muted hover:text-ink')}>
+              <button key={t} type="button" aria-pressed={type === t} aria-label={t === 'PERCENT' ? 'Percentage' : 'Flat rupees'} onClick={() => setType(t)} className={cn('h-9 w-10 rounded-full text-sm font-semibold', type === t ? 'bg-primary text-on-primary' : 'text-muted hover:text-ink')}>
                 {t === 'PERCENT' ? '%' : '₹'}
               </button>
             ))}
@@ -154,7 +154,7 @@ function EditableLine({ orderId, line }: { orderId: string; line: OrderLine }) {
             placeholder="0"
             value={value}
             onChange={(e) => setValue(e.target.value.replace(/[^\d.]/g, '').slice(0, 10))}
-            className={cn('h-10 w-24 rounded-full border bg-surface px-4 tabular-nums focus-visible:border-ink', problem ? 'border-danger' : 'border-line-strong')}
+            className={cn('h-10 w-24 rounded-full border bg-surface px-4 tabular-nums focus-visible:border-primary', problem ? 'border-danger' : 'border-line-strong')}
           />
         </div>
 
@@ -186,7 +186,7 @@ export function ReadOnlyLines({ items, showRequested }: { items: OrderLine[]; sh
               <p className="font-semibold">{l.name}</p>
               <p className="text-sm text-muted">
                 {l.color ? `${l.color}, ` : ''}
-                <span className="font-mono">{l.sku}</span>
+                <span className="tabular-nums tracking-[0.03em]">{l.sku}</span>
               </p>
               <p className="mt-1 text-sm text-muted tabular-nums">
                 {l.qty} x {formatRupees(l.netUnit)}

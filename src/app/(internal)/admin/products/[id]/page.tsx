@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { APP_URL } from '@/lib/env';
+import { requirePermission } from '@/lib/auth/session';
 import { getAdminProduct, listCategories, signImagePaths } from '@/lib/products';
 import { specsFromJson, type ProductInput } from '@/lib/validation/product';
 import { ProductForm } from '../product-form';
@@ -16,6 +17,7 @@ export default async function EditProductPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ created?: string }>;
 }) {
+  await requirePermission('manage_products');
   const [{ id }, { created }] = await Promise.all([params, searchParams]);
   if (!z.string().uuid().safeParse(id).success) notFound();
 
@@ -53,8 +55,8 @@ export default async function EditProductPage({
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-xl font-bold">
-        {product.name} <span className="font-normal text-muted">{product.sku_code}</span>
+      <h1 className="page-title">
+        {product.name} <span className="font-sans text-base font-medium tracking-normal text-muted">{product.sku_code}</span>
       </h1>
       <ProductQrCard
         productName={product.name}

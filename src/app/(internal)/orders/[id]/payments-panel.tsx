@@ -94,7 +94,7 @@ export function PaymentsPanel(p: Props) {
           ['Discount earned', formatRupees(p.advance.discount)],
           ['Balance payable', formatRupees(p.advance.balance)],
         ].map(([k, v], i) => (
-          <div key={k} className={cn('rounded-xl bg-paper p-3', i === 3 && 'ring-1 ring-ink/15')}>
+          <div key={k} className={cn('rounded-xl bg-paper p-3', i === 3 && 'ring-1 ring-primary/15')}>
             <dt className="text-muted">{k}</dt>
             <dd className="text-lg font-semibold tabular-nums">{v}</dd>
           </div>
@@ -130,7 +130,7 @@ export function PaymentsPanel(p: Props) {
                   aria-pressed={preset === k}
                   onClick={() => pick(k)}
                   disabled={k !== 'CUSTOM' && room <= 0}
-                  className={cn('h-11 rounded-full border px-4 text-sm font-medium disabled:opacity-40', preset === k ? 'border-ink bg-ink text-white' : 'border-line-strong hover:border-ink')}
+                  className={cn('h-11 rounded-full border px-4 text-sm font-medium disabled:opacity-40', preset === k ? 'border-primary bg-primary text-on-primary' : 'border-line-strong hover:border-primary')}
                 >
                   {label}
                 </button>
@@ -188,7 +188,7 @@ export function PaymentsPanel(p: Props) {
                   ['OFFLINE', 'Cash or bank', Banknote],
                 ] as const
               ).map(([k, label, Icon]) => (
-                <button key={k} type="button" aria-pressed={how === k} onClick={() => setHow(k)} className={cn('inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold', how === k ? 'bg-ink text-white' : 'text-muted hover:text-ink')}>
+                <button key={k} type="button" aria-pressed={how === k} onClick={() => setHow(k)} className={cn('inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold', how === k ? 'bg-primary text-on-primary' : 'text-muted hover:text-ink')}>
                   <Icon className="size-4" /> {label}
                 </button>
               ))}
@@ -222,7 +222,7 @@ export function PaymentsPanel(p: Props) {
                       ['BANK_TRANSFER', 'Bank transfer'],
                     ] as const
                   ).map(([k, label]) => (
-                    <button key={k} type="button" aria-pressed={offline === k} onClick={() => setOffline(k)} className={cn('h-11 flex-1 rounded-full border text-sm font-medium', offline === k ? 'border-ink bg-ink text-white' : 'border-line-strong hover:border-ink')}>
+                    <button key={k} type="button" aria-pressed={offline === k} onClick={() => setOffline(k)} className={cn('h-11 flex-1 rounded-full border text-sm font-medium', offline === k ? 'border-primary bg-primary text-on-primary' : 'border-line-strong hover:border-primary')}>
                       {label}
                     </button>
                   ))}
@@ -322,7 +322,7 @@ function ActiveLink({ link, docNumber, customer, mockMode }: { link: LinkRow; do
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-2xl border border-ink/20 bg-paper p-4 md:flex-row md:items-center" aria-label="Active payment link">
+    <div className="flex flex-col gap-4 rounded-2xl border border-primary/20 bg-paper p-4 md:flex-row md:items-center" aria-label="Active payment link">
       {qr ? (
         <img src={qr} alt="QR code for the payment link" width={140} height={140} className="size-36 shrink-0 self-center rounded-xl border border-line bg-white p-1.5" />
       ) : null}
@@ -333,13 +333,13 @@ function ActiveLink({ link, docNumber, customer, mockMode }: { link: LinkRow; do
             {left === null ? '…' : left > 0 ? `${mm}:${ss} left` : 'Expired'}
           </p>
         </div>
-        {link.shortUrl ? <p className="truncate font-mono text-xs text-muted">{link.shortUrl}</p> : null}
+        {link.shortUrl ? <p className="truncate tabular-nums tracking-[0.03em] text-xs text-muted">{link.shortUrl}</p> : null}
         <div className="flex flex-wrap gap-2">
           <a
             href={whatsappLink(customer.whatsapp ?? customer.mobile, text)}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-white hover:bg-ink-2"
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-on-primary hover:bg-primary-hover"
           >
             <Send className="size-4" /> Send link on WhatsApp
           </a>

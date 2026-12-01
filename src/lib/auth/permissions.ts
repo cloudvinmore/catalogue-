@@ -27,7 +27,7 @@ export const PERMISSION_LABEL: Record<Permission, { label: string; note: string 
   create_orders: { label: 'Create orders', note: 'Drafts, quotations, PIs and payments (needs MRP)' },
   verify_stock: { label: 'Verify stock', note: 'Confirm quantities before a PI is locked (needs MRP)' },
   log_claims: { label: 'Log claims', note: 'Damage, missing part or return' },
-  manage_products: { label: 'Manage products', note: 'Edit products and prices (needs dealer price)' },
+  manage_products: { label: 'Manage products', note: 'Products, prices, photos, QR stickers and Home banners (needs dealer price)' },
   manage_team: { label: 'Manage team', note: 'Managers only: add and edit their own staff' },
 };
 
@@ -124,6 +124,7 @@ export function getHomeRouteForUser(profile: WithPermissions): string {
   const p = profile.permissions;
   if (p.view_catalogue && p.manage_customers) return '/catalogue'; // sales
   if (p.create_orders || p.verify_stock) return '/orders'; // accounts / orders desk
+  if (p.manage_products) return '/admin/products'; // catalogue editor (digital marketing)
   if (!p.view_catalogue) return '/'; // nothing to browse: the home page lists what this account can do
   if (!p.view_mrp) return '/scan'; // warehouse, production: price-free scanning
   return '/catalogue';

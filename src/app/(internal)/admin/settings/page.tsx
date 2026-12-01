@@ -1,6 +1,10 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import { ImageIcon } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
+import { requireRole } from '@/lib/auth/session';
 import type { SettingsInput } from '@/lib/validation/employee';
+import { buttonVariants } from '@/components/ui/button';
 import { SettingsForm } from './settings-form';
 
 export const metadata: Metadata = { title: 'Settings' };
@@ -14,6 +18,9 @@ const DEFAULTS: SettingsInput = {
 };
 
 export default async function SettingsPage() {
+  // Owner only (company GSTIN, bank details, terms). The /admin layout also admits catalogue editors, so this page checks
+  // for itself (middleware does too).
+  await requireRole(['super_admin']);
   const supabase = await createClient();
   const { data } = await supabase.from('app_settings').select('key, value');
   const stored = Object.fromEntries((data ?? []).map((r) => [r.key, r.value]));
@@ -27,8 +34,17 @@ export default async function SettingsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-xl font-bold">Settings</h1>
+      <h1 className="page-title">Settings</h1>
       <SettingsForm initial={initial} />
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4">
+        <div className="min-w-0">
+          <p className="font-semibold">Home banners</p>
+          <p className="text-sm text-muted">Now with the products, so a catalogue editor can change them too.</p>
+        </div>
+        <Link href="/admin/products/banners" className={buttonVariants({ variant: 'outline' })}>
+          <ImageIcon /> Open Home banners
+        </Link>
+      </div>
     </div>
   );
 }

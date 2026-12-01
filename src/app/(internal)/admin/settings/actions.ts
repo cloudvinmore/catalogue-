@@ -6,6 +6,10 @@ import { createClient } from '@/lib/supabase/server';
 import { settingsSchema } from '@/lib/validation/employee';
 import type { ActionResult } from '@/lib/utils';
 
+/**
+ * Owner only: company profile, bank details, terms and the advance rate (RLS: settings_admin_write).
+ * The Home banners live in /admin/products/banners (catalogue editors may change those, and only those).
+ */
 export async function saveSettings(input: unknown): Promise<ActionResult> {
   const auth = await authorize(['super_admin']);
   if (!auth.ok) return auth;

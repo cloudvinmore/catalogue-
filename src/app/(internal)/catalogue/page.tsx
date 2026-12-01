@@ -4,7 +4,9 @@ import { redirect } from 'next/navigation';
 import { X } from 'lucide-react';
 import { getBrandView, getCategoryChips, getViewer, listCatalogue } from '@/lib/catalogue';
 import { canAccess } from '@/lib/auth/permissions';
-import type { BrandView } from '@/lib/catalogue-shared';
+import { BRAND_VIEW_LABEL, type BrandView } from '@/lib/catalogue-shared';
+import { BrandSwitcher } from '@/components/brand-switcher';
+import { CatalogueChooser } from '@/components/catalogue-chooser';
 import { CategoryChipRow } from '@/components/category-chips';
 import { ProductCard } from '@/components/product-card';
 import { buttonVariants } from '@/components/ui/button';
@@ -14,12 +16,12 @@ export const metadata: Metadata = { title: 'Catalogue' };
 
 const PAGE = 48;
 
-/** Westla and Wonderwood views always include General (agency) products; General only is its own view. */
-const VIEWS: { view: BrandView; label: string; dot?: string }[] = [
-  { view: 'BOTH', label: 'All brands' },
-  { view: 'WESTLA', label: 'Westla', dot: 'bg-westla' },
-  { view: 'WONDERWOOD', label: 'Wonderwood', dot: 'bg-wonderwood' },
-  { view: 'GENERAL', label: 'General only', dot: 'bg-general' },
+/** VESLA and Wonderwud views always include General (agency) products; General only is its own view. */
+const VIEWS: { view: BrandView; dot?: string }[] = [
+  { view: 'BOTH' },
+  { view: 'WESTLA', dot: 'bg-brand-vesla' },
+  { view: 'WONDERWOOD', dot: 'bg-brand-wonderwud' },
+  { view: 'GENERAL', dot: 'bg-brand-general' },
 ];
 
 type Search = { brand?: string; q?: string; cat?: string; show?: string };
@@ -38,6 +40,9 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
     getCategoryChips(view),
   ]);
 
+  // Quick-reference mode: nobody is being presented to and no catalogue was picked or searched yet, so ask which one to browse.
+  const choosing = !viewer.customer && !sp.brand && !q && !cat;
+
   const href = (patch: Partial<Search>) => {
     const next = new URLSearchParams();
     const merged = { brand: view as string, q, cat, ...patch };
@@ -46,45 +51,35 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
   };
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex items-baseline justify-between gap-3">
-        <h1 className="text-[26px] leading-tight font-semibold md:text-3xl">Catalogue</h1>
-        <p className="text-sm text-muted">
+    <div className="flex flex-col gap-6">
+      <div className="flex items-end justify-between gap-3">
+        <h1 className="page-title">Catalogue</h1>
+        <p className="micro pb-1.5 text-muted tabular-nums">
           {cards.length}
           {hasMore ? '+' : ''} {cards.length === 1 ? 'product' : 'products'}
         </p>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <div role="group" aria-label="Brand" className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0">
-          <div className="flex w-max gap-1 rounded-full bg-ink/6 p-1">
-            {VIEWS.map((v) => (
-              <Link
-                key={v.view}
-                href={href({ brand: v.view })}
-                aria-current={view === v.view ? 'true' : undefined}
-                className={cn('flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold whitespace-nowrap text-muted transition-colors', view === v.view && 'bg-white text-ink shadow-[0_0_0_1px_var(--line)]')}
-              >
-                {v.dot ? <span className={cn('size-2 rounded-full', v.dot)} aria-hidden /> : null}
-                {v.label}
-              </Link>
-            ))}
-          </div>
+      {choosing ? (
+        <CatalogueChooser current={view} />
+      ) : (
+        <div className="flex flex-col gap-2">
+          <BrandSwitcher current={view} items={VIEWS.map((v) => ({ view: v.view, label: BRAND_VIEW_LABEL[v.view], href: href({ brand: v.view }), dot: v.dot }))} />
+          {view === 'WESTLA' || view === 'WONDERWOOD' ? <p className="pl-1 text-[13px] text-muted">Includes General products.</p> : null}
         </div>
-        {view === 'WESTLA' || view === 'WONDERWOOD' ? <p className="text-sm text-muted">Includes General products.</p> : null}
-      </div>
+      )}
 
-      {categories.length ? <CategoryChipRow categories={categories} active={cat} /> : null}
+      {categories.length ? <CategoryChipRow categories={categories} active={cat} brand={sp.brand ? view : undefined} /> : null}
 
       {q || cat ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {q ? (
-            <Link href={href({ q: undefined })} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface py-1.5 pr-2.5 pl-3.5 hover:border-line-strong">
+            <Link href={href({ q: undefined })} className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface py-1.5 pr-2.5 pl-3.5 font-medium transition-colors hover:border-ink/40">
               “{q}” <X className="size-3.5" aria-label="Clear search" />
             </Link>
           ) : null}
           {cat ? (
-            <Link href={href({ cat: undefined })} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface py-1.5 pr-2.5 pl-3.5 hover:border-line-strong">
+            <Link href={href({ cat: undefined })} className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface py-1.5 pr-2.5 pl-3.5 font-medium transition-colors hover:border-ink/40">
               {cat} <X className="size-3.5" aria-label="Clear category" />
             </Link>
           ) : null}
@@ -92,9 +87,9 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
       ) : null}
 
       {cards.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-10 text-center">
-          <p className="font-semibold">{q || cat ? 'Nothing matches this search.' : 'No products here yet.'}</p>
-          <p className="mt-1 text-sm text-muted">
+        <div className="rounded-3xl border border-line bg-surface px-6 py-14 text-center">
+          <p className="font-display text-[26px] leading-tight font-medium">{q || cat ? 'Nothing matches this search.' : 'No products here yet.'}</p>
+          <p className="mt-2 text-sm text-muted">
             {q || cat ? (
               <>
                 Try another word, or{' '}
@@ -109,7 +104,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
           </p>
         </div>
       ) : (
-        <ul className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 md:gap-x-5 lg:grid-cols-4">
+        <ul className="grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 md:gap-x-6 md:gap-y-11 lg:grid-cols-4">
           {cards.map((c, i) => (
             <li key={c.id} className="flex">
               <ProductCard card={c} eager={i < 4} />

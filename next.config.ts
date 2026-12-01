@@ -35,6 +35,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   experimental: {
     serverActions: { bodySizeLimit: '4mb', allowedOrigins: [...actionOrigins] },
+    // Local proxy only: Next buffers a proxied request body and cuts it at 10 MB, which would truncate a 15 MB claim video on
+    // its way to the local Supabase. Real Supabase is reached directly by the browser, so production keeps the default.
+    ...(localSupabase ? { middlewareClientMaxBodySize: '16mb' as const } : {}),
   },
   async rewrites() {
     return localSupabase ? [{ source: '/api/local-supabase/:path*', destination: `${localSupabase}/:path*` }] : [];

@@ -21,6 +21,8 @@ const CUSTOMERS: NavItem = { href: '/customers', label: 'Customers', icon: 'cust
 const ORDERS: NavItem = { href: '/orders', label: 'Orders', icon: 'orders', prefixes: ['/orders'] };
 const CLAIMS: NavItem = { href: '/claims', label: 'Claims', icon: 'claims', prefixes: ['/claims'] };
 const TEAM: NavItem = { href: '/team', label: 'Team', icon: 'staff', prefixes: ['/team'] };
+/** A catalogue editor's way into the product pages (bottom bar); the owner reaches them through the Admin tab. */
+const PRODUCTS_EDITOR: NavItem = { href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products', '/admin/qr-studio'] };
 
 /**
  * The few places staff go all day (five tabs at most so labels stay readable at 375px), from the person's effective
@@ -34,8 +36,15 @@ export function primaryNav(profile: NavProfile): NavItem[] {
     items.push(ORDERS, { href: '/admin/products', label: 'Admin', icon: 'admin', prefixes: ['/admin'] });
     return items;
   }
-  // Up to two flag-driven tabs, most-used first.
-  const extra = [can(profile, 'team') ? TEAM : null, can(profile, 'customers') ? CUSTOMERS : null, can(profile, 'orders') ? ORDERS : null, can(profile, 'claims') ? CLAIMS : null];
+  // Up to two flag-driven tabs, most-used first. Products (manage_products) comes after the selling tabs: a sales person who also
+  // edits the catalogue keeps Customers and Orders on the bar, a pure catalogue editor gets Products.
+  const extra = [
+    can(profile, 'team') ? TEAM : null,
+    can(profile, 'customers') ? CUSTOMERS : null,
+    can(profile, 'orders') ? ORDERS : null,
+    can(profile, 'manageProducts') ? PRODUCTS_EDITOR : null,
+    can(profile, 'claims') ? CLAIMS : null,
+  ];
   items.push(...extra.filter((i): i is NavItem => !!i).slice(0, 5 - items.length));
   return items;
 }
@@ -54,9 +63,18 @@ export function sideExtraNav(profile: NavProfile): NavItem[] {
   return candidates.filter((i) => !shown.has(i.href));
 }
 
-/** Owner management pages, listed in the desktop sidebar. */
+/**
+ * Management pages, listed in the desktop sidebar. The owner gets all of them; a catalogue editor (manage_products) only
+ * Products (with bulk import and Home banners inside) and QR stickers, never an owner page.
+ */
 export function manageNav(profile: NavProfile): NavItem[] {
-  if (profile.role !== 'super_admin') return [];
+  if (profile.role !== 'super_admin') {
+    if (!can(profile, 'manageProducts')) return [];
+    return [
+      { href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products'] },
+      { href: '/admin/qr-studio', label: 'QR stickers', icon: 'qr', prefixes: ['/admin/qr-studio'] },
+    ];
+  }
   return [
     { href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products'], exclude: ['/admin/products/import'] },
     { href: '/admin/products/import', label: 'Bulk import', icon: 'import', prefixes: ['/admin/products/import'] },

@@ -1,26 +1,115 @@
 @import 'tailwindcss';
 
 /*
-  INDFURN design tokens: a quiet showroom. Warm alabaster canvas, white hairline surfaces, charcoal type and
-  charcoal actions. Colour is reserved for the brands (Westla slate-navy, Wonderwood teak, General stone) and
-  for the product photography, which is the loudest thing on every screen.
+  INDFURN design system: a European furniture gallery. Light surfaces only; the catalogue being shown changes the palette below,
+  switched by `data-brand-theme` on the app shell (see BrandThemeScope):
+
+    vesla      Porcelain, alabaster, terracotta   VESLA catalogue
+    wonderwud  Raw linen, oat, forest green       Wonderwud catalogue
+    default    Mist, stone, olive-charcoal        Both brands, General, and every neutral screen (orders, customers, admin, sign-in)
+
+  Semantic tokens (use these, never raw hex, in components):
+    paper     page canvas              surface   cards and inputs        tint      pills, tracks, quiet fills
+    line      hairline border          line-strong  input / outline border
+    primary   buttons, active nav, badges, links, focus rings (+ primary-hover, on-primary for text on it)
+    soft      secondary accent fill    ink / ink-2   primary / secondary text      muted   helper text (>= 4.5:1 on paper and surface)
+
+  Type: `font-display` (Cormorant Garamond) for page titles, hero lines, product names and wordmarks; `font-sans`
+  (Plus Jakarta Sans) for everything people read or tap. `micro` is the one uppercase style: 11px, tracked, for captions
+  of data (price labels, table heads, group labels), never as an eyebrow above a heading.
+
+  Depth: resting things (cards, rows, inputs) get a 1px hairline and no shadow. Floating things (bottom bar, menus, sticky
+  bars, the sign-in card) get `shadow-float`, a soft shadow tinted from the theme's ink, and no extra border weight.
 */
-:root {
-  --paper: #faf9f7; /* canvas */
+
+/* Registered as colours so a theme change fades instead of snapping (browsers without @property just switch). */
+@property --paper { syntax: '<color>'; inherits: true; initial-value: #f8f8f6; }
+@property --surface { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
+@property --tint { syntax: '<color>'; inherits: true; initial-value: #efefea; }
+@property --line { syntax: '<color>'; inherits: true; initial-value: #e4e4dd; }
+@property --line-strong { syntax: '<color>'; inherits: true; initial-value: #d1d1c7; }
+@property --primary { syntax: '<color>'; inherits: true; initial-value: #2b2e26; }
+@property --primary-hover { syntax: '<color>'; inherits: true; initial-value: #1b1d17; }
+@property --on-primary { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
+@property --soft { syntax: '<color>'; inherits: true; initial-value: #e3e3db; }
+@property --ink { syntax: '<color>'; inherits: true; initial-value: #171815; }
+@property --ink-2 { syntax: '<color>'; inherits: true; initial-value: #3a3c34; }
+@property --muted { syntax: '<color>'; inherits: true; initial-value: #64665e; }
+
+:root,
+[data-brand-theme='default'] {
+  --paper: #f8f8f6; /* mist off-white */
   --surface: #ffffff;
-  --line: #e9e6e0; /* hairline */
-  --line-strong: #d6d2ca;
-  --ink: #18181b;
-  --ink-2: #3f3f46;
-  --muted: #6e6a63;
-  --accent: #b9791f; /* teak amber highlight (warnings, "new") */
-  --accent-strong: #8f5a12;
-  --danger: #b42318;
-  --ok: #157347;
-  --westla: #2e3f5e;
-  --wonderwood: #a8691c;
-  --general: #6b665e;
+  --tint: #efefea; /* stone */
+  --line: #e4e4dd;
+  --line-strong: #d1d1c7;
+  --primary: #2b2e26; /* deep olive-charcoal */
+  --primary-hover: #1b1d17;
+  --on-primary: #ffffff;
+  --soft: #e3e3db;
+  --ink: #171815; /* obsidian olive */
+  --ink-2: #3a3c34;
+  --muted: #64665e;
+}
+
+[data-brand-theme='vesla'] {
+  --paper: #faf7f4; /* warm porcelain */
+  --surface: #ffffff; /* alabaster */
+  --tint: #f3ece4; /* sand */
+  --line: #e8dfd6;
+  --line-strong: #d8cabc;
+  --primary: #a84824; /* terracotta */
+  --primary-hover: #8c3a1b;
+  --on-primary: #ffffff;
+  --soft: #eddfd2;
+  --ink: #1e1916; /* deep espresso */
+  --ink-2: #45382f;
+  --muted: #6d6056;
+}
+
+[data-brand-theme='wonderwud'] {
+  --paper: #f7f5f0; /* raw linen */
+  --surface: #ffffff;
+  --tint: #ede9df; /* oat */
+  --line: #e0dacb;
+  --line-strong: #cdc5b1;
+  --primary: #1c3b2b; /* deep forest */
+  --primary-hover: #12281d;
+  --on-primary: #ffffff;
+  --soft: #dde3d6;
+  --ink: #161f1a; /* charcoal pine */
+  --ink-2: #2f3d35;
+  --muted: #59645d;
+}
+
+/* Smooth palette change when the brand pool switches. Time is cut to ~0 by the reduced-motion rule below. */
+[data-brand-theme] {
+  transition:
+    --paper 0.35s ease,
+    --surface 0.35s ease,
+    --tint 0.35s ease,
+    --line 0.35s ease,
+    --line-strong 0.35s ease,
+    --primary 0.35s ease,
+    --primary-hover 0.35s ease,
+    --on-primary 0.35s ease,
+    --soft 0.35s ease,
+    --ink 0.35s ease,
+    --ink-2 0.35s ease,
+    --muted 0.35s ease;
+}
+
+:root {
+  --accent: #a8701c; /* teak amber (warnings, "new") */
+  --accent-strong: #7f5410;
+  --danger: #a8281e;
+  --ok: #1d6b45;
+  /* Brand identity dots. Fixed: they name a brand wherever it appears, whichever theme is active. */
+  --brand-vesla: #a84824;
+  --brand-wonderwud: #1c3b2b;
+  --brand-general: #6b6e62;
   --radius: 16px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @theme inline {
@@ -28,48 +117,123 @@
   --color-ink-2: var(--ink-2);
   --color-paper: var(--paper);
   --color-surface: var(--surface);
+  --color-tint: var(--tint);
+  --color-soft: var(--soft);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-on-primary: var(--on-primary);
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
   --color-danger: var(--danger);
   --color-ok: var(--ok);
-  --color-westla: var(--westla);
-  --color-wonderwood: var(--wonderwood);
-  --color-general: var(--general);
+  --color-brand-vesla: var(--brand-vesla);
+  --color-brand-wonderwud: var(--brand-wonderwud);
+  --color-brand-general: var(--brand-general);
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: var(--radius);
-  --radius-xl: 22px;
-  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+  --radius-xl: 20px;
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-cormorant), 'Cormorant Garamond', ui-serif, Georgia, serif;
+  --shadow-float: 0 1px 2px color-mix(in srgb, var(--ink) 5%, transparent), 0 14px 36px -14px color-mix(in srgb, var(--ink) 22%, transparent);
+  --shadow-lift: 0 1px 2px color-mix(in srgb, var(--ink) 4%, transparent), 0 8px 22px -12px color-mix(in srgb, var(--ink) 16%, transparent);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-html {
-  -webkit-tap-highlight-color: transparent;
-  scroll-padding-top: 5rem;
+/* The one uppercase style: captions of data, table heads, group labels. Source text stays sentence case. */
+@utility micro {
+  font-size: 11px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
 }
 
-body {
-  background: var(--paper);
-  color: var(--ink);
-  font-family: var(--font-sans);
-  font-size: 15px;
-  line-height: 1.5;
-  letter-spacing: -0.003em;
+/* Page titles: the editorial voice of every screen. */
+@utility page-title {
+  font-family: var(--font-display);
+  font-size: 34px;
+  line-height: 1.04;
+  font-weight: 500;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+  @media (width >= 48rem) {
+    font-size: 42px;
+  }
 }
 
-h1,
-h2,
-h3 {
-  letter-spacing: -0.022em;
+/* Wide-tracked serif wordmark (INDFURN, VESLA). */
+@utility wordmark {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
 }
 
-:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 2px;
-}
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    scroll-padding-top: 5rem;
+    color-scheme: light;
+  }
 
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.55;
+    letter-spacing: -0.006em;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    caret-color: var(--primary);
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.018em;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 18%, transparent);
+    color: var(--ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  a {
+    text-underline-offset: 0.22em;
+    text-decoration-thickness: 1px;
+  }
+
+  /* Taps respond at once (no double-tap-to-zoom delay) on every control. */
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  label,
+  summary {
+    touch-action: manipulation;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -78,15 +242,4 @@ h3 {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
-}
-
-/* Taps respond at once (no double-tap-to-zoom delay) on every control. */
-button,
-a,
-input,
-select,
-textarea,
-label,
-summary {
-  touch-action: manipulation;
 }

@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { BrandBadge } from '@/components/ui/badge';
 import { Checkbox, Field, Input, Select } from '@/components/ui/form';
-import { BRAND_LABEL, BRANDS, type Brand } from '@/lib/types';
+import { formatBrandLabel } from '@/lib/catalogue-shared';
+import { BRANDS, type Brand } from '@/lib/types';
 import { STICKER_LAYOUTS, buildStickerPdf, downloadBlob, type Sticker, type StickerLayout } from '@/lib/qr/stickers';
 import { cn } from '@/lib/utils';
 
@@ -60,7 +61,7 @@ export function QrStudio({ products, appUrl }: { products: StudioProduct[]; appU
       const pChecked = selected.has(`p:${p.id}`);
       const chosen = p.variants.filter((v) => selected.has(`v:${v.id}`));
       const base = [
-        `${BRAND_LABEL[p.brand]}${p.sub_brand ? ` · ${p.sub_brand}` : ''}`,
+        `${formatBrandLabel(p.brand)}${p.sub_brand ? ` · ${p.sub_brand}` : ''}`,
         p.name,
       ];
       const tail = [setLabel && p.pieces_per_set > 1 ? `Set of ${p.pieces_per_set} pcs` : '', extraLine.trim()];
@@ -106,9 +107,9 @@ export function QrStudio({ products, appUrl }: { products: StudioProduct[]; appU
                 key={b}
                 type="button"
                 onClick={() => setBrand(b)}
-                className={cn('rounded-full border border-line px-3 py-1 text-sm', brand === b && 'border-ink bg-ink text-white')}
+                className={cn('rounded-full border border-line px-3 py-1 text-sm', brand === b && 'border-primary bg-primary text-on-primary')}
               >
-                {b === 'ALL' ? 'All brands' : BRAND_LABEL[b]}
+                {b === 'ALL' ? 'All brands' : formatBrandLabel(b)}
               </button>
             ))}
           </div>

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { CLAIM_STATUS_LABEL, CLAIM_TRANSITIONS, CLAIM_TYPE_LABEL, type ClaimStatus, type ClaimType } from '@/lib/validation/claim';
 import { ClaimStatusBadge } from '@/components/claim-status-badge';
+import { ClaimVideo } from '@/components/claim-video';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/form';
 import { reviewClaim } from '@/app/(internal)/claims/actions';
@@ -20,6 +21,8 @@ export type AdminClaim = {
   claimType: ClaimType;
   status: ClaimStatus;
   photos: string[];
+  /** Signed URL of the optional short clip. */
+  video: string | null;
   notes: string | null;
   resolutionNote: string | null;
   loggedBy: string;
@@ -68,7 +71,7 @@ export function ClaimReviewCard({ claim }: { claim: AdminClaim }) {
             ) : (
               <span className="text-muted">Unknown product</span>
             )}{' '}
-            <span className="font-mono text-muted">{claim.sku ?? ''}</span>
+            <span className="tabular-nums tracking-[0.03em] text-muted">{claim.sku ?? ''}</span>
           </p>
         </div>
         <p className="text-xs text-muted sm:text-right">
@@ -95,6 +98,8 @@ export function ClaimReviewCard({ claim }: { claim: AdminClaim }) {
           ))}
         </div>
       ) : null}
+
+      {claim.video ? <ClaimVideo src={claim.video} className="mt-3" /> : null}
 
       {claim.notes ? <p className="mt-3 text-sm whitespace-pre-line">{claim.notes}</p> : null}
 

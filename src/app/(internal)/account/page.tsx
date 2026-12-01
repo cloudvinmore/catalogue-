@@ -16,7 +16,7 @@ export default async function AccountPage() {
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
       <div>
-        <h1 className="text-[26px] leading-tight font-semibold">My account</h1>
+        <h1 className="page-title">My account</h1>
         <p className="text-muted">
           {profile.full_name}, {profile.designation ?? ROLE_LABEL[profile.role]}
         </p>

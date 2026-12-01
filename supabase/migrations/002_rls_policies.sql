@@ -93,25 +93,7 @@ create policy dealer_orgs_owner_update on public.dealer_orgs for update to authe
 -- products / product_variants (base tables WITH prices)
 -- ---------------------------------------------------------------------
 
-drop policy if exists products_admin_insert on public.products;
-create policy products_admin_insert on public.products for insert to authenticated
-  with check ((select app.is_admin()));
-drop policy if exists products_admin_update on public.products;
-create policy products_admin_update on public.products for update to authenticated
-  using ((select app.is_admin())) with check ((select app.is_admin()));
-drop policy if exists products_admin_delete on public.products;
-create policy products_admin_delete on public.products for delete to authenticated
-  using ((select app.is_admin()));
-
-drop policy if exists variants_admin_insert on public.product_variants;
-create policy variants_admin_insert on public.product_variants for insert to authenticated
-  with check ((select app.is_admin()));
-drop policy if exists variants_admin_update on public.product_variants;
-create policy variants_admin_update on public.product_variants for update to authenticated
-  using ((select app.is_admin())) with check ((select app.is_admin()));
-drop policy if exists variants_admin_delete on public.product_variants;
-create policy variants_admin_delete on public.product_variants for delete to authenticated
-  using ((select app.is_admin()));
+-- Writes (insert / update / delete) need manage_products: Update 3 block at the end of this file (also in 009).
 
 -- ---------------------------------------------------------------------
 -- Price-free views for every internal role (warehouse uses ONLY these).
@@ -240,28 +222,13 @@ create policy settings_admin_write on public.app_settings for all to authenticat
 drop policy if exists "product images: internal read" on storage.objects;
 create policy "product images: internal read" on storage.objects for select to authenticated
   using (bucket_id = 'product-images' and ((select app.is_internal()) or (select app.dealer_org_id()) is not null));
-drop policy if exists "product images: admin insert" on storage.objects;
-create policy "product images: admin insert" on storage.objects for insert to authenticated
-  with check (bucket_id = 'product-images' and (select app.is_admin()));
-drop policy if exists "product images: admin update" on storage.objects;
-create policy "product images: admin update" on storage.objects for update to authenticated
-  using (bucket_id = 'product-images' and (select app.is_admin()));
-drop policy if exists "product images: admin delete" on storage.objects;
-create policy "product images: admin delete" on storage.objects for delete to authenticated
-  using (bucket_id = 'product-images' and (select app.is_admin()));
+-- product-images writes (catalogue editors, products/ and banners/ only): Update 3 block at the end of this file.
 
 drop policy if exists "visiting cards: admin delete" on storage.objects;
 create policy "visiting cards: admin delete" on storage.objects for delete to authenticated
   using (bucket_id = 'visiting-cards' and (select app.is_admin()));
 
-drop policy if exists "claim photos: internal insert" on storage.objects;
-create policy "claim photos: internal insert" on storage.objects for insert to authenticated
-  with check (
-    bucket_id = 'claim-photos'
-    and (select app.is_internal())
-    and (storage.foldername(name))[1] = 'claims'
-    and (storage.foldername(name))[2] = (select auth.uid())::text
-  );
+-- claim photo uploads (log_claims, own folder only): Update 3 block at the end of this file.
 drop policy if exists "claim photos: read own or admin" on storage.objects;
 create policy "claim photos: read own or admin" on storage.objects for select to authenticated
   using (bucket_id = 'claim-photos' and ((select app.is_admin()) or owner_id = (select auth.uid())::text));
@@ -430,3 +397,118 @@ create policy "visiting cards: sales insert" on storage.objects for insert to au
     and (storage.foldername(name))[2] = (select auth.uid())::text
   );
 -- <<< 008:policies
+
+-- ---------------------------------------------------------------------
+-- Update 3 (also in 009): catalogue editors (manage_products) write products, variants, product images and the Home banner
+-- paths; claim videos bucket policies; claim photo uploads need log_claims; typo-tolerant search
+-- ---------------------------------------------------------------------
+-- >>> 009:access
+-- products / product_variants: catalogue editors (manage_products) write them, as only the owner could before.
+drop policy if exists products_admin_insert on public.products;
+drop policy if exists products_admin_update on public.products;
+drop policy if exists products_admin_delete on public.products;
+drop policy if exists products_editor_insert on public.products;
+create policy products_editor_insert on public.products for insert to authenticated
+  with check ((select app.has_permission('manage_products')));
+drop policy if exists products_editor_update on public.products;
+create policy products_editor_update on public.products for update to authenticated
+  using ((select app.has_permission('manage_products'))) with check ((select app.has_permission('manage_products')));
+drop policy if exists products_editor_delete on public.products;
+create policy products_editor_delete on public.products for delete to authenticated
+  using ((select app.has_permission('manage_products')));
+
+drop policy if exists variants_admin_insert on public.product_variants;
+drop policy if exists variants_admin_update on public.product_variants;
+drop policy if exists variants_admin_delete on public.product_variants;
+drop policy if exists variants_editor_insert on public.product_variants;
+create policy variants_editor_insert on public.product_variants for insert to authenticated
+  with check ((select app.has_permission('manage_products')));
+drop policy if exists variants_editor_update on public.product_variants;
+create policy variants_editor_update on public.product_variants for update to authenticated
+  using ((select app.has_permission('manage_products'))) with check ((select app.has_permission('manage_products')));
+drop policy if exists variants_editor_delete on public.product_variants;
+create policy variants_editor_delete on public.product_variants for delete to authenticated
+  using ((select app.has_permission('manage_products')));
+
+-- product-images bucket: catalogue editors upload, replace and delete product photos (products/...) and Home banners
+-- (banners/...). Reading stays as in 002 (every internal role).
+drop policy if exists "product images: admin insert" on storage.objects;
+drop policy if exists "product images: admin update" on storage.objects;
+drop policy if exists "product images: admin delete" on storage.objects;
+drop policy if exists "product images: editor insert" on storage.objects;
+create policy "product images: editor insert" on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'product-images' and (select app.has_permission('manage_products'))
+    and (storage.foldername(name))[1] in ('products', 'banners')
+  );
+drop policy if exists "product images: editor update" on storage.objects;
+create policy "product images: editor update" on storage.objects for update to authenticated
+  using (bucket_id = 'product-images' and (select app.has_permission('manage_products')))
+  with check (
+    bucket_id = 'product-images' and (select app.has_permission('manage_products'))
+    and (storage.foldername(name))[1] in ('products', 'banners')
+  );
+drop policy if exists "product images: editor delete" on storage.objects;
+create policy "product images: editor delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'product-images' and (select app.has_permission('manage_products')));
+
+-- app_settings: the Home banner paths are split from the rest. Any internal role reads them (Home), catalogue editors write
+-- them. Every other key (company profile, bank details, terms, advance rate) keeps settings_sales_select / settings_admin_write.
+drop policy if exists settings_hero_banners_select on public.app_settings;
+create policy settings_hero_banners_select on public.app_settings for select to authenticated
+  using (key = 'hero_banners' and (select app.is_internal()));
+drop policy if exists settings_hero_banners_insert on public.app_settings;
+create policy settings_hero_banners_insert on public.app_settings for insert to authenticated
+  with check (key = 'hero_banners' and (select app.has_permission('manage_products')));
+drop policy if exists settings_hero_banners_update on public.app_settings;
+create policy settings_hero_banners_update on public.app_settings for update to authenticated
+  using (key = 'hero_banners' and (select app.has_permission('manage_products')))
+  with check (key = 'hero_banners' and (select app.has_permission('manage_products')));
+
+-- Claim evidence: photos (claim-photos) and the optional clip (claim-videos) are uploaded only by people who may log claims,
+-- only into claims/<own uid>/; read by the uploader and the owner; deleted by the owner only (the server removes abandoned
+-- uploads with the service role, and only when no claim references them).
+drop policy if exists "claim photos: internal insert" on storage.objects;
+create policy "claim photos: internal insert" on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'claim-photos' and (select app.has_permission('log_claims'))
+    and (storage.foldername(name))[1] = 'claims'
+    and (storage.foldername(name))[2] = (select auth.uid())::text
+  );
+drop policy if exists "claim videos: insert own folder" on storage.objects;
+create policy "claim videos: insert own folder" on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'claim-videos' and (select app.has_permission('log_claims'))
+    and (storage.foldername(name))[1] = 'claims'
+    and (storage.foldername(name))[2] = (select auth.uid())::text
+  );
+drop policy if exists "claim videos: read own or admin" on storage.objects;
+create policy "claim videos: read own or admin" on storage.objects for select to authenticated
+  using (bucket_id = 'claim-videos' and ((select app.is_admin()) or owner_id = (select auth.uid())::text));
+drop policy if exists "claim videos: admin delete" on storage.objects;
+create policy "claim videos: admin delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'claim-videos' and (select app.is_admin()));
+
+-- Typo-tolerant product search ("Stanly" finds Stanley, "Ambar" finds Amber). Reads the price-free view, so it inherits its
+-- internal-only filter and never returns a price. The app calls it only when the plain word search finds nothing.
+-- A fixed 0.45 word similarity (pg_trgm's own default is 0.6, which misses one-letter slips in short names: "zebrno" scores
+-- 0.57 against "zebrano"). The catalogue is a few hundred products, so scoring every active row is cheap.
+create or replace function public.search_products_fuzzy(p_term text, p_limit int default 8)
+returns table (id uuid, sku_code text, name text, brand public.brand_pool, score real)
+language sql stable security invoker set search_path = '' as $$
+  select s.id, s.sku_code, s.name, s.brand, s.score
+    from (select p.id, p.sku_code, p.name, p.brand,
+                 extensions.word_similarity(lower(btrim(p_term)), p.search_text) as score
+            from public.products_public p
+           where length(btrim(coalesce(p_term, ''))) >= 3) s
+   where s.score >= 0.45
+   order by s.score desc, s.name
+   limit least(greatest(coalesce(p_limit, 8), 1), 20)
+$$;
+revoke all on function public.search_products_fuzzy(text, int) from public, anon;
+grant execute on function public.search_products_fuzzy(text, int) to authenticated;
+
+-- New app.* helpers (the claim evidence trigger) follow the schema rule: callable by the API roles, never by anon.
+revoke all on all functions in schema app from public, anon;
+grant execute on all functions in schema app to authenticated, service_role;
+-- <<< 009:access

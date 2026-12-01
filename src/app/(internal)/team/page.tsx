@@ -30,7 +30,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
     if (!chosen) {
       return (
         <div className="flex max-w-xl flex-col gap-2">
-          <h1 className="text-[26px] leading-tight font-semibold">Team</h1>
+          <h1 className="page-title">Team</h1>
           <p className="text-muted">There are no active managers yet. Add one from the staff list, then open their team here.</p>
           <Link href="/admin/employees" className="underline underline-offset-4">
             Go to staff
@@ -50,7 +50,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
       <div>
-        <h1 className="text-[26px] leading-tight font-semibold">{me.role === 'super_admin' ? `${leader.full_name.split(/\s+/)[0]}’s team` : 'Your team'}</h1>
+        <h1 className="page-title">{me.role === 'super_admin' ? `${leader.full_name.split(/\s+/)[0]}’s team` : 'Your team'}</h1>
         <p className="text-muted">{leader.department ?? 'Your department'}. Add people, switch features on or off, and print their ID cards.</p>
       </div>
 
@@ -66,7 +66,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
               </option>
             ))}
           </Select>
-          <button className="h-11 rounded-full border border-line-strong bg-surface px-4 text-sm font-semibold hover:border-ink" type="submit">
+          <button className="h-11 rounded-full border border-line-strong bg-surface px-4 text-sm font-semibold hover:border-primary" type="submit">
             Open
           </button>
         </form>

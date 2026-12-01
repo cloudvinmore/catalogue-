@@ -6,12 +6,14 @@ type Who = { role: UserRole; permissions: PermissionSet } | null | undefined;
 /**
  * Capability map for nav and home tiles, driven by the person's effective permissions (owner-only pages stay owner-only).
  * UI hints only: the database (RLS, views, triggers) and requireRole / requirePermission are the real gates.
+ * Products (with bulk import and Home banners) and QR stickers follow manage_products, which the owner always holds and a
+ * catalogue editor can be given (it needs dealer price, so never warehouse / production). Everything else under /admin is the owner's.
  */
 export const CAPABILITIES = {
-  manageProducts: (p: Who) => p?.role === 'super_admin',
+  manageProducts: (p: Who) => canAccess(p, 'manage_products'),
   manageEmployees: (p: Who) => p?.role === 'super_admin',
   manageSettings: (p: Who) => p?.role === 'super_admin',
-  qrStudio: (p: Who) => p?.role === 'super_admin',
+  qrStudio: (p: Who) => canAccess(p, 'manage_products'),
   resolveClaims: (p: Who) => p?.role === 'super_admin',
   leads: (p: Who) => p?.role === 'super_admin',
   team: (p: Who) => canManageTeam(p),

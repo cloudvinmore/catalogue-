@@ -3,9 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, ImageOff, Loader2, Search, X } from 'lucide-react';
-import type { CategoryChip, SearchHit } from '@/lib/catalogue-shared';
-import { BRAND_LABEL } from '@/lib/types';
+import { ArrowRight, ImageOff, Loader2, ScanLine, Search, X } from 'lucide-react';
+import { formatBrandLabel, type CategoryChip, type SearchHit } from '@/lib/catalogue-shared';
 
 const catHref = (c: string) => `/catalogue?cat=${encodeURIComponent(c)}`;
 
@@ -74,7 +73,7 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
         router.push(`/catalogue?q=${encodeURIComponent(term)}`);
       }}
     >
-      <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" aria-hidden />
+      <Search className="pointer-events-none absolute top-1/2 left-4 size-[17px] -translate-y-1/2 text-muted" strokeWidth={1.8} aria-hidden />
       <input
         ref={inputRef}
         name="q"
@@ -86,7 +85,7 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={(e) => e.key === 'Escape' && close()}
-        placeholder="Search products"
+        placeholder="Search"
         aria-label="Search products"
         role="combobox"
         aria-autocomplete="list"
@@ -94,7 +93,7 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
         aria-controls="global-search-panel"
         autoComplete="off"
         enterKeyHint="search"
-        className="h-11 w-full rounded-full border border-line-strong bg-white pr-10 pl-10 text-[15px] text-ink placeholder:text-muted focus-visible:border-ink focus-visible:outline-2 focus-visible:outline-ink [&::-webkit-search-cancel-button]:appearance-none"
+        className="h-11 w-full rounded-full border border-line bg-tint/55 pr-12 pl-11 text-[15px] text-ink transition-[background-color,border-color,box-shadow] duration-200 placeholder:text-muted hover:border-line-strong focus-visible:border-primary focus-visible:bg-surface focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_12%,transparent)] focus-visible:outline-none [&::-webkit-search-cancel-button]:appearance-none"
       />
       {q ? (
         <button
@@ -105,16 +104,25 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
             setHits([]);
             inputRef.current?.focus();
           }}
-          className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full p-1 text-muted hover:text-ink"
+          className="absolute top-1/2 right-1 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:bg-ink/5 hover:text-ink"
         >
           <X className="size-4" />
         </button>
-      ) : null}
+      ) : (
+        <Link
+          href="/scan"
+          aria-label="Scan a QR code"
+          title="Scan a QR code"
+          className="absolute top-1/2 right-1 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-ink transition-colors hover:bg-primary hover:text-on-primary"
+        >
+          <ScanLine className="size-[18px]" strokeWidth={1.8} />
+        </Link>
+      )}
 
       {open ? (
         <div
           id="global-search-panel"
-          className="fixed inset-x-3 top-[4.25rem] z-40 max-h-[70dvh] overflow-y-auto rounded-2xl border border-line bg-surface text-ink shadow-xl sm:absolute sm:inset-x-auto sm:top-full sm:left-0 sm:mt-2 sm:w-[34rem]"
+          className="fixed inset-x-3 top-[4.25rem] z-40 max-h-[70dvh] overflow-y-auto rounded-2xl border border-line bg-surface text-ink shadow-float sm:absolute sm:inset-x-auto sm:top-full sm:left-0 sm:mt-2 sm:w-[34rem]"
         >
           {active ? (
             <div className="py-1">
@@ -139,7 +147,7 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium">{h.name}</span>
                           <span className="block text-xs text-muted">
-                            {h.matchedVariant ?? h.sku_code} · {BRAND_LABEL[h.brand]}
+                            {h.matchedVariant ?? h.sku_code} · {formatBrandLabel(h.brand)}
                           </span>
                         </span>
                       </Link>
@@ -150,7 +158,7 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
               {chipMatches.length ? (
                 <div className="flex flex-wrap gap-2 border-t border-line px-4 py-3">
                   {chipMatches.map((c) => (
-                    <Link key={c.category} href={catHref(c.category)} onClick={close} className="rounded-full border border-line px-3 py-1 text-sm hover:border-ink">
+                    <Link key={c.category} href={catHref(c.category)} onClick={close} className="rounded-full border border-line px-3 py-1 text-sm hover:border-primary">
                       {c.category}
                     </Link>
                   ))}
@@ -162,7 +170,7 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
             </div>
           ) : (
             <div className="px-4 py-3">
-              <p className="mb-2 text-sm font-medium">Browse by category</p>
+              <p className="micro mb-3 text-muted">Browse by category</p>
               {chipMatches.length ? (
                 <div className="flex flex-wrap gap-2">
                   {chipMatches.map((c) => (
@@ -170,7 +178,7 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
                       key={c.category}
                       href={catHref(c.category)}
                       onClick={close}
-                      className="rounded-full border border-line bg-surface px-3 py-1.5 text-sm hover:border-ink"
+                      className="rounded-full border border-line bg-surface px-3 py-1.5 text-sm hover:border-primary"
                     >
                       {c.category} <span className="text-muted">{c.products}</span>
                     </Link>

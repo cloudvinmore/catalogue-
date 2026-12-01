@@ -35,7 +35,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
     <div className="flex flex-col gap-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-[26px] leading-tight font-semibold md:text-3xl">Customers</h1>
+          <h1 className="page-title">Customers</h1>
           <p className="text-muted">Dealers and visitors saved from every visit.</p>
         </div>
         <Link href="/customers/new" className={cn(buttonVariants(), 'shrink-0')}>
@@ -51,7 +51,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           placeholder="Name, business, mobile or GSTIN"
           aria-label="Search customers"
           autoComplete="off"
-          className="h-12 w-full rounded-full border border-line-strong bg-white pr-4 pl-10 text-[15px] focus-visible:border-ink focus-visible:outline-2 focus-visible:outline-ink"
+          className="h-12 w-full rounded-full border border-line-strong bg-white pr-4 pl-10 text-[15px] focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-primary"
         />
         {sp.segment ? <input type="hidden" name="segment" value={sp.segment} /> : null}
         {sp.health ? <input type="hidden" name="health" value={sp.health} /> : null}
@@ -59,21 +59,21 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
 
       <div className="flex flex-col gap-2">
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0" aria-label="Customer type">
-          <Link href={href({ segment: undefined })} aria-current={!sp.segment ? 'true' : undefined} className={cn(chip, !sp.segment ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:border-line-strong')}>
+          <Link href={href({ segment: undefined })} aria-current={!sp.segment ? 'true' : undefined} className={cn(chip, !sp.segment ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface hover:border-line-strong')}>
             All types
           </Link>
           {SEGMENTS.map((s) => (
-            <Link key={s} href={href({ segment: s })} aria-current={sp.segment === s ? 'true' : undefined} className={cn(chip, sp.segment === s ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:border-line-strong')}>
+            <Link key={s} href={href({ segment: s })} aria-current={sp.segment === s ? 'true' : undefined} className={cn(chip, sp.segment === s ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface hover:border-line-strong')}>
               {SEGMENT_LABEL[s]}
             </Link>
           ))}
         </div>
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0" aria-label="GST health">
-          <Link href={href({ health: undefined })} aria-current={!sp.health ? 'true' : undefined} className={cn(chip, !sp.health ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:border-line-strong')}>
+          <Link href={href({ health: undefined })} aria-current={!sp.health ? 'true' : undefined} className={cn(chip, !sp.health ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface hover:border-line-strong')}>
             Any GST health
           </Link>
           {HEALTHS.map((h) => (
-            <Link key={h} href={href({ health: h })} aria-current={sp.health === h ? 'true' : undefined} className={cn(chip, sp.health === h ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:border-line-strong')}>
+            <Link key={h} href={href({ health: h })} aria-current={sp.health === h ? 'true' : undefined} className={cn(chip, sp.health === h ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface hover:border-line-strong')}>
               {HEALTH_LABEL[h]}
             </Link>
           ))}

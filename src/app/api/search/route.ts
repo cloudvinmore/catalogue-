@@ -3,7 +3,10 @@ import { authorizePermission } from '@/lib/auth/session';
 import { searchProducts } from '@/lib/catalogue';
 import { rateLimit } from '@/lib/rate-limit';
 
-/** Top-bar live search. Needs view_catalogue; results never contain prices. */
+/**
+ * Top-bar live search, and the claim form's product picker (`colours=1` adds each product's colours). Needs view_catalogue;
+ * results never contain prices (price-free views + assertPriceFree).
+ */
 export async function GET(req: NextRequest) {
   const auth = await authorizePermission('view_catalogue');
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.error.includes('session') ? 401 : 403 });
@@ -12,6 +15,6 @@ export async function GET(req: NextRequest) {
   if (!limited.ok) return NextResponse.json({ hits: [] }, { status: 429 });
 
   const q = (req.nextUrl.searchParams.get('q') ?? '').slice(0, 60);
-  const hits = await searchProducts(q);
+  const hits = await searchProducts(q, 8, { colours: req.nextUrl.searchParams.get('colours') === '1' });
   return NextResponse.json({ hits }, { headers: { 'Cache-Control': 'private, no-store' } });
 }

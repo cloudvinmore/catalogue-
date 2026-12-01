@@ -1,11 +1,10 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { Boxes, ClipboardList, Contact, Download, FileSpreadsheet, ImageOff, QrCode, ScanLine, Settings, TriangleAlert, UserPlus, Users, UsersRound } from 'lucide-react';
+import { Boxes, ClipboardList, Contact, Download, FileSpreadsheet, ImageIcon, QrCode, ScanLine, Settings, TriangleAlert, UserPlus, Users, UsersRound } from 'lucide-react';
 import { can, type Capability } from '@/lib/auth/roles';
-import { getBrandTiles, getBrandView, getCategoryChips, getViewer } from '@/lib/catalogue';
-import { BRAND_VIEW_LABEL } from '@/lib/catalogue-shared';
-import { brandDot } from '@/components/ui/badge';
+import { getBrandView, getCategoryChips, getHeroBannerUrl, getViewer } from '@/lib/catalogue';
 import { categoryHref } from '@/components/category-chips';
+import { HomeHero } from '@/components/home-hero';
 import { Alert } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 
@@ -20,7 +19,7 @@ const visits: Action[] = [
 const team: Action[] = [{ href: '/team', label: 'My team', note: 'Add staff, switch features, print ID cards', icon: UsersRound, cap: 'team' }];
 
 const daily: Action[] = [
-  { href: '/scan', label: 'Scan a product', note: 'Point the camera at a sticker', icon: ScanLine, cap: 'scan' },
+  { href: '/scan', label: 'Scan QR', note: 'Point the camera at a sticker', icon: ScanLine, cap: 'scan' },
   { href: '/claims/new', label: 'Log a claim', note: 'Damage, missing part or return', icon: TriangleAlert, cap: 'claims' },
   { href: '/claims', label: 'My claims', note: 'Claims you have logged', icon: ClipboardList, cap: 'claims' },
   { href: '/admin/claims', label: 'Review claims', note: 'Photos, status and notes', icon: ClipboardList, cap: 'resolveClaims' },
@@ -30,6 +29,7 @@ const manage: Action[] = [
   { href: '/admin/leads', label: 'Expo leads', note: 'Visitors, filters and Excel export', icon: Download, cap: 'leads' },
   { href: '/admin/products', label: 'Products', note: 'Add and edit products and photos', icon: Boxes, cap: 'manageProducts' },
   { href: '/admin/products/import', label: 'Bulk import', note: 'Add many products from Excel', icon: FileSpreadsheet, cap: 'manageProducts' },
+  { href: '/admin/products/banners', label: 'Home banners', note: 'The photo at the top of Home', icon: ImageIcon, cap: 'manageProducts' },
   { href: '/admin/qr-studio', label: 'QR stickers', note: 'Print sheets or thermal labels', icon: QrCode, cap: 'qrStudio' },
   { href: '/admin/employees', label: 'Staff', note: 'Accounts and ID cards', icon: Users, cap: 'manageEmployees' },
   { href: '/admin/settings', label: 'Settings', note: 'Company, bank and discount', icon: Settings, cap: 'manageSettings' },
@@ -40,26 +40,39 @@ function greeting(): string {
   return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 }
 
+/** Tactile tile: icon top-left, name and one line of what it opens at the foot. The first tile of a group is the filled one. */
 function ActionCard({ action, primary = false }: { action: Action; primary?: boolean }) {
   const Icon = action.icon;
   return (
     <Link
       href={action.href}
       className={cn(
-        'group flex items-center gap-3.5 rounded-2xl border p-4 transition-colors',
-        primary ? 'border-ink bg-ink text-white hover:bg-ink-2' : 'border-line bg-surface hover:border-line-strong',
+        'group flex min-h-[8.5rem] flex-col justify-between gap-5 rounded-2xl border p-4 transition-[background-color,border-color,transform] duration-200 ease-[var(--ease-out)] active:scale-[0.985] sm:p-5',
+        primary ? 'col-span-2 border-primary bg-primary text-on-primary hover:bg-primary-hover md:col-span-1' : 'border-line bg-surface hover:border-line-strong hover:bg-tint/35',
       )}
     >
-      <span className={cn('flex size-11 shrink-0 items-center justify-center rounded-full', primary ? 'bg-white/12' : 'bg-paper')}>
-        <Icon className="size-5" strokeWidth={1.9} />
-      </span>
+      <Icon className={cn('size-[22px]', primary ? 'text-on-primary' : 'text-primary')} strokeWidth={1.5} aria-hidden />
       <span className="min-w-0">
-        <span className="block font-semibold">{action.label}</span>
-        <span className={cn('block text-sm leading-snug', primary ? 'text-white/70' : 'text-muted')}>{action.note}</span>
+        <span className="block text-[15px] leading-snug font-semibold">{action.label}</span>
+        <span className={cn('mt-0.5 block text-[13px] leading-snug', primary ? 'text-on-primary/75' : 'text-muted')}>{action.note}</span>
       </span>
     </Link>
   );
 }
+
+/** Editorial greeting: the person's first name in the display face, their role underneath. */
+function Greeting({ first, designation }: { first: string; designation: string | null }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <h1 className="page-title md:text-[48px]">
+        {greeting()}, {first}
+      </h1>
+      <p className="text-muted">{designation ?? 'INDFURN staff'}</p>
+    </div>
+  );
+}
+
+const sectionTitle = 'mb-4 font-display text-[26px] leading-tight font-medium tracking-[-0.01em] md:text-[28px]';
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {
   const [{ denied }, viewer] = await Promise.all([searchParams, getViewer()]);
@@ -74,27 +87,24 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     const categories = browse ? await getCategoryChips(await getBrandView()) : [];
     const cards = [...team, ...daily.filter((a) => a.href.startsWith('/claims'))].filter((a) => can(profile, a.cap));
     return (
-      <div className="mx-auto flex max-w-xl flex-col gap-7">
-        <div>
-          <h1 className="text-[26px] leading-tight font-semibold">
-            {greeting()}, {first}
-          </h1>
-          <p className="text-muted">{profile.designation ?? 'INDFURN staff'}</p>
-        </div>
+      <div className="mx-auto flex max-w-xl flex-col gap-8">
+        <Greeting first={first} designation={profile.designation} />
         {deniedNote}
         {browse ? (
-          <Link href="/scan" className="flex h-36 flex-col items-start justify-between rounded-3xl bg-ink p-5 text-white transition-colors hover:bg-ink-2">
-            <span className="flex size-12 items-center justify-center rounded-full bg-white/12">
-              <ScanLine className="size-6" />
-            </span>
+          <Link
+            href="/scan"
+            className="group relative flex h-44 flex-col items-start justify-between overflow-hidden rounded-3xl bg-primary p-6 text-on-primary transition-[background-color,transform] duration-200 hover:bg-primary-hover active:scale-[0.99]"
+          >
+            <span className="pointer-events-none absolute inset-2.5 rounded-[20px] border border-on-primary/20" aria-hidden />
+            <ScanLine className="size-7" strokeWidth={1.5} />
             <span>
-              <span className="block text-xl font-semibold">Scan a product or box</span>
-              <span className="block text-sm text-white/70">Opens the product with its colour and SKU</span>
+              <span className="block font-display text-[30px] leading-tight font-medium">Scan a product or box</span>
+              <span className="mt-1 block text-sm text-on-primary/75">Opens the product with its colour and SKU</span>
             </span>
           </Link>
         ) : null}
         {cards.length ? (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-3">
             {cards.map((a) => (
               <ActionCard key={a.href} action={a} />
             ))}
@@ -102,11 +112,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         ) : null}
         {browse ? (
           <section>
-            <h2 className="mb-3 text-base font-semibold">Find by category</h2>
+            <h2 className={sectionTitle}>Find by category</h2>
             {categories.length ? (
               <div className="flex flex-wrap gap-2">
                 {categories.map((c) => (
-                  <Link key={c.category} href={categoryHref(c.category)} className="rounded-full border border-line bg-surface px-4 py-2.5 text-[15px] font-medium hover:border-ink">
+                  <Link
+                    key={c.category}
+                    href={categoryHref(c.category)}
+                    className="rounded-full border border-line bg-surface px-4 py-2.5 text-[15px] font-medium transition-colors hover:border-primary hover:text-primary"
+                  >
                     {c.category}
                   </Link>
                 ))}
@@ -121,71 +135,47 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     );
   }
 
-  const tiles = can(profile, 'catalogue') ? await getBrandTiles() : [];
-  const dailyActions = [...team, ...visits, ...daily].filter((a) => can(profile, a.cap) && !(profile.role === 'super_admin' && a.href === '/claims'));
+  // One hero for the brand pool being presented (a customer's pool while a visit is active, else the last catalogue chosen, else all brands).
+  const view = await getBrandView();
+  const browse = can(profile, 'catalogue');
+  const heroImage = browse ? await getHeroBannerUrl(view) : null;
+  // With a customer the hero opens straight into their pool; without one the catalogue asks which pool to browse.
+  const exploreHref = viewer.customer ? `/catalogue?brand=${view}` : '/catalogue';
+
+  // New visit first, then the daily tools, then the team. The first card is the filled one.
+  const [newVisit, customers, orders] = visits;
+  const [scan, ...claims] = daily;
+  const dailyActions = [newVisit, scan, orders, customers, ...claims, ...team].filter((a) => can(profile, a.cap) && !(profile.role === 'super_admin' && a.href === '/claims'));
   const manageActions = manage.filter((a) => can(profile, a.cap));
+  // A catalogue editor manages products only; the owner also manages people, leads and settings.
+  const manageTitle = manageActions.some((a) => a.cap !== 'manageProducts' && a.cap !== 'qrStudio') ? 'Manage the catalogue and team' : 'Manage the catalogue';
 
   return (
-    <div className="flex flex-col gap-8">
-      <div>
-        <h1 className="text-[26px] leading-tight font-semibold md:text-3xl">
-          {greeting()}, {first}
-        </h1>
-        <p className="text-muted">{profile.designation ?? 'INDFURN staff'}</p>
-      </div>
+    <div className="flex flex-col gap-9 md:gap-12">
+      <Greeting first={first} designation={profile.designation} />
       {deniedNote}
 
-      {tiles.length ? (
-      <section aria-labelledby="brands-h">
-        <h2 id="brands-h" className="mb-3 text-base font-semibold">
-          Browse the catalogue
-        </h2>
-        <ul className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-3 md:gap-5 md:overflow-visible md:px-0">
-          {tiles.map((t) => (
-            <li key={t.brand} className="w-[58%] shrink-0 snap-start sm:w-[40%] md:w-auto">
-              <Link href={`/catalogue?brand=${t.view}`} className="group block overflow-hidden rounded-2xl border border-line bg-surface transition-colors hover:border-line-strong">
-                <span className="block aspect-[5/4] overflow-hidden bg-white">
-                  {t.photoUrl ? (
-                    <img src={t.photoUrl} alt={t.name ?? BRAND_VIEW_LABEL[t.view]} loading="eager" decoding="async" className="size-full object-cover object-[50%_72%] transition-transform duration-500 group-hover:scale-[1.03]" />
-                  ) : (
-                    <span className="flex size-full items-center justify-center text-muted">
-                      <ImageOff className="size-6" />
-                    </span>
-                  )}
-                </span>
-                <span className="block px-4 py-3">
-                  <span className="flex items-center gap-2 font-semibold">
-                    <span className={cn('size-2.5 rounded-full', brandDot[t.brand])} aria-hidden />
-                    {t.brand === 'GENERAL' ? 'General' : BRAND_VIEW_LABEL[t.view]}
-                  </span>
-                  <span className="block text-sm text-muted">{t.count} products</span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
-      ) : null}
+      {browse ? <HomeHero view={view} imageUrl={heroImage} href={exploreHref} /> : null}
 
       {dailyActions.length ? (
-      <section aria-labelledby="daily-h">
-        <h2 id="daily-h" className="mb-3 text-base font-semibold">
-          Quick actions
-        </h2>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {dailyActions.map((a, i) => (
-            <ActionCard key={a.href} action={a} primary={i === 0} />
-          ))}
-        </div>
-      </section>
+        <section aria-labelledby="daily-h">
+          <h2 id="daily-h" className={sectionTitle}>
+            Quick actions
+          </h2>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
+            {dailyActions.map((a, i) => (
+              <ActionCard key={a.href} action={a} primary={i === 0} />
+            ))}
+          </div>
+        </section>
       ) : null}
 
       {manageActions.length ? (
         <section aria-labelledby="manage-h">
-          <h2 id="manage-h" className="mb-3 text-base font-semibold">
-            Manage the catalogue and team
+          <h2 id="manage-h" className={sectionTitle}>
+            {manageTitle}
           </h2>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
             {manageActions.map((a) => (
               <ActionCard key={a.href} action={a} />
             ))}

@@ -12,6 +12,8 @@ import { sanitizeSearch, signImagePaths } from '@/lib/products';
 import {
   BRAND_COOKIE,
   DEFAULT_BRAND_VIEW,
+  HERO_BANNERS_KEY,
+  HERO_BANNER_PATH_RE,
   PRICE_MODE_COOKIE,
   brandsForView,
   parseBrandView,
@@ -19,6 +21,7 @@ import {
   type CatalogueCard,
   type CategoryChip,
   type DetailVariant,
+  type HeroBannerPaths,
   type Price,
   type PriceMode,
   type ProductDetail,
@@ -249,8 +252,14 @@ export async function getProductDetail(viewer: Viewer, productId: string): Promi
   return guardPricePayload(detail, payloadAccess(viewer), 'product');
 }
 
-/** Top-bar suggestions. Price-free for every role. */
-export async function searchProducts(term: string, limit = 8): Promise<SearchHit[]> {
+type HitRow = { id: string; sku_code: string; name: string; brand: Brand };
+
+/**
+ * Top-bar suggestions and the claim picker. Price-free for every role. Every word must match (name, SKU, colour SKU, colour
+ * name, category, tag); when nothing does, a typo-tolerant pass runs (search_products_fuzzy: "Stanly" finds Stanley).
+ * `colours: true` adds each hit's active colours (SKU, name, swatch, photo) so the claim form can pick one without a sticker.
+ */
+export async function searchProducts(term: string, limit = 8, opts: { colours?: boolean } = {}): Promise<SearchHit[]> {
   const t = sanitizeSearch(term);
   if (t.length < 2) return [];
   const supabase = await createClient();
@@ -261,64 +270,56 @@ export async function searchProducts(term: string, limit = 8): Promise<SearchHit
     .or(searchFilter(t, matches.map((m) => m.product_id)))
     .order('name')
     .limit(limit);
-  const rows = (data ?? []) as { id: string; sku_code: string; name: string; brand: Brand }[];
+  let rows = (data ?? []) as HitRow[];
+  if (!rows.length && t.length >= 3) {
+    const { data: fuzzy } = await supabase.rpc('search_products_fuzzy', { p_term: t, p_limit: limit });
+    rows = ((fuzzy ?? []) as HitRow[]).map(({ id, sku_code, name, brand }) => ({ id, sku_code, name, brand }));
+  }
   if (!rows.length) return [];
 
   const { data: vs } = await supabase
     .from('product_variants_public')
-    .select('product_id, images, is_hero')
+    .select('product_id, variant_sku, color_name, color_hex, images, is_hero')
     .in('product_id', rows.map((r) => r.id))
-    .order('is_hero', { ascending: false });
+    .order('is_hero', { ascending: false })
+    .order('variant_sku');
+  const variants = (vs ?? []) as { product_id: string; variant_sku: string; color_name: string; color_hex: string | null; images: string[] }[];
   const thumbPath = new Map<string, string>();
-  for (const v of (vs ?? []) as { product_id: string; images: string[] }[]) if (!thumbPath.has(v.product_id) && v.images[0]) thumbPath.set(v.product_id, v.images[0]);
-  const urls = await signImagePaths([...thumbPath.values()]);
+  for (const v of variants) if (!thumbPath.has(v.product_id) && v.images[0]) thumbPath.set(v.product_id, v.images[0]);
+  const urls = await signImagePaths([...thumbPath.values(), ...(opts.colours ? variants.map((v) => v.images[0]).filter(Boolean) : [])]);
   const upper = t.toUpperCase();
 
   return assertPriceFree(
-    rows.map((r) => ({
-      id: r.id,
-      sku_code: r.sku_code,
-      name: r.name,
-      brand: r.brand,
-      thumbUrl: thumbPath.has(r.id) ? urls[thumbPath.get(r.id)!] ?? null : null,
-      matchedVariant: matches.find((m) => m.product_id === r.id && m.variant_sku.includes(upper))?.variant_sku ?? null,
-    })),
+    rows.map((r) => {
+      const hit: SearchHit = {
+        id: r.id,
+        sku_code: r.sku_code,
+        name: r.name,
+        brand: r.brand,
+        thumbUrl: thumbPath.has(r.id) ? urls[thumbPath.get(r.id)!] ?? null : null,
+        matchedVariant: matches.find((m) => m.product_id === r.id && m.variant_sku.includes(upper))?.variant_sku ?? null,
+      };
+      if (opts.colours) {
+        hit.colours = variants
+          .filter((v) => v.product_id === r.id)
+          .map((v) => ({ variant_sku: v.variant_sku, color_name: v.color_name, color_hex: v.color_hex, thumbUrl: v.images[0] ? urls[v.images[0]] ?? null : null }));
+      }
+      return hit;
+    }),
     'search',
   );
 }
 
-export type BrandTile = { brand: Brand; view: BrandView; count: number; photoUrl: string | null; name: string | null };
-
 /**
- * One photo + product count per brand for the Home tiles. Reads ONLY the price-free views, so the result is
- * safe for every role (the hero product is a lounge/upholstered chair when the brand has one).
+ * Home hero image for a catalogue view (uploaded by the owner or a catalogue editor in /admin/products/banners), as a signed URL
+ * (settings key `hero_banners`, files under banners/ in the product-images bucket). Null when none is set or the stored path is
+ * not one we wrote; Home then draws its typographic hero. Read through the viewer's own session: since migration 009 every
+ * internal role may read this one key (the rest of app_settings stays restricted).
  */
-export async function getBrandTiles(): Promise<BrandTile[]> {
+export async function getHeroBannerUrl(view: BrandView): Promise<string | null> {
   const supabase = await createClient();
-  const brands: { brand: Brand; view: BrandView }[] = [
-    { brand: 'WESTLA', view: 'WESTLA' },
-    { brand: 'WONDERWOOD', view: 'WONDERWOOD' },
-    { brand: 'GENERAL', view: 'GENERAL' },
-  ];
-  const tiles = await Promise.all(
-    brands.map(async ({ brand, view }) => {
-      const [{ count }, { data: preferred }] = await Promise.all([
-        supabase.from('products_public').select('id', { count: 'exact', head: true }).eq('brand', brand),
-        supabase.from('products_public').select('id, name').eq('brand', brand).overlaps('categories', ['Lounge Chair', 'Upholstered Chair']).order('name').limit(1),
-      ]);
-      let pick = (preferred ?? [])[0] as { id: string; name: string } | undefined;
-      if (!pick) {
-        const { data: any1 } = await supabase.from('products_public').select('id, name').eq('brand', brand).order('name').limit(1);
-        pick = (any1 ?? [])[0] as { id: string; name: string } | undefined;
-      }
-      let path: string | null = null;
-      if (pick) {
-        const { data: vs } = await supabase.from('product_variants_public').select('images, is_hero').eq('product_id', pick.id).order('is_hero', { ascending: false });
-        path = ((vs ?? []) as { images: string[] }[]).find((v) => v.images.length)?.images[0] ?? null;
-      }
-      return { brand, view, count: count ?? 0, path, name: pick?.name ?? null };
-    }),
-  );
-  const urls = await signImagePaths(tiles.map((t) => t.path).filter((p): p is string => !!p));
-  return tiles.map((t) => ({ brand: t.brand, view: t.view, count: t.count, name: t.name, photoUrl: t.path ? urls[t.path] ?? null : null }));
+  const { data } = await supabase.from('app_settings').select('value').eq('key', HERO_BANNERS_KEY).maybeSingle();
+  const path = ((data?.value ?? {}) as HeroBannerPaths)[view];
+  if (typeof path !== 'string' || !HERO_BANNER_PATH_RE.test(path)) return null;
+  return (await signImagePaths([path]))[path] ?? null;
 }

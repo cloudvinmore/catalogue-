@@ -1,8 +1,9 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 
+/** Inputs read as inset (a faint inner shadow), hairline edge; on focus the edge turns primary with a soft halo. */
 const control =
-  'w-full rounded-lg border border-line-strong bg-surface px-3.5 text-[15px] text-ink placeholder:text-muted/70 focus-visible:border-ink focus-visible:outline-2 focus-visible:outline-ink disabled:opacity-60 aria-[invalid=true]:border-danger';
+  'w-full rounded-xl border border-line-strong bg-surface px-4 text-[15px] text-ink shadow-[inset_0_1px_2px_color-mix(in_srgb,var(--ink)_4%,transparent)] transition-[border-color,box-shadow] duration-200 placeholder:text-muted/70 hover:border-ink/30 focus-visible:border-primary focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_14%,transparent)] focus-visible:outline-none disabled:opacity-60 aria-[invalid=true]:border-danger';
 
 export function Input({ className, ...props }: React.ComponentProps<'input'>) {
   return <input className={cn(control, 'h-11', className)} {...props} />;
@@ -17,13 +18,13 @@ export function Select({ className, ...props }: React.ComponentProps<'select'>) 
 }
 
 export function Label({ className, ...props }: React.ComponentProps<'label'>) {
-  return <label className={cn('text-sm font-medium text-ink', className)} {...props} />;
+  return <label className={cn('text-[13px] font-semibold text-ink-2', className)} {...props} />;
 }
 
 export function Checkbox({ className, label, ...props }: React.ComponentProps<'input'> & { label: React.ReactNode }) {
   return (
     <label className={cn('inline-flex cursor-pointer items-center gap-2 text-sm', className)}>
-      <input type="checkbox" className="size-4 accent-[var(--ink)]" {...props} />
+      <input type="checkbox" className="size-[18px] accent-[var(--primary)]" {...props} />
       <span>{label}</span>
     </label>
   );

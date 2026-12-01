@@ -42,7 +42,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
       <header className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-[26px] leading-tight font-semibold tabular-nums md:text-3xl">{title}</h1>
+          <h1 className="page-title tabular-nums">{title}</h1>
           {order.status !== 'DRAFT' ? <OrderStatusBadge status={order.status} /> : null}
         </div>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted">
@@ -191,7 +191,7 @@ function CustomerCard({ order }: { order: OrderView }) {
       <p className="font-medium">{c.business || c.name}</p>
       {c.business ? <p className="text-muted">{c.name}</p> : null}
       <p className="text-muted tabular-nums">{c.mobile}</p>
-      {c.gstin ? <p className="mt-1 font-mono text-xs text-muted">{c.gstin}</p> : null}
+      {c.gstin ? <p className="mt-1 tabular-nums tracking-[0.03em] text-xs text-muted">{c.gstin}</p> : null}
       {c.billing ? <p className="mt-2 text-muted">{c.billing}</p> : null}
     </section>
   );

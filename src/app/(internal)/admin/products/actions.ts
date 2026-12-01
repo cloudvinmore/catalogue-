@@ -2,11 +2,16 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { authorize } from '@/lib/auth/session';
+import { authorizePermission } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 import { PRODUCT_IMAGES_BUCKET } from '@/lib/products';
 import { productSchema, toRpcProduct } from '@/lib/validation/product';
 import type { ActionResult } from '@/lib/utils';
+
+/*
+ * Product writes for the owner and catalogue editors (manage_products: needs dealer price, never warehouse / production).
+ * Every write goes through the caller's session, so RLS (migration 009) and admin_upsert_products re-check the same flag.
+ */
 
 function friendlyDbError(message: string): string {
   if (/products_sku_code_key/.test(message)) return 'Another product already uses this SKU code.';
@@ -22,7 +27,7 @@ async function existingImages(supabase: Awaited<ReturnType<typeof createClient>>
 }
 
 export async function saveProduct(input: unknown): Promise<ActionResult<{ id: string }>> {
-  const auth = await authorize(['super_admin']);
+  const auth = await authorizePermission('manage_products');
   if (!auth.ok) return auth;
 
   const parsed = productSchema.safeParse(input);
@@ -50,7 +55,7 @@ export async function saveProduct(input: unknown): Promise<ActionResult<{ id: st
 }
 
 export async function deleteProduct(id: string): Promise<ActionResult> {
-  const auth = await authorize(['super_admin']);
+  const auth = await authorizePermission('manage_products');
   if (!auth.ok) return auth;
   if (!z.string().uuid().safeParse(id).success) return { ok: false, error: 'Unknown product.' };
 
@@ -66,7 +71,7 @@ export async function deleteProduct(id: string): Promise<ActionResult> {
 
 /** Remove photos uploaded during an unsaved edit (called when the form is abandoned). */
 export async function discardUploads(paths: string[]): Promise<ActionResult> {
-  const auth = await authorize(['super_admin']);
+  const auth = await authorizePermission('manage_products');
   if (!auth.ok) return auth;
   const safe = z.array(z.string().regex(/^products\/[A-Z0-9._-]+\/[A-Z0-9._-]+\/[0-9a-f-]{36}\.webp$/)).max(50).safeParse(paths);
   if (!safe.success || safe.data.length === 0) return { ok: true };
@@ -83,7 +88,7 @@ export async function discardUploads(paths: string[]): Promise<ActionResult> {
 const importBatch = z.array(productSchema).min(1).max(100);
 
 export async function importProducts(input: unknown): Promise<ActionResult<{ products: number; variants: number }>> {
-  const auth = await authorize(['super_admin']);
+  const auth = await authorizePermission('manage_products');
   if (!auth.ok) return auth;
 
   const parsed = importBatch.safeParse(input);

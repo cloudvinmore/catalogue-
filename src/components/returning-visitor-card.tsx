@@ -12,9 +12,9 @@ const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day
 export function ReturningVisitorCard({ match, onStart, starting, error }: { match: CustomerMatch; onStart: () => void; starting: boolean; error?: string | null }) {
   const regular = match.visit_count >= 3;
   return (
-    <section aria-label="Returning visitor" className="rounded-2xl border border-ink bg-surface p-4 shadow-[0_0_0_3px_rgb(24_24_27/0.06)]">
+    <section aria-label="Returning visitor" className="rounded-2xl border border-primary bg-surface p-4 shadow-[0_0_0_3px_color-mix(in_oklab,var(--primary)_8%,transparent)]">
       <div className="flex items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-ink text-white">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary">
           <Repeat2 className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
@@ -65,7 +65,7 @@ export function ReturningVisitorCard({ match, onStart, starting, error }: { matc
         </Button>
         <Link
           href={`/customers/${match.id}`}
-          className="inline-flex h-12 items-center justify-center rounded-full border border-line-strong px-4 text-sm font-semibold hover:border-ink"
+          className="inline-flex h-12 items-center justify-center rounded-full border border-line-strong px-4 text-sm font-semibold hover:border-primary"
         >
           View history
         </Link>

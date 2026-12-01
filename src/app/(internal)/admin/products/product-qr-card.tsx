@@ -7,7 +7,8 @@ import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/form';
 import { buildStickerPdf, downloadBlob } from '@/lib/qr/stickers';
-import { BRAND_LABEL, type Brand } from '@/lib/types';
+import { formatBrandLabel } from '@/lib/catalogue-shared';
+import type { Brand } from '@/lib/types';
 
 type VariantChoice = { id: string; variant_sku: string; color_name: string; color_hex: string | null };
 
@@ -83,7 +84,7 @@ export function ProductQrCard({
     setBusy('pdf');
     try {
       const lines = [
-        `${BRAND_LABEL[brand]}${subBrand ? ` · ${subBrand}` : ''}`,
+        `${formatBrandLabel(brand)}${subBrand ? ` · ${subBrand}` : ''}`,
         productName,
         activeVariant ? `Colour: ${activeVariant.color_name}` : '',
         piecesPerSet > 1 ? `Set of ${piecesPerSet} pcs` : '',
@@ -126,7 +127,7 @@ export function ProductQrCard({
 
           <div className="flex min-w-0 flex-1 flex-col gap-3">
             <div>
-              <p className="font-mono text-sm font-semibold">{activeSku}</p>
+              <p className="tabular-nums tracking-[0.03em] text-sm font-semibold">{activeSku}</p>
               <p className="mt-0.5 truncate text-xs text-muted" title={qrUrl}>
                 {qrUrl}
               </p>

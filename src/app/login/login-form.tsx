@@ -85,7 +85,7 @@ export function LoginForm({ next }: { next: string }) {
   }
 
   const scanHint = isProductScan ? (
-    <p className="rounded-2xl border border-line bg-paper px-3.5 py-2 text-xs text-muted">
+    <p className="rounded-xl border border-line bg-tint/60 px-4 py-2.5 text-[13px] text-ink-2">
       Sign in to open the scanned product.
     </p>
   ) : null;
@@ -117,7 +117,7 @@ export function LoginForm({ next }: { next: string }) {
             <QrCode /> Scan ID card
           </Button>
           <div className="flex items-center gap-3 text-xs text-muted">
-            <span className="h-px flex-1 bg-line" /> or type it <span className="h-px flex-1 bg-line" />
+            <span className="h-px flex-1 bg-line" /> <span className="micro text-muted">or type it</span> <span className="h-px flex-1 bg-line" />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="employee_code">Staff ID</Label>
@@ -129,7 +129,7 @@ export function LoginForm({ next }: { next: string }) {
               placeholder="IN1026"
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              className="h-12 text-base tracking-wide uppercase"
+              className="h-12 text-base tracking-[0.12em] uppercase tabular-nums"
             />
           </div>
           {lookupError ? <Alert tone="error">{lookupError}</Alert> : null}
@@ -146,8 +146,8 @@ export function LoginForm({ next }: { next: string }) {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <p className="text-2xl font-semibold">Welcome, {greeting.first_name}</p>
-        <p className="text-sm text-muted">
+        <p className="font-display text-[32px] leading-tight font-medium tracking-[-0.01em]">Welcome, {greeting.first_name}</p>
+        <p className="mt-1 text-sm text-muted">
           {greeting.designation ?? 'INDFURN staff'}, {greeting.employee_code}
         </p>
       </div>

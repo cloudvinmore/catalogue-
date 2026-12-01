@@ -14,7 +14,13 @@ import * as XLSX from 'xlsx';
 import { roleAllowedInPortal } from '../../src/lib/auth/portal';
 import { DEPARTMENTS, permissionStates, togglePermission } from '../../src/lib/auth/permissions';
 import { DEPT_RULES, normalizeDateCell, normalizePhoneCell, parseStaffFile, parseStaffWorkbook, planStaff } from '../import-staff-excel';
-import { safeNextPath } from '../../src/lib/utils';
+import { initialsOf, safeNextPath } from '../../src/lib/utils';
+import { BRAND_VIEW_LABEL, formatBrandLabel, parseBrand, parseBrandView, themeForView, type SearchHit } from '../../src/lib/catalogue-shared';
+import { planImport } from '../../src/lib/validation/import';
+import { specRows } from '../../src/lib/specs';
+import { emptySpecs, productSchema, specsFromJson } from '../../src/lib/validation/product';
+import { CLAIM_VIDEO_BUCKET, MAX_CLAIM_VIDEO_BYTES, checkClaimVideo } from '../../src/lib/validation/claim';
+import { parseRange } from './storage';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail?: unknown) {
@@ -261,7 +267,7 @@ async function main() {
     for (const p of [...prodRows, prodRows[0]]) await s.rpc('record_visit_interest', { p_visit: second.data as string, p_product: p.id, p_categories: p.categories });
     const intr = await s.from('customer_visits').select('interested_product_ids, interested_categories').eq('id', second.data as string).single();
     check('record_visit_interest appends product + categories, de-duplicated', intr.data?.interested_product_ids?.length === prodRows.length && new Set(intr.data?.interested_categories).size === intr.data?.interested_categories?.length && (intr.data?.interested_categories?.length ?? 0) > 0, intr.data);
-    const wClaimLink = await w.from('damage_claims').insert({ customer_id: cid, sku_scanned: 'ZZ', claim_type: 'TRANSIT_DAMAGE', photos: ['claims/x.webp'], status: 'OPEN', logged_by: wh.id });
+    const wClaimLink = await w.from('damage_claims').insert({ customer_id: cid, sku_scanned: 'ZZ', claim_type: 'TRANSIT_DAMAGE', photos: [`claims/${wh.id}/x.webp`], status: 'OPEN', logged_by: wh.id });
     check('warehouse cannot log a claim linked to a customer (RLS)', !!wClaimLink.error, wClaimLink.data);
     const sClaim = await s.from('damage_claims').insert({ customer_id: cid, sku_scanned: 'ZZ-SMOKE-CLAIM', claim_type: 'TRANSIT_DAMAGE', photos: [`claims/${sales.id}/x.webp`], status: 'OPEN', logged_by: sales.id });
     check('sales can log a claim linked to a customer', !sClaim.error, sClaim.error);
@@ -299,19 +305,25 @@ async function main() {
   const acc = await signIn(accUser.code, accUser.password);
   const sorted = (o: unknown) => JSON.stringify(Object.fromEntries(Object.entries((o ?? {}) as Record<string, unknown>).sort(([x], [y]) => x.localeCompare(y))));
 
-  // 001/002 carry the 008 blocks verbatim (fresh installs get the same objects)
+  // 001/002 carry the 008 and 009 blocks verbatim (fresh installs get the same objects)
   {
-    const m008 = fs.readFileSync(path.join(MIGRATIONS_DIR, '008_manager_hierarchy_permissions.sql'), 'utf8').replace(/\r\n/g, '\n');
-    const m001 = fs.readFileSync(path.join(MIGRATIONS_DIR, '001_initial_schema.sql'), 'utf8').replace(/\r\n/g, '\n');
-    const m002 = fs.readFileSync(path.join(MIGRATIONS_DIR, '002_rls_policies.sql'), 'utf8').replace(/\r\n/g, '\n');
-    const blockOf = (src: string, name: string) => {
-      const s = src.indexOf(`-- >>> 008:${name}\n`);
-      const e = src.indexOf(`-- <<< 008:${name}\n`);
+    const read = (file: string) => fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8').replace(/\r\n/g, '\n');
+    const m008 = read('008_manager_hierarchy_permissions.sql');
+    const m009 = read('009_catalogue_editor_and_claim_video.sql');
+    const m001 = read('001_initial_schema.sql');
+    const m002 = read('002_rls_policies.sql');
+    const blockOf = (src: string, tag: string) => {
+      const s = src.indexOf(`-- >>> ${tag}\n`);
+      const e = src.indexOf(`-- <<< ${tag}\n`);
       return s >= 0 && e > s ? src.slice(s, e) : null;
     };
-    for (const [name, mirror] of [['enum', m001], ['columns', m001], ['functions', m001], ['policies', m002]] as const) {
-      const src = blockOf(m008, name);
-      check(`008:${name} is mirrored verbatim in ${mirror === m001 ? '001' : '002'}`, !!src && blockOf(mirror, name) === src);
+    const mirrors: [string, string, string][] = [
+      ['008:enum', m008, m001], ['008:columns', m008, m001], ['008:functions', m008, m001], ['008:policies', m008, m002],
+      ['009:claims', m009, m001], ['009:upsert', m009, m001], ['009:bucket', m009, m001], ['009:access', m009, m002],
+    ];
+    for (const [tag, source, mirror] of mirrors) {
+      const src = blockOf(source, tag);
+      check(`${tag} is mirrored verbatim in ${mirror === m001 ? '001' : '002'}`, !!src && blockOf(mirror, tag) === src);
     }
   }
 
@@ -590,13 +602,121 @@ async function main() {
   }
 
   // home routes for the seeded people (same helper the sign-in action and passkey route use)
-  check('getHomeRouteForUser: owner /admin/employees, manager /team, sales /catalogue, accounts /orders, warehouse /scan', [
+  const editorUser = DEV_USERS.find((u) => u.code === 'EMP-006')!;
+  check('getHomeRouteForUser: owner /admin/employees, manager /team, sales /catalogue, accounts /orders, warehouse /scan, catalogue editor /admin/products', [
     getHomeRouteForUser({ role: 'super_admin', permissions: defaultPermissions('super_admin') }),
     getHomeRouteForUser({ role: 'manager', permissions: effectivePermissions('manager', 'Sales', DEV_MANAGER_FLAGS) }),
     getHomeRouteForUser({ role: 'sales_staff', permissions: defaultPermissions('sales_staff') }),
     getHomeRouteForUser({ role: 'accounts_staff', permissions: defaultPermissions('accounts_staff') }),
     getHomeRouteForUser({ role: 'warehouse_staff', permissions: defaultPermissions('warehouse_staff') }),
-  ].join() === '/admin/employees,/team,/catalogue,/orders,/scan');
+    getHomeRouteForUser({ role: 'sales_staff', permissions: effectivePermissions('sales_staff', editorUser.department, editorUser.permissions) }),
+  ].join() === '/admin/employees,/team,/catalogue,/orders,/scan,/admin/products');
+
+  // ---- Update 3 (data layer): catalogue editor (manage_products), claim videos, structured specs, typo-tolerant search ----
+  const ce = await signIn(editorUser.code, editorUser.password);
+  const ZZ = 'ZZ-EDITOR-1';
+  const webpBytes = () => new Blob([new Uint8Array([82, 73, 70, 70, 0, 0, 0, 0, 87, 69, 66, 80])], { type: 'image/webp' });
+  const zzSpecs = { frame_material: 'Powder-coated steel', leg_base: 'Metal frame with leg', dimensions: 'W 62 x D 70 x H 78 cm', finish: 'Sage fabric', weight: '9 kg', warranty: '2 years', 'Seat height': '45 cm' };
+  const zzPayload = [{ sku_code: ZZ, name: 'Zebrano smoke lounger', brand: 'GENERAL', dp_price: 4000, mrp_price: 6600, categories: ['Lounge Chair'], specs: zzSpecs, variants: [{ variant_sku: `${ZZ}-SGE`, color_name: 'Sage', color_hex: '#8A9A5B', images: [], is_hero: true }, { variant_sku: `${ZZ}-GRY`, color_name: 'Grey', color_hex: '#8A8F96', images: [] }] }];
+  let zzId = '';
+  {
+    const my = await ce.rpc('my_permissions');
+    check('EMP-006 catalogue editor: manage_products with MRP and dealer price, no customers, orders or team', !my.error && my.data.manage_products && my.data.view_dp && my.data.view_mrp && !my.data.manage_customers && !my.data.create_orders && !my.data.verify_stock && !my.data.manage_team, my.data);
+
+    // products: create (RPC), read with DP, edit and delete directly (RLS)
+    await svc.from('products').delete().eq('sku_code', ZZ); // leftover of an interrupted run
+    const created = await ce.rpc('admin_upsert_products', { p_products: zzPayload, p_prune_variants: true });
+    check('catalogue editor creates a product with two colours through admin_upsert_products', (created.data as { products?: number } | null)?.products === 1, created.error ?? created.data);
+    const row = await ce.from('products').select('id, dp_price, specs').eq('sku_code', ZZ).single();
+    zzId = row.data?.id ?? '';
+    const upd = await ce.from('products').update({ mrp_price: 6800 }).eq('id', zzId).select('mrp_price');
+    check('catalogue editor reads DP and edits a product directly (RLS products_editor_update)', typeof row.data?.dp_price === 'number' && upd.data?.[0]?.mrp_price === 6800, upd.error ?? upd.data);
+    check('structured specs are stored flat in products.specs (frame_material, leg_base, custom details by name)', row.data?.specs?.leg_base === 'Metal frame with leg' && row.data?.specs?.['Seat height'] === '45 cm', row.data?.specs);
+    const tmpSku = `${ZZ}-DEL`;
+    const ins = await ce.from('products').insert({ sku_code: tmpSku, name: 'Delete me', brand: 'GENERAL', dp_price: 1, mrp_price: 2 }).select('id');
+    const del = await ce.from('products').delete().eq('sku_code', tmpSku).select('id');
+    check('catalogue editor inserts and deletes a product directly (RLS)', !ins.error && del.data?.length === 1, { ins: ins.error, del: del.error ?? del.data });
+
+    // product-images: products/ and banners/ only, and they may delete
+    const img = `products/${ZZ}/${ZZ}-SGE/${crypto.randomUUID()}.webp`;
+    const banner = `banners/both-zz${Date.now().toString(36)}.webp`;
+    const imgUp = await ce.storage.from('product-images').upload(img, webpBytes(), { contentType: 'image/webp' });
+    const bannerUp = await ce.storage.from('product-images').upload(banner, webpBytes(), { contentType: 'image/webp' });
+    const oddUp = await ce.storage.from('product-images').upload(`misc/${crypto.randomUUID()}.webp`, webpBytes(), { contentType: 'image/webp' });
+    check('catalogue editor uploads product photos and banners, but nothing outside products/ and banners/', !imgUp.error && !bannerUp.error && !!oddUp.error, { imgUp: imgUp.error, bannerUp: bannerUp.error, oddUp: oddUp.data });
+    const rm = await ce.storage.from('product-images').remove([img, banner]);
+    check('catalogue editor deletes product images', rm.data?.length === 2, rm.error ?? rm.data);
+
+    // app_settings: the hero_banners key only
+    const prevHero = (await svc.from('app_settings').select('value').eq('key', 'hero_banners').maybeSingle()).data;
+    const heroW = await ce.from('app_settings').upsert({ key: 'hero_banners', value: prevHero?.value ?? {} }, { onConflict: 'key' }).select('key');
+    const companyW = await ce.from('app_settings').upsert({ key: 'company_profile', value: { name: 'Hacked' } }, { onConflict: 'key' }).select('key');
+    const rateW = await ce.from('app_settings').update({ value: 50 }).eq('key', 'default_advance_discount_rate').select('key');
+    const companyR = await ce.from('app_settings').select('key').eq('key', 'company_profile');
+    const companyNow = (await svc.from('app_settings').select('value').eq('key', 'company_profile').maybeSingle()).data?.value as { name?: string } | undefined;
+    check('catalogue editor writes the Home banner paths, but cannot write (or read) company profile or the advance rate', !heroW.error && !!companyW.error && (rateW.data?.length ?? 0) === 0 && (companyR.data?.length ?? 0) === 0 && companyNow?.name !== 'Hacked', { heroW: heroW.error, companyW: companyW.data, rateW: rateW.data, companyR: companyR.data });
+    const iwHero = await iw.from('app_settings').select('key');
+    check('every internal role reads the hero_banners key and only that key (IN1032, warehouse)', (iwHero.data ?? []).length === 1 && iwHero.data![0].key === 'hero_banners', iwHero.error ?? iwHero.data);
+    if (!prevHero) await svc.from('app_settings').delete().eq('key', 'hero_banners');
+
+    // nothing else opens up for a catalogue editor
+    const profW = await ce.from('profiles').update({ is_active: false }).eq('employee_code', sales.code).select('id');
+    const selfW = await ce.from('profiles').update({ permissions: defaultPermissions('super_admin') }).eq('id', editorUser.id).select('id');
+    const custR = await ce.from('customers').select('id').limit(1);
+    const custW = await ce.from('customers').insert({ full_name: 'Smoke Editor', mobile_number: '9000000003', segment: 'RETAIL' }).select('id');
+    const ordR = await ce.from('orders_quotes').select('id').limit(1);
+    const claimW = await ce.from('damage_claims').update({ status: 'RESOLVED' }).neq('status', 'RESOLVED').select('id');
+    const gstR = await ce.from('gst_cache').select('gstin').limit(1);
+    check(
+      'catalogue editor cannot edit staff or their own flags, read or add customers, see orders, resolve claims or read gst_cache',
+      (profW.data?.length ?? 0) === 0 && (selfW.data?.length ?? 0) === 0 && (custR.data?.length ?? 0) === 0 && !!custW.error && (ordR.data?.length ?? 0) === 0 && (claimW.data?.length ?? 0) === 0 && (gstR.data?.length ?? 0) === 0,
+      { profW: profW.data, selfW: selfW.data, custR: custR.data, custW: custW.data, ordR: ordR.data, claimW: claimW.data, gstR: gstR.data },
+    );
+
+    // everybody else: no product writes at all
+    for (const [who, c] of [['EMP-003 warehouse', w], ['IN1026 warehouse manager', ig], ['IN1032 warehouse', iw], ['EMP-002 sales', s], ['EMP-004 manager (no DP)', m], ['EMP-005 accounts', acc]] as const) {
+      const rpc = await c.rpc('admin_upsert_products', { p_products: zzPayload, p_prune_variants: false });
+      const direct = await c.from('products').update({ name: 'Hacked' }).eq('sku_code', ZZ).select('id');
+      const upImg = await c.storage.from('product-images').upload(`products/${ZZ}/${ZZ}-SGE/${crypto.randomUUID()}.webp`, webpBytes(), { contentType: 'image/webp' });
+      check(`${who}: cannot write products (RPC refused, 0 rows changed) or upload product images`, !!rpc.error && (direct.data?.length ?? 0) === 0 && !!upImg.error, { rpc: rpc.data, direct: direct.data, upImg: upImg.data });
+    }
+    const forced = await svc.from('profiles').update({ permissions: { view_catalogue: true, view_mrp: true, view_dp: true, manage_products: true, log_claims: true } }).eq('employee_code', 'IN1032').select('permissions').single();
+    const forcedRpc = await iw.rpc('admin_upsert_products', { p_products: zzPayload, p_prune_variants: false });
+    check('manage_products (and prices) switched on for IN1032 is stored false (warehouse ceiling) and the RPC still refuses', forced.data?.permissions.manage_products === false && forced.data.permissions.view_dp === false && forced.data.permissions.view_mrp === false && !!forcedRpc.error, forced.data);
+    await svc.from('profiles').update({ permissions: { view_catalogue: true, log_claims: true } }).eq('employee_code', 'IN1032');
+    const mgrForced = effectivePermissions('manager', 'Sales', { ...DEV_MANAGER_FLAGS, manage_products: true });
+    check('manage_products without dealer price is clamped off (EMP-004 has no DP)', mgrForced.manage_products === false);
+
+    // typo-tolerant search over the price-free view
+    const fz = await iw.rpc('search_products_fuzzy', { p_term: 'zebrno', p_limit: 5 });
+    check('typo-tolerant search: IN1032 finds "Zebrano smoke lounger" from "zebrno", with no price column', !fz.error && ((fz.data ?? []) as { sku_code: string }[]).some((r) => r.sku_code === ZZ) && !Object.keys(fz.data?.[0] ?? {}).some((k) => /price|gst|delta/.test(k)), fz.error ?? fz.data);
+    const fzAnon = await mk(ANON_KEY).rpc('search_products_fuzzy', { p_term: 'zebrano' });
+    check('anon cannot call search_products_fuzzy', !!fzAnon.error, fzAnon.data);
+
+    // structured specs, the product schema and the import (pure TS)
+    const asForm = specsFromJson({ material: 'Teak', dimensions: '45 cm', seat_height: '46 cm' });
+    check('old specs load into the new form: material -> Frame material, seat_height -> "Seat height"', asForm.frame_material === 'Teak' && asForm.dimensions === '45 cm' && asForm.extra.length === 1 && asForm.extra[0].key === 'Seat height');
+    const rows = specRows({ warranty: '1 year', 'Load capacity': '120 kg', leg_base: 'Sled base', material: 'Teak', frame_material: '' });
+    check('spec table order: structured fields first (legacy material as Frame material), then custom details', rows.map((r) => r.label).join('|') === 'Frame material|Leg / base type|Warranty|Load capacity', rows);
+    const base = { sku_code: 'ZZ-SPEC', name: 'Spec probe', brand: 'GENERAL', categories: ['Chair'], dp_price: 100, mrp_price: 200, variants: [{ variant_sku: 'ZZ-SPEC-A', color_name: 'Red' }] };
+    const okSpecs = productSchema.safeParse({ ...base, specs: { ...emptySpecs(), leg_base: 'Metal frame with leg', extra: [{ key: 'Seat height', value: '46 cm' }] } });
+    const rupee = productSchema.safeParse({ ...base, specs: { ...emptySpecs(), finish: 'Teak, ₹4500 extra' } });
+    const priceName = productSchema.safeParse({ ...base, specs: { ...emptySpecs(), extra: [{ key: 'Dealer price', value: '4000' }] } });
+    const clash = productSchema.safeParse({ ...base, specs: { ...emptySpecs(), extra: [{ key: 'Dimensions', value: '45 cm' }] } });
+    check('product schema: structured specs save; a ₹ value, a price-named detail and a detail that clashes with a structured field are refused', okSpecs.success && !rupee.success && !priceName.success && !clash.success && /warehouse/.test(rupee.error?.issues[0]?.message ?? ''), { ok: okSpecs.success, rupee: rupee.error?.issues, priceName: priceName.error?.issues, clash: clash.error?.issues });
+    const imp = planImport([{ sku_code: 'ZZ-IMP-1', name: 'Import probe', brand: 'General', categories: 'Chair', dp_price: 100, mrp_price: 200, color_name: 'Red', frame_material: 'Steel', leg_base: 'Metal frame with leg', finish: 'Matt black' }, { sku_code: 'ZZ-IMP-2', name: 'Old template', brand: 'General', categories: 'Chair', dp_price: 100, mrp_price: 200, color_name: 'Red', material: 'Rubber wood' }]);
+    check('Excel import: frame_material / leg_base / finish columns, and an old material column becomes Frame material', imp.issues.length === 0 && imp.products[0]?.specs.leg_base === 'Metal frame with leg' && imp.products[0]?.specs.finish === 'Matt black' && imp.products[1]?.specs.frame_material === 'Rubber wood', imp);
+
+    // claim videos: video_path format and the evidence-folder trigger (the storage rules are checked at the end)
+    const zzGry = (await svc.from('product_variants').select('id').eq('variant_sku', `${ZZ}-GRY`).single()).data?.id;
+    const own = await w.from('damage_claims').insert({ product_id: zzId, variant_id: zzGry, sku_scanned: `${ZZ}-GRY`, claim_type: 'TRANSIT_DAMAGE', photos: [`claims/${wh.id}/${crypto.randomUUID()}.webp`], video_path: `claims/${wh.id}/${crypto.randomUUID()}.mp4`, status: 'OPEN' }).select('id, video_path').single();
+    const foreignVideo = await w.from('damage_claims').insert({ sku_scanned: ZZ, claim_type: 'TRANSIT_DAMAGE', photos: [], video_path: `claims/${sales.id}/${crypto.randomUUID()}.mp4`, status: 'OPEN' });
+    const foreignPhoto = await w.from('damage_claims').insert({ sku_scanned: ZZ, claim_type: 'TRANSIT_DAMAGE', photos: [`claims/${sales.id}/${crypto.randomUUID()}.webp`], status: 'OPEN' });
+    const badPath = await w.from('damage_claims').insert({ sku_scanned: ZZ, claim_type: 'TRANSIT_DAMAGE', photos: [], video_path: `claims/${wh.id}/clip.avi`, status: 'OPEN' });
+    check('a claim saves a colour (variant) and a clip from your own folder', !own.error && !!own.data?.video_path, own.error);
+    check("a clip or photo from someone else's folder, or a malformed clip path, is refused by the database", !!foreignVideo.error && /video/.test(foreignVideo.error.message) && !!foreignPhoto.error && /photos/.test(foreignPhoto.error.message) && !!badPath.error, { foreignVideo: foreignVideo.error?.message, foreignPhoto: foreignPhoto.error?.message, badPath: badPath.error?.message });
+    if (own.data) await svc.from('damage_claims').delete().eq('id', own.data.id);
+  }
 
   // ---- app routes + passkeys (needs `npm run dev:local`; skipped when the app is not running) ----
   const APP = process.env.LOCAL_APP_URL ?? 'http://localhost:3000';
@@ -1225,7 +1345,7 @@ async function main() {
     const noCustPage = await (await call(`/products/${one.data!.id}`, { cookie: salesCookie })).text();
     check('Without an active customer the strip becomes a one-tap prompt to start a visit', /Start a customer visit to quote this/.test(noCustPage));
     const presenting = await (await call(`/products/${one.data!.id}`, { cookie: `${asCustomer(b2b)}; indfurn_price_mode=mrp` })).text();
-    check('A B2B customer in Presenting (MRP) view never gets the dealer price on screen, and add-to-draft waits for Dealer view', !DP.test(presenting) && /hidden while you present/.test(presenting));
+    check('A B2B customer in Presenting (MRP) view never gets the dealer price on screen, and add-to-draft waits for B2B view', !DP.test(presenting) && /hidden while you present/.test(presenting));
     const navHtml = await (await call('/', { cookie: asCustomer(b2b) })).text();
     check('sales shell has the Orders tab with a draft badge for the active customer', /href="\/orders"/.test(navHtml));
 
@@ -1361,6 +1481,224 @@ async function main() {
       await svc.from('profiles').update({ permissions: { view_catalogue: true, log_claims: true } }).eq('employee_code', 'IN1032');
     }
 
+
+    // ---- Update 1: VESLA / Wonderwud names, brand themes, Home hero, clean top bar, hero banners ----
+    {
+      // display names are a thin layer over the unchanged enum
+      check('display names: WESTLA -> VESLA, WONDERWOOD -> Wonderwud, GENERAL -> General; both spellings parse', formatBrandLabel('WESTLA') === 'VESLA' && formatBrandLabel('WONDERWOOD') === 'Wonderwud' && formatBrandLabel('GENERAL') === 'General' && parseBrand('vesla') === 'WESTLA' && parseBrand(' Westla ') === 'WESTLA' && parseBrand('WONDERWUD') === 'WONDERWOOD' && parseBrand('Wonderwood') === 'WONDERWOOD' && parseBrand('nope') === null);
+      check('brand views accept the new spellings; labels and themes follow', parseBrandView('vesla') === 'WESTLA' && parseBrandView('Wonderwud') === 'WONDERWOOD' && parseBrandView('both') === 'BOTH' && BRAND_VIEW_LABEL.WESTLA === 'VESLA' && BRAND_VIEW_LABEL.WONDERWOOD === 'Wonderwud' && themeForView('WESTLA') === 'vesla' && themeForView('WONDERWOOD') === 'wonderwud' && themeForView('BOTH') === 'default' && themeForView('GENERAL') === 'default');
+      const importRow = (brand: string, n: number) => ({ sku_code: `ZZ-BRAND-${n}`, name: 'Brand spelling probe', brand, categories: 'Chair', dp_price: 100, mrp_price: 200, color_name: 'Walnut' });
+      const plan = planImport([importRow('VESLA', 1), importRow('westla', 2), importRow('Wonderwud', 3), importRow('WONDERWOOD', 4), importRow('General', 5), importRow('Westly', 6)]);
+      check('Excel import accepts VESLA/WESTLA and Wonderwud/WONDERWOOD (stored as the enum), rejects other names', plan.products.map((x) => x.brand).join() === 'WESTLA,WESTLA,WONDERWOOD,WONDERWOOD,GENERAL' && plan.issues.length === 1 && /VESLA, Wonderwud or General/.test(plan.issues[0].message), { brands: plan.products.map((x) => x.brand), issues: plan.issues });
+      check('initials come from the full name', initialsOf('Thouheed Sha') === 'TS' && initialsOf('Dr. Anu Menon') === 'AM' && initialsOf('Local Admin') === 'LA' && initialsOf('Rajesh') === 'R' && initialsOf('') === '?');
+
+      // themes on the server-rendered shell
+      const page = async (route: string, cookie: string) => (await call(route, { cookie })).text();
+      const themeOf = (html: string) => /data-brand-theme="(vesla|wonderwud|default)"/.exec(html)?.[1];
+      const [vesla, wonder, both, general, orders] = await Promise.all(['/catalogue?brand=WESTLA', '/catalogue?brand=WONDERWOOD', '/catalogue?brand=BOTH', '/catalogue?brand=GENERAL', '/orders'].map((r) => page(r, salesCookie)));
+      const themes = [themeOf(vesla), themeOf(wonder), themeOf(both), themeOf(general), themeOf(orders)];
+      check('?brand=WESTLA wears the vesla theme, WONDERWOOD wonderwud, BOTH and GENERAL the default; /orders stays neutral', themes.join() === 'vesla,wonderwud,default,default,default', themes);
+      const productVesla = await page(`/products/${one.data!.id}`, `${salesCookie}; indfurn_brand=WESTLA`);
+      const productWonder = await page(`/p/${sample}`, `${salesCookie}; indfurn_brand=WONDERWOOD`);
+      check('product pages follow the remembered brand pool (cookie)', themeOf(productVesla) === 'vesla' && themeOf(productWonder) === 'wonderwud', [themeOf(productVesla), themeOf(productWonder)]);
+      const brandGroup = (html: string) => /aria-label="Brand".*?<\/div><\/div>/s.exec(html)?.[0] ?? '';
+      check('the brand switcher reads All brands / VESLA / Wonderwud / General only, never the old spellings', /VESLA/.test(brandGroup(both)) && /Wonderwud/.test(brandGroup(both)) && /General only/.test(brandGroup(both)) && !/Westla|Wonderwood/.test(brandGroup(both) + brandGroup(vesla) + brandGroup(wonder)));
+
+      // quick-reference mode: choose a catalogue without creating a customer
+      const noCustomer = await page('/catalogue', salesCookie);
+      check('no customer and no ?brand=: "Choose your catalogue" offers the four pools and no compact switcher', /Choose your catalogue/.test(noCustomer) && ['WESTLA', 'WONDERWOOD', 'BOTH', 'GENERAL'].every((v) => noCustomer.includes(`/catalogue?brand=${v}`)) && !/aria-label="Brand"/.test(noCustomer));
+      check('after choosing (?brand=) the chooser is gone and the compact switcher is there', !/Choose your catalogue/.test(vesla) && /aria-label="Brand"/.test(vesla));
+      const searching = await page('/catalogue?q=chair', salesCookie);
+      check('a search from the top bar skips the chooser', !/Choose your catalogue/.test(searching) && /aria-label="Brand"/.test(searching));
+      const rajeshCk = `${salesCookie}; ${visitCookie(SEEDED.rajesh, await latestVisit(SEEDED.rajesh))}`;
+      const withCustomer = await page('/catalogue', `${rajeshCk}; indfurn_brand=WESTLA`);
+      check('with an active customer the catalogue opens straight into their pool, no chooser', !/Choose your catalogue/.test(withCustomer) && /Menon Furniture Mart/.test(withCustomer) && themeOf(withCustomer) === 'vesla');
+
+      // Home: one hero, clean header, price switch only where products are presented
+      const homeSales = await page('/', salesCookie);
+      check('Home: hero with "Explore collection", no brand tile grid, no "Start a customer visit" in the header, no D2C/B2B switch', /Explore collection/.test(homeSales) && !/Browse the catalogue/.test(homeSales) && !/Start a customer visit/.test(homeSales) && !/aria-label="Price view"/.test(homeSales) && /Good (morning|afternoon|evening), Local/.test(homeSales.replace(/<!-- -->/g, "")), homeSales.length);
+      check('Home: quick actions (New customer visit, Scan QR, Orders) stay', /New customer visit/.test(homeSales) && /Scan QR/.test(homeSales) && /Orders/.test(homeSales));
+      check('Home with no customer: Explore collection opens /catalogue (the chooser)', /href="\/catalogue"[^>]*>Explore collection/.test(homeSales));
+      const homeCust = await page('/', `${rajeshCk}; indfurn_brand=WONDERWOOD`);
+      check('Home with a Wonderwud customer: Wonderwud hero and theme, CTA into that pool, the customer pill stays', /Furniture with natural character/.test(homeCust) && themeOf(homeCust) === 'wonderwud' && /href="\/catalogue\?brand=WONDERWOOD"[^>]*>Explore collection/.test(homeCust) && /Menon Furniture Mart/.test(homeCust));
+      const homeVesla = await page('/', `${salesCookie}; indfurn_brand=WESTLA`);
+      check('Home hero for VESLA reads "Furniture for modern living" with the Vividly Modern tagline', /Furniture for modern living/.test(homeVesla) && /Vividly Modern/.test(homeVesla) && themeOf(homeVesla) === 'vesla');
+      check('the account button carries initials and the name', /aria-label="Account, Local Sales"/.test(homeSales) && />LS</.test(homeSales));
+      const catSales = await page('/catalogue?brand=BOTH', salesCookie);
+      check('catalogue shows the D2C / B2B switch for someone with view_dp', /aria-label="Price view"/.test(catSales) && />D2C</.test(catSales) && />B2B</.test(catSales));
+      const whHome = await page('/', whCookie);
+      check('warehouse Home: no hero, no price switch, no prices', !/Explore collection/.test(whHome) && !/aria-label="Price view"/.test(whHome) && !/₹/.test(whHome));
+
+      // hero banners: stored as a path in app_settings (read through RLS), signed on the server, hostile paths ignored
+      const prevBanners = await a.from('app_settings').select('value').eq('key', 'hero_banners').maybeSingle();
+      const bannerPath = 'banners/both-smoke1.webp';
+      const bannerUp = await a.storage.from('product-images').upload(bannerPath, new Blob([new Uint8Array([82, 73, 70, 70, 0, 0, 0, 0, 87, 69, 66, 80])], { type: 'image/webp' }), { contentType: 'image/webp', upsert: true });
+      check('admin uploads a banner under banners/ in the product-images bucket', !bannerUp.error, bannerUp.error);
+      const bannerSave = await a.from('app_settings').upsert({ key: 'hero_banners', value: { BOTH: bannerPath, GENERAL: '../../etc/passwd', WESTLA: 'products/ZZ/x.webp' } }, { onConflict: 'key' });
+      check('owner saves hero_banners in app_settings (no migration needed)', !bannerSave.error, bannerSave.error);
+      const homeBanner = await page('/', salesCookie);
+      const bannerImg = /<img[^>]+banners\/both-smoke1\.webp[^>]*>/.exec(homeBanner)?.[0] ?? '';
+      check('Home hero shows the uploaded banner as a signed URL (sales can read it)', bannerImg.includes('token='), bannerImg.slice(0, 200));
+      const hostile = (await page('/', `${salesCookie}; indfurn_brand=GENERAL`)) + (await page('/', `${salesCookie}; indfurn_brand=WESTLA`));
+      check('a stored path that is not a banners/ file is never signed or shown', !/etc\/passwd|products\/ZZ\/x\.webp/.test(hostile) && /Explore collection/.test(hostile));
+      await w.from('app_settings').upsert({ key: 'hero_banners', value: {} }, { onConflict: 'key' });
+      const afterWarehouse = await a.from('app_settings').select('value').eq('key', 'hero_banners').single();
+      check('warehouse cannot change the banners (RLS)', (afterWarehouse.data?.value as Record<string, string> | undefined)?.BOTH === bannerPath, afterWarehouse.data);
+      await a.storage.from('product-images').remove([bannerPath]);
+      if (prevBanners.data) await a.from('app_settings').upsert({ key: 'hero_banners', value: prevBanners.data.value }, { onConflict: 'key' });
+      else await svc.from('app_settings').delete().eq('key', 'hero_banners');
+    }
+
+    // ---- Update 3 over HTTP: catalogue editor pages, owner-only pages, real server actions, claim picker + video, spec table ----
+    {
+      const PRICE_LEAK = /dp_price|mrp_price|price_delta|₹|\\?"(?:dp|mrp)\\?"\s*:/;
+      const edCookie = await cookieFor(editorUser.code, editorUser.password);
+      const iwCookie = await cookieFor('IN1032', DEV_USERS.find((u) => u.code === 'IN1032')!.password);
+      const igCookie = await cookieFor('IN1026', DEV_USERS.find((u) => u.code === 'IN1026')!.password);
+      const staffId = tmpIds[TMP_STAFF];
+      const staffClient = await signIn(TMP_STAFF, tmpPassword);
+
+      // Server actions are called exactly as the browser calls them: POST to the page with the action id from the build manifest.
+      const actionIdOf = async (page: string, exportName: string, cookie: string) => {
+        await call(page, { cookie }); // dev compiles the page (and registers its actions) on first request
+        const manifest = path.join(process.cwd(), '.next', 'server', 'server-reference-manifest.json');
+        const text = fs.existsSync(manifest) ? decodeURIComponent(fs.readFileSync(manifest, 'utf8')) : '';
+        return new RegExp(`"id":"([0-9a-f]+)","exportedName":"${exportName}"`).exec(text.replace(/\\"/g, '"'))?.[1] ?? null;
+      };
+      const runAction = async (page: string, id: string | null, args: unknown[], cookie: string): Promise<{ ok?: boolean; error?: string; data?: { id?: string } } | null> => {
+        if (!id) return null;
+        const res = await fetch(`${APP}${page}`, {
+          method: 'POST',
+          redirect: 'manual',
+          headers: { 'next-action': id, 'content-type': 'text/plain;charset=UTF-8', accept: 'text/x-component', origin: new URL(APP).origin, cookie, 'x-forwarded-for': runIp },
+          body: JSON.stringify(args),
+        });
+        const body = await res.text();
+        for (const line of body.split('\n')) {
+          const row = /^1:(\{.*\})\s*$/.exec(line);
+          if (row) {
+            try {
+              return JSON.parse(row[1]);
+            } catch {
+              /* not the result row */
+            }
+          }
+        }
+        return null;
+      };
+
+      // pages: a catalogue editor gets products, bulk import, Home banners and QR stickers; every owner page stays shut
+      for (const route of ['/admin/products', '/admin/products/new', `/admin/products/${zzId}`, '/admin/products/import', '/admin/products/banners', '/admin/qr-studio']) {
+        const r = await call(route, { cookie: edCookie });
+        check(`catalogue editor opens ${route}`, r.status === 200, r.status);
+      }
+      for (const route of ['/admin/employees', '/admin/leads', '/admin/claims', '/admin/settings', '/admin/some-future-page']) {
+        const r = await call(route, { cookie: edCookie });
+        check(`catalogue editor is refused ${route}`, r.status === 307 && pathOf(r) === '/' && (r.headers.get('location') ?? '').includes('denied=1'), { status: r.status, to: r.headers.get('location') });
+      }
+      for (const [who, ck] of [['IN1026', igCookie], ['IN1032', iwCookie], ['sales EMP-002', salesCookie]] as const) {
+        const refused = await Promise.all(['/admin/products', '/admin/products/banners', '/admin/qr-studio'].map((r) => call(r, { cookie: ck })));
+        check(`${who} (no manage_products) is refused the product pages, Home banners and QR stickers`, refused.every((r) => r.status === 307 && pathOf(r) === '/'), refused.map((r) => r.status));
+      }
+      const edHome = await (await call('/', { cookie: edCookie })).text();
+      check('catalogue editor shell: Products, Home banners and QR stickers; no staff, leads, claims review or settings link', /href="\/admin\/products"/.test(edHome) && /href="\/admin\/products\/banners"/.test(edHome) && /href="\/admin\/qr-studio"/.test(edHome) && !/href="\/admin\/(employees|leads|claims|settings)"/.test(edHome) && /Manage the catalogue</.test(edHome));
+      const edAdmin = await (await call('/admin/products', { cookie: edCookie })).text();
+      const adminTabs = /aria-label="Admin".*?<\/nav>/s.exec(edAdmin)?.[0] ?? '';
+      check('admin tab strip for the editor: Products and QR stickers only', /href="\/admin\/products"/.test(adminTabs) && /href="\/admin\/qr-studio"/.test(adminTabs) && !/href="\/admin\/(employees|leads|claims|settings|products\/import)"/.test(adminTabs), adminTabs.slice(0, 300));
+      const ownerSettings = await (await call('/admin/settings', { cookie: adminCk })).text();
+      check('the owner still opens /admin/settings (with a link to Home banners) and /admin/products/banners', /Open Home banners/.test(ownerSettings) && (await call('/admin/products/banners', { cookie: adminCk })).status === 200);
+
+      // server actions: the gate is the flag, checked inside each action
+      const saveId = await actionIdOf(`/admin/products/${zzId}`, 'saveProduct', edCookie);
+      const formInput = { ...zzPayload[0], id: zzId, sub_brand: '', tags: [], description: 'Saved by the catalogue editor', manufacturer_info: '', gst_rate: 18, pieces_per_set: 1, is_active: true, specs: { ...specsFromJson(zzSpecs), finish: 'Moss fabric' } };
+      const edSave = await runAction(`/admin/products/${zzId}`, saveId, [formInput], edCookie);
+      // An action posted to a page that does not bundle it is forwarded by Next to one that does, so middleware sees the real
+      // page: where the action only ships with pages the caller may not open, middleware is its outer gate (307, nothing saved).
+      const postAction = (page: string, id: string | null, args: unknown[], cookie: string) =>
+        fetch(`${APP}${page}`, { method: 'POST', redirect: 'manual', headers: { 'next-action': id ?? '', 'content-type': 'text/plain;charset=UTF-8', origin: new URL(APP).origin, cookie }, body: JSON.stringify(args) });
+      const salesDirect = await postAction(`/admin/products/${zzId}`, saveId, [{ ...formInput, description: 'Hacked by sales' }], salesCookie);
+      const savedNow = (await svc.from('products').select('description, specs').eq('id', zzId).single()).data;
+      check('saveProduct server action: the catalogue editor saves (specs included); a sales person is turned away (307) and nothing changes', !!saveId && edSave?.ok === true && salesDirect.status === 307 && savedNow?.description === 'Saved by the catalogue editor' && savedNow?.specs?.finish === 'Moss fabric', { saveId, edSave, salesDirect: salesDirect.status, savedNow });
+      const settingsId = await actionIdOf('/admin/settings', 'saveSettings', adminCk);
+      const rateBefore = (await svc.from('app_settings').select('value').eq('key', 'default_advance_discount_rate').maybeSingle()).data?.value;
+      const edSettings = await postAction('/admin/settings', settingsId, [{ default_advance_discount_rate: 50 }], edCookie);
+      const rateAfter = (await svc.from('app_settings').select('value').eq('key', 'default_advance_discount_rate').maybeSingle()).data?.value;
+      const bannerId = await actionIdOf('/admin/products/banners', 'saveHeroBanner', edCookie);
+      const whBanner = await postAction('/admin/products/banners', bannerId, ['BOTH', 'banners/both-zzzz1.webp'], iwCookie);
+      check('saveSettings is turned away for the catalogue editor and saveHeroBanner for the warehouse (307, settings unchanged)', !!settingsId && !!bannerId && edSettings.status === 307 && whBanner.status === 307 && JSON.stringify(rateBefore) === JSON.stringify(rateAfter), { edSettings: edSettings.status, whBanner: whBanner.status, rateBefore, rateAfter });
+      // reviewClaim also ships with /claims/new, which the editor may open: here the refusal comes from the action's own owner check.
+      const reviewId = await actionIdOf('/claims/new', 'reviewClaim', edCookie);
+      const edReview = await runAction('/claims/new', reviewId, [{ id: crypto.randomUUID(), status: 'RESOLVED', resolution_note: '' }], edCookie);
+      check('reviewClaim posted from a page the editor may open is refused by the action itself (owner only)', !!reviewId && edReview?.ok === false && /not allowed/.test(edReview?.error ?? ''), edReview);
+
+      // the product page: one spec table for sales and warehouse, Edit product only for the owner and editors
+      const whProduct = await (await call(`/products/${zzId}`, { cookie: iwCookie })).text();
+      const salesProduct = await (await call(`/products/${zzId}`, { cookie: salesCookie })).text();
+      const edProduct = await (await call(`/products/${zzId}`, { cookie: edCookie })).text();
+      const specTable = (html: string) => /<table[^>]*aria-labelledby="specs-h".*?<\/table>/s.exec(html)?.[0] ?? '';
+      const order = (html: string) => ['Frame material', 'Leg / base type', 'Dimensions', 'Finish / upholstery', 'Weight', 'Warranty', 'Seat height'].map((l) => specTable(html).indexOf(l));
+      check('spec table on the warehouse product page: structured fields in order, then custom details, and no price anywhere', order(whProduct).every((v, i, all) => v > 0 && (i === 0 || v > all[i - 1])) && /Metal frame with leg/.test(whProduct) && !PRICE_LEAK.test(whProduct), order(whProduct));
+      check('the same spec table for sales; Edit product shows for the catalogue editor only', /Metal frame with leg/.test(specTable(salesProduct)) && !/Edit product/.test(salesProduct) && /Edit product/.test(edProduct) && !/Edit product/.test(whProduct));
+
+      // search: colours for the claim picker, typo tolerance, still price-free for the warehouse
+      const sr = await call(`/api/search?q=zebrano&colours=1`, { cookie: iwCookie });
+      const srText = await sr.text();
+      const hit = (JSON.parse(srText) as { hits: SearchHit[] }).hits.find((h) => h.sku_code === ZZ);
+      check('/api/search?colours=1 (IN1032): the hit carries its colours (SKU, name, swatch) and no price key', sr.status === 200 && hit?.colours?.map((c) => c.variant_sku).sort().join() === `${ZZ}-GRY,${ZZ}-SGE` && !PRICE_LEAK.test(srText), hit);
+      const plain = (await (await call('/api/search?q=zebrano', { cookie: iwCookie })).json()) as { hits: SearchHit[] };
+      const fuzzy = (await (await call('/api/search?q=zebrno', { cookie: iwCookie })).json()) as { hits: SearchHit[] };
+      check('top-bar search carries no colours unless asked; a misspelt "zebrno" still finds the product', plain.hits.every((h) => !('colours' in h)) && fuzzy.hits.some((h) => h.sku_code === ZZ), { plain: plain.hits.length, fuzzy: fuzzy.hits.map((h) => h.sku_code) });
+
+      // claim form: name finder + scan shortcut, a scanned product SKU asks for the colour
+      const finder = await (await call('/claims/new', { cookie: staffCookie })).text();
+      check('/claims/new: find the product by name, with the scan shortcut beside it and an optional video', /Type the name, like Sutton/.test(finder) && /href="\/scan\?then=claim"/.test(finder) && /Add video/.test(finder));
+      const scanned = await (await call(`/claims/new?sku=${ZZ}`, { cookie: staffCookie })).text();
+      check('/claims/new?sku=<product SKU>: the product with its colour swatches, waiting for a tap', /Zebrano smoke lounger/.test(scanned) && /Tap the colour of the damaged item/.test(scanned) && /Sage/.test(scanned) && /Grey/.test(scanned) && !PRICE_LEAK.test(scanned));
+      const scanForClaim = await (await call('/scan?then=claim', { cookie: staffCookie })).text();
+      check('/scan?then=claim tells staff the scan goes back to the claim form', /Scan the damaged item/.test(scanForClaim));
+
+      // createClaim server action: name + colour pick (a colour SKU) and a clip, checked against what Storage stored
+      const claimPhoto = `claims/${staffId}/${crypto.randomUUID()}.webp`;
+      const clipPath = `claims/${staffId}/${crypto.randomUUID()}.mp4`;
+      await staffClient.storage.from('claim-photos').upload(claimPhoto, webpBytes(), { contentType: 'image/webp' });
+      const clipUp = await staffClient.storage.from(CLAIM_VIDEO_BUCKET).upload(clipPath, new Blob([new Uint8Array(64 * 1024)], { type: 'video/mp4' }), { contentType: 'video/mp4' });
+      const claimId = await actionIdOf('/claims/new', 'createClaim', staffCookie);
+      const claimInput = { sku: `${ZZ}-GRY`, claim_type: 'TRANSIT_DAMAGE', notes: 'smoke: picked by name and colour', photos: [claimPhoto] };
+      const okClaim = await runAction('/claims/new', claimId, [{ ...claimInput, video_path: clipPath }], staffCookie);
+      const saved = okClaim?.data?.id ? (await svc.from('damage_claims').select('product_id, variant_id, sku_scanned, video_path, logged_by').eq('id', okClaim.data.id).single()).data : null;
+      const gry = (await svc.from('product_variants').select('id').eq('variant_sku', `${ZZ}-GRY`).single()).data?.id;
+      check('createClaim: a name + colour pick saves product_id, variant_id and the clip', !clipUp.error && okClaim?.ok === true && saved?.product_id === zzId && saved?.variant_id === gry && saved?.video_path === clipPath && saved?.logged_by === staffId, { clipUp: clipUp.error, okClaim, saved });
+      const foreign = await runAction('/claims/new', claimId, [{ ...claimInput, video_path: `claims/${wh.id}/${crypto.randomUUID()}.mp4` }], staffCookie);
+      const avi = await runAction('/claims/new', claimId, [{ ...claimInput, video_path: `claims/${staffId}/${crypto.randomUUID()}.avi` }], staffCookie);
+      const missing = await runAction('/claims/new', claimId, [{ ...claimInput, video_path: `claims/${staffId}/${crypto.randomUUID()}.mp4` }], staffCookie);
+      check("createClaim refuses someone else's clip, a non-video path and a clip that was never uploaded", foreign?.ok === false && avi?.ok === false && missing?.ok === false && /did not finish uploading/.test(missing?.error ?? ''), { foreign, avi, missing });
+
+      // the clip plays back for its uploader and the owner (signed URL, byte ranges), and nobody else gets a link
+      const mine = await (await call('/claims', { cookie: staffCookie })).text();
+      const reviewHtml = await (await call('/admin/claims?status=OPEN', { cookie: adminCk })).text();
+      const videoSrc = /<video[^>]+src="([^"]+claim-videos[^"]+)"/.exec(mine)?.[1]?.replace(/&amp;/g, '&');
+      check('/claims and /admin/claims show the clip in a video player (signed URL)', !!videoSrc && /token=/.test(videoSrc) && /<video[^>]+claim-videos/.test(reviewHtml), videoSrc);
+      if (videoSrc) {
+        const ranged = await fetch(new URL(videoSrc, APP), { headers: { range: 'bytes=0-99' } });
+        check('the clip is served with byte ranges (206), as a video player and iOS Safari expect', ranged.status === 206 && ranged.headers.get('content-range') === `bytes 0-99/${64 * 1024}` && (await ranged.arrayBuffer()).byteLength === 100, { status: ranged.status, range: ranged.headers.get('content-range') });
+      }
+      const salesSign = await s.storage.from(CLAIM_VIDEO_BUCKET).createSignedUrl(clipPath, 60);
+      check("another staff member cannot sign someone else's claim clip", !!salesSign.error || !salesSign.data?.signedUrl, salesSign.data);
+
+      // the dev-only local Supabase proxy carries a 12 MB clip intact (middleware no longer buffers it; Next cuts at 10 MB)
+      const staffToken = (await mk(ANON_KEY).auth.signInWithPassword({ email: email(TMP_STAFF), password: tmpPassword })).data.session?.access_token;
+      const bigPath = `claims/${staffId}/${crypto.randomUUID()}.mp4`;
+      const big = new Uint8Array(12 * 1024 * 1024).map((_, i) => i % 251);
+      const proxied = await fetch(`${APP}/api/local-supabase/storage/v1/object/${CLAIM_VIDEO_BUCKET}/${bigPath}`, { method: 'POST', headers: { authorization: `Bearer ${staffToken}`, apikey: ANON_KEY, 'content-type': 'video/mp4' }, body: big });
+      const listed = await staffClient.storage.from(CLAIM_VIDEO_BUCKET).list(`claims/${staffId}`, { search: bigPath.split('/').pop() });
+      const storedSize = (listed.data?.[0]?.metadata as { size?: number } | undefined)?.size;
+      check('a 12 MB clip uploaded through the app proxy arrives whole (no 10 MB middleware cut)', proxied.status === 200 && storedSize === big.length, { status: proxied.status, storedSize });
+
+      if (okClaim?.data?.id) await svc.from('damage_claims').delete().eq('id', okClaim.data.id);
+      await svc.storage.from(CLAIM_VIDEO_BUCKET).remove([clipPath, bigPath]);
+      await svc.storage.from('claim-photos').remove([claimPhoto]);
+    }
+
     for (const id of Object.values(tmpIds)) await svcAdmin.auth.admin.deleteUser(id);
   }
 
@@ -1399,6 +1737,46 @@ async function main() {
   const other = await w.storage.from('claim-photos').upload(`claims/${sales.id}/smoke.png`, blob, { contentType: 'image/png' });
   check("warehouse cannot upload into someone else's claim folder", !!other.error, other.error);
   await svc.storage.from('claim-photos').remove([`claims/${wh.id}/smoke.png`]);
+  const accPhoto = await acc.storage.from('claim-photos').upload(`claims/${accUser.id}/${crypto.randomUUID()}.png`, blob, { contentType: 'image/png' });
+  check('accounts (no log_claims) cannot upload claim photos (009)', !!accPhoto.error, accPhoto.data);
+
+  // claim-videos (009): private, 15 MB, mp4 / webm / quicktime, own folder, only people who log claims
+  const vb = await svc.storage.getBucket(CLAIM_VIDEO_BUCKET);
+  check('claim-videos bucket: private, 15 MB, video/mp4 + video/webm + video/quicktime', !vb.error && vb.data?.public === false && Number(vb.data?.file_size_limit) === MAX_CLAIM_VIDEO_BYTES && (vb.data?.allowed_mime_types ?? []).join() === 'video/mp4,video/webm,video/quicktime', vb.error ?? vb.data);
+  const videoPath = (ext: string) => `claims/${wh.id}/${crypto.randomUUID()}.${ext}`;
+  const clip = (n: number, type: string) => new Blob([new Uint8Array(n)], { type });
+  const mp4 = videoPath('mp4');
+  const mov = videoPath('mov');
+  const upMp4 = await w.storage.from(CLAIM_VIDEO_BUCKET).upload(mp4, clip(40_000, 'video/mp4'), { contentType: 'video/mp4' });
+  const upMov = await w.storage.from(CLAIM_VIDEO_BUCKET).upload(mov, clip(40_000, 'video/quicktime'), { contentType: 'video/quicktime' });
+  check('warehouse uploads an mp4 and an iPhone .mov clip into its own folder', !upMp4.error && !upMov.error, { mp4: upMp4.error, mov: upMov.error });
+  const upPng = await w.storage.from(CLAIM_VIDEO_BUCKET).upload(videoPath('mp4'), clip(1_000, 'image/png'), { contentType: 'image/png' });
+  const upTxt = await w.storage.from(CLAIM_VIDEO_BUCKET).upload(videoPath('mp4'), clip(1_000, 'text/plain'), { contentType: 'text/plain' });
+  const upBig = await w.storage.from(CLAIM_VIDEO_BUCKET).upload(videoPath('mp4'), clip(MAX_CLAIM_VIDEO_BYTES + 1, 'video/mp4'), { contentType: 'video/mp4' });
+  const at15 = await w.storage.from(CLAIM_VIDEO_BUCKET).upload(videoPath('mp4'), clip(MAX_CLAIM_VIDEO_BYTES, 'video/mp4'), { contentType: 'video/mp4' });
+  check('claim-videos refuses an image, a text file and a clip over 15 MB; exactly 15 MB is accepted', !!upPng.error && !!upTxt.error && !!upBig.error && !at15.error, { png: upPng.error?.message, txt: upTxt.error?.message, big: upBig.error?.message, at15: at15.error?.message });
+  const upForeign = await w.storage.from(CLAIM_VIDEO_BUCKET).upload(`claims/${sales.id}/${crypto.randomUUID()}.mp4`, clip(1_000, 'video/mp4'), { contentType: 'video/mp4' });
+  const upRoot = await w.storage.from(CLAIM_VIDEO_BUCKET).upload(`${crypto.randomUUID()}.mp4`, clip(1_000, 'video/mp4'), { contentType: 'video/mp4' });
+  const upAcc = await acc.storage.from(CLAIM_VIDEO_BUCKET).upload(`claims/${accUser.id}/${crypto.randomUUID()}.mp4`, clip(1_000, 'video/mp4'), { contentType: 'video/mp4' });
+  check("claim-videos refuses someone else's folder, a path outside claims/<uid>/, and accounts (no log_claims)", !!upForeign.error && !!upRoot.error && !!upAcc.error, { foreign: upForeign.data, root: upRoot.data, acc: upAcc.data });
+  const sSign = await s.storage.from(CLAIM_VIDEO_BUCKET).createSignedUrl(mp4, 60);
+  const aSign = await a.storage.from(CLAIM_VIDEO_BUCKET).createSignedUrl(mp4, 60);
+  const wSign = await w.storage.from(CLAIM_VIDEO_BUCKET).createSignedUrl(mp4, 60);
+  check("a clip is readable by its uploader and the owner only (sales gets no link)", !!wSign.data?.signedUrl && !!aSign.data?.signedUrl && (!!sSign.error || !sSign.data?.signedUrl), { s: sSign.data, a: aSign.error, w: wSign.error });
+  if (aSign.data?.signedUrl) {
+    const part = await fetch(aSign.data.signedUrl, { headers: { range: 'bytes=100-199' } });
+    const tail = await fetch(aSign.data.signedUrl, { headers: { range: 'bytes=-10' } });
+    const bad = await fetch(aSign.data.signedUrl, { headers: { range: 'bytes=999999-' } });
+    check('signed clip URLs honour byte ranges: 206 with Content-Range, suffix ranges, 416 past the end', part.status === 206 && part.headers.get('content-range') === 'bytes 100-199/40000' && (await part.arrayBuffer()).byteLength === 100 && tail.status === 206 && tail.headers.get('content-range') === 'bytes 39990-39999/40000' && bad.status === 416, { part: part.status, tail: tail.headers.get('content-range'), bad: bad.status });
+  }
+  const wDel = await w.storage.from(CLAIM_VIDEO_BUCKET).remove([mp4]);
+  check('staff cannot delete a submitted clip (owner and server only)', (wDel.data?.length ?? 0) === 0, wDel.data);
+  await svc.storage.from(CLAIM_VIDEO_BUCKET).remove([mp4, mov, ...(at15.data?.path ? [at15.data.path] : [])]);
+  check('range parser: start-end, open end, suffix, clamped end, unsatisfiable', JSON.stringify([parseRange('bytes=0-9', 100), parseRange('bytes=90-', 100), parseRange('bytes=-5', 100), parseRange('bytes=95-500', 100), parseRange('bytes=100-', 100), parseRange('items=0-1', 100)]) === JSON.stringify([{ start: 0, end: 9 }, { start: 90, end: 99 }, { start: 95, end: 99 }, { start: 95, end: 99 }, null, null]));
+  check('client video check: mp4 / webm / mov under 15 MB pass; other types, empty files and 15 MB + 1 byte are refused', checkClaimVideo({ type: 'video/mp4', size: 5e6 }).ok && checkClaimVideo({ type: 'video/quicktime', size: 1 }).ok && checkClaimVideo({ type: 'video/webm', size: MAX_CLAIM_VIDEO_BYTES }).ok && !checkClaimVideo({ type: 'video/x-msvideo', size: 10 }).ok && !checkClaimVideo({ type: 'video/mp4', size: 0 }).ok && !checkClaimVideo({ type: 'video/mp4', size: MAX_CLAIM_VIDEO_BYTES + 1 }).ok);
+
+  // the Update 3 test product goes last (the app checks above use it)
+  if (zzId) await svc.from('products').delete().eq('id', zzId);
 
   console.log(failures === 0 ? '\nAll checks passed.' : `\n${failures} check(s) failed.`);
   process.exit(failures === 0 ? 0 : 1);

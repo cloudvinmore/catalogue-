@@ -1,14 +1,24 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
+import { effectivePermissions, type Permission } from '@/lib/auth/permissions';
+import { BRAND_COOKIE, parseBrandView } from '@/lib/catalogue-shared';
 import { safeNextPath } from '@/lib/utils';
 
 // Public on purpose: both sign-in doors (/owner/login is unlisted and matched exactly), the pre-login greeting, the passkey
-// sign-in endpoints (they verify a signed WebAuthn assertion themselves), payment webhooks, and the dev-only local Supabase
-// proxy (rewrite exists only when local). Everything else needs a session; /admin/* and /team/* also need the right role.
-const PUBLIC_PATHS = ['/login', '/owner/login', '/api/auth/employee-lookup', '/api/webauthn/login/', '/api/webhooks/', '/api/local-supabase/'];
+// sign-in endpoints (they verify a signed WebAuthn assertion themselves) and payment webhooks. Everything else needs a session;
+// /admin/* and /team/* also need the right role or flag. (The dev-only local Supabase proxy never reaches middleware: see `config`.)
+const PUBLIC_PATHS = ['/login', '/owner/login', '/api/auth/employee-lookup', '/api/webauthn/login/', '/api/webhooks/'];
 
-/** Role gates checked here as well as in the server layouts (defence in depth; layouts also check the manage_team flag). */
-const ROLE_GATES: { prefix: string; roles: readonly string[] }[] = [
+/**
+ * Role / flag gates, checked here as well as in the server layouts, pages and actions (defence in depth). First match wins, so
+ * the two catalogue prefixes come before /admin: a catalogue editor (manage_products, never warehouse or production: SQL
+ * ceiling) opens products, bulk import, Home banners and QR stickers, and every other /admin page (staff, leads, claims,
+ * settings, anything added later) stays the owner's. Layouts also check the manage_team flag for /team.
+ */
+type Gate = { prefix: string; roles: readonly string[]; permission?: Permission };
+const ROLE_GATES: Gate[] = [
+  { prefix: '/admin/products', roles: ['super_admin'], permission: 'manage_products' },
+  { prefix: '/admin/qr-studio', roles: ['super_admin'], permission: 'manage_products' },
   { prefix: '/admin', roles: ['super_admin'] },
   { prefix: '/team', roles: ['super_admin', 'manager'] },
 ];
@@ -36,7 +46,7 @@ function isPublic(pathname: string) {
 /**
  * Refreshes the Supabase session cookie on every request and sends signed-out users to /login (never to the owner door,
  * whatever they asked for). This covers /p/<SKU>: a phone camera scanning a sticker never sees product data.
- * /admin/* (owner) and /team/* (owner, managers) are role-gated here; everything else is checked in layouts/actions
+ * /admin/* (owner; products and QR stickers also catalogue editors) and /team/* (owner, managers) are gated here; everything else is checked in layouts/actions
  * (requireRole / requirePermission / authorize*) and in Postgres RLS.
  */
 export async function middleware(request: NextRequest) {
@@ -77,8 +87,13 @@ export async function middleware(request: NextRequest) {
 
   const gate = user ? gateFor(pathname) : undefined;
   if (gate) {
-    const { data: me } = await supabase.from('profiles').select('role, is_active, approval_status').eq('id', user!.id).maybeSingle();
-    const allowed = !!me && me.is_active && me.approval_status === 'APPROVED' && gate.roles.includes(me.role);
+    const { data: me } = await supabase.from('profiles').select('role, department, permissions, is_active, approval_status').eq('id', user!.id).maybeSingle();
+    // Effective flags: stored flags with the role / department ceilings applied (same rules as app.effective_permissions).
+    const allowed =
+      !!me &&
+      me.is_active &&
+      me.approval_status === 'APPROVED' &&
+      (gate.roles.includes(me.role) || (!!gate.permission && effectivePermissions(me.role, me.department, me.permissions)[gate.permission]));
     if (!allowed) {
       const redirect = redirectTo(request, '/?denied=1');
       response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
@@ -88,9 +103,9 @@ export async function middleware(request: NextRequest) {
 
   // Remember the presented brand pool so search/category links keep it (M4 sets it per customer).
   if (pathname === '/catalogue') {
-    const brand = request.nextUrl.searchParams.get('brand')?.toUpperCase();
-    if (brand && ['WESTLA', 'WONDERWOOD', 'BOTH', 'GENERAL'].includes(brand) && request.cookies.get('indfurn_brand')?.value !== brand) {
-      response.cookies.set('indfurn_brand', brand, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 12 * 60 * 60 });
+    const brand = parseBrandView(request.nextUrl.searchParams.get('brand')); // also takes ?brand=vesla / wonderwud; stored as the enum value
+    if (brand && request.cookies.get(BRAND_COOKIE)?.value !== brand) {
+      response.cookies.set(BRAND_COOKIE, brand, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 12 * 60 * 60 });
     }
   }
 
@@ -98,6 +113,9 @@ export async function middleware(request: NextRequest) {
   return response;
 }
 
+// api/local-supabase/* is the dev-only proxy to a local Supabase (a rewrite that exists only with a local URL). It carries its
+// own bearer token, so middleware (a session refresh per proxied photo) is skipped there. Its body limit for claim videos is
+// raised in next.config.ts. With a real Supabase the path is simply a 404.
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|robots.txt).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|robots.txt|api/local-supabase/).*)'],
 };

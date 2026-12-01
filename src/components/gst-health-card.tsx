@@ -63,7 +63,7 @@ export function GstHealthCard({
 
       <dl className="mt-3 grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[auto_1fr]">
         <dt className="text-muted">GSTIN</dt>
-        <dd className="font-mono tabular-nums">{profile.gstin}</dd>
+        <dd className="tabular-nums tracking-[0.03em]">{profile.gstin}</dd>
         <dt className="text-muted">Status</dt>
         <dd className={cn('font-semibold', statusTone)}>{profile.status}</dd>
         {profile.address ? (

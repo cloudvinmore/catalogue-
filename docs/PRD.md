@@ -32,6 +32,8 @@ INDFURN handles ~300 core furniture products (each with multiple color variants)
 2. **`WONDERWOOD`** — INDFURN Own Brand 2 (~150 products; distinct styling/finish/branding/tags).
 3. **`GENERAL`** — Third-party distributed/agency brands (e.g., *Mango* chairs) that are NOT exclusive to any single dealer.
 
+> **Display names (Update 1, owner review 2026-12):** the stored values stay `WESTLA`, `WONDERWOOD`, `GENERAL`, but every screen, sticker and export says **VESLA** (*Vividly Modern*), **Wonderwud** (*Furniture with natural character*) and **General**. Wherever this document says Westla or Wonderwood it means those two brands. Excel import accepts either spelling.
+
 **Non-Negotiable Brand Presentation Rule:**
 - **`GENERAL` MUST be automatically included BY DEFAULT in every brand view:**
   - `Westla` view = `Westla` + `General`

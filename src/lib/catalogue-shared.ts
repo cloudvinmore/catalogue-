@@ -7,11 +7,61 @@ export type BrandView = (typeof BRAND_VIEWS)[number];
 export const DEFAULT_BRAND_VIEW: BrandView = 'BOTH';
 export const BRAND_COOKIE = 'indfurn_brand';
 
+/** Colour themes (see globals.css `[data-brand-theme]`). `default` serves Both, General and every neutral screen. */
+export const BRAND_THEMES = ['vesla', 'wonderwud', 'default'] as const;
+export type BrandTheme = (typeof BRAND_THEMES)[number];
+
+/**
+ * The ONE place that turns the stored brand enum into what people read. The Postgres enum values (WESTLA, WONDERWOOD, GENERAL)
+ * never change, so migrations, RLS, stored products and old QR stickers keep working; only the spelling on screen does.
+ */
+export const BRAND_DISPLAY: Record<Brand, { name: string; tagline: string | null; theme: BrandTheme }> = {
+  WESTLA: { name: 'VESLA', tagline: 'Vividly Modern', theme: 'vesla' },
+  WONDERWOOD: { name: 'Wonderwud', tagline: 'Furniture with natural character', theme: 'wonderwud' },
+  GENERAL: { name: 'General', tagline: null, theme: 'default' },
+};
+
+/** Spellings accepted wherever a person types or imports a brand: the stored value and the new display name. */
+const BRAND_ALIASES: Record<string, Brand> = {
+  WESTLA: 'WESTLA',
+  VESLA: 'WESTLA',
+  WONDERWOOD: 'WONDERWOOD',
+  WONDERWUD: 'WONDERWOOD',
+  GENERAL: 'GENERAL',
+};
+
+const aliasKey = (value: unknown) => (typeof value === 'string' ? value.trim().toUpperCase().replace(/[^A-Z]/g, '') : '');
+
+/** "VESLA", "westla", "Wonderwud" ... -> the stored enum value, or null when it is not one of the three brands. */
+export function parseBrand(value: unknown): Brand | null {
+  return BRAND_ALIASES[aliasKey(value)] ?? null;
+}
+
+/** Display name for a stored (or typed) brand. Unknown text is returned unchanged rather than hidden. */
+export function formatBrandLabel(brand: Brand | string | null | undefined): string {
+  const parsed = parseBrand(brand);
+  return parsed ? BRAND_DISPLAY[parsed].name : (brand ?? '');
+}
+
+/** Labels for the four catalogue views (the brand pool a salesperson or customer is looking at). */
 export const BRAND_VIEW_LABEL: Record<BrandView, string> = {
-  WESTLA: 'Westla',
-  WONDERWOOD: 'Wonderwood',
-  BOTH: 'Both',
+  WESTLA: BRAND_DISPLAY.WESTLA.name,
+  WONDERWOOD: BRAND_DISPLAY.WONDERWOOD.name,
+  BOTH: 'All brands',
   GENERAL: 'General only',
+};
+
+/** Which colour theme a catalogue view uses. */
+export function themeForView(view: BrandView): BrandTheme {
+  return view === 'WESTLA' ? 'vesla' : view === 'WONDERWOOD' ? 'wonderwud' : 'default';
+}
+
+/** Home hero copy for a catalogue view. `tagline` only where it adds something the headline does not say. */
+export const BRAND_VIEW_HERO: Record<BrandView, { badge: string; headline: string; tagline: string | null }> = {
+  WESTLA: { badge: BRAND_DISPLAY.WESTLA.name, headline: 'Furniture for modern living', tagline: BRAND_DISPLAY.WESTLA.tagline },
+  WONDERWOOD: { badge: BRAND_DISPLAY.WONDERWOOD.name, headline: 'Furniture with natural character', tagline: null },
+  BOTH: { badge: BRAND_VIEW_LABEL.BOTH, headline: 'INDFURN Smart Collection', tagline: null },
+  GENERAL: { badge: BRAND_DISPLAY.GENERAL.name, headline: 'INDFURN Smart Collection', tagline: null },
 };
 
 export function brandsForView(view: BrandView): Brand[] {
@@ -27,10 +77,18 @@ export function brandsForView(view: BrandView): Brand[] {
   }
 }
 
+/** Accepts the stored values and the new spellings (?brand=vesla works), plus BOTH. */
 export function parseBrandView(value: unknown): BrandView | null {
-  const v = typeof value === 'string' ? value.toUpperCase() : '';
-  return (BRAND_VIEWS as readonly string[]).includes(v) ? (v as BrandView) : null;
+  const v = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  if (v === 'BOTH') return 'BOTH';
+  return parseBrand(v);
 }
+
+/** The four editable hero banners live in app_settings under this key: { WESTLA?: path, WONDERWOOD?: path, BOTH?: path, GENERAL?: path }. */
+export const HERO_BANNERS_KEY = 'hero_banners';
+export type HeroBannerPaths = Partial<Record<BrandView, string>>;
+/** Storage path of an uploaded banner: `banners/<view>-<stamp>.webp` (a new name per upload, so cached copies never go stale). */
+export const HERO_BANNER_PATH_RE = /^banners\/(westla|wonderwood|both|general)-[a-z0-9]{4,16}\.webp$/;
 
 /**
  * Price presentation for sales/admin (until M4 sets it from the active customer):
@@ -89,6 +147,10 @@ export type SearchHit = {
   brand: Brand;
   thumbUrl: string | null;
   matchedVariant: string | null; // variant SKU when the hit came from a colour SKU/name
+  /** Only when asked for (`/api/search?colours=1`, the claim picker): the product's active colours, price-free. */
+  colours?: SearchColour[];
 };
+
+export type SearchColour = { variant_sku: string; color_name: string; color_hex: string | null; thumbUrl: string | null };
 
 export type CategoryChip = { category: string; products: number };

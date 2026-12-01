@@ -45,7 +45,7 @@ export function OwnerLoginForm({ next }: { next: string }) {
           </Button>
           {bioError ? <Alert tone="error">{bioError}</Alert> : null}
           <div className="flex items-center gap-3 text-xs text-muted">
-            <span className="h-px flex-1 bg-line" /> or use your password <span className="h-px flex-1 bg-line" />
+            <span className="h-px flex-1 bg-line" /> <span className="micro text-muted">or use your password</span> <span className="h-px flex-1 bg-line" />
           </div>
         </>
       ) : blocked ? (
@@ -66,7 +66,7 @@ export function OwnerLoginForm({ next }: { next: string }) {
             value={code}
             onChange={(e) => setCode(e.target.value)}
             required
-            className="h-12 text-base tracking-wide uppercase"
+            className="h-12 text-base tracking-[0.12em] uppercase tabular-nums"
           />
         </div>
         <div className="flex flex-col gap-1.5">

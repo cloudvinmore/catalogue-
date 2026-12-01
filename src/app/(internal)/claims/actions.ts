@@ -5,10 +5,38 @@ import { authorize, authorizePermission } from '@/lib/auth/session';
 import { canAccess } from '@/lib/auth/permissions';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { CLAIM_BUCKET, CLAIM_TRANSITIONS, claimPathFor, claimReviewSchema, newClaimSchema, type ClaimStatus } from '@/lib/validation/claim';
+import {
+  CLAIM_BUCKET,
+  CLAIM_TRANSITIONS,
+  CLAIM_VIDEO_BUCKET,
+  checkClaimVideo,
+  claimPathFor,
+  claimReviewSchema,
+  claimVideoPathFor,
+  newClaimSchema,
+  type ClaimStatus,
+} from '@/lib/validation/claim';
 import type { ActionResult } from '@/lib/utils';
 
-/** Any internal role. Product/colour ids are resolved from the price-free views. */
+type ServerClient = Awaited<ReturnType<typeof createClient>>;
+
+/**
+ * The clip the browser says it uploaded must really be there, in the caller's own folder, within the size and type limits.
+ * Storage already enforces those (bucket limits + RLS); this re-checks what was STORED, not what the browser claims.
+ */
+async function verifyClaimVideo(supabase: ServerClient, userId: string, path: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!claimVideoPathFor(userId).test(path)) return { ok: false, error: 'The video upload is not valid. Add the video again.' };
+  const folder = path.slice(0, path.lastIndexOf('/'));
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  const { data, error } = await supabase.storage.from(CLAIM_VIDEO_BUCKET).list(folder, { search: name, limit: 5 });
+  const stored = !error ? data?.find((o) => o.name === name) : undefined;
+  if (!stored) return { ok: false, error: 'The video did not finish uploading. Add it again.' };
+  const meta = (stored.metadata ?? {}) as { size?: number; mimetype?: string };
+  const check = checkClaimVideo({ type: String(meta.mimetype ?? ''), size: Number(meta.size ?? 0) });
+  return check.ok ? { ok: true } : { ok: false, error: check.error };
+}
+
+/** Anyone with log_claims. Product/colour ids are resolved from the price-free views (a colour SKU from the name picker gives both). */
 export async function createClaim(input: unknown): Promise<ActionResult<{ id: string }>> {
   const auth = await authorizePermission('log_claims');
   if (!auth.ok) return auth;
@@ -28,6 +56,11 @@ export async function createClaim(input: unknown): Promise<ActionResult<{ id: st
   if (!c.photos.every((p) => own.test(p))) return { ok: false, error: 'Photo upload is not valid. Take the photos again.' };
 
   const supabase = await createClient();
+  if (c.video_path) {
+    const video = await verifyClaimVideo(supabase, auth.profile.id, c.video_path);
+    if (!video.ok) return video;
+  }
+
   const { data: variant } = await supabase.from('product_variants_public').select('id, product_id').eq('variant_sku', c.sku).maybeSingle();
   let productId = variant?.product_id ?? null;
   if (!productId) {
@@ -44,6 +77,7 @@ export async function createClaim(input: unknown): Promise<ActionResult<{ id: st
       sku_scanned: c.sku,
       claim_type: c.claim_type,
       photos: c.photos,
+      video_path: c.video_path ?? null,
       notes: c.notes || null,
       status: 'OPEN',
       logged_by: auth.profile.id,
@@ -74,6 +108,18 @@ export async function discardClaimPhotos(paths: string[]): Promise<ActionResult>
   const referenced = new Set((data ?? []).flatMap((r) => (r.photos as string[]) ?? []));
   const removable = candidates.filter((p) => !referenced.has(p));
   if (removable.length) await admin.storage.from(CLAIM_BUCKET).remove(removable);
+  return { ok: true };
+}
+
+/** Same as discardClaimPhotos for the optional clip: only the caller's own path, only when no claim references it. */
+export async function discardClaimVideo(path: unknown): Promise<ActionResult> {
+  const auth = await authorizePermission('log_claims');
+  if (!auth.ok) return auth;
+  if (typeof path !== 'string' || !claimVideoPathFor(auth.profile.id).test(path)) return { ok: true };
+
+  const admin = createAdminClient();
+  const { data } = await admin.from('damage_claims').select('id').eq('video_path', path).limit(1);
+  if (!data?.length) await admin.storage.from(CLAIM_VIDEO_BUCKET).remove([path]);
   return { ok: true };
 }
 

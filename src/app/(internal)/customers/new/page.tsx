@@ -12,7 +12,7 @@ export default async function NewCustomerPage() {
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-5">
       <div>
-        <h1 className="text-[26px] leading-tight font-semibold">New customer visit</h1>
+        <h1 className="page-title">New customer visit</h1>
         <p className="text-muted">Takes about a minute. Every visitor is saved, even a walk-in.</p>
       </div>
       <OnboardingForm userId={profile.id} executives={executives} mockMode={isGstMockMode()} />

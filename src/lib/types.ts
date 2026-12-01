@@ -6,14 +6,9 @@ export const DEALER_ROLES = ['dealer_owner', 'dealer_staff'] as const;
 export type InternalRole = (typeof INTERNAL_ROLES)[number];
 export type UserRole = InternalRole | (typeof DEALER_ROLES)[number];
 
+/** Stored brand values (Postgres enum). Never rename these; the names people read come from `formatBrandLabel` in catalogue-shared.ts. */
 export const BRANDS = ['WESTLA', 'WONDERWOOD', 'GENERAL'] as const;
 export type Brand = (typeof BRANDS)[number];
-
-export const BRAND_LABEL: Record<Brand, string> = {
-  WESTLA: 'Westla',
-  WONDERWOOD: 'Wonderwood',
-  GENERAL: 'General',
-};
 
 export const ROLE_LABEL: Record<UserRole, string> = {
   super_admin: 'Owner',

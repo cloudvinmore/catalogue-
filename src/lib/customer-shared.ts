@@ -1,5 +1,5 @@
 // Shared (client + server) customer constants and types. No server imports here.
-import type { BrandView } from '@/lib/catalogue-shared';
+import { BRAND_VIEW_LABEL, type BrandView } from '@/lib/catalogue-shared';
 import type { GstHealth } from '@/lib/gst/types';
 
 export const SEGMENTS = ['B2B_REGISTERED', 'B2B_UNREGISTERED', 'RETAIL', 'ARCHITECT_DESIGNER'] as const;
@@ -21,7 +21,7 @@ export const isMrpOnlySegment = (s: Segment) => s === 'RETAIL' || s === 'ARCHITE
 /** Brand pools a customer can be shown (General is always included by the catalogue rules). */
 export const SESSION_BRANDS = ['WESTLA', 'WONDERWOOD', 'BOTH'] as const satisfies readonly BrandView[];
 export type SessionBrand = (typeof SESSION_BRANDS)[number];
-export const SESSION_BRAND_LABEL: Record<SessionBrand, string> = { WESTLA: 'Westla', WONDERWOOD: 'Wonderwood', BOTH: 'Both brands' };
+export const SESSION_BRAND_LABEL: Record<SessionBrand, string> = { WESTLA: BRAND_VIEW_LABEL.WESTLA, WONDERWOOD: BRAND_VIEW_LABEL.WONDERWOOD, BOTH: 'Both brands' };
 
 export type HealthStatus = GstHealth | 'NOT_CHECKED';
 

@@ -9,8 +9,10 @@ import { ChipInput } from '@/components/chip-input';
 import { Button } from '@/components/ui/button';
 import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
-import { BRAND_LABEL, BRANDS } from '@/lib/types';
-import { GST_RATES, productSchema, type ProductData, type ProductInput } from '@/lib/validation/product';
+import { formatBrandLabel } from '@/lib/catalogue-shared';
+import { BRANDS } from '@/lib/types';
+import { SPEC_FIELDS } from '@/lib/specs';
+import { GST_RATES, emptySpecs, productSchema, type ProductData, type ProductInput } from '@/lib/validation/product';
 import { deleteProduct, discardUploads, saveProduct } from './actions';
 import { VariantImages } from './variant-images';
 
@@ -22,7 +24,7 @@ const EMPTY: ProductInput = {
   categories: [],
   tags: [],
   description: '',
-  specs: { dimensions: '', material: '', weight: '', warranty: '', extra: [] },
+  specs: emptySpecs(),
   manufacturer_info: '',
   dp_price: Number.NaN,
   mrp_price: Number.NaN,
@@ -104,7 +106,7 @@ export function ProductForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4 pb-24" noValidate>
+    <form onSubmit={onSubmit} className="flex flex-col gap-4 pb-28 lg:pb-20" noValidate>
       <Card>
         <CardHeader>
           <CardTitle>Product</CardTitle>
@@ -120,7 +122,7 @@ export function ProductForm({
             <Select id="brand" {...register('brand')}>
               {BRANDS.map((b) => (
                 <option key={b} value={b}>
-                  {BRAND_LABEL[b]}
+                  {formatBrandLabel(b)}
                   {b === 'GENERAL' ? ' (agency brands)' : ''}
                 </option>
               ))}
@@ -176,37 +178,36 @@ export function ProductForm({
       <Card>
         <CardHeader>
           <CardTitle>Specifications</CardTitle>
+          <p className="text-sm text-muted">Shown on the product page to all staff, the warehouse included, so never put a price here.</p>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
-          <Field label="Dimensions" htmlFor="dimensions">
-            <Input id="dimensions" placeholder="W 45 x D 52 x H 86 cm" {...register('specs.dimensions')} />
-          </Field>
-          <Field label="Material" htmlFor="material">
-            <Input id="material" {...register('specs.material')} />
-          </Field>
-          <Field label="Weight" htmlFor="weight">
-            <Input id="weight" {...register('specs.weight')} />
-          </Field>
-          <Field label="Warranty" htmlFor="warranty">
-            <Input id="warranty" {...register('specs.warranty')} />
-          </Field>
-          {extraSpecs.fields.map((f, i) => (
-            <div key={f.id} className="flex items-end gap-2 sm:col-span-2">
-              <Field label="Detail" className="flex-1" error={errors.specs?.extra?.[i]?.key?.message}>
-                <Input placeholder="Seat height" {...register(`specs.extra.${i}.key`)} />
-              </Field>
-              <Field label="Value" className="flex-1" error={errors.specs?.extra?.[i]?.value?.message}>
-                <Input placeholder="46 cm" {...register(`specs.extra.${i}.value`)} />
-              </Field>
-              <Button variant="ghost" size="icon" aria-label="Remove detail" onClick={() => extraSpecs.remove(i)}>
-                <Trash2 />
-              </Button>
-            </div>
+          {SPEC_FIELDS.map((f) => (
+            <Field key={f.key} label={f.label} htmlFor={`spec-${f.key}`} error={errors.specs?.[f.key]?.message}>
+              <Input id={`spec-${f.key}`} placeholder={f.placeholder} maxLength={f.max} {...register(`specs.${f.key}`)} aria-invalid={!!errors.specs?.[f.key]} />
+            </Field>
           ))}
-          <div className="sm:col-span-2">
-            <Button variant="outline" size="sm" onClick={() => extraSpecs.append({ key: '', value: '' })}>
-              <Plus /> Add detail
-            </Button>
+          <div className="flex flex-col gap-3 sm:col-span-2">
+            <p className="text-sm font-medium">
+              More details <span className="font-normal text-muted">(optional, e.g. seat height, load capacity)</span>
+            </p>
+            {extraSpecs.fields.map((f, i) => (
+              <div key={f.id} className="flex items-end gap-2">
+                <Field label="Detail" className="min-w-0 flex-1" error={errors.specs?.extra?.[i]?.key?.message}>
+                  <Input placeholder="Seat height" maxLength={60} {...register(`specs.extra.${i}.key`)} aria-invalid={!!errors.specs?.extra?.[i]?.key} />
+                </Field>
+                <Field label="Value" className="min-w-0 flex-1" error={errors.specs?.extra?.[i]?.value?.message}>
+                  <Input placeholder="46 cm" maxLength={300} {...register(`specs.extra.${i}.value`)} aria-invalid={!!errors.specs?.extra?.[i]?.value} />
+                </Field>
+                <Button variant="ghost" size="icon" aria-label={`Remove detail ${i + 1}`} onClick={() => extraSpecs.remove(i)}>
+                  <Trash2 />
+                </Button>
+              </div>
+            ))}
+            {extraSpecs.fields.length < 20 ? (
+              <Button variant="outline" size="sm" className="self-start" onClick={() => extraSpecs.append({ key: '', value: '' })}>
+                <Plus /> Add detail
+              </Button>
+            ) : null}
           </div>
           <Field label="Manufacturer details" htmlFor="manufacturer_info" className="sm:col-span-2">
             <Textarea id="manufacturer_info" rows={2} {...register('manufacturer_info')} />
@@ -228,7 +229,7 @@ export function ProductForm({
               index={i}
               form={form}
               normalizedSku={normalizedSku}
-              watermarkText={watermark ? `${BRAND_LABEL[brand ?? 'WESTLA']} · ${normalizedSku}` : null}
+              watermarkText={watermark ? `${formatBrandLabel(brand ?? 'WESTLA')} · ${normalizedSku}` : null}
               signedUrls={signedUrls}
               onSuggestSku={() => suggestVariantSku(i)}
               onHero={() => setHero(i)}
@@ -255,8 +256,9 @@ export function ProductForm({
 
       <Checkbox label="Show this product in the catalogue" {...register('is_active')} />
 
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 backdrop-blur">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-2 px-4 py-3">
+      {/* Floats above the bottom tab bar on phones and tablets; on desktop it spans the content column beside the sidebar. */}
+      <div className="fixed inset-x-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 rounded-[22px] border border-line/80 bg-surface/90 shadow-float backdrop-blur-xl lg:inset-x-auto lg:right-6 lg:bottom-5 lg:left-[calc(16rem+1.5rem)]">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-2 px-3 py-2.5 lg:px-4">
           <Button type="submit" disabled={saving}>
             {saving ? <Loader2 className="animate-spin" /> : null} Save product
           </Button>
@@ -322,7 +324,7 @@ function VariantEditor({
       <legend className="flex items-center gap-2 px-1 text-sm font-semibold">
         <span className="size-3.5 rounded-full border border-line" style={{ background: colorHex || '#ccc' }} />
         Colour {index + 1}
-        {isHero ? <span className="rounded-full bg-ink px-2 py-0.5 text-xs text-white">Main colour</span> : null}
+        {isHero ? <span className="rounded-full bg-primary px-2 py-0.5 text-xs text-on-primary">Main colour</span> : null}
       </legend>
       <div className="grid gap-3 sm:grid-cols-4">
         <Field label="Colour name" error={err?.color_name?.message}>

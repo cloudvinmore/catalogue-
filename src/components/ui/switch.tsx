@@ -15,13 +15,18 @@ export function Switch({
       aria-checked={checked}
       onClick={() => onCheckedChange(!checked)}
       className={cn(
-        'relative h-7 w-12 shrink-0 rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-45',
-        checked ? 'border-ink bg-ink' : 'border-line-strong bg-paper',
+        'relative h-7 w-12 shrink-0 rounded-full border transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45',
+        checked ? 'border-primary bg-primary' : 'border-line-strong bg-tint',
         className,
       )}
       {...props}
     >
-      <span className={cn('absolute top-0.5 left-0.5 size-5.5 rounded-full shadow-sm transition-transform', checked ? 'translate-x-5 bg-white' : 'translate-x-0 bg-line-strong')} />
+      <span
+        className={cn(
+          'absolute top-0.5 left-0.5 size-5.5 rounded-full bg-surface shadow-[0_1px_3px_color-mix(in_srgb,var(--ink)_22%,transparent)] transition-transform duration-200 ease-[var(--ease-out)]',
+          checked ? 'translate-x-5' : 'translate-x-0',
+        )}
+      />
     </button>
   );
 }

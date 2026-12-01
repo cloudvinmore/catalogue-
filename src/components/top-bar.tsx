@@ -1,16 +1,15 @@
 import Link from 'next/link';
 import { AccountMenu } from '@/components/account-menu';
-import { ActiveCustomerPill } from '@/components/active-customer-pill';
 import { GlobalSearch } from '@/components/global-search';
-import { PriceModeToggle } from '@/components/price-mode-toggle';
+import { PresentationControls } from '@/components/presentation-controls';
 import type { CategoryChip, PriceMode } from '@/lib/catalogue-shared';
 import type { ActiveCustomer } from '@/lib/customer-shared';
 import { ROLE_LABEL, type SessionProfile } from '@/lib/types';
 
 /**
- * Sticky header on every internal screen: search always one tap away. Phones also get the wordmark and the
- * account button here; desktop keeps those in the sidebar. Sales/admin see the customer slot (wired in M4)
- * and the customer/dealer price switch.
+ * Frosted sticky header on every internal screen: search (with a one-tap scan button inside it) always one tap away.
+ * Phones and tablets also get the wordmark and the account button here; desktop keeps those in the sidebar. People who see
+ * prices also get the customer pill (not on Home) and, on the catalogue and product screens, the D2C / B2B switch (needs view_dp).
  */
 export function TopBar({
   profile,
@@ -27,30 +26,21 @@ export function TopBar({
   brand: string;
   priceLocked: boolean;
 }) {
-  const first = profile.full_name.split(/\s+/)[0];
-  const customerPill = <ActiveCustomerPill customer={customer} brand={brand} />;
+  const controls = priceMode
+    ? { customer, brand, priceMode, priceLocked, canSwitchPrice: !!profile.permissions.view_dp }
+    : null;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-paper/90 backdrop-blur">
-      <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-3 px-4 md:px-8">
-        <Link href="/" className="shrink-0 text-[17px] font-bold tracking-tight md:hidden" aria-label="INDFURN home">
+    <header className="sticky top-0 z-30 border-b border-line/80 bg-surface/80 backdrop-blur-md backdrop-saturate-150">
+      <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-3 px-4 md:gap-4 md:px-8 lg:px-10">
+        <Link href="/" className="wordmark shrink-0 text-[17px] leading-none tracking-[0.2em] md:text-[19px] md:tracking-[0.28em] lg:hidden" aria-label="INDFURN home">
           INDFURN
         </Link>
         {profile.permissions.view_catalogue ? <GlobalSearch categories={categories} /> : <span className="flex-1" />}
-        {priceMode ? (
-          <div className="hidden shrink-0 items-center gap-2 md:flex">
-            {customerPill}
-            {profile.permissions.view_dp ? <PriceModeToggle mode={priceMode} locked={priceLocked} /> : null}
-          </div>
-        ) : null}
-        <AccountMenu name={first} role={ROLE_LABEL[profile.role]} />
+        {controls ? <PresentationControls variant="inline" {...controls} /> : null}
+        <AccountMenu fullName={profile.full_name} role={ROLE_LABEL[profile.role]} department={profile.department} />
       </div>
-      {priceMode ? (
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-4 pb-2.5 md:hidden">
-          {customerPill}
-          {profile.permissions.view_dp ? <PriceModeToggle mode={priceMode} locked={priceLocked} /> : null}
-        </div>
-      ) : null}
+      {controls ? <PresentationControls variant="row" {...controls} /> : null}
     </header>
   );
 }

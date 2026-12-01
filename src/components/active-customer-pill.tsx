@@ -35,7 +35,7 @@ export function ActiveCustomerPill({ customer, brand }: { customer: ActiveCustom
 
   if (!customer) {
     return (
-      <Link href="/customers/new" className="flex min-w-0 items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium text-muted hover:border-ink hover:text-ink">
+      <Link href="/customers/new" className="flex min-w-0 items-center gap-1.5 rounded-full border border-dashed border-line-strong bg-surface/70 px-3.5 py-1.5 text-xs font-semibold text-muted transition-colors hover:border-primary hover:text-ink">
         <UserPlus className="size-3.5 shrink-0" />
         <span className="truncate">Start a customer visit</span>
       </Link>
@@ -50,28 +50,28 @@ export function ActiveCustomerPill({ customer, brand }: { customer: ActiveCustom
         aria-expanded={open}
         aria-haspopup="menu"
         onClick={() => setOpen((v) => !v)}
-        className="flex max-w-full min-w-0 items-center gap-2 rounded-full border border-ink bg-white py-1 pr-3 pl-1.5 text-left text-xs"
+        className="flex max-w-full min-w-0 items-center gap-2 rounded-full border border-primary/35 bg-surface py-1 pr-3 pl-1 text-left text-xs shadow-[0_1px_2px_color-mix(in_srgb,var(--ink)_6%,transparent)] transition-colors hover:border-primary"
       >
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-ink text-white">
+        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary">
           <UserRound className="size-3.5" />
         </span>
         <span className="min-w-0 truncate font-semibold">{customer.full_name}</span>
-        <span className="shrink-0 rounded-full bg-paper px-2 py-0.5 font-medium">{SEGMENT_SHORT[customer.segment]}</span>
+        <span className="shrink-0 rounded-full bg-tint px-2 py-0.5 text-[10px] font-semibold tracking-[0.12em] uppercase">{SEGMENT_SHORT[customer.segment]}</span>
         <span className="hidden shrink-0 text-muted sm:inline">{brandLabel}</span>
       </button>
 
       {open ? (
-        <div role="menu" className="absolute top-full left-0 z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-line bg-white p-3 shadow-xl md:right-0 md:left-auto">
+        <div role="menu" className="absolute top-full left-0 z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-line bg-surface p-3 shadow-float md:right-0 md:left-auto">
           <div className="px-1 pb-2">
             <p className="font-semibold">{customer.business_name || customer.full_name}</p>
             {customer.business_name ? <p className="text-sm text-muted">{customer.full_name}</p> : null}
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-line bg-paper px-2.5 py-0.5 text-xs font-medium">{SEGMENT_LABEL[customer.segment]}</span>
+              <span className="rounded-full border border-line bg-tint px-2.5 py-0.5 text-xs font-medium">{SEGMENT_LABEL[customer.segment]}</span>
               {customer.gst_health_status !== 'NOT_CHECKED' ? <HealthBadge status={customer.gst_health_status} /> : null}
             </div>
           </div>
 
-          <p className="px-1 pt-1 pb-1.5 text-xs font-medium text-muted">Brand shown</p>
+          <p className="micro px-1 pt-2 pb-2 text-muted">Brand shown</p>
           <div className="grid grid-cols-3 gap-1.5">
             {SESSION_BRANDS.map((b) => (
               <button
@@ -84,7 +84,7 @@ export function ActiveCustomerPill({ customer, brand }: { customer: ActiveCustom
                     setOpen(false);
                   })
                 }
-                className={cn('flex items-center justify-center gap-1 rounded-xl border px-2 py-2 text-xs font-semibold', brand === b ? 'border-ink bg-ink text-white' : 'border-line-strong hover:border-ink')}
+                className={cn('flex items-center justify-center gap-1 rounded-full border px-2 py-2 text-xs font-semibold transition-colors', brand === b ? 'border-primary bg-primary text-on-primary' : 'border-line-strong hover:border-primary')}
               >
                 {brand === b ? <Check className="size-3" /> : null}
                 {b === 'BOTH' ? 'Both' : SESSION_BRAND_LABEL[b]}

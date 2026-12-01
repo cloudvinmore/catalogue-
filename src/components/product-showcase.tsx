@@ -37,18 +37,18 @@ export function ProductShowcase({ product, initialSku, mode, negotiation }: Prop
   }
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] md:gap-10">
-      <div className="md:sticky md:top-24 md:self-start">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-7 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:gap-10 xl:gap-14">
+      <div className="-mx-4 md:sticky md:top-24 md:mx-0 md:self-start">
         <Gallery key={active?.id ?? 'none'} images={active?.images ?? []} alt={`${product.name}${active ? ` in ${active.color_name}` : ''}`} />
       </div>
 
-      <div className="flex flex-col gap-5">
-        <div className="flex flex-col gap-2.5">
-          <BrandBadge brand={product.brand} subBrand={product.sub_brand} className="self-start border border-line" />
-          <h1 className="text-[28px] leading-tight font-semibold md:text-[34px]">{product.name}</h1>
-          <div>
-            {active ? <p className="font-medium">{active.color_name}</p> : null}
-            <p className={cn('font-mono tabular-nums', big ? 'text-xl font-semibold' : 'text-sm text-muted')}>{sku}</p>
+      <div className="flex flex-col gap-6 md:pt-2">
+        <div className="flex flex-col gap-3">
+          <BrandBadge brand={product.brand} subBrand={product.sub_brand} className="self-start bg-tint/80" />
+          <h1 className="font-display text-[38px] leading-[1.02] font-medium tracking-[-0.015em] text-balance md:text-[44px] xl:text-[52px]">{product.name}</h1>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+            {active ? <p className="font-medium text-ink-2">{active.color_name}</p> : null}
+            <p className={cn('tabular-nums tracking-[0.06em]', big ? 'text-xl font-semibold text-ink' : 'text-[13px] text-muted')}>{sku}</p>
           </div>
         </div>
 
@@ -56,10 +56,11 @@ export function ProductShowcase({ product, initialSku, mode, negotiation }: Prop
 
         {product.variants.length > 1 ? (
           <div>
-            <p className="mb-2.5 text-sm text-muted">
-              {product.variants.length} colours. Selected: <span className="font-semibold text-ink">{active?.color_name}</span>
+            <p className="mb-3 text-sm text-muted">
+              <span className="micro mr-2 text-muted">{product.variants.length} colours</span>
+              <span className="font-semibold text-ink">{active?.color_name}</span>
             </p>
-            <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-3">
+            <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-2.5">
               {product.variants.map((v, i) => (
                 <button
                   key={v.id}
@@ -69,9 +70,12 @@ export function ProductShowcase({ product, initialSku, mode, negotiation }: Prop
                   aria-label={`${v.color_name} (${v.variant_sku})`}
                   title={v.color_name}
                   onClick={() => pick(i)}
-                  className={cn('rounded-full p-1 transition-shadow', i === index ? 'ring-2 ring-ink' : 'ring-1 ring-line-strong hover:ring-ink/50')}
+                  className={cn(
+                    'rounded-full p-[3px] transition-[box-shadow,transform] duration-200 active:scale-95',
+                    i === index ? 'shadow-[0_0_0_1.5px_var(--primary)]' : 'shadow-[0_0_0_1px_var(--line)] hover:shadow-[0_0_0_1px_var(--line-strong)]',
+                  )}
                 >
-                  <span className="block size-9 rounded-full ring-1 ring-black/15 ring-inset" style={{ background: v.color_hex ?? '#d9d6d0' }} />
+                  <span className="block size-10 rounded-full ring-1 ring-black/12 ring-inset" style={{ background: v.color_hex ?? '#d9d6d0' }} />
                 </button>
               ))}
             </div>
@@ -112,24 +116,22 @@ const rupees = (n: number) => formatINR(n, { whole: Number.isInteger(n) });
 
 function PriceBlock({ price, gstRate }: { price: Price; gstRate?: number }) {
   return (
-    <div>
+    <div className="border-y border-line py-5">
       {price.dp != null ? (
         <>
-          <p className="flex items-baseline gap-2">
-            <span className="text-4xl font-semibold tracking-tight tabular-nums">{rupees(price.dp)}</span>
-            <span className="text-sm text-muted">dealer price</span>
-          </p>
-          <p className="mt-0.5 text-sm text-muted tabular-nums">
+          <p className="micro text-muted">Dealer price</p>
+          <p className="mt-2 text-[34px] leading-none font-semibold tracking-[-0.025em] tabular-nums md:text-[38px]">{rupees(price.dp)}</p>
+          <p className="mt-2 text-sm text-muted tabular-nums">
             MRP <span className="line-through">{rupees(price.mrp)}</span>
           </p>
         </>
       ) : (
-        <p className="flex items-baseline gap-2">
-          <span className="text-4xl font-semibold tracking-tight tabular-nums">{rupees(price.mrp)}</span>
-          <span className="text-sm text-muted">MRP</span>
-        </p>
+        <>
+          <p className="micro text-muted">MRP</p>
+          <p className="mt-2 text-[34px] leading-none font-semibold tracking-[-0.025em] tabular-nums md:text-[38px]">{rupees(price.mrp)}</p>
+        </>
       )}
-      {gstRate != null ? <p className="mt-1 text-xs text-muted">GST {gstRate}% extra</p> : null}
+      {gstRate != null ? <p className="mt-2 text-xs text-muted tabular-nums">GST {gstRate}% extra</p> : null}
     </div>
   );
 }
@@ -141,7 +143,7 @@ function Gallery({ images, alt }: { images: string[]; alt: string }) {
 
   if (images.length === 0) {
     return (
-      <div className="flex aspect-[4/5] items-center justify-center rounded-3xl border border-line bg-white text-sm text-muted">
+      <div className="flex aspect-[4/5] items-center justify-center border-y border-line bg-surface text-sm text-muted md:rounded-3xl md:border">
         <span className="flex flex-col items-center gap-2">
           <ImageOff className="size-8" /> No photo for this colour yet
         </span>
@@ -164,7 +166,7 @@ function Gallery({ images, alt }: { images: string[]; alt: string }) {
             const i = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
             if (i !== current) setCurrent(i);
           }}
-          className="flex aspect-[4/5] snap-x snap-mandatory overflow-x-auto rounded-3xl border border-line bg-white [scrollbar-width:none]"
+          className="flex aspect-[4/5] snap-x snap-mandatory overflow-x-auto border-y border-line bg-surface [scrollbar-width:none] md:rounded-3xl md:border"
           aria-label="Product photos"
         >
           {images.map((src, i) => (
@@ -179,15 +181,17 @@ function Gallery({ images, alt }: { images: string[]; alt: string }) {
           ))}
         </div>
         {images.length > 1 ? (
-          <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center gap-1.5">
-            {images.map((src, i) => (
-              <span key={src} className={cn('size-1.5 rounded-full bg-ink/25', i === current && 'w-4 bg-ink')} />
-            ))}
+          <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center">
+            <span className="flex gap-1.5 rounded-full bg-surface/80 px-2.5 py-1.5 backdrop-blur-sm">
+              {images.map((src, i) => (
+                <span key={src} className={cn('h-1.5 w-1.5 rounded-full bg-ink/20 transition-[width,background-color] duration-300', i === current && 'w-4 bg-primary')} />
+              ))}
+            </span>
           </div>
         ) : null}
       </div>
       {images.length > 1 ? (
-        <div className="flex gap-2 overflow-x-auto [scrollbar-width:none]">
+        <div className="flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] md:px-0">
           {images.map((src, i) => (
             <button
               key={src}
@@ -195,7 +199,7 @@ function Gallery({ images, alt }: { images: string[]; alt: string }) {
               onClick={() => go(i)}
               aria-label={`Show photo ${i + 1}`}
               aria-current={i === current ? 'true' : undefined}
-              className={cn('size-16 shrink-0 overflow-hidden rounded-xl border border-line bg-white', i === current && 'border-ink ring-1 ring-ink')}
+              className={cn('size-16 shrink-0 overflow-hidden rounded-xl border bg-surface transition-colors', i === current ? 'border-primary ring-1 ring-primary' : 'border-line hover:border-line-strong')}
             >
               <img src={src} alt="" loading="lazy" className="size-full object-cover" />
             </button>

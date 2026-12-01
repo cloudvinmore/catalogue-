@@ -36,7 +36,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
 
       <div className="flex flex-col gap-3">
         <div>
-          <h1 className="text-[26px] leading-tight font-semibold md:text-3xl">{c.business_name || c.full_name}</h1>
+          <h1 className="page-title">{c.business_name || c.full_name}</h1>
           {c.business_name ? <p className="text-muted">{c.full_name}</p> : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -59,14 +59,14 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             <a href={`tel:+91${c.mobile_number}`} className="inline-flex items-center gap-1.5 font-medium underline-offset-4 hover:underline">
               <Phone className="size-3.5" /> {c.mobile_number}
             </a>
-            <a href={`https://wa.me/91${wa}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold hover:border-ink">
+            <a href={`https://wa.me/91${wa}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold hover:border-primary">
               <MessageCircle className="size-3.5" /> WhatsApp {wa === c.mobile_number ? '' : wa}
             </a>
           </dd>
           {c.gstin ? (
             <>
               <dt className="text-muted">GSTIN</dt>
-              <dd className="font-mono tabular-nums">{c.gstin}</dd>
+              <dd className="tabular-nums tracking-[0.03em]">{c.gstin}</dd>
             </>
           ) : null}
           <dt className="text-muted">Sales executive</dt>

@@ -16,7 +16,7 @@ export function StartVisitButton({ customerId, defaultBrand }: { customerId: str
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-ink bg-surface p-4">
+    <div className="flex flex-col gap-3 rounded-2xl border border-primary bg-surface p-4">
       <p className="font-semibold">Start a new visit</p>
       <div role="radiogroup" aria-label="Brand to show" className="grid grid-cols-3 gap-2">
         {SESSION_BRANDS.map((b) => (
@@ -26,7 +26,7 @@ export function StartVisitButton({ customerId, defaultBrand }: { customerId: str
             role="radio"
             aria-checked={brand === b}
             onClick={() => setBrand(b)}
-            className={cn('rounded-xl border px-2 py-2.5 text-sm font-semibold', brand === b ? 'border-ink bg-ink text-white' : 'border-line-strong hover:border-ink')}
+            className={cn('rounded-xl border px-2 py-2.5 text-sm font-semibold', brand === b ? 'border-primary bg-primary text-on-primary' : 'border-line-strong hover:border-primary')}
           >
             {SESSION_BRAND_LABEL[b]}
           </button>

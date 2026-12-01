@@ -5,6 +5,19 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+const NAME_TITLES = new Set(['mr', 'mrs', 'ms', 'miss', 'dr', 'er', 'ar', 'sri', 'smt']);
+
+/** "Thouheed Sha" -> "TS", "Rajesh K Menon" -> "RM", "Anu" -> "A". First and last name letters; titles like "Dr." are skipped. */
+export function initialsOf(name: string | null | undefined): string {
+  const words = (name ?? '')
+    .split(/\s+/)
+    .map((w) => w.replace(/^[^\p{L}]+/u, ''))
+    .filter((w) => w && !NAME_TITLES.has(w.replace(/\./g, '').toLowerCase()));
+  if (!words.length) return '?';
+  const letter = (w: string) => (Array.from(w)[0] ?? '').toUpperCase();
+  return words.length === 1 ? letter(words[0]) : `${letter(words[0])}${letter(words[words.length - 1])}`;
+}
+
 /**
  * Only allow safe internal relative redirects ("/p/SKU", never "//evil.com", "https://...", "/owner/*", "/login", "/api/*").
  */

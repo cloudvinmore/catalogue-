@@ -33,7 +33,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[26px] leading-tight font-semibold text-balance md:text-3xl">Orders</h1>
+          <h1 className="page-title">Orders</h1>
         </div>
         <Link href="/catalogue" className={buttonVariants({ variant: 'outline' })}>
           Add products
@@ -46,7 +46,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
             key={k || 'all'}
             href={href(k)}
             aria-current={group === k ? 'page' : undefined}
-            className={cn('shrink-0 rounded-full border px-4 py-2 text-sm font-medium', group === k ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:border-ink')}
+            className={cn('shrink-0 rounded-full border px-4 py-2 text-sm font-medium', group === k ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface hover:border-primary')}
           >
             {label}
           </Link>

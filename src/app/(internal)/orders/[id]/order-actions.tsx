@@ -64,7 +64,7 @@ export function GstToggle({ orderId, gstType, editable, gstin }: { orderId: stri
             aria-pressed={gstType === k}
             disabled={busy !== null}
             onClick={() => gstType !== k && run('gst', { op: 'set_gst', gst_type: k })}
-            className={cn('rounded-xl border p-3 text-left transition-colors', gstType === k ? 'border-ink bg-ink text-white' : 'border-line-strong hover:border-ink')}
+            className={cn('rounded-xl border p-3 text-left transition-colors', gstType === k ? 'border-primary bg-primary text-on-primary' : 'border-line-strong hover:border-primary')}
           >
             <span className="block text-sm font-semibold">{label}</span>
             <span className={cn('block text-xs', gstType === k ? 'text-white/75' : 'text-muted')}>{sub}</span>
@@ -190,11 +190,11 @@ export function StockCheckPanel({ orderId, items, stockNotes }: { orderId: strin
                 <p className="font-medium">{i.name}</p>
                 <p className="text-sm text-muted">
                   {i.color ? `${i.color}, ` : ''}
-                  <span className="font-mono">{i.sku}</span>
+                  <span className="tabular-nums tracking-[0.03em]">{i.sku}</span>
                 </p>
               </div>
               <p className="text-sm text-muted tabular-nums">Wanted {i.requestedQty}</p>
-              <div className="inline-flex items-center rounded-full border border-line-strong focus-within:border-ink focus-within:ring-2 focus-within:ring-ink/15" role="group" aria-label={`In stock: ${i.name}`}>
+              <div className="inline-flex items-center rounded-full border border-line-strong focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15" role="group" aria-label={`In stock: ${i.name}`}>
                 <button type="button" aria-label="One fewer" disabled={v <= 0} onClick={() => setQty((q) => ({ ...q, [i.id]: Math.max(0, v - 1) }))} className="flex size-10 items-center justify-center rounded-full hover:bg-ink/5 disabled:opacity-35">
                   <Minus className="size-4" />
                 </button>

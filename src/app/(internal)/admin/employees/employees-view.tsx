@@ -41,7 +41,7 @@ function Pills<T extends string>({ label, value, options, counts, onChange }: { 
             onClick={() => onChange(o)}
             className={cn(
               'rounded-full border px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
-              value === o ? 'border-ink bg-ink text-white' : 'border-line bg-surface text-ink hover:border-line-strong',
+              value === o ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink hover:border-line-strong',
             )}
           >
             {o} <span className={cn('tabular-nums', value === o ? 'text-white/70' : 'text-muted')}>{counts[o] ?? 0}</span>

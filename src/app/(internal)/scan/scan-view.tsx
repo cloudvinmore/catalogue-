@@ -8,7 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/form';
 import { parseProductQr } from '@/lib/qr/payload';
 
-export function ScanView() {
+/** `then="claim"`: the scanned SKU goes back to the claim form instead of opening the product page. */
+export function ScanView({ then = null }: { then?: 'claim' | null }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [manual, setManual] = useState('');
@@ -17,7 +18,7 @@ export function ScanView() {
     const sku = parseProductQr(text);
     if (!sku) return setError('That QR code is not an INDFURN product sticker.');
     setError(null);
-    router.push(`/p/${encodeURIComponent(sku)}`);
+    router.push(then === 'claim' ? `/claims/new?sku=${encodeURIComponent(sku)}` : `/p/${encodeURIComponent(sku)}`);
   }
 
   return (

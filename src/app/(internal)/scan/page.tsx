@@ -1,18 +1,21 @@
 import type { Metadata } from 'next';
 import { requirePermission } from '@/lib/auth/session';
+import { canAccess } from '@/lib/auth/permissions';
 import { ScanView } from './scan-view';
 
 export const metadata: Metadata = { title: 'Scan' };
 
-export default async function ScanPage() {
-  await requirePermission('view_catalogue');
+/** `?then=claim` (from the claim form): a scanned sticker opens the claim form with that SKU instead of the product page. */
+export default async function ScanPage({ searchParams }: { searchParams: Promise<{ then?: string }> }) {
+  const [profile, { then }] = await Promise.all([requirePermission('view_catalogue'), searchParams]);
+  const forClaim = then === 'claim' && canAccess(profile, 'log_claims');
   return (
     <div className="mx-auto flex max-w-md flex-col gap-5">
       <div>
-        <h1 className="text-[26px] leading-tight font-semibold">Scan a product</h1>
-        <p className="text-muted">Point the camera at a product or box sticker.</p>
+        <h1 className="page-title">{forClaim ? 'Scan the damaged item' : 'Scan a product'}</h1>
+        <p className="text-muted">{forClaim ? 'Point the camera at its sticker. The claim form opens with that product.' : 'Point the camera at a product or box sticker.'}</p>
       </div>
-      <ScanView />
+      <ScanView then={forClaim ? 'claim' : null} />
     </div>
   );
 }

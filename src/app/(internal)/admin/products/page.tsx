@@ -1,16 +1,20 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ImageOff, Plus } from 'lucide-react';
+import { requirePermission } from '@/lib/auth/session';
 import { heroImagePath, listAdminProducts, signImagePaths } from '@/lib/products';
 import { formatINR } from '@/lib/money';
-import { BRAND_LABEL, BRANDS } from '@/lib/types';
+import { formatBrandLabel } from '@/lib/catalogue-shared';
+import { BRANDS } from '@/lib/types';
 import { BrandBadge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Products' };
 
+/** Owner and catalogue editors (manage_products, which always comes with dealer price, so DP may show here). */
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; brand?: string }> }) {
+  await requirePermission('manage_products');
   const { q, brand } = await searchParams;
   const products = await listAdminProducts({ q, brand });
   const heroes = products.map((p) => heroImagePath(p.product_variants));
@@ -28,13 +32,16 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold">Products</h1>
+          <h1 className="page-title">Products</h1>
           <p className="text-sm text-muted">
             {products.length} {products.length === 1 ? 'product' : 'products'}
             {q ? ` matching “${q}”` : ''}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Link href="/admin/products/banners" className={buttonVariants({ variant: 'outline' })}>
+            Home banners
+          </Link>
           <Link href="/admin/products/import" className={buttonVariants({ variant: 'outline' })}>
             Bulk import
           </Link>
@@ -52,10 +59,10 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             aria-current={brand === b || (!brand && !b) ? 'true' : undefined}
             className={cn(
               'rounded-full border border-line bg-surface px-3 py-1 text-sm',
-              (brand === b || (!brand && !b)) && 'border-ink bg-ink text-white',
+              (brand === b || (!brand && !b)) && 'border-primary bg-primary text-on-primary',
             )}
           >
-            {b ? BRAND_LABEL[b] : 'All brands'}
+            {b ? formatBrandLabel(b) : 'All brands'}
           </Link>
         ))}
       </div>

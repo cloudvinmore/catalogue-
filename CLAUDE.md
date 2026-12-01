@@ -13,22 +13,23 @@ Schema reference: `docs/DB_SCHEMA.md`. Update TASKS.md (`- [x]`) as work lands.
 
 ## Folder map
 ```
-supabase/migrations/   001 schema+functions, 002 RLS+views+storage, 003 search+claims, 004 staff card fields, 005 passkeys, 006 customer visits (M4 RPCs), 007 orders, 008 manager hierarchy + permissions; seed.sql
+supabase/migrations/   001 schema+functions, 002 RLS+views+storage, 003 search+claims, 004 staff card fields, 005 passkeys, 006 customer visits (M4 RPCs), 007 orders, 008 manager hierarchy + permissions, 009 catalogue editors + claim video + fuzzy search; seed.sql
 scripts/local-supabase/ zero-Docker local Supabase (PGlite + Auth/REST/Storage shim), dev seeds, `dev:local` runner. Dev tooling only: the only src/ code aware of it is `src/lib/supabase/local-proxy.ts` (no-op with a real Supabase URL)
 scripts/create-admin.ts, scripts/import-staff-excel.ts (`npm run import:staff`), src/middleware.ts  bootstrap first super_admin; session refresh + redirect unauthenticated → /login (covers /p/[sku])
 src/lib/supabase/       server.ts (RSC/actions), client.ts (browser), admin.ts (service role, server-only)
 src/lib/auth/           permissions.ts (flags, ceilings, canAccess, getHomeRouteForUser; mirrors SQL), roles.ts (capabilities from flags), session.ts (getSessionProfile, requireRole/requirePermission, authorize/authorizePermission), portal.ts (which door a role may use)
 src/lib/catalogue.ts    ROLE-AWARE reads (getViewer, listCatalogue, getProductDetail, resolveSku, searchProducts). getViewer is the ONE place that decides price mode
-src/lib/catalogue-shared.ts, price-guard.ts  brand views/price mode/payload types (client-safe); guardPricePayload(): no price key for a price-free viewer, no DP key for an MRP-only one
+src/lib/catalogue-shared.ts, price-guard.ts  brand display names/views/themes/price mode/payload types (client-safe); guardPricePayload(): no price key for a price-free viewer, no DP key for an MRP-only one
 src/lib/customer-session.ts  active visit: signed httpOnly cookie `indfurn_visit` (names the visit only; customer/segment re-read through RLS every request)
 src/lib/customers.ts, leads.ts  sales/admin reads: returning lookup, directory, detail, expo leads (server-only, RLS applies)
 src/lib/gst/            types + rateGstHealth, deterministic mock, adapter (Sandbox.co.in + 30-day gst_cache via service role)
+src/lib/specs.ts        structured product specs (fields, labels, order, no-price rule), shared by the form, import and product page
 src/lib/validation/, images/, qr/  zod schemas shared by forms/actions/import; WebP compression + watermark (client); QR payloads + sticker PDFs
 src/lib/orders.ts, money.ts, payments/adapter.ts, pdf/order-pdf.ts  M5: server order logic, paise maths (shared with the browser preview), Razorpay + mock, A4 PDFs
 src/lib/webauthn/       passkeys: rp.ts (rpID/origin from the host, allowlisted), store.ts (service role), client.ts (browser)
 src/app/login/          STAFF portal (managers + all operational roles): scan ID card barcode or QR / typed ID, then Face ID / fingerprint or password
 src/app/owner/login/    OWNER portal (super_admin only, unlisted, noindex): ID + password or 1-tap Face ID / fingerprint, no scanner
-src/app/(internal)/     authenticated shell: catalogue, products/[id], p/[sku], scan, claims, customers (new, [id]); orders (list, [id]); team (owner + managers with manage_team: add staff, switches, reset password, ID cards); admin/* = super_admin only (admin/leads = expo leads + .xlsx)
+src/app/(internal)/     authenticated shell: catalogue, products/[id], p/[sku], scan, claims, customers (new, [id]); orders (list, [id]); team (owner + managers with manage_team: add staff, switches, reset password, ID cards); admin/products/* (incl. import, banners) + admin/qr-studio = owner or manage_products; every other admin/* = super_admin only (admin/leads = expo leads + .xlsx)
 src/app/api/            auth/employee-lookup, webauthn/*, customers/{lookup,search} (POST only, PII never in URLs), gst/verify (sales/admin, rate limited), search, orders/{items,[id]}, docs/[id]/pdf, payments/{create-link,mock-pay}, webhooks/razorpay (public, HMAC)
 ```
 
@@ -83,10 +84,10 @@ Owner → Managers → feature-controlled staff. Roles: `super_admin` (owner, ev
 - Gate with flags, not role lists: `requirePermission` / `authorizePermission` / `canAccess`; RLS uses `app.has_permission(text)`, `app.can_manage_customers()`,
   `app.can_work_orders()`. `app.is_sales_or_admin()` is kept for the M4/M5 RPCs (= owner or customer/order handler). Owner-only pages stay `requireRole(['super_admin'])`.
 - Managers write `profiles` with THEIR session (never the service role), so RLS + trigger apply: only `manager_id = auth.uid()`, only TEAM_ROLES, never a flag they lack.
-  Product writes are still owner-only (`admin_upsert_products`) even with `manage_products`.
+  Product writes follow `manage_products` since Update 3 (see below).
 
 ## Control panels (Phase B)
-- **Pages and APIs are gated by flags on the server**, not by hidden buttons: catalogue, `/products/[id]`, `/p/[sku]`, `/scan`, `/api/search` need `view_catalogue`; customers `manage_customers`; orders `create_orders`/`verify_stock`; claims `log_claims`; `/admin/*` owner; `/team` owner or a manager with `manage_team`. A refused page redirects to `/?denied=1` (pages with a `loading.tsx` send it as an in-stream redirect, no data), a refused API answers 403 (401 only when the session ended). Nav, Home cards and the top-bar search/scan come from the same flags (`src/lib/nav.ts`, `can()` in `roles.ts`).
+- **Pages and APIs are gated by flags on the server**, not by hidden buttons: catalogue, `/products/[id]`, `/p/[sku]`, `/scan`, `/api/search` need `view_catalogue`; customers `manage_customers`; orders `create_orders`/`verify_stock`; claims `log_claims`; `/admin/products/*` + `/admin/qr-studio` `manage_products`, every other `/admin/*` owner; `/team` owner or a manager with `manage_team`. A refused page redirects to `/?denied=1` (pages with a `loading.tsx` send it as an in-stream redirect, no data), a refused API answers 403 (401 only when the session ended). Nav, Home cards and the top-bar search/scan come from the same flags (`src/lib/nav.ts`, `can()` in `roles.ts`).
 - `/admin/employees` (owner): department + status pills, search, one-tap Active switch, per-person feature switches, role, department and `manager_id` pickers. `/team` (manager): only `manager_id = me` and team roles; the owner opens any manager's team with `?manager=<id>`. Both use `PermissionSwitches` (`permissionStates` / `togglePermission` in `permissions.ts`: locked when a ceiling or the manager's own flags forbid it; turning MRP off cascades). Postgres re-checks every write.
 - `/team` actions (`team/actions.ts`) write profiles with the caller's session; the service role only creates / bans / resets the Auth login, after membership is proven. A manager's new hire starts from role defaults AND-ed with the manager's own flags.
 - Roster import: `npm run import:staff [-- --file <path>] [-- --dry-run] [-- --password <temp>] [-- --yes]`; two-pass, idempotent, never touches an existing password; new people's one-time passwords go to `.local-supabase/staff-initial-passwords.csv`. Department -> manager/role rules live in `DEPT_RULES`. `staff-data/`, `*Staff*.xlsx` and `.local-supabase/` are git-ignored (real PII).
@@ -109,9 +110,37 @@ The ID card QR is readable multi-line text; `parseEmployeeQr` extracts ONLY the 
 come from Supabase. `buildStaffCardText` prints the card (admin can switch to a code-only QR). Card fields live on `profiles` (migration 004). Owner card is optional.
 
 ## Look and feel
-Quiet showroom: alabaster canvas `#FAF9F7`, white hairline surfaces, charcoal `#18181B` text AND primary actions (no coloured buttons). Colour is reserved for brands (Westla
-slate-navy, Wonderwood teak, General stone, a dot beside the name) and product photos. One typeface (Instrument Sans), sentence case, no all-caps labels. `src/lib/nav.ts` is the
-single role-aware nav list (phones: 5-tab bottom bar, Scan filled; desktop: sidebar). Cards are image-first (1:1 crop biased low to hide baked-in titles).
+Airy European furniture gallery, light surfaces only (never a dark full-page background): white hairline cards on a tinted canvas, one palette per brand pool (below), product photos
+as the loudest thing on every screen. One typeface (Instrument Sans), sentence case, no all-caps labels. `src/lib/nav.ts` is the single role-aware nav list (phones AND tablets: 5-tab
+bottom bar, Scan filled; from `lg` / 1024px: sidebar; the shell switches at `lg` not `md`, because the 256px sidebar left ~510px at 768px). Cards are image-first (1:1 crop biased low to hide baked-in titles).
+Design for tablets and phones first (presentations); desktop is mainly back-end admin. Test at 375px and 768px.
+
+## Brand names, themes and the Home hero (Update 1)
+- **Display names.** Stored enum values stay `WESTLA`, `WONDERWOOD`, `GENERAL` (migrations, RLS, data, stickers never change); people read **VESLA** (*Vividly Modern*), **Wonderwud** (*Furniture with natural character*), **General**.
+  Never print an enum value: use `formatBrandLabel` / `BRAND_DISPLAY` / `BRAND_VIEW_LABEL` from `src/lib/catalogue-shared.ts`. `parseBrand` / `parseBrandView` accept both spellings (Excel import, `?brand=vesla`).
+- **Themes.** `globals.css` holds the tokens; `data-brand-theme="vesla" | "wonderwud" | "default"` switches them (colours are `@property`-registered so a switch fades). Components use the semantic tokens only: `paper`, `surface`, `tint`, `soft`, `line`, `line-strong`,
+  `ink` / `ink-2` / `muted` (text), `primary` / `primary-hover` / `on-primary` (buttons, active nav, badges, links, focus rings). Never `bg-ink` for an action; brand identity dots are the fixed `brand-vesla` / `brand-wonderwud` / `brand-general`.
+  `BrandThemeScope` (in the internal layout) picks the theme: `?brand=` on `/catalogue`, else the remembered pool, on Home / `/catalogue` / `/products/*` / `/p/*`; every other screen is `default`.
+- **Home** (`/`): greeting, one `HomeHero` for the pool (owner photo from `app_settings.hero_banners` via `getHeroBannerUrl`, else a typographic panel), Quick actions. `/catalogue` with no visit and no `?brand=` shows `CatalogueChooser` (quick reference, no dummy customer).
+- **Top bar**: `PresentationControls` hides the "Start a customer visit" prompt on Home and shows the D2C / B2B price switch (needs `view_dp`) only on catalogue and product screens.
+- **Banners**: `/admin/products/banners` (owner or `manage_products`; `/admin/settings` links to it) → `banner-manager.tsx` uploads `banners/<view>-<stamp>.webp` to `product-images` from the browser, then `saveHeroBanner` / `removeHeroBanner` record or clear the path in `app_settings.hero_banners` (the one settings key an editor may write).
+
+## Catalogue editors, claim video, structured specs (Update 3, migration 009)
+- **`manage_products` is a real delegation** (digital marketing / catalogue editor; needs `view_dp`, so never warehouse/production by the 008 ceiling). Holders write `products` and
+  `product_variants` (RLS `*_editor_*`), call `admin_upsert_products`, upload / replace / delete `product-images` under `products/` and `banners/` only, and write ONLY the `hero_banners`
+  key of `app_settings` (every internal role may read that key). Nothing else opens: profiles, customers, orders, claim review, company / bank / terms settings keep the owner rules.
+- **Gates**: middleware allowlist (`/admin/products`, `/admin/qr-studio` → owner or the flag; any other `/admin` path, future ones included, owner only). The `/admin` layout admits
+  `manage_products`, so EVERY owner page (`employees`, `leads`, `claims`, `settings`) calls `requireRole(['super_admin'])` itself and owner actions keep `authorize(['super_admin'])`;
+  product / QR / banner pages and actions use `requirePermission` / `authorizePermission('manage_products')`. `AdminNav` and `manageNav` show an editor only Products and QR stickers;
+  a pure editor lands on `/admin/products` and gets a Products tab. Dev seed EMP-006 (`Catalogue@12345`) is a sales_staff catalogue editor with no customers or orders.
+- **Claim video**: `damage_claims.video_path` (format CHECK) in the private bucket `claim-videos` (15 MB, mp4 / webm / quicktime), uploaded by the browser into `claims/<own uid>/`
+  (needs `log_claims`; claim photo uploads need it too now). Trigger `app.guard_claim_evidence`: photos and clip must sit in the logger's folder. `createClaim` re-checks the path and the
+  STORED size / type (`storage.list` metadata); `discardClaimVideo` removes abandoned clips (service role, unreferenced only). `ClaimVideo` plays it on `/claims` and `/admin/claims` (signed, 1 h). No re-encoding.
+- **Claim product picker**: name search (`/api/search?colours=1` adds each hit's colours; falls back to `search_products_fuzzy`, pg_trgm word similarity ≥ 0.45, when nothing matches),
+  then a colour swatch tap = the colour SKU the claim is saved with (required when a product has 2+ colours). Scan shortcut `/scan?then=claim` returns to `/claims/new?sku=`; typing a SKU still works.
+- **Specs**: `products.specs` is flat jsonb: `frame_material`, `leg_base`, `dimensions`, `finish`, `weight`, `warranty` + custom details by name (`src/lib/specs.ts`). An old `material` key reads as
+  Frame material. Shown to every role (warehouse too) as a table, so `specPriceProblem` refuses ₹ / Rs / price-like names. Excel columns frame_material, leg_base, finish (old `material` still accepted).
+- **Local dev**: the local proxy needs `middlewareClientMaxBodySize` (set in next.config.ts only when Supabase is local; Next cuts proxied bodies at 10 MB) and the storage shim serves byte ranges (video playback).
 
 ## Conventions
 - Server Components by default; `'use client'` only for interactive leaves. Async `params`/`searchParams`/`cookies()`. Mutations = Server Actions in `actions.ts`
@@ -127,10 +156,10 @@ npm run typecheck | lint | build   # tsc --noEmit | eslint | next build
 npm run create-admin # first super_admin (needs SUPABASE_SERVICE_ROLE_KEY in .env.local)
 npm run dev:local    # local Supabase (PGlite, no Docker/cloud) + Next.js; writes .env.local, prints logins (EMP-001/002/003)
 npm run local:reset  # wipe + re-seed .local-supabase (stop dev:local first); import:products = real catalogue from products/ (dev:local runs it)
-npm run local:smoke  # self-test of the running local Supabase + app (386 checks; the HTTP, passkey, M4 and M5 checks need dev:local up)
+npm run local:smoke  # self-test of the running local Supabase + app (492 checks; the HTTP, passkey, M4, M5, Update 1 and Update 3 checks need dev:local up)
 ```
 Local dev: `dev:local` re-applies 00_platform + migrations + seed.sql when they change. The shim runs each request as the caller's Postgres role (RLS is real); if the app needs a
-PostgREST/Storage feature it lacks, extend `scripts/local-supabase/` and add a check to `smoke.ts`. Migrations: run `001_*.sql` … `008_*.sql` in order, then `supabase/seed.sql`
+PostgREST/Storage feature it lacks, extend `scripts/local-supabase/` and add a check to `smoke.ts`. Migrations: run `001_*.sql` … `009_*.sql` in order, then `supabase/seed.sql`
 (idempotent, any order). Test SQL in PGlite first. After changing SQL, update `docs/DB_SCHEMA.md`.
 
 ## Project skills (.claude/skills)

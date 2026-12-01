@@ -11,11 +11,12 @@ import { isMrpOnlySegment } from '@/lib/customer-shared';
 import { draftLinesFor } from '@/lib/orders';
 import { guardPricePayload } from '@/lib/price-guard';
 import { canAccess } from '@/lib/auth/permissions';
+import { specRows } from '@/lib/specs';
 
 /** Shared body for /products/[id] and /p/[sku]. `detail` is already role-projected. */
 /**
  * What the add-to-draft strip may show. Sales and owner only: warehouse gets nothing, not even a key.
- * Dealer price is offered only for a B2B customer while the screen is in Dealer view; retail and architects are MRP-only.
+ * Dealer price is offered only for a B2B customer while the screen is in B2B view; retail and architects are MRP-only.
  */
 async function negotiationFor(viewer: Viewer, productId: string): Promise<NegotiationData | undefined> {
   if (!viewer.priced || !canAccess(viewer.profile, 'create_orders')) return undefined;
@@ -29,8 +30,11 @@ async function negotiationFor(viewer: Viewer, productId: string): Promise<Negoti
 }
 
 export async function ProductPage({ viewer, detail, initialSku }: { viewer: Viewer; detail: ProductDetail; initialSku: string | null }) {
-  const mode = !viewer.priced ? 'warehouse' : viewer.profile.role === 'super_admin' ? 'admin' : 'sales';
-  const specs = Object.entries(detail.specs);
+  // 'admin' adds the Edit product button: the owner and catalogue editors (manage_products always comes with prices).
+  const mode = !viewer.priced ? 'warehouse' : canAccess(viewer.profile, 'manage_products') ? 'admin' : 'sales';
+  // Structured specs first in a fixed order (frame, legs / base, size, finish, weight, warranty), then custom details A to Z.
+  // The same table for every role: specs never hold prices (the product form refuses them).
+  const specs = specRows(detail.specs);
   const showcaseProps = {
     id: detail.id,
     sku_code: detail.sku_code,
@@ -47,8 +51,8 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
   const negotiation = await negotiationFor(viewer, detail.id);
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6">
-      <Link href="/catalogue" className="inline-flex items-center gap-1.5 self-start rounded-full py-1 pr-3 text-sm font-medium text-muted hover:text-ink">
+    <div className="mx-auto flex max-w-5xl flex-col gap-6 md:gap-8">
+      <Link href="/catalogue" className="-my-1 inline-flex items-center gap-1.5 self-start rounded-full py-1 pr-3 text-[13px] font-semibold text-muted transition-colors hover:text-ink">
         <ArrowLeft className="size-4" /> Catalogue
       </Link>
 
@@ -61,29 +65,32 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
       {viewer.customer ? <InterestTracker productId={detail.id} visitId={viewer.customer.visitId} /> : null}
       <ProductShowcase product={showcase} initialSku={initialSku} mode={mode} {...(negotiation ? { negotiation } : {})} />
 
-      <section className="grid gap-4 md:grid-cols-2">
-        <div className="rounded-2xl border border-line bg-surface p-5">
-          <h2 className="mb-3 text-base font-semibold">Details</h2>
-          <dl className="grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-4 gap-y-2 text-sm">
-            <dt className="text-muted">Product code</dt>
-            <dd className="font-mono">{detail.sku_code}</dd>
-            {detail.pieces_per_set > 1 ? (
-              <>
-                <dt className="text-muted">Pieces per set</dt>
-                <dd>{detail.pieces_per_set}</dd>
-              </>
-            ) : null}
-            {specs.map(([k, v]) => (
-              <div key={k} className="contents">
-                <dt className="text-muted capitalize">{k.replace(/_/g, ' ')}</dt>
-                <dd>{v}</dd>
-              </div>
-            ))}
-          </dl>
+      <section className="grid gap-4 md:grid-cols-2 md:gap-5">
+        <div className="rounded-2xl border border-line bg-surface p-5 md:p-6">
+          <h2 id="specs-h" className={panelTitle}>
+            Specifications
+          </h2>
+          <table aria-labelledby="specs-h" className="w-full text-sm">
+            <tbody className="divide-y divide-line border-t border-line">
+              <SpecRow label="Product code">
+                <span className="tabular-nums tracking-[0.06em]">{detail.sku_code}</span>
+              </SpecRow>
+              {detail.pieces_per_set > 1 ? (
+                <SpecRow label="Pieces per set">
+                  <span className="tabular-nums">{detail.pieces_per_set}</span>
+                </SpecRow>
+              ) : null}
+              {specs.map((s) => (
+                <SpecRow key={s.key} label={s.label}>
+                  {s.value}
+                </SpecRow>
+              ))}
+            </tbody>
+          </table>
           {detail.categories.length ? (
-            <div className="mt-4 flex flex-wrap gap-2">
+            <div className="mt-5 flex flex-wrap gap-2">
               {detail.categories.map((c) => (
-                <Link key={c} href={categoryHref(c)} className="rounded-full border border-line px-3.5 py-1.5 text-sm font-medium hover:border-ink">
+                <Link key={c} href={categoryHref(c)} className="rounded-full border border-line px-3.5 py-1.5 text-[13px] font-medium transition-colors hover:border-primary hover:text-primary">
                   {c}
                 </Link>
               ))}
@@ -92,22 +99,38 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
         </div>
 
         {detail.description || detail.manufacturer_info ? (
-          <div className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5">
+          <div className="flex flex-col gap-6 rounded-2xl border border-line bg-surface p-5 md:p-6">
             {detail.description ? (
               <div>
-                <h2 className="mb-1 text-base font-semibold">About this product</h2>
-                <p className="text-sm leading-relaxed whitespace-pre-line">{detail.description}</p>
+                <h2 className={panelTitle}>About this product</h2>
+                <p className="max-w-[65ch] text-[15px] leading-relaxed whitespace-pre-line text-ink-2">{detail.description}</p>
               </div>
             ) : null}
             {detail.manufacturer_info ? (
               <div>
-                <h2 className="mb-1 text-base font-semibold">Manufacturer</h2>
-                <p className="text-sm leading-relaxed whitespace-pre-line">{detail.manufacturer_info}</p>
+                <h2 className={panelTitle}>Manufacturer</h2>
+                <p className="max-w-[65ch] text-[15px] leading-relaxed whitespace-pre-line text-ink-2">{detail.manufacturer_info}</p>
               </div>
             ) : null}
           </div>
         ) : null}
       </section>
+      {/* Room for the floating quote bar on phones and tablets (see NegotiationStrip). */}
+      {negotiation?.state === 'ready' ? <div className="h-16 lg:hidden" aria-hidden /> : null}
     </div>
+  );
+}
+
+const panelTitle = 'mb-3 font-display text-[24px] leading-tight font-medium tracking-[-0.01em]';
+
+/** Spec sheet row: tracked caption on the left, the value in the body face on the right, hairline between rows. */
+function SpecRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <tr>
+      <th scope="row" className="micro w-[44%] py-3 pr-4 text-left align-top font-semibold tracking-[0.12em] text-muted">
+        {label}
+      </th>
+      <td className="py-3 align-top break-words text-ink">{children}</td>
+    </tr>
   );
 }

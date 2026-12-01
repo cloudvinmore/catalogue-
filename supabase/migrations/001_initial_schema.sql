@@ -746,6 +746,38 @@ drop trigger if exists damage_claims_updated_at on public.damage_claims;
 create trigger damage_claims_updated_at before update on public.damage_claims
   for each row execute function app.set_updated_at();
 
+-- Update 3: optional claim video + evidence folder check (also in 009)
+-- >>> 009:claims
+-- Optional short video evidence (storage path in the claim-videos bucket).
+alter table public.damage_claims add column if not exists video_path text;
+alter table public.damage_claims drop constraint if exists damage_claims_video_path_format;
+alter table public.damage_claims add constraint damage_claims_video_path_format check (
+  video_path is null or video_path ~ '^claims/[0-9a-f-]{36}/[0-9a-f-]{36}\.(mp4|webm|mov)$'
+);
+
+-- Evidence must sit in the folder of the person who logged the claim. Uploads are only allowed into your own folder
+-- (storage policies), so nobody can attach another person's photo or clip to their claim.
+create or replace function app.guard_claim_evidence() returns trigger
+language plpgsql set search_path = '' as $$
+declare
+  v_path text;
+begin
+  if new.video_path is not null
+     and (new.logged_by is null or split_part(new.video_path, '/', 2) <> new.logged_by::text) then
+    raise exception 'The claim video must be uploaded by the person logging the claim' using errcode = '42501';
+  end if;
+  foreach v_path in array coalesce(new.photos, '{}'::text[]) loop
+    if new.logged_by is null or split_part(v_path, '/', 1) <> 'claims' or split_part(v_path, '/', 2) <> new.logged_by::text then
+      raise exception 'Claim photos must be uploaded by the person logging the claim' using errcode = '42501';
+    end if;
+  end loop;
+  return new;
+end $$;
+drop trigger if exists damage_claims_guard_evidence on public.damage_claims;
+create trigger damage_claims_guard_evidence before insert or update of photos, video_path on public.damage_claims
+  for each row execute function app.guard_claim_evidence();
+-- <<< 009:claims
+
 -- ---------------------------------------------------------------------
 -- 13. share_logs (Phase 2)
 -- ---------------------------------------------------------------------
@@ -798,9 +830,12 @@ begin
   return upper(p_prefix) || '-' || v_year || '-' || lpad(v_next::text, 4, '0');
 end $$;
 
+-- Update 3: product writes for catalogue editors (manage_products), also in 009
+-- >>> 009:upsert
 -- ---------------------------------------------------------------------
--- Atomic product + variant upsert used by the admin form and bulk import.
--- security invoker: RLS still applies (admin-only writes) + explicit check.
+-- Atomic product + variant upsert used by the product form and bulk import.
+-- security invoker: RLS still applies (products / variants writes need manage_products) + explicit check.
+-- The owner holds manage_products; so does a catalogue editor the owner switched it on for (it needs view_dp).
 -- Payload: [{ id?, sku_code, name, brand, sub_brand, categories[], description,
 --            specs{}, manufacturer_info, dp_price, mrp_price, gst_rate,
 --            pieces_per_set, tags[], is_active,
@@ -821,8 +856,8 @@ declare
   v_vcount    int := 0;
   v_has_hero  boolean;
 begin
-  if not app.is_admin() then
-    raise exception 'Only super_admin can modify products' using errcode = '42501';
+  if not app.has_permission('manage_products') then
+    raise exception 'Only the owner or a catalogue editor can change products' using errcode = '42501';
   end if;
   if jsonb_typeof(p_products) <> 'array' then
     raise exception 'payload must be an array';
@@ -935,6 +970,7 @@ begin
 
   return jsonb_build_object('products', cardinality(v_ids), 'variants', v_vcount, 'ids', to_jsonb(v_ids));
 end $$;
+-- <<< 009:upsert
 
 -- ---------------------------------------------------------------------
 -- Milestone 4: customer visit RPCs + directory indexes (006 adds the same to existing databases)
@@ -1331,3 +1367,11 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
   ('visiting-cards', 'visiting-cards', false, 1048576, array['image/webp','image/jpeg','image/png']),
   ('claim-photos',   'claim-photos',   false, 1048576, array['image/webp','image/jpeg','image/png'])
 on conflict (id) do nothing;
+
+-- Update 3: claim videos bucket (also in 009; policies in 002)
+-- >>> 009:bucket
+-- Claim videos: private, one short clip per claim. Photos stay in claim-photos (1 MB WebP).
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values
+  ('claim-videos', 'claim-videos', false, 15728640, array['video/mp4','video/webm','video/quicktime'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+-- <<< 009:bucket

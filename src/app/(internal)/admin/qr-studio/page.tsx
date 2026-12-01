@@ -1,12 +1,15 @@
 import type { Metadata } from 'next';
 import { createClient } from '@/lib/supabase/server';
+import { requirePermission } from '@/lib/auth/session';
 import { APP_URL } from '@/lib/env';
 import type { Brand } from '@/lib/types';
 import { QrStudio, type StudioProduct } from './qr-studio';
 
 export const metadata: Metadata = { title: 'QR stickers' };
 
+/** Owner and catalogue editors (manage_products). */
 export default async function QrStudioPage() {
+  await requirePermission('manage_products');
   const supabase = await createClient();
   // Price-free views: the studio never needs prices.
   const [{ data: products }, { data: variants }] = await Promise.all([
@@ -33,7 +36,7 @@ export default async function QrStudioPage() {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="text-xl font-bold">QR stickers</h1>
+        <h1 className="page-title">QR stickers</h1>
         <p className="text-sm text-muted">
           Stickers open <span className="font-medium text-ink">{APP_URL}/p/&lt;SKU&gt;</span>. Only signed-in staff can see the product; anyone else
           lands on the sign-in page.

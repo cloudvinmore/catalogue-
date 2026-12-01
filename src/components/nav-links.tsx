@@ -25,18 +25,24 @@ const ICONS: Record<IconKey, typeof House> = {
 function Badge({ n, className }: { n?: number; className?: string }) {
   if (!n) return null;
   return (
-    <span className={cn('inline-flex min-w-5 items-center justify-center rounded-full bg-ink px-1.5 text-[11px] leading-5 font-semibold text-white', className)} aria-label={`${n} in draft`}>
+    <span className={cn('inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] leading-5 font-semibold text-on-primary tabular-nums', className)} aria-label={`${n} in draft`}>
       {n > 99 ? '99+' : n}
     </span>
   );
 }
 
-/** Fixed bottom bar for phones and tablets. Scan is the one filled, primary destination. */
+/**
+ * Floating tab bar for phones and tablets: a frosted pill that sits above the home indicator, five tabs at most.
+ * Scan is the one filled, primary destination; the current tab gets a tinted pill behind its icon.
+ */
 export function BottomNav({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/92 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
-      <ul className="mx-auto grid max-w-lg" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
+    <nav aria-label="Main" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[calc(0.625rem+env(safe-area-inset-bottom))] lg:hidden">
+      <ul
+        className="pointer-events-auto mx-auto grid max-w-md rounded-[26px] border border-line/80 bg-surface/88 p-1 shadow-float backdrop-blur-xl backdrop-saturate-150"
+        style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
+      >
         {items.map((item) => {
           const Icon = ICONS[item.icon];
           const active = isActive(item, pathname);
@@ -46,11 +52,19 @@ export function BottomNav({ items }: { items: NavItem[] }) {
               <Link
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
-                className={cn('flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium', active || primary ? 'text-ink' : 'text-muted')}
+                className={cn(
+                  'flex h-[58px] flex-col items-center justify-center gap-[3px] rounded-[22px] text-[10.5px] font-semibold tracking-[0.01em] transition-colors duration-200',
+                  active ? 'text-primary' : primary ? 'text-ink' : 'text-muted hover:text-ink',
+                )}
               >
-                <span className={cn('relative flex h-8 w-12 items-center justify-center rounded-full transition-colors', primary ? 'bg-ink text-white' : active ? 'bg-ink/8' : '')}>
-                  <Icon className="size-[22px]" strokeWidth={active || primary ? 2.2 : 1.8} />
-                  <Badge n={item.badge} className="absolute -top-0.5 right-0 ring-2 ring-white" />
+                <span
+                  className={cn(
+                    'relative flex h-8 w-12 items-center justify-center rounded-full transition-colors duration-200',
+                    primary ? 'bg-primary text-on-primary' : active ? 'bg-primary/10' : '',
+                  )}
+                >
+                  <Icon className="size-[21px]" strokeWidth={active || primary ? 2 : 1.6} />
+                  <Badge n={item.badge} className="absolute -top-1 -right-0.5 ring-2 ring-surface" />
                 </span>
                 {item.label}
               </Link>
@@ -70,23 +84,23 @@ function SideLink({ item, pathname }: { item: NavItem; pathname: string }) {
       href={item.href}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors',
-        active ? 'bg-white text-ink shadow-[0_0_0_1px_var(--line)]' : 'text-muted hover:bg-ink/5 hover:text-ink',
+        'group flex items-center gap-3 rounded-full px-3.5 py-2.5 text-[14px] font-medium transition-colors duration-200',
+        active ? 'bg-surface text-ink shadow-[0_0_0_1px_var(--line)]' : 'text-muted hover:bg-ink/[0.04] hover:text-ink',
       )}
     >
-      <Icon className="size-[18px]" strokeWidth={active ? 2.2 : 1.8} />
+      <Icon className={cn('size-[18px]', active ? 'text-primary' : '')} strokeWidth={active ? 2 : 1.6} />
       <span className="flex-1">{item.label}</span>
       <Badge n={item.badge} />
     </Link>
   );
 }
 
-/** Desktop sidebar links: the same destinations as the bottom bar, plus the admin pages. */
+/** Desktop sidebar links: the same destinations as the bottom bar, plus the admin pages under a quiet group label. */
 export function SideNav({ main, manage }: { main: NavItem[]; manage: NavItem[] }) {
   const pathname = usePathname();
   return (
-    <nav aria-label="Main" className="flex flex-col gap-6">
-      <ul className="flex flex-col gap-1">
+    <nav aria-label="Main" className="flex flex-col gap-7">
+      <ul className="flex flex-col gap-0.5">
         {main.map((item) => (
           <li key={item.href}>
             <SideLink item={item} pathname={pathname} />
@@ -95,8 +109,8 @@ export function SideNav({ main, manage }: { main: NavItem[]; manage: NavItem[] }
       </ul>
       {manage.length ? (
         <div>
-          <p className="mb-1.5 px-3 text-xs font-semibold text-muted">Manage</p>
-          <ul className="flex flex-col gap-1">
+          <p className="micro mb-2 px-3.5 text-muted">Manage</p>
+          <ul className="flex flex-col gap-0.5">
             {manage.map((item) => (
               <li key={item.href}>
                 <SideLink item={item} pathname={pathname} />

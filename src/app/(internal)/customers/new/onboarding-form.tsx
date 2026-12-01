@@ -281,7 +281,7 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
                 role="radio"
                 aria-checked={segment === s}
                 onClick={() => setSegment(s)}
-                className={cn('rounded-2xl border p-3 text-left transition-colors', segment === s ? 'border-ink bg-ink text-white' : 'border-line-strong bg-surface hover:border-ink')}
+                className={cn('rounded-2xl border p-3 text-left transition-colors', segment === s ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface hover:border-primary')}
               >
                 <span className="block font-semibold">{SEGMENT_LABEL[s]}</span>
                 <span className={cn('block text-sm', segment === s ? 'text-white/70' : 'text-muted')}>{SEGMENT_NOTE[s]}</span>
@@ -311,7 +311,7 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
                   autoCapitalize="characters"
                   autoComplete="off"
                   placeholder="32AABCH1234A1Z5"
-                  className="h-12 flex-1 font-mono text-base tracking-wide uppercase"
+                  className="h-12 flex-1 tabular-nums text-base tracking-wide uppercase"
                 />
               </div>
             </Field>
@@ -326,7 +326,7 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
                 <ul className="flex flex-col gap-1">
                   {MOCK_TEST_GSTINS.map((t) => (
                     <li key={t.gstin}>
-                      <button type="button" className="font-mono underline underline-offset-4" onClick={() => { setGstin(t.gstin); setGst(null); setGstError(null); }}>
+                      <button type="button" className="tabular-nums tracking-[0.03em] underline underline-offset-4" onClick={() => { setGstin(t.gstin); setGst(null); setGstError(null); }}>
                         {t.gstin}
                       </button>{' '}
                       {t.health === 'HEALTHY' ? 'healthy' : t.health === 'CAUTION' ? 'caution' : 'high risk'}: {t.note}
@@ -387,7 +387,7 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
                 role="radio"
                 aria-checked={brand === b}
                 onClick={() => setBrand(b)}
-                className={cn('rounded-2xl border px-2 py-3 text-center text-sm font-semibold transition-colors', brand === b ? 'border-ink bg-ink text-white' : 'border-line-strong bg-surface hover:border-ink')}
+                className={cn('rounded-2xl border px-2 py-3 text-center text-sm font-semibold transition-colors', brand === b ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface hover:border-primary')}
               >
                 {SESSION_BRAND_LABEL[b]}
                 <span className={cn('block text-xs font-normal', brand === b ? 'text-white/70' : 'text-muted')}>with General</span>
@@ -437,10 +437,10 @@ function AlreadyVisitedSuggestions({
 }) {
   if (hidden || suggestions.length === 0) return null;
   return (
-    <section aria-label="Already visited" className="rounded-2xl border border-ink/25 bg-paper p-3.5">
+    <section aria-label="Already visited" className="rounded-2xl border border-primary/25 bg-paper p-3.5">
       <div className="mb-2.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="flex size-6 items-center justify-center rounded-full bg-ink text-white">
+          <span className="flex size-6 items-center justify-center rounded-full bg-primary text-on-primary">
             <Repeat2 className="size-3.5" />
           </span>
           <p className="text-sm font-semibold">Already Visited</p>

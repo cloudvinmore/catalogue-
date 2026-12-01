@@ -6,7 +6,7 @@ const tone: Record<OrderStatus, string> = {
   QUOTATION_SENT: 'border-ink/25 bg-ink/5 text-ink',
   PENDING_STOCK_CHECK: 'border-accent/40 bg-accent/10 text-accent-strong',
   STOCK_VERIFIED: 'border-ok/30 bg-ok/5 text-ok',
-  PI_LOCKED: 'border-ink bg-ink text-white',
+  PI_LOCKED: 'border-primary bg-primary text-on-primary',
   ADVANCE_PAID: 'border-ok/40 bg-ok/10 text-ok',
   FULLY_PAID: 'border-ok bg-ok text-white',
   CANCELLED: 'border-line bg-paper text-muted line-through',

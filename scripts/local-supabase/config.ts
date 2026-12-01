@@ -122,6 +122,19 @@ export const DEV_USERS: readonly DevUser[] = [
     label: 'Accounts (team of EMP-004)',
     managerCode: 'EMP-004',
   },
+  // Update 3: a digital marketing person the owner made a catalogue editor (manage_products, which needs dealer price).
+  // No customers or orders, so the Home banner and product checks run with exactly the editor's rights.
+  {
+    id: '00000000-0000-4000-8000-00000000000b',
+    code: 'EMP-006',
+    name: 'Local Catalogue Editor',
+    designation: 'Digital Marketing Executive',
+    department: 'Sales & Marketing',
+    role: 'sales_staff',
+    password: 'Catalogue@12345',
+    label: 'Catalogue editor (manage_products)',
+    permissions: { view_catalogue: true, view_mrp: true, view_dp: true, manage_customers: false, create_orders: false, verify_stock: false, log_claims: true, manage_products: true, manage_team: false },
+  },
   // Phase B: people that exist on the real roster, seeded so the permission and control-panel checks run without the private spreadsheet.
   // The roster import updates these in place (same codes) and leaves their passwords alone.
   {

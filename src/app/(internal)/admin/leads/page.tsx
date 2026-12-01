@@ -11,7 +11,7 @@ import { LeadsView } from './leads-view';
 export const metadata: Metadata = { title: 'Expo leads' };
 
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<LeadFilters> }) {
-  await requireRole(['super_admin']); // owner only: sales and warehouse are redirected home
+  await requireRole(['super_admin']); // owner only: sales, warehouse and catalogue editors are redirected home
   const sp = await searchParams;
   const { rows, tags, salesmen, truncated } = await listLeads(sp);
   const active = Object.values(sp).some(Boolean);
@@ -19,7 +19,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className="text-[26px] leading-tight font-semibold md:text-3xl">Expo leads</h1>
+        <h1 className="page-title">Expo leads</h1>
         <p className="text-muted">Every visitor saved at the expo. Filter, then export the rows you see.</p>
       </div>
 
