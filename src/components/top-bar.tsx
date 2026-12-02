@@ -3,6 +3,9 @@ import Link from 'next/link';
 import { AccountMenu } from '@/components/account-menu';
 import { GlobalSearch } from '@/components/global-search';
 import { PresentationControls } from '@/components/presentation-controls';
+import { PresentEntry } from '@/components/present-entry';
+import { canAccess } from '@/lib/auth/permissions';
+import { canOpen } from '@/lib/nav';
 import { TopBarMark } from '@/components/top-bar-mark';
 import type { CategoryChip, PriceMode } from '@/lib/catalogue-shared';
 import type { ActiveCustomer } from '@/lib/customer-shared';
@@ -21,6 +24,7 @@ export function TopBar({
   brand,
   draftCount = 0,
   ordersPlacement = null,
+  presenting = false,
 }: {
   profile: SessionProfile;
   categories: CategoryChip[];
@@ -31,7 +35,11 @@ export function TopBar({
   draftCount?: number;
   /** Where Orders already sits in the nav ('bar', 'side' or null); the customer strip only links it where the nav does not. */
   ordersPlacement?: 'bar' | 'side' | null | 'none';
+  /** Customer view: only the brand mark stays. */
+  presenting?: boolean;
 }) {
+  // Customer view is for the people who present: sales (they attend customers) and the owner. Never warehouse (no prices).
+  const canPresent = canAccess(profile, 'view_mrp') && (profile.role === 'super_admin' || canAccess(profile, 'manage_customers'));
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur-md transition-colors duration-300">
       <div className="brand-signature-bar hidden h-[2px] w-full bg-gradient-to-r from-primary via-gold to-primary/40" aria-hidden />
@@ -46,13 +54,27 @@ export function TopBar({
           <TopBarMark view={brand} />
         </Suspense>
         <div className="flex items-center gap-1">
-          {profile.permissions.view_catalogue ? <GlobalSearch categories={categories} /> : null}
-          <div className="lg:hidden">
-            <AccountMenu fullName={profile.full_name} role={ROLE_LABEL[profile.role]} department={profile.department} />
-          </div>
+          {presenting ? null : (
+            <>
+              {canPresent ? <PresentEntry /> : null}
+              {profile.permissions.view_catalogue ? <GlobalSearch categories={categories} /> : null}
+              <div className="lg:hidden">
+                <AccountMenu fullName={profile.full_name} role={ROLE_LABEL[profile.role]} department={profile.department} />
+              </div>
+            </>
+          )}
         </div>
       </div>
-      {priceMode && customer ? <PresentationControls customer={customer} brand={brand} draftCount={draftCount} ordersPlacement={ordersPlacement} /> : null}
+      {!presenting && priceMode && customer ? (
+        <PresentationControls
+          customer={customer}
+          brand={brand}
+          draftCount={draftCount}
+          ordersPlacement={ordersPlacement}
+          canOpenCustomers={canOpen(profile, '/customers')}
+          canOpenOrders={canOpen(profile, '/orders')}
+        />
+      ) : null}
     </header>
   );
 }

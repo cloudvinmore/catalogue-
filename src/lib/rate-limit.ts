@@ -21,6 +21,11 @@ export function rateLimit(key: string, limit: number, windowMs: number): { ok: b
   return { ok: true, retryAfterSec: 0 };
 }
 
+/** Forget a key's hits (a correct PIN ends the run of wrong ones). */
+export function resetRateLimit(key: string): void {
+  buckets.delete(key);
+}
+
 export function clientIp(headers: Headers): string {
   return headers.get('x-forwarded-for')?.split(',')[0]?.trim() || headers.get('x-real-ip') || 'unknown';
 }

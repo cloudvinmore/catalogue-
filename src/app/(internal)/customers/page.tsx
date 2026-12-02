@@ -11,12 +11,12 @@ import { getActiveCustomer } from '@/lib/customer-session';
 import { getCustomerDetail, listCustomers } from '@/lib/customers';
 import { SEGMENTS, SEGMENT_LABEL, SESSION_BRAND_LABEL, type Segment, type SessionBrand } from '@/lib/customer-shared';
 import { HEALTH_LABEL } from '@/lib/gst/types';
-import { cn } from '@/lib/utils';
+import { cn, safeNextPath } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Customers' };
 
 const PAGE = 40;
-type Search = { q?: string; segment?: string; health?: string; show?: string; browse?: string };
+type Search = { q?: string; segment?: string; health?: string; show?: string; browse?: string; find?: string; next?: string };
 const HEALTHS = ['HEALTHY', 'CAUTION', 'HIGH_RISK', 'NOT_CHECKED'] as const;
 
 const chip = 'press hit-44 inline-flex h-10 shrink-0 items-center whitespace-nowrap rounded-full border px-4 text-[13.5px] font-medium';
@@ -30,7 +30,10 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const limit = Math.min(Math.max(Number(sp.show) || PAGE, PAGE), 400);
   const q = sp.q?.trim().slice(0, 60) || undefined;
   const activeCustomer = await getActiveCustomer();
-  const showDirectory = !activeCustomer || Boolean(q || sp.segment || sp.health || sp.browse === '1');
+  const finding = sp.find === '1';
+  const next = safeNextPath(sp.next, '') || undefined; // the product that sent them here, carried to "Start new visit"
+  const nextQuery = next ? `?next=${encodeURIComponent(next)}` : '';
+  const showDirectory = !activeCustomer || finding || Boolean(q || sp.segment || sp.health || sp.browse === '1');
 
   const [{ rows, hasMore }, activeDetail] = await Promise.all([
     showDirectory ? listCustomers({ q, segment: sp.segment, health: sp.health, limit }) : Promise.resolve({ rows: [], hasMore: false }),
@@ -39,7 +42,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
 
   const href = (patch: Partial<Search>) => {
     const next = new URLSearchParams();
-    for (const [k, v] of Object.entries({ q, segment: sp.segment, health: sp.health, browse: sp.browse, ...patch })) if (v) next.set(k, String(v));
+    for (const [k, v] of Object.entries({ q, segment: sp.segment, health: sp.health, browse: sp.browse, find: sp.find, next, ...patch })) if (v) next.set(k, String(v));
     const qs = next.toString();
     return qs ? `/customers?${qs}` : '/customers';
   };
@@ -55,7 +58,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           <h1 className="page-title">Customers</h1>
           <p className="mt-1.5 text-sm text-muted sm:text-[15px]">Dealers and visitors saved from every visit.</p>
         </div>
-        <Link href="/customers/new" className={cn(buttonVariants(), 'shrink-0')}>
+        <Link href={`/customers/new${nextQuery}`} className={cn(buttonVariants(), 'shrink-0')}>
           <UserPlus /> New visit
         </Link>
       </div>
@@ -154,6 +157,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
             <input
               name="q"
               defaultValue={q}
+              autoFocus={finding}
               placeholder="Name, business, mobile or GSTIN"
               aria-label="Search customers"
               autoComplete="off"
@@ -162,6 +166,8 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
             {sp.segment ? <input type="hidden" name="segment" value={sp.segment} /> : null}
             {sp.health ? <input type="hidden" name="health" value={sp.health} /> : null}
             {sp.browse ? <input type="hidden" name="browse" value={sp.browse} /> : null}
+            {finding ? <input type="hidden" name="find" value="1" /> : null}
+            {next ? <input type="hidden" name="next" value={next} /> : null}
           </form>
 
           <div className="flex flex-col gap-2.5">
@@ -214,7 +220,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
             <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
               {rows.map((c) => (
                 <li key={c.id}>
-                  <Link href={`/customers/${c.id}`} className="flex items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-tint/50">
+                  <Link href={`/customers/${c.id}${nextQuery}`} className="flex items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-tint/50">
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[15px] font-semibold text-ink">{c.business_name || c.full_name}</p>
                       <p className="mt-0.5 truncate text-sm text-muted tabular-nums">

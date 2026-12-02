@@ -1,5 +1,6 @@
 import 'server-only';
 import { NextResponse } from 'next/server';
+import { getPresenting } from '@/lib/customer-session';
 import { authorizePermission } from '@/lib/auth/session';
 import { OrderError } from '@/lib/orders';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
@@ -19,6 +20,8 @@ export async function guardSalesRoute(
 ): Promise<{ ok: true; profile: SessionProfile } | { ok: false; res: NextResponse }> {
   const auth = await authorizePermission(['create_orders', 'verify_stock']);
   if (!auth.ok) return { ok: false, res: json({ ok: false, error: auth.error }, auth.error.includes('session') ? 401 : 403) };
+  // The customer is holding the tablet: no order, document or payment action until staff exit customer view.
+  if (await getPresenting(auth.profile.id)) return { ok: false, res: json({ ok: false, error: 'Exit customer view first.' }, 403) };
   if (opts.needsJson !== false && !(req.headers.get('content-type') ?? '').includes('application/json')) {
     return { ok: false, res: json({ ok: false, error: 'Send JSON.' }, 415) };
   }

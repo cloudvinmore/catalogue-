@@ -2,8 +2,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { X } from 'lucide-react';
-import { getBrandView, getCategoryChips, getViewer, listCatalogue } from '@/lib/catalogue';
+import { brandSplitAllowed, getBrandView, getCategoryChips, getViewer, listCatalogue } from '@/lib/catalogue';
 import { canAccess } from '@/lib/auth/permissions';
+import { canOpen } from '@/lib/nav';
 import { BRAND_VIEW_LABEL, themeForView, type BrandView } from '@/lib/catalogue-shared';
 import { BrandSwitcher } from '@/components/brand-switcher';
 import { BrandThemeSync } from '@/components/brand-theme-sync';
@@ -43,10 +44,11 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
   ]);
 
   // Quick-reference mode: nobody is being presented to and no catalogue was picked or searched yet, so ask which one to browse.
-  const choosing = !viewer.customer && !sp.brand && !q && !cat;
-  const showPriceToggle = Boolean(viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
-  const showVisitHint = Boolean(!viewer.customer && canAccess(viewer.profile, 'manage_customers'));
-  const heading = choosing || view === 'BOTH' ? 'collection' : BRAND_VIEW_LABEL[view];
+  const split = brandSplitAllowed(viewer);
+  const choosing = split && !viewer.customer && !sp.brand && !q && !cat;
+  const showPriceToggle = Boolean(!viewer.presenting && viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
+  const showVisitHint = Boolean(!viewer.presenting && !viewer.customer && canOpen(viewer.profile, '/customers/new'));
+  const heading = !split ? 'All products' : choosing || view === 'BOTH' ? 'collection' : BRAND_VIEW_LABEL[view];
 
   const href = (patch: Partial<Search>) => {
     const next = new URLSearchParams();
@@ -76,11 +78,11 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
           </div>
         </div>
         {showPriceToggle && viewer.priceMode ? (
-          <PriceModeToggle mode={viewer.priceMode} locked={viewer.priceLocked} />
+          <PriceModeToggle mode={viewer.priceMode} lockReason={viewer.lockReason} segment={viewer.customer?.segment} />
         ) : null}
       </div>
 
-      {choosing ? (
+      {!split ? null : choosing ? (
         <CatalogueChooser current={view} />
       ) : (
         <div className="flex flex-col gap-2">
@@ -103,7 +105,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
         </div>
       )}
 
-      {categories.length ? <CategoryChipRow categories={categories} active={cat} brand={sp.brand ? view : undefined} /> : null}
+      {categories.length ? <CategoryChipRow categories={categories} active={cat} brand={split && sp.brand ? view : undefined} /> : null}
 
       {q || cat ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">

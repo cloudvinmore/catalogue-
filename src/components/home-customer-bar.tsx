@@ -39,10 +39,13 @@ export function HomeCustomerBar({
   active,
   catalogueHref,
   ordersPlacement = null,
+  canOpenCustomers,
 }: {
   active: ActiveBarCustomer | null;
   catalogueHref: string;
   ordersPlacement?: 'bar' | 'side' | null | 'none';
+  /** canOpen(profile, '/customers'): without it no link into the customer pages is rendered. */
+  canOpenCustomers: boolean;
 }) {
   const router = useRouter();
   const boxRef = useRef<HTMLDivElement>(null);
@@ -123,9 +126,11 @@ export function HomeCustomerBar({
                 Their orders
               </Link>
             ) : null}
-            <Link href={`/customers/${active.customerId}`} className={buttonVariants({ variant: 'outline' })}>
-              Profile
-            </Link>
+            {canOpenCustomers ? (
+              <Link href={`/customers/${active.customerId}`} className={buttonVariants({ variant: 'outline' })}>
+                Profile
+              </Link>
+            ) : null}
             <button
               type="button"
               disabled={pending}
@@ -196,7 +201,8 @@ export function HomeCustomerBar({
                         onClick={() =>
                           start(async () => {
                             const res = await startCustomerSession(h.id);
-                            if (res && !res.ok) setError(res.error);
+                            if (res.ok) router.push(res.data.redirect);
+                            else setError(res.error);
                           })
                         }
                         className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-tint/60 disabled:opacity-60"
@@ -221,9 +227,11 @@ export function HomeCustomerBar({
           ) : null}
         </div>
 
-        <Link href="/customers/new" className={cn(buttonVariants(), 'shrink-0 px-5')}>
-          <Plus className="size-4" /> New customer visit
-        </Link>
+        {canOpenCustomers ? (
+          <Link href="/customers/new" className={cn(buttonVariants(), 'shrink-0 px-5')}>
+            <Plus className="size-4" /> New customer visit
+          </Link>
+        ) : null}
       </div>
       {error ? (
         <p role="alert" className="mt-2 text-xs text-danger">

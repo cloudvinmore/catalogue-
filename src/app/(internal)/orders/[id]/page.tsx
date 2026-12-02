@@ -8,6 +8,7 @@ import { SegmentBadge } from '@/components/customer-badges';
 import { buttonVariants } from '@/components/ui/button';
 import { UUID_RE } from '@/lib/api-utils';
 import { canAccess } from '@/lib/auth/permissions';
+import { canOpen } from '@/lib/nav';
 import { requirePermission } from '@/lib/auth/session';
 import { getActiveCustomer } from '@/lib/customer-session';
 import { isB2B } from '@/lib/customer-shared';
@@ -74,9 +75,13 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted">
-          <Link href={`/customers/${c.id}`} className="font-semibold text-ink underline-offset-4 hover:text-primary hover:underline">
-            {c.business || c.name}
-          </Link>
+          {canOpen(profile, '/customers') ? (
+            <Link href={`/customers/${c.id}`} className="font-semibold text-ink underline-offset-4 hover:text-primary hover:underline">
+              {c.business || c.name}
+            </Link>
+          ) : (
+            <span className="font-semibold text-ink">{c.business || c.name}</span>
+          )}
           <SegmentBadge segment={c.segment} short />
           {order.revisionOfId ? (
             <Link href={`/orders/${order.revisionOfId}`} className="tabular-nums underline-offset-4 hover:text-ink hover:underline">

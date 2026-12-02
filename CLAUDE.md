@@ -197,3 +197,8 @@ before any SQL/RLS change. New screens: frontend-design while building, then web
 - The database refuses dealer price for retail and architects (`orders_guard_tier`, `order_items_guard_tier`). A revision may keep the earlier MRP of the same customer's MRP document.
 - `auth_attempts`, `auth_fail*` and `profiles.must_change_password` are service-role only.
 - `loadClaimLinkMeta` uses `claim_link_labels` with the user's session (no service-role reads in `src/lib/claims.ts`). Details: `docs/DB_SCHEMA.md`.
+
+## Links, brand split and customer view (Launch plan Phase 2)
+- **No dead ends**: show a cross-feature link only when `canOpen(profile, href)` (`src/lib/nav.ts`, `ROUTE_PERMISSION` mirrors the page guards and the middleware gates; change them together). `requirePermission` denies to `/?denied=<flag>`; Home names the missing switch. Visit actions return `{ data: { redirect } }` through `safeNextPath(next, '/catalogue')`.
+- **Brand split is a dealer choice**: `brandSplitAllowed(viewer)`; a retail or architect visit always shows BOTH (`getBrandView` ignores `?brand=` and the cookie). `Viewer.lockReason` drives the "Retail · MRP locked" chip.
+- **Customer view** (`indfurn_present`, `src/lib/present-cookie.ts`, 4 h): `viewer.presenting` => MRP-only columns even for dealers, no staff chrome, SKU codes or quote strip. Middleware allows only `/catalogue`, `/products/*`, `/p/*`, `/api/search` (presence check; a cookie of another account is dropped); `guardSalesRoute` answers 403; sign-in and sign-out clear it. `deactivateVisit` deliberately does not. Enter: people with `view_mrp` and `manage_customers`, or the owner.

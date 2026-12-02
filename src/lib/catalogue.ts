@@ -3,7 +3,7 @@ import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
 import { getSessionProfile } from '@/lib/auth/session';
-import { getActiveCustomer } from '@/lib/customer-session';
+import { getActiveCustomer, getPresenting } from '@/lib/customer-session';
 import { isB2B, isMrpOnlySegment, type ActiveCustomer } from '@/lib/customer-shared';
 import { canAccess } from '@/lib/auth/permissions';
 import { assertPriceFree, guardPricePayload, type PriceAccess } from '@/lib/price-guard';
@@ -44,8 +44,12 @@ export type Viewer = {
   priceMode: PriceMode | null; // null = no prices at all
   /** The customer being presented to (sales/admin only; always null for warehouse). */
   customer: ActiveCustomer | null;
-  /** True while presenting to a retail buyer or architect: the price view cannot be switched to dealer price. */
+  /** True when the price view cannot be switched to dealer price. */
   priceLocked: boolean;
+  /** Why it is locked: the customer's segment, no view_dp, or customer view with nobody selected. */
+  lockReason: 'segment' | 'no_dp' | 'presenting' | null;
+  /** Customer view: the customer is holding the tablet. MRP columns only, no staff chrome. */
+  presenting: boolean;
 };
 
 export const getViewer = cache(async (): Promise<Viewer | null> => {
@@ -56,27 +60,44 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
   let priceMode: PriceMode | null = null;
   let customer: ActiveCustomer | null = null;
   let priceLocked = false;
+  let lockReason: Viewer['lockReason'] = null;
+  const presenting = await getPresenting(profile.id);
   if (priced) {
     customer = await getActiveCustomer();
     const pref = (await cookies()).get(PRICE_MODE_COOKIE)?.value;
-    if (customer && isMrpOnlySegment(customer.segment)) {
+    if (presenting) {
+      // Even for a dealer: whoever holds the tablet gets MRP-only COLUMNS (dp_price is never selected).
+      priceMode = 'mrp';
+      priceLocked = true;
+      lockReason = customer ? 'segment' : 'presenting';
+    } else if (customer && isMrpOnlySegment(customer.segment)) {
       // Rule 2: retail buyers and architects get MRP-only COLUMNS from the server (dp_price is never selected), not a hidden DP.
       priceMode = 'mrp';
       priceLocked = true;
+      lockReason = 'segment';
     } else if (!canDp) {
       // No view_dp: MRP only, whatever the customer or the cookie says (the toggle is not even rendered).
       priceMode = 'mrp';
       priceLocked = true;
+      lockReason = 'no_dp';
     } else if (customer && isB2B(customer.segment)) {
       priceMode = pref === 'mrp' ? 'mrp' : 'dealer'; // dealers see DP + MRP unless staff chose to hide DP on screen
     } else {
       priceMode = pref === 'dealer' ? 'dealer' : 'mrp';
     }
   }
-  return { profile, priced, priceMode, customer, priceLocked };
+  return { profile, priced, priceMode, customer, priceLocked, lockReason, presenting };
 });
 
+/** The VESLA / Wonderwud split is a dealer choice: retail buyers and architects always see everything. */
+export function brandSplitAllowed(viewer: Viewer): boolean {
+  return !viewer.customer || isB2B(viewer.customer.segment);
+}
+
 export async function getBrandView(param?: string): Promise<BrandView> {
+  const viewer = await getViewer();
+  // Ignores ?brand= and the remembered cookie while a retail or architect visit is active.
+  if (viewer?.customer && isMrpOnlySegment(viewer.customer.segment)) return 'BOTH';
   return parseBrandView(param) ?? parseBrandView((await cookies()).get(BRAND_COOKIE)?.value) ?? DEFAULT_BRAND_VIEW;
 }
 
@@ -188,7 +209,7 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
 /** Resolve a sticker/URL SKU (product SKU or colour SKU) to a product id the viewer may see. */
 export async function resolveSku(viewer: Viewer, sku: string): Promise<{ productId: string; variantSku: string | null } | null> {
   const supabase = await createClient();
-  const isAdmin = viewer.profile.role === 'super_admin';
+  const isAdmin = viewer.profile.role === 'super_admin' && !viewer.presenting;
   // Admin may open hidden products through the base tables; everyone else uses the public views.
   const variantSource = isAdmin ? 'product_variants' : 'product_variants_public';
   const productSource = isAdmin ? 'products' : 'products_public';
@@ -202,7 +223,7 @@ export async function resolveSku(viewer: Viewer, sku: string): Promise<{ product
 export async function getProductDetail(viewer: Viewer, productId: string): Promise<ProductDetail | null> {
   const supabase = await createClient();
   const priced = viewer.priced && viewer.priceMode;
-  const isAdmin = viewer.profile.role === 'super_admin';
+  const isAdmin = viewer.profile.role === 'super_admin' && !viewer.presenting;
 
   const productQuery = priced
     ? supabase.from(pricedSource(viewer)).select(`${DETAIL_COLS}, gst_rate, ${priceCols(viewer.priceMode!)}`).eq('id', productId)

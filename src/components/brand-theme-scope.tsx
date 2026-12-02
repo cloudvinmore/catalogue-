@@ -13,11 +13,11 @@ const THEMED = /^\/($|catalogue(\/|$)|products\/|p\/)/;
  * synchronized across client navigations. Server-renders immediately from the URL or session cookie for
  * zero-flash initial paint, then follows `BrandThemeSync` overrides on catalogue and product pages.
  */
-export function BrandThemeScope({ view, className, children }: { view: BrandView; className?: string; children: React.ReactNode }) {
+export function BrandThemeScope({ view, lockView = false, className, children }: { view: BrandView; /** No brand split: ignore ?brand=. */ lockView?: boolean; className?: string; children: React.ReactNode }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const override = useBrandThemeOverride();
-  const fromUrl = pathname.startsWith('/catalogue') ? parseBrandView(params.get('brand')) : null;
+  const fromUrl = !lockView && pathname.startsWith('/catalogue') ? parseBrandView(params.get('brand')) : null;
 
   const themed = THEMED.test(pathname);
   const baseline = themed ? themeForView(fromUrl ?? view) : 'default';

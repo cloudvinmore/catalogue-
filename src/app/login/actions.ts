@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase/server';
 import { EMPLOYEE_CODE_RE, employeeEmail, normalizeEmployeeCode } from '@/lib/auth/employee';
 import { isInternalRole } from '@/lib/auth/roles';
 import { effectivePermissions, getHomeRouteForUser } from '@/lib/auth/permissions';
-import { deactivateVisit } from '@/lib/customer-session';
+import { deactivateVisit, stopPresenting } from '@/lib/customer-session';
 import { STAFF_LOGIN_PATH, parsePortal, roleAllowedInPortal } from '@/lib/auth/portal';
 import type { UserRole } from '@/lib/types';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
@@ -56,6 +56,7 @@ export async function signIn(_prev: SignInState, formData: FormData): Promise<Si
     return { error: GENERIC_ERROR };
   }
 
+  await stopPresenting();
   await deactivateVisit(); // never inherit the previous person's active customer on a shared device
   const role = profile.role as UserRole;
   const home = getHomeRouteForUser({ role, permissions: effectivePermissions(role, profile.department, profile.permissions) });
@@ -69,5 +70,6 @@ export async function signOut() {
   const supabase = await createClient();
   await supabase.auth.signOut();
   await deactivateVisit();
+  await stopPresenting();
   redirect(STAFF_LOGIN_PATH);
 }

@@ -2,10 +2,11 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ArrowRight, Boxes, ClipboardList, Contact, Download, FileSpreadsheet, ImageIcon, QrCode, ScanLine, Settings, TriangleAlert, UserPlus, Users, UsersRound } from 'lucide-react';
 import { can, type Capability } from '@/lib/auth/roles';
-import { getBrandView, getCategoryChips, getHeroBannerSlides, getViewer, listCatalogue } from '@/lib/catalogue';
+import { PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
+import { brandSplitAllowed, getBrandView, getCategoryChips, getHeroBannerSlides, getViewer, listCatalogue } from '@/lib/catalogue';
 import { BRAND_VIEW_LABEL, categoryHref, type BrandView } from '@/lib/catalogue-shared';
 import { getCustomerDetail } from '@/lib/customers';
-import { navPlacement, shortcutClass } from '@/lib/nav';
+import { canOpen, navPlacement, shortcutClass } from '@/lib/nav';
 import { ROLE_LABEL } from '@/lib/types';
 import { HomeCustomerBar, type ActiveBarCustomer } from '@/components/home-customer-bar';
 import { HomeHero } from '@/components/home-hero';
@@ -69,7 +70,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     profile.department && profile.department !== ROLE_LABEL[profile.role]
       ? `${ROLE_LABEL[profile.role]} · ${profile.department}`
       : (profile.designation ?? ROLE_LABEL[profile.role]);
-  const deniedNote = denied ? <Alert tone="error">That page is not available for your account.</Alert> : null;
+  const missing = PERMISSIONS.includes(denied as Permission) ? PERMISSION_LABEL[denied as Permission].label : null;
+  const deniedNote = denied ? (
+    <Alert tone="error">{missing ? `This needs the "${missing}" switch. Ask your manager.` : 'That page is not available for your account.'}</Alert>
+  ) : null;
   // Shortcuts never repeat the nav: left out when the bottom bar has the page, hidden from 1024px when only the sidebar has it.
   const placed = (list: Action[]) =>
     list.flatMap((a) => {
@@ -196,7 +200,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <p className="text-xs text-muted">{roleSubtitle}</p>
         </div>
 
-        {browse ? (
+        {browse && brandSplitAllowed(viewer) ? (
           <div translate="no" className="flex items-center gap-1.5">
             {QUICK_BRANDS.map((b) => (
               <Link
@@ -224,7 +228,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <h1 className="page-title">{roleSubtitle}</h1>
       )}
 
-      {canCustomers ? <HomeCustomerBar active={activeBar} catalogueHref={exploreHref} ordersPlacement={ordersPlacement} /> : null}
+      {canCustomers ? <HomeCustomerBar active={activeBar} catalogueHref={exploreHref} ordersPlacement={ordersPlacement} canOpenCustomers={canOpen(profile, '/customers')} /> : null}
 
       {browse && catalogueSample.cards.length > 0 ? (
         <section aria-labelledby="featured-h" className="flex flex-col gap-4">

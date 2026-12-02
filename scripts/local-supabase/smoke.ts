@@ -22,6 +22,7 @@ import { emptySpecs, productSchema, specsFromJson } from '../../src/lib/validati
 import { CLAIM_VIDEO_BUCKET, MAX_CLAIM_VIDEO_BYTES, checkClaimVideo } from '../../src/lib/validation/claim';
 import { parseRange } from './storage';
 import { LAUNCH_SEED } from './seed-dev';
+import { encodePresentCookie } from '../../src/lib/present-cookie';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail?: unknown) {
@@ -1692,7 +1693,7 @@ async function main() {
       const closedSearch = await call('/api/search?q=chair', { cookie: iwCookie });
       const closedHome = await (await call('/', { cookie: iwCookie })).text();
       // pages with a loading.tsx stream a skeleton first, so their refusal arrives as an in-stream redirect (200) instead of a 307; either way no product data is sent
-      const refusedPage = async (r: Response) => (r.status === 307 && pathOf(r) === '/') || (r.status === 200 && /NEXT_REDIRECT;replace;\/\?denied=1/.test(await r.text()));
+      const refusedPage = async (r: Response) => (r.status === 307 && pathOf(r) === '/') || (r.status === 200 && /NEXT_REDIRECT;replace;\/\?denied=/.test(await r.text()));
       const refusals = await Promise.all(closed.map(refusedPage));
       check('without view_catalogue: catalogue, scan and product pages are refused, search answers 403, and the shell has no Catalogue or Scan', refusals.every(Boolean) && closedSearch.status === 403 && !/href="\/catalogue"|href="\/scan"/.test(closedHome), { refusals, status: closed.map((r) => r.status) });
       await svc.from('profiles').update({ permissions: { view_catalogue: true, log_claims: true } }).eq('employee_code', 'IN1032');
@@ -2048,6 +2049,99 @@ async function main() {
         }
         check(`PWA pass, ${who} (warehouse): no mrp_price / dp_price / price_delta / ₹ in ${seen} HTML + RSC + JSON + app-file responses`, leaks.length === 0 && seen >= 24, leaks);
       }
+    }
+
+    // ---- Phase 2: no dead-end links, B2B-only brand split, strict MRP lock, customer view ----
+    {
+      process.env.SUPABASE_SERVICE_ROLE_KEY = SERVICE_ROLE_KEY; // the same key the app signs its cookies with
+      const accUser = DEV_USERS.find((u) => u.code === 'EMP-005')!;
+      const editorUser = DEV_USERS.find((u) => u.code === 'EMP-006')!;
+      const accCk = await cookieFor(accUser.code, accUser.password);
+      const editorCk = await cookieFor(editorUser.code, editorUser.password);
+      const salesCk = await cookieFor(sales.code, sales.password);
+      const whCk = await cookieFor(wh.code, wh.password);
+      const productPath = `/products/${one.data!.id}`;
+      const html = async (route: string, cookie: string) => (await call(route, { cookie })).text();
+      const to = (r: Response) => `${pathOf(r)}${new URL(r.headers.get('location') ?? '/', APP).search}`;
+
+      const accProduct = await call(productPath, { cookie: accCk });
+      const accHtml = await accProduct.text();
+      check('P2 accounts product page: 200, no customer link, "Ask a sales colleague" instead', accProduct.status === 200 && !accHtml.includes('href="/customers') && accHtml.includes('Ask a sales colleague'), { status: accProduct.status });
+      const salesHtml = await html(productPath, salesCk);
+      check('P2 sales product page links "Returning customer" back to this product', salesHtml.includes('/customers?find=1&amp;next=%2Fproducts%2F') && salesHtml.includes('/customers/new?next=%2Fproducts%2F'), salesHtml.includes('Returning customer'));
+
+      // link crawl: nothing a person is shown may answer with "denied"
+      for (const [who, ck, withOrder] of [['EMP-002', salesCk, true], ['EMP-005', accCk, true], ['EMP-003', whCk, false], ['EMP-006', editorCk, false]] as const) {
+        const pages = ['/', '/catalogue?brand=BOTH', productPath, ...(withOrder ? [`/orders/${LAUNCH_SEED.orderSales}`] : [])];
+        const links = new Map<string, string>(); // one or two examples of each kind of link keeps the crawl short
+        const kinds = new Map<string, number>();
+        for (const page of pages) {
+          for (const m of (await html(page, ck)).matchAll(/href="(\/[^"#]*)"/g)) {
+            const href = m[1].replace(/&amp;/g, '&');
+            if (/^\/(login|account|_next|api|icons|manifest)|\.(svg|png|jpg|webp|ico|css|js|webmanifest|woff2)(\?|$)/.test(href) || links.has(href)) continue;
+            const u = new URL(href, APP);
+            const kind = `${u.pathname.replace(/\/[0-9a-f-]{36}|\/p\/[^/]+/g, '/:x')}?${[...u.searchParams.keys()].join()}`;
+            const seen = kinds.get(kind) ?? 0;
+            if (seen >= 2) continue;
+            kinds.set(kind, seen + 1);
+            links.set(href, page);
+          }
+        }
+        const denied: string[] = [];
+        for (const [href, from] of links) {
+          const r = await call(href, { cookie: ck });
+          const bad = r.status >= 300 && r.status < 400 ? (r.headers.get('location') ?? '').includes('denied') : /NEXT_REDIRECT;replace;\/\?denied/.test(await r.text());
+          if (bad) denied.push(`${href} (on ${from})`);
+        }
+        check(`P2 link crawl ${who}: none of ${links.size} links on ${pages.length} pages leads to a refusal`, links.size > 3 && denied.length === 0, denied);
+      }
+
+      const accCustomers = await call('/customers', { cookie: accCk });
+      check('P2 /customers as accounts redirects to /?denied=manage_customers', accCustomers.status === 307 && to(accCustomers) === '/?denied=manage_customers' && (await html('/?denied=manage_customers', accCk)).includes('Customers and visits'), to(accCustomers));
+      check('P2 a hostile next falls back to /catalogue (the helper both visit actions use)', safeNextPath('//evil.com', '/catalogue') === '/catalogue' && safeNextPath('https://evil.com', '/catalogue') === '/catalogue' && safeNextPath(productPath, '/catalogue') === productPath);
+
+      // strict MRP lock, whatever the cookies and the URL ask for
+      const visitOf = async (c: { customer: string }) => visitCookie(c.customer, await latestVisit(c.customer));
+      const pushy = async (c: { customer: string }) => `${salesCk}; ${await visitOf(c)}; indfurn_price_mode=dealer; indfurn_brand=WESTLA`;
+      const noDp = (body: string) => !DP.test(body);
+      const switcher = (body: string) => body.includes('aria-label="Brand"');
+      const retailCk = await pushy(retail);
+      const rList = await html('/catalogue?brand=vesla', retailCk);
+      check('P2 retail visit: catalogue has no dealer price, no brand switcher, and says MRP locked', noDp(rList) && !switcher(rList) && rList.includes('Retail · MRP locked') && rList.includes('All products'), { dp: !noDp(rList), switcher: switcher(rList) });
+      const rProd = await html(`${productPath}?brand=vesla`, retailCk);
+      const rSku = await html(`/p/${sample}?brand=vesla`, retailCk);
+      check('P2 retail visit: product and sticker pages have no dealer price or switcher and say MRP locked', [rProd, rSku].every((b) => noDp(b) && !switcher(b) && b.includes('MRP locked')), [noDp(rProd), noDp(rSku)]);
+      const archCk = await pushy(arch);
+      const aPages = [await html('/catalogue?brand=vesla', archCk), await html(productPath, archCk), await html(`/p/${sample}`, archCk)];
+      check('P2 architect visit: the same lock, labelled "Architect · MRP locked"', aPages.every((b) => noDp(b) && !switcher(b) && b.includes('Architect · MRP locked')));
+      const b2bVisit = await visitOf(b2b);
+      const dealer = await html('/catalogue?brand=WESTLA', `${salesCk}; ${b2bVisit}`);
+      check('P2 B2B visit keeps the brand switcher', switcher(dealer));
+
+      await svc.from('orders_quotes').update({ status: 'CANCELLED' }).eq('customer_id', retail.customer).eq('status', 'DRAFT');
+      const added = await api('POST', '/api/orders/items', { product_id: one.data!.id, variant_id: variant.id, qty: 1 }, retailCk);
+      const addedOrder = (await svc.from('orders_quotes').select('pricing_tier').eq('id', added.out.orderId ?? '').maybeSingle()).data;
+      const addedLine = (await svc.from('order_items').select('base_unit_price').eq('order_id', added.out.orderId ?? '').maybeSingle()).data;
+      check('P2 retail add to draft stores tier MRP and the MRP price, with a dealer cookie set', added.res.status === 200 && addedOrder?.pricing_tier === 'MRP' && Number(addedLine?.base_unit_price) === mrpBase, { status: added.res.status, addedOrder, addedLine });
+      await svc.from('orders_quotes').update({ status: 'CANCELLED' }).eq('id', added.out.orderId ?? '');
+
+      // customer view
+      const foreign = `${salesCk}; ${b2bVisit}; indfurn_present=${encodePresentCookie(wh.id, '1234')}`;
+      const foreignRes = await call('/catalogue?brand=BOTH', { cookie: foreign });
+      const foreignHtml = await foreignRes.text();
+      check('P2 a customer-view cookie made by another account is ignored (B2B switch still there) and dropped', foreignHtml.includes('aria-label="Price view"') && !foreignHtml.includes('Staff exit') && foreignRes.headers.getSetCookie().some((c) => c.startsWith('indfurn_present=;')), foreignRes.headers.getSetCookie());
+      const presenting = `${salesCk}; ${b2bVisit}; indfurn_present=${encodePresentCookie(sales.id, '1234')}`;
+      const pList = await html('/catalogue?brand=BOTH', presenting);
+      const pProd = await html(productPath, presenting);
+      const pOrders = await call('/orders', { cookie: presenting });
+      const pCustomers = await call('/customers', { cookie: presenting });
+      const pAdd = await call('/api/orders/items', { method: 'POST', body: JSON.stringify({ product_id: one.data!.id, variant_id: variant.id, qty: 1 }), cookie: presenting });
+      check(
+        'P2 customer view over a B2B visit: no dealer price or staff chrome; /orders and /customers go to /catalogue; adding to a draft is 403',
+        [pList, pProd].every((b) => noDp(b) && b.includes('Staff exit') && !b.includes('Add to draft') && !b.includes('aria-label="Price view"')) &&
+          !pProd.includes('Product code') && pOrders.status === 307 && pathOf(pOrders) === '/catalogue' && pCustomers.status === 307 && pathOf(pCustomers) === '/catalogue' && pAdd.status === 403,
+        { dp: [noDp(pList), noDp(pProd)], orders: pOrders.status, customers: pCustomers.status, add: pAdd.status, code: pProd.includes('Product code') },
+      );
     }
 
     for (const id of Object.values(tmpIds)) await svcAdmin.auth.admin.deleteUser(id);

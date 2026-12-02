@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Camera, CheckCircle2, ChevronRight, ImagePlus, Loader2, Repeat2, ShieldCheck, X } from 'lucide-react';
 import { GstHealthCard } from '@/components/gst-health-card';
 import { ReturningVisitorCard } from '@/components/returning-visitor-card';
@@ -27,7 +28,8 @@ const SEGMENT_NOTE: Record<Segment, string> = {
 type Card = { path: string; preview: string; kb: number };
 type SearchSuggestion = { id: string; name: string; business: string | null; mobile: string; visit_count?: number };
 
-export function OnboardingForm({ userId, executives, mockMode }: { userId: string; executives: { id: string; full_name: string }[]; mockMode: boolean }) {
+export function OnboardingForm({ userId, executives, mockMode, next }: { userId: string; executives: { id: string; full_name: string }[]; mockMode: boolean; next?: string }) {
+  const router = useRouter();
   const [fullName, setFullName] = useState('');
   const [mobile, setMobile] = useState('');
   const [waSame, setWaSame] = useState(true);
@@ -180,8 +182,9 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
   function startExisting(id: string) {
     setMatchError(null);
     startReturning(async () => {
-      const res = await startCustomerSession(id, brand || undefined);
-      if (res && !res.ok) setMatchError(res.error);
+      const res = await startCustomerSession(id, b2b ? brand || undefined : undefined, { next });
+      if (res.ok) router.push(res.data.redirect);
+      else setMatchError(res.error);
     });
   }
 
@@ -202,22 +205,21 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
       assigned_salesman_id: b2b && hasSalesman ? salesman : '',
       card_front_url: front?.path ?? '',
       card_back_url: back?.path ?? '',
-      brand: brand || undefined,
+      brand: segment && !isB2B(segment) ? 'BOTH' : brand || undefined,
     });
     if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? 'Check the form.');
     startSave(async () => {
-      const res = await createCustomerAndStartVisit(parsed.data);
-      if (res && !res.ok) {
-        setError(res.error);
-        if (res.existingId) setExistingId(res.existingId);
-      }
+      const res = await createCustomerAndStartVisit(parsed.data, next);
+      if (res.ok) return router.push(res.data.redirect);
+      setError(res.error);
+      if (res.existingId) setExistingId(res.existingId);
     });
   }
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
       {match ? (
-        <ReturningVisitorCard match={match} onStart={() => startExisting(match.id)} starting={starting} error={matchError} />
+        <ReturningVisitorCard match={match} onStart={() => startExisting(match.id)} starting={starting} error={matchError} next={next} />
       ) : null}
 
       <div className="flex flex-col gap-5 rounded-3xl border border-line bg-surface p-5 sm:p-7">
@@ -263,6 +265,7 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
         </Field>
 
         <AlreadyVisitedSuggestions
+          next={next}
           suggestions={suggestions.filter((s) => s.id !== match?.id)}
           hidden={dismissedQuery === activeTextQuery || activeTextQuery.length < 2}
           starting={starting}
@@ -389,6 +392,7 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
           </div>
         </div>
 
+        {b2b ? (
         <fieldset className="flex flex-col gap-2.5">
           <legend className="mb-1 text-[13px] font-semibold text-ink-2">Which brand are you showing?</legend>
           <div role="radiogroup" aria-label="Brand to show" className="grid grid-cols-3 gap-2">
@@ -410,6 +414,7 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
             ))}
           </div>
         </fieldset>
+        ) : null}
       </div>
 
       {error ? (
@@ -442,7 +447,9 @@ function AlreadyVisitedSuggestions({
   error,
   onStart,
   onDismiss,
+  next,
 }: {
+  next?: string;
   suggestions: SearchSuggestion[];
   hidden: boolean;
   starting: boolean;
@@ -474,7 +481,7 @@ function AlreadyVisitedSuggestions({
           const visits = s.visit_count ?? 1;
           return (
             <li key={s.id} className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-line bg-surface p-3 transition-colors hover:border-line-strong">
-              <Link href={`/customers/${s.id}`} className="group flex min-w-0 flex-1 items-center gap-2">
+              <Link href={next ? `/customers/${s.id}?next=${encodeURIComponent(next)}` : `/customers/${s.id}`} className="group flex min-w-0 flex-1 items-center gap-2">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="truncate font-semibold text-ink group-hover:underline">{s.business || s.name}</span>

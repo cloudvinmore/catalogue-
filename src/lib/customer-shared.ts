@@ -27,6 +27,9 @@ export type HealthStatus = GstHealth | 'NOT_CHECKED';
 
 export const EVENT_TAG = 'DEC_2026_EXPO';
 
+export const VISIT_CHANNELS = ['SHOWROOM', 'PHONE', 'EXPO', 'FIELD'] as const;
+export type VisitChannel = (typeof VISIT_CHANNELS)[number];
+
 export type CustomerMatch = {
   id: string;
   matchedBy: 'gstin' | 'mobile';

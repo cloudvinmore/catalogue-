@@ -57,7 +57,8 @@ export async function requireRole(roles: readonly UserRole[]): Promise<SessionPr
  */
 export async function requirePermission(permission: Permission | readonly Permission[]): Promise<SessionProfile> {
   const profile = await requireSession();
-  if (!canAccess(profile, permission)) redirect('/?denied=1');
+  // The flag name lets Home say which switch is missing.
+  if (!canAccess(profile, permission)) redirect(`/?denied=${typeof permission === 'string' ? permission : permission[0]}`);
   return profile;
 }
 

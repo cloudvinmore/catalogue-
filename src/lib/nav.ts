@@ -1,4 +1,5 @@
 import { can } from '@/lib/auth/roles';
+import { canAccess, canManageTeam, type Permission } from '@/lib/auth/permissions';
 import type { SessionProfile } from '@/lib/types';
 
 export type IconKey = 'home' | 'catalogue' | 'scan' | 'claims' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders';
@@ -105,4 +106,32 @@ export function isActive(item: NavItem, pathname: string): boolean {
   if (item.exclude?.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return false;
   if (item.exact) return pathname === item.href;
   return (item.prefixes ?? [item.href]).some((p) => pathname === p || pathname.startsWith(p.endsWith('/') ? p : `${p}/`));
+}
+
+/**
+ * What each destination needs. Mirrors the page guards exactly (requirePermission / requireRole in each page, and ROLE_GATES in
+ * src/middleware.ts): change them together. Used to decide whether an in-page link is shown at all, never as the security check.
+ */
+export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Permission[] | 'owner' | 'team' }[] = [
+  { prefix: '/catalogue', need: 'view_catalogue' },
+  { prefix: '/products', need: 'view_catalogue' },
+  { prefix: '/p', need: 'view_catalogue' },
+  { prefix: '/scan', need: 'view_catalogue' },
+  { prefix: '/customers', need: 'manage_customers' },
+  { prefix: '/orders', need: ['create_orders', 'verify_stock'] },
+  { prefix: '/claims', need: 'log_claims' },
+  { prefix: '/admin/products', need: 'manage_products' },
+  { prefix: '/admin/qr-studio', need: 'manage_products' },
+  { prefix: '/admin', need: 'owner' },
+  { prefix: '/team', need: 'team' },
+];
+
+/** Whether this person would get the page rather than a "denied" redirect. Longest prefix wins; unlisted paths (/, /account) are open. */
+export function canOpen(profile: NavProfile, href: string): boolean {
+  const path = href.split(/[?#]/)[0];
+  const rule = ROUTE_PERMISSION.filter((r) => path === r.prefix || path.startsWith(`${r.prefix}/`)).sort((a, b) => b.prefix.length - a.prefix.length)[0];
+  if (!rule) return true;
+  if (rule.need === 'owner') return profile.role === 'super_admin';
+  if (rule.need === 'team') return canManageTeam(profile);
+  return canAccess(profile, rule.need);
 }

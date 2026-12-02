@@ -1,7 +1,6 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { authorizePermission } from '@/lib/auth/session';
 import { cookies } from 'next/headers';
@@ -9,23 +8,24 @@ import { activateVisit, deactivateVisit, getActiveCustomer } from '@/lib/custome
 import { findReturningCustomer } from '@/lib/customers';
 import { getGstProfile } from '@/lib/gst/adapter';
 import { BRAND_COOKIE } from '@/lib/catalogue-shared';
-import { isB2B, SESSION_BRANDS, type SessionBrand } from '@/lib/customer-shared';
+import { isB2B, isMrpOnlySegment, SESSION_BRANDS, VISIT_CHANNELS, type SessionBrand, type VisitChannel } from '@/lib/customer-shared';
 import { cardPathFor, onboardingSchema } from '@/lib/validation/customer';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import type { ActionResult } from '@/lib/utils';
+import { safeNextPath, type ActionResult } from '@/lib/utils';
 
 const uuid = z.string().uuid();
 
-export type CreateCustomerResult = { ok: false; error: string; existingId?: string; field?: string };
+export type CreateCustomerResult = { ok: true; data: { redirect: string } } | { ok: false; error: string; existingId?: string; field?: string };
 
 /**
  * Save a visitor (EVERY visitor, retail walk-ins included) and open their first visit in one database transaction,
- * make them the active customer, and go to the catalogue. An existing customer (same GSTIN, then same mobile) is never
+ * make them the active customer, and say where to go next (the
+ * page that asked, else the catalogue). An existing customer (same GSTIN, then same mobile) is never
  * duplicated: the caller is pointed at the returning-visitor path instead. The GST health is read from the server cache,
  * never trusted from the browser, and a failed GST check never blocks saving.
  */
-export async function createCustomerAndStartVisit(input: unknown): Promise<CreateCustomerResult> {
+export async function createCustomerAndStartVisit(input: unknown, next?: string): Promise<CreateCustomerResult> {
   const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return { ok: false, error: auth.error };
   const parsed = onboardingSchema.safeParse(input);
@@ -34,6 +34,7 @@ export async function createCustomerAndStartVisit(input: unknown): Promise<Creat
     return { ok: false, error: issue?.message ?? 'Check the form.', field: issue?.path[0]?.toString() };
   }
   const c = parsed.data;
+  const brand: SessionBrand = isMrpOnlySegment(c.segment) ? 'BOTH' : c.brand; // no brand split for retail and architects
 
   const ownCards = cardPathFor(auth.profile.id);
   for (const p of [c.card_front_url, c.card_back_url]) if (p && !ownCards.test(p)) return { ok: false, error: 'The visiting card upload is not valid. Take the photo again.' };
@@ -80,32 +81,38 @@ export async function createCustomerAndStartVisit(input: unknown): Promise<Creat
       card_front_url: c.card_front_url,
       card_back_url: c.card_back_url,
     },
-    p_brand: c.brand,
+    p_brand: brand,
   });
   if (error || !data) {
     if (error?.code === '23505') return { ok: false, error: 'A customer with this GSTIN is already saved.', field: 'gstin' };
     return { ok: false, error: 'Could not save the visitor. Try again.' };
   }
   const ids = data as { customer_id: string; visit_id: string };
-  await activateVisit(ids.customer_id, ids.visit_id, c.brand);
+  await activateVisit(ids.customer_id, ids.visit_id, brand);
   revalidatePath('/', 'layout');
-  redirect('/catalogue');
+  return { ok: true, data: { redirect: safeNextPath(next, '/catalogue') } };
 }
 
-/** Returning customer: a new visit row, visit_count + 1, and straight to the catalogue. No duplicate profile. */
-export async function startCustomerSession(customerId: string, brand?: SessionBrand): Promise<ActionResult> {
+/** Returning customer: a new visit row, visit_count + 1, then back to `next` (else the catalogue). No duplicate profile. */
+export async function startCustomerSession(
+  customerId: string,
+  brand?: SessionBrand,
+  opts: { next?: string; channel?: VisitChannel } = {},
+): Promise<ActionResult<{ redirect: string }>> {
   const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
   if (!uuid.safeParse(customerId).success) return { ok: false, error: 'Unknown customer.' };
   const supabase = await createClient();
-  const { data: customer } = await supabase.from('customers').select('id, default_brand_view').eq('id', customerId).maybeSingle();
+  const { data: customer } = await supabase.from('customers').select('id, segment, default_brand_view').eq('id', customerId).maybeSingle();
   if (!customer) return { ok: false, error: 'Customer not found.' };
-  const use = brand && SESSION_BRANDS.includes(brand) ? brand : (customer.default_brand_view as SessionBrand);
-  const { data: visitId, error } = await supabase.rpc('start_customer_visit', { p_customer: customerId, p_brand: use });
+  const asked = brand && SESSION_BRANDS.includes(brand) ? brand : (customer.default_brand_view as SessionBrand);
+  const use: SessionBrand = isMrpOnlySegment(customer.segment) ? 'BOTH' : asked;
+  const channel = z.enum(VISIT_CHANNELS).catch('SHOWROOM').parse(opts.channel);
+  const { data: visitId, error } = await supabase.rpc('start_customer_visit', { p_customer: customerId, p_brand: use, p_channel: channel });
   if (error || !visitId) return { ok: false, error: 'Could not start the visit. Try again.' };
   await activateVisit(customerId, visitId as string, use);
   revalidatePath('/', 'layout');
-  redirect('/catalogue');
+  return { ok: true, data: { redirect: safeNextPath(opts.next, '/catalogue') } };
 }
 
 export async function endCustomerSession(): Promise<ActionResult> {
@@ -122,6 +129,7 @@ export async function switchCustomerBrand(brand: SessionBrand): Promise<ActionRe
   if (!auth.ok) return auth;
   if (!SESSION_BRANDS.includes(brand)) return { ok: false, error: 'Unknown brand.' };
   const active = await getActiveCustomer();
+  if (active && isMrpOnlySegment(active.segment) && brand !== 'BOTH') return { ok: false, error: 'Retail buyers and architects see all products.' };
   const jar = await cookies();
   if (active) {
     const supabase = await createClient();

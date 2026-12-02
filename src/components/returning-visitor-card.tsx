@@ -10,7 +10,7 @@ import type { CustomerMatch } from '@/lib/customer-shared';
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** "Returning visitor": shown the moment a GSTIN or mobile matches. The one-tap button opens a new visit, no new profile. */
-export function ReturningVisitorCard({ match, onStart, starting, error }: { match: CustomerMatch; onStart: () => void; starting: boolean; error?: string | null }) {
+export function ReturningVisitorCard({ match, onStart, starting, error, next }: { match: CustomerMatch; onStart: () => void; starting: boolean; error?: string | null; next?: string }) {
   const regular = match.visit_count >= 3;
   return (
     <section aria-label="Returning visitor" className="rounded-2xl border border-line-strong bg-surface p-5 sm:p-6">
@@ -78,7 +78,7 @@ export function ReturningVisitorCard({ match, onStart, starting, error }: { matc
         <Button size="lg" className="flex-1" onClick={onStart} disabled={starting}>
           {starting ? <Loader2 className="animate-spin" /> : null} Start new visit session
         </Button>
-        <Link href={`/customers/${match.id}`} className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'shrink-0')}>
+        <Link href={next ? `/customers/${match.id}?next=${encodeURIComponent(next)}` : `/customers/${match.id}`} className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'shrink-0')}>
           View history
         </Link>
       </div>

@@ -5,9 +5,9 @@ import { ClaimStatusBadge } from '@/components/claim-status-badge';
 import { ClaimVideo } from '@/components/claim-video';
 import { Alert } from '@/components/ui/card';
 import { buttonVariants } from '@/components/ui/button';
-import { canAccess } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
 import { loadClaimLinkMeta } from '@/lib/claims';
+import { canOpen } from '@/lib/nav';
 import { signPrivatePaths } from '@/lib/products';
 import { createClient } from '@/lib/supabase/server';
 import { cn } from '@/lib/utils';
@@ -38,8 +38,8 @@ export default async function MyClaimsPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const supabase = await createClient();
 
-  const canOpenOrders = canAccess(profile, ['create_orders', 'verify_stock']);
-  const canOpenCustomers = canAccess(profile, 'manage_customers');
+  const canOpenOrders = canOpen(profile, '/orders');
+  const canOpenCustomers = canOpen(profile, '/customers');
 
   const { data } = await supabase
     .from('damage_claims')

@@ -16,34 +16,48 @@ export function ActiveCustomerPill({
   customer,
   draftCount = 0,
   ordersPlacement = null,
+  canOpenCustomers,
+  canOpenOrders,
 }: {
   customer: ActiveCustomer | null;
   brand?: string;
   draftCount?: number;
   ordersPlacement?: 'bar' | 'side' | null | 'none';
+  /** canOpen() answers: a page the person cannot open is shown as plain text, never as a link. */
+  canOpenCustomers: boolean;
+  canOpenOrders: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
 
   if (!customer) return null;
+  const who = (
+    <>
+      <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
+      <span className="truncate font-semibold">
+        {customer.business_name || customer.full_name} · {SEGMENT_SHORT[customer.segment]}
+        {draftCount > 0 ? (
+          <span className="font-normal text-ink-2 tabular-nums">
+            {' '}
+            · {draftCount} {draftCount === 1 ? 'item' : 'items'}
+          </span>
+        ) : null}
+      </span>
+    </>
+  );
   // 'bar': the bottom bar and sidebar both have Orders. 'side': only the sidebar (1024px+). null: nowhere. 'none': no orders flag.
-  const showOrders = ordersPlacement === null || ordersPlacement === 'side';
+  const showOrders = canOpenOrders && (ordersPlacement === null || ordersPlacement === 'side');
 
   return (
     <div className="border-b border-line bg-tint">
       <div className="mx-auto flex h-11 w-full max-w-6xl items-center justify-between gap-3 px-4 text-xs md:px-8 lg:px-10">
-        <Link href={`/customers/${customer.customerId}`} className="flex h-full min-w-0 flex-1 items-center gap-2 text-ink hover:underline" title="Open customer profile">
-          <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
-          <span className="truncate font-semibold">
-            {customer.business_name || customer.full_name} · {SEGMENT_SHORT[customer.segment]}
-            {draftCount > 0 ? (
-              <span className="font-normal text-ink-2 tabular-nums">
-                {' '}
-                · {draftCount} {draftCount === 1 ? 'item' : 'items'}
-              </span>
-            ) : null}
-          </span>
-        </Link>
+        {canOpenCustomers ? (
+          <Link href={`/customers/${customer.customerId}`} className="flex h-full min-w-0 flex-1 items-center gap-2 text-ink hover:underline" title="Open customer profile">
+            {who}
+          </Link>
+        ) : (
+          <span className="flex h-full min-w-0 flex-1 items-center gap-2 text-ink">{who}</span>
+        )}
 
         <div className="flex h-full shrink-0 items-center gap-1 text-xs font-medium">
           {showOrders ? (

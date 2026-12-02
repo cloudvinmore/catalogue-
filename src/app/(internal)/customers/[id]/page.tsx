@@ -13,7 +13,7 @@ import { getActiveCustomer } from '@/lib/customer-session';
 import { getCustomerDetail } from '@/lib/customers';
 import { peekGstProfile } from '@/lib/gst/adapter';
 import { SESSION_BRAND_LABEL, type Segment, type SessionBrand } from '@/lib/customer-shared';
-import { cn } from '@/lib/utils';
+import { cn, safeNextPath } from '@/lib/utils';
 import { CustomerGst, StartVisitButton } from './detail-actions';
 
 export const metadata: Metadata = { title: 'Customer' };
@@ -21,12 +21,13 @@ export const metadata: Metadata = { title: 'Customer' };
 const fmt = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 const CLAIM_LABEL: Record<string, string> = { MANUFACTURING_DEFECT: 'Manufacturing defect', TRANSIT_DAMAGE: 'Transit damage', MISSING_PART: 'Missing part', CUSTOMER_RETURN: 'Customer return' };
 
-export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function CustomerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ next?: string }> }) {
   const profile = await requirePermission('manage_customers');
   const showOrders = canWorkOrders(profile);
   // The attending card links Orders only where the nav does not already have it (bottom bar: never; sidebar only: until 1024px).
   const ordersPlacement = showOrders ? navPlacement(profile, '/orders') : 'bar';
-  const { id } = await params;
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  const next = safeNextPath(sp.next, '') || undefined;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const [detail, activeCustomer] = await Promise.all([getCustomerDetail(id), getActiveCustomer()]);
   if (!detail) notFound();
@@ -83,7 +84,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               Currently attending <span className="font-semibold">{activeCustomer.business_name || activeCustomer.full_name}</span>. Starting a visit here will switch your active session.
             </p>
           ) : null}
-          <StartVisitButton customerId={c.id} defaultBrand={c.default_brand_view} />
+          <StartVisitButton customerId={c.id} defaultBrand={c.default_brand_view} segment={c.segment as Segment} next={next} />
         </div>
       )}
 

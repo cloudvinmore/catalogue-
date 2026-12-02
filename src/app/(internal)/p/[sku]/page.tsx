@@ -31,7 +31,7 @@ export default async function SkuRoute({ params, searchParams }: { params: Promi
   return (
     <>
       <BrandThemeSync theme={theme} override />
-      <ProductPage viewer={viewer} detail={detail} initialSku={color?.toUpperCase() ?? hit.variantSku} />
+      <ProductPage viewer={viewer} detail={detail} initialSku={color?.toUpperCase() ?? hit.variantSku} returnTo={`/p/${encodeURIComponent(sku)}`} />
     </>
   );
 }

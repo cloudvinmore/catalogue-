@@ -17,13 +17,17 @@ type Props = {
   mode: 'warehouse' | 'sales' | 'admin';
   /** Sales/owner only. Never passed for warehouse (the key is simply absent). */
   negotiation?: NegotiationData;
+  /** The person may open /claims/new (never a dead-end button). */
+  canClaim: boolean;
+  /** Customer view: no SKU codes, no staff actions. */
+  presenting?: boolean;
 };
 
 /**
  * Gallery + colour swatches + price + actions. Picking a colour crossfades to its photos and swaps the active
  * colour SKU in place (no navigation) and keeps the URL shareable via ?color=.
  */
-export function ProductShowcase({ product, initialSku, mode, negotiation }: Props) {
+export function ProductShowcase({ product, initialSku, mode, negotiation, canClaim, presenting = false }: Props) {
   const startIndex = Math.max(0, product.variants.findIndex((v) => v.variant_sku === initialSku));
   const [index, setIndex] = useState(startIndex);
   const active: DetailVariant | undefined = product.variants[index];
@@ -58,7 +62,7 @@ export function ProductShowcase({ product, initialSku, mode, negotiation }: Prop
         <div className="flex flex-col gap-6 md:pt-1">
           <div className="flex flex-col gap-2.5">
             <p className="text-xs font-medium tracking-[0.02em] text-muted tabular-nums" translate="no">
-              {formatBrandLabel(product.brand)} · {sku}
+              {presenting ? formatBrandLabel(product.brand) : `${formatBrandLabel(product.brand)} · ${sku}`}
             </p>
             <h1 className="font-display text-3xl leading-[1.02] font-bold tracking-[-0.03em] text-ink sm:text-4xl">{product.name}</h1>
           </div>
@@ -77,7 +81,7 @@ export function ProductShowcase({ product, initialSku, mode, negotiation }: Prop
                     type="button"
                     role="radio"
                     aria-checked={i === index}
-                    aria-label={`${v.color_name} (${v.variant_sku})`}
+                    aria-label={presenting ? v.color_name : `${v.color_name} (${v.variant_sku})`}
                     title={v.color_name}
                     onClick={() => pick(i)}
                     className={cn(
@@ -97,14 +101,16 @@ export function ProductShowcase({ product, initialSku, mode, negotiation }: Prop
             </p>
           ) : null}
 
-          <div className="flex flex-wrap gap-2.5 pt-1">
-            <Link
-              href={`/claims/new?sku=${encodeURIComponent(sku)}`}
-              className={cn(buttonVariants({ variant: big ? 'default' : 'outline', size: big ? 'lg' : 'default' }), big && 'w-full sm:w-auto')}
-            >
-              <TriangleAlert /> Log a return claim
-            </Link>
-            {mode === 'admin' ? (
+          <div className="flex flex-wrap gap-2.5 pt-1 empty:hidden">
+            {canClaim ? (
+              <Link
+                href={`/claims/new?sku=${encodeURIComponent(sku)}`}
+                className={cn(buttonVariants({ variant: big ? 'default' : 'outline', size: big ? 'lg' : 'default' }), big && 'w-full sm:w-auto')}
+              >
+                <TriangleAlert /> Log a return claim
+              </Link>
+            ) : null}
+            {mode === 'admin' && !presenting ? (
               <Link href={`/admin/products/${product.id}`} className={buttonVariants({ variant: 'dark' })}>
                 <Pencil /> Edit product
               </Link>

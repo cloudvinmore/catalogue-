@@ -4,7 +4,8 @@ import { LogOut } from 'lucide-react';
 import { signOut } from '@/app/login/actions';
 import { can, isInternalRole } from '@/lib/auth/roles';
 import { canAccess } from '@/lib/auth/permissions';
-import { getBrandView, getCategoryChips, getViewer } from '@/lib/catalogue';
+import { PresentExit } from '@/components/present-exit';
+import { brandSplitAllowed, getBrandView, getCategoryChips, getViewer } from '@/lib/catalogue';
 import { themeForView } from '@/lib/catalogue-shared';
 import { manageNav, navPlacement, primaryNav, sideExtraNav } from '@/lib/nav';
 import { draftItemCount } from '@/lib/orders';
@@ -21,10 +22,10 @@ export default async function InternalLayout({ children }: { children: React.Rea
   // Independent reads in parallel; the chips RPC returns nothing to a non-internal session anyway.
   const [viewer, brand] = await Promise.all([getViewer(), getBrandView()]);
   if (!viewer || !isInternalRole(viewer.profile.role)) redirect('/login');
-  const { profile } = viewer;
-  const categories = canAccess(profile, 'view_catalogue') ? await getCategoryChips(brand) : [];
+  const { profile, presenting } = viewer;
+  const categories = !presenting && canAccess(profile, 'view_catalogue') ? await getCategoryChips(brand) : [];
   // Orders badge: items in the active customer's open draft. Only people who create orders reach this query (never warehouse).
-  const draftCount = canAccess(profile, 'create_orders') && viewer.customer ? await draftItemCount(viewer.customer.customerId) : 0;
+  const draftCount = !presenting && canAccess(profile, 'create_orders') && viewer.customer ? await draftItemCount(viewer.customer.customerId) : 0;
   const withBadge = (items: ReturnType<typeof primaryNav>) => items.map((i) => (i.icon === 'orders' && draftCount ? { ...i, badge: draftCount } : i));
   const main = withBadge(primaryNav(profile));
   // The sidebar lists /admin pages under "Manage", so the bottom bar's Admin (owner) or Products (catalogue editor) tab is left out of its main list.
@@ -33,15 +34,17 @@ export default async function InternalLayout({ children }: { children: React.Rea
   const ordersPlacement = can(profile, 'orders') ? navPlacement(profile, '/orders') : 'none';
 
   return (
-    <BrandThemeScope view={brand} className="min-h-dvh bg-paper transition-colors duration-300 lg:pl-64">
+    <BrandThemeScope view={brand} lockView={!brandSplitAllowed(viewer)} className="min-h-dvh bg-paper transition-colors duration-300 lg:pl-64">
       <BrandThemeSync theme={themeForView(brand)} />
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col justify-between border-r border-line bg-surface px-4 pt-6 pb-5 transition-colors duration-300 lg:flex">
         <div className="flex flex-col gap-9">
-          <Link href="/" translate="no" className="font-display self-start px-3.5 text-2xl font-bold tracking-[-0.04em] lowercase leading-none text-ink" aria-label="INDFURN home">
+          <Link href={presenting ? '/catalogue' : '/'} translate="no" className="font-display self-start px-3.5 text-2xl font-bold tracking-[-0.04em] lowercase leading-none text-ink" aria-label="INDFURN home">
             indfurn.
           </Link>
-          <SideNav main={sideMain} manage={manage} />
+          {presenting ? null : <SideNav main={sideMain} manage={manage} />}
         </div>
+        {/* Customer view keeps the empty sidebar (nothing jumps), with no name, account or sign-out in it. */}
+        {presenting ? null : (
         <div className="flex items-center gap-1 rounded-2xl border border-line bg-paper p-2 pl-3">
           <Link href="/account" className="mr-1 flex min-w-0 flex-1 items-center gap-3" title="Account, Face ID and fingerprint">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-on-primary">
@@ -59,16 +62,17 @@ export default async function InternalLayout({ children }: { children: React.Rea
             </button>
           </form>
         </div>
+        )}
       </aside>
 
       <div className="flex min-h-dvh flex-col">
-        <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} customer={viewer.customer} brand={brand} priceLocked={viewer.priceLocked} draftCount={draftCount} ordersPlacement={ordersPlacement} />
+        <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} customer={viewer.customer} brand={brand} priceLocked={viewer.priceLocked} draftCount={draftCount} ordersPlacement={ordersPlacement} presenting={presenting} />
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 lg:px-10 lg:pb-16">
-          <PasskeyPrompt userId={profile.id} />
+          {presenting ? null : <PasskeyPrompt userId={profile.id} />}
           {children}
         </main>
       </div>
-      <BottomNav items={main} />
+      {presenting ? <PresentExit /> : <BottomNav items={main} />}
     </BrandThemeScope>
   );
 }

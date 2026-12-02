@@ -6,6 +6,7 @@ import { m } from 'motion/react';
 import { GLIDE } from '@/components/motion/presets';
 import { setPriceMode } from '@/app/(internal)/actions';
 import type { PriceMode } from '@/lib/catalogue-shared';
+import { SEGMENT_SHORT, type Segment } from '@/lib/customer-shared';
 import { cn } from '@/lib/utils';
 
 const OPTIONS: { mode: PriceMode; label: string; title: string }[] = [
@@ -17,9 +18,20 @@ const OPTIONS: { mode: PriceMode; label: string; title: string }[] = [
  * Segmented control (D2C = MRP only, B2B = DP + MRP). The server re-renders with or without DP; DP is never sent "hidden".
  * The fill glides to the tapped side at once (optimistic) while the server re-renders the prices.
  */
-export function PriceModeToggle({ mode, locked = false }: { mode: PriceMode; locked?: boolean }) {
+export function PriceModeToggle({ mode, lockReason = null, segment }: { mode: PriceMode; lockReason?: 'segment' | 'no_dp' | 'presenting' | null; segment?: Segment }) {
   const [pending, start] = useTransition();
   const [optimistic, setOptimistic] = useOptimistic(mode);
+
+  // Retail and architect visits have nothing to switch: say so instead of showing a disabled control.
+  if (lockReason === 'segment' && segment) {
+    return (
+      <p role="status" className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line bg-tint px-4 text-xs font-semibold text-ink-2">
+        <Lock className="size-3" aria-hidden />
+        {`${SEGMENT_SHORT[segment]} · MRP locked`}
+      </p>
+    );
+  }
+  const locked = lockReason !== null;
 
   return (
     <div role="radiogroup" aria-label="Price view" className={cn('inline-flex rounded-full border border-line bg-surface p-0.5 transition-opacity', pending && 'opacity-80')}>
@@ -29,7 +41,7 @@ export function PriceModeToggle({ mode, locked = false }: { mode: PriceMode; loc
           type="button"
           role="radio"
           aria-checked={optimistic === o.mode}
-          title={locked && o.mode === 'dealer' ? 'Dealer price is never shown to retail buyers or architects.' : o.title}
+          title={locked && o.mode === 'dealer' ? 'Dealer price is not available here.' : o.title}
           disabled={pending || (locked && o.mode === 'dealer')}
           onClick={() =>
             start(async () => {

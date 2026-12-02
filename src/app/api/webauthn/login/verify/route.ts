@@ -6,7 +6,7 @@ import { isInternalRole } from '@/lib/auth/roles';
 import { parsePortal, roleAllowedInPortal } from '@/lib/auth/portal';
 import { effectivePermissions, getHomeRouteForUser } from '@/lib/auth/permissions';
 import type { UserRole } from '@/lib/types';
-import { deactivateVisit } from '@/lib/customer-session';
+import { deactivateVisit, stopPresenting } from '@/lib/customer-session';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
@@ -90,6 +90,7 @@ export async function POST(req: Request) {
     await supabase.auth.signOut();
     return fail('Could not start your session. Use your password instead.', 500);
   }
+  await stopPresenting();
   await deactivateVisit(); // never inherit the previous person's active customer on a shared device
   const role = profile.role as UserRole;
   const home = getHomeRouteForUser({ role, permissions: effectivePermissions(role, profile.department, profile.permissions) });

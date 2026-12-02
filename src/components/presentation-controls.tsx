@@ -13,14 +13,18 @@ export function PresentationControls({
   brand,
   draftCount = 0,
   ordersPlacement = null,
+  canOpenCustomers,
+  canOpenOrders,
 }: {
   customer: ActiveCustomer | null;
   brand: string;
   draftCount?: number;
   ordersPlacement?: 'bar' | 'side' | null | 'none';
+  canOpenCustomers: boolean;
+  canOpenOrders: boolean;
 }) {
   const pathname = usePathname();
   if (!customer) return null;
   if (pathname === '/' || pathname === '/customers' || pathname === `/customers/${customer.customerId}`) return null;
-  return <ActiveCustomerPill customer={customer} brand={brand} draftCount={draftCount} ordersPlacement={ordersPlacement} />;
+  return <ActiveCustomerPill customer={customer} brand={brand} draftCount={draftCount} ordersPlacement={ordersPlacement} canOpenCustomers={canOpenCustomers} canOpenOrders={canOpenOrders} />;
 }

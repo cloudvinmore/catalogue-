@@ -12,7 +12,8 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 export type NegotiationData =
-  | { state: 'needs_customer' }
+  | { state: 'needs_customer'; /** The product page to come back to after the visit starts. */ returnTo: string }
+  | { state: 'no_visit_rights' }
   | { state: 'dealer_hidden'; customerName: string }
   | {
       state: 'ready';
@@ -30,7 +31,11 @@ export type NegotiationData =
  * The preview uses the same paise maths as the server; the server recomputes every figure and never accepts a price from here.
  */
 export function NegotiationStrip({ data, variant, gstRate }: { data: NegotiationData; variant: DetailVariant | undefined; gstRate: number }) {
+  if (data.state === 'no_visit_rights') {
+    return <p className="rounded-2xl bg-tint p-4 text-sm leading-relaxed text-ink-2">Ask a sales colleague to start a visit to quote this.</p>;
+  }
   if (data.state === 'needs_customer') {
+    const next = encodeURIComponent(data.returnTo);
     return (
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-tint p-4 sm:px-5" aria-label="Add to draft">
         <div className="flex items-center gap-2.5">
@@ -38,10 +43,10 @@ export function NegotiationStrip({ data, variant, gstRate }: { data: Negotiation
           <p className="text-sm font-medium text-ink">Start a customer visit to quote this</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/customers/new" className={buttonVariants({ variant: 'default', size: 'sm' })}>
+          <Link href={`/customers/new?next=${next}`} className={buttonVariants({ variant: 'default', size: 'sm' })}>
             <UserPlus /> New customer visit
           </Link>
-          <Link href="/customers" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+          <Link href={`/customers?find=1&next=${next}`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
             Returning customer
           </Link>
         </div>

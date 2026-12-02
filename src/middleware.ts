@@ -4,6 +4,9 @@ import { effectivePermissions, type Permission } from '@/lib/auth/permissions';
 import { BRAND_COOKIE, parseBrandView } from '@/lib/catalogue-shared';
 import { safeNextPath } from '@/lib/utils';
 
+// Same name as PRESENT_COOKIE in src/lib/present-cookie.ts (that module needs node:crypto, which middleware does not have).
+const PRESENT_COOKIE = 'indfurn_present';
+
 // Public on purpose: both sign-in doors (/owner/login is unlisted and matched exactly), the pre-login greeting, the passkey
 // sign-in endpoints (they verify a signed WebAuthn assertion themselves) and payment webhooks. Everything else needs a session;
 // /admin/* and /team/* also need the right role or flag. (The dev-only local Supabase proxy never reaches middleware: see `config`.)
@@ -44,6 +47,11 @@ function redirectTo(request: NextRequest, target: string) {
   const host = h.get('x-forwarded-host')?.split(',')[0].trim() || h.get('host') || request.nextUrl.host;
   const proto = h.get('x-forwarded-proto')?.split(',')[0].trim() || request.nextUrl.protocol.replace(':', '');
   return NextResponse.redirect(new URL(target, `${proto}://${host}`));
+}
+
+/** What a customer holding the tablet (customer view) may reach. */
+function allowedWhilePresenting(pathname: string) {
+  return ['/catalogue', '/products', '/p', '/api/search'].some((p) => pathname === p || pathname.startsWith(`${p}/`)) || isPublic(pathname);
 }
 
 function isPublic(pathname: string) {
@@ -88,6 +96,18 @@ export async function middleware(request: NextRequest) {
     }
     const target = pathname !== '/' ? safeNextPath(`${pathname}${search}`, '') : '';
     const redirect = redirectTo(request, target ? `/login?next=${encodeURIComponent(target)}` : '/login');
+    response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
+    return redirect;
+  }
+
+  // Customer view. Presence of the cookie is enough because it can only RESTRICT (the PIN signature is checked server-side).
+  // A cookie left by another account is dropped, so it never traps the next person on a shared tablet.
+  const present = user ? request.cookies.get(PRESENT_COOKIE)?.value : undefined;
+  if (present && present.split('.')[0] !== user!.id) {
+    response.cookies.delete(PRESENT_COOKIE);
+  } else if (present && !allowedWhilePresenting(pathname)) {
+    if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'Exit customer view first.' }, { status: 403 });
+    const redirect = redirectTo(request, '/catalogue');
     response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
     return redirect;
   }

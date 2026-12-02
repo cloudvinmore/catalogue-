@@ -11,6 +11,7 @@ import { isMrpOnlySegment } from '@/lib/customer-shared';
 import { draftLinesFor } from '@/lib/orders';
 import { guardPricePayload } from '@/lib/price-guard';
 import { canAccess } from '@/lib/auth/permissions';
+import { canOpen } from '@/lib/nav';
 import { specRows } from '@/lib/specs';
 
 /** Shared body for /products/[id] and /p/[sku]. `detail` is already role-projected. */
@@ -18,10 +19,11 @@ import { specRows } from '@/lib/specs';
  * What the add-to-draft strip may show. Sales and owner only: warehouse gets nothing, not even a key.
  * Dealer price is offered only for a B2B customer while the screen is in B2B view; retail and architects are MRP-only.
  */
-async function negotiationFor(viewer: Viewer, productId: string): Promise<NegotiationData | undefined> {
-  if (!viewer.priced || !canAccess(viewer.profile, 'create_orders')) return undefined;
+async function negotiationFor(viewer: Viewer, productId: string, returnTo: string): Promise<NegotiationData | undefined> {
+  // Customer view: the person holding the tablet never gets the quote strip.
+  if (viewer.presenting || !viewer.priced || !canAccess(viewer.profile, 'create_orders')) return undefined;
   const c = viewer.customer;
-  if (!c) return { state: 'needs_customer' };
+  if (!c) return canAccess(viewer.profile, 'manage_customers') ? { state: 'needs_customer', returnTo } : { state: 'no_visit_rights' };
   const name = c.business_name || c.full_name;
   const mrpOnly = isMrpOnlySegment(c.segment);
   if (!mrpOnly && viewer.priceMode !== 'dealer') return { state: 'dealer_hidden', customerName: name };
@@ -29,7 +31,7 @@ async function negotiationFor(viewer: Viewer, productId: string): Promise<Negoti
   return { state: 'ready', tier: mrpOnly ? 'MRP' : 'DP', customerName: name, productId, draftId: draft.draftId, itemCount: draft.itemCount, lines: draft.lines };
 }
 
-export async function ProductPage({ viewer, detail, initialSku }: { viewer: Viewer; detail: ProductDetail; initialSku: string | null }) {
+export async function ProductPage({ viewer, detail, initialSku, returnTo }: { viewer: Viewer; detail: ProductDetail; initialSku: string | null; returnTo?: string }) {
   // 'admin' adds the Edit product button: the owner and catalogue editors (manage_products always comes with prices).
   const mode = !viewer.priced ? 'warehouse' : canAccess(viewer.profile, 'manage_products') ? 'admin' : 'sales';
   // Structured specs first in a fixed order (frame, legs / base, size, finish, weight, warranty), then custom details A to Z.
@@ -48,8 +50,8 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
   };
   // Last check at the client boundary: price-free viewers get no price key at all, MRP-only viewers no DP key.
   const showcase = guardPricePayload(showcaseProps, payloadAccess(viewer), 'showcase');
-  const negotiation = await negotiationFor(viewer, detail.id);
-  const showPriceToggle = Boolean(viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
+  const negotiation = await negotiationFor(viewer, detail.id, returnTo ?? `/products/${detail.id}`);
+  const showPriceToggle = Boolean(!viewer.presenting && viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-8">
@@ -58,18 +60,25 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
           <ArrowLeft className="size-4" /> Catalogue
         </Link>
         {showPriceToggle && viewer.priceMode ? (
-          <PriceModeToggle mode={viewer.priceMode} locked={viewer.priceLocked} />
+          <PriceModeToggle mode={viewer.priceMode} lockReason={viewer.lockReason} segment={viewer.customer?.segment} />
         ) : null}
       </div>
 
-      {!detail.is_active ? (
+      {!detail.is_active && !viewer.presenting ? (
         <Alert tone="error" className="flex items-center gap-2">
           <EyeOff className="size-4" /> Hidden from the catalogue. Only admins can see this product.
         </Alert>
       ) : null}
 
       {viewer.customer ? <InterestTracker productId={detail.id} visitId={viewer.customer.visitId} /> : null}
-      <ProductShowcase product={showcase} initialSku={initialSku} mode={mode} {...(negotiation ? { negotiation } : {})} />
+      <ProductShowcase
+        product={showcase}
+        initialSku={initialSku}
+        mode={mode}
+        canClaim={!viewer.presenting && canOpen(viewer.profile, '/claims/new')}
+        presenting={viewer.presenting}
+        {...(negotiation ? { negotiation } : {})}
+      />
 
       <section className="grid gap-8 border-t border-line pt-8 md:grid-cols-2 md:gap-12">
         <div>
@@ -78,9 +87,11 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
           </h2>
           <table aria-labelledby="specs-h" className="w-full text-sm">
             <tbody className="divide-y divide-line border-t border-line">
-              <SpecRow label="Product code">
-                <span className="tracking-[0.04em] tabular-nums">{detail.sku_code}</span>
-              </SpecRow>
+              {viewer.presenting ? null : (
+                <SpecRow label="Product code">
+                  <span className="tracking-[0.04em] tabular-nums">{detail.sku_code}</span>
+                </SpecRow>
+              )}
               {detail.pieces_per_set > 1 ? (
                 <SpecRow label="Pieces per set">
                   <span className="tabular-nums">{detail.pieces_per_set}</span>
