@@ -79,6 +79,18 @@ export type OrderCustomer = {
   segment: Segment;
 };
 
+export type OrderClaimSummary = {
+  id: string;
+  claimType: string;
+  status: string;
+  skuScanned: string | null;
+  productName: string | null;
+  quantity: number;
+  notes: string | null;
+  loggedByName: string | null;
+  createdAt: string;
+};
+
 export type OrderView = {
   id: string;
   docType: DocType;
@@ -93,6 +105,8 @@ export type OrderView = {
   lockedAt: string | null;
   verifiedAt: string | null;
   verifiedBy: string | null;
+  deliveredAt: string | null;
+  deliveredBy: string | null;
   revisionOfId: string | null;
   revisionOfNumber: string | null;
   customer: OrderCustomer;
@@ -114,11 +128,13 @@ export type OrderListRow = {
   itemCount: number;
   grandTotal: number;
   balance: number;
+  deliveredAt: string | null;
   updatedAt: string;
 };
 
 /** Which output path is open for an order in this status. */
-export function nextSteps(status: OrderStatus) {
+export function nextSteps(status: OrderStatus, deliveredAt?: string | null) {
+  const isDelivered = Boolean(deliveredAt);
   return {
     canEdit: status === 'DRAFT',
     canQuote: status === 'DRAFT',
@@ -126,9 +142,11 @@ export function nextSteps(status: OrderStatus) {
     isStockCheck: status === 'PENDING_STOCK_CHECK',
     canLock: status === 'STOCK_VERIFIED',
     canRevise: status === 'QUOTATION_SENT' || status === 'PI_LOCKED',
-    canCancel: status === 'DRAFT' || status === 'QUOTATION_SENT' || status === 'PENDING_STOCK_CHECK' || status === 'STOCK_VERIFIED' || status === 'PI_LOCKED',
+    canCancel: !isDelivered && (status === 'DRAFT' || status === 'QUOTATION_SENT' || status === 'PENDING_STOCK_CHECK' || status === 'STOCK_VERIFIED' || status === 'PI_LOCKED'),
     hasPdf: status === 'QUOTATION_SENT' || isLockedStatus(status),
     canCollect: canCollectAdvance(status),
+    canMarkDelivered: isLockedStatus(status) && !isDelivered,
+    isDelivered,
   };
 }
 

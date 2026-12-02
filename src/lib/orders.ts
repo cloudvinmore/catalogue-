@@ -21,6 +21,7 @@ import {
   isLockedStatus,
   type DocType,
   type LinkRow,
+  type OrderClaimSummary,
   type OrderLine,
   type OrderListRow,
   type OrderStatus,
@@ -221,7 +222,7 @@ export async function loadOrder(id: string): Promise<OrderView | null> {
   const { data: o } = await supabase
     .from('orders_quotes')
     .select(
-      `id, doc_type, doc_number, status, pricing_tier, gst_type, notes, stock_notes, created_at, updated_at, locked_at, verified_at, verified_by, revision_of_id,
+      `id, doc_type, doc_number, status, pricing_tier, gst_type, notes, stock_notes, created_at, updated_at, locked_at, verified_at, verified_by, delivered_at, delivered_by, revision_of_id,
        subtotal, item_discount_total, gst_amount, grand_total, advance_paid, advance_discount_rate, advance_discount_amount, balance_payable, advance_payment_mode,
        customer:customers(id, full_name, business_name, mobile_number, whatsapp_number, gstin, billing_address, shipping_address, segment)`,
     )
@@ -231,11 +232,12 @@ export async function loadOrder(id: string): Promise<OrderView | null> {
   const order = o as unknown as Row;
   const status = order.status as OrderStatus;
 
-  const [{ data: items }, { data: pays }, { data: links }, verifier, revision] = await Promise.all([
+  const [{ data: items }, { data: pays }, { data: links }, verifier, deliverer, revision] = await Promise.all([
     supabase.from('order_items').select('*').eq('order_id', id).order('created_at'),
     supabase.from('order_payments').select('id, mode, amount, reference, utr_number, payment_method, created_at').eq('order_id', id).order('created_at'),
     supabase.from('payment_links').select('id, short_url, amount, status, expires_at, created_at, gateway, utr_number').eq('order_id', id).order('created_at', { ascending: false }),
     order.verified_by ? supabase.from('profiles').select('full_name').eq('id', order.verified_by).maybeSingle() : Promise.resolve({ data: null }),
+    order.delivered_by ? supabase.from('profiles').select('full_name').eq('id', order.delivered_by).maybeSingle() : Promise.resolve({ data: null }),
     order.revision_of_id ? supabase.from('orders_quotes').select('doc_number').eq('id', order.revision_of_id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
 
@@ -286,6 +288,8 @@ export async function loadOrder(id: string): Promise<OrderView | null> {
     lockedAt: order.locked_at ?? null,
     verifiedAt: order.verified_at ?? null,
     verifiedBy: (verifier.data as Row | null)?.full_name ?? null,
+    deliveredAt: order.delivered_at ?? null,
+    deliveredBy: (deliverer.data as Row | null)?.full_name ?? null,
     revisionOfId: order.revision_of_id ?? null,
     revisionOfNumber: (revision.data as Row | null)?.doc_number ?? null,
     customer: {
@@ -327,7 +331,40 @@ export async function loadOrder(id: string): Promise<OrderView | null> {
   };
 }
 
-export type OrderFilters = { group?: string; docType?: string; q?: string };
+export async function loadOrderClaims(orderId: string): Promise<OrderClaimSummary[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from('damage_claims')
+    .select('id, claim_type, status, sku_scanned, product_id, quantity, notes, logged_by, created_at')
+    .eq('order_id', orderId)
+    .order('created_at', { ascending: false })
+    .limit(50);
+  const rows = (data ?? []) as Row[];
+  if (rows.length === 0) return [];
+
+  const productIds = [...new Set(rows.map((r) => r.product_id as string | null).filter((x): x is string => Boolean(x)))];
+  const peopleIds = [...new Set(rows.map((r) => r.logged_by as string | null).filter((x): x is string => Boolean(x)))];
+  const [{ data: products }, { data: people }] = await Promise.all([
+    productIds.length ? supabase.from('products_public').select('id, name').in('id', productIds) : Promise.resolve({ data: [] }),
+    peopleIds.length ? supabase.from('profiles').select('id, full_name').in('id', peopleIds) : Promise.resolve({ data: [] }),
+  ]);
+  const prodName = new Map(((products ?? []) as Row[]).map((p) => [p.id as string, p.name as string]));
+  const personName = new Map(((people ?? []) as Row[]).map((p) => [p.id as string, p.full_name as string]));
+
+  return rows.map((r) => ({
+    id: r.id as string,
+    claimType: r.claim_type as string,
+    status: r.status as string,
+    skuScanned: (r.sku_scanned as string | null) ?? null,
+    productName: r.product_id ? (prodName.get(r.product_id as string) ?? null) : null,
+    quantity: Math.max(1, Number(r.quantity ?? 1)),
+    notes: (r.notes as string | null) ?? null,
+    loggedByName: r.logged_by ? (personName.get(r.logged_by as string) ?? null) : null,
+    createdAt: r.created_at as string,
+  }));
+}
+
+export type OrderFilters = { group?: string; docType?: string; q?: string; customerId?: string };
 export const ORDER_GROUPS: Record<string, { label: string; statuses: OrderStatus[] }> = {
   draft: { label: 'Drafts', statuses: ['DRAFT'] },
   quotation: { label: 'Quotations', statuses: ['QUOTATION_SENT'] },
@@ -341,24 +378,29 @@ export async function listOrders(f: OrderFilters): Promise<OrderListRow[]> {
   const supabase = await createClient();
   let query = supabase
     .from('orders_quotes')
-    .select('id, doc_type, doc_number, status, customer_id, grand_total, balance_payable, updated_at, customer:customers(full_name, business_name)')
+    .select('id, doc_type, doc_number, status, customer_id, grand_total, balance_payable, delivered_at, updated_at, customer:customers(full_name, business_name)')
     .order('updated_at', { ascending: false })
     .limit(300);
 
+  if (f.customerId) query = query.eq('customer_id', f.customerId);
   const group = f.group ? ORDER_GROUPS[f.group] : undefined;
   if (group) query = query.in('status', group.statuses);
   if (f.docType && ['DRAFT', 'QUOTATION', 'PI'].includes(f.docType)) query = query.eq('doc_type', f.docType);
 
   const term = sanitizeSearch(f.q);
   if (term.length >= 2) {
-    const { data: found } = await supabase
-      .from('customers')
-      .select('id')
-      .or(`full_name.ilike.%${term}%,business_name.ilike.%${term}%,mobile_number.ilike.%${term}%`)
-      .limit(100);
-    const ids = ((found ?? []) as Row[]).map((c) => c.id as string);
-    if (ids.length === 0) return [];
-    query = query.in('customer_id', ids);
+    if (f.customerId) {
+      query = query.ilike('doc_number', `%${term}%`);
+    } else {
+      const { data: found } = await supabase
+        .from('customers')
+        .select('id')
+        .or(`full_name.ilike.%${term}%,business_name.ilike.%${term}%,mobile_number.ilike.%${term}%`)
+        .limit(100);
+      const ids = ((found ?? []) as Row[]).map((c) => c.id as string);
+      if (ids.length === 0) return [];
+      query = query.in('customer_id', ids);
+    }
   }
 
   const { data } = await query;
@@ -380,6 +422,7 @@ export async function listOrders(f: OrderFilters): Promise<OrderListRow[]> {
     itemCount: counts.get(r.id) ?? 0,
     grandTotal: num(r.grand_total),
     balance: num(r.balance_payable),
+    deliveredAt: r.delivered_at ?? null,
     updatedAt: r.updated_at,
   }));
 }
@@ -489,6 +532,11 @@ export async function runOrderOp(orderId: string, op: OrderOp): Promise<OpResult
       // A cancelled order must not leave a payable link behind.
       await createAdminClient().from('payment_links').update({ status: 'CANCELLED' }).eq('order_id', orderId).eq('status', 'ACTIVE');
       return { id: orderId };
+    }
+    case 'mark_delivered': {
+      const { data, error } = await supabase.rpc('mark_order_delivered', { p_order: orderId });
+      if (error) throw dbFail(error);
+      return { id: orderId, ...(data as Row) };
     }
     case 'record_advance': {
       requireStatus(order, ['PI_LOCKED', 'ADVANCE_PAID'], 'Advances can be recorded on a locked PI only.');

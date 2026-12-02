@@ -1,121 +1,242 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Search, UserPlus } from 'lucide-react';
+import { MessageCircle, Phone, Search, UserPlus } from 'lucide-react';
+import { EndCustomerVisitButton } from '@/components/attending-actions';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
 import { buttonVariants } from '@/components/ui/button';
 import { requirePermission } from '@/lib/auth/session';
-import { listCustomers } from '@/lib/customers';
-import { SEGMENTS, SEGMENT_LABEL } from '@/lib/customer-shared';
+import { getActiveCustomer } from '@/lib/customer-session';
+import { getCustomerDetail, listCustomers } from '@/lib/customers';
+import { SEGMENTS, SEGMENT_LABEL, SESSION_BRAND_LABEL, type Segment, type SessionBrand } from '@/lib/customer-shared';
 import { HEALTH_LABEL } from '@/lib/gst/types';
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Customers' };
 
 const PAGE = 40;
-type Search = { q?: string; segment?: string; health?: string; show?: string };
+type Search = { q?: string; segment?: string; health?: string; show?: string; browse?: string };
 const HEALTHS = ['HEALTHY', 'CAUTION', 'HIGH_RISK', 'NOT_CHECKED'] as const;
 
-const chip = 'shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors';
+const chip = 'shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-[13.5px] font-medium transition-colors duration-200';
+const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export default async function CustomersPage({ searchParams }: { searchParams: Promise<Search> }) {
   await requirePermission('manage_customers'); // warehouse is redirected home, never shown a customer
   const sp = await searchParams;
   const limit = Math.min(Math.max(Number(sp.show) || PAGE, PAGE), 400);
   const q = sp.q?.trim().slice(0, 60) || undefined;
-  const { rows, hasMore } = await listCustomers({ q, segment: sp.segment, health: sp.health, limit });
+  const activeCustomer = await getActiveCustomer();
+  const showDirectory = !activeCustomer || Boolean(q || sp.segment || sp.health || sp.browse === '1');
+
+  const [{ rows, hasMore }, activeDetail] = await Promise.all([
+    showDirectory ? listCustomers({ q, segment: sp.segment, health: sp.health, limit }) : Promise.resolve({ rows: [], hasMore: false }),
+    activeCustomer ? getCustomerDetail(activeCustomer.customerId) : Promise.resolve(null),
+  ]);
 
   const href = (patch: Partial<Search>) => {
     const next = new URLSearchParams();
-    for (const [k, v] of Object.entries({ q, segment: sp.segment, health: sp.health, ...patch })) if (v) next.set(k, String(v));
+    for (const [k, v] of Object.entries({ q, segment: sp.segment, health: sp.health, browse: sp.browse, ...patch })) if (v) next.set(k, String(v));
     const qs = next.toString();
     return qs ? `/customers?${qs}` : '/customers';
   };
 
+  const attending = activeDetail?.customer ?? null;
+  const recentVisits = activeDetail?.visits.slice(0, 3) ?? [];
+  const seenProducts = [...new Map(recentVisits.flatMap((v) => v.products).map((p) => [p.id, p])).values()].slice(0, 6);
+
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex items-start justify-between gap-3">
+    <div className="flex flex-col gap-6 pb-24 lg:pb-10">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="page-title">Customers</h1>
-          <p className="text-muted">Dealers and visitors saved from every visit.</p>
+          <p className="mt-1.5 text-sm text-muted sm:text-[15px]">Dealers and visitors saved from every visit.</p>
         </div>
         <Link href="/customers/new" className={cn(buttonVariants(), 'shrink-0')}>
           <UserPlus /> New visit
         </Link>
       </div>
 
-      <form action="/customers" role="search" className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" aria-hidden />
-        <input
-          name="q"
-          defaultValue={q}
-          placeholder="Name, business, mobile or GSTIN"
-          aria-label="Search customers"
-          autoComplete="off"
-          className="h-12 w-full rounded-full border border-line-strong bg-white pr-4 pl-10 text-[15px] focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-primary"
-        />
-        {sp.segment ? <input type="hidden" name="segment" value={sp.segment} /> : null}
-        {sp.health ? <input type="hidden" name="health" value={sp.health} /> : null}
-      </form>
+      {activeCustomer ? (
+        <section aria-label="Currently Attending" className="rounded-2xl border border-primary/35 bg-surface p-5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="micro text-primary">Currently Attending</p>
+              <h2 className="mt-1 font-display text-2xl font-bold tracking-[-0.03em] text-ink break-words">
+                {activeCustomer.business_name || activeCustomer.full_name}
+              </h2>
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted tabular-nums">
+                {activeCustomer.business_name ? <span>{activeCustomer.full_name}</span> : null}
+                {attending?.mobile_number ? (
+                  <span className="inline-flex items-center gap-1">
+                    <Phone className="size-3.5" aria-hidden /> {attending.mobile_number}
+                  </span>
+                ) : null}
+                {attending?.whatsapp_number && attending.whatsapp_number !== attending.mobile_number ? (
+                  <span className="inline-flex items-center gap-1">
+                    <MessageCircle className="size-3.5" aria-hidden /> WhatsApp {attending.whatsapp_number}
+                  </span>
+                ) : null}
+                {attending ? (
+                  <span>
+                    {attending.visit_count} {attending.visit_count === 1 ? 'visit' : 'visits'}
+                  </span>
+                ) : null}
+              </div>
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                <SegmentBadge segment={activeCustomer.segment as Segment} />
+                <HealthBadge status={activeCustomer.gst_health_status} />
+              </div>
+            </div>
+            <EndCustomerVisitButton />
+          </div>
 
-      <div className="flex flex-col gap-2">
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0" aria-label="Customer type">
-          <Link href={href({ segment: undefined })} aria-current={!sp.segment ? 'true' : undefined} className={cn(chip, !sp.segment ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface hover:border-line-strong')}>
-            All types
-          </Link>
-          {SEGMENTS.map((s) => (
-            <Link key={s} href={href({ segment: s })} aria-current={sp.segment === s ? 'true' : undefined} className={cn(chip, sp.segment === s ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface hover:border-line-strong')}>
-              {SEGMENT_LABEL[s]}
-            </Link>
-          ))}
-        </div>
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0" aria-label="GST health">
-          <Link href={href({ health: undefined })} aria-current={!sp.health ? 'true' : undefined} className={cn(chip, !sp.health ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface hover:border-line-strong')}>
-            Any GST health
-          </Link>
-          {HEALTHS.map((h) => (
-            <Link key={h} href={href({ health: h })} aria-current={sp.health === h ? 'true' : undefined} className={cn(chip, sp.health === h ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface hover:border-line-strong')}>
-              {HEALTH_LABEL[h]}
-            </Link>
-          ))}
-        </div>
-      </div>
-
-      {rows.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-10 text-center">
-          <p className="font-semibold">{q || sp.segment || sp.health ? 'No customer matches.' : 'No customers yet.'}</p>
-          <p className="mt-1 text-sm text-muted">{q || sp.segment || sp.health ? 'Try another name or number, or clear the filters.' : 'Start a visit and the visitor is saved here.'}</p>
-        </div>
-      ) : (
-        <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
-          {rows.map((c) => (
-            <li key={c.id}>
-              <Link href={`/customers/${c.id}`} className="flex items-center gap-3 px-4 py-3.5 hover:bg-paper">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold">{c.business_name || c.full_name}</p>
-                  <p className="truncate text-sm text-muted">
-                    {c.business_name ? `${c.full_name}, ` : ''}
-                    {c.mobile_number}
-                  </p>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    <SegmentBadge segment={c.segment} short />
-                    {c.gstin ? <HealthBadge status={c.gst_health_status} /> : null}
+          {recentVisits.length || seenProducts.length ? (
+            <div className="mt-4 grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
+              {recentVisits.length ? (
+                <div>
+                  <p className="micro mb-2 text-muted">Past visits</p>
+                  <ul className="flex flex-col gap-1.5 text-xs text-ink-2">
+                    {recentVisits.map((v) => (
+                      <li key={v.id} className="flex flex-wrap items-baseline justify-between gap-2 tabular-nums">
+                        <span className="font-medium text-ink">{fmtDate(v.visited_at)}</span>
+                        <span className="text-muted">
+                          {v.brand_presented ? SESSION_BRAND_LABEL[v.brand_presented as SessionBrand] ?? v.brand_presented : 'Visit'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {seenProducts.length ? (
+                <div>
+                  <p className="micro mb-2 text-muted">Interested products</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {seenProducts.map((p) => (
+                      <Link key={p.id} href={`/products/${p.id}`} className="rounded-full bg-tint px-3 py-1 text-xs font-medium text-ink transition-colors hover:bg-soft">
+                        {p.name}
+                      </Link>
+                    ))}
                   </div>
                 </div>
-                <div className="shrink-0 text-right">
-                  <p className="text-lg leading-tight font-semibold tabular-nums">{c.visit_count}</p>
-                  <p className="text-xs text-muted">{c.visit_count === 1 ? 'visit' : 'visits'}</p>
-                  <p className="mt-0.5 text-xs text-muted">{new Date(c.last_visited_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</p>
-                </div>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+              ) : null}
+            </div>
+          ) : null}
 
-      {hasMore ? (
-        <Link href={href({ show: String(limit + PAGE) })} scroll={false} className={cn(buttonVariants({ variant: 'outline' }), 'self-center')}>
-          Show more customers
-        </Link>
+          <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+            <Link href={`/customers/${activeCustomer.customerId}`} className={buttonVariants({ size: 'sm' })}>
+              View Full Profile
+            </Link>
+            <Link href="/orders" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+              Their Orders
+            </Link>
+            <Link href="/catalogue" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+              Browse Catalogue
+            </Link>
+            {!showDirectory ? (
+              <Link href="/customers?browse=1" className="ml-auto text-xs font-medium text-muted underline-offset-4 hover:text-ink hover:underline">
+                Browse all customers
+              </Link>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
+      {showDirectory ? (
+        <>
+          <form action="/customers" role="search" className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" aria-hidden />
+            <input
+              name="q"
+              defaultValue={q}
+              placeholder="Name, business, mobile or GSTIN"
+              aria-label="Search customers"
+              autoComplete="off"
+              className="h-12 w-full rounded-full border border-line-strong bg-surface pr-4 pl-11 text-[15px] text-ink shadow-[inset_0_1px_2px_color-mix(in_srgb,var(--ink)_4%,transparent)] transition-[border-color,box-shadow] duration-200 placeholder:text-muted/70 hover:border-ink/30 focus-visible:border-primary focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_14%,transparent)] focus-visible:outline-none"
+            />
+            {sp.segment ? <input type="hidden" name="segment" value={sp.segment} /> : null}
+            {sp.health ? <input type="hidden" name="health" value={sp.health} /> : null}
+            {sp.browse ? <input type="hidden" name="browse" value={sp.browse} /> : null}
+          </form>
+
+          <div className="flex flex-col gap-2.5">
+            <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 no-scrollbar md:mx-0 md:flex-wrap md:overflow-visible md:px-0" aria-label="Customer type">
+              <Link
+                href={href({ segment: undefined })}
+                aria-current={!sp.segment ? 'true' : undefined}
+                className={cn(chip, !sp.segment ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink-2 hover:bg-tint hover:text-ink')}
+              >
+                All types
+              </Link>
+              {SEGMENTS.map((s) => (
+                <Link
+                  key={s}
+                  href={href({ segment: s })}
+                  aria-current={sp.segment === s ? 'true' : undefined}
+                  className={cn(chip, sp.segment === s ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink-2 hover:bg-tint hover:text-ink')}
+                >
+                  {SEGMENT_LABEL[s]}
+                </Link>
+              ))}
+            </div>
+            <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 no-scrollbar md:mx-0 md:flex-wrap md:overflow-visible md:px-0" aria-label="GST health">
+              <Link
+                href={href({ health: undefined })}
+                aria-current={!sp.health ? 'true' : undefined}
+                className={cn(chip, !sp.health ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink-2 hover:bg-tint hover:text-ink')}
+              >
+                Any GST health
+              </Link>
+              {HEALTHS.map((h) => (
+                <Link
+                  key={h}
+                  href={href({ health: h })}
+                  aria-current={sp.health === h ? 'true' : undefined}
+                  className={cn(chip, sp.health === h ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink-2 hover:bg-tint hover:text-ink')}
+                >
+                  {HEALTH_LABEL[h]}
+                </Link>
+              ))}
+            </div>
+          </div>
+
+          {rows.length === 0 ? (
+            <div className="rounded-3xl border border-line bg-surface px-6 py-14 text-center">
+              <p className="font-display text-2xl font-bold tracking-[-0.02em]">{q || sp.segment || sp.health ? 'No customer matches.' : 'No customers yet.'}</p>
+              <p className="mt-2 text-sm text-muted">{q || sp.segment || sp.health ? 'Try another name or number, or clear the filters.' : 'Start a visit and the visitor is saved here.'}</p>
+            </div>
+          ) : (
+            <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+              {rows.map((c) => (
+                <li key={c.id}>
+                  <Link href={`/customers/${c.id}`} className="flex items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-tint/50">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[15px] font-semibold text-ink">{c.business_name || c.full_name}</p>
+                      <p className="mt-0.5 truncate text-sm text-muted tabular-nums">
+                        {c.business_name ? `${c.full_name}, ` : ''}
+                        {c.mobile_number}
+                      </p>
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <SegmentBadge segment={c.segment} short />
+                        {c.gstin ? <HealthBadge status={c.gst_health_status} /> : null}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="text-lg leading-tight font-semibold text-ink tabular-nums">{c.visit_count}</p>
+                      <p className="text-xs text-muted">{c.visit_count === 1 ? 'visit' : 'visits'}</p>
+                      <p className="mt-0.5 text-xs text-muted tabular-nums">{new Date(c.last_visited_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</p>
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {hasMore ? (
+            <Link href={href({ show: String(limit + PAGE) })} scroll={false} className={cn(buttonVariants({ variant: 'outline' }), 'self-center')}>
+              Show more customers
+            </Link>
+          ) : null}
+        </>
       ) : null}
     </div>
   );

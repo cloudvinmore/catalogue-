@@ -4,10 +4,12 @@ import { redirect } from 'next/navigation';
 import { X } from 'lucide-react';
 import { getBrandView, getCategoryChips, getViewer, listCatalogue } from '@/lib/catalogue';
 import { canAccess } from '@/lib/auth/permissions';
-import { BRAND_VIEW_LABEL, type BrandView } from '@/lib/catalogue-shared';
+import { BRAND_VIEW_LABEL, themeForView, type BrandView } from '@/lib/catalogue-shared';
 import { BrandSwitcher } from '@/components/brand-switcher';
+import { BrandThemeSync } from '@/components/brand-theme-sync';
 import { CatalogueChooser } from '@/components/catalogue-chooser';
 import { CategoryChipRow } from '@/components/category-chips';
+import { PriceModeToggle } from '@/components/price-mode-toggle';
 import { ProductCard } from '@/components/product-card';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -42,6 +44,9 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
 
   // Quick-reference mode: nobody is being presented to and no catalogue was picked or searched yet, so ask which one to browse.
   const choosing = !viewer.customer && !sp.brand && !q && !cat;
+  const showPriceToggle = Boolean(viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
+  const showVisitHint = Boolean(!viewer.customer && canAccess(viewer.profile, 'manage_customers'));
+  const heading = choosing || view === 'BOTH' ? 'collection' : BRAND_VIEW_LABEL[view];
 
   const href = (patch: Partial<Search>) => {
     const next = new URLSearchParams();
@@ -52,12 +57,27 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-end justify-between gap-3">
-        <h1 className="page-title">Catalogue</h1>
-        <p className="micro pb-1.5 text-muted tabular-nums">
-          {cards.length}
-          {hasMore ? '+' : ''} {cards.length === 1 ? 'product' : 'products'}
-        </p>
+      <BrandThemeSync theme={themeForView(view)} override />
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 translate="no" className={cn('page-title', view === 'WESTLA' && 'tracking-[0.04em] uppercase')}>
+            {heading}
+          </h1>
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+            <span className="tabular-nums">
+              {cards.length}
+              {hasMore ? '+' : ''} {cards.length === 1 ? 'piece' : 'pieces'}
+            </span>
+            {showVisitHint ? (
+              <Link href="/customers/new" className="font-medium underline underline-offset-4 transition-colors hover:text-ink">
+                Start a customer visit
+              </Link>
+            ) : null}
+          </div>
+        </div>
+        {showPriceToggle && viewer.priceMode ? (
+          <PriceModeToggle mode={viewer.priceMode} locked={viewer.priceLocked} />
+        ) : null}
       </div>
 
       {choosing ? (
@@ -65,7 +85,21 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
       ) : (
         <div className="flex flex-col gap-2">
           <BrandSwitcher current={view} items={VIEWS.map((v) => ({ view: v.view, label: BRAND_VIEW_LABEL[v.view], href: href({ brand: v.view }), dot: v.dot }))} />
-          {view === 'WESTLA' || view === 'WONDERWOOD' ? <p className="pl-1 text-[13px] text-muted">Includes General products.</p> : null}
+          {view === 'WESTLA' || view === 'WONDERWOOD' ? (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+              {view === 'WESTLA' ? (
+                <span translate="no" className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.12em] text-primary uppercase">
+                  <span className="size-1.5 rounded-full bg-primary" aria-hidden /> Vividly Modern
+                </span>
+              ) : null}
+              {view === 'WONDERWOOD' ? (
+                <span translate="no" className="inline-flex items-center gap-1.5 rounded-full border border-gold/25 bg-gold-soft px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.12em] text-gold-ink uppercase">
+                  <span className="size-1.5 rounded-full bg-gold" aria-hidden /> Natural character
+                </span>
+              ) : null}
+              <span>Includes General products.</span>
+            </div>
+          ) : null}
         </div>
       )}
 
@@ -74,12 +108,12 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
       {q || cat ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {q ? (
-            <Link href={href({ q: undefined })} className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface py-1.5 pr-2.5 pl-3.5 font-medium transition-colors hover:border-ink/40">
+            <Link href={href({ q: undefined })} className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface py-1.5 pr-2.5 pl-3.5 text-xs font-medium transition-colors hover:border-ink">
               “{q}” <X className="size-3.5" aria-label="Clear search" />
             </Link>
           ) : null}
           {cat ? (
-            <Link href={href({ cat: undefined })} className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface py-1.5 pr-2.5 pl-3.5 font-medium transition-colors hover:border-ink/40">
+            <Link href={href({ cat: undefined })} className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface py-1.5 pr-2.5 pl-3.5 text-xs font-medium transition-colors hover:border-ink">
               {cat} <X className="size-3.5" aria-label="Clear category" />
             </Link>
           ) : null}
@@ -87,13 +121,13 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
       ) : null}
 
       {cards.length === 0 ? (
-        <div className="rounded-3xl border border-line bg-surface px-6 py-14 text-center">
-          <p className="font-display text-[26px] leading-tight font-medium">{q || cat ? 'Nothing matches this search.' : 'No products here yet.'}</p>
+        <div className="rounded-[28px] bg-tint px-6 py-14 text-center">
+          <p className="font-display text-2xl font-bold tracking-[-0.03em]">{q || cat ? 'Nothing matches this search.' : 'No products here yet.'}</p>
           <p className="mt-2 text-sm text-muted">
             {q || cat ? (
               <>
                 Try another word, or{' '}
-                <Link className="underline underline-offset-4" href={href({ brand: 'BOTH', q: undefined, cat: undefined })}>
+                <Link className="underline underline-offset-4 hover:text-ink" href={href({ brand: 'BOTH', q: undefined, cat: undefined })}>
                   show everything
                 </Link>
                 .
@@ -104,10 +138,10 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
           </p>
         </div>
       ) : (
-        <ul className="grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 md:gap-x-6 md:gap-y-11 lg:grid-cols-4">
+        <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
           {cards.map((c, i) => (
             <li key={c.id} className="flex">
-              <ProductCard card={c} eager={i < 4} />
+              <ProductCard card={c} eager={i < 4} showBrand={view === 'BOTH'} />
             </li>
           ))}
         </ul>

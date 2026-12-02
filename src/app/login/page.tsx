@@ -4,6 +4,7 @@ import { getHomeRouteForUser } from '@/lib/auth/permissions';
 import { getSessionProfile } from '@/lib/auth/session';
 import { safeNextPath } from '@/lib/utils';
 import { DoorFrame } from '@/components/door-frame';
+import { InstallAppButton } from '@/components/install-app-button';
 import { LoginForm } from './login-form';
 
 export const metadata: Metadata = { title: 'Staff sign in' };
@@ -30,7 +31,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <LoginForm next={next ? safeNextPath(next, '') : ''} />
         </div>
       </div>
-      <p className="relative px-6 pb-8 text-center text-xs text-muted">For INDFURN staff only. Dealers sign in at the dealer portal.</p>
+      <div className="relative flex flex-col items-center gap-4 px-6 pb-8">
+        <InstallAppButton />
+        <p className="text-center text-xs text-muted">For INDFURN staff only. Dealers sign in at the dealer portal.</p>
+      </div>
     </main>
   );
 }

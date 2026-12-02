@@ -2,7 +2,9 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { z } from 'zod';
 import { getProductDetail, getViewer } from '@/lib/catalogue';
+import { themeForView } from '@/lib/catalogue-shared';
 import { canAccess } from '@/lib/auth/permissions';
+import { BrandThemeSync } from '@/components/brand-theme-sync';
 import { ProductPage } from '@/components/product-page';
 
 export const metadata: Metadata = { title: 'Product' };
@@ -21,5 +23,11 @@ export default async function ProductRoute({
 
   const detail = await getProductDetail(viewer, id);
   if (!detail) notFound();
-  return <ProductPage viewer={viewer} detail={detail} initialSku={color?.toUpperCase() ?? null} />;
+  const theme = themeForView(detail.brand === 'WESTLA' ? 'WESTLA' : detail.brand === 'WONDERWOOD' ? 'WONDERWOOD' : 'BOTH');
+  return (
+    <>
+      <BrandThemeSync theme={theme} override />
+      <ProductPage viewer={viewer} detail={detail} initialSku={color?.toUpperCase() ?? null} />
+    </>
+  );
 }

@@ -12,16 +12,16 @@ import { sanitizeSearch, signImagePaths } from '@/lib/products';
 import {
   BRAND_COOKIE,
   DEFAULT_BRAND_VIEW,
+  DEFAULT_PUBLIC_SLIDES,
   HERO_BANNERS_KEY,
-  HERO_BANNER_PATH_RE,
   PRICE_MODE_COOKIE,
   brandsForView,
+  normalizeHeroBanners,
   parseBrandView,
   type BrandView,
   type CatalogueCard,
   type CategoryChip,
   type DetailVariant,
-  type HeroBannerPaths,
   type Price,
   type PriceMode,
   type ProductDetail,
@@ -311,15 +311,30 @@ export async function searchProducts(term: string, limit = 8, opts: { colours?: 
 }
 
 /**
- * Home hero image for a catalogue view (uploaded by the owner or a catalogue editor in /admin/products/banners), as a signed URL
- * (settings key `hero_banners`, files under banners/ in the product-images bucket). Null when none is set or the stored path is
- * not one we wrote; Home then draws its typographic hero. Read through the viewer's own session: since migration 009 every
- * internal role may read this one key (the rest of app_settings stays restricted).
+ * Home hero slides for a catalogue view (uploaded by the owner or catalogue editors in `/admin/products/banners`, as signed URLs;
+ * supports both legacy string values and multi-slide arrays). Falls back to curated `public/` editorial slides when none are uploaded.
  */
-export async function getHeroBannerUrl(view: BrandView): Promise<string | null> {
+export async function getHeroBannerSlides(view: BrandView): Promise<{ slides: string[]; delayMs: number; isCustom: boolean }> {
   const supabase = await createClient();
   const { data } = await supabase.from('app_settings').select('value').eq('key', HERO_BANNERS_KEY).maybeSingle();
-  const path = ((data?.value ?? {}) as HeroBannerPaths)[view];
-  if (typeof path !== 'string' || !HERO_BANNER_PATH_RE.test(path)) return null;
-  return (await signImagePaths([path]))[path] ?? null;
+  const normalized = normalizeHeroBanners(data?.value);
+  const paths = normalized[view];
+
+  if (paths.length > 0) {
+    const urls = await signImagePaths(paths);
+    const signed = paths.map((p) => urls[p]).filter((u): u is string => Boolean(u));
+    if (signed.length > 0) return { slides: signed, delayMs: normalized.delayMs, isCustom: true };
+  }
+
+  return {
+    slides: DEFAULT_PUBLIC_SLIDES.map((p) => encodeURI(p)),
+    delayMs: normalized.delayMs,
+    isCustom: false,
+  };
+}
+
+/** Convenience wrapper returning the primary hero banner URL when a custom banner is set. */
+export async function getHeroBannerUrl(view: BrandView): Promise<string | null> {
+  const res = await getHeroBannerSlides(view);
+  return res.isCustom ? res.slides[0] ?? null : null;
 }

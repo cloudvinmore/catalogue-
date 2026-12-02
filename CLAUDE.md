@@ -13,7 +13,7 @@ Schema reference: `docs/DB_SCHEMA.md`. Update TASKS.md (`- [x]`) as work lands.
 
 ## Folder map
 ```
-supabase/migrations/   001 schema+functions, 002 RLS+views+storage, 003 search+claims, 004 staff card fields, 005 passkeys, 006 customer visits (M4 RPCs), 007 orders, 008 manager hierarchy + permissions, 009 catalogue editors + claim video + fuzzy search; seed.sql
+supabase/migrations/   001 schema+functions, 002 RLS+views+storage, 003 search+claims, 004 staff card fields, 005 passkeys, 006 customer visits (M4 RPCs), 007 orders, 008 manager hierarchy + permissions, 009 catalogue editors + claim video + fuzzy search, 010 delivered-order claims; seed.sql
 scripts/local-supabase/ zero-Docker local Supabase (PGlite + Auth/REST/Storage shim), dev seeds, `dev:local` runner. Dev tooling only: the only src/ code aware of it is `src/lib/supabase/local-proxy.ts` (no-op with a real Supabase URL)
 scripts/create-admin.ts, scripts/import-staff-excel.ts (`npm run import:staff`), src/middleware.ts  bootstrap first super_admin; session refresh + redirect unauthenticated → /login (covers /p/[sku])
 src/lib/supabase/       server.ts (RSC/actions), client.ts (browser), admin.ts (service role, server-only)
@@ -28,7 +28,8 @@ src/lib/validation/, images/, qr/  zod schemas shared by forms/actions/import; W
 src/lib/orders.ts, money.ts, payments/adapter.ts, pdf/order-pdf.ts  M5: server order logic, paise maths (shared with the browser preview), Razorpay + mock, A4 PDFs
 src/lib/webauthn/       passkeys: rp.ts (rpID/origin from the host, allowlisted), store.ts (service role), client.ts (browser)
 src/app/login/          STAFF portal (managers + all operational roles): scan ID card barcode or QR / typed ID, then Face ID / fingerprint or password
-src/app/owner/login/    OWNER portal (super_admin only, unlisted, noindex): ID + password or 1-tap Face ID / fingerprint, no scanner
+src/app/owner/login/    OWNER portal (super_admin only, unlisted, noindex): ID + password or 1-tap Face ID / fingerprint, no scanner; layout.tsx links the owner manifest + icons
+src/app/manifest.ts, src/app/owner/manifest.webmanifest/route.ts, public/sw.js, public/offline.html, public/icons/  the two installable apps (see PWA below); `npm run icons` redraws the icons
 src/app/(internal)/     authenticated shell: catalogue, products/[id], p/[sku], scan, claims, customers (new, [id]); orders (list, [id]); team (owner + managers with manage_team: add staff, switches, reset password, ID cards); admin/products/* (incl. import, banners) + admin/qr-studio = owner or manage_products; every other admin/* = super_admin only (admin/leads = expo leads + .xlsx)
 src/app/api/            auth/employee-lookup, webauthn/*, customers/{lookup,search} (POST only, PII never in URLs), gst/verify (sales/admin, rate limited), search, orders/{items,[id]}, docs/[id]/pdf, payments/{create-link,mock-pay}, webhooks/razorpay (public, HMAC)
 ```
@@ -54,7 +55,7 @@ src/app/api/            auth/employee-lookup, webauthn/*, customers/{lookup,sear
    auth admin (create/reset staff, minting the session after a verified passkey), passkey/challenge storage, gst_cache, payment links + the signed webhook. Everything else uses the user's session so RLS applies.
 6. **Locked PIs are immutable** (DB triggers `guard_locked_order` / `guard_locked_items` + API guard). Revisions = new document.
 7. **GENERAL brand is always included** in Westla/Wonderwood/Both views.
-8. **No public data.** anon has no grants; all buckets private (signed URLs). Offline PWA caching: internal staff only, never dealer roles.
+8. **No public data.** anon has no grants; all buckets private (signed URLs). The service worker caches static files only (never pages, RSC or API, see PWA below); never dealer roles.
 9. Secrets never use `NEXT_PUBLIC_`; `.env*` is git-ignored (except `.env.example`). 10. Money: `numeric` in DB, rounded in one place (`src/lib/money.ts`), shown in `en-IN` ₹.
 
 ## Customers, visits and GST (Milestone 4)
@@ -156,12 +157,35 @@ npm run typecheck | lint | build   # tsc --noEmit | eslint | next build
 npm run create-admin # first super_admin (needs SUPABASE_SERVICE_ROLE_KEY in .env.local)
 npm run dev:local    # local Supabase (PGlite, no Docker/cloud) + Next.js; writes .env.local, prints logins (EMP-001/002/003)
 npm run local:reset  # wipe + re-seed .local-supabase (stop dev:local first); import:products = real catalogue from products/ (dev:local runs it)
-npm run local:smoke  # self-test of the running local Supabase + app (492 checks; the HTTP, passkey, M4, M5, Update 1 and Update 3 checks need dev:local up)
+npm run local:smoke  # self-test of the running local Supabase + app (~515 checks; the HTTP, passkey, M4, M5, Update 1/3 and PWA checks need ONE dev:local up)
+npm run icons       # redraw public/icons/* + public/icon.svg (staff and owner app icons) with sharp
 ```
 Local dev: `dev:local` re-applies 00_platform + migrations + seed.sql when they change. The shim runs each request as the caller's Postgres role (RLS is real); if the app needs a
-PostgREST/Storage feature it lacks, extend `scripts/local-supabase/` and add a check to `smoke.ts`. Migrations: run `001_*.sql` … `009_*.sql` in order, then `supabase/seed.sql`
+PostgREST/Storage feature it lacks, extend `scripts/local-supabase/` and add a check to `smoke.ts`. Migrations: run `001_*.sql` … `010_*.sql` in order, then `supabase/seed.sql`
 (idempotent, any order). Test SQL in PGlite first. After changing SQL, update `docs/DB_SCHEMA.md`.
 
 ## Project skills (.claude/skills)
 next-best-practices, vercel-react-best-practices, supabase-postgres-best-practices, frontend-design, web-design-guidelines, unslop-ui. Load supabase-postgres-best-practices
 before any SQL/RLS change. New screens: frontend-design while building, then web-design-guidelines (a11y/UX audit) and unslop-ui (cut AI-looking copy and chrome) as a final pass.
+
+## Delivered-order claims (Migration 010)
+- **Delivery gate**: Claims on `public.damage_claims` MUST link to a locked, delivered PI order (`order_id`, `order_item_id`, `quantity`, `customer_id`). Enforced in SQL (`app.guard_claim_order`, `orders_guard_delivery`, RLS `claims_internal_insert`) and `createClaim`.
+- **Delivery confirmation**: `public.mark_order_delivered(p_order)` / `PATCH /api/orders/[id]` (`{ op: 'mark_delivered' }`) stamps `orders_quotes.delivered_at` + `delivered_by` for locked PIs (sales/admin/stock verifiers only; warehouse denied). Once delivered, PIs cannot be cancelled or altered.
+- **Warehouse zero-price lookup**: `public.list_claimable_orders(p_customer_id, p_search, p_sku)` (`SECURITY DEFINER`, revoked from `anon`/`public`) and `GET /api/claims/eligible-orders` expose ONLY price-free order/item snapshots (`order_id`, `doc_number`, `delivered_at`, `customer_id`, `customer_name`, `business_name`, `items`) for `log_claims` roles.
+
+## Installable apps (PWA): staff and owner, two manifests
+- An installed app has no address bar, so the owner could never type the unlisted `/owner/login` into the staff app. Two manifests fix it:
+  **staff** `src/app/manifest.ts` -> `/manifest.webmanifest` (`id`/`start_url` `/`, "INDFURN", limestone `#EAE7E0`, linked by the root layout on every page) and
+  **owner** `src/app/owner/manifest.webmanifest/route.ts` (`id` `/owner`, `start_url` `/owner/login`, "INDFURN Owner", obsidian `#131210`, `X-Robots-Tag: noindex`,
+  `Cache-Control: private, no-store`), linked ONLY by `src/app/owner/login/layout.tsx`, which also swaps in the owner icons and the iOS title. The staff manifest,
+  `/login` and every staff screen never name `/owner/*` (smoke checks the HTML). A signed-in owner opening the owner app goes straight to `/admin/employees`.
+- Icons: `public/icons/` (staff `icon-192/512`, `maskable-512`, `apple-touch-icon`; owner `owner-*`), `public/icon.svg` favicon, `public/apple-touch-icon.png`. Declared
+  in `metadata.icons` (no `app/icon.*` files: a file icon would stop the owner segment from replacing them). Regenerate with `npm run icons` (`scripts/generate-pwa-icons.ts`).
+- `public/sw.js` (registered by `ServiceWorkerRegister` in the root layout, only in a secure context: HTTPS or localhost, silently skipped on `http://<LAN-IP>`):
+  caches ONLY `/_next/static/*`, `/icons/*`, `/icon.svg` and the offline page. Navigations are network-only (offline -> `public/offline.html`); `/api/*`, RSC requests,
+  `/catalogue`, `/products/*`, `/p/*`, `/orders/*`, `/customers/*`, `/admin/*`, `/team/*`, `/claims/*` are never served from or written to a cache (shared tablets,
+  per-role prices). `?mode=dev` (next dev, unhashed chunk names) caches nothing. `/sw.js` is sent `no-cache` (next.config.ts). Bump `STATIC_CACHE` to purge.
+- Middleware: the app files are public (`PUBLIC_APP_FILES` + matcher exclusions); `/owner/manifest.webmanifest` passes middleware and is let in by the allowlist.
+- `InstallAppButton` (`src/components/install-app-button.tsx`): Chrome / Edge / Android -> "Install App" (native prompt; the root layout's inline script keeps a
+  `beforeinstallprompt` that fires before hydration), iOS -> "Add to Home Screen" two-step guide; hidden when already standalone. Placed on `/login` (footer),
+  `/account` (card, not for the owner: the staff app opens the staff door when signed out) and `/owner/login` ("Install Owner App").

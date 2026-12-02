@@ -11,7 +11,7 @@ import { ANON_KEY, API_URL, DEV_USERS, IMPORT_CACHE_DIR, PRODUCTS_DIR, TEST_ID_C
 import { readState, writeState } from './db';
 import { catalogueSignature, importRealProducts } from './real-products';
 import { seedSampleCustomers } from './seed-customers';
-import { SAMPLE_SKUS, ensureDevUsers, seedSampleClaim } from './seed-dev';
+import { SAMPLE_SKUS, ensureDeliveredOrderSample, ensureDevUsers, seedSampleClaim } from './seed-dev';
 import type { LocalSupabase } from './server';
 
 /** Writes a scannable PNG of the IN1026 company ID card (multi-line text exactly as printed on the real cards). */
@@ -55,6 +55,7 @@ export async function ensureRealProducts(sb: LocalSupabase, log: (m: string) => 
     log(`Imported ${res.products} products, ${res.variants} colours, ${res.photos} photos (${(res.bytes / 1048576).toFixed(1)} MB).`);
     writeState({ ...readState(), catalogue: sig });
   }
-  await seedSampleClaim(sb.db);
   if (await seedSampleCustomers(sb.db)) log('Seeded 4 sample customers (healthy dealer, high-risk dealer, walk-in retail, architect).');
+  if (await ensureDeliveredOrderSample(sb.db)) log('Seeded 1 delivered PI order for claim testing.');
+  await seedSampleClaim(sb.db);
 }

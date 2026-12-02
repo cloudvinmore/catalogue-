@@ -3,11 +3,22 @@
 import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Camera, ImageOff, Loader2, ScanLine, Search, Trash2, Video } from 'lucide-react';
-import { compressToWebp } from '@/lib/images/compress';
+import {
+  AlertCircle,
+  Camera,
+  Check,
+  Film,
+  Loader2,
+  Minus,
+  Package,
+  Plus,
+  QrCode,
+  Search,
+  Truck,
+  UserCheck,
+  X,
+} from 'lucide-react';
 import { getBrowserClient } from '@/lib/supabase/client';
-import { formatBrandLabel, type SearchColour, type SearchHit } from '@/lib/catalogue-shared';
-import type { Brand } from '@/lib/types';
 import {
   CLAIM_BUCKET,
   CLAIM_TYPES,
@@ -16,500 +27,722 @@ import {
   CLAIM_VIDEO_BUCKET,
   MAX_CLAIM_PHOTOS,
   checkClaimVideo,
-  newClaimSchema,
   type ClaimType,
+  type ClaimableOrder,
+  type ClaimableOrderItem,
 } from '@/lib/validation/claim';
-import { Button, buttonVariants } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
-import { Field, Input, Textarea } from '@/components/ui/form';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Input, Textarea } from '@/components/ui/form';
 import { cn } from '@/lib/utils';
 import { createClaim, discardClaimPhotos, discardClaimVideo } from '../actions';
 
-/** The product the claim is about, from a scanned sticker (server) or the name picker (search). Price-free. */
-export type ClaimProduct = {
+const SCAN_FOR_CLAIM = '/scan?then=claim';
+const fmtDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+
+export type ClaimCustomerHit = {
   id: string;
   name: string;
-  sku_code: string;
-  brand: Brand;
-  thumbUrl: string | null;
-  colours: SearchColour[];
-  /** The colour SKU tapped (or scanned); null until chosen. */
-  colourSku: string | null;
+  business: string | null;
+  mobile: string;
 };
 
-type Photo = { path: string; preview: string; kb: number };
-type Clip = { path: string; preview: string; bytes: number };
-type PickedCustomer = { id: string; name: string };
+type Props = {
+  userId: string;
+  canPickCustomer: boolean;
+  initialMode: 'customer' | 'all';
+  initialCustomer: ClaimCustomerHit | null;
+  initialOrderId: string | null;
+  initialSku: string | null;
+  initialOrders: ClaimableOrder[];
+};
 
-const SCAN_FOR_CLAIM = '/scan?then=claim';
-const mb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+async function fileToWebp(file: File): Promise<Blob> {
+  const bitmap = await createImageBitmap(file).catch(() => null);
+  if (bitmap) {
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const w = Math.max(1, Math.round(bitmap.width * scale));
+    const h = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.drawImage(bitmap, 0, 0, w, h);
+      bitmap.close();
+      const blob = await new Promise<Blob | null>((res) => canvas.toBlob((b) => res(b), 'image/webp', 0.84));
+      if (blob) return blob;
+    } else {
+      bitmap.close();
+    }
+  }
+  return file;
+}
 
 export function ClaimForm({
   userId,
+  canPickCustomer,
+  initialMode,
+  initialCustomer,
+  initialOrderId,
   initialSku,
-  product,
-  canSearch = true,
-  canLinkCustomer = false,
-  defaultCustomer = null,
-}: {
-  userId: string;
-  /** A scanned or typed SKU that matched no product (shown in the SKU box with a hint). */
-  initialSku: string;
-  product: ClaimProduct | null;
-  /** Name search and scanning need view_catalogue; without it only the SKU box is offered. */
-  canSearch?: boolean;
-  canLinkCustomer?: boolean;
-  defaultCustomer?: PickedCustomer | null;
-}) {
+  initialOrders,
+}: Props) {
   const router = useRouter();
-  const fileRef = useRef<HTMLInputElement>(null);
-  const videoRef = useRef<HTMLInputElement>(null);
-  const [picked, setPicked] = useState<ClaimProduct | null>(product);
-  const [typing, setTyping] = useState(!canSearch || !!initialSku); // type the SKU instead of finding the product by name
-  const [sku, setSku] = useState(initialSku);
+  const [supabase] = useState(() => getBrowserClient());
+
+  const [mode, setMode] = useState<'customer' | 'all'>(initialMode);
+  const [customer, setCustomer] = useState<ClaimCustomerHit | null>(initialCustomer);
+  const [custQuery, setCustQuery] = useState('');
+  const [custHits, setCustHits] = useState<ClaimCustomerHit[]>([]);
+  const [custBusy, setCustBusy] = useState(false);
+
+  const [orderSearch, setOrderSearch] = useState('');
+  const [skuFilter, setSkuFilter] = useState<string | null>(initialSku);
+  const [orders, setOrders] = useState<ClaimableOrder[]>(initialOrders);
+  const [ordersBusy, setOrdersBusy] = useState(false);
+
+  const preOrder = (initialOrderId ? initialOrders.find((o) => o.order_id === initialOrderId) : null) ?? (initialOrders.length === 1 && (initialOrderId || initialSku) ? initialOrders[0] : null);
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(preOrder?.order_id ?? null);
+  const selectedOrder = orders.find((o) => o.order_id === selectedOrderId) ?? (preOrder?.order_id === selectedOrderId ? preOrder : null);
+
+  const preItem = preOrder && preOrder.items.length === 1 ? preOrder.items[0] : null;
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(preItem?.order_item_id ?? null);
+  const selectedItem: ClaimableOrderItem | null = selectedOrder?.items.find((i) => i.order_item_id === selectedItemId) ?? null;
+
+  const [quantity, setQuantity] = useState(1);
   const [claimType, setClaimType] = useState<ClaimType | null>(null);
   const [notes, setNotes] = useState('');
-  const [photos, setPhotos] = useState<Photo[]>([]);
-  const [clip, setClip] = useState<Clip | null>(null);
-  const [uploading, setUploading] = useState<string | null>(null);
-  const [clipBusy, setClipBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [customer, setCustomer] = useState<PickedCustomer | null>(defaultCustomer);
-  const [saving, startSave] = useTransition();
 
-  async function addPhotos(files: FileList) {
-    setError(null);
-    const room = MAX_CLAIM_PHOTOS - photos.length;
-    const list = Array.from(files).filter((f) => f.type.startsWith('image/')).slice(0, room);
-    const supabase = getBrowserClient();
-    for (const [i, file] of list.entries()) {
-      setUploading(`Preparing photo ${i + 1} of ${list.length}…`);
-      try {
-        const blob = await compressToWebp(file);
-        const path = `claims/${userId}/${crypto.randomUUID()}.webp`;
-        setUploading(`Uploading photo ${i + 1} of ${list.length}…`);
-        const { error: upErr } = await supabase.storage.from(CLAIM_BUCKET).upload(path, blob, { contentType: 'image/webp', upsert: false });
-        if (upErr) throw upErr;
-        setPhotos((prev) => [...prev, { path, preview: URL.createObjectURL(blob), kb: Math.round(blob.size / 1024) }]);
-      } catch (e) {
-        setError(`Photo ${i + 1} did not upload: ${e instanceof Error ? e.message : 'check the connection and try again'}.`);
-      }
+  const [photos, setPhotos] = useState<{ path: string; preview: string }[]>([]);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [video, setVideo] = useState<{ path: string; preview: string; name: string } | null>(null);
+  const [videoBusy, setVideoBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
+
+  // Sync customer search hits for Sales/Admin "By Customer" mode
+  useEffect(() => {
+    if (!canPickCustomer || mode !== 'customer') return;
+    const trimmed = custQuery.trim();
+    if (trimmed.length < 2) {
+      setCustHits([]);
+      return;
     }
-    setUploading(null);
-    if (fileRef.current) fileRef.current.value = '';
+    const t = setTimeout(async () => {
+      setCustBusy(true);
+      try {
+        const res = await fetch('/api/customers/search', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ q: trimmed }),
+        });
+        const d = await res.json().catch(() => ({}));
+        setCustHits(Array.isArray(d.results) ? d.results : []);
+      } finally {
+        setCustBusy(false);
+      }
+    }, 200);
+    return () => clearTimeout(t);
+  }, [canPickCustomer, custQuery, mode]);
+
+  // Helper to fetch eligible delivered orders from /api/claims/eligible-orders
+  async function loadEligibleOrders(opts: { customerId?: string | null; q?: string | null; sku?: string | null }) {
+    setOrdersBusy(true);
+    setError(null);
+    try {
+      const p = new URLSearchParams();
+      if (opts.customerId) p.set('customerId', opts.customerId);
+      if (opts.q?.trim()) p.set('q', opts.q.trim());
+      if (opts.sku?.trim()) p.set('sku', opts.sku.trim());
+      const res = await fetch(`/api/claims/eligible-orders?${p.toString()}`);
+      const d = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(d.orders)) {
+        setOrders(d.orders as ClaimableOrder[]);
+      } else {
+        setOrders([]);
+        if (d.error) setError(d.error);
+      }
+    } finally {
+      setOrdersBusy(false);
+    }
+  }
+
+  // Search/filter delivered orders automatically in "All Delivered Orders" mode
+  const didMountAllRef = useRef(false);
+  useEffect(() => {
+    if (mode !== 'all') return;
+    if (!didMountAllRef.current) {
+      didMountAllRef.current = true;
+      return;
+    }
+    const t = setTimeout(() => {
+      void loadEligibleOrders({ q: orderSearch, sku: skuFilter });
+    }, 220);
+    return () => clearTimeout(t);
+  }, [mode, orderSearch, skuFilter]);
+
+  function switchMode(next: 'customer' | 'all') {
+    setMode(next);
+    setError(null);
+    setSelectedOrderId(null);
+    setSelectedItemId(null);
+    setQuantity(1);
+    if (next === 'customer') {
+      if (customer) {
+        void loadEligibleOrders({ customerId: customer.id });
+      } else {
+        setOrders([]);
+      }
+    } else {
+      void loadEligibleOrders({ q: orderSearch, sku: skuFilter });
+    }
+  }
+
+  function pickCustomer(c: ClaimCustomerHit) {
+    setCustomer(c);
+    setCustQuery('');
+    setCustHits([]);
+    setSelectedOrderId(null);
+    setSelectedItemId(null);
+    setQuantity(1);
+    void loadEligibleOrders({ customerId: c.id });
+  }
+
+  function clearCustomer() {
+    setCustomer(null);
+    setSelectedOrderId(null);
+    setSelectedItemId(null);
+    setQuantity(1);
+    setOrders([]);
+  }
+
+  function pickOrder(order: ClaimableOrder) {
+    setSelectedOrderId(order.order_id);
+    // Auto-fill matching customer when selecting from All Delivered Orders
+    setCustomer({
+      id: order.customer_id,
+      name: order.customer_name,
+      business: order.business_name,
+      mobile: '',
+    });
+    if (order.items.length === 1) {
+      setSelectedItemId(order.items[0].order_item_id);
+      setQuantity(1);
+    } else {
+      setSelectedItemId(null);
+      setQuantity(1);
+    }
+    setError(null);
+  }
+
+  function pickItem(item: ClaimableOrderItem) {
+    setSelectedItemId(item.order_item_id);
+    setQuantity(1);
+    setError(null);
+  }
+
+  async function onPickPhotos(files: FileList | null) {
+    if (!files?.length) return;
+    const room = MAX_CLAIM_PHOTOS - photos.length;
+    if (room <= 0) return;
+    setPhotoBusy(true);
+    setError(null);
+    try {
+      const added: { path: string; preview: string }[] = [];
+      for (const file of Array.from(files).slice(0, room)) {
+        const blob = await fileToWebp(file);
+        const path = `claims/${userId}/${crypto.randomUUID()}.webp`;
+        const { error: upErr } = await supabase.storage.from(CLAIM_BUCKET).upload(path, blob, { contentType: 'image/webp' });
+        if (upErr) throw new Error(upErr.message);
+        added.push({ path, preview: URL.createObjectURL(blob) });
+      }
+      setPhotos((prev) => [...prev, ...added]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not upload photo.');
+    } finally {
+      setPhotoBusy(false);
+      if (photoInputRef.current) photoInputRef.current.value = '';
+    }
   }
 
   function removePhoto(path: string) {
-    setPhotos((prev) => prev.filter((p) => p.path !== path));
+    setPhotos((prev) => {
+      const target = prev.find((p) => p.path === path);
+      if (target) URL.revokeObjectURL(target.preview);
+      return prev.filter((p) => p.path !== path);
+    });
     void discardClaimPhotos([path]);
   }
 
-  /** One short clip, checked here (type, size) and again by Storage and the server. Uploaded as recorded: no re-encoding. */
-  async function addClip(file: File) {
-    setError(null);
+  async function onPickVideo(files: FileList | null) {
+    const file = files?.[0];
+    if (!file) return;
     const check = checkClaimVideo(file);
-    if (videoRef.current) videoRef.current.value = '';
-    if (!check.ok) return setError(check.error);
-    const path = `claims/${userId}/${crypto.randomUUID()}.${check.ext}`;
-    setClipBusy(`Uploading ${mb(file.size)}…`);
+    if (!check.ok) {
+      setError(check.error);
+      if (videoInputRef.current) videoInputRef.current.value = '';
+      return;
+    }
+    setVideoBusy(true);
+    setError(null);
     try {
-      const { error: upErr } = await getBrowserClient().storage.from(CLAIM_VIDEO_BUCKET).upload(path, file, { contentType: check.type, upsert: false });
-      if (upErr) throw upErr;
-      setClip({ path, preview: URL.createObjectURL(file), bytes: file.size });
+      const prevPath = video?.path;
+      const path = `claims/${userId}/${crypto.randomUUID()}.${check.ext}`;
+      const { error: upErr } = await supabase.storage.from(CLAIM_VIDEO_BUCKET).upload(path, file, { contentType: check.type });
+      if (upErr) throw new Error(upErr.message);
+      if (video) URL.revokeObjectURL(video.preview);
+      setVideo({ path, preview: URL.createObjectURL(file), name: file.name });
+      if (prevPath) void discardClaimVideo(prevPath);
     } catch (e) {
-      setError(`The video did not upload: ${e instanceof Error ? e.message : 'check the connection and try again'}.`);
+      setError(e instanceof Error ? e.message : 'Could not upload video.');
     } finally {
-      setClipBusy(null);
+      setVideoBusy(false);
+      if (videoInputRef.current) videoInputRef.current.value = '';
     }
   }
 
-  function removeClip() {
-    if (!clip) return;
-    URL.revokeObjectURL(clip.preview);
-    setClip(null);
-    void discardClaimVideo(clip.path);
+  function removeVideo() {
+    if (!video) return;
+    const p = video.path;
+    URL.revokeObjectURL(video.preview);
+    setVideo(null);
+    void discardClaimVideo(p);
   }
 
-  function submit() {
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
     setError(null);
-    if (!typing && !picked) return setError(canSearch ? 'Find the product by name, or scan its sticker.' : 'Type the product or colour SKU.');
-    if (!typing && picked && !picked.colourSku && picked.colours.length > 1) return setError('Tap the colour of the damaged item.');
-    const chosenSku = typing ? sku : (picked!.colourSku ?? picked!.sku_code);
-    const parsed = newClaimSchema.safeParse({
-      sku: chosenSku,
-      claim_type: claimType ?? undefined,
-      notes,
-      photos: photos.map((p) => p.path),
-      video_path: clip?.path,
-      customer_id: canLinkCustomer ? customer?.id : undefined,
-    });
-    if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? 'Check the form.');
-    startSave(async () => {
-      const res = await createClaim(parsed.data);
-      if (!res.ok) return setError(res.error);
+    if (!selectedOrder) return setError('Select a delivered order first.');
+    if (!selectedItem) return setError('Select the delivered item from that order.');
+    if (!claimType) return setError('Choose what happened to the item.');
+    if (photos.length === 0) return setError('Add at least one photo of the damage or issue.');
+
+    start(async () => {
+      const res = await createClaim({
+        order_id: selectedOrder.order_id,
+        order_item_id: selectedItem.order_item_id,
+        quantity,
+        customer_id: selectedOrder.customer_id,
+        sku: selectedItem.variant_sku,
+        claim_type: claimType,
+        notes,
+        photos: photos.map((p) => p.path),
+        ...(video ? { video_path: video.path } : {}),
+      });
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
       router.push('/claims?logged=1');
     });
   }
 
-  const busy = !!uploading || !!clipBusy;
-
   return (
-    <div className="flex flex-col gap-5">
-      {typing ? (
-        <div className="flex flex-col gap-2">
-          <Field
-            label="Product or colour SKU"
-            htmlFor="claim-sku"
-            hint={initialSku ? `${initialSku} was not found. Check the code, scan again or find the product by name.` : 'The code on the sticker or the box.'}
-          >
-            <div className="flex gap-2">
-              <Input id="claim-sku" value={sku} onChange={(e) => setSku(e.target.value)} className="uppercase" placeholder="WL-DC-101-WAL" autoCapitalize="characters" />
-              {canSearch ? (
-                <Link href={SCAN_FOR_CLAIM} className={buttonVariants({ variant: 'outline', size: 'icon' })} aria-label="Scan the sticker">
-                  <ScanLine />
-                </Link>
-              ) : null}
-            </div>
-          </Field>
-          {canSearch ? (
-            <button type="button" className="self-start text-sm font-medium text-primary underline-offset-4 hover:underline" onClick={() => setTyping(false)}>
-              Find it by name instead
-            </button>
-          ) : null}
+    <form onSubmit={submit} className="flex flex-col gap-6">
+      {/* Step 1: 2-Way Delivered Order Selector */}
+      <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="micro text-muted">Step 1</p>
+            <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-ink">Select Delivered Order</h2>
+          </div>
+          <Link href={SCAN_FOR_CLAIM} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+            <QrCode className="size-4" aria-hidden /> Scan item QR
+          </Link>
         </div>
-      ) : picked ? (
-        <PickedProduct product={picked} onColour={(c) => setPicked({ ...picked, colourSku: c })} onChange={() => setPicked(null)} />
-      ) : (
-        <ProductFinder onPick={setPicked} onTypeSku={() => setTyping(true)} />
-      )}
 
-      <fieldset>
-        <legend className="mb-2 text-sm font-medium">What happened?</legend>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {CLAIM_TYPES.map((t) => (
-            <label
-              key={t}
+        {/* Mode toggle when staff can browse customers directly */}
+        {canPickCustomer ? (
+          <div role="tablist" aria-label="Order lookup mode" className="grid grid-cols-2 gap-1.5 rounded-full border border-line bg-tint/60 p-1">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'customer'}
+              onClick={() => switchMode('customer')}
               className={cn(
-                'flex cursor-pointer flex-col rounded-lg border border-line bg-surface p-3 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary',
-                claimType === t && 'border-primary ring-2 ring-primary',
+                'rounded-full px-3 py-2 text-xs font-semibold transition-colors sm:text-sm',
+                mode === 'customer' ? 'bg-primary text-on-primary shadow-sm' : 'text-ink-2 hover:text-ink',
               )}
             >
-              <input type="radio" name="claim_type" value={t} checked={claimType === t} onChange={() => setClaimType(t)} className="sr-only" />
-              <span className="font-semibold">{CLAIM_TYPE_LABEL[t].label}</span>
-              <span className="text-xs text-muted">{CLAIM_TYPE_LABEL[t].hint}</span>
+              By Customer
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'all'}
+              onClick={() => switchMode('all')}
+              className={cn(
+                'rounded-full px-3 py-2 text-xs font-semibold transition-colors sm:text-sm',
+                mode === 'all' ? 'bg-primary text-on-primary shadow-sm' : 'text-ink-2 hover:text-ink',
+              )}
+            >
+              All Delivered Orders
+            </button>
+          </div>
+        ) : null}
+
+        {/* SKU scan badge if filtered by ?sku= */}
+        {skuFilter ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary/[0.06] px-3.5 py-2.5 text-sm">
+            <p className="text-ink">
+              Showing delivered orders with SKU <span className="font-semibold tracking-[0.04em] tabular-nums">{skuFilter}</span>
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setSkuFilter(null);
+                setSelectedOrderId(null);
+                setSelectedItemId(null);
+                void loadEligibleOrders({ customerId: mode === 'customer' ? customer?.id : null, q: orderSearch });
+              }}
+              className="text-xs font-semibold text-primary underline underline-offset-4"
+            >
+              Show all items
+            </button>
+          </div>
+        ) : null}
+
+        {/* Flow 1: By Customer */}
+        {canPickCustomer && mode === 'customer' ? (
+          <div className="flex flex-col gap-3">
+            {customer ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line-strong bg-tint/40 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 text-xs font-semibold text-ok">
+                    <UserCheck className="size-3.5" aria-hidden /> Customer selected
+                  </p>
+                  <p className="mt-0.5 truncate font-semibold text-ink">{customer.business || customer.name}</p>
+                  {customer.business ? <p className="text-xs text-muted">{customer.name}</p> : null}
+                </div>
+                <Button type="button" variant="ghost" size="sm" onClick={clearCustomer}>
+                  Change customer
+                </Button>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <label htmlFor="claim-customer-search" className="text-xs font-semibold text-ink-2">
+                  Find customer or business
+                </label>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" aria-hidden />
+                  <Input
+                    id="claim-customer-search"
+                    value={custQuery}
+                    onChange={(e) => setCustQuery(e.target.value)}
+                    placeholder="Type customer name, business or mobile…"
+                    className="pl-10"
+                  />
+                </div>
+                {custBusy ? <p className="text-xs text-muted">Searching customers…</p> : null}
+                {custHits.length > 0 ? (
+                  <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-paper">
+                    {custHits.map((c) => (
+                      <li key={c.id}>
+                        <button
+                          type="button"
+                          onClick={() => pickCustomer(c)}
+                          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-tint/60"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold text-ink">{c.business || c.name}</p>
+                            <p className="truncate text-xs text-muted">
+                              {c.business ? `${c.name} · ` : ''}
+                              {c.mobile}
+                            </p>
+                          </div>
+                          <span className="shrink-0 text-xs font-semibold text-primary">Select</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : custQuery.trim().length >= 2 && !custBusy ? (
+                  <p className="text-xs text-muted">No matching customers found.</p>
+                ) : null}
+              </div>
+            )}
+          </div>
+        ) : null}
+
+        {/* Flow 2: All Delivered Orders Search */}
+        {mode === 'all' ? (
+          <div className="flex flex-col gap-2">
+            <label htmlFor="claim-order-search" className="text-xs font-semibold text-ink-2">
+              Search delivered PI orders (PI number, customer, product or SKU)
             </label>
-          ))}
-        </div>
-      </fieldset>
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" aria-hidden />
+              <Input
+                id="claim-order-search"
+                value={orderSearch}
+                onChange={(e) => setOrderSearch(e.target.value)}
+                placeholder="Type PI-2026, customer name, or furniture SKU…"
+                className="pl-10"
+              />
+            </div>
+          </div>
+        ) : null}
 
-      <div>
-        <p className="mb-2 text-sm font-medium">
-          Photos <span className="font-normal text-muted">({photos.length} of {MAX_CLAIM_PHOTOS}, at least 1)</span>
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {photos.map((p, i) => (
-            <figure key={p.path} className="relative size-24 overflow-hidden rounded-md border border-line bg-white">
-              <img src={p.preview} alt={`Damage photo ${i + 1}`} className="size-full object-cover" />
-              <button
-                type="button"
-                aria-label={`Remove photo ${i + 1}`}
-                onClick={() => removePhoto(p.path)}
-                className="absolute top-1 right-1 rounded bg-ink/70 p-1 text-white"
-              >
-                <Trash2 className="size-3.5" />
-              </button>
-              <figcaption className="absolute inset-x-0 bottom-0 bg-ink/60 text-center text-[10px] text-white">{p.kb} KB</figcaption>
-            </figure>
-          ))}
-          {photos.length < MAX_CLAIM_PHOTOS ? (
-            <Button variant="outline" className="size-24 flex-col rounded-md text-xs" disabled={!!uploading} onClick={() => fileRef.current?.click()}>
-              {uploading ? <Loader2 className="animate-spin" /> : <Camera />}
-              Add photo
-            </Button>
-          ) : null}
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            multiple
-            hidden
-            onChange={(e) => e.target.files?.length && addPhotos(e.target.files)}
-          />
-        </div>
-        {uploading ? <p className="mt-1 text-xs text-muted">{uploading}</p> : null}
-      </div>
-
-      <div>
-        <p className="mb-2 text-sm font-medium">
-          Short video <span className="font-normal text-muted">(optional)</span>
-        </p>
-        {clip ? (
-          <figure className="flex flex-col gap-2">
-            <video src={clip.preview} controls playsInline preload="metadata" aria-label="Claim video preview" className="max-h-72 w-full rounded-lg border border-line bg-paper" />
-            <figcaption className="flex items-center justify-between gap-2 text-xs text-muted">
-              <span>{mb(clip.bytes)}</span>
-              <Button variant="ghost" size="sm" onClick={removeClip}>
-                <Trash2 /> Remove video
-              </Button>
-            </figcaption>
-          </figure>
-        ) : (
-          <div className="flex flex-col items-start gap-1.5">
-            <Button variant="outline" disabled={!!clipBusy} onClick={() => videoRef.current?.click()}>
-              {clipBusy ? <Loader2 className="animate-spin" /> : <Video />}
-              {clipBusy ?? 'Add video'}
-            </Button>
-            <p className="text-xs text-muted">Up to 15 MB, about 10 to 20 seconds. MP4, WebM or iPhone video.</p>
+        {/* Delivered Orders List */}
+        {(mode === 'all' || customer) && (
+          <div className="flex flex-col gap-2">
+            {ordersBusy ? (
+              <div className="flex items-center gap-2 py-4 text-sm text-muted">
+                <Loader2 className="size-4 animate-spin" aria-hidden /> Loading delivered orders…
+              </div>
+            ) : orders.length === 0 ? (
+              <Alert>
+                <span className="font-semibold text-ink">No eligible delivered orders found.</span>{' '}
+                {mode === 'customer' && customer
+                  ? `${customer.business || customer.name} has no PIs marked as delivered yet.`
+                  : skuFilter
+                    ? `No delivered PI contains SKU ${skuFilter}.`
+                    : 'Only locked PI orders marked delivered are eligible for claims.'}
+              </Alert>
+            ) : (
+              <ul className="flex flex-col gap-2">
+                {orders.map((ord) => {
+                  const active = selectedOrder?.order_id === ord.order_id;
+                  const custLabel = ord.business_name ? `${ord.business_name} (${ord.customer_name})` : ord.customer_name;
+                  return (
+                    <li key={ord.order_id}>
+                      <button
+                        type="button"
+                        onClick={() => pickOrder(ord)}
+                        className={cn(
+                          'flex w-full flex-col gap-1.5 rounded-xl border p-3.5 text-left transition-colors',
+                          active ? 'border-primary bg-primary/[0.06] ring-1 ring-primary' : 'border-line bg-paper hover:border-line-strong hover:bg-tint/40',
+                        )}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold tracking-[0.02em] text-ink tabular-nums">{ord.doc_number}</span>
+                          <span className="inline-flex items-center gap-1 rounded-full border border-ok/30 bg-ok/[0.08] px-2.5 py-0.5 text-xs font-medium text-ok">
+                            <Truck className="size-3" aria-hidden /> Delivered · {fmtDate.format(new Date(ord.delivered_at))}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                          <span className="font-medium text-ink-2">{custLabel}</span>
+                          <span className="tabular-nums">
+                            {ord.items.length} {ord.items.length === 1 ? 'item' : 'items'}
+                          </span>
+                        </div>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </div>
         )}
-        <input ref={videoRef} type="file" accept={CLAIM_VIDEO_ACCEPT} hidden onChange={(e) => e.target.files?.[0] && addClip(e.target.files[0])} />
-      </div>
+      </section>
 
-      {canLinkCustomer ? <CustomerPicker value={customer} onChange={setCustomer} /> : null}
-
-      <Field label="Notes" htmlFor="claim-notes" hint="Which part, box number, vehicle or customer: anything that helps the review.">
-        <Textarea id="claim-notes" value={notes} maxLength={1000} rows={3} onChange={(e) => setNotes(e.target.value)} />
-      </Field>
-
-      {error ? <Alert tone="error">{error}</Alert> : null}
-
-      <Button size="lg" onClick={submit} disabled={saving || busy}>
-        {saving ? <Loader2 className="animate-spin" /> : null} Submit claim
-      </Button>
-    </div>
-  );
-}
-
-/** Type a product name (live search, typo tolerant), pick it; the sticker scan sits right next to it. */
-function ProductFinder({ onPick, onTypeSku }: { onPick: (p: ClaimProduct) => void; onTypeSku: () => void }) {
-  const [q, setQ] = useState('');
-  const [hits, setHits] = useState<SearchHit[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [searched, setSearched] = useState('');
-  const term = q.trim();
-  const active = term.length >= 2;
-
-  useEffect(() => {
-    if (!active) return;
-    const ctrl = new AbortController();
-    const t = setTimeout(async () => {
-      setLoading(true);
-      try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(term)}&colours=1`, { signal: ctrl.signal });
-        if (res.ok) {
-          setHits(((await res.json()) as { hits: SearchHit[] }).hits);
-          setSearched(term);
-        }
-      } catch {
-        /* aborted or offline: keep previous results */
-      } finally {
-        if (!ctrl.signal.aborted) setLoading(false);
-      }
-    }, 220);
-    return () => {
-      clearTimeout(t);
-      ctrl.abort();
-    };
-  }, [term, active]);
-
-  function pick(h: SearchHit) {
-    const colours = h.colours ?? [];
-    onPick({
-      id: h.id,
-      name: h.name,
-      sku_code: h.sku_code,
-      brand: h.brand,
-      thumbUrl: h.thumbUrl,
-      colours,
-      // A search on a colour SKU or colour name already says which colour; a single colour needs no tap.
-      colourSku: h.matchedVariant ?? (colours.length === 1 ? colours[0].variant_sku : null),
-    });
-  }
-
-  const shown = active ? hits : [];
-  const noMatch = active && !loading && searched === term && hits.length === 0;
-
-  return (
-    <div className="flex flex-col gap-2">
-      <label htmlFor="claim-find" className="text-sm font-medium text-ink">
-        Product
-      </label>
-      <div className="flex gap-2">
-        <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
-          <Input
-            id="claim-find"
-            type="search"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Type the name, like Sutton"
-            autoComplete="off"
-            enterKeyHint="search"
-            className="pr-9 pl-9"
-            aria-describedby="claim-find-status"
-          />
-          {loading ? <Loader2 className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-muted" aria-hidden /> : null}
-        </div>
-        <Link href={SCAN_FOR_CLAIM} className={buttonVariants({ variant: 'outline' })} aria-label="Scan the sticker instead">
-          <ScanLine /> <span className="hidden min-[400px]:inline">Scan</span>
-        </Link>
-      </div>
-      <p id="claim-find-status" className="sr-only" aria-live="polite">
-        {active && !loading ? `${hits.length} ${hits.length === 1 ? 'product' : 'products'} found` : ''}
-      </p>
-
-      {shown.length ? (
-        <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
-          {shown.map((h) => (
-            <li key={h.id}>
-              <button type="button" onClick={() => pick(h)} className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-paper focus-visible:bg-paper focus-visible:outline-none">
-                <Thumb url={h.thumbUrl} className="size-12" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{h.name}</span>
-                  <span className="block truncate text-xs text-muted">
-                    <span className="tabular-nums tracking-[0.03em]">{h.sku_code}</span> · {formatBrandLabel(h.brand)}
-                    {h.colours?.length ? ` · ${h.colours.length} ${h.colours.length === 1 ? 'colour' : 'colours'}` : ''}
-                  </span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {noMatch ? <p className="text-sm text-muted">Nothing matches “{term}”. Try another word, scan the sticker, or type the SKU.</p> : null}
-
-      <button type="button" className="self-start text-sm font-medium text-primary underline-offset-4 hover:underline" onClick={onTypeSku}>
-        Type the SKU instead
-      </button>
-    </div>
-  );
-}
-
-/** The chosen product with its colour swatches. Tapping a swatch fills in the colour SKU the claim is saved with. */
-function PickedProduct({ product, onColour, onChange }: { product: ClaimProduct; onColour: (sku: string) => void; onChange: () => void }) {
-  const chosen = product.colours.find((c) => c.variant_sku === product.colourSku) ?? null;
-  return (
-    <section aria-label="Product" className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-3">
-      <div className="flex items-center gap-3">
-        <Thumb url={chosen?.thumbUrl ?? product.thumbUrl} className="size-14" />
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">{product.name}</p>
-          <p className="truncate tabular-nums tracking-[0.03em] text-sm text-muted">
-            {chosen ? chosen.variant_sku : product.sku_code}
-            {chosen ? <span className="font-sans"> · {chosen.color_name}</span> : null}
-          </p>
-        </div>
-        <Button variant="ghost" size="sm" onClick={onChange}>
-          Change
-        </Button>
-      </div>
-      {product.colours.length > 1 || (product.colours.length === 1 && !chosen) ? (
-        <fieldset>
-          <legend className="mb-2 text-sm font-medium">{chosen ? 'Colour' : 'Tap the colour of the damaged item'}</legend>
-          <div className="flex flex-wrap gap-2">
-            {product.colours.map((c) => {
-              const on = c.variant_sku === product.colourSku;
-              return (
-                <label
-                  key={c.variant_sku}
-                  className={cn(
-                    'flex min-h-11 cursor-pointer items-center gap-2 rounded-full border bg-white py-1.5 pr-3.5 pl-1.5 text-sm font-medium has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary',
-                    on ? 'border-primary ring-2 ring-primary' : 'border-line hover:border-line-strong',
-                  )}
-                >
-                  <input type="radio" name="claim_colour" value={c.variant_sku} checked={on} onChange={() => onColour(c.variant_sku)} className="sr-only" />
-                  <Swatch colour={c} />
-                  {c.color_name}
-                </label>
-              );
-            })}
+      {/* Step 2: Select Item & Claimed Qty from that Delivered Order */}
+      {selectedOrder ? (
+        <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 sm:p-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <p className="micro text-muted">Step 2</p>
+              <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-ink">Pick Item from {selectedOrder.doc_number}</h2>
+            </div>
+            <p className="text-xs text-muted">
+              Customer: <span className="font-semibold text-ink">{selectedOrder.business_name || selectedOrder.customer_name}</span>
+            </p>
           </div>
-        </fieldset>
-      ) : null}
-    </section>
-  );
-}
 
-function Swatch({ colour }: { colour: SearchColour }) {
-  if (colour.color_hex) return <span className="size-7 shrink-0 rounded-full border border-black/15" style={{ background: colour.color_hex }} aria-hidden />;
-  if (colour.thumbUrl) return <img src={colour.thumbUrl} alt="" className="size-7 shrink-0 rounded-full border border-black/15 object-cover" />;
-  return <span className="size-7 shrink-0 rounded-full border border-line bg-tint" aria-hidden />;
-}
-
-function Thumb({ url, className }: { url: string | null; className?: string }) {
-  return (
-    <span className={cn('flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-paper', className)}>
-      {url ? <img src={url} alt="" loading="lazy" className="size-full object-cover object-bottom" /> : <ImageOff className="size-4 text-muted" aria-hidden />}
-    </span>
-  );
-}
-
-/** Optional customer link (sales and admin only). Pre-filled from the active visit; otherwise search by name, business, mobile or GSTIN. */
-function CustomerPicker({ value, onChange }: { value: PickedCustomer | null; onChange: (c: PickedCustomer | null) => void }) {
-  const [q, setQ] = useState('');
-  const [results, setResults] = useState<{ id: string; name: string; business: string | null; mobile: string }[]>([]);
-  const [searching, setSearching] = useState(false);
-
-  useEffect(() => {
-    if (q.trim().length < 2) {
-      setResults([]);
-      return;
-    }
-    const t = setTimeout(async () => {
-      setSearching(true);
-      try {
-        const res = await fetch('/api/customers/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q }) });
-        const body = (await res.json().catch(() => ({}))) as { results?: typeof results };
-        setResults(body.results ?? []);
-      } finally {
-        setSearching(false);
-      }
-    }, 300);
-    return () => clearTimeout(t);
-  }, [q]);
-
-  return (
-    <div className="flex flex-col gap-2">
-      <p className="text-sm font-medium">
-        Customer <span className="font-normal text-muted">(optional)</span>
-      </p>
-      {value ? (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3">
-          <span className="min-w-0 truncate font-medium">{value.name}</span>
-          <Button variant="ghost" size="sm" onClick={() => onChange(null)}>
-            Remove
-          </Button>
-        </div>
-      ) : (
-        <div className="relative">
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, business, mobile or GSTIN" autoComplete="off" aria-label="Find a customer" />
-          {searching ? <Loader2 className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-muted" /> : null}
-          {results.length ? (
-            <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-2xl border border-line bg-white shadow-lg">
-              {results.map((r) => (
-                <li key={r.id}>
+          <ul className="grid gap-2.5 sm:grid-cols-2">
+            {selectedOrder.items.map((item) => {
+              const active = selectedItem?.order_item_id === item.order_item_id;
+              return (
+                <li key={item.order_item_id}>
                   <button
                     type="button"
-                    className="flex w-full flex-col px-4 py-2.5 text-left hover:bg-paper"
-                    onClick={() => {
-                      onChange({ id: r.id, name: r.business || r.name });
-                      setQ('');
-                      setResults([]);
-                    }}
+                    onClick={() => pickItem(item)}
+                    className={cn(
+                      'flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors',
+                      active ? 'border-primary bg-primary/[0.07] ring-1 ring-primary' : 'border-line bg-paper hover:border-line-strong',
+                    )}
                   >
-                    <span className="font-medium">{r.business || r.name}</span>
-                    <span className="text-xs text-muted">
-                      {r.business ? `${r.name}, ` : ''}
-                      {r.mobile}
-                    </span>
+                    {item.image_url ? (
+                      <img src={item.image_url} alt={item.product_name} className="size-14 shrink-0 rounded-lg border border-line object-cover" />
+                    ) : (
+                      <div className="flex size-14 shrink-0 items-center justify-center rounded-lg border border-line bg-tint text-muted">
+                        <Package className="size-5" aria-hidden />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold text-ink">{item.product_name}</p>
+                      <p className="mt-0.5 truncate text-xs text-muted">
+                        {item.color_name ? `${item.color_name} · ` : ''}
+                        <span className="tabular-nums tracking-[0.04em]">{item.variant_sku}</span>
+                      </p>
+                      <p className="mt-1 text-xs font-medium text-ink-2 tabular-nums">Delivered qty: {item.quantity}</p>
+                    </div>
+                    {active ? <Check className="size-4 shrink-0 text-primary" aria-hidden /> : null}
                   </button>
                 </li>
-              ))}
-            </ul>
+              );
+            })}
+          </ul>
+
+          {selectedItem ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-tint/35 px-4 py-3">
+              <div>
+                <p className="text-sm font-semibold text-ink">Claimed quantity</p>
+                <p className="text-xs text-muted tabular-nums">Maximum {selectedItem.quantity} delivered</p>
+              </div>
+              <div className="inline-flex items-center rounded-full border border-line-strong bg-surface" role="group" aria-label="Claimed quantity">
+                <button
+                  type="button"
+                  aria-label="Decrease quantity"
+                  disabled={quantity <= 1}
+                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                  className="flex size-10 items-center justify-center rounded-full transition-colors hover:bg-tint disabled:opacity-35"
+                >
+                  <Minus className="size-4" />
+                </button>
+                <span className="w-10 text-center text-sm font-semibold tabular-nums text-ink">{quantity}</span>
+                <button
+                  type="button"
+                  aria-label="Increase quantity"
+                  disabled={quantity >= selectedItem.quantity}
+                  onClick={() => setQuantity((q) => Math.min(selectedItem.quantity, q + 1))}
+                  className="flex size-10 items-center justify-center rounded-full transition-colors hover:bg-tint disabled:opacity-35"
+                >
+                  <Plus className="size-4" />
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {/* Step 3: Issue Type & Notes */}
+      <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 sm:p-6">
+        <div>
+          <p className="micro text-muted">Step 3</p>
+          <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-ink">What Happened?</h2>
+        </div>
+
+        <div role="radiogroup" aria-label="Claim reason" className="grid gap-2.5 sm:grid-cols-2">
+          {CLAIM_TYPES.map((t) => {
+            const checked = claimType === t;
+            return (
+              <label
+                key={t}
+                className={cn(
+                  'flex cursor-pointer flex-col gap-1 rounded-xl border p-3.5 transition-colors',
+                  checked ? 'border-primary bg-primary text-on-primary' : 'border-line bg-paper text-ink hover:border-line-strong',
+                )}
+              >
+                <input type="radio" name="claim_type" value={t} checked={checked} onChange={() => setClaimType(t)} className="sr-only" />
+                <span className="font-semibold">{CLAIM_TYPE_LABEL[t].label}</span>
+                <span className={cn('text-xs leading-relaxed', checked ? 'text-on-primary/80' : 'text-muted')}>{CLAIM_TYPE_LABEL[t].hint}</span>
+              </label>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="claim-notes" className="text-xs font-semibold text-ink-2">
+            Notes (optional)
+          </label>
+          <Textarea
+            id="claim-notes"
+            rows={3}
+            maxLength={1000}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Describe the scratch, broken leg, or missing hardware…"
+          />
+        </div>
+      </section>
+
+      {/* Step 4: Photos & Optional Video */}
+      <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 sm:p-6">
+        <div>
+          <p className="micro text-muted">Step 4</p>
+          <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-ink">Photos &amp; Optional Video</h2>
+          <p className="mt-0.5 text-xs text-muted">Add 1 to {MAX_CLAIM_PHOTOS} photos (auto-compressed). Optional clip up to 15 MB.</p>
+        </div>
+
+        <div className="flex flex-wrap gap-3">
+          {photos.map((p, idx) => (
+            <div key={p.path} className="relative size-24 overflow-hidden rounded-xl border border-line bg-paper">
+              <img src={p.preview} alt={`Claim photo ${idx + 1}`} className="size-full object-cover" />
+              <button
+                type="button"
+                aria-label={`Remove photo ${idx + 1}`}
+                onClick={() => removePhoto(p.path)}
+                className="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-ink/80 text-paper"
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+          ))}
+          {photos.length < MAX_CLAIM_PHOTOS ? (
+            <label className="flex size-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-line-strong bg-paper text-xs font-medium text-muted transition-colors hover:border-primary hover:text-ink">
+              {photoBusy ? <Loader2 className="size-5 animate-spin" /> : <Camera className="size-5" />}
+              <span>{photoBusy ? 'Adding…' : 'Add photo'}</span>
+              <input
+                ref={photoInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                disabled={photoBusy}
+                onChange={(e) => void onPickPhotos(e.target.files)}
+                className="sr-only"
+              />
+            </label>
           ) : null}
         </div>
-      )}
-    </div>
+
+        <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
+          {video ? (
+            <div className="flex w-full flex-col gap-2 rounded-xl border border-line bg-paper p-3">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="truncate font-medium text-ink">{video.name}</span>
+                <button type="button" onClick={removeVideo} className="font-semibold text-danger">
+                  Remove video
+                </button>
+              </div>
+              <video src={video.preview} controls playsInline preload="metadata" className="max-h-48 w-full rounded-lg bg-tint" />
+            </div>
+          ) : (
+            <label className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'cursor-pointer')}>
+              {videoBusy ? <Loader2 className="size-4 animate-spin" /> : <Film className="size-4" />}
+              <span>{videoBusy ? 'Uploading video…' : 'Add video'}</span>
+              <input
+                ref={videoInputRef}
+                type="file"
+                accept={CLAIM_VIDEO_ACCEPT}
+                disabled={videoBusy}
+                onChange={(e) => void onPickVideo(e.target.files)}
+                className="sr-only"
+              />
+            </label>
+          )}
+        </div>
+      </section>
+
+      {error ? (
+        <Alert tone="error" className="flex items-center gap-2">
+          <AlertCircle className="size-4 shrink-0" aria-hidden />
+          <span>{error}</span>
+        </Alert>
+      ) : null}
+
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <Link href="/claims" className={buttonVariants({ variant: 'ghost' })}>
+          Cancel
+        </Link>
+        <Button type="submit" disabled={pending || photoBusy || videoBusy || !selectedOrder || !selectedItem}>
+          {pending ? <Loader2 className="size-4 animate-spin" /> : null}
+          Submit Claim
+        </Button>
+      </div>
+    </form>
   );
 }

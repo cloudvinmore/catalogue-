@@ -2,148 +2,177 @@
 
 import { revalidatePath } from 'next/cache';
 import { authorize, authorizePermission } from '@/lib/auth/session';
-import { canAccess } from '@/lib/auth/permissions';
-import { createClient } from '@/lib/supabase/server';
+import { isLockedStatus, type OrderStatus } from '@/lib/orders-shared';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { createClient } from '@/lib/supabase/server';
 import {
   CLAIM_BUCKET,
   CLAIM_TRANSITIONS,
   CLAIM_VIDEO_BUCKET,
-  checkClaimVideo,
+  MAX_CLAIM_VIDEO_BYTES,
   claimPathFor,
   claimReviewSchema,
   claimVideoPathFor,
   newClaimSchema,
   type ClaimStatus,
+  type NewClaimInput,
 } from '@/lib/validation/claim';
-import type { ActionResult } from '@/lib/utils';
 
-type ServerClient = Awaited<ReturnType<typeof createClient>>;
+export type ClaimActionResult = { ok: true; id?: string } | { ok: false; error: string };
 
 /**
- * The clip the browser says it uploaded must really be there, in the caller's own folder, within the size and type limits.
- * Storage already enforces those (bucket limits + RLS); this re-checks what was STORED, not what the browser claims.
+ * Logs a return / damage claim strictly linked to a delivered PI order item (`order_id` + `order_item_id`).
+ * Validates delivery status, item membership, SKU match, quantity cap, and uploaded evidence on the server
+ * (and PostgreSQL triggers/RLS enforce the exact same invariants).
  */
-async function verifyClaimVideo(supabase: ServerClient, userId: string, path: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  if (!claimVideoPathFor(userId).test(path)) return { ok: false, error: 'The video upload is not valid. Add the video again.' };
-  const folder = path.slice(0, path.lastIndexOf('/'));
-  const name = path.slice(path.lastIndexOf('/') + 1);
-  const { data, error } = await supabase.storage.from(CLAIM_VIDEO_BUCKET).list(folder, { search: name, limit: 5 });
-  const stored = !error ? data?.find((o) => o.name === name) : undefined;
-  if (!stored) return { ok: false, error: 'The video did not finish uploading. Add it again.' };
-  const meta = (stored.metadata ?? {}) as { size?: number; mimetype?: string };
-  const check = checkClaimVideo({ type: String(meta.mimetype ?? ''), size: Number(meta.size ?? 0) });
-  return check.ok ? { ok: true } : { ok: false, error: check.error };
-}
-
-/** Anyone with log_claims. Product/colour ids are resolved from the price-free views (a colour SKU from the name picker gives both). */
-export async function createClaim(input: unknown): Promise<ActionResult<{ id: string }>> {
+export async function createClaim(raw: NewClaimInput): Promise<ClaimActionResult> {
   const auth = await authorizePermission('log_claims');
-  if (!auth.ok) return auth;
-  const parsed = newClaimSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the form.' };
-  const c = parsed.data;
+  if (!auth.ok) return { ok: false, error: auth.error };
 
-  // Customer data is sales/admin only: a warehouse claim stays customer-free whatever the browser sent.
-  let customerId: string | null = null;
-  if (c.customer_id && canAccess(auth.profile, 'manage_customers')) {
-    const check = await (await createClient()).from('customers').select('id').eq('id', c.customer_id).maybeSingle();
-    if (!check.data) return { ok: false, error: 'That customer was not found.' };
-    customerId = check.data.id;
+  const parsed = newClaimSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? 'Please check the claim details.' };
+  }
+  const c = parsed.data;
+  const uid = auth.profile.id;
+
+  const photoRe = claimPathFor(uid);
+  if (c.photos.some((p) => !photoRe.test(p))) {
+    return { ok: false, error: 'Every photo must be uploaded by your own session.' };
   }
 
-  const own = claimPathFor(auth.profile.id);
-  if (!c.photos.every((p) => own.test(p))) return { ok: false, error: 'Photo upload is not valid. Take the photos again.' };
+  const admin = createAdminClient();
+  let verifiedVideo: string | undefined;
+  if (c.video_path) {
+    if (!claimVideoPathFor(uid).test(c.video_path)) {
+      return { ok: false, error: 'Invalid video evidence path.' };
+    }
+    const fileName = c.video_path.split('/').pop() ?? '';
+    const { data: listed, error: listErr } = await admin.storage.from(CLAIM_VIDEO_BUCKET).list(`claims/${uid}`, { search: fileName, limit: 5 });
+    const entry = (listed ?? []).find((f) => f.name === fileName);
+    const size = Number((entry?.metadata as { size?: number } | undefined)?.size ?? 0);
+    if (listErr || !entry || size <= 0 || size > MAX_CLAIM_VIDEO_BYTES) {
+      return { ok: false, error: 'That video did not finish uploading. Remove it and attach it again.' };
+    }
+    verifiedVideo = c.video_path;
+  }
+
+  // Validate the delivered order and item server-side without ever exposing prices to the caller.
+  const [{ data: ord }, { data: item }] = await Promise.all([
+    admin.from('orders_quotes').select('id, customer_id, status, delivered_at').eq('id', c.order_id).maybeSingle(),
+    admin.from('order_items').select('id, order_id, product_id, variant_id, sku_snapshot, requested_qty, verified_qty').eq('id', c.order_item_id).eq('order_id', c.order_id).maybeSingle(),
+  ]);
+
+  if (!ord) {
+    return { ok: false, error: 'That order was not found.' };
+  }
+  if (!ord.delivered_at || !isLockedStatus(ord.status as OrderStatus)) {
+    return { ok: false, error: 'Claims can only be logged for an order that has been locked and marked delivered.' };
+  }
+  if (c.customer_id && c.customer_id !== ord.customer_id) {
+    return { ok: false, error: 'Selected customer does not match the delivered order.' };
+  }
+  if (!item) {
+    return { ok: false, error: 'The selected item does not belong to that delivered order.' };
+  }
+  const deliveredQty = Number(item.verified_qty ?? item.requested_qty ?? 0);
+  if (!(deliveredQty > 0)) {
+    return { ok: false, error: 'That order item had zero delivered quantity and cannot be claimed.' };
+  }
+  if (c.quantity > deliveredQty) {
+    return { ok: false, error: `Claim quantity (${c.quantity}) cannot exceed delivered quantity (${deliveredQty}).` };
+  }
+  const itemSku = String(item.sku_snapshot ?? '').toUpperCase();
+  if (c.sku && c.sku !== itemSku) {
+    return { ok: false, error: 'Selected SKU does not match the delivered order item.' };
+  }
 
   const supabase = await createClient();
-  if (c.video_path) {
-    const video = await verifyClaimVideo(supabase, auth.profile.id, c.video_path);
-    if (!video.ok) return video;
-  }
-
-  const { data: variant } = await supabase.from('product_variants_public').select('id, product_id').eq('variant_sku', c.sku).maybeSingle();
-  let productId = variant?.product_id ?? null;
-  if (!productId) {
-    const { data: product } = await supabase.from('products_public').select('id').eq('sku_code', c.sku).maybeSingle();
-    productId = product?.id ?? null;
-  }
-
   const { data, error } = await supabase
     .from('damage_claims')
     .insert({
-      product_id: productId,
-      variant_id: variant?.id ?? null,
-      customer_id: customerId,
-      sku_scanned: c.sku,
+      order_id: ord.id,
+      order_item_id: item.id,
+      customer_id: ord.customer_id,
+      product_id: item.product_id,
+      variant_id: item.variant_id,
+      sku_scanned: itemSku,
+      quantity: c.quantity,
       claim_type: c.claim_type,
       photos: c.photos,
-      video_path: c.video_path ?? null,
+      ...(verifiedVideo ? { video_path: verifiedVideo } : {}),
       notes: c.notes || null,
-      status: 'OPEN',
-      logged_by: auth.profile.id,
     })
     .select('id')
     .single();
-  if (error || !data) return { ok: false, error: error?.message ?? 'Could not save the claim.' };
+
+  if (error || !data) {
+    return { ok: false, error: error?.code === 'P0001' ? error.message : 'Could not save this claim. Check that the order is delivered and try again.' };
+  }
 
   revalidatePath('/claims');
   revalidatePath('/admin/claims');
-  return { ok: true, data: { id: data.id } };
+  revalidatePath('/orders');
+  revalidatePath(`/orders/${ord.id}`);
+  revalidatePath(`/customers/${ord.customer_id}`);
+
+  return { ok: true, id: data.id as string };
 }
 
-/**
- * Remove photos the caller uploaded for a claim they abandoned (removed a photo, or left).
- * Staff have no storage delete policy on purpose (submitted evidence must stay), so this runs
- * with the service role and only deletes the caller's own paths that no claim references.
- */
-export async function discardClaimPhotos(paths: string[]): Promise<ActionResult> {
+/** Deletes abandoned photo uploads from the signed-in user's folder (never deletes files referenced by a saved claim). */
+export async function discardClaimPhotos(paths: string[]): Promise<void> {
   const auth = await authorizePermission('log_claims');
-  if (!auth.ok) return auth;
-  const own = claimPathFor(auth.profile.id);
-  const candidates = (Array.isArray(paths) ? paths : []).filter((p) => typeof p === 'string' && own.test(p)).slice(0, 8);
-  if (candidates.length === 0) return { ok: true };
+  if (!auth.ok || !paths.length) return;
+  const re = claimPathFor(auth.profile.id);
+  const candidates = paths.filter((p) => re.test(p)).slice(0, 10);
+  if (!candidates.length) return;
 
   const admin = createAdminClient();
   const { data } = await admin.from('damage_claims').select('photos').overlaps('photos', candidates);
-  const referenced = new Set((data ?? []).flatMap((r) => (r.photos as string[]) ?? []));
-  const removable = candidates.filter((p) => !referenced.has(p));
-  if (removable.length) await admin.storage.from(CLAIM_BUCKET).remove(removable);
-  return { ok: true };
+  const used = new Set((data ?? []).flatMap((r) => (r.photos as string[]) ?? []));
+  const unused = candidates.filter((p) => !used.has(p));
+  if (unused.length) await admin.storage.from(CLAIM_BUCKET).remove(unused);
 }
 
-/** Same as discardClaimPhotos for the optional clip: only the caller's own path, only when no claim references it. */
-export async function discardClaimVideo(path: unknown): Promise<ActionResult> {
+/** Deletes an abandoned video upload from the signed-in user's folder when not referenced by a saved claim. */
+export async function discardClaimVideo(path: string): Promise<void> {
   const auth = await authorizePermission('log_claims');
-  if (!auth.ok) return auth;
-  if (typeof path !== 'string' || !claimVideoPathFor(auth.profile.id).test(path)) return { ok: true };
-
+  if (!auth.ok || !path || !claimVideoPathFor(auth.profile.id).test(path)) return;
   const admin = createAdminClient();
   const { data } = await admin.from('damage_claims').select('id').eq('video_path', path).limit(1);
-  if (!data?.length) await admin.storage.from(CLAIM_VIDEO_BUCKET).remove([path]);
-  return { ok: true };
+  if ((data ?? []).length === 0) {
+    await admin.storage.from(CLAIM_VIDEO_BUCKET).remove([path]);
+  }
 }
 
-export async function reviewClaim(input: unknown): Promise<ActionResult> {
+/** Super admin only: update claim status and/or resolution note. */
+export async function reviewClaim(raw: { id: string; status: ClaimStatus; resolution_note: string }): Promise<ClaimActionResult> {
   const auth = await authorize(['super_admin']);
-  if (!auth.ok) return auth;
-  const parsed = claimReviewSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the form.' };
+  if (!auth.ok) return { ok: false, error: auth.error };
+
+  const parsed = claimReviewSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: 'Invalid review input.' };
   const r = parsed.data;
 
   const supabase = await createClient();
-  const { data: current } = await supabase.from('damage_claims').select('status').eq('id', r.id).maybeSingle();
+  const { data: current } = await supabase.from('damage_claims').select('status, order_id, customer_id').eq('id', r.id).maybeSingle();
   if (!current) return { ok: false, error: 'Claim not found.' };
-  const from = current.status as ClaimStatus;
-  if (r.status !== from && !CLAIM_TRANSITIONS[from].includes(r.status)) {
-    return { ok: false, error: `A claim cannot move from ${from} to ${r.status}.` };
+
+  const curStatus = current.status as ClaimStatus;
+  if (r.status !== curStatus && !CLAIM_TRANSITIONS[curStatus].includes(r.status)) {
+    return { ok: false, error: `Cannot move a claim from ${curStatus} to ${r.status}.` };
   }
 
   const { error } = await supabase
     .from('damage_claims')
     .update({ status: r.status, resolution_note: r.resolution_note || null })
     .eq('id', r.id);
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: 'Could not update claim status.' };
 
   revalidatePath('/admin/claims');
+  revalidatePath('/claims');
+  if (current.order_id) revalidatePath(`/orders/${current.order_id}`);
+  if (current.customer_id) revalidatePath(`/customers/${current.customer_id}`);
+
   return { ok: true };
 }

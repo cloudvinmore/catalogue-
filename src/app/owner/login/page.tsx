@@ -4,6 +4,7 @@ import { getHomeRouteForUser } from '@/lib/auth/permissions';
 import { getSessionProfile } from '@/lib/auth/session';
 import { safeNextPath } from '@/lib/utils';
 import { DoorFrame } from '@/components/door-frame';
+import { InstallAppButton } from '@/components/install-app-button';
 import { OwnerLoginForm } from './owner-login-form';
 
 export const metadata: Metadata = { title: 'Sign in', robots: { index: false, follow: false } };
@@ -28,6 +29,8 @@ export default async function OwnerLoginPage({ searchParams }: { searchParams: P
         <div className="rounded-3xl border border-line/70 bg-surface p-6 shadow-float sm:p-7">
           <OwnerLoginForm next={next ? safeNextPath(next, '') : ''} />
         </div>
+        {/* Installs the "INDFURN Owner" app (this page links the owner manifest): its icon opens this door, not the staff one. */}
+        <InstallAppButton label="Install Owner App" iosLabel="Add Owner App to Home Screen" className="mt-6" />
       </div>
     </main>
   );

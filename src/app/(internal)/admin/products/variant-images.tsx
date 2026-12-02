@@ -77,15 +77,15 @@ export function VariantImages({
             <figure key={path} className="relative size-24 overflow-hidden rounded-md border border-line bg-paper">
               {src ? <img src={src} alt={`Photo ${idx + 1}`} className="size-full object-cover" /> : null}
               {idx === 0 ? (
-                <span className="absolute top-1 left-1 rounded-sm bg-ink/80 px-1 text-[10px] text-white">Main</span>
+                <span className="absolute top-1 left-1 rounded-sm bg-[#131210]/80 px-1 text-[10px] text-[#efece6]">Main</span>
               ) : null}
-              <div className="absolute inset-x-0 bottom-0 flex justify-between bg-ink/60 p-0.5">
+              <div className="absolute inset-x-0 bottom-0 flex justify-between bg-[#131210]/70 p-0.5">
                 <button
                   type="button"
                   aria-label="Make main photo"
                   disabled={idx === 0}
                   onClick={() => onChange([path, ...paths.filter((p) => p !== path)])}
-                  className="rounded p-1 text-white disabled:opacity-30"
+                  className="rounded p-1 text-[#efece6] disabled:opacity-30"
                 >
                   {idx === 0 ? <Star className="size-3.5" /> : <ArrowLeft className="size-3.5" />}
                 </button>
@@ -93,7 +93,7 @@ export function VariantImages({
                   type="button"
                   aria-label="Remove photo"
                   onClick={() => onChange(paths.filter((p) => p !== path))}
-                  className="rounded p-1 text-white"
+                  className="rounded p-1 text-[#efece6]"
                 >
                   <Trash2 className="size-3.5" />
                 </button>

@@ -1,0 +1,149 @@
+'use client';
+
+import { useEffect, useId, useState } from 'react';
+import { Download, Share, SquarePlus, X } from 'lucide-react';
+import { cn } from '@/lib/utils';
+
+/** Chrome / Edge / Android: the event behind the browser's own install dialog. Not in the DOM typings. */
+type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> };
+
+declare global {
+  interface Window {
+    /** Set by the inline script in the root layout when the event fires before React has hydrated. */
+    __indfurnInstall?: InstallPromptEvent;
+  }
+}
+
+type Mode = 'hidden' | 'prompt' | 'ios';
+
+function isStandalone() {
+  return window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
+/** iPhone, iPod and iPad (iPadOS reports itself as a Mac with a touch screen). iOS has no install event: the guide is the way. */
+function isIos() {
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+/**
+ * One-tap install for the app whose manifest the current page links (staff on /login and /account, owner on /owner/login):
+ * - Chrome / Edge / Android: a pill that opens the browser's own install dialog.
+ * - iOS: a pill that opens a two-step guide (Share, then Add to Home Screen).
+ * Renders nothing when already running as an installed app, when the browser offers no install, and on the server.
+ * `variant="card"` wraps the pill in a titled card (the /account page).
+ */
+export function InstallAppButton({
+  label = 'Install App',
+  iosLabel = 'Add to Home Screen',
+  variant = 'pill',
+  title,
+  description,
+  className,
+}: {
+  label?: string;
+  iosLabel?: string;
+  variant?: 'pill' | 'card';
+  title?: string;
+  description?: string;
+  className?: string;
+}) {
+  const [mode, setMode] = useState<Mode>('hidden');
+  const [deferred, setDeferred] = useState<InstallPromptEvent | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const guideId = useId();
+
+  useEffect(() => {
+    if (isStandalone()) return;
+    if (window.__indfurnInstall) {
+      setDeferred(window.__indfurnInstall);
+      setMode('prompt');
+    } else if (isIos()) {
+      setMode('ios');
+    }
+    const onPrompt = (e: Event) => {
+      e.preventDefault();
+      window.__indfurnInstall = e as InstallPromptEvent;
+      setDeferred(e as InstallPromptEvent);
+      setMode('prompt');
+    };
+    const onInstalled = () => {
+      window.__indfurnInstall = undefined;
+      setDeferred(null);
+      setMode('hidden');
+    };
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  if (mode === 'hidden') return null;
+
+  async function install() {
+    if (!deferred) return;
+    await deferred.prompt();
+    await deferred.userChoice.catch(() => null);
+    // A prompt event works once; the browser fires a new one later if the app is still not installed.
+    window.__indfurnInstall = undefined;
+    setDeferred(null);
+    setMode('hidden');
+  }
+
+  const pill = (
+    <button
+      type="button"
+      onClick={mode === 'prompt' ? install : () => setGuideOpen((v) => !v)}
+      aria-expanded={mode === 'ios' ? guideOpen : undefined}
+      aria-controls={mode === 'ios' ? guideId : undefined}
+      className="inline-flex h-10 items-center gap-2 rounded-full border border-line bg-surface/80 px-4 text-[13px] font-semibold text-ink-2 transition-[border-color,color,transform] duration-200 hover:border-line-strong hover:text-ink active:scale-[0.98]"
+    >
+      {mode === 'prompt' ? <Download className="size-4" aria-hidden /> : <SquarePlus className="size-4" aria-hidden />}
+      {mode === 'prompt' ? label : iosLabel}
+    </button>
+  );
+
+  const guide =
+    mode === 'ios' && guideOpen ? (
+      <div id={guideId} className="relative w-full max-w-xs rounded-2xl border border-line bg-surface p-4 pr-10 text-left text-sm text-ink shadow-float">
+        <button type="button" onClick={() => setGuideOpen(false)} aria-label="Close" className="absolute top-2 right-2 flex size-8 items-center justify-center rounded-full text-muted hover:bg-tint hover:text-ink">
+          <X className="size-4" />
+        </button>
+        <ol className="flex flex-col gap-2.5">
+          <li className="flex items-center gap-2.5">
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-tint text-xs font-semibold tabular-nums">1</span>
+            <span>
+              Tap Share <Share className="mb-0.5 inline size-4" aria-label="(the square with an arrow)" /> in the browser bar
+            </span>
+          </li>
+          <li className="flex items-center gap-2.5">
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-tint text-xs font-semibold tabular-nums">2</span>
+            <span>Tap Add to Home Screen</span>
+          </li>
+        </ol>
+      </div>
+    ) : null;
+
+  if (variant === 'card') {
+    return (
+      <section className={cn('flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5', className)} aria-label={title ?? label}>
+        <div>
+          {title ? <h2 className="text-[15px] font-semibold">{title}</h2> : null}
+          {description ? <p className="mt-1 text-sm text-muted">{description}</p> : null}
+        </div>
+        <div className="flex flex-col items-start gap-3">
+          {pill}
+          {guide}
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <div className={cn('flex flex-col items-center gap-3', className)}>
+      {pill}
+      {guide}
+    </div>
+  );
+}

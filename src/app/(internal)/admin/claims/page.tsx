@@ -11,8 +11,10 @@ export const metadata: Metadata = { title: 'Claims' };
 
 type Row = {
   id: string;
+  order_id: string | null;
   product_id: string | null;
   sku_scanned: string | null;
+  quantity: number;
   claim_type: ClaimType;
   status: ClaimStatus;
   photos: string[];
@@ -35,7 +37,7 @@ export default async function AdminClaimsPage({ searchParams }: { searchParams: 
   const supabase = await createClient();
   let query = supabase
     .from('damage_claims')
-    .select('id, product_id, customer_id, sku_scanned, claim_type, status, photos, video_path, notes, resolution_note, logged_by, reviewed_by, reviewed_at, created_at')
+    .select('id, order_id, product_id, customer_id, sku_scanned, quantity, claim_type, status, photos, video_path, notes, resolution_note, logged_by, reviewed_by, reviewed_at, created_at')
     .order('created_at', { ascending: false })
     .limit(200);
   if (status) query = query.eq('status', status);
@@ -43,16 +45,19 @@ export default async function AdminClaimsPage({ searchParams }: { searchParams: 
   const rows = (data ?? []) as Row[];
 
   const peopleIds = [...new Set(rows.flatMap((r) => [r.logged_by, r.reviewed_by]).filter((x): x is string => !!x))];
+  const orderIds = [...new Set(rows.map((r) => r.order_id).filter((x): x is string => !!x))];
   const productIds = [...new Set(rows.map((r) => r.product_id).filter((x): x is string => !!x))];
   const customerIds = [...new Set(rows.map((r) => r.customer_id).filter((x): x is string => !!x))];
-  const [{ data: people }, { data: products }, { data: customers }, urls, videoUrls] = await Promise.all([
+  const [{ data: people }, { data: orders }, { data: products }, { data: customers }, urls, videoUrls] = await Promise.all([
     peopleIds.length ? supabase.from('profiles').select('id, full_name, employee_code').in('id', peopleIds) : Promise.resolve({ data: [] }),
+    orderIds.length ? supabase.from('orders_quotes').select('id, doc_number').in('id', orderIds) : Promise.resolve({ data: [] }),
     productIds.length ? supabase.from('products').select('id, name').in('id', productIds) : Promise.resolve({ data: [] }),
     customerIds.length ? supabase.from('customers').select('id, full_name, business_name').in('id', customerIds) : Promise.resolve({ data: [] }),
     signPrivatePaths(CLAIM_BUCKET, rows.flatMap((r) => r.photos), 60 * 60),
     signPrivatePaths(CLAIM_VIDEO_BUCKET, rows.map((r) => r.video_path).filter((p): p is string => !!p), 60 * 60),
   ]);
   const person = new Map((people ?? []).map((p) => [p.id, `${p.full_name} (${p.employee_code ?? '—'})`]));
+  const orderDoc = new Map((orders ?? []).map((o) => [o.id as string, (o.doc_number as string | null) ?? null]));
   const customerName = new Map((customers ?? []).map((c) => [c.id, (c.business_name as string | null) || (c.full_name as string)]));
   const productName = new Map((products ?? []).map((p) => [p.id, p.name as string]));
 
@@ -61,7 +66,10 @@ export default async function AdminClaimsPage({ searchParams }: { searchParams: 
 
   const claims: AdminClaim[] = rows.map((r) => ({
     id: r.id,
+    orderId: r.order_id,
+    orderDocNumber: r.order_id ? orderDoc.get(r.order_id) ?? null : null,
     sku: r.sku_scanned,
+    quantity: Math.max(1, Number(r.quantity ?? 1)),
     productName: r.product_id ? productName.get(r.product_id) ?? null : null,
     productId: r.product_id,
     customerId: r.customer_id,

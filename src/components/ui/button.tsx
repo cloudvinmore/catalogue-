@@ -10,9 +10,9 @@ export const buttonVariants = cva(
       variant: {
         default: 'bg-primary text-on-primary hover:bg-primary-hover',
         dark: 'bg-primary text-on-primary hover:bg-primary-hover',
-        outline: 'border border-line-strong bg-surface text-ink hover:border-ink/35 hover:bg-tint/50',
-        ghost: 'text-ink hover:bg-ink/[0.05]',
-        destructive: 'bg-danger text-white hover:bg-danger/90',
+        outline: 'border border-line bg-surface text-ink hover:bg-tint',
+        ghost: 'text-ink-2 hover:bg-tint hover:text-ink',
+        destructive: 'bg-danger text-on-primary hover:bg-danger/90',
         link: 'rounded-md text-primary underline underline-offset-4 hover:text-primary-hover',
       },
       size: {

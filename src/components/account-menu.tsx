@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Fingerprint, LogOut } from 'lucide-react';
 import { signOut } from '@/app/login/actions';
+import { ThemeToggle } from '@/components/theme-toggle';
 import { initialsOf } from '@/lib/utils';
 
 /** Phone-only account button: initials of the signed-in person, their name and department, Sign out. Desktop shows this in the sidebar. */
@@ -29,28 +30,29 @@ export function AccountMenu({ fullName, role, department }: { fullName: string; 
   }, [open]);
 
   return (
-    <div ref={ref} className="relative lg:hidden">
+    <div ref={ref} className="relative">
       <button
         type="button"
         aria-label={`Account, ${fullName}`}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex size-11 items-center justify-center rounded-full border border-line bg-tint font-display text-[17px] font-semibold text-primary transition-colors hover:border-line-strong"
+        className="flex size-10 items-center justify-center rounded-full bg-primary text-xs font-semibold tracking-wide text-on-primary transition-opacity hover:opacity-90"
       >
         {initials}
       </button>
       {open ? (
-        <div className="absolute top-full right-0 mt-2 w-64 origin-top-right rounded-2xl border border-line bg-surface p-2 shadow-float">
+        <div className="absolute top-full right-0 z-50 mt-2 w-64 origin-top-right rounded-2xl border border-line bg-surface p-2 shadow-float">
           <div className="border-b border-line px-3 pt-2 pb-3">
-            <p className="font-semibold">{fullName}</p>
-            <p className="text-sm text-muted">{role}</p>
-            {department && department !== role ? <p className="text-sm text-muted">{department}</p> : null}
+            <p className="font-semibold text-ink">{fullName}</p>
+            <p className="text-xs text-muted">{role}</p>
+            {department && department !== role ? <p className="text-xs text-muted">{department}</p> : null}
           </div>
-          <Link href="/account" onClick={() => setOpen(false)} className="mt-1 flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-ink/[0.04]">
+          <ThemeToggle variant="row" className="mt-1" />
+          <Link href="/account" onClick={() => setOpen(false)} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-tint/60">
             <Fingerprint className="size-4" /> Face ID / fingerprint
           </Link>
           <form action={signOut}>
-            <button type="submit" className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-ink/[0.04]">
+            <button type="submit" className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-tint/60">
               <LogOut className="size-4" /> Sign out
             </button>
           </form>

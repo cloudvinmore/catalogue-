@@ -44,7 +44,7 @@ function Pills<T extends string>({ label, value, options, counts, onChange }: { 
               value === o ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink hover:border-line-strong',
             )}
           >
-            {o} <span className={cn('tabular-nums', value === o ? 'text-white/70' : 'text-muted')}>{counts[o] ?? 0}</span>
+            {o} <span className={cn('tabular-nums', value === o ? 'text-on-primary/75' : 'text-muted')}>{counts[o] ?? 0}</span>
           </button>
         ))}
       </div>

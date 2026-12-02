@@ -1,70 +1,86 @@
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
-import { getViewer } from '@/lib/catalogue';
+import Link from 'next/link';
+import { ArrowLeft } from 'lucide-react';
+import { UUID_RE } from '@/lib/api-utils';
 import { canAccess } from '@/lib/auth/permissions';
-import { createClient } from '@/lib/supabase/server';
-import { assertPriceFree } from '@/lib/price-guard';
-import { signImagePaths } from '@/lib/products';
-import { SKU_RE } from '@/lib/qr/payload';
-import { ClaimForm, type ClaimProduct } from './claim-form';
+import { requirePermission } from '@/lib/auth/session';
+import { listClaimableOrders } from '@/lib/claims';
+import { getActiveCustomer } from '@/lib/customer-session';
+import type { ClaimableOrder } from '@/lib/validation/claim';
+import { ClaimForm } from './claim-form';
 
-export const metadata: Metadata = { title: 'Log a claim' };
+export const metadata: Metadata = { title: 'Log Return & Damage Claim' };
 
-/**
- * Reached from a scanned product (?sku=, product or colour SKU) or directly (find the product by name and tap its colour).
- * Lookups use the price-free views only, and the product handed to the form passes assertPriceFree.
- */
-export default async function NewClaimPage({ searchParams }: { searchParams: Promise<{ sku?: string }> }) {
-  const [{ sku: raw }, viewer] = await Promise.all([searchParams, getViewer()]);
-  if (!viewer) redirect('/login');
-  if (!canAccess(viewer.profile, 'log_claims')) redirect('/?denied=1');
+type Search = { orderId?: string; customerId?: string; sku?: string };
 
-  const sku = raw?.trim().toUpperCase() ?? '';
-  let product: ClaimProduct | null = null;
-  if (SKU_RE.test(sku)) {
-    const supabase = await createClient();
-    const { data: v } = await supabase.from('product_variants_public').select('product_id').eq('variant_sku', sku).maybeSingle();
-    const { data: p } = v
-      ? await supabase.from('products_public').select('id, name, sku_code, brand').eq('id', v.product_id).maybeSingle()
-      : await supabase.from('products_public').select('id, name, sku_code, brand').eq('sku_code', sku).maybeSingle();
-    if (p) {
-      const { data: colours } = await supabase
-        .from('product_variants_public')
-        .select('variant_sku, color_name, color_hex, images, is_hero')
-        .eq('product_id', p.id)
-        .order('is_hero', { ascending: false })
-        .order('variant_sku');
-      const list = (colours ?? []) as { variant_sku: string; color_name: string; color_hex: string | null; images: string[] }[];
-      const urls = await signImagePaths(list.map((c) => c.images[0]).filter(Boolean));
-      product = assertPriceFree(
-        {
-          id: p.id,
-          name: p.name,
-          sku_code: p.sku_code,
-          brand: p.brand,
-          thumbUrl: list[0]?.images[0] ? urls[list[0].images[0]] ?? null : null,
-          colours: list.map((c) => ({ variant_sku: c.variant_sku, color_name: c.color_name, color_hex: c.color_hex, thumbUrl: c.images[0] ? urls[c.images[0]] ?? null : null })),
-          // A colour SKU (sticker on a box of one colour) arrives already chosen.
-          colourSku: v ? sku : list.length === 1 ? list[0].variant_sku : null,
-        },
-        'claim product',
-      );
-    }
+export default async function NewClaimPage({ searchParams }: { searchParams: Promise<Search> }) {
+  const profile = await requirePermission('log_claims');
+  const sp = await searchParams;
+
+  const canPickCustomer = canAccess(profile, 'manage_customers');
+  const paramOrderId = sp.orderId && UUID_RE.test(sp.orderId) ? sp.orderId : null;
+  const paramCustomerId = sp.customerId && UUID_RE.test(sp.customerId) ? sp.customerId : null;
+  const paramSku = (sp.sku ?? '').trim().toUpperCase().slice(0, 50) || null;
+
+  const activeSessionCustomer = canPickCustomer ? await getActiveCustomer() : null;
+  const initialCustomer = paramCustomerId
+    ? null
+    : activeSessionCustomer
+      ? {
+          id: activeSessionCustomer.customerId,
+          name: activeSessionCustomer.full_name,
+          business: activeSessionCustomer.business_name,
+          mobile: '',
+        }
+      : null;
+
+  // When arriving from an Order detail link (`?orderId=`), fetch delivered orders unfiltered so the chosen order is guaranteed present.
+  // When arriving via QR/product (`?sku=`), fetch delivered orders matching that SKU; otherwise pre-filter by customer if known.
+  const effectiveCustomerFilter = paramOrderId ? null : paramSku ? null : (paramCustomerId ?? initialCustomer?.id ?? null);
+  let initialOrders: ClaimableOrder[] = [];
+  let initialOrder: ClaimableOrder | null = null;
+
+  if (paramOrderId) {
+    const allDelivered = await listClaimableOrders();
+    initialOrder = allDelivered.find((o) => o.order_id === paramOrderId) ?? null;
+    initialOrders = initialOrder ? [initialOrder] : allDelivered;
+  } else {
+    initialOrders = await listClaimableOrders({
+      customerId: effectiveCustomerFilter,
+      sku: paramSku,
+    });
   }
 
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-4">
-      <div>
-        <h1 className="page-title">Log damage / return claim</h1>
-        <p className="text-sm text-muted">Photos, an optional short video and notes go to the admin for review.</p>
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 pb-24 lg:pb-10">
+      <div className="flex items-center justify-between gap-3">
+        <Link href="/claims" className="-my-1 inline-flex items-center gap-1.5 rounded-full py-1 pr-3 text-xs font-medium text-muted transition-colors hover:text-ink">
+          <ArrowLeft className="size-4" /> My claims
+        </Link>
+        <span className="rounded-full border border-line bg-tint/60 px-3 py-1 text-xs font-medium text-ink-2">
+          Delivered PI orders only
+        </span>
       </div>
+
+      <div>
+        <h1 className="page-title">Log Return or Damage Claim</h1>
+        <p className="mt-1.5 text-sm text-muted">
+          Claims link directly to a delivered order item and its customer so warehouse, sales, and admin stay in sync.
+        </p>
+      </div>
+
       <ClaimForm
-        userId={viewer.profile.id}
-        initialSku={product ? '' : sku}
-        product={product}
-        canSearch={canAccess(viewer.profile, 'view_catalogue')}
-        canLinkCustomer={canAccess(viewer.profile, 'manage_customers')}
-        defaultCustomer={viewer.customer ? { id: viewer.customer.customerId, name: viewer.customer.business_name || viewer.customer.full_name } : null}
+        userId={profile.id}
+        canPickCustomer={canPickCustomer}
+        initialMode={paramOrderId ? 'all' : paramSku ? 'all' : effectiveCustomerFilter && canPickCustomer ? 'customer' : canPickCustomer ? 'customer' : 'all'}
+        initialCustomer={
+          initialOrder
+            ? { id: initialOrder.customer_id, name: initialOrder.customer_name, business: initialOrder.business_name, mobile: '' }
+            : initialCustomer
+        }
+        initialOrderId={initialOrder?.order_id ?? paramOrderId}
+        initialSku={paramSku}
+        initialOrders={initialOrders}
       />
     </div>
   );

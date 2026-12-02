@@ -16,8 +16,8 @@ export function StartVisitButton({ customerId, defaultBrand }: { customerId: str
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-primary bg-surface p-4">
-      <p className="font-semibold">Start a new visit</p>
+    <div className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5 sm:p-6">
+      <h2 className="font-display text-xl leading-tight font-bold tracking-[-0.02em]">Start a new visit</h2>
       <div role="radiogroup" aria-label="Brand to show" className="grid grid-cols-3 gap-2">
         {SESSION_BRANDS.map((b) => (
           <button
@@ -26,7 +26,10 @@ export function StartVisitButton({ customerId, defaultBrand }: { customerId: str
             role="radio"
             aria-checked={brand === b}
             onClick={() => setBrand(b)}
-            className={cn('rounded-xl border px-2 py-2.5 text-sm font-semibold', brand === b ? 'border-primary bg-primary text-on-primary' : 'border-line-strong hover:border-primary')}
+            className={cn(
+              'min-h-10 rounded-full border px-3 py-2 text-xs font-semibold transition-colors sm:text-sm',
+              brand === b ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40',
+            )}
           >
             {SESSION_BRAND_LABEL[b]}
           </button>
@@ -34,8 +37,8 @@ export function StartVisitButton({ customerId, defaultBrand }: { customerId: str
       </div>
       {error ? <Alert tone="error">{error}</Alert> : null}
       <Button
-        size="lg"
         disabled={pending}
+        className="self-start"
         onClick={() =>
           start(async () => {
             const res = await startCustomerSession(customerId, brand);

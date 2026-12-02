@@ -31,6 +31,7 @@ export const orderOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('lock') }),
   z.object({ op: z.literal('revise') }),
   z.object({ op: z.literal('cancel') }),
+  z.object({ op: z.literal('mark_delivered') }),
   z.object({
     op: z.literal('record_advance'),
     amount: z.number().finite().gt(0).max(100_000_000),

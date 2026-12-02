@@ -42,11 +42,11 @@ export function CardPreview({ card }: { card: StaffCard }) {
   return (
     <div className="flex flex-wrap items-center gap-5 rounded-xl border border-line bg-paper p-3">
       <figure className="flex flex-col items-center gap-1">
-        {urls ? <img src={urls.qr} alt={`Full details QR for ${card.full_name}`} className="size-32 rounded-md bg-white" /> : <div className="size-32 rounded-md bg-white" />}
+        {urls ? <img src={urls.qr} alt={`Full details QR for ${card.full_name}`} className="size-32 rounded-md bg-surface" /> : <div className="size-32 rounded-md bg-surface" />}
         <figcaption className="text-xs text-muted">Full details QR</figcaption>
       </figure>
       <figure className="flex min-w-0 flex-col items-center gap-1">
-        {urls ? <img src={urls.bar} alt={`Staff ID barcode for ${card.employee_code}`} className="h-20 max-w-full rounded-md bg-white" /> : <div className="h-20 w-56 max-w-full rounded-md bg-white" />}
+        {urls ? <img src={urls.bar} alt={`Staff ID barcode for ${card.employee_code}`} className="h-20 max-w-full rounded-md bg-surface" /> : <div className="h-20 w-56 max-w-full rounded-md bg-surface" />}
         <figcaption className="text-xs text-muted">Staff ID barcode ({card.employee_code})</figcaption>
       </figure>
       <p className="max-w-xs text-sm text-muted">Both only help find the account. Signing in still needs the password or Face ID / fingerprint.</p>

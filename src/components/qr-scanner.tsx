@@ -301,23 +301,23 @@ export function QrScanner({
 
   return (
     <div className={className}>
-      <div className="relative min-h-72 w-full overflow-hidden rounded-2xl bg-ink">
+      <div className="relative min-h-72 w-full overflow-hidden rounded-2xl bg-[#131210]">
         {/* html5-qrcode owns this element; React never renders children into it */}
         {/* natural aspect ratio: html5-qrcode maps its scan box assuming the video is not cropped */}
         <div id={viewId} className="w-full [&_video]:!h-auto [&_video]:!w-full" />
         {phase === 'starting' ? (
-          <div className="absolute inset-0 grid place-items-center text-sm text-white/80" role="status">
+          <div className="absolute inset-0 grid place-items-center text-sm text-[#efece6]/85" role="status">
             <span className="flex items-center gap-2">
               <Loader2 className="size-4 animate-spin" /> Starting camera
             </span>
           </div>
         ) : null}
         {phase === 'error' ? (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-ink p-6 text-center text-white" role="alert">
-            <CameraOff className="size-8 text-white/70" />
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#131210] p-6 text-center text-[#efece6]" role="alert">
+            <CameraOff className="size-8 text-[#efece6]/70" />
             <div>
               <p className="font-semibold">{copy.title}</p>
-              <p className="mt-1 text-sm text-white/70">{copy.body}</p>
+              <p className="mt-1 text-sm text-[#efece6]/70">{copy.body}</p>
             </div>
             <Button onClick={() => void start()}>
               <RefreshCw /> Retry camera

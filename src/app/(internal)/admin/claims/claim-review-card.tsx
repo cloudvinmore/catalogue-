@@ -13,7 +13,10 @@ import { reviewClaim } from '@/app/(internal)/claims/actions';
 
 export type AdminClaim = {
   id: string;
+  orderId: string | null;
+  orderDocNumber: string | null;
   sku: string | null;
+  quantity: number;
   productName: string | null;
   customerId: string | null;
   customerName: string | null;
@@ -72,11 +75,22 @@ export function ClaimReviewCard({ claim }: { claim: AdminClaim }) {
               <span className="text-muted">Unknown product</span>
             )}{' '}
             <span className="tabular-nums tracking-[0.03em] text-muted">{claim.sku ?? ''}</span>
+            {' · '}
+            <span className="text-xs font-medium text-ink-2 tabular-nums">Qty {claim.quantity}</span>
           </p>
         </div>
         <p className="text-xs text-muted sm:text-right">
           {fmt.format(new Date(claim.createdAt))}
           <span className="sm:block"> · by {claim.loggedBy}</span>
+          {claim.orderId && claim.orderDocNumber ? (
+            <span className="sm:block">
+              {' '}
+              · order{' '}
+              <Link href={`/orders/${claim.orderId}`} className="font-semibold text-primary underline underline-offset-2 tabular-nums">
+                {claim.orderDocNumber}
+              </Link>
+            </span>
+          ) : null}
           {claim.customerId ? (
             <span className="sm:block">
               {' '}
@@ -92,7 +106,7 @@ export function ClaimReviewCard({ claim }: { claim: AdminClaim }) {
       {claim.photos.length ? (
         <div className="mt-3 flex gap-2 overflow-x-auto">
           {claim.photos.map((src, i) => (
-            <a key={src} href={src} target="_blank" rel="noreferrer" className="size-24 shrink-0 overflow-hidden rounded-md border border-line bg-white">
+            <a key={src} href={src} target="_blank" rel="noreferrer" className="size-24 shrink-0 overflow-hidden rounded-md border border-line bg-surface">
               <img src={src} alt={`Claim photo ${i + 1}`} loading="lazy" className="size-full object-cover" />
             </a>
           ))}

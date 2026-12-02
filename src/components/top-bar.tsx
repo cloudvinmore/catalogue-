@@ -1,15 +1,18 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
+import { ScanLine } from 'lucide-react';
 import { AccountMenu } from '@/components/account-menu';
 import { GlobalSearch } from '@/components/global-search';
 import { PresentationControls } from '@/components/presentation-controls';
+import { ThemeToggle } from '@/components/theme-toggle';
+import { TopBarMark } from '@/components/top-bar-mark';
 import type { CategoryChip, PriceMode } from '@/lib/catalogue-shared';
 import type { ActiveCustomer } from '@/lib/customer-shared';
 import { ROLE_LABEL, type SessionProfile } from '@/lib/types';
 
 /**
- * Frosted sticky header on every internal screen: search (with a one-tap scan button inside it) always one tap away.
- * Phones and tablets also get the wordmark and the account button here; desktop keeps those in the sidebar. People who see
- * prices also get the customer pill (not on Home) and, on the catalogue and product screens, the D2C / B2B switch (needs view_dp).
+ * Ultra-minimal 56px header: geometric brand mark on the left, up to 3 circular icon buttons on the right
+ * (Search toggle, QR Scan, Account initials). When a customer visit is active, a slim 36px strip sits directly below.
  */
 export function TopBar({
   profile,
@@ -17,7 +20,7 @@ export function TopBar({
   priceMode,
   customer,
   brand,
-  priceLocked,
+  draftCount = 0,
 }: {
   profile: SessionProfile;
   categories: CategoryChip[];
@@ -25,22 +28,38 @@ export function TopBar({
   customer: ActiveCustomer | null;
   brand: string;
   priceLocked: boolean;
+  draftCount?: number;
 }) {
-  const controls = priceMode
-    ? { customer, brand, priceMode, priceLocked, canSwitchPrice: !!profile.permissions.view_dp }
-    : null;
-
   return (
-    <header className="sticky top-0 z-30 border-b border-line/80 bg-surface/80 backdrop-blur-md backdrop-saturate-150">
-      <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-3 px-4 md:gap-4 md:px-8 lg:px-10">
-        <Link href="/" className="wordmark shrink-0 text-[17px] leading-none tracking-[0.2em] md:text-[19px] md:tracking-[0.28em] lg:hidden" aria-label="INDFURN home">
-          INDFURN
-        </Link>
-        {profile.permissions.view_catalogue ? <GlobalSearch categories={categories} /> : <span className="flex-1" />}
-        {controls ? <PresentationControls variant="inline" {...controls} /> : null}
-        <AccountMenu fullName={profile.full_name} role={ROLE_LABEL[profile.role]} department={profile.department} />
+    <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur-md transition-colors duration-300">
+      <div className="brand-signature-bar hidden h-[2px] w-full bg-gradient-to-r from-primary via-gold to-primary/40" aria-hidden />
+      <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-3 px-4 md:px-8 lg:px-10">
+        <Suspense
+          fallback={
+            <Link href="/" translate="no" className="font-display text-xl font-bold tracking-[-0.04em] lowercase text-ink lg:invisible" aria-label="INDFURN home">
+              indfurn.
+            </Link>
+          }
+        >
+          <TopBarMark view={brand} />
+        </Suspense>
+        <div className="flex items-center gap-1">
+          {profile.permissions.view_catalogue ? <GlobalSearch categories={categories} /> : null}
+          {profile.permissions.view_catalogue ? (
+            <Link
+              href="/scan"
+              aria-label="Scan a QR code"
+              title="Scan QR"
+              className="flex size-10 items-center justify-center rounded-full text-ink transition-colors hover:bg-tint"
+            >
+              <ScanLine className="size-[19px]" strokeWidth={1.6} />
+            </Link>
+          ) : null}
+          <ThemeToggle />
+          <AccountMenu fullName={profile.full_name} role={ROLE_LABEL[profile.role]} department={profile.department} />
+        </div>
       </div>
-      {controls ? <PresentationControls variant="row" {...controls} /> : null}
+      {priceMode && customer ? <PresentationControls customer={customer} brand={brand} draftCount={draftCount} /> : null}
     </header>
   );
 }

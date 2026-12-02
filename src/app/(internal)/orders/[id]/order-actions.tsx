@@ -2,9 +2,10 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, FilePlus2, Lock, Minus, PackageCheck, Plus, Undo2 } from 'lucide-react';
+import Link from 'next/link';
+import { Check, FilePlus2, Lock, Minus, PackageCheck, Plus, TriangleAlert, Truck, Undo2 } from 'lucide-react';
 import { ConfirmButton } from '@/components/confirm-button';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/form';
 import { patchOrder } from '@/lib/orders-client';
 import { B2B_QUOTE_REMINDER, type OrderLine } from '@/lib/orders-shared';
@@ -52,8 +53,8 @@ export function GstToggle({ orderId, gstType, editable, gstin }: { orderId: stri
     );
   }
   return (
-    <div className="flex flex-col gap-2">
-      <p id="gst-label" className="text-sm font-medium">
+    <div className="flex flex-col gap-2.5">
+      <p id="gst-label" className="text-[13px] font-semibold text-ink-2">
         GST
       </p>
       <div role="group" aria-labelledby="gst-label" className="grid grid-cols-2 gap-2">
@@ -64,14 +65,19 @@ export function GstToggle({ orderId, gstType, editable, gstin }: { orderId: stri
             aria-pressed={gstType === k}
             disabled={busy !== null}
             onClick={() => gstType !== k && run('gst', { op: 'set_gst', gst_type: k })}
-            className={cn('rounded-xl border p-3 text-left transition-colors', gstType === k ? 'border-primary bg-primary text-on-primary' : 'border-line-strong hover:border-primary')}
+            className={cn(
+              'rounded-2xl border p-3 text-left transition-colors',
+              gstType === k ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40',
+            )}
           >
             <span className="block text-sm font-semibold">{label}</span>
-            <span className={cn('block text-xs', gstType === k ? 'text-white/75' : 'text-muted')}>{sub}</span>
+            <span className={cn('mt-0.5 block text-xs', gstType === k ? 'text-on-primary/80' : 'text-muted')}>{sub}</span>
           </button>
         ))}
       </div>
-      <p className="text-xs text-muted">{gstin ? `Chosen from the GSTIN (${gstin.slice(0, 2)}). Change it if the goods ship to another state.` : 'No GSTIN on file, so Kerala is assumed.'}</p>
+      <p className="text-xs leading-relaxed text-muted tabular-nums">
+        {gstin ? `Chosen from the GSTIN (${gstin.slice(0, 2)}). Change it if the goods ship to another state.` : 'No GSTIN on file, so Kerala is assumed.'}
+      </p>
       <ErrorLine error={error} />
     </div>
   );
@@ -85,7 +91,7 @@ export function NotesField({ orderId, notes }: { orderId: string; notes: string 
   const [saved, setSaved] = useState(false);
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor="order-notes" className="text-sm font-medium">
+      <label htmlFor="order-notes" className="text-[13px] font-semibold text-ink-2">
         Order and packing notes
       </label>
       <Textarea
@@ -118,16 +124,16 @@ export function DraftActions({ orderId, hasItems, isB2B }: { orderId: string; ha
   const { run, busy, error } = useOp(orderId);
   const [remind, setRemind] = useState(false);
   return (
-    <div className="flex flex-col gap-3">
-      <div className="grid gap-3 md:grid-cols-2">
-        <section className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4">
+    <div className="flex flex-col gap-3.5">
+      <div className="grid gap-3.5 md:grid-cols-2">
+        <section className="flex flex-col justify-between gap-4 rounded-2xl border border-line bg-surface p-5 sm:p-6">
           <div>
-            <h3 className="font-semibold">Quotation</h3>
-            <p className="text-sm text-muted">A price sheet for the customer. No stock check needed.</p>
+            <h3 className="font-display text-[22px] leading-tight font-medium tracking-[-0.01em]">Quotation</h3>
+            <p className="mt-1 text-sm leading-relaxed text-muted">A price sheet for the customer. No stock check needed.</p>
           </div>
           {remind ? (
             <div className="flex flex-col gap-3">
-              <p role="status" className="rounded-xl border border-line bg-paper p-3 text-sm">
+              <p role="status" className="rounded-xl border border-line bg-tint/50 p-3.5 text-sm leading-relaxed text-ink-2">
                 {B2B_QUOTE_REMINDER}
               </p>
               <div className="flex flex-wrap gap-2">
@@ -146,10 +152,10 @@ export function DraftActions({ orderId, hasItems, isB2B }: { orderId: string; ha
           )}
         </section>
 
-        <section className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4">
+        <section className="flex flex-col justify-between gap-4 rounded-2xl border border-line bg-surface p-5 sm:p-6">
           <div>
-            <h3 className="font-semibold">Proforma invoice</h3>
-            <p className="text-sm text-muted">A firm order. Stock is checked by hand before the PI is locked.</p>
+            <h3 className="font-display text-[22px] leading-tight font-medium tracking-[-0.01em]">Proforma invoice</h3>
+            <p className="mt-1 text-sm leading-relaxed text-muted">A firm order. Stock is checked by hand before the PI is locked.</p>
           </div>
           <Button variant="outline" className="self-start" disabled={!hasItems || busy !== null} onClick={() => run('stock', { op: 'request_stock' })}>
             <PackageCheck /> Verify stock for PI
@@ -177,25 +183,25 @@ export function StockCheckPanel({ orderId, items, stockNotes }: { orderId: strin
   const none = items.every((i) => (qty[i.id] ?? 0) === 0);
 
   return (
-    <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 md:p-5" aria-labelledby="stock-title">
-      <h2 id="stock-title" className="text-lg font-semibold text-balance">
+    <section className="flex flex-col gap-5 rounded-2xl border border-line bg-surface p-5 sm:p-6" aria-labelledby="stock-title">
+      <h2 id="stock-title" className="font-display text-[24px] leading-tight font-medium tracking-[-0.01em] text-balance">
         Check stock
       </h2>
-      <ul className="divide-y divide-line rounded-xl border border-line">
+      <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line">
         {items.map((i) => {
           const v = qty[i.id] ?? 0;
           return (
-            <li key={i.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-3">
+            <li key={i.id} className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3.5">
               <div className="min-w-0 flex-1 basis-48">
-                <p className="font-medium">{i.name}</p>
-                <p className="text-sm text-muted">
+                <p className="font-semibold text-ink">{i.name}</p>
+                <p className="mt-0.5 text-sm text-muted">
                   {i.color ? `${i.color}, ` : ''}
-                  <span className="tabular-nums tracking-[0.03em]">{i.sku}</span>
+                  <span className="tracking-[0.04em] tabular-nums">{i.sku}</span>
                 </p>
               </div>
               <p className="text-sm text-muted tabular-nums">Wanted {i.requestedQty}</p>
-              <div className="inline-flex items-center rounded-full border border-line-strong focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15" role="group" aria-label={`In stock: ${i.name}`}>
-                <button type="button" aria-label="One fewer" disabled={v <= 0} onClick={() => setQty((q) => ({ ...q, [i.id]: Math.max(0, v - 1) }))} className="flex size-10 items-center justify-center rounded-full hover:bg-ink/5 disabled:opacity-35">
+              <div className="inline-flex items-center rounded-full border border-line-strong bg-surface focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15" role="group" aria-label={`In stock: ${i.name}`}>
+                <button type="button" aria-label="One fewer" disabled={v <= 0} onClick={() => setQty((q) => ({ ...q, [i.id]: Math.max(0, v - 1) }))} className="flex size-11 items-center justify-center rounded-full transition-colors hover:bg-ink/5 disabled:opacity-35">
                   <Minus className="size-4" />
                 </button>
                 <input
@@ -211,7 +217,7 @@ export function StockCheckPanel({ orderId, items, stockNotes }: { orderId: strin
                   }}
                   className={cn('w-12 bg-transparent text-center font-semibold tabular-nums', v < i.requestedQty && 'text-accent-strong')}
                 />
-                <button type="button" aria-label="One more" disabled={v >= i.requestedQty} onClick={() => setQty((q) => ({ ...q, [i.id]: Math.min(i.requestedQty, v + 1) }))} className="flex size-10 items-center justify-center rounded-full hover:bg-ink/5 disabled:opacity-35">
+                <button type="button" aria-label="One more" disabled={v >= i.requestedQty} onClick={() => setQty((q) => ({ ...q, [i.id]: Math.min(i.requestedQty, v + 1) }))} className="flex size-11 items-center justify-center rounded-full transition-colors hover:bg-ink/5 disabled:opacity-35">
                   <Plus className="size-4" />
                 </button>
               </div>
@@ -220,14 +226,18 @@ export function StockCheckPanel({ orderId, items, stockNotes }: { orderId: strin
         })}
       </ul>
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="stock-notes" className="text-sm font-medium">
+        <label htmlFor="stock-notes" className="text-[13px] font-semibold text-ink-2">
           Stock notes
         </label>
         <Textarea id="stock-notes" name="stock-notes" autoComplete="off" rows={2} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="For example: 2 sets arriving Friday…" />
       </div>
-      {short > 0 ? <p className="text-sm font-medium text-accent-strong">{short} {short === 1 ? 'item is' : 'items are'} short. The PI will use the quantities you confirm here.</p> : null}
+      {short > 0 ? (
+        <p className="text-sm font-medium text-accent-strong tabular-nums">
+          {short} {short === 1 ? 'item is' : 'items are'} short. The PI will use the quantities you confirm here.
+        </p>
+      ) : null}
       <ErrorLine error={error} />
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2.5">
         <Button
           disabled={busy !== null || none}
           onClick={() => run('confirm', { op: 'confirm_stock', items: items.map((i) => ({ id: i.id, verified_qty: qty[i.id] ?? 0 })), notes })}
@@ -237,7 +247,7 @@ export function StockCheckPanel({ orderId, items, stockNotes }: { orderId: strin
         <Button variant="ghost" disabled={busy !== null} onClick={() => run('reopen', { op: 'reopen' })}>
           <Undo2 /> Back to draft
         </Button>
-        <Button disabled aria-describedby="lock-hint" variant="outline" className="ml-auto">
+        <Button disabled aria-describedby="lock-hint" variant="outline" className="sm:ml-auto">
           <Lock /> Lock and generate PI
         </Button>
       </div>
@@ -251,20 +261,20 @@ export function StockCheckPanel({ orderId, items, stockNotes }: { orderId: strin
 export function StockVerifiedPanel({ orderId, verifiedBy, verifiedAt, stockNotes }: { orderId: string; verifiedBy: string | null; verifiedAt: string | null; stockNotes: string | null }) {
   const { run, busy, error } = useOp(orderId);
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border border-ok/30 bg-ok/5 p-4 md:p-5" aria-labelledby="verified-title">
+    <section className="flex flex-col gap-4 rounded-2xl border border-ok/25 bg-ok/[0.06] p-5 sm:p-6" aria-labelledby="verified-title">
       <div>
-        <h2 id="verified-title" className="flex items-center gap-2 text-lg font-semibold text-ok">
+        <h2 id="verified-title" className="flex items-center gap-2 font-display text-[24px] leading-tight font-medium tracking-[-0.01em] text-ok">
           Stock verified
         </h2>
-        <p className="text-sm text-ink">
+        <p className="mt-1 text-sm text-ink tabular-nums">
           {verifiedBy ? `By ${verifiedBy}` : 'Verified'}
           {verifiedAt ? `, ${new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }).format(new Date(verifiedAt))}` : ''}
         </p>
-        {stockNotes ? <p className="mt-1 text-sm text-muted">{stockNotes}</p> : null}
+        {stockNotes ? <p className="mt-1.5 text-sm leading-relaxed text-ink-2">{stockNotes}</p> : null}
       </div>
-      <p className="text-sm">Locking assigns the PI number and freezes the items and totals. Changes after this need a new revision.</p>
+      <p className="text-sm leading-relaxed text-ink-2">Locking assigns the PI number and freezes the items and totals. Changes after this need a new revision.</p>
       <ErrorLine error={error} />
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2.5">
         <ConfirmButton confirmLabel="Tap again to lock the PI" busy={busy === 'lock'} onConfirm={() => run('lock', { op: 'lock' })}>
           <Lock /> Lock and generate PI
         </ConfirmButton>
@@ -281,8 +291,8 @@ export function StockVerifiedPanel({ orderId, verifiedBy, verifiedAt, stockNotes
 export function DocActions({ orderId, canRevise, canCancel, kind }: { orderId: string; canRevise: boolean; canCancel: boolean; kind: 'QUOTATION' | 'PI' }) {
   const { run, busy, error, router } = useOp(orderId);
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-2">
+    <div className="flex flex-col gap-2.5 border-t border-line pt-4">
+      <div className="flex flex-wrap gap-2.5">
         {canRevise ? (
           <Button variant="outline" disabled={busy !== null} onClick={() => run('revise', { op: 'revise' }, (d) => router.push(`/orders/${d.id as string}`))}>
             <FilePlus2 /> {kind === 'QUOTATION' ? 'Revise or convert to PI' : 'Create new revision'}
@@ -294,8 +304,67 @@ export function DocActions({ orderId, canRevise, canCancel, kind }: { orderId: s
           </ConfirmButton>
         ) : null}
       </div>
-      {canRevise ? <p className="text-xs text-muted">{kind === 'PI' ? 'A revision copies the items into a new draft. This PI stays exactly as issued.' : 'This copies the items into a new draft, so you can change them or take it down the PI path.'}</p> : null}
+      {canRevise ? <p className="text-xs leading-relaxed text-muted">{kind === 'PI' ? 'A revision copies the items into a new draft. This PI stays exactly as issued.' : 'This copies the items into a new draft, so you can change them or take it down the PI path.'}</p> : null}
       <ErrorLine error={error} />
     </div>
+  );
+}
+
+/* ---------------------------------------------------------------- delivery tracking */
+
+const fmtDelivered = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+
+export function DeliveryPanel({
+  orderId,
+  deliveredAt,
+  deliveredBy,
+  canMarkDelivered,
+  canLogClaims,
+}: {
+  orderId: string;
+  deliveredAt: string | null;
+  deliveredBy: string | null;
+  canMarkDelivered: boolean;
+  canLogClaims: boolean;
+}) {
+  const { run, busy, error } = useOp(orderId);
+
+  if (deliveredAt) {
+    return (
+      <section className="flex flex-col gap-3 rounded-2xl border border-ok/30 bg-ok/[0.06] p-5 sm:p-6" aria-labelledby="delivery-title">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 id="delivery-title" className="flex items-center gap-2 font-display text-[20px] leading-tight font-bold tracking-[-0.02em] text-ok">
+              <Truck className="size-5" aria-hidden /> Delivered · {fmtDelivered.format(new Date(deliveredAt))}
+            </h2>
+            {deliveredBy ? <p className="mt-1 text-sm text-ink-2">Confirmed by {deliveredBy}</p> : null}
+          </div>
+          {canLogClaims ? (
+            <Link href={`/claims/new?orderId=${orderId}`} className={buttonVariants({ size: 'sm' })}>
+              <TriangleAlert className="size-4" aria-hidden /> + Log Return / Damage Claim
+            </Link>
+          ) : null}
+        </div>
+      </section>
+    );
+  }
+
+  if (!canMarkDelivered) return null;
+
+  return (
+    <section className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-5 sm:p-6" aria-labelledby="delivery-title">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 id="delivery-title" className="flex items-center gap-2 font-display text-[20px] leading-tight font-bold tracking-[-0.02em] text-ink">
+            <Truck className="size-5 text-muted" aria-hidden /> Delivery status
+          </h2>
+          <p className="mt-1 text-sm text-muted">Mark this PI delivered once goods reach the customer. Return &amp; damage claims open after delivery.</p>
+        </div>
+        <ConfirmButton variant="outline" confirmLabel="Tap again to mark delivered" busy={busy === 'deliver'} onConfirm={() => run('deliver', { op: 'mark_delivered' })}>
+          <Truck className="size-4" aria-hidden /> Mark as Delivered
+        </ConfirmButton>
+      </div>
+      <ErrorLine error={error} />
+    </section>
   );
 }

@@ -1,0 +1,96 @@
+/**
+ * `npm run icons` — draws the INDFURN app icons and writes them to public/:
+ *
+ *   public/icon.svg                         favicon (staff mark, rounded)
+ *   public/apple-touch-icon.png             180, staff (iOS asks for this path when a page names no icon)
+ *   public/icons/icon-192.png, icon-512.png staff, rounded corners (manifest purpose "any")
+ *   public/icons/maskable-512.png           staff, full bleed, mark inside the 80% safe circle (purpose "maskable")
+ *   public/icons/apple-touch-icon.png       180, staff, full bleed (iOS rounds it)
+ *   public/icons/owner-192.png, owner-512.png, owner-maskable-512.png, owner-apple-touch-icon.png
+ *
+ * The mark is an architectural "IF" monogram drawn from rectangles (no font needed) with a square full stop, the "." of the
+ * indfurn. wordmark. Staff: Warm Limestone ground, Deep Espresso Bronze mark, bronze-gold stop. Owner: Obsidian Umber ground,
+ * Warm Bone mark, champagne stop and a hairline mat, so the owner tells the two home-screen icons apart at a glance.
+ * Rendered with sharp (already installed with Next). Re-run after changing the colours below.
+ */
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import sharp from 'sharp';
+
+type Palette = { ground: string; mark: string; stop: string; mat: string | null; matOpacity: number };
+
+const STAFF: Palette = { ground: '#EAE7E0', mark: '#3A332C', stop: '#9A7442', mat: '#3A332C', matOpacity: 0.16 };
+const OWNER: Palette = { ground: '#131210', mark: '#EFECE6', stop: '#D4B483', mat: '#D5C6B0', matOpacity: 0.42 };
+
+/**
+ * One 512-unit icon. `rounded` gives the "any" icons soft corners (transparent outside); maskable and Apple icons are full bleed.
+ * `scale` shrinks the mark around the centre (maskable icons keep it well inside the safe circle).
+ */
+function svg(p: Palette, { rounded, scale = 1, mat = true }: { rounded: boolean; scale?: number; mat?: boolean }) {
+  // Monogram geometry in 512 units: cap height 220 (y 146..366), stroke 34, centred on x = 256.
+  const s = 34;
+  const top = 146;
+  const cap = 220;
+  const i = { x: 142 };
+  const f = { x: 212, arm: 110, mid: 86, midY: 240 };
+  const stop = { x: 336, size: 34 };
+  const mark = [
+    `<rect x="${i.x}" y="${top}" width="${s}" height="${cap}"/>`,
+    `<rect x="${f.x}" y="${top}" width="${s}" height="${cap}"/>`,
+    `<rect x="${f.x}" y="${top}" width="${f.arm}" height="${s}"/>`,
+    `<rect x="${f.x}" y="${f.midY}" width="${f.mid}" height="${s - 2}"/>`,
+  ].join('');
+  const radius = rounded ? 112 : 0;
+  const matRect =
+    mat && p.mat
+      ? `<rect x="30" y="30" width="452" height="452" rx="${rounded ? 86 : 64}" fill="none" stroke="${p.mat}" stroke-opacity="${p.matOpacity}" stroke-width="4"/>`
+      : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="${radius}" fill="${p.ground}"/>
+  ${matRect}
+  <g transform="translate(256 256) scale(${scale}) translate(-256 -256)">
+    <g fill="${p.mark}">${mark}</g>
+    <rect x="${stop.x}" y="${top + cap - stop.size}" width="${stop.size}" height="${stop.size}" fill="${p.stop}"/>
+  </g>
+</svg>`;
+}
+
+async function png(source: string, size: number, out: string) {
+  // The SVG is drawn at 512 px; sharp rasterises it at that size and scales down, which keeps the edges crisp.
+  await sharp(Buffer.from(source))
+    .resize(size, size)
+    .png({ compressionLevel: 9 })
+    .toFile(out);
+  console.log(`  ${path.relative(process.cwd(), out)}  ${size}x${size}`);
+}
+
+async function main() {
+  const pub = path.join(process.cwd(), 'public');
+  const icons = path.join(pub, 'icons');
+  await mkdir(icons, { recursive: true });
+
+  const staffAny = svg(STAFF, { rounded: true });
+  const staffBleed = svg(STAFF, { rounded: false });
+  const staffMaskable = svg(STAFF, { rounded: false, scale: 0.86, mat: false });
+  const ownerAny = svg(OWNER, { rounded: true });
+  const ownerBleed = svg(OWNER, { rounded: false });
+  const ownerMaskable = svg(OWNER, { rounded: false, scale: 0.86, mat: false });
+
+  console.log('Writing app icons:');
+  await writeFile(path.join(pub, 'icon.svg'), `${staffAny}\n`);
+  console.log('  public/icon.svg  (favicon)');
+  await png(staffAny, 192, path.join(icons, 'icon-192.png'));
+  await png(staffAny, 512, path.join(icons, 'icon-512.png'));
+  await png(staffMaskable, 512, path.join(icons, 'maskable-512.png'));
+  await png(staffBleed, 180, path.join(icons, 'apple-touch-icon.png'));
+  await png(staffBleed, 180, path.join(pub, 'apple-touch-icon.png'));
+  await png(ownerAny, 192, path.join(icons, 'owner-192.png'));
+  await png(ownerAny, 512, path.join(icons, 'owner-512.png'));
+  await png(ownerMaskable, 512, path.join(icons, 'owner-maskable-512.png'));
+  await png(ownerBleed, 180, path.join(icons, 'owner-apple-touch-icon.png'));
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

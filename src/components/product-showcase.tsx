@@ -3,9 +3,8 @@
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { ImageOff, Pencil, ScanLine, TriangleAlert } from 'lucide-react';
-import type { DetailVariant, Price, ProductDetail } from '@/lib/catalogue-shared';
+import { formatBrandLabel, type DetailVariant, type Price, type ProductDetail } from '@/lib/catalogue-shared';
 import { formatINR } from '@/lib/money';
-import { BrandBadge } from '@/components/ui/badge';
 import { NegotiationStrip, type NegotiationData } from '@/components/negotiation-strip';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -37,76 +36,74 @@ export function ProductShowcase({ product, initialSku, mode, negotiation }: Prop
   }
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-7 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:gap-10 xl:gap-14">
-      <div className="-mx-4 md:sticky md:top-24 md:mx-0 md:self-start">
-        <Gallery key={active?.id ?? 'none'} images={active?.images ?? []} alt={`${product.name}${active ? ` in ${active.color_name}` : ''}`} />
-      </div>
-
-      <div className="flex flex-col gap-6 md:pt-2">
-        <div className="flex flex-col gap-3">
-          <BrandBadge brand={product.brand} subBrand={product.sub_brand} className="self-start bg-tint/80" />
-          <h1 className="font-display text-[38px] leading-[1.02] font-medium tracking-[-0.015em] text-balance md:text-[44px] xl:text-[52px]">{product.name}</h1>
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-            {active ? <p className="font-medium text-ink-2">{active.color_name}</p> : null}
-            <p className={cn('tabular-nums tracking-[0.06em]', big ? 'text-xl font-semibold text-ink' : 'text-[13px] text-muted')}>{sku}</p>
-          </div>
+    <div className="flex flex-col gap-7">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-7 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:gap-10 xl:gap-14">
+        <div className="md:sticky md:top-20 md:self-start">
+          <Gallery key={active?.id ?? 'none'} images={active?.images ?? []} alt={`${product.name}${active ? ` in ${active.color_name}` : ''}`} />
         </div>
 
-        {active?.price ? <PriceBlock price={active.price} gstRate={product.gst_rate} /> : null}
-
-        {product.variants.length > 1 ? (
-          <div>
-            <p className="mb-3 text-sm text-muted">
-              <span className="micro mr-2 text-muted">{product.variants.length} colours</span>
-              <span className="font-semibold text-ink">{active?.color_name}</span>
+        <div className="flex flex-col gap-6 md:pt-1">
+          <div className="flex flex-col gap-2.5">
+            <p className="text-xs font-medium tracking-[0.12em] text-muted uppercase tabular-nums" translate="no">
+              {formatBrandLabel(product.brand)} · {sku}
             </p>
-            <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-2.5">
-              {product.variants.map((v, i) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={i === index}
-                  aria-label={`${v.color_name} (${v.variant_sku})`}
-                  title={v.color_name}
-                  onClick={() => pick(i)}
-                  className={cn(
-                    'rounded-full p-[3px] transition-[box-shadow,transform] duration-200 active:scale-95',
-                    i === index ? 'shadow-[0_0_0_1.5px_var(--primary)]' : 'shadow-[0_0_0_1px_var(--line)] hover:shadow-[0_0_0_1px_var(--line-strong)]',
-                  )}
-                >
-                  <span className="block size-10 rounded-full ring-1 ring-black/12 ring-inset" style={{ background: v.color_hex ?? '#d9d6d0' }} />
-                </button>
-              ))}
-            </div>
+            <h1 className="font-display text-3xl leading-[1.02] font-bold tracking-[-0.03em] text-ink sm:text-4xl">{product.name}</h1>
           </div>
-        ) : null}
 
-        {negotiation ? <NegotiationStrip data={negotiation} variant={active} gstRate={product.gst_rate ?? 18} /> : null}
+          {active?.price ? <PriceBlock price={active.price} gstRate={product.gst_rate} /> : null}
 
-        {product.pieces_per_set > 1 ? (
-          <p className="text-sm">
-            <span className="text-muted">Sold as a set of</span> <span className="font-semibold">{product.pieces_per_set}</span>
-          </p>
-        ) : null}
-
-        <div className="flex flex-col gap-2.5 pt-1 sm:flex-row sm:flex-wrap">
-          <Link
-            href={`/claims/new?sku=${encodeURIComponent(sku)}`}
-            className={cn(buttonVariants({ variant: big ? 'default' : 'outline', size: big ? 'lg' : 'default' }), big && 'w-full sm:w-auto')}
-          >
-            <TriangleAlert /> Log a claim
-          </Link>
-          <Link href="/scan" className={buttonVariants({ variant: 'outline', size: big ? 'lg' : 'default' })}>
-            <ScanLine /> Scan next
-          </Link>
-          {mode === 'admin' ? (
-            <Link href={`/admin/products/${product.id}`} className={buttonVariants({ variant: 'dark' })}>
-              <Pencil /> Edit product
-            </Link>
+          {product.variants.length > 0 ? (
+            <div className="flex flex-col gap-3">
+              <p className="text-xs text-muted">
+                finish — <span className="font-semibold text-ink">{active?.color_name}</span>
+              </p>
+              <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-3">
+                {product.variants.map((v, i) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={i === index}
+                    aria-label={`${v.color_name} (${v.variant_sku})`}
+                    title={v.color_name}
+                    onClick={() => pick(i)}
+                    className={cn(
+                      'size-12 rounded-2xl transition-[box-shadow,transform] duration-200 active:scale-95',
+                      i === index ? 'ring-2 ring-gold ring-offset-2 ring-offset-paper' : 'ring-1 ring-ink/15 hover:ring-gold/50',
+                    )}
+                    style={{ background: v.color_hex ?? '#d9d6d0' }}
+                  />
+                ))}
+              </div>
+            </div>
           ) : null}
+
+          {product.pieces_per_set > 1 ? (
+            <p className="text-sm text-muted">
+              Sold as a set of <span className="font-semibold text-ink tabular-nums">{product.pieces_per_set}</span>
+            </p>
+          ) : null}
+
+          <div className="flex flex-wrap gap-2.5 pt-1">
+            <Link
+              href={`/claims/new?sku=${encodeURIComponent(sku)}`}
+              className={cn(buttonVariants({ variant: big ? 'default' : 'outline', size: big ? 'lg' : 'sm' }), big && 'w-full sm:w-auto')}
+            >
+              <TriangleAlert /> Log Return Claim (Delivered Orders)
+            </Link>
+            <Link href="/scan" className={buttonVariants({ variant: 'outline', size: big ? 'lg' : 'sm' })}>
+              <ScanLine /> Scan next
+            </Link>
+            {mode === 'admin' ? (
+              <Link href={`/admin/products/${product.id}`} className={buttonVariants({ variant: 'dark', size: 'sm' })}>
+                <Pencil /> Edit product
+              </Link>
+            ) : null}
+          </div>
         </div>
       </div>
+
+      {negotiation ? <NegotiationStrip data={negotiation} variant={active} gstRate={product.gst_rate ?? 18} /> : null}
     </div>
   );
 }
@@ -116,22 +113,21 @@ const rupees = (n: number) => formatINR(n, { whole: Number.isInteger(n) });
 
 function PriceBlock({ price, gstRate }: { price: Price; gstRate?: number }) {
   return (
-    <div className="border-y border-line py-5">
+    <div className="border-y border-line py-4">
       {price.dp != null ? (
-        <>
-          <p className="micro text-muted">Dealer price</p>
-          <p className="mt-2 text-[34px] leading-none font-semibold tracking-[-0.025em] tabular-nums md:text-[38px]">{rupees(price.dp)}</p>
-          <p className="mt-2 text-sm text-muted tabular-nums">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <p className="text-3xl leading-none font-bold tracking-[-0.03em] text-ink tabular-nums">{rupees(price.dp)}</p>
+          <p className="text-sm text-muted tabular-nums">
             MRP <span className="line-through">{rupees(price.mrp)}</span>
           </p>
-        </>
+        </div>
       ) : (
-        <>
-          <p className="micro text-muted">MRP</p>
-          <p className="mt-2 text-[34px] leading-none font-semibold tracking-[-0.025em] tabular-nums md:text-[38px]">{rupees(price.mrp)}</p>
-        </>
+        <div className="flex items-baseline gap-2">
+          <p className="text-3xl leading-none font-bold tracking-[-0.03em] text-ink tabular-nums">{rupees(price.mrp)}</p>
+          <span className="text-xs font-medium text-muted">MRP</span>
+        </div>
       )}
-      {gstRate != null ? <p className="mt-2 text-xs text-muted tabular-nums">GST {gstRate}% extra</p> : null}
+      {gstRate != null ? <p className="mt-1.5 text-xs text-muted tabular-nums">GST {gstRate}% extra</p> : null}
     </div>
   );
 }
@@ -143,9 +139,9 @@ function Gallery({ images, alt }: { images: string[]; alt: string }) {
 
   if (images.length === 0) {
     return (
-      <div className="flex aspect-[4/5] items-center justify-center border-y border-line bg-surface text-sm text-muted md:rounded-3xl md:border">
+      <div className="flex aspect-[4/5] items-center justify-center rounded-[28px] bg-tint text-sm text-muted sm:aspect-square">
         <span className="flex flex-col items-center gap-2">
-          <ImageOff className="size-8" /> No photo for this colour yet
+          <ImageOff className="size-8" strokeWidth={1.5} /> No photo for this colour yet
         </span>
       </div>
     );
@@ -166,7 +162,7 @@ function Gallery({ images, alt }: { images: string[]; alt: string }) {
             const i = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
             if (i !== current) setCurrent(i);
           }}
-          className="flex aspect-[4/5] snap-x snap-mandatory overflow-x-auto border-y border-line bg-surface [scrollbar-width:none] md:rounded-3xl md:border"
+          className="flex aspect-[4/5] snap-x snap-mandatory overflow-x-auto rounded-[28px] bg-tint no-scrollbar sm:aspect-square"
           aria-label="Product photos"
         >
           {images.map((src, i) => (
@@ -182,16 +178,16 @@ function Gallery({ images, alt }: { images: string[]; alt: string }) {
         </div>
         {images.length > 1 ? (
           <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center">
-            <span className="flex gap-1.5 rounded-full bg-surface/80 px-2.5 py-1.5 backdrop-blur-sm">
+            <span className="flex gap-1.5 rounded-full bg-surface/85 px-2.5 py-1.5 backdrop-blur-sm">
               {images.map((src, i) => (
-                <span key={src} className={cn('h-1.5 w-1.5 rounded-full bg-ink/20 transition-[width,background-color] duration-300', i === current && 'w-4 bg-primary')} />
+                <span key={src} className={cn('h-1.5 w-1.5 rounded-full bg-ink/20 transition-[width,background-color] duration-300', i === current && 'w-4 bg-gold')} />
               ))}
             </span>
           </div>
         ) : null}
       </div>
       {images.length > 1 ? (
-        <div className="flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] md:px-0">
+        <div className="flex gap-2 overflow-x-auto no-scrollbar">
           {images.map((src, i) => (
             <button
               key={src}
@@ -199,7 +195,7 @@ function Gallery({ images, alt }: { images: string[]; alt: string }) {
               onClick={() => go(i)}
               aria-label={`Show photo ${i + 1}`}
               aria-current={i === current ? 'true' : undefined}
-              className={cn('size-16 shrink-0 overflow-hidden rounded-xl border bg-surface transition-colors', i === current ? 'border-primary ring-1 ring-primary' : 'border-line hover:border-line-strong')}
+              className={cn('size-16 shrink-0 overflow-hidden rounded-2xl bg-tint transition-all', i === current ? 'ring-2 ring-primary ring-offset-2 ring-offset-paper' : 'opacity-75 hover:opacity-100')}
             >
               <img src={src} alt="" loading="lazy" className="size-full object-cover" />
             </button>

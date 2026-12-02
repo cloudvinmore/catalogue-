@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DEV_MANAGER_PERMISSIONS, DEV_USERS, STORAGE_DIR } from './config';
 import type { Db } from './db';
+import { seedSampleCustomers } from './seed-customers';
 import { asPrincipal } from './tx';
 
 type Variant = { sku: string; color: string; hex: string; delta?: number; hero?: boolean; photos: number };
@@ -206,36 +207,147 @@ export async function seedDev(db: Db, log: (m: string) => void = () => {}, opts:
     await tx.query(`select public.admin_upsert_products($1::jsonb, true)`, [JSON.stringify(payload)]);
   });
 
+  await seedSampleCustomers(db);
   await seedSampleClaim(db);
-  log(`  seeded ${DEV_USERS.length} staff logins, ${PRODUCTS.length} products, 1 claim`);
+  log(`  seeded ${DEV_USERS.length} staff logins, ${PRODUCTS.length} products, 1 delivered PI + claim`);
 }
 
 function principalOf(u: (typeof DEV_USERS)[number]) {
   return { role: 'authenticated' as const, sub: u.id, claims: { sub: u.id, role: 'authenticated', email: `${u.code.toLowerCase()}@staff.indfurn.local` } };
 }
 
-/** One open claim from the warehouse login (reuses a catalogue photo) so /admin/claims is not empty. No-op if claims exist. */
+/**
+ * Ensures at least one locked, delivered PI order exists so claims workflows & local QA have realistic delivered items.
+ * Walks the real workflow RPCs (`request_stock_check` -> `confirm_stock_verified` -> `lock_pi` -> `mark_order_delivered`).
+ */
+export async function ensureDeliveredOrderSample(db: Db): Promise<boolean> {
+  const existing = await db.query<{ n: number }>(`select count(*)::int as n from public.orders_quotes where delivered_at is not null`);
+  if (existing.rows[0].n > 0) return false;
+
+  await seedSampleCustomers(db);
+  const custRes = await db.query<{ id: string }>(
+    `select id from public.customers order by (id = '10000000-0000-4000-8000-000000000001'::uuid) desc, created_at limit 1`,
+  );
+  const customerId = custRes.rows[0]?.id;
+  if (!customerId) return false;
+
+  const picked = await db.query<{
+    product_id: string;
+    name: string;
+    dp_price: string;
+    gst_rate: string;
+    variant_id: string;
+    variant_sku: string;
+    color_name: string | null;
+    price_delta: string;
+    img: string | null;
+  }>(
+    `select p.id as product_id, p.name, p.dp_price::text, p.gst_rate::text,
+            v.id as variant_id, v.variant_sku, v.color_name, v.price_delta::text, v.images[1] as img
+       from public.product_variants v
+       join public.products p on p.id = v.product_id
+      where p.is_active and v.is_active
+      order by (cardinality(v.images) > 0) desc, v.variant_sku
+      limit 2`,
+  );
+  if (!picked.rows.length) return false;
+
+  const sales = DEV_USERS[1];
+  await asPrincipal(db, principalOf(sales), {}, async (tx) => {
+    const qty = 2;
+    let subtotal = 0;
+    let gstTotal = 0;
+    const lineData = picked.rows.map((r) => {
+      const base = Math.round((Number(r.dp_price) + Number(r.price_delta)) * 100) / 100;
+      const lineTotal = Math.round(base * qty * 100) / 100;
+      const gstRate = Number(r.gst_rate ?? 18);
+      subtotal = Math.round((subtotal + lineTotal) * 100) / 100;
+      gstTotal = Math.round((gstTotal + (lineTotal * gstRate) / 100) * 100) / 100;
+      return { ...r, base, qty, gstRate, lineTotal };
+    });
+    const grandTotal = Math.round((subtotal + gstTotal) * 100) / 100;
+
+    const ordRes = await tx.query<{ id: string }>(
+      `insert into public.orders_quotes
+         (customer_id, created_by, pricing_tier, gst_type, subtotal, item_discount_total, gst_amount, grand_total, balance_payable, notes)
+       values ($1::uuid, $2::uuid, 'DP', 'INTRA_STATE', $3, 0, $4, $5, $5, 'Sample delivered PI order (local dev).')
+       returning id`,
+      [customerId, sales.id, subtotal, gstTotal, grandTotal],
+    );
+    const orderId = ordRes.rows[0].id;
+
+    const stockItems: { id: string; verified_qty: number; line_total: number }[] = [];
+    for (const l of lineData) {
+      const itemRes = await tx.query<{ id: string }>(
+        `insert into public.order_items
+           (order_id, product_id, variant_id, sku_snapshot, name_snapshot, color_snapshot, image_snapshot, requested_qty, base_unit_price, discount_value, net_unit_price, gst_rate, line_total)
+         values ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7, $8, $9, 0, $9, $10, $11)
+         returning id`,
+        [orderId, l.product_id, l.variant_id, l.variant_sku, l.name, l.color_name, l.img, l.qty, l.base, l.gstRate, l.lineTotal],
+      );
+      stockItems.push({ id: itemRes.rows[0].id, verified_qty: l.qty, line_total: l.lineTotal });
+    }
+
+    await tx.query(`select public.request_stock_check($1::uuid)`, [orderId]);
+    await tx.query(
+      `select public.confirm_stock_verified($1::uuid, $2::jsonb, $3::jsonb, $4::text)`,
+      [orderId, JSON.stringify(stockItems), JSON.stringify({ subtotal, item_discount_total: 0, gst_amount: gstTotal, grand_total: grandTotal }), 'Stock verified in local dev seed.'],
+    );
+    await tx.query(`select public.lock_pi($1::uuid)`, [orderId]);
+    await tx.query(`select public.mark_order_delivered($1::uuid)`, [orderId]);
+  });
+
+  return true;
+}
+
+/** One open claim from the warehouse login linked to a delivered order (reuses a catalogue photo) so /admin/claims is not empty. */
 export async function seedSampleClaim(db: Db): Promise<boolean> {
   const existing = await db.query<{ n: number }>(`select count(*)::int as n from public.damage_claims`);
   if (existing.rows[0].n > 0) return false;
+
+  await ensureDeliveredOrderSample(db);
+
   const warehouse = DEV_USERS[2];
-  const pick = await db.query<{ variant_sku: string; img: string; mimetype: string | null }>(
-    `select v.variant_sku, v.images[1] as img, o.metadata->>'mimetype' as mimetype
-       from public.product_variants v join storage.objects o on o.bucket_id = 'product-images' and o.name = v.images[1]
-      where cardinality(v.images) > 0 order by v.variant_sku limit 1`,
+  const pick = await db.query<{
+    order_id: string;
+    order_item_id: string;
+    customer_id: string;
+    product_id: string | null;
+    variant_id: string | null;
+    sku_snapshot: string;
+    img: string | null;
+    mimetype: string | null;
+  }>(
+    `select oi.order_id, oi.id as order_item_id, o.customer_id, oi.product_id, oi.variant_id,
+            oi.sku_snapshot, oi.image_snapshot as img, obj.metadata->>'mimetype' as mimetype
+       from public.order_items oi
+       join public.orders_quotes o on o.id = oi.order_id
+       left join storage.objects obj on obj.bucket_id = 'product-images' and obj.name = oi.image_snapshot
+      where o.delivered_at is not null
+        and app.is_locked_status(o.status)
+        and coalesce(oi.verified_qty, oi.requested_qty) > 0
+      order by o.delivered_at desc, (oi.image_snapshot is not null) desc, oi.created_at
+      limit 1`,
   );
   const row = pick.rows[0];
   if (!row) return false;
+
   const claimPhoto = `claims/${warehouse.id}/seed-1.webp`;
-  const bytes = fs.readFileSync(path.join(STORAGE_DIR, 'product-images', ...row.img.split('/')));
+  let bytes: Buffer;
+  const imgFile = row.img ? path.join(STORAGE_DIR, 'product-images', ...row.img.split('/')) : null;
+  if (imgFile && fs.existsSync(imgFile)) {
+    bytes = fs.readFileSync(imgFile);
+  } else {
+    bytes = Buffer.from(placeholderSvg(row.sku_snapshot, row.sku_snapshot, '#8b7355', 'Claim evidence'), 'utf8');
+  }
   await putObject(db, 'claim-photos', claimPhoto, bytes, row.mimetype ?? 'image/webp', warehouse.id);
+
   await asPrincipal(db, principalOf(warehouse), {}, async (tx) => {
     await tx.query(
-      `insert into public.damage_claims (product_id, variant_id, sku_scanned, claim_type, photos, notes, status)
-       select p.id, v.id, v.variant_sku, 'TRANSIT_DAMAGE', array[$1], 'Scratch found while unloading the truck (sample claim).', 'OPEN'
-         from public.product_variants_public v join public.products_public p on p.id = v.product_id
-        where v.variant_sku = $2`,
-      [claimPhoto, row.variant_sku],
+      `insert into public.damage_claims
+         (order_id, order_item_id, customer_id, product_id, variant_id, sku_scanned, quantity, claim_type, photos, notes, status)
+       values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6, 1, 'TRANSIT_DAMAGE', array[$7], 'Scratch found while unloading the truck (sample claim).', 'OPEN')`,
+      [row.order_id, row.order_item_id, row.customer_id, row.product_id, row.variant_id, row.sku_snapshot, claimPhoto],
     );
   });
   return true;

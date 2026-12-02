@@ -220,7 +220,7 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
         <ReturningVisitorCard match={match} onStart={() => startExisting(match.id)} starting={starting} error={matchError} />
       ) : null}
 
-      <div className="flex flex-col gap-5 rounded-3xl border border-line bg-surface p-5">
+      <div className="flex flex-col gap-5 rounded-3xl border border-line bg-surface p-5 sm:p-7">
         <Field label="Name">
           <Input
             value={fullName}
@@ -237,14 +237,14 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
         </Field>
 
         <Field label="Mobile number" hint="Spaces, hyphens and +91 are fine">
-          <Input value={mobile} onChange={(e) => setMobile(e.target.value)} inputMode="tel" autoComplete="off" placeholder="98470 12345" className="h-12 text-base" />
+          <Input value={mobile} onChange={(e) => setMobile(e.target.value)} inputMode="tel" autoComplete="off" placeholder="98470 12345" className="h-12 text-base tabular-nums" />
         </Field>
 
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2.5">
           <Checkbox label="WhatsApp number is the same as mobile" checked={waSame} onChange={(e) => setWaSame(e.target.checked)} />
           {!waSame ? (
             <Field label="WhatsApp number">
-              <Input value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} inputMode="tel" autoComplete="off" className="h-12 text-base" />
+              <Input value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} inputMode="tel" autoComplete="off" className="h-12 text-base tabular-nums" />
             </Field>
           ) : null}
         </div>
@@ -271,9 +271,9 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
           onDismiss={() => setDismissedQuery(activeTextQuery)}
         />
 
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-sm font-medium">Customer type</legend>
-          <div role="radiogroup" aria-label="Customer type" className="grid gap-2 sm:grid-cols-2">
+        <fieldset className="flex flex-col gap-2.5">
+          <legend className="mb-1 text-[13px] font-semibold text-ink-2">Customer type</legend>
+          <div role="radiogroup" aria-label="Customer type" className="grid gap-2.5 sm:grid-cols-2">
             {SEGMENTS.map((s) => (
               <button
                 key={s}
@@ -281,23 +281,26 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
                 role="radio"
                 aria-checked={segment === s}
                 onClick={() => setSegment(s)}
-                className={cn('rounded-2xl border p-3 text-left transition-colors', segment === s ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface hover:border-primary')}
+                className={cn(
+                  'rounded-2xl border p-3.5 text-left transition-colors',
+                  segment === s ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40',
+                )}
               >
-                <span className="block font-semibold">{SEGMENT_LABEL[s]}</span>
-                <span className={cn('block text-sm', segment === s ? 'text-white/70' : 'text-muted')}>{SEGMENT_NOTE[s]}</span>
+                <span className="block text-[15px] font-semibold">{SEGMENT_LABEL[s]}</span>
+                <span className={cn('mt-0.5 block text-xs leading-relaxed', segment === s ? 'text-on-primary/80' : 'text-muted')}>{SEGMENT_NOTE[s]}</span>
               </button>
             ))}
           </div>
         </fieldset>
 
         {segment === 'ARCHITECT_DESIGNER' && !showGstin ? (
-          <button type="button" className="self-start text-sm font-medium underline underline-offset-4" onClick={() => setShowGstin(true)}>
+          <button type="button" className="self-start text-sm font-semibold text-primary underline underline-offset-4 hover:text-primary-hover" onClick={() => setShowGstin(true)}>
             Add a GSTIN (optional)
           </button>
         ) : null}
 
         {gstinVisible ? (
-          <div className="flex flex-col gap-3 rounded-2xl bg-paper p-4">
+          <div className="flex flex-col gap-3.5 rounded-2xl border border-line bg-tint/35 p-4 sm:p-5">
             <Field label="GSTIN" hint={segment === 'B2B_REGISTERED' ? 'Checks how regularly this dealer files GST returns' : undefined}>
               <div className="flex gap-2">
                 <Input
@@ -310,8 +313,9 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
                   maxLength={15}
                   autoCapitalize="characters"
                   autoComplete="off"
+                  spellCheck={false}
                   placeholder="32AABCH1234A1Z5"
-                  className="h-12 flex-1 tabular-nums text-base tracking-wide uppercase"
+                  className="h-12 flex-1 text-base tracking-[0.06em] uppercase tabular-nums"
                 />
               </div>
             </Field>
@@ -321,12 +325,20 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
             {gstError ? <Alert tone="error">{gstError}</Alert> : null}
             {gst ? <GstHealthCard profile={gst.profile} cached={gst.cached} fetchedAt={gst.fetchedAt} onRefresh={() => void checkGst(true)} refreshing={gstBusy} /> : null}
             {mockMode ? (
-              <div className="text-xs text-muted">
-                <p className="mb-1 font-medium">Test mode: these GSTINs give each rating</p>
-                <ul className="flex flex-col gap-1">
+              <div className="rounded-xl border border-line bg-surface/80 p-3 text-xs text-muted">
+                <p className="mb-1.5 font-semibold text-ink-2">Test mode: these GSTINs give each rating</p>
+                <ul className="flex flex-col gap-1.5">
                   {MOCK_TEST_GSTINS.map((t) => (
-                    <li key={t.gstin}>
-                      <button type="button" className="tabular-nums tracking-[0.03em] underline underline-offset-4" onClick={() => { setGstin(t.gstin); setGst(null); setGstError(null); }}>
+                    <li key={t.gstin} className="leading-relaxed">
+                      <button
+                        type="button"
+                        className="font-medium tracking-[0.04em] text-primary underline underline-offset-4 tabular-nums hover:text-primary-hover"
+                        onClick={() => {
+                          setGstin(t.gstin);
+                          setGst(null);
+                          setGstError(null);
+                        }}
+                      >
                         {t.gstin}
                       </button>{' '}
                       {t.health === 'HEALTHY' ? 'healthy' : t.health === 'CAUTION' ? 'caution' : 'high risk'}: {t.note}
@@ -341,7 +353,7 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
         <Field label="Billing address">
           <Textarea value={billing} onChange={(e) => setBilling(e.target.value)} rows={3} />
         </Field>
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2.5">
           <Checkbox label="Shipping address is the same as billing" checked={shipSame} onChange={(e) => setShipSame(e.target.checked)} />
           {!shipSame ? (
             <Field label="Shipping address">
@@ -351,7 +363,7 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
         </div>
 
         {b2b ? (
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-2.5">
             <Checkbox label="An INDFURN salesman is already assigned" checked={hasSalesman} onChange={(e) => setHasSalesman(e.target.checked)} />
             {hasSalesman ? (
               <Field label="Sales executive">
@@ -369,16 +381,16 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
         ) : null}
 
         <div className="flex flex-col gap-2">
-          <p className="text-sm font-medium">Visiting card</p>
-          <p className="-mt-1 text-sm text-muted">Take a photo of each side. You type the details yourself.</p>
+          <p className="text-[13px] font-semibold text-ink-2">Visiting card</p>
+          <p className="-mt-1 text-xs text-muted">Take a photo of each side. You type the details yourself.</p>
           <div className="grid grid-cols-2 gap-3">
             <CardSlot label="Front" card={front} busy={cardBusy === 'front'} onPick={(f) => void addCard('front', f)} onRemove={() => removeCard('front')} />
             <CardSlot label="Back" card={back} busy={cardBusy === 'back'} onPick={(f) => void addCard('back', f)} onRemove={() => removeCard('back')} />
           </div>
         </div>
 
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-sm font-medium">Which brand are you showing?</legend>
+        <fieldset className="flex flex-col gap-2.5">
+          <legend className="mb-1 text-[13px] font-semibold text-ink-2">Which brand are you showing?</legend>
           <div role="radiogroup" aria-label="Brand to show" className="grid grid-cols-3 gap-2">
             {SESSION_BRANDS.map((b) => (
               <button
@@ -387,10 +399,13 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
                 role="radio"
                 aria-checked={brand === b}
                 onClick={() => setBrand(b)}
-                className={cn('rounded-2xl border px-2 py-3 text-center text-sm font-semibold transition-colors', brand === b ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface hover:border-primary')}
+                className={cn(
+                  'min-h-14 rounded-2xl border px-2 py-3 text-center text-sm font-semibold transition-colors',
+                  brand === b ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40',
+                )}
               >
                 {SESSION_BRAND_LABEL[b]}
-                <span className={cn('block text-xs font-normal', brand === b ? 'text-white/70' : 'text-muted')}>with General</span>
+                <span className={cn('mt-0.5 block text-xs font-normal', brand === b ? 'text-on-primary/80' : 'text-muted')}>with General</span>
               </button>
             ))}
           </div>
@@ -408,11 +423,11 @@ export function OnboardingForm({ userId, executives, mockMode }: { userId: strin
         </Alert>
       ) : null}
 
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2.5">
         <Button size="lg" onClick={save} disabled={saving || !!cardBusy}>
           {saving ? <Loader2 className="animate-spin" /> : <CheckCircle2 />} Save and open catalogue
         </Button>
-        <Link href="/customers" className="self-center text-sm text-muted underline-offset-4 hover:text-ink hover:underline">
+        <Link href="/customers" className="inline-flex h-11 items-center justify-center self-center rounded-full px-5 text-sm font-medium text-muted underline-offset-4 transition-colors hover:text-ink hover:underline">
           Cancel
         </Link>
       </div>
@@ -437,18 +452,18 @@ function AlreadyVisitedSuggestions({
 }) {
   if (hidden || suggestions.length === 0) return null;
   return (
-    <section aria-label="Already visited" className="rounded-2xl border border-primary/25 bg-paper p-3.5">
-      <div className="mb-2.5 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="flex size-6 items-center justify-center rounded-full bg-primary text-on-primary">
-            <Repeat2 className="size-3.5" />
+    <section aria-label="Already visited" className="rounded-2xl border border-line-strong bg-tint/45 p-4">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <span className="flex size-7 items-center justify-center rounded-full border border-line bg-surface text-primary">
+            <Repeat2 className="size-3.5" aria-hidden />
           </span>
-          <p className="text-sm font-semibold">Already Visited</p>
+          <p className="text-sm font-semibold text-ink">Already Visited</p>
         </div>
         <button
           type="button"
           onClick={onDismiss}
-          className="rounded-full p-1 text-muted hover:bg-white hover:text-ink"
+          className="flex size-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface hover:text-ink"
           aria-label="Dismiss suggestions"
         >
           <X className="size-4" />
@@ -458,21 +473,21 @@ function AlreadyVisitedSuggestions({
         {suggestions.map((s) => {
           const visits = s.visit_count ?? 1;
           return (
-            <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface p-2.5">
+            <li key={s.id} className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-line bg-surface p-3 transition-colors hover:border-line-strong">
               <Link href={`/customers/${s.id}`} className="group flex min-w-0 flex-1 items-center gap-2">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate font-semibold group-hover:underline">{s.business || s.name}</span>
-                    <span className="rounded-full border border-line bg-paper px-2 py-0.5 text-[11px] font-medium tabular-nums">
+                    <span className="truncate font-semibold text-ink group-hover:underline">{s.business || s.name}</span>
+                    <span className="rounded-full border border-line bg-tint/70 px-2.5 py-0.5 text-[11px] font-medium text-ink-2 tabular-nums">
                       {visits} {visits === 1 ? 'visit' : 'visits'}
                     </span>
                   </div>
-                  <p className="truncate text-xs text-muted">
+                  <p className="mt-0.5 truncate text-xs text-muted tabular-nums">
                     {s.business ? `${s.name} · ` : ''}
                     {s.mobile}
                   </p>
                 </div>
-                <ChevronRight className="size-4 shrink-0 text-muted group-hover:text-ink" />
+                <ChevronRight className="size-4 shrink-0 text-muted group-hover:text-ink" aria-hidden />
               </Link>
               <Button type="button" size="sm" onClick={() => onStart(s.id)} disabled={starting}>
                 {starting ? <Loader2 className="animate-spin" /> : null} Start visit
@@ -493,26 +508,26 @@ function AlreadyVisitedSuggestions({
 function CardSlot({ label, card, busy, onPick, onRemove }: { label: string; card: Card | null; busy: boolean; onPick: (f: File | undefined) => void; onRemove: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="relative aspect-[3/2] overflow-hidden rounded-2xl border border-dashed border-line-strong bg-paper">
+    <div className="flex flex-col gap-2">
+      <div className={cn('relative aspect-[3/2] overflow-hidden rounded-2xl border transition-colors', card ? 'border-line bg-surface' : 'border-dashed border-line-strong bg-tint/30 hover:border-primary/50 hover:bg-tint/50')}>
         {card ? (
           <>
             <img src={card.preview} alt={`${label} of the visiting card`} className="size-full object-cover" />
-            <button type="button" aria-label={`Remove ${label.toLowerCase()} photo`} onClick={onRemove} className="absolute top-1.5 right-1.5 rounded-full bg-ink/75 p-1.5 text-white">
+            <button type="button" aria-label={`Remove ${label.toLowerCase()} photo`} onClick={onRemove} className="absolute top-2 right-2 flex size-8 items-center justify-center rounded-full bg-ink/80 text-on-primary backdrop-blur-sm transition-colors hover:bg-ink">
               <X className="size-3.5" />
             </button>
-            <span className="absolute bottom-1.5 left-1.5 rounded-full bg-ink/75 px-2 py-0.5 text-[11px] text-white">{card.kb} KB</span>
+            <span className="absolute bottom-2 left-2 rounded-full bg-ink/75 px-2.5 py-0.5 text-[11px] font-medium text-on-primary tabular-nums backdrop-blur-sm">{card.kb} KB</span>
           </>
         ) : (
-          <button type="button" onClick={() => input.current?.click()} disabled={busy} className="flex size-full flex-col items-center justify-center gap-1 text-sm text-muted">
-            {busy ? <Loader2 className="size-5 animate-spin" /> : <Camera className="size-5" />}
+          <button type="button" onClick={() => input.current?.click()} disabled={busy} className="flex size-full flex-col items-center justify-center gap-1.5 text-sm font-medium text-muted transition-colors hover:text-ink">
+            {busy ? <Loader2 className="size-5 animate-spin" /> : <Camera className="size-5" strokeWidth={1.6} />}
             {busy ? 'Uploading' : `${label} of card`}
           </button>
         )}
       </div>
       {!card ? (
-        <button type="button" onClick={() => input.current?.click()} className="inline-flex items-center justify-center gap-1.5 text-xs text-muted underline-offset-4 hover:underline">
-          <ImagePlus className="size-3.5" /> Take photo or choose file
+        <button type="button" onClick={() => input.current?.click()} className="inline-flex min-h-9 items-center justify-center gap-1.5 text-xs font-medium text-muted underline-offset-4 transition-colors hover:text-ink hover:underline">
+          <ImagePlus className="size-3.5" aria-hidden /> Take photo or choose file
         </button>
       ) : null}
       <input

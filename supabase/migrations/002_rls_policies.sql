@@ -512,3 +512,43 @@ grant execute on function public.search_products_fuzzy(text, int) to authenticat
 revoke all on all functions in schema app from public, anon;
 grant execute on all functions in schema app to authenticated, service_role;
 -- <<< 009:access
+
+-- ---------------------------------------------------------------------
+-- Delivered-order claims policies & RPC grants (also in 010)
+-- ---------------------------------------------------------------------
+-- >>> 010:access
+-- Claims visibility:
+--   * owner sees all; internal staff see their own logged claims
+--   * order handlers (can_work_orders) see order-linked claims (/orders/[id])
+--   * customer handlers (can_manage_customers) see customer-linked claims (/customers/[id])
+--   * warehouse still only sees claims they personally logged (never another person's or customer tables)
+drop policy if exists claims_select on public.damage_claims;
+create policy claims_select on public.damage_claims for select to authenticated
+  using (
+    (select app.is_admin())
+    or ((select app.is_internal()) and logged_by = (select auth.uid()))
+    or ((select app.can_work_orders()) and order_id is not null)
+    or ((select app.can_manage_customers()) and customer_id is not null)
+  );
+
+-- Claims insert:
+--   * requires log_claims + logged_by = auth.uid() + OPEN status
+--   * requires order_id + order_item_id matching a delivered PI order & its customer
+drop policy if exists claims_internal_insert on public.damage_claims;
+create policy claims_internal_insert on public.damage_claims for insert to authenticated
+  with check (
+    (select app.has_permission('log_claims'))
+    and logged_by = (select auth.uid())
+    and status = 'OPEN'
+    and order_id is not null
+    and order_item_id is not null
+    and app.is_delivered_order_customer(order_id, customer_id)
+  );
+
+revoke all on function public.mark_order_delivered(uuid) from public, anon;
+grant execute on function public.mark_order_delivered(uuid) to authenticated, service_role;
+revoke all on function public.list_claimable_orders(uuid, text, text) from public, anon;
+grant execute on function public.list_claimable_orders(uuid, text, text) to authenticated, service_role;
+revoke all on all functions in schema app from public, anon;
+grant execute on all functions in schema app to authenticated, service_role;
+-- <<< 010:access

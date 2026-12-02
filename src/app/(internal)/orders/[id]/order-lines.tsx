@@ -10,9 +10,9 @@ import { cn } from '@/lib/utils';
 
 function Thumb({ url, name }: { url: string | null; name: string }) {
   return url ? (
-    <img src={url} alt={name} width={64} height={64} loading="lazy" className="size-16 shrink-0 rounded-xl border border-line bg-paper object-cover object-[50%_72%]" />
+    <img src={url} alt={name} width={64} height={64} loading="lazy" className="size-16 shrink-0 rounded-xl border border-line bg-tint/40 object-cover object-[50%_72%]" />
   ) : (
-    <span className="flex size-16 shrink-0 items-center justify-center rounded-xl border border-dashed border-line-strong text-muted">
+    <span className="flex size-16 shrink-0 items-center justify-center rounded-xl border border-dashed border-line-strong bg-tint/30 text-muted">
       <ImageOff className="size-5" aria-label="No photo" />
     </span>
   );
@@ -24,14 +24,14 @@ const discountLabel = (l: OrderLine) => (l.discountValue > 0 ? (l.discountType =
 export function EditableLines({ orderId, items }: { orderId: string; items: OrderLine[] }) {
   if (items.length === 0) {
     return (
-      <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-8 text-center">
-        <p className="font-semibold">This draft is empty.</p>
-        <p className="mt-1 text-sm text-muted">Open a product and use Add to draft.</p>
+      <div className="rounded-3xl border border-line bg-surface px-6 py-12 text-center">
+        <p className="font-display text-[24px] leading-tight font-medium">This draft is empty.</p>
+        <p className="mt-2 text-sm text-muted">Open a product and use Add to draft.</p>
       </div>
     );
   }
   return (
-    <ul className="flex flex-col gap-3">
+    <ul className="flex flex-col gap-3.5">
       {items.map((l) => (
         <li key={l.id}>
           <EditableLine orderId={orderId} line={l} />
@@ -92,30 +92,33 @@ function EditableLine({ orderId, line }: { orderId: string; line: OrderLine }) {
   }
 
   return (
-    <div className="rounded-2xl border border-line bg-surface p-4">
-      <div className="flex gap-3">
+    <div className="rounded-2xl border border-line bg-surface p-4 sm:p-5">
+      <div className="flex gap-3.5">
         <Thumb url={line.imageUrl} name={line.name} />
         <div className="min-w-0 flex-1">
-          <p className="font-semibold">{line.name}</p>
-          <p className="text-sm text-muted">
+          <p className="leading-snug font-semibold text-ink">{line.name}</p>
+          <p className="mt-0.5 text-sm text-muted">
             {line.color ? `${line.color}, ` : ''}
-            <span className="tabular-nums tracking-[0.03em]">{line.sku}</span>
+            <span className="tracking-[0.04em] tabular-nums">{line.sku}</span>
           </p>
-          <p className="mt-0.5 text-sm text-muted tabular-nums">Rate {formatRupees(line.base)}</p>
+          <p className="mt-1 text-sm text-muted tabular-nums">Rate {formatRupees(line.base)}</p>
         </div>
         <button
           type="button"
           onClick={() => (removing ? remove() : setRemoving(true))}
           aria-label={removing ? `Tap again to remove ${line.name}` : `Remove ${line.name}`}
-          className={cn('flex shrink-0 items-center justify-center rounded-full text-sm font-semibold hover:bg-ink/5', removing ? 'h-11 px-3 text-danger' : 'size-11 text-muted hover:text-danger')}
+          className={cn(
+            'flex shrink-0 items-center justify-center rounded-full text-sm font-semibold transition-colors',
+            removing ? 'h-11 bg-danger/[0.08] px-3.5 text-danger' : 'size-11 text-muted hover:bg-ink/5 hover:text-danger',
+          )}
         >
           {removing ? 'Remove?' : <Trash2 className="size-[18px]" aria-hidden />}
         </button>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-3">
-        <div className="inline-flex items-center rounded-full border border-line-strong focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15" role="group" aria-label={`Quantity of ${line.name}`}>
-          <button type="button" aria-label="One fewer" disabled={qty <= 1} onClick={() => setQty((q) => Math.max(1, q - 1))} className="flex size-10 items-center justify-center rounded-full hover:bg-ink/5 disabled:opacity-35">
+      <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-3.5">
+        <div className="inline-flex items-center rounded-full border border-line-strong bg-surface focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15" role="group" aria-label={`Quantity of ${line.name}`}>
+          <button type="button" aria-label="One fewer" disabled={qty <= 1} onClick={() => setQty((q) => Math.max(1, q - 1))} className="flex size-11 items-center justify-center rounded-full transition-colors hover:bg-ink/5 disabled:opacity-35">
             <Minus className="size-4" />
           </button>
           <input
@@ -131,15 +134,22 @@ function EditableLine({ orderId, line }: { orderId: string; line: OrderLine }) {
             }}
             className="w-12 bg-transparent text-center font-semibold tabular-nums"
           />
-          <button type="button" aria-label="One more" onClick={() => setQty((q) => Math.min(9999, q + 1))} className="flex size-10 items-center justify-center rounded-full hover:bg-ink/5">
+          <button type="button" aria-label="One more" onClick={() => setQty((q) => Math.min(9999, q + 1))} className="flex size-11 items-center justify-center rounded-full transition-colors hover:bg-ink/5">
             <Plus className="size-4" />
           </button>
         </div>
 
         <div className="flex items-center gap-2">
-          <div role="group" aria-label="Discount type" className="inline-flex rounded-full border border-line-strong p-0.5">
+          <div role="group" aria-label="Discount type" className="inline-flex rounded-full border border-line-strong bg-surface p-0.5">
             {(['PERCENT', 'FIXED'] as const).map((t) => (
-              <button key={t} type="button" aria-pressed={type === t} aria-label={t === 'PERCENT' ? 'Percentage' : 'Flat rupees'} onClick={() => setType(t)} className={cn('h-9 w-10 rounded-full text-sm font-semibold', type === t ? 'bg-primary text-on-primary' : 'text-muted hover:text-ink')}>
+              <button
+                key={t}
+                type="button"
+                aria-pressed={type === t}
+                aria-label={t === 'PERCENT' ? 'Percentage' : 'Flat rupees'}
+                onClick={() => setType(t)}
+                className={cn('h-10 w-10 rounded-full text-sm font-semibold transition-colors', type === t ? 'bg-primary text-on-primary' : 'text-muted hover:text-ink')}
+              >
                 {t === 'PERCENT' ? '%' : '₹'}
               </button>
             ))}
@@ -154,19 +164,22 @@ function EditableLine({ orderId, line }: { orderId: string; line: OrderLine }) {
             placeholder="0"
             value={value}
             onChange={(e) => setValue(e.target.value.replace(/[^\d.]/g, '').slice(0, 10))}
-            className={cn('h-10 w-24 rounded-full border bg-surface px-4 tabular-nums focus-visible:border-primary', problem ? 'border-danger' : 'border-line-strong')}
+            className={cn(
+              'h-11 w-24 rounded-full border bg-surface px-4 text-base tabular-nums transition-[border-color,box-shadow] focus-visible:border-primary focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_14%,transparent)] focus-visible:outline-none',
+              problem ? 'border-danger' : 'border-line-strong',
+            )}
           />
         </div>
 
-        <div className="ml-auto text-right">
+        <div className="ml-auto min-w-0 text-right">
           <p className="text-xs text-muted tabular-nums">
             {formatRupees(fig.netUnit)} each{fig.discountPerUnit > 0 ? `, ${formatRupees(fig.discountPerUnit)} off` : ''}
           </p>
-          <p className="text-lg font-semibold tabular-nums">{formatRupees(fig.lineTotal)}</p>
+          <p className="text-lg font-semibold text-ink tabular-nums">{formatRupees(fig.lineTotal)}</p>
         </div>
       </div>
 
-      <p className="mt-1 min-h-4 text-xs" role="status" aria-live="polite">
+      <p className="mt-1.5 min-h-4 text-xs" role="status" aria-live="polite">
         {problem ? <span className="text-danger">{problem}</span> : error ? <span className="text-danger">{error}</span> : state === 'saving' ? <span className="text-muted">Saving…</span> : state === 'saved' ? <span className="text-muted">Saved</span> : null}
       </p>
     </div>
@@ -176,25 +189,29 @@ function EditableLine({ orderId, line }: { orderId: string; line: OrderLine }) {
 /** Quotation and PI: lines as they appear on the document. */
 export function ReadOnlyLines({ items, showRequested }: { items: OrderLine[]; showRequested: boolean }) {
   return (
-    <ul className="overflow-hidden rounded-2xl border border-line bg-surface">
+    <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
       {items.map((l) => {
         const short = showRequested && l.verifiedQty != null && l.verifiedQty < l.requestedQty;
         return (
-          <li key={l.id} className="flex gap-3 border-b border-line p-4 last:border-b-0">
+          <li key={l.id} className="flex items-start gap-3.5 p-4 sm:p-5">
             <Thumb url={l.imageUrl} name={l.name} />
             <div className="min-w-0 flex-1">
-              <p className="font-semibold">{l.name}</p>
-              <p className="text-sm text-muted">
+              <p className="leading-snug font-semibold text-ink">{l.name}</p>
+              <p className="mt-0.5 text-sm text-muted">
                 {l.color ? `${l.color}, ` : ''}
-                <span className="tabular-nums tracking-[0.03em]">{l.sku}</span>
+                <span className="tracking-[0.04em] tabular-nums">{l.sku}</span>
               </p>
-              <p className="mt-1 text-sm text-muted tabular-nums">
-                {l.qty} x {formatRupees(l.netUnit)}
+              <p className="mt-1.5 text-sm text-muted tabular-nums">
+                {l.qty} × {formatRupees(l.netUnit)}
                 {l.discountValue > 0 ? `, ${discountLabel(l)}` : ''}
               </p>
-              {short ? <p className="mt-0.5 text-xs font-semibold text-accent-strong">Only {l.verifiedQty} of {l.requestedQty} in stock</p> : null}
+              {short ? (
+                <p className="mt-1 text-xs font-semibold text-accent-strong tabular-nums">
+                  Only {l.verifiedQty} of {l.requestedQty} in stock
+                </p>
+              ) : null}
             </div>
-            <p className={cn('shrink-0 text-right font-semibold tabular-nums', l.qty === 0 && 'text-muted line-through')}>{formatRupees(l.lineTotal)}</p>
+            <p className={cn('shrink-0 text-right text-[15px] font-semibold text-ink tabular-nums', l.qty === 0 && 'text-muted line-through')}>{formatRupees(l.lineTotal)}</p>
           </li>
         );
       })}

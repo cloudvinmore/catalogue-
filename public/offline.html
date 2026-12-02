@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en-IN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#eae7e0" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#131210" media="(prefers-color-scheme: dark)" />
+    <title>Offline · INDFURN</title>
+    <!-- Served by the service worker when a page cannot reach the network. Holds no data: products, prices and customers are never stored on the device. -->
+    <style>
+      :root { color-scheme: light dark; --paper: #eae7e0; --surface: #f4f2ec; --line: #d4d0c5; --ink: #1f1c18; --muted: #70695f; --primary: #3a332c; --on-primary: #f5f2ec; }
+      @media (prefers-color-scheme: dark) {
+        :root { --paper: #131210; --surface: #1c1a17; --line: #2f2b26; --ink: #efece6; --muted: #8f887e; --primary: #d5c6b0; --on-primary: #151310; }
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: var(--paper); color: var(--ink);
+        font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased; }
+      main { width: 100%; max-width: 22rem; text-align: center; }
+      img { width: 64px; height: 64px; border-radius: 16px; }
+      h1 { margin: 24px 0 8px; font-size: 26px; line-height: 1.15; letter-spacing: -0.02em; font-weight: 600; }
+      p { margin: 0; color: var(--muted); text-wrap: pretty; }
+      button { margin-top: 28px; height: 48px; padding: 0 28px; border: 0; border-radius: 999px; background: var(--primary); color: var(--on-primary);
+        font: inherit; font-weight: 600; cursor: pointer; }
+      button:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icons/icon-192.png" alt="" />
+      <h1>You are offline</h1>
+      <p>INDFURN needs a connection to show products, prices and customers. Nothing is stored on this device.</p>
+      <button type="button" onclick="location.reload()">Try again</button>
+    </main>
+  </body>
+</html>

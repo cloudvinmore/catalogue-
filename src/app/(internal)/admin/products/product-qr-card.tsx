@@ -117,7 +117,7 @@ export function ProductQrCard({
           </Link>
         </CardHeader>
         <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center">
-          <div className="flex size-36 shrink-0 items-center justify-center self-center rounded-2xl border border-line bg-white p-2 sm:self-start">
+          <div className="flex size-36 shrink-0 items-center justify-center self-center rounded-2xl border border-line bg-surface p-2 sm:self-start">
             {qrDataUrl ? (
               <img src={qrDataUrl} alt={`QR code for ${activeSku}`} className="size-full object-contain" />
             ) : (

@@ -1,3 +1,4 @@
+import os from 'node:os';
 import type { NextConfig } from 'next';
 
 const securityHeaders = [
@@ -28,10 +29,22 @@ try {
 }
 for (const h of (process.env.WEBAUTHN_ALLOWED_HOSTS ?? '').split(',')) if (h.trim()) actionOrigins.add(h.trim());
 
+/**
+ * Dev only: a phone on the same Wi-Fi opens http://<LAN-IP>:3000. Next blocks /_next/* (and HMR) from unknown hosts and Server
+ * Actions from unknown Origins, so this machine's own private addresses (and the private ranges, for the dev server) are trusted.
+ */
+const isDev = process.env.NODE_ENV !== 'production';
+const lanIps = isDev
+  ? Object.values(os.networkInterfaces()).flatMap((l) => (l ?? []).filter((a) => a.family === 'IPv4' && !a.internal).map((a) => a.address))
+  : [];
+if (isDev) {
+  for (const ip of lanIps) for (let port = 3000; port < 3010; port++) actionOrigins.add(`${ip}:${port}`);
+}
+
 const nextConfig: NextConfig = {
   output: 'standalone',
   // Dev server only: let phones using a Cloudflare Quick Tunnel load /_next/* chunks and HMR (blocked as cross-origin otherwise).
-  allowedDevOrigins: ['*.trycloudflare.com', 'localhost', '127.0.0.1'],
+  allowedDevOrigins: ['*.trycloudflare.com', 'localhost', '127.0.0.1', ...lanIps, '192.168.*.*', '10.*.*.*', ...Array.from({ length: 16 }, (_, i) => `172.${16 + i}.*.*`)],
   poweredByHeader: false,
   experimental: {
     serverActions: { bodySizeLimit: '4mb', allowedOrigins: [...actionOrigins] },
@@ -43,7 +56,18 @@ const nextConfig: NextConfig = {
     return localSupabase ? [{ source: '/api/local-supabase/:path*', destination: `${localSupabase}/:path*` }] : [];
   },
   async headers() {
-    return [{ source: '/:path*', headers: securityHeaders }];
+    return [
+      { source: '/:path*', headers: securityHeaders },
+      // The service worker must be re-checked on every load so a fix reaches tablets at once (browsers also cap this at 24 h).
+      {
+        source: '/sw.js',
+        headers: [
+          { key: 'Cache-Control', value: 'no-cache, max-age=0, must-revalidate' },
+          { key: 'Content-Type', value: 'application/javascript; charset=utf-8' },
+        ],
+      },
+      { source: '/offline.html', headers: [{ key: 'Cache-Control', value: 'no-cache, max-age=0' }] },
+    ];
   },
 };
 

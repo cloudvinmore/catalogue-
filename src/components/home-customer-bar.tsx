@@ -1,0 +1,225 @@
+'use client';
+
+import { useEffect, useRef, useState, useTransition } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { Loader2, Plus, Search, X } from 'lucide-react';
+import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
+import { buttonVariants } from '@/components/ui/button';
+import { SEGMENT_SHORT, type HealthStatus, type Segment } from '@/lib/customer-shared';
+import { cn } from '@/lib/utils';
+import { endCustomerSession, startCustomerSession } from '@/app/(internal)/customers/actions';
+
+type Hit = {
+  id: string;
+  name: string;
+  business: string | null;
+  mobile: string;
+  visit_count?: number;
+  segment?: Segment;
+  gst_health_status?: HealthStatus;
+};
+
+export type ActiveBarCustomer = {
+  customerId: string;
+  full_name: string;
+  business_name: string | null;
+  segment: Segment;
+  gst_health_status: HealthStatus;
+  hasGstin: boolean;
+  visitCount: number;
+};
+
+/**
+ * Compact Customer & Phone-Order Quick Bar for Home.
+ * No customer: live dealer quick-find + "+ New Customer" pill.
+ * Active customer: focused single-customer summary with 1-tap Open Catalogue / Their Orders / Details / End Session.
+ */
+export function HomeCustomerBar({ active, catalogueHref }: { active: ActiveBarCustomer | null; catalogueHref: string }) {
+  const router = useRouter();
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [q, setQ] = useState('');
+  const [hits, setHits] = useState<Hit[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  const term = q.trim();
+
+  useEffect(() => {
+    if (term.length < 2) {
+      setHits([]);
+      setOpen(false);
+      return;
+    }
+    const ctrl = new AbortController();
+    const t = setTimeout(async () => {
+      setSearching(true);
+      try {
+        const res = await fetch('/api/customers/search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ q: term }),
+          signal: ctrl.signal,
+        });
+        if (res.ok) {
+          const body = (await res.json()) as { results?: Hit[] };
+          setHits(body.results ?? []);
+          setOpen(true);
+        }
+      } catch {
+        /* aborted or offline */
+      } finally {
+        if (!ctrl.signal.aborted) setSearching(false);
+      }
+    }, 220);
+    return () => {
+      clearTimeout(t);
+      ctrl.abort();
+    };
+  }, [term]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown, { passive: true });
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [open]);
+
+  if (active) {
+    return (
+      <section aria-label="Active customer session" className="rounded-2xl border border-line bg-surface p-4">
+        <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
+          <div className="min-w-0">
+            <p className="micro text-muted">Active customer</p>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <p className="truncate text-base font-semibold text-ink">{active.business_name || active.full_name}</p>
+              <SegmentBadge segment={active.segment} short />
+              {active.hasGstin ? <HealthBadge status={active.gst_health_status} /> : null}
+              <span className="text-xs text-muted tabular-nums">
+                {active.visitCount} {active.visitCount === 1 ? 'visit' : 'visits'}
+              </span>
+            </div>
+            {active.business_name ? <p className="mt-0.5 truncate text-xs text-muted">{active.full_name}</p> : null}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href={catalogueHref} className={buttonVariants({ size: 'sm' })}>
+              Open Catalogue
+            </Link>
+            <Link href="/orders" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+              Their Orders
+            </Link>
+            <Link href={`/customers/${active.customerId}`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+              Details
+            </Link>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  await endCustomerSession();
+                  router.refresh();
+                })
+              }
+              className="px-2 py-1 text-xs font-medium text-muted underline-offset-4 transition-colors hover:text-danger hover:underline disabled:opacity-50"
+            >
+              {pending ? 'Ending…' : 'End Session'}
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section aria-label="Customer quick lookup" ref={boxRef} className="rounded-2xl border border-line bg-surface p-3 sm:p-4">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" aria-hidden />
+          <input
+            type="search"
+            value={q}
+            onFocus={() => hits.length > 0 && setOpen(true)}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setError(null);
+            }}
+            placeholder="Quick-find dealer by name, mobile, or GSTIN…"
+            aria-label="Quick-find dealer by name, mobile, or GSTIN"
+            autoComplete="off"
+            className="h-10 w-full rounded-full border border-line bg-paper pr-9 pl-10 text-sm text-ink placeholder:text-muted focus-visible:border-primary focus-visible:outline-none [&::-webkit-search-cancel-button]:appearance-none"
+          />
+          {searching || pending ? (
+            <Loader2 className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-muted" aria-hidden />
+          ) : q ? (
+            <button
+              type="button"
+              aria-label="Clear dealer search"
+              onClick={() => {
+                setQ('');
+                setHits([]);
+                setOpen(false);
+              }}
+              className="absolute top-1/2 right-1.5 flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:bg-tint hover:text-ink"
+            >
+              <X className="size-3.5" />
+            </button>
+          ) : null}
+
+          {open && term.length >= 2 ? (
+            <div className="absolute inset-x-0 top-full z-30 mt-1.5 max-h-72 overflow-y-auto rounded-2xl border border-line bg-surface shadow-float">
+              {hits.length === 0 && !searching ? (
+                <p className="px-4 py-3 text-xs text-muted">
+                  No dealer matches “{term}”. Use <span className="font-semibold text-ink">+ New Customer</span> to add them.
+                </p>
+              ) : (
+                <ul className="divide-y divide-line">
+                  {hits.map((h) => (
+                    <li key={h.id}>
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() =>
+                          start(async () => {
+                            const res = await startCustomerSession(h.id);
+                            if (res && !res.ok) setError(res.error);
+                          })
+                        }
+                        className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-tint/60 disabled:opacity-60"
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold text-ink">{h.business || h.name}</span>
+                          <span className="block truncate text-xs text-muted tabular-nums">
+                            {h.business ? `${h.name} · ` : ''}
+                            {h.mobile}
+                            {h.segment ? ` · ${SEGMENT_SHORT[h.segment]}` : ''}
+                          </span>
+                        </span>
+                        <span className="shrink-0 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-on-primary">
+                          Start
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : null}
+        </div>
+
+        <Link href="/customers/new" className={cn(buttonVariants(), 'h-10 shrink-0 px-4 text-sm')}>
+          <Plus className="size-4" /> New Customer
+        </Link>
+      </div>
+      {error ? (
+        <p role="alert" className="mt-2 text-xs text-danger">
+          {error}
+        </p>
+      ) : null}
+    </section>
+  );
+}

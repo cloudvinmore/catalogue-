@@ -32,41 +32,36 @@ function Badge({ n, className }: { n?: number; className?: string }) {
 }
 
 /**
- * Floating tab bar for phones and tablets: a frosted pill that sits above the home indicator, five tabs at most.
- * Scan is the one filled, primary destination; the current tab gets a tinted pill behind its icon.
+ * Edge-to-edge bottom tab bar for phones and tablets: thin icons, crisp 11px label,
+ * and a sleek top indicator pill for the active route.
  */
 export function BottomNav({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
   return (
-    <nav aria-label="Main" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[calc(0.625rem+env(safe-area-inset-bottom))] lg:hidden">
+    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md transition-colors duration-300 lg:hidden">
       <ul
-        className="pointer-events-auto mx-auto grid max-w-md rounded-[26px] border border-line/80 bg-surface/88 p-1 shadow-float backdrop-blur-xl backdrop-saturate-150"
+        className="mx-auto grid h-16 max-w-lg"
         style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
       >
         {items.map((item) => {
           const Icon = ICONS[item.icon];
           const active = isActive(item, pathname);
-          const primary = item.icon === 'scan';
           return (
             <li key={item.href}>
               <Link
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'flex h-[58px] flex-col items-center justify-center gap-[3px] rounded-[22px] text-[10.5px] font-semibold tracking-[0.01em] transition-colors duration-200',
-                  active ? 'text-primary' : primary ? 'text-ink' : 'text-muted hover:text-ink',
+                  'relative flex h-full flex-col items-center justify-center gap-1 text-[11px] transition-colors',
+                  active ? 'font-semibold text-primary' : 'font-medium text-muted hover:text-ink',
                 )}
               >
-                <span
-                  className={cn(
-                    'relative flex h-8 w-12 items-center justify-center rounded-full transition-colors duration-200',
-                    primary ? 'bg-primary text-on-primary' : active ? 'bg-primary/10' : '',
-                  )}
-                >
-                  <Icon className="size-[21px]" strokeWidth={active || primary ? 2 : 1.6} />
-                  <Badge n={item.badge} className="absolute -top-1 -right-0.5 ring-2 ring-surface" />
+                {active ? <span className="absolute top-0 h-[2.5px] w-7 rounded-full bg-gold" aria-hidden /> : null}
+                <span className="relative flex items-center justify-center">
+                  <Icon className="size-5" strokeWidth={active ? 2 : 1.6} />
+                  <Badge n={item.badge} className="absolute -top-1.5 -right-3 ring-2 ring-surface" />
                 </span>
-                {item.label}
+                <span className="truncate">{item.label}</span>
               </Link>
             </li>
           );
@@ -84,8 +79,8 @@ function SideLink({ item, pathname }: { item: NavItem; pathname: string }) {
       href={item.href}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'group flex items-center gap-3 rounded-full px-3.5 py-2.5 text-[14px] font-medium transition-colors duration-200',
-        active ? 'bg-surface text-ink shadow-[0_0_0_1px_var(--line)]' : 'text-muted hover:bg-ink/[0.04] hover:text-ink',
+        'group flex items-center gap-3 rounded-full px-3.5 py-2.5 text-[14px] transition-colors duration-200',
+        active ? 'bg-tint font-semibold text-ink' : 'font-medium text-muted hover:bg-tint/60 hover:text-ink',
       )}
     >
       <Icon className={cn('size-[18px]', active ? 'text-primary' : '')} strokeWidth={active ? 2 : 1.6} />

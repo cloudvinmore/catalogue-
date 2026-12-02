@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import QRCode from 'qrcode';
 import { Banknote, Check, Copy, Link2, Loader2, Send } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input, Textarea } from '@/components/ui/form';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Input, Select, Textarea } from '@/components/ui/form';
 import { advanceFigures, formatINR, formatRupees, maxAdditionalAdvance, presetAdvance, whatsappLink } from '@/lib/money';
 import { callApi, patchOrder } from '@/lib/orders-client';
 import type { LinkRow, OrderStatus, PaymentRow } from '@/lib/orders-shared';
@@ -79,31 +79,31 @@ export function PaymentsPanel(p: Props) {
   }
 
   return (
-    <section className="flex flex-col gap-5 rounded-2xl border border-line bg-surface p-4 md:p-5" aria-labelledby="pay-title">
+    <section className="flex flex-col gap-6 rounded-2xl border border-line bg-surface p-5 sm:p-6" aria-labelledby="pay-title">
       <div>
-        <h2 id="pay-title" className="text-lg font-semibold text-balance">
+        <h2 id="pay-title" className="font-display text-[24px] leading-tight font-medium tracking-[-0.01em] text-balance">
           Advance and payment
         </h2>
-        <p className="text-sm text-muted">The prompt-payment discount ({p.advance.rate}%) is earned only on the advance actually paid.</p>
+        <p className="mt-1 text-sm text-muted tabular-nums">The prompt-payment discount ({p.advance.rate}%) is earned only on the advance actually paid.</p>
       </div>
 
-      <dl className="grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
         {[
           ['Order total', formatRupees(p.grandTotal)],
           ['Advance paid', formatRupees(p.advance.paid)],
           ['Discount earned', formatRupees(p.advance.discount)],
           ['Balance payable', formatRupees(p.advance.balance)],
         ].map(([k, v], i) => (
-          <div key={k} className={cn('rounded-xl bg-paper p-3', i === 3 && 'ring-1 ring-primary/15')}>
-            <dt className="text-muted">{k}</dt>
-            <dd className="text-lg font-semibold tabular-nums">{v}</dd>
+          <div key={k} className={cn('min-w-0 rounded-xl border border-line p-3.5', i === 3 ? 'border-primary/30 bg-tint/80' : 'bg-tint/45')}>
+            <dt className="micro text-muted">{k}</dt>
+            <dd className="mt-1 truncate text-lg font-semibold text-ink tabular-nums">{v}</dd>
           </div>
         ))}
       </dl>
 
       {p.status === 'FULLY_PAID' ? (
-        <p className="flex items-center gap-2 rounded-xl border border-ok/30 bg-ok/5 p-3 text-sm font-medium text-ok">
-          <Check className="size-4" /> Paid in full. Nothing left to collect.
+        <p className="flex items-center gap-2 rounded-xl border border-ok/25 bg-ok/[0.07] p-3.5 text-sm font-medium text-ok">
+          <Check className="size-4 shrink-0" /> Paid in full. Nothing left to collect.
         </p>
       ) : null}
 
@@ -112,7 +112,7 @@ export function PaymentsPanel(p: Props) {
           {active ? <ActiveLink link={active} docNumber={p.docNumber} customer={p.customer} mockMode={p.mockMode} /> : null}
 
           <div className="flex flex-col gap-3">
-            <p id="adv-label" className="text-sm font-medium">
+            <p id="adv-label" className="text-[13px] font-semibold text-ink-2">
               Advance to collect now
             </p>
             <div role="group" aria-labelledby="adv-label" className="flex flex-wrap gap-2">
@@ -130,7 +130,10 @@ export function PaymentsPanel(p: Props) {
                   aria-pressed={preset === k}
                   onClick={() => pick(k)}
                   disabled={k !== 'CUSTOM' && room <= 0}
-                  className={cn('h-11 rounded-full border px-4 text-sm font-medium disabled:opacity-40', preset === k ? 'border-primary bg-primary text-on-primary' : 'border-line-strong hover:border-primary')}
+                  className={cn(
+                    'h-11 rounded-full border px-4 text-sm font-semibold tabular-nums transition-colors disabled:opacity-40',
+                    preset === k ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40',
+                  )}
                 >
                   {label}
                 </button>
@@ -149,6 +152,7 @@ export function PaymentsPanel(p: Props) {
                 placeholder="Amount in ₹…"
                 value={amount}
                 aria-invalid={fig.overpaid}
+                className="tabular-nums"
                 onChange={(e) => {
                   setAmount(e.target.value.replace(/[^\d.]/g, '').slice(0, 12));
                   setPreset('CUSTOM');
@@ -156,40 +160,49 @@ export function PaymentsPanel(p: Props) {
               />
             </div>
 
-            <div className="rounded-xl bg-paper p-3 text-sm" aria-live="polite">
+            <div className="rounded-xl border border-line bg-tint/45 p-3.5 text-sm" aria-live="polite">
               {add > 0 && !fig.overpaid ? (
                 <dl className="grid grid-cols-3 gap-3">
-                  <div>
-                    <dt className="text-muted">Advance</dt>
-                    <dd className="font-semibold tabular-nums">{formatRupees(add)}</dd>
+                  <div className="min-w-0">
+                    <dt className="micro text-muted">Advance</dt>
+                    <dd className="mt-1 font-semibold text-ink tabular-nums">{formatRupees(add)}</dd>
                   </div>
-                  <div>
-                    <dt className="text-muted">Discount ({p.advance.rate}%)</dt>
-                    <dd className="font-semibold tabular-nums">{formatRupees(Math.round((fig.discount - p.advance.discount) * 100) / 100)}</dd>
+                  <div className="min-w-0">
+                    <dt className="micro text-muted tabular-nums">Discount ({p.advance.rate}%)</dt>
+                    <dd className="mt-1 font-semibold text-ok tabular-nums">{formatRupees(Math.round((fig.discount - p.advance.discount) * 100) / 100)}</dd>
                   </div>
-                  <div>
-                    <dt className="text-muted">Balance after</dt>
-                    <dd className="font-semibold tabular-nums">{formatRupees(fig.balance)}</dd>
+                  <div className="min-w-0">
+                    <dt className="micro text-muted">Balance after</dt>
+                    <dd className="mt-1 font-semibold text-ink tabular-nums">{formatRupees(fig.balance)}</dd>
                   </div>
                 </dl>
               ) : fig.overpaid ? (
-                <p className="text-danger">That is more than this order needs. The most you can take now is {formatINR(room)}.</p>
+                <p className="text-danger tabular-nums">That is more than this order needs. The most you can take now is {formatINR(room)}.</p>
               ) : (
-                <p className="text-muted">Pick a preset or type an amount to see the discount and balance. You can take up to {formatINR(room)}.</p>
+                <p className="text-muted tabular-nums">Pick a preset or type an amount to see the discount and balance. You can take up to {formatINR(room)}.</p>
               )}
             </div>
           </div>
 
-          <div className="flex flex-col gap-3">
-            <div role="group" aria-label="How is the advance paid" className="inline-flex self-start rounded-full border border-line-strong p-0.5">
+          <div className="flex flex-col gap-3.5">
+            <div role="group" aria-label="How is the advance paid" className="inline-flex max-w-full flex-wrap self-start rounded-full border border-line bg-tint/70 p-1">
               {(
                 [
                   ['LINK', 'Payment link', Link2],
                   ['OFFLINE', 'Cash or bank', Banknote],
                 ] as const
               ).map(([k, label, Icon]) => (
-                <button key={k} type="button" aria-pressed={how === k} onClick={() => setHow(k)} className={cn('inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold', how === k ? 'bg-primary text-on-primary' : 'text-muted hover:text-ink')}>
-                  <Icon className="size-4" /> {label}
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={how === k}
+                  onClick={() => setHow(k)}
+                  className={cn(
+                    'inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors',
+                    how === k ? 'bg-primary text-on-primary shadow-[0_1px_2px_color-mix(in_srgb,var(--ink)_18%,transparent)]' : 'text-muted hover:text-ink',
+                  )}
+                >
+                  <Icon className="size-4" aria-hidden /> {label}
                 </button>
               ))}
             </div>
@@ -197,16 +210,16 @@ export function PaymentsPanel(p: Props) {
             {how === 'LINK' ? (
               <div className="flex flex-wrap items-end gap-3">
                 <div>
-                  <label htmlFor="expiry" className="mb-1.5 block text-sm font-medium">
+                  <label htmlFor="expiry" className="mb-1.5 block text-[13px] font-semibold text-ink-2">
                     Link expires in
                   </label>
-                  <select id="expiry" name="expiry" value={expiry} onChange={(e) => setExpiry(Number(e.target.value))} className="h-11 rounded-lg border border-line-strong bg-surface px-3.5 text-[15px]">
+                  <Select id="expiry" name="expiry" value={expiry} onChange={(e) => setExpiry(Number(e.target.value))} className="w-auto min-w-36 tabular-nums">
                     {[15, 30, 45, 60].map((m) => (
                       <option key={m} value={m}>
                         {m} minutes
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
                 <Button onClick={createLink} disabled={invalid || busy !== null}>
                   {busy === 'link' ? <Loader2 className="animate-spin" /> : <Link2 />} {active ? 'Replace payment link' : 'Create payment link'}
@@ -222,7 +235,16 @@ export function PaymentsPanel(p: Props) {
                       ['BANK_TRANSFER', 'Bank transfer'],
                     ] as const
                   ).map(([k, label]) => (
-                    <button key={k} type="button" aria-pressed={offline === k} onClick={() => setOffline(k)} className={cn('h-11 flex-1 rounded-full border text-sm font-medium', offline === k ? 'border-primary bg-primary text-on-primary' : 'border-line-strong hover:border-primary')}>
+                    <button
+                      key={k}
+                      type="button"
+                      aria-pressed={offline === k}
+                      onClick={() => setOffline(k)}
+                      className={cn(
+                        'h-11 flex-1 rounded-full border text-sm font-semibold transition-colors',
+                        offline === k ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40',
+                      )}
+                    >
                       {label}
                     </button>
                   ))}
@@ -253,21 +275,21 @@ export function PaymentsPanel(p: Props) {
 
       {p.payments.length ? (
         <div>
-          <h3 className="mb-2 text-sm font-semibold">Received</h3>
-          <ul className="divide-y divide-line rounded-xl border border-line text-sm">
+          <h3 className="micro mb-2.5 text-muted">Received</h3>
+          <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface text-sm">
             {p.payments.map((x) => (
-              <li key={x.id} className="flex items-start justify-between gap-3 px-3 py-2.5">
+              <li key={x.id} className="flex items-start justify-between gap-3 px-4 py-3">
                 <div className="min-w-0">
-                  <p className="font-medium">
+                  <p className="font-medium text-ink">
                     {MODE_LABEL[x.mode]}
                     {x.method ? `, ${x.method.toUpperCase()}` : ''}
                   </p>
-                  <p className="truncate text-xs text-muted">
+                  <p className="truncate text-xs text-muted tabular-nums">
                     {when(x.at)}
                     {x.utr ? `, UTR ${x.utr}` : x.reference ? `, ${x.reference}` : ''}
                   </p>
                 </div>
-                <p className="shrink-0 font-semibold tabular-nums">{formatRupees(x.amount)}</p>
+                <p className="shrink-0 font-semibold text-ink tabular-nums">{formatRupees(x.amount)}</p>
               </li>
             ))}
           </ul>
@@ -322,24 +344,31 @@ function ActiveLink({ link, docNumber, customer, mockMode }: { link: LinkRow; do
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-2xl border border-primary/20 bg-paper p-4 md:flex-row md:items-center" aria-label="Active payment link">
+    <div className="flex flex-col gap-4 rounded-2xl border border-line-strong bg-tint/40 p-4 sm:p-5 md:flex-row md:items-center lg:flex-col xl:flex-row" aria-label="Active payment link">
       {qr ? (
-        <img src={qr} alt="QR code for the payment link" width={140} height={140} className="size-36 shrink-0 self-center rounded-xl border border-line bg-white p-1.5" />
+        <img src={qr} alt="QR code for the payment link" width={140} height={140} className="size-36 shrink-0 self-center rounded-xl border border-line bg-surface p-2" />
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <p className="text-lg font-semibold tabular-nums">{formatRupees(link.amount)}</p>
-          <p className={cn('text-sm font-semibold tabular-nums', left !== null && left < 120 ? 'text-danger' : 'text-ink')} role="timer" aria-label="Time left on the link">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xl font-semibold text-ink tabular-nums">{formatRupees(link.amount)}</p>
+          <p
+            className={cn(
+              'rounded-full border px-3 py-1 text-xs font-semibold tabular-nums',
+              left !== null && left < 120 ? 'border-danger/25 bg-danger/[0.06] text-danger' : 'border-line bg-surface text-ink',
+            )}
+            role="timer"
+            aria-label="Time left on the link"
+          >
             {left === null ? '…' : left > 0 ? `${mm}:${ss} left` : 'Expired'}
           </p>
         </div>
-        {link.shortUrl ? <p className="truncate tabular-nums tracking-[0.03em] text-xs text-muted">{link.shortUrl}</p> : null}
+        {link.shortUrl ? <p className="truncate text-xs tracking-[0.03em] text-muted tabular-nums">{link.shortUrl}</p> : null}
         <div className="flex flex-wrap gap-2">
           <a
             href={whatsappLink(customer.whatsapp ?? customer.mobile, text)}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-on-primary hover:bg-primary-hover"
+            className={buttonVariants()}
           >
             <Send className="size-4" /> Send link on WhatsApp
           </a>

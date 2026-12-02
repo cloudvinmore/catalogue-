@@ -17,7 +17,7 @@ export function PriceModeToggle({ mode, locked = false }: { mode: PriceMode; loc
   const [optimistic, setOptimistic] = useOptimistic(mode);
 
   return (
-    <div role="radiogroup" aria-label="Price view" className={cn('flex rounded-full border border-line bg-tint/70 p-[3px]', pending && 'opacity-70')}>
+    <div role="radiogroup" aria-label="Price view" className={cn('inline-flex rounded-full border border-line bg-surface p-0.5', pending && 'opacity-70')}>
       {OPTIONS.map((o) => (
         <button
           key={o.mode}
@@ -33,8 +33,8 @@ export function PriceModeToggle({ mode, locked = false }: { mode: PriceMode; loc
             })
           }
           className={cn(
-            'min-w-12 rounded-full px-3.5 py-1.5 text-[11px] font-semibold tracking-[0.14em] whitespace-nowrap text-muted transition-colors duration-200 hover:text-ink disabled:cursor-not-allowed disabled:opacity-60',
-            optimistic === o.mode && 'bg-surface text-ink shadow-[0_1px_2px_color-mix(in_srgb,var(--ink)_12%,transparent),0_0_0_1px_var(--line)]',
+            'min-w-11 rounded-full px-3.5 py-1.5 text-[11px] font-semibold tracking-[0.12em] whitespace-nowrap transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50',
+            optimistic === o.mode ? 'bg-primary text-on-primary' : 'text-ink-2 hover:bg-tint hover:text-ink',
           )}
         >
           {locked && o.mode === 'dealer' ? <Lock className="mr-1 inline size-3" aria-hidden /> : null}

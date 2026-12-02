@@ -5,6 +5,7 @@ import type { ProductDetail } from '@/lib/catalogue-shared';
 import { categoryHref } from '@/components/category-chips';
 import { InterestTracker } from '@/components/interest-tracker';
 import type { NegotiationData } from '@/components/negotiation-strip';
+import { PriceModeToggle } from '@/components/price-mode-toggle';
 import { ProductShowcase } from '@/components/product-showcase';
 import { Alert } from '@/components/ui/card';
 import { isMrpOnlySegment } from '@/lib/customer-shared';
@@ -49,12 +50,18 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
   // Last check at the client boundary: price-free viewers get no price key at all, MRP-only viewers no DP key.
   const showcase = guardPricePayload(showcaseProps, payloadAccess(viewer), 'showcase');
   const negotiation = await negotiationFor(viewer, detail.id);
+  const showPriceToggle = Boolean(viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6 md:gap-8">
-      <Link href="/catalogue" className="-my-1 inline-flex items-center gap-1.5 self-start rounded-full py-1 pr-3 text-[13px] font-semibold text-muted transition-colors hover:text-ink">
-        <ArrowLeft className="size-4" /> Catalogue
-      </Link>
+    <div className="mx-auto flex max-w-5xl flex-col gap-8">
+      <div className="flex items-center justify-between gap-3">
+        <Link href="/catalogue" className="-my-1 inline-flex items-center gap-1.5 rounded-full py-1 pr-3 text-xs font-medium text-muted transition-colors hover:text-ink">
+          <ArrowLeft className="size-4" /> Catalogue
+        </Link>
+        {showPriceToggle && viewer.priceMode ? (
+          <PriceModeToggle mode={viewer.priceMode} locked={viewer.priceLocked} />
+        ) : null}
+      </div>
 
       {!detail.is_active ? (
         <Alert tone="error" className="flex items-center gap-2">
@@ -65,15 +72,16 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
       {viewer.customer ? <InterestTracker productId={detail.id} visitId={viewer.customer.visitId} /> : null}
       <ProductShowcase product={showcase} initialSku={initialSku} mode={mode} {...(negotiation ? { negotiation } : {})} />
 
-      <section className="grid gap-4 md:grid-cols-2 md:gap-5">
-        <div className="rounded-2xl border border-line bg-surface p-5 md:p-6">
+      <section className="grid gap-8 border-t border-line pt-8 md:grid-cols-2 md:gap-12">
+        <div>
+          <p className="micro mb-1 text-gold-ink">Specifications &amp; craft</p>
           <h2 id="specs-h" className={panelTitle}>
             Specifications
           </h2>
           <table aria-labelledby="specs-h" className="w-full text-sm">
             <tbody className="divide-y divide-line border-t border-line">
               <SpecRow label="Product code">
-                <span className="tabular-nums tracking-[0.06em]">{detail.sku_code}</span>
+                <span className="tracking-[0.04em] tabular-nums">{detail.sku_code}</span>
               </SpecRow>
               {detail.pieces_per_set > 1 ? (
                 <SpecRow label="Pieces per set">
@@ -90,7 +98,7 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
           {detail.categories.length ? (
             <div className="mt-5 flex flex-wrap gap-2">
               {detail.categories.map((c) => (
-                <Link key={c} href={categoryHref(c)} className="rounded-full border border-line px-3.5 py-1.5 text-[13px] font-medium transition-colors hover:border-primary hover:text-primary">
+                <Link key={c} href={categoryHref(c)} className="rounded-full bg-tint px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-soft">
                   {c}
                 </Link>
               ))}
@@ -99,7 +107,7 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
         </div>
 
         {detail.description || detail.manufacturer_info ? (
-          <div className="flex flex-col gap-6 rounded-2xl border border-line bg-surface p-5 md:p-6">
+          <div className="flex flex-col gap-6">
             {detail.description ? (
               <div>
                 <h2 className={panelTitle}>About this product</h2>
@@ -115,19 +123,19 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
           </div>
         ) : null}
       </section>
-      {/* Room for the floating quote bar on phones and tablets (see NegotiationStrip). */}
-      {negotiation?.state === 'ready' ? <div className="h-16 lg:hidden" aria-hidden /> : null}
+      {/* Room for the sticky quote bar on phones and tablets (see NegotiationStrip). */}
+      {negotiation?.state === 'ready' ? <div className="h-24 lg:h-4" aria-hidden /> : null}
     </div>
   );
 }
 
-const panelTitle = 'mb-3 font-display text-[24px] leading-tight font-medium tracking-[-0.01em]';
+const panelTitle = 'mb-3 font-display text-xl font-bold tracking-[-0.02em] text-ink';
 
 /** Spec sheet row: tracked caption on the left, the value in the body face on the right, hairline between rows. */
 function SpecRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <tr>
-      <th scope="row" className="micro w-[44%] py-3 pr-4 text-left align-top font-semibold tracking-[0.12em] text-muted">
+      <th scope="row" className="w-[44%] py-3 pr-4 text-left align-top text-xs font-medium text-muted">
         {label}
       </th>
       <td className="py-3 align-top break-words text-ink">{children}</td>

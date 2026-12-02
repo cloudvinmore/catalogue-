@@ -10,6 +10,13 @@ import { safeNextPath } from '@/lib/utils';
 const PUBLIC_PATHS = ['/login', '/owner/login', '/api/auth/employee-lookup', '/api/webauthn/login/', '/api/webhooks/'];
 
 /**
+ * Installable-app files a browser fetches without the session (they hold no data: names, colours, icons, a static offline page and
+ * the service worker that caches only static files). Most never reach middleware (see `config.matcher`); listed here too so a
+ * matcher change cannot turn them into a /login redirect. The owner manifest is reached only from the owner door's own HTML.
+ */
+const PUBLIC_APP_FILES = ['/manifest.webmanifest', '/owner/manifest.webmanifest', '/sw.js', '/offline.html', '/icon.svg', '/favicon.ico', '/apple-touch-icon.png', '/icons/'];
+
+/**
  * Role / flag gates, checked here as well as in the server layouts, pages and actions (defence in depth). First match wins, so
  * the two catalogue prefixes come before /admin: a catalogue editor (manage_products, never warehouse or production: SQL
  * ceiling) opens products, bulk import, Home banners and QR stickers, and every other /admin page (staff, leads, claims,
@@ -40,7 +47,7 @@ function redirectTo(request: NextRequest, target: string) {
 }
 
 function isPublic(pathname: string) {
-  return PUBLIC_PATHS.some((p) => (p.endsWith('/') ? pathname.startsWith(p) : pathname === p));
+  return [...PUBLIC_PATHS, ...PUBLIC_APP_FILES].some((p) => (p.endsWith('/') ? pathname.startsWith(p) : pathname === p));
 }
 
 /**
@@ -115,7 +122,8 @@ export async function middleware(request: NextRequest) {
 
 // api/local-supabase/* is the dev-only proxy to a local Supabase (a rewrite that exists only with a local URL). It carries its
 // own bearer token, so middleware (a session refresh per proxied photo) is skipped there. Its body limit for claim videos is
-// raised in next.config.ts. With a real Supabase the path is simply a 404.
+// raised in next.config.ts. With a real Supabase the path is simply a 404. The app-install files (staff manifest, service worker,
+// offline page, icons) skip middleware too; /owner/manifest.webmanifest goes through it and is let in by PUBLIC_APP_FILES.
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|robots.txt|api/local-supabase/).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|sw.js|offline.html|apple-touch-icon.png|icons/|robots.txt|api/local-supabase/).*)'],
 };

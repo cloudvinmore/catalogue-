@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { requireSession } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
+import { InstallAppButton } from '@/components/install-app-button';
 import { PasskeyManager, type PasskeyItem } from '@/components/passkey-manager';
 import { ROLE_LABEL } from '@/lib/types';
 import { removePasskey } from './actions';
@@ -22,6 +23,10 @@ export default async function AccountPage() {
         </p>
       </div>
       <PasskeyManager userId={profile.id} items={(data ?? []) as PasskeyItem[]} remove={removePasskey} />
+      {/* Staff app only. Not for the owner: the staff app opens the staff door when signed out, which refuses the owner. */}
+      {profile.role !== 'super_admin' ? (
+        <InstallAppButton variant="card" title="Install INDFURN App" description="Open the catalogue from your home screen, full screen, without the browser bar." />
+      ) : null}
     </div>
   );
 }

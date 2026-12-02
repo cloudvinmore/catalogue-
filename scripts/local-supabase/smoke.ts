@@ -129,17 +129,9 @@ async function main() {
   const del = await a.from('products').delete().eq('id', smokeProd.data!.id);
   check('delete product', !del.error, del.error);
 
-  // claims: insert + RLS
-  const claim = await w.from('damage_claims').insert({ sku_scanned: 'WL-DC-101', claim_type: 'TRANSIT_DAMAGE', photos: [], notes: 'smoke', status: 'OPEN' }).select('id, logged_by, status').single();
-  check('warehouse can log a claim (logged_by defaults to auth.uid())', claim.data?.logged_by === wh.id, claim.error);
-  const sClaims = await s.from('damage_claims').select('id');
-  check('sales cannot see the warehouse claims', sClaims.data?.length === 0, sClaims.error ?? sClaims.data);
-  const aClaims = await a.from('damage_claims').select('id, logger:profiles!logged_by(full_name, employee_code)');
-  check('admin sees all claims; embedded to-one via FK hint profiles!logged_by', (aClaims.data?.length ?? 0) >= 1 && !aClaims.error && aClaims.data!.every((c) => typeof (c.logger as { employee_code?: string } | null)?.employee_code === 'string'), aClaims.error ?? aClaims.data);
-  await a.from('damage_claims').update({ status: 'UNDER_REVIEW', resolution_note: 'checking' }).eq('id', claim.data!.id);
-  const reviewed = await a.from('damage_claims').select('status, reviewed_by').eq('id', claim.data!.id).single();
-  check('admin update + review trigger stamps reviewed_by', reviewed.data?.status === 'UNDER_REVIEW' && reviewed.data.reviewed_by === admin.id, reviewed.error ?? reviewed.data);
-  await svc.from('damage_claims').delete().eq('id', claim.data!.id);
+  // claims: unlinked claims without a delivered order are rejected (010); full delivered-order claim lifecycle runs below
+  const unlinkedClaim = await w.from('damage_claims').insert({ sku_scanned: 'WL-DC-101', claim_type: 'TRANSIT_DAMAGE', photos: [], notes: 'smoke', status: 'OPEN' });
+  check('db refuses logging a claim without a delivered order (010)', !!unlinkedClaim.error, unlinkedClaim.data);
 
   const settings = await a.from('app_settings').upsert([{ key: 'smoke_key', value: { a: 1 } }], { onConflict: 'key' });
   check('upsert with onConflict', !settings.error, settings.error);
@@ -268,10 +260,9 @@ async function main() {
     const intr = await s.from('customer_visits').select('interested_product_ids, interested_categories').eq('id', second.data as string).single();
     check('record_visit_interest appends product + categories, de-duplicated', intr.data?.interested_product_ids?.length === prodRows.length && new Set(intr.data?.interested_categories).size === intr.data?.interested_categories?.length && (intr.data?.interested_categories?.length ?? 0) > 0, intr.data);
     const wClaimLink = await w.from('damage_claims').insert({ customer_id: cid, sku_scanned: 'ZZ', claim_type: 'TRANSIT_DAMAGE', photos: [`claims/${wh.id}/x.webp`], status: 'OPEN', logged_by: wh.id });
-    check('warehouse cannot log a claim linked to a customer (RLS)', !!wClaimLink.error, wClaimLink.data);
+    check('warehouse cannot log an unlinked claim for a customer (RLS + 010)', !!wClaimLink.error, wClaimLink.data);
     const sClaim = await s.from('damage_claims').insert({ customer_id: cid, sku_scanned: 'ZZ-SMOKE-CLAIM', claim_type: 'TRANSIT_DAMAGE', photos: [`claims/${sales.id}/x.webp`], status: 'OPEN', logged_by: sales.id });
-    check('sales can log a claim linked to a customer', !sClaim.error, sClaim.error);
-    await svc.from('damage_claims').delete().eq('sku_scanned', 'ZZ-SMOKE-CLAIM');
+    check('sales cannot log a claim for a customer without a delivered order (010)', !!sClaim.error, sClaim.data);
     const sDel = await s.from('customers').delete({ count: 'exact' }).eq('id', cid);
     check('sales cannot delete customers (admin only)', sDel.count === 0, sDel);
     const aDel = await a.from('customers').delete({ count: 'exact' }).eq('id', cid);
@@ -310,6 +301,7 @@ async function main() {
     const read = (file: string) => fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8').replace(/\r\n/g, '\n');
     const m008 = read('008_manager_hierarchy_permissions.sql');
     const m009 = read('009_catalogue_editor_and_claim_video.sql');
+    const m010 = read('010_delivered_order_claims.sql');
     const m001 = read('001_initial_schema.sql');
     const m002 = read('002_rls_policies.sql');
     const blockOf = (src: string, tag: string) => {
@@ -320,6 +312,7 @@ async function main() {
     const mirrors: [string, string, string][] = [
       ['008:enum', m008, m001], ['008:columns', m008, m001], ['008:functions', m008, m001], ['008:policies', m008, m002],
       ['009:claims', m009, m001], ['009:upsert', m009, m001], ['009:bucket', m009, m001], ['009:access', m009, m002],
+      ['010:claims', m010, m001], ['010:access', m010, m002],
     ];
     for (const [tag, source, mirror] of mirrors) {
       const src = blockOf(source, tag);
@@ -707,15 +700,50 @@ async function main() {
     const imp = planImport([{ sku_code: 'ZZ-IMP-1', name: 'Import probe', brand: 'General', categories: 'Chair', dp_price: 100, mrp_price: 200, color_name: 'Red', frame_material: 'Steel', leg_base: 'Metal frame with leg', finish: 'Matt black' }, { sku_code: 'ZZ-IMP-2', name: 'Old template', brand: 'General', categories: 'Chair', dp_price: 100, mrp_price: 200, color_name: 'Red', material: 'Rubber wood' }]);
     check('Excel import: frame_material / leg_base / finish columns, and an old material column becomes Frame material', imp.issues.length === 0 && imp.products[0]?.specs.leg_base === 'Metal frame with leg' && imp.products[0]?.specs.finish === 'Matt black' && imp.products[1]?.specs.frame_material === 'Rubber wood', imp);
 
-    // claim videos: video_path format and the evidence-folder trigger (the storage rules are checked at the end)
+    // claim videos + delivered-order guard trigger & price-free RPC (010)
     const zzGry = (await svc.from('product_variants').select('id').eq('variant_sku', `${ZZ}-GRY`).single()).data?.id;
-    const own = await w.from('damage_claims').insert({ product_id: zzId, variant_id: zzGry, sku_scanned: `${ZZ}-GRY`, claim_type: 'TRANSIT_DAMAGE', photos: [`claims/${wh.id}/${crypto.randomUUID()}.webp`], video_path: `claims/${wh.id}/${crypto.randomUUID()}.mp4`, status: 'OPEN' }).select('id, video_path').single();
-    const foreignVideo = await w.from('damage_claims').insert({ sku_scanned: ZZ, claim_type: 'TRANSIT_DAMAGE', photos: [], video_path: `claims/${sales.id}/${crypto.randomUUID()}.mp4`, status: 'OPEN' });
-    const foreignPhoto = await w.from('damage_claims').insert({ sku_scanned: ZZ, claim_type: 'TRANSIT_DAMAGE', photos: [`claims/${sales.id}/${crypto.randomUUID()}.webp`], status: 'OPEN' });
-    const badPath = await w.from('damage_claims').insert({ sku_scanned: ZZ, claim_type: 'TRANSIT_DAMAGE', photos: [], video_path: `claims/${wh.id}/clip.avi`, status: 'OPEN' });
-    check('a claim saves a colour (variant) and a clip from your own folder', !own.error && !!own.data?.video_path, own.error);
+    const rajeshId = '10000000-0000-4000-8000-000000000001';
+    const zzDraft = (await s.from('orders_quotes').insert({ customer_id: rajeshId, created_by: sales.id, pricing_tier: 'DP', gst_type: 'INTRA_STATE', subtotal: 8000, gst_amount: 1440, grand_total: 9440, balance_payable: 9440, notes: 'Smoke draft (not delivered)' }).select('id').single()).data!;
+    const zzDraftItem = (await s.from('order_items').insert({ order_id: zzDraft.id, product_id: zzId, variant_id: zzGry, sku_snapshot: `${ZZ}-GRY`, name_snapshot: 'Zebrano smoke lounger', color_snapshot: 'Grey', requested_qty: 2, base_unit_price: 4000, discount_value: 0, net_unit_price: 4000, gst_rate: 18, line_total: 8000 }).select('id').single()).data!;
+
+    const zzOrd = (await s.from('orders_quotes').insert({ customer_id: rajeshId, created_by: sales.id, pricing_tier: 'DP', gst_type: 'INTRA_STATE', subtotal: 8000, gst_amount: 1440, grand_total: 9440, balance_payable: 9440, notes: 'Smoke delivered PI order' }).select('id').single()).data!;
+    const zzOrdItem = (await s.from('order_items').insert({ order_id: zzOrd.id, product_id: zzId, variant_id: zzGry, sku_snapshot: `${ZZ}-GRY`, name_snapshot: 'Zebrano smoke lounger', color_snapshot: 'Grey', requested_qty: 2, base_unit_price: 4000, discount_value: 0, net_unit_price: 4000, gst_rate: 18, line_total: 8000 }).select('id').single()).data!;
+    await s.rpc('request_stock_check', { p_order: zzOrd.id });
+    await s.rpc('confirm_stock_verified', { p_order: zzOrd.id, p_items: [{ id: zzOrdItem.id, verified_qty: 2, line_total: 8000 }], p_totals: { subtotal: 8000, item_discount_total: 0, gst_amount: 1440, grand_total: 9440 }, p_notes: 'Smoke stock ok' });
+    await s.rpc('lock_pi', { p_order: zzOrd.id });
+
+    // Undelivered locked PI cannot be claimed; warehouse cannot call mark_order_delivered; anon cannot call RPCs
+    const beforeDeliverClaim = await w.from('damage_claims').insert({ order_id: zzOrd.id, order_item_id: zzOrdItem.id, customer_id: rajeshId, product_id: zzId, variant_id: zzGry, sku_scanned: `${ZZ}-GRY`, quantity: 1, claim_type: 'TRANSIT_DAMAGE', photos: [`claims/${wh.id}/${crypto.randomUUID()}.webp`], status: 'OPEN' });
+    const whDeliver = await w.rpc('mark_order_delivered', { p_order: zzOrd.id });
+    const draftDeliver = await s.rpc('mark_order_delivered', { p_order: zzDraft.id });
+    const okDeliver = await s.rpc('mark_order_delivered', { p_order: zzOrd.id });
+    const anonDeliver = await mk(ANON_KEY).rpc('mark_order_delivered', { p_order: zzOrd.id });
+    const anonEligible = await mk(ANON_KEY).rpc('list_claimable_orders', {});
+    check('delivery RPC: requires locked PI & order handler; anon/warehouse/draft refused; delivered claim rejected before delivery', !!beforeDeliverClaim.error && !!whDeliver.error && !!draftDeliver.error && !okDeliver.error && !!anonDeliver.error && !!anonEligible.error, { beforeDeliverClaim: beforeDeliverClaim.error, whDeliver: whDeliver.error, draftDeliver: draftDeliver.error, okDeliver: okDeliver.error });
+
+    const wEligible = await w.rpc('list_claimable_orders', { p_sku: ZZ });
+    const wEligibleJson = JSON.stringify(wEligible.data ?? []);
+    const wHasZz = ((wEligible.data ?? []) as { order_id: string }[]).some((o) => o.order_id === zzOrd.id);
+    const wHasDraft = ((wEligible.data ?? []) as { order_id: string }[]).some((o) => o.order_id === zzDraft.id);
+    check('list_claimable_orders: returns delivered PI to warehouse without drafts or any price keys', !wEligible.error && wHasZz && !wHasDraft && !/dp_price|mrp_price|price_delta|grand_total|subtotal|gst_amount|net_unit_price/.test(wEligibleJson), { err: wEligible.error, count: (wEligible.data ?? []).length });
+
+    const own = await w.from('damage_claims').insert({ order_id: zzOrd.id, order_item_id: zzOrdItem.id, customer_id: rajeshId, product_id: zzId, variant_id: zzGry, sku_scanned: `${ZZ}-GRY`, quantity: 1, claim_type: 'TRANSIT_DAMAGE', photos: [`claims/${wh.id}/${crypto.randomUUID()}.webp`], video_path: `claims/${wh.id}/${crypto.randomUUID()}.mp4`, status: 'OPEN' }).select('id, video_path, order_id, order_item_id, logged_by').single();
+    const draftClaim = await w.from('damage_claims').insert({ order_id: zzDraft.id, order_item_id: zzDraftItem.id, customer_id: rajeshId, product_id: zzId, variant_id: zzGry, sku_scanned: `${ZZ}-GRY`, quantity: 1, claim_type: 'TRANSIT_DAMAGE', photos: [], status: 'OPEN' });
+    const overQty = await w.from('damage_claims').insert({ order_id: zzOrd.id, order_item_id: zzOrdItem.id, customer_id: rajeshId, sku_scanned: `${ZZ}-GRY`, quantity: 99, claim_type: 'TRANSIT_DAMAGE', photos: [], status: 'OPEN' });
+    const wrongSku = await w.from('damage_claims').insert({ order_id: zzOrd.id, order_item_id: zzOrdItem.id, customer_id: rajeshId, sku_scanned: `${ZZ}-SGE`, quantity: 1, claim_type: 'TRANSIT_DAMAGE', photos: [], status: 'OPEN' });
+    const foreignVideo = await w.from('damage_claims').insert({ order_id: zzOrd.id, order_item_id: zzOrdItem.id, sku_scanned: `${ZZ}-GRY`, quantity: 1, claim_type: 'TRANSIT_DAMAGE', photos: [], video_path: `claims/${sales.id}/${crypto.randomUUID()}.mp4`, status: 'OPEN' });
+    const foreignPhoto = await w.from('damage_claims').insert({ order_id: zzOrd.id, order_item_id: zzOrdItem.id, sku_scanned: `${ZZ}-GRY`, quantity: 1, claim_type: 'TRANSIT_DAMAGE', photos: [`claims/${sales.id}/${crypto.randomUUID()}.webp`], status: 'OPEN' });
+    const badPath = await w.from('damage_claims').insert({ order_id: zzOrd.id, order_item_id: zzOrdItem.id, sku_scanned: `${ZZ}-GRY`, quantity: 1, claim_type: 'TRANSIT_DAMAGE', photos: [], video_path: `claims/${wh.id}/clip.avi`, status: 'OPEN' });
+    check('a claim saves order_id, order_item_id, colour and clip from own folder (warehouse allowed for delivered PI)', !own.error && !!own.data?.video_path && own.data.order_id === zzOrd.id && own.data.order_item_id === zzOrdItem.id, own.error);
+    check('claims against drafts, over-quantity or mismatched SKU are refused by the database', !!draftClaim.error && !!overQty.error && !!wrongSku.error, { draft: draftClaim.error?.message, overQty: overQty.error?.message, wrongSku: wrongSku.error?.message });
     check("a clip or photo from someone else's folder, or a malformed clip path, is refused by the database", !!foreignVideo.error && /video/.test(foreignVideo.error.message) && !!foreignPhoto.error && /photos/.test(foreignPhoto.error.message) && !!badPath.error, { foreignVideo: foreignVideo.error?.message, foreignPhoto: foreignPhoto.error?.message, badPath: badPath.error?.message });
-    if (own.data) await svc.from('damage_claims').delete().eq('id', own.data.id);
+    if (own.data) {
+      await a.from('damage_claims').update({ status: 'UNDER_REVIEW', resolution_note: 'checking delivered order claim' }).eq('id', own.data.id);
+      const rev = await a.from('damage_claims').select('status, reviewed_by').eq('id', own.data.id).single();
+      check('admin review trigger stamps reviewed_by on delivered-order claims', rev.data?.status === 'UNDER_REVIEW' && rev.data.reviewed_by === admin.id, rev.error ?? rev.data);
+      await svc.from('damage_claims').delete().eq('id', own.data.id);
+    }
+    await svc.from('orders_quotes').delete().eq('id', zzDraft.id);
   }
 
   // ---- app routes + passkeys (needs `npm run dev:local`; skipped when the app is not running) ----
@@ -1332,13 +1360,19 @@ async function main() {
     const lateHook = await (await hook(mkEvent(gwId, linkAmt, `${payId}_late`), sign(mkEvent(gwId, linkAmt, `${payId}_late`)))).json();
     check('A late webhook for an already-paid link is not credited again', Number((await svc.from('orders_quotes').select('advance_paid').eq('id', piId).single()).data?.advance_paid) === Number(paid.advance_paid), lateHook);
 
-    // screens
+    // delivery confirmation on locked PI + screens
+    const whDeliverHttp = await api('PATCH', `/api/orders/${piId}`, { op: 'mark_delivered' }, whCookie);
+    const salesDeliverHttp = await api('PATCH', `/api/orders/${piId}`, { op: 'mark_delivered' }, salesCookie);
+    const cancelDeliveredHttp = await api('PATCH', `/api/orders/${piId}`, { op: 'cancel' }, salesCookie);
+    const deliveredRow = (await svc.from('orders_quotes').select('delivered_at, delivered_by').eq('id', piId).single()).data;
+    check('Mark delivered API: warehouse denied (403), sales confirms delivery, delivered PI cannot be cancelled', whDeliverHttp.res.status === 403 && salesDeliverHttp.res.status === 200 && Boolean(deliveredRow?.delivered_at) && deliveredRow?.delivered_by === sales.id && cancelDeliveredHttp.res.status === 409, { wh: whDeliverHttp.res.status, sales: salesDeliverHttp.out, deliveredRow, cancel: cancelDeliveredHttp.res.status });
+
     const list = await (await call('/orders', { cookie: salesCookie })).text();
     const listPi = await (await call('/orders?group=paid', { cookie: salesCookie })).text();
     const listQt = await (await call('/orders?group=quotation', { cookie: adminCk })).text();
-    check('/orders lists documents; the Paid and Quotations filters work; the owner sees it too', list.includes('Orders') && listPi.includes(lock.out.docNumber) && listQt.includes(q.out.docNumber) && !listPi.includes(q.out.docNumber));
+    check('/orders lists documents; shows Delivered badge; Paid and Quotations filters work', list.includes('Orders') && listPi.includes(lock.out.docNumber) && /Delivered/.test(listPi) && listQt.includes(q.out.docNumber) && !listPi.includes(q.out.docNumber));
     const piPage = await (await call(`/orders/${piId}`, { cookie: salesCookie })).text();
-    check('the PI page shows the advance block, balance and received payments', /Advance and payment/.test(piPage) && /Paid in full/.test(piPage) && /Received/.test(piPage) && /Discount earned/.test(piPage));
+    check('the PI page shows the advance block, delivery confirmation and Returns & Damage Claims panel', /Advance and payment/.test(piPage) && /Paid in full/.test(piPage) && /Received/.test(piPage) && /Discount earned/.test(piPage) && /Delivered ·/.test(piPage) && /Returns &amp; Damage Claims/.test(piPage));
     const strip = await (await call(`/products/${one.data!.id}`, { cookie: asCustomer(b2b) })).text();
     const stripRetail = await (await call(`/products/${one.data!.id}`, { cookie: asCustomer(retail) })).text();
     check('B2B product page shows the add-to-draft strip; retail shows it too but with no dealer price anywhere', /Add to draft|Update draft/.test(strip) && /Add to draft|Update draft/.test(stripRetail) && !DP.test(stripRetail));
@@ -1649,35 +1683,59 @@ async function main() {
       const fuzzy = (await (await call('/api/search?q=zebrno', { cookie: iwCookie })).json()) as { hits: SearchHit[] };
       check('top-bar search carries no colours unless asked; a misspelt "zebrno" still finds the product', plain.hits.every((h) => !('colours' in h)) && fuzzy.hits.some((h) => h.sku_code === ZZ), { plain: plain.hits.length, fuzzy: fuzzy.hits.map((h) => h.sku_code) });
 
-      // claim form: name finder + scan shortcut, a scanned product SKU asks for the colour
+      // eligible-orders API + claim form: delivered PI orders only, 2-way selector, zero price leak for warehouse
+      const eligRes = await call(`/api/claims/eligible-orders?sku=${ZZ}`, { cookie: staffCookie });
+      const eligText = await eligRes.text();
+      const eligJson = JSON.parse(eligText) as { ok?: boolean; orders?: { order_id: string; doc_number: string; customer_id: string; items: { order_item_id: string; variant_sku: string; quantity: number }[] }[] };
+      const accEligCookie = await cookieFor(accUser.code, accUser.password);
+      const accElig = await call('/api/claims/eligible-orders', { cookie: accEligCookie });
+      const zzDelivered = eligJson.orders?.find((o) => o.items.some((i) => i.variant_sku === `${ZZ}-GRY`));
+      const zzDeliveredItem = zzDelivered?.items.find((i) => i.variant_sku === `${ZZ}-GRY`);
+      check('/api/claims/eligible-orders (warehouse): returns delivered orders only with zero prices; accounts (no log_claims) gets 403', eligRes.status === 200 && Boolean(zzDelivered) && Boolean(zzDeliveredItem) && !PRICE_LEAK.test(eligText) && accElig.status === 403, { status: eligRes.status, acc: accElig.status, count: eligJson.orders?.length });
+
       const finder = await (await call('/claims/new', { cookie: staffCookie })).text();
-      check('/claims/new: find the product by name, with the scan shortcut beside it and an optional video', /Type the name, like Sutton/.test(finder) && /href="\/scan\?then=claim"/.test(finder) && /Add video/.test(finder));
+      check('/claims/new (warehouse): delivered-order selector, scan shortcut and optional video with zero price leak', /Select Delivered Order/.test(finder) && /Delivered PI orders only/.test(finder) && /href="\/scan\?then=claim"/.test(finder) && /Add video/.test(finder) && !PRICE_LEAK.test(finder));
       const scanned = await (await call(`/claims/new?sku=${ZZ}`, { cookie: staffCookie })).text();
-      check('/claims/new?sku=<product SKU>: the product with its colour swatches, waiting for a tap', /Zebrano smoke lounger/.test(scanned) && /Tap the colour of the damaged item/.test(scanned) && /Sage/.test(scanned) && /Grey/.test(scanned) && !PRICE_LEAK.test(scanned));
+      check('/claims/new?sku=<product SKU>: finds delivered order with that SKU, waiting to pick the ordered item', Boolean(zzDelivered) && scanned.includes(zzDelivered!.doc_number) && /Zebrano smoke lounger/.test(scanned) && !PRICE_LEAK.test(scanned));
       const scanForClaim = await (await call('/scan?then=claim', { cookie: staffCookie })).text();
       check('/scan?then=claim tells staff the scan goes back to the claim form', /Scan the damaged item/.test(scanForClaim));
 
-      // createClaim server action: name + colour pick (a colour SKU) and a clip, checked against what Storage stored
+      // createClaim server action: links order_id + order_item_id + customer_id + quantity + clip, refuses unlinked / over-qty claims
       const claimPhoto = `claims/${staffId}/${crypto.randomUUID()}.webp`;
       const clipPath = `claims/${staffId}/${crypto.randomUUID()}.mp4`;
       await staffClient.storage.from('claim-photos').upload(claimPhoto, webpBytes(), { contentType: 'image/webp' });
       const clipUp = await staffClient.storage.from(CLAIM_VIDEO_BUCKET).upload(clipPath, new Blob([new Uint8Array(64 * 1024)], { type: 'video/mp4' }), { contentType: 'video/mp4' });
       const claimId = await actionIdOf('/claims/new', 'createClaim', staffCookie);
-      const claimInput = { sku: `${ZZ}-GRY`, claim_type: 'TRANSIT_DAMAGE', notes: 'smoke: picked by name and colour', photos: [claimPhoto] };
+      const claimInput = {
+        order_id: zzDelivered!.order_id,
+        order_item_id: zzDeliveredItem!.order_item_id,
+        quantity: 1,
+        customer_id: zzDelivered!.customer_id,
+        sku: `${ZZ}-GRY`,
+        claim_type: 'TRANSIT_DAMAGE',
+        notes: 'smoke: linked to delivered order',
+        photos: [claimPhoto],
+      };
       const okClaim = await runAction('/claims/new', claimId, [{ ...claimInput, video_path: clipPath }], staffCookie);
-      const saved = okClaim?.data?.id ? (await svc.from('damage_claims').select('product_id, variant_id, sku_scanned, video_path, logged_by').eq('id', okClaim.data.id).single()).data : null;
+      const okClaimId = (okClaim as { id?: string } | null)?.id;
+      const saved = okClaimId ? (await svc.from('damage_claims').select('order_id, order_item_id, customer_id, quantity, product_id, variant_id, sku_scanned, video_path, logged_by').eq('id', okClaimId).single()).data : null;
       const gry = (await svc.from('product_variants').select('id').eq('variant_sku', `${ZZ}-GRY`).single()).data?.id;
-      check('createClaim: a name + colour pick saves product_id, variant_id and the clip', !clipUp.error && okClaim?.ok === true && saved?.product_id === zzId && saved?.variant_id === gry && saved?.video_path === clipPath && saved?.logged_by === staffId, { clipUp: clipUp.error, okClaim, saved });
+      check('createClaim: delivered order + item pick saves order_id, order_item_id, customer_id, quantity, product_id, variant_id and clip', !clipUp.error && okClaim?.ok === true && saved?.order_id === zzDelivered?.order_id && saved?.order_item_id === zzDeliveredItem?.order_item_id && saved?.customer_id === zzDelivered?.customer_id && saved?.quantity === 1 && saved?.product_id === zzId && saved?.variant_id === gry && saved?.video_path === clipPath && saved?.logged_by === staffId, { clipUp: clipUp.error, okClaim, saved });
+
+      const missingOrder = await runAction('/claims/new', claimId, [{ sku: `${ZZ}-GRY`, claim_type: 'TRANSIT_DAMAGE', notes: 'no order', photos: [claimPhoto] }], staffCookie);
+      const tooMany = await runAction('/claims/new', claimId, [{ ...claimInput, quantity: 99 }], staffCookie);
       const foreign = await runAction('/claims/new', claimId, [{ ...claimInput, video_path: `claims/${wh.id}/${crypto.randomUUID()}.mp4` }], staffCookie);
       const avi = await runAction('/claims/new', claimId, [{ ...claimInput, video_path: `claims/${staffId}/${crypto.randomUUID()}.avi` }], staffCookie);
       const missing = await runAction('/claims/new', claimId, [{ ...claimInput, video_path: `claims/${staffId}/${crypto.randomUUID()}.mp4` }], staffCookie);
-      check("createClaim refuses someone else's clip, a non-video path and a clip that was never uploaded", foreign?.ok === false && avi?.ok === false && missing?.ok === false && /did not finish uploading/.test(missing?.error ?? ''), { foreign, avi, missing });
+      check('createClaim refuses unlinked claims, over-quantity, foreign clips, non-video paths and missing uploads', missingOrder?.ok === false && tooMany?.ok === false && foreign?.ok === false && avi?.ok === false && missing?.ok === false && /did not finish uploading/.test(missing?.error ?? ''), { missingOrder, tooMany, foreign, avi, missing });
 
-      // the clip plays back for its uploader and the owner (signed URL, byte ranges), and nobody else gets a link
+      // /claims (warehouse): shows video + PI number as plain text (NO /orders/ link or price leak); /orders/[id] (sales) + /admin/claims (owner) show linked claim
       const mine = await (await call('/claims', { cookie: staffCookie })).text();
       const reviewHtml = await (await call('/admin/claims?status=OPEN', { cookie: adminCk })).text();
+      const salesOrderHtml = await (await call(`/orders/${zzDelivered!.order_id}`, { cookie: salesCookie })).text();
       const videoSrc = /<video[^>]+src="([^"]+claim-videos[^"]+)"/.exec(mine)?.[1]?.replace(/&amp;/g, '&');
-      check('/claims and /admin/claims show the clip in a video player (signed URL)', !!videoSrc && /token=/.test(videoSrc) && /<video[^>]+claim-videos/.test(reviewHtml), videoSrc);
+      check('/claims and /admin/claims show linked PI number and clip player; warehouse gets zero order links or prices', !!videoSrc && /token=/.test(videoSrc) && mine.includes(zzDelivered!.doc_number) && !mine.includes(`/orders/${zzDelivered!.order_id}`) && !PRICE_LEAK.test(mine) && /<video[^>]+claim-videos/.test(reviewHtml) && reviewHtml.includes(zzDelivered!.doc_number), { videoSrc, hasPi: mine.includes(zzDelivered!.doc_number) });
+      check('/orders/[id] (sales) displays the warehouse-logged claim inside Returns & Damage Claims', /Returns &amp; Damage Claims/.test(salesOrderHtml) && /smoke: linked to delivered order/.test(salesOrderHtml));
       if (videoSrc) {
         const ranged = await fetch(new URL(videoSrc, APP), { headers: { range: 'bytes=0-99' } });
         check('the clip is served with byte ranges (206), as a video player and iOS Safari expect', ranged.status === 206 && ranged.headers.get('content-range') === `bytes 0-99/${64 * 1024}` && (await ranged.arrayBuffer()).byteLength === 100, { status: ranged.status, range: ranged.headers.get('content-range') });
@@ -1694,9 +1752,119 @@ async function main() {
       const storedSize = (listed.data?.[0]?.metadata as { size?: number } | undefined)?.size;
       check('a 12 MB clip uploaded through the app proxy arrives whole (no 10 MB middleware cut)', proxied.status === 200 && storedSize === big.length, { status: proxied.status, storedSize });
 
-      if (okClaim?.data?.id) await svc.from('damage_claims').delete().eq('id', okClaim.data.id);
+      if (okClaimId) await svc.from('damage_claims').delete().eq('id', okClaimId);
       await svc.storage.from(CLAIM_VIDEO_BUCKET).remove([clipPath, bigPath]);
       await svc.storage.from('claim-photos').remove([claimPhoto]);
+    }
+
+    // ---- PWA: separate staff and owner apps, a static-only service worker, the owner app never named on staff screens ----
+    {
+      const PRICE_LEAK = /dp_price|mrp_price|price_delta|₹|\\?"(?:dp|mrp)\\?"\s*:/;
+      type Manifest = { id?: string; start_url?: string; display?: string; icons?: { src: string; sizes: string; purpose?: string }[] };
+      const readJson = async (r: Response) => {
+        const text = await r.text();
+        try {
+          return { text, data: JSON.parse(text) as Manifest };
+        } catch {
+          return { text, data: null };
+        }
+      };
+
+      const staffRes = await call('/manifest.webmanifest');
+      const staff = await readJson(staffRes);
+      check(
+        '/manifest.webmanifest: 200 JSON for a signed-out browser, id and start_url "/", standalone, no mention of /owner',
+        staffRes.status === 200 && staff.data?.id === '/' && staff.data?.start_url === '/' && staff.data?.display === 'standalone' && !/owner/i.test(staff.text),
+        { status: staffRes.status, body: staff.text.slice(0, 160) },
+      );
+      const sizes = (m: Manifest | null) => (m?.icons ?? []).map((i) => `${i.sizes}${i.purpose === 'maskable' ? ' maskable' : ''}`);
+      check('staff manifest lists a 192, a 512 and a maskable 512 icon', ['192x192', '512x512', '512x512 maskable'].every((s) => sizes(staff.data).includes(s)), sizes(staff.data));
+
+      const ownerRes = await call('/owner/manifest.webmanifest');
+      const owner = await readJson(ownerRes);
+      check(
+        '/owner/manifest.webmanifest: 200 manifest JSON, id "/owner", start_url "/owner/login", X-Robots-Tag noindex, never cached',
+        ownerRes.status === 200 &&
+          owner.data?.id === '/owner' &&
+          owner.data?.start_url === '/owner/login' &&
+          (ownerRes.headers.get('content-type') ?? '').includes('application/manifest+json') &&
+          /noindex/i.test(ownerRes.headers.get('x-robots-tag') ?? '') &&
+          /no-store/.test(ownerRes.headers.get('cache-control') ?? ''),
+        { status: ownerRes.status, type: ownerRes.headers.get('content-type'), robots: ownerRes.headers.get('x-robots-tag'), body: owner.text.slice(0, 160) },
+      );
+      check('owner manifest lists a 192, a 512 and a maskable 512 icon, all owner variants', ['192x192', '512x512', '512x512 maskable'].every((s) => sizes(owner.data).includes(s)) && (owner.data?.icons ?? []).every((i) => /\/icons\/owner-/.test(i.src)), owner.data?.icons);
+
+      const iconPaths = [...(staff.data?.icons ?? []), ...(owner.data?.icons ?? [])].map((i) => i.src).concat(['/apple-touch-icon.png', '/icons/apple-touch-icon.png', '/icons/owner-apple-touch-icon.png']);
+      const icons = await Promise.all(iconPaths.map(async (p) => {
+        const r = await call(p);
+        return { p, status: r.status, type: r.headers.get('content-type') ?? '' };
+      }));
+      check(`all ${icons.length} manifest and Apple icons are PNGs served without a session`, icons.length >= 9 && icons.every((i) => i.status === 200 && i.type.startsWith('image/png')), icons.filter((i) => i.status !== 200 || !i.type.startsWith('image/png')));
+
+      const sw = await call('/sw.js');
+      const swText = await sw.text();
+      check(
+        '/sw.js: 200 JavaScript for a signed-out browser (no /login redirect), revalidated on every load',
+        sw.status === 200 && /javascript/.test(sw.headers.get('content-type') ?? '') && /no-cache/.test(sw.headers.get('cache-control') ?? ''),
+        { status: sw.status, type: sw.headers.get('content-type'), cache: sw.headers.get('cache-control'), location: sw.headers.get('location') },
+      );
+      check(
+        '/sw.js stores static files only: navigations go to the network, RSC and /api/* are passed through, cache writes only for /_next/static and icons',
+        swText.includes("request.mode === 'navigate'") && swText.includes("request.headers.has('RSC')") && /NEVER = \[[^\]]*\\\/api\\\//.test(swText) && /startsWith\('\/_next\/static\/'\)/.test(swText) && (swText.match(/cache\.put\(/g) ?? []).length === 1,
+      );
+      const offline = await call('/offline.html');
+      const offlineText = await offline.text();
+      check('/offline.html: 200 static page with no prices and no owner reference', offline.status === 200 && /You are offline/.test(offlineText) && !PRICE_LEAK.test(offlineText) && !/owner/i.test(offlineText), offline.status);
+
+      // each door links its own app; the staff door and staff screens never name the owner app
+      const loginHtml = await (await call('/login')).text();
+      check(
+        '/login links the staff manifest and Apple icon, and has ZERO references to /owner/login, /owner/manifest or the owner app',
+        /<link rel="manifest" href="\/manifest\.webmanifest"/.test(loginHtml) && /rel="apple-touch-icon" href="\/icons\/apple-touch-icon\.png"/.test(loginHtml) && !/owner\/login|owner\/manifest|owner-apple|owner-192|Owner App/i.test(loginHtml),
+        loginHtml.match(/.{40}(owner\/|Owner App).{40}/i)?.[0],
+      );
+      const ownerDoor = await (await call('/owner/login')).text();
+      check(
+        '/owner/login links the owner manifest, the owner Apple icon and the "INDFURN Owner" home-screen title (not the staff manifest) and offers "Install Owner App"',
+        /<link rel="manifest" href="\/owner\/manifest\.webmanifest"/.test(ownerDoor) &&
+          !/href="\/manifest\.webmanifest"/.test(ownerDoor) &&
+          /rel="apple-touch-icon" href="\/icons\/owner-apple-touch-icon\.png"/.test(ownerDoor) &&
+          /name="apple-mobile-web-app-title" content="INDFURN Owner"/.test(ownerDoor) &&
+          /Install Owner App/.test(ownerDoor),
+      );
+      const salesHome = await (await call('/', { cookie: salesCookie })).text();
+      const salesAccount = await (await call('/account', { cookie: salesCookie })).text();
+      check(
+        'signed-in staff screens link only the staff manifest and never name the owner app; /account offers "Install INDFURN App"',
+        [salesHome, salesAccount].every((h) => /href="\/manifest\.webmanifest"/.test(h) && !/owner\/manifest|owner\/login|Owner App/i.test(h)) && /Install INDFURN App/.test(salesAccount),
+      );
+      const ownerAccount = await (await call('/account', { cookie: adminCk })).text();
+      check('the owner’s /account does not offer the staff app (it would open the staff door when signed out)', !/Install INDFURN App/.test(ownerAccount));
+
+      // the installed owner app reopened with a live session goes straight to the console; anyone else is sent to their own home
+      const ownerReopen = await call('/owner/login', { cookie: adminCk });
+      check('owner app with a live owner session: /owner/login opens /admin/employees', [303, 307, 308].includes(ownerReopen.status) && pathOf(ownerReopen) === '/admin/employees', { status: ownerReopen.status, to: ownerReopen.headers.get('location') });
+      const salesOnOwnerDoor = await call('/owner/login', { cookie: salesCookie });
+      check('a signed-in salesperson on /owner/login is sent to their own home, never shown the owner form', [303, 307, 308].includes(salesOnOwnerDoor.status) && pathOf(salesOnOwnerDoor) === '/catalogue', { status: salesOnOwnerDoor.status, to: salesOnOwnerDoor.headers.get('location') });
+
+      // warehouse (EMP-003, IN1026, IN1032): zero price data in every page, RSC payload, API and app file they can reach
+      const whRoutes = ['/', '/catalogue', '/catalogue?brand=WESTLA', '/scan', '/claims', '/claims/new', `/products/${one.data!.id}`, `/p/${sample}`, '/api/search?q=chair', '/api/claims/eligible-orders', '/account', '/manifest.webmanifest', '/sw.js', '/offline.html'];
+      for (const [who, code] of [['EMP-003', wh.code], ['IN1026', 'IN1026'], ['IN1032', 'IN1032']] as const) {
+        const password = code === wh.code ? wh.password : DEV_USERS.find((u) => u.code === code)!.password;
+        const ck = await cookieFor(code, password);
+        const leaks: string[] = [];
+        let seen = 0;
+        for (const route of whRoutes) {
+          for (const rsc of [false, true]) {
+            const r = await call(route, { cookie: ck, headers: rsc ? { RSC: '1' } : {} });
+            if (r.status >= 300 && r.status < 400) continue;
+            const body = await r.text();
+            seen++;
+            if (PRICE_LEAK.test(body)) leaks.push(`${route}${rsc ? ' (RSC)' : ''}`);
+          }
+        }
+        check(`PWA pass, ${who} (warehouse): no mrp_price / dp_price / price_delta / ₹ in ${seen} HTML + RSC + JSON + app-file responses`, leaks.length === 0 && seen >= 24, leaks);
+      }
     }
 
     for (const id of Object.values(tmpIds)) await svcAdmin.auth.admin.deleteUser(id);

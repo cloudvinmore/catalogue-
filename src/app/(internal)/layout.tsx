@@ -5,11 +5,13 @@ import { signOut } from '@/app/login/actions';
 import { isInternalRole } from '@/lib/auth/roles';
 import { canAccess } from '@/lib/auth/permissions';
 import { getBrandView, getCategoryChips, getViewer } from '@/lib/catalogue';
+import { themeForView } from '@/lib/catalogue-shared';
 import { manageNav, primaryNav, sideExtraNav } from '@/lib/nav';
 import { draftItemCount } from '@/lib/orders';
 import { ROLE_LABEL } from '@/lib/types';
 import { initialsOf } from '@/lib/utils';
 import { BrandThemeScope } from '@/components/brand-theme-scope';
+import { BrandThemeSync } from '@/components/brand-theme-sync';
 import { BottomNav, SideNav } from '@/components/nav-links';
 import { PasskeyPrompt } from '@/components/passkey-prompt';
 import { TopBar } from '@/components/top-bar';
@@ -29,26 +31,27 @@ export default async function InternalLayout({ children }: { children: React.Rea
   const manage = manageNav(profile);
 
   return (
-    <BrandThemeScope view={brand} className="min-h-dvh bg-paper lg:pl-64">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col justify-between border-r border-line bg-paper px-4 pt-7 pb-5 lg:flex">
-        <div className="flex flex-col gap-10">
-          <Link href="/" className="wordmark self-start px-3.5 text-[22px] leading-none" aria-label="INDFURN home">
-            INDFURN
+    <BrandThemeScope view={brand} className="min-h-dvh bg-paper transition-colors duration-300 lg:pl-64">
+      <BrandThemeSync theme={themeForView(brand)} />
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col justify-between border-r border-line bg-surface px-4 pt-6 pb-5 transition-colors duration-300 lg:flex">
+        <div className="flex flex-col gap-9">
+          <Link href="/" translate="no" className="font-display self-start px-3.5 text-2xl font-bold tracking-[-0.04em] lowercase leading-none text-ink" aria-label="INDFURN home">
+            indfurn.
           </Link>
           <SideNav main={sideMain} manage={manage} />
         </div>
-        <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-2.5 pl-3">
+        <div className="flex items-center gap-3 rounded-2xl border border-line bg-paper p-2.5 pl-3">
           <Link href="/account" className="flex min-w-0 flex-1 items-center gap-3" title="My account and Face ID / fingerprint">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-tint font-display text-[17px] font-semibold text-primary">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-on-primary">
               {initialsOf(profile.full_name)}
             </span>
             <div className="min-w-0 flex-1 leading-tight">
-              <p className="truncate text-sm font-semibold">{profile.full_name}</p>
+              <p className="truncate text-sm font-semibold text-ink">{profile.full_name}</p>
               <p className="mt-0.5 truncate text-xs text-muted">{profile.department && profile.department !== ROLE_LABEL[profile.role] ? `${ROLE_LABEL[profile.role]}, ${profile.department}` : ROLE_LABEL[profile.role]}</p>
             </div>
           </Link>
           <form action={signOut}>
-            <button type="submit" aria-label="Sign out" className="flex size-10 items-center justify-center rounded-full text-muted transition-colors hover:bg-ink/5 hover:text-ink">
+            <button type="submit" aria-label="Sign out" className="flex size-10 items-center justify-center rounded-full text-muted transition-colors hover:bg-tint hover:text-ink">
               <LogOut className="size-4" />
             </button>
           </form>
@@ -56,8 +59,8 @@ export default async function InternalLayout({ children }: { children: React.Rea
       </aside>
 
       <div className="flex min-h-dvh flex-col">
-        <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} customer={viewer.customer} brand={brand} priceLocked={viewer.priceLocked} />
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:pt-9 lg:px-10 lg:pb-16">
+        <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} customer={viewer.customer} brand={brand} priceLocked={viewer.priceLocked} draftCount={draftCount} />
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 lg:px-10 lg:pb-16">
           <PasskeyPrompt userId={profile.id} />
           {children}
         </main>

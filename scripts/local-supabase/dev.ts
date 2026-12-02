@@ -8,6 +8,7 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { ANON_KEY, API_URL, DEV_USERS, ENV_MARKER, ROOT, SERVICE_ROLE_KEY, TEST_ID_CARD_PNG, envFileBody } from './config';
 import { ensureRealProducts } from './ensure-data';
@@ -30,6 +31,16 @@ async function pickAppPort(): Promise<number> {
   throw new Error(`No free port between ${wanted} and ${wanted + 9} for Next.js.`);
 }
 
+/** The laptop's private IPv4 addresses (Wi-Fi first), for the "open it on a phone" line. */
+function lanAddresses(): string[] {
+  const out: { name: string; ip: string }[] = [];
+  for (const [name, list] of Object.entries(os.networkInterfaces())) {
+    for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.')) out.push({ name, ip: a.address });
+  }
+  out.sort((a, b) => Number(/wi-?fi|wlan|wireless/i.test(b.name)) - Number(/wi-?fi|wlan|wireless/i.test(a.name)));
+  return out.map((x) => x.ip);
+}
+
 function writeEnvFile(appUrl: string) {
   const body = envFileBody(appUrl);
   if (fs.existsSync(ENV_FILE)) {
@@ -45,7 +56,8 @@ function writeEnvFile(appUrl: string) {
   fs.writeFileSync(ENV_FILE, body);
 }
 
-function cheatSheet(appUrl: string) {
+function cheatSheet(appUrl: string, port: number) {
+  const lan = lanAddresses().map((ip) => ` Phone (same Wi-Fi) http://${ip}:${port}/login`).join('\n');
   const line = '-'.repeat(66);
   const row = (u: (typeof DEV_USERS)[number]) => `   ${u.label.padEnd(26)} ${u.code.padEnd(8)}  ${u.password}`;
   const rows = DEV_USERS.filter((u) => u.role !== 'super_admin').map(row).join('\n');
@@ -55,6 +67,8 @@ ${line}
  INDFURN local dev is ready
 ${line}
  App                ${appUrl}
+${lan || ' Phone (same Wi-Fi) no network address found: connect this laptop to Wi-Fi'}
+ Phone (tunnel)     cloudflared tunnel --url http://localhost:${port}   (open the printed https URL)
  Local Supabase     ${API_URL}   (Auth + REST + Storage; data in .local-supabase/)
 
  Staff and managers: ${appUrl}/login  (Employee ID, then password)
@@ -91,7 +105,8 @@ async function main() {
   }
 
   const appPort = await pickAppPort();
-  const appUrl = `http://localhost:${appPort}`;
+  // A custom NEXT_PUBLIC_APP_URL (LAN IP or a tunnel address) is kept; it only affects links printed on QR stickers.
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim() || `http://localhost:${appPort}`;
   writeEnvFile(appUrl);
 
   let sb: LocalSupabase | null = null;
@@ -112,14 +127,14 @@ async function main() {
     NEXT_PUBLIC_APP_URL: appUrl,
     FORCE_COLOR: '1',
   };
-  const next = spawn(process.execPath, [nextBin, 'dev', '-p', String(appPort)], { cwd: ROOT, env, stdio: ['inherit', 'pipe', 'pipe'] });
+  const next = spawn(process.execPath, [nextBin, 'dev', '-H', '0.0.0.0', '-p', String(appPort)], { cwd: ROOT, env, stdio: ['inherit', 'pipe', 'pipe'] });
 
   let sheetShown = false;
   const forward = (stream: NodeJS.WriteStream) => (chunk: Buffer) => {
     stream.write(chunk);
     if (!sheetShown && /Ready in/.test(chunk.toString('utf8'))) {
       sheetShown = true;
-      cheatSheet(appUrl);
+      cheatSheet(appUrl, appPort);
     }
   };
   next.stdout?.on('data', forward(process.stdout));

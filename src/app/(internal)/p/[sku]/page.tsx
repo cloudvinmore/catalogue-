@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { getProductDetail, getViewer, resolveSku } from '@/lib/catalogue';
+import { themeForView } from '@/lib/catalogue-shared';
 import { canAccess } from '@/lib/auth/permissions';
 import { SKU_RE } from '@/lib/qr/payload';
+import { BrandThemeSync } from '@/components/brand-theme-sync';
 import { ProductPage } from '@/components/product-page';
 
 export const metadata: Metadata = { title: 'Product' };
@@ -24,6 +26,12 @@ export default async function SkuRoute({ params, searchParams }: { params: Promi
   if (!hit) notFound();
   const detail = await getProductDetail(viewer, hit.productId);
   if (!detail) notFound();
+  const theme = themeForView(detail.brand === 'WESTLA' ? 'WESTLA' : detail.brand === 'WONDERWOOD' ? 'WONDERWOOD' : 'BOTH');
 
-  return <ProductPage viewer={viewer} detail={detail} initialSku={color?.toUpperCase() ?? hit.variantSku} />;
+  return (
+    <>
+      <BrandThemeSync theme={theme} override />
+      <ProductPage viewer={viewer} detail={detail} initialSku={color?.toUpperCase() ?? hit.variantSku} />
+    </>
+  );
 }

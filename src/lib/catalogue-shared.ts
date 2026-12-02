@@ -84,11 +84,58 @@ export function parseBrandView(value: unknown): BrandView | null {
   return parseBrand(v);
 }
 
-/** The four editable hero banners live in app_settings under this key: { WESTLA?: path, WONDERWOOD?: path, BOTH?: path, GENERAL?: path }. */
+/** Stored shape in app_settings under `hero_banners`. Backward-compatible: each view accepts a legacy string path or string[]. */
 export const HERO_BANNERS_KEY = 'hero_banners';
-export type HeroBannerPaths = Partial<Record<BrandView, string>>;
+export const MAX_HERO_SLIDES = 6;
+export const DEFAULT_BANNER_DELAY_MS = 4500;
+export const MIN_BANNER_DELAY_MS = 2500;
+export const MAX_BANNER_DELAY_MS = 10000;
+export type HeroBannerPaths = Partial<Record<BrandView, string | string[]>> & { delayMs?: number };
+export type NormalizedHeroBanners = Record<BrandView, string[]> & { delayMs: number };
+
+/** Default curated editorial lookbook sequence in `public/` when a brand view has no uploaded custom banners. */
+export const DEFAULT_PUBLIC_SLIDES = [
+  '/Cadeira Chicago - CGS.jpg',
+  '/Cadeira Chicago - CGS (1).jpg',
+  '/Cadeira Chicago - CGS (2).jpg',
+  '/Cadeira Chicago - CGS (3).jpg',
+] as const;
+
 /** Storage path of an uploaded banner: `banners/<view>-<stamp>.webp` (a new name per upload, so cached copies never go stale). */
 export const HERO_BANNER_PATH_RE = /^banners\/(westla|wonderwood|both|general)-[a-z0-9]{4,16}\.webp$/;
+
+export function clampBannerDelay(value: unknown): number {
+  const n = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(n)) return DEFAULT_BANNER_DELAY_MS;
+  return Math.round(Math.min(MAX_BANNER_DELAY_MS, Math.max(MIN_BANNER_DELAY_MS, n)));
+}
+
+/** Normalizes both legacy single-string and array hero_banners entries, filtering out invalid/hostile paths. */
+export function normalizeHeroBanners(raw: unknown): NormalizedHeroBanners {
+  const obj = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const out = {
+    WESTLA: [] as string[],
+    WONDERWOOD: [] as string[],
+    BOTH: [] as string[],
+    GENERAL: [] as string[],
+    delayMs: clampBannerDelay(obj.delayMs),
+  } satisfies NormalizedHeroBanners;
+
+  for (const view of BRAND_VIEWS) {
+    const val = obj[view];
+    const candidates = typeof val === 'string' ? [val] : Array.isArray(val) ? val : [];
+    const unique: string[] = [];
+    for (const item of candidates) {
+      if (typeof item === 'string' && HERO_BANNER_PATH_RE.test(item) && !unique.includes(item)) {
+        unique.push(item);
+        if (unique.length >= MAX_HERO_SLIDES) break;
+      }
+    }
+    out[view] = unique;
+  }
+
+  return out;
+}
 
 /**
  * Price presentation for sales/admin (until M4 sets it from the active customer):

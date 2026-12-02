@@ -1,19 +1,24 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, TriangleAlert, Truck } from 'lucide-react';
+import { ClaimStatusBadge } from '@/components/claim-status-badge';
 import { OrderStatusBadge } from '@/components/order-status-badge';
 import { SegmentBadge } from '@/components/customer-badges';
+import { buttonVariants } from '@/components/ui/button';
 import { UUID_RE } from '@/lib/api-utils';
+import { canAccess } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
+import { getActiveCustomer } from '@/lib/customer-session';
 import { isB2B } from '@/lib/customer-shared';
 import { formatRupees } from '@/lib/money';
-import { getOrderSettings, loadOrder } from '@/lib/orders';
-import { nextSteps, usesVerifiedQty, type OrderView } from '@/lib/orders-shared';
+import { getOrderSettings, loadOrder, loadOrderClaims } from '@/lib/orders';
+import { isLockedStatus, nextSteps, usesVerifiedQty, type OrderClaimSummary, type OrderView } from '@/lib/orders-shared';
 import { isPaymentMockMode } from '@/lib/payments/adapter';
 import { cn } from '@/lib/utils';
+import { CLAIM_TYPE_LABEL, type ClaimStatus, type ClaimType } from '@/lib/validation/claim';
 import { EditableLines, ReadOnlyLines } from './order-lines';
-import { DocActions, DraftActions, GstToggle, NotesField, StockCheckPanel, StockVerifiedPanel } from './order-actions';
+import { DeliveryPanel, DocActions, DraftActions, GstToggle, NotesField, StockCheckPanel, StockVerifiedPanel } from './order-actions';
 import { PaymentsPanel } from './payments-panel';
 import { ShareButtons } from './share-buttons';
 
@@ -23,10 +28,12 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const profile = await requirePermission(['create_orders', 'verify_stock']); // warehouse is sent home before anything is read
   const { id } = await params;
   if (!UUID_RE.test(id)) notFound();
-  const order = await loadOrder(id);
+  const [order, orderClaims, activeCustomer] = await Promise.all([loadOrder(id), loadOrderClaims(id), getActiveCustomer()]);
   if (!order) notFound();
 
-  const steps = nextSteps(order.status);
+  const steps = nextSteps(order.status, order.deliveredAt);
+  const canLogClaims = canAccess(profile, 'log_claims');
+  const isOwner = profile.role === 'super_admin';
   const settings = order.docType === 'PI' && steps.hasPdf ? await getOrderSettings() : null;
   const missingCompany = settings ? [!settings.company.gstin && 'GSTIN', !settings.company.address && 'address', !settings.bank.accountNumber && 'bank details'].filter(Boolean).join(', ') : '';
   const c = order.customer;
@@ -34,32 +41,53 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const b2b = isB2B(c.segment);
   const title = order.docNumber ?? (order.status === 'CANCELLED' ? 'Cancelled draft' : order.status === 'PENDING_STOCK_CHECK' || order.status === 'STOCK_VERIFIED' ? 'PI in progress' : 'Draft order');
 
+  const activeName = activeCustomer ? activeCustomer.business_name || activeCustomer.full_name : null;
+  const mismatch = Boolean(activeCustomer && activeCustomer.customerId !== c.id);
+
   return (
-    <div className="flex flex-col gap-6">
-      <Link href="/orders" className="inline-flex items-center gap-1.5 self-start rounded-full py-1 pr-3 text-sm font-medium text-muted hover:text-ink">
+    <div className="flex flex-col gap-6 pb-24 lg:pb-10">
+      <Link href="/orders" className="-my-1 inline-flex items-center gap-1.5 self-start rounded-full py-1 pr-3 text-[13px] font-semibold text-muted transition-colors hover:text-ink">
         <ArrowLeft className="size-4" /> Orders
       </Link>
 
-      <header className="flex flex-col gap-2">
+      {mismatch && activeName ? (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/35 bg-accent/[0.08] px-4 py-3 text-sm">
+          <p className="text-ink">
+            Currently attending <span className="font-semibold">{activeName}</span> — this document belongs to{' '}
+            <span className="font-semibold">{c.business || c.name}</span>.
+          </p>
+          <Link href="/orders" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+            Back to {activeName}&apos;s orders
+          </Link>
+        </div>
+      ) : null}
+
+      <header className="flex flex-col gap-2.5">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="page-title tabular-nums">{title}</h1>
           {order.status !== 'DRAFT' ? <OrderStatusBadge status={order.status} /> : null}
+          {order.deliveredAt ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-ok/30 bg-ok/[0.08] px-3 py-1 text-xs font-semibold text-ok">
+              <Truck className="size-3.5" aria-hidden />
+              Delivered · {new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }).format(new Date(order.deliveredAt))}
+            </span>
+          ) : null}
         </div>
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted">
-          <Link href={`/customers/${c.id}`} className="font-medium text-ink underline-offset-4 hover:underline">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted">
+          <Link href={`/customers/${c.id}`} className="font-semibold text-ink underline-offset-4 hover:text-primary hover:underline">
             {c.business || c.name}
           </Link>
           <SegmentBadge segment={c.segment} short />
           {order.revisionOfId ? (
-            <Link href={`/orders/${order.revisionOfId}`} className="underline-offset-4 hover:underline">
+            <Link href={`/orders/${order.revisionOfId}`} className="tabular-nums underline-offset-4 hover:text-ink hover:underline">
               Revision of {order.revisionOfNumber ?? 'an earlier document'}
             </Link>
           ) : null}
-        </p>
+        </div>
       </header>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
-        <div className="flex flex-col gap-6">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12 lg:gap-8">
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-7 xl:col-span-8">
           {order.status === 'DRAFT' ? (
             <>
               <EditableLines orderId={order.id} items={order.items} />
@@ -74,16 +102,16 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                 <StockVerifiedPanel orderId={order.id} verifiedBy={order.verifiedBy} verifiedAt={order.verifiedAt} stockNotes={order.stockNotes} />
               ) : null}
               {steps.hasPdf && order.docNumber ? (
-                <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 md:p-5" aria-label="Document">
+                <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5 sm:p-6" aria-label="Document">
                   <div>
-                    <h2 className="text-lg font-semibold">{kind === 'PI' ? 'Proforma invoice' : 'Quotation'}</h2>
-                    <p className="text-sm text-muted">
+                    <h2 className="font-display text-[22px] leading-tight font-bold tracking-[-0.02em]">{kind === 'PI' ? 'Proforma invoice' : 'Quotation'}</h2>
+                    <p className="mt-1 text-sm text-muted tabular-nums">
                       {order.docNumber}
                       {kind === 'QUOTATION' ? ', subject to stock availability' : ', locked'}
                     </p>
                   </div>
                   {missingCompany ? (
-                    <p role="status" className="rounded-xl border border-accent/40 bg-accent/10 p-3 text-sm text-accent-strong">
+                    <p role="status" className="rounded-xl border border-accent/30 bg-accent/[0.08] p-3.5 text-sm leading-relaxed text-accent-strong">
                       The PDF has no company {missingCompany} yet.{' '}
                       {profile.role === 'super_admin' ? (
                         <Link href="/admin/settings" className="font-semibold underline underline-offset-4">
@@ -98,7 +126,25 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                   <DocActions orderId={order.id} kind={kind} canRevise={steps.canRevise} canCancel={steps.canCancel} />
                 </section>
               ) : null}
-              {order.status === 'CANCELLED' ? <p className="rounded-2xl border border-line bg-paper p-4 text-sm text-muted">This order was cancelled. It stays here for the record.</p> : null}
+              {order.status === 'CANCELLED' ? <p className="rounded-2xl border border-line bg-tint/50 p-5 text-sm text-muted">This order was cancelled. It stays here for the record.</p> : null}
+              {isLockedStatus(order.status) ? (
+                <DeliveryPanel
+                  orderId={order.id}
+                  deliveredAt={order.deliveredAt}
+                  deliveredBy={order.deliveredBy}
+                  canMarkDelivered={steps.canMarkDelivered}
+                  canLogClaims={canLogClaims}
+                />
+              ) : null}
+              {order.deliveredAt || orderClaims.length > 0 ? (
+                <OrderClaimsPanel
+                  orderId={order.id}
+                  claims={orderClaims}
+                  delivered={Boolean(order.deliveredAt)}
+                  canLogClaims={canLogClaims}
+                  isOwner={isOwner}
+                />
+              ) : null}
               {kind === 'PI' && order.docNumber && (steps.canCollect || order.status === 'FULLY_PAID') ? (
                 <PaymentsPanel
                   orderId={order.id}
@@ -116,9 +162,9 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           )}
         </div>
 
-        <aside className="flex flex-col gap-4 lg:sticky lg:top-24">
+        <aside className="flex min-w-0 flex-col gap-5 lg:sticky lg:top-24 lg:col-span-5 xl:col-span-4">
           <Summary order={order} />
-          <div className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4">
+          <div className="flex flex-col gap-5 rounded-2xl border border-line bg-surface p-5 sm:p-6">
             <GstToggle orderId={order.id} gstType={order.gstType} editable={steps.canEdit} gstin={c.gstin} />
             {order.status !== 'CANCELLED' ? <NotesField orderId={order.id} notes={order.notes} /> : null}
           </div>
@@ -145,34 +191,34 @@ function Summary({ order }: { order: OrderView }) {
   ];
   const showAdvance = order.advance.paid > 0;
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4" aria-labelledby="summary-title">
-      <h2 id="summary-title" className="mb-3 text-base font-semibold">
+    <section className="rounded-2xl border border-line bg-surface p-5 sm:p-6" aria-labelledby="summary-title">
+      <h2 id="summary-title" className="mb-4 font-display text-[22px] leading-tight font-bold tracking-[-0.02em]">
         Summary
       </h2>
-      <dl className="flex flex-col gap-2 text-sm">
+      <dl className="flex flex-col gap-2.5 text-sm">
         {rows.map(([k, v]) => (
-          <div key={k} className="flex justify-between gap-3">
-            <dt className="text-muted">{k}</dt>
-            <dd className="font-medium tabular-nums">{v}</dd>
+          <div key={k} className="flex items-baseline justify-between gap-3">
+            <dt className="text-muted tabular-nums">{k}</dt>
+            <dd className="font-medium text-ink tabular-nums">{v}</dd>
           </div>
         ))}
-        <div className="mt-1 flex justify-between gap-3 border-t border-line pt-3 text-base">
-          <dt className="font-semibold">Grand total</dt>
-          <dd className="font-semibold tabular-nums">{formatRupees(t.grandTotal)}</dd>
+        <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-line pt-3.5 text-base">
+          <dt className="font-semibold text-ink">Grand total</dt>
+          <dd className="font-semibold text-ink tabular-nums">{formatRupees(t.grandTotal)}</dd>
         </div>
         {showAdvance ? (
           <>
-            <div className="flex justify-between gap-3">
+            <div className="flex items-baseline justify-between gap-3 pt-1">
               <dt className="text-muted">Advance paid</dt>
-              <dd className="font-medium tabular-nums">{formatRupees(order.advance.paid)}</dd>
+              <dd className="font-medium text-ink tabular-nums">{formatRupees(order.advance.paid)}</dd>
             </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted">Discount earned ({order.advance.rate}%)</dt>
-              <dd className="font-medium tabular-nums">- {formatRupees(order.advance.discount)}</dd>
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-muted tabular-nums">Discount earned ({order.advance.rate}%)</dt>
+              <dd className="font-medium text-ok tabular-nums">- {formatRupees(order.advance.discount)}</dd>
             </div>
-            <div className={cn('flex justify-between gap-3 border-t border-line pt-3 text-base')}>
-              <dt className="font-semibold">Balance payable</dt>
-              <dd className="font-semibold tabular-nums">{formatRupees(order.advance.balance)}</dd>
+            <div className={cn('mt-1 flex items-baseline justify-between gap-3 border-t border-line pt-3.5 text-base')}>
+              <dt className="font-semibold text-ink">Balance payable</dt>
+              <dd className="font-semibold text-primary tabular-nums">{formatRupees(order.advance.balance)}</dd>
             </div>
           </>
         ) : null}
@@ -184,15 +230,83 @@ function Summary({ order }: { order: OrderView }) {
 function CustomerCard({ order }: { order: OrderView }) {
   const c = order.customer;
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4 text-sm" aria-labelledby="cust-title">
-      <h2 id="cust-title" className="mb-2 text-base font-semibold">
+    <section className="rounded-2xl border border-line bg-surface p-5 text-sm sm:p-6" aria-labelledby="cust-title">
+      <h2 id="cust-title" className="mb-3 font-display text-[22px] leading-tight font-bold tracking-[-0.02em]">
         Customer
       </h2>
-      <p className="font-medium">{c.business || c.name}</p>
-      {c.business ? <p className="text-muted">{c.name}</p> : null}
-      <p className="text-muted tabular-nums">{c.mobile}</p>
-      {c.gstin ? <p className="mt-1 tabular-nums tracking-[0.03em] text-xs text-muted">{c.gstin}</p> : null}
-      {c.billing ? <p className="mt-2 text-muted">{c.billing}</p> : null}
+      <p className="font-semibold text-ink">{c.business || c.name}</p>
+      {c.business ? <p className="mt-0.5 text-muted">{c.name}</p> : null}
+      <p className="mt-1 text-muted tabular-nums">{c.mobile}</p>
+      {c.gstin ? <p className="mt-1.5 text-xs tracking-[0.04em] text-muted tabular-nums break-all">{c.gstin}</p> : null}
+      {c.billing ? <p className="mt-2.5 leading-relaxed text-ink-2 break-words">{c.billing}</p> : null}
+    </section>
+  );
+}
+
+const claimFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+
+function OrderClaimsPanel({
+  orderId,
+  claims,
+  delivered,
+  canLogClaims,
+  isOwner,
+}: {
+  orderId: string;
+  claims: OrderClaimSummary[];
+  delivered: boolean;
+  canLogClaims: boolean;
+  isOwner: boolean;
+}) {
+  return (
+    <section className="overflow-hidden rounded-2xl border border-line bg-surface" aria-labelledby="order-claims-title">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4 sm:px-6">
+        <div>
+          <h2 id="order-claims-title" className="font-display text-[22px] leading-tight font-bold tracking-[-0.02em]">
+            Returns &amp; Damage Claims
+          </h2>
+          <p className="mt-0.5 text-xs text-muted">Linked claims raised against delivered items in this order.</p>
+        </div>
+        {delivered && canLogClaims ? (
+          <Link href={`/claims/new?orderId=${orderId}`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+            <TriangleAlert className="size-3.5" aria-hidden /> Log Claim
+          </Link>
+        ) : null}
+      </div>
+      {claims.length === 0 ? (
+        <p className="px-5 py-5 text-sm text-muted sm:px-6">No return or damage claims logged for this order yet.</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {claims.map((cl) => (
+            <li key={cl.id} className="flex flex-col gap-1.5 px-5 py-4 sm:px-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-ink">{CLAIM_TYPE_LABEL[cl.claimType as ClaimType]?.label ?? cl.claimType}</span>
+                  <ClaimStatusBadge status={cl.status as ClaimStatus} />
+                </div>
+                <span className="text-xs text-muted tabular-nums">
+                  {claimFmt.format(new Date(cl.createdAt))}
+                  {cl.loggedByName ? ` · ${cl.loggedByName}` : ''}
+                </span>
+              </div>
+              <p className="text-sm text-ink-2">
+                {cl.productName ?? 'Item'}{' '}
+                {cl.skuScanned ? <span className="text-muted tabular-nums tracking-[0.04em]">({cl.skuScanned})</span> : null}
+                {' · '}
+                <span className="font-medium tabular-nums">Qty {cl.quantity}</span>
+              </p>
+              {cl.notes ? <p className="text-sm text-muted whitespace-pre-line">{cl.notes}</p> : null}
+              {isOwner ? (
+                <div className="pt-0.5">
+                  <Link href={`/admin/claims?status=${cl.status}`} className="text-xs font-semibold text-primary underline underline-offset-4">
+                    Review in admin claims
+                  </Link>
+                </div>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

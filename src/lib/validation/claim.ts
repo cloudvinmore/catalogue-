@@ -54,20 +54,45 @@ export function checkClaimVideo(file: { type: string; size: number }): { ok: tru
   return { ok: true, ext: CLAIM_VIDEO_TYPES[type], type };
 }
 
+export type ClaimableOrderItem = {
+  order_item_id: string;
+  product_id: string | null;
+  variant_id: string | null;
+  product_name: string;
+  variant_sku: string;
+  color_name: string | null;
+  quantity: number;
+  image_url: string | null;
+};
+
+export type ClaimableOrder = {
+  order_id: string;
+  doc_number: string;
+  delivered_at: string;
+  customer_id: string;
+  customer_name: string;
+  business_name: string | null;
+  items: ClaimableOrderItem[];
+};
+
 export const newClaimSchema = z.object({
-  /** Product or colour SKU: typed, scanned, or filled in by the name and colour picker (a colour SKU). */
+  order_id: z.string({ error: 'Select a delivered order' }).uuid('Select a delivered order'),
+  order_item_id: z.string({ error: 'Select the delivered item from that order' }).uuid('Select the delivered item from that order'),
+  quantity: z.coerce.number().int().min(1, 'Quantity must be at least 1').max(9999),
+  /** Optional customer confirmation; validated on the server against the delivered order. */
+  customer_id: z.string().uuid().optional(),
+  /** Colour SKU snapshot; validated on the server against the selected delivered order item. */
   sku: z
     .string()
     .trim()
     .toUpperCase()
-    .regex(/^[A-Z0-9][A-Z0-9._-]{1,49}$/, 'Find the product by name, scan it, or type its SKU'),
+    .regex(/^[A-Z0-9][A-Z0-9._-]{1,49}$/, 'Invalid item SKU')
+    .optional(),
   claim_type: z.enum(CLAIM_TYPES, { error: 'Choose what happened' }),
   notes: z.string().trim().max(1000, 'At most 1000 characters').default(''),
   photos: z.array(z.string()).min(1, 'Add at least one photo').max(MAX_CLAIM_PHOTOS, `At most ${MAX_CLAIM_PHOTOS} photos`),
   /** Optional clip already uploaded to claim-videos/claims/<own uid>/; the server checks the path and the stored file. */
   video_path: z.string().max(120).optional(),
-  /** Optional dealer/customer link. Honoured for sales and admin only; the server ignores it for warehouse. */
-  customer_id: z.string().uuid().optional(),
 });
 export type NewClaimInput = z.input<typeof newClaimSchema>;
 
