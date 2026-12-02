@@ -9,6 +9,7 @@ import {
   BRAND_VIEWS,
   HERO_BANNERS_KEY,
   HERO_BANNER_PATH_RE,
+  type HeroSlideMeta,
   MAX_BANNER_DELAY_MS,
   MAX_HERO_SLIDES,
   MIN_BANNER_DELAY_MS,
@@ -17,6 +18,7 @@ import {
   type HeroBannerPaths,
   type NormalizedHeroBanners,
 } from '@/lib/catalogue-shared';
+import { heroFocusSchema, heroSlideSchema } from '@/lib/validation/hero';
 import type { ActionResult } from '@/lib/utils';
 
 /*
@@ -49,26 +51,29 @@ async function writeBanners(supabase: Awaited<ReturnType<typeof createClient>>, 
   return supabase.from('app_settings').upsert({ key: HERO_BANNERS_KEY, value: serializeBanners(state) }, { onConflict: 'key' });
 }
 
-/** Appends a newly uploaded WebP slide (`banners/<view>-<stamp>.webp`, max 6 per view) into hero_banners. */
-export async function saveHeroBanner(view: unknown, path: unknown): Promise<ActionResult> {
+/** Appends a newly uploaded WebP slide (`banners/<view>-<stamp>.webp`, max 6 per view) with its size and focal point. */
+export async function saveHeroBanner(view: unknown, slide: unknown): Promise<ActionResult> {
   const auth = await authorizePermission('manage_products');
   if (!auth.ok) return auth;
   const v = viewSchema.safeParse(view);
   if (!v.success) return { ok: false, error: 'Unknown banner.' };
-  if (!validPathFor(v.data, path)) {
-    return { ok: false, error: 'That image path is not valid.' };
+  const parsed = heroSlideSchema.safeParse(slide);
+  if (!parsed.success || !validPathFor(v.data, parsed.data.path)) {
+    return { ok: false, error: 'That image is not valid. Use a landscape image between 1:1 and 3:1.' };
   }
+  const meta: HeroSlideMeta = parsed.data;
+  const { path } = meta;
 
   const supabase = await createClient();
   const banners = await currentBanners(supabase);
   const existing = banners[v.data];
-  if (existing.includes(path)) return { ok: true };
+  if (existing.some((s) => s.path === path)) return { ok: true };
   if (existing.length >= MAX_HERO_SLIDES) {
     await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove([path]);
     return { ok: false, error: `Maximum ${MAX_HERO_SLIDES} slides per brand.` };
   }
 
-  const next: NormalizedHeroBanners = { ...banners, [v.data]: [...existing, path] };
+  const next: NormalizedHeroBanners = { ...banners, [v.data]: [...existing, meta] };
   const { error } = await writeBanners(supabase, next);
   if (error) {
     await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove([path]); // avoid orphaned upload on DB failure
@@ -93,10 +98,11 @@ export async function reorderHeroBanners(view: unknown, orderedPaths: unknown): 
   const banners = await currentBanners(supabase);
   const current = banners[v.data];
 
-  const unique: string[] = [];
+  const unique: HeroSlideMeta[] = [];
   for (const p of list.data) {
-    if (!validPathFor(v.data, p) || !current.includes(p)) return { ok: false, error: 'Slide list contains an unknown file.' };
-    if (!unique.includes(p)) unique.push(p);
+    const found = current.find((s) => s.path === p);
+    if (!validPathFor(v.data, p) || !found) return { ok: false, error: 'Slide list contains an unknown file.' };
+    if (!unique.includes(found)) unique.push(found);
   }
   if (unique.length !== current.length) return { ok: false, error: 'All existing slides must be included.' };
 
@@ -118,7 +124,7 @@ export async function removeHeroBannerSlide(view: unknown, path: unknown): Promi
 
   const supabase = await createClient();
   const banners = await currentBanners(supabase);
-  const remaining = banners[v.data].filter((p) => p !== path);
+  const remaining = banners[v.data].filter((s) => s.path !== path);
   const { error } = await writeBanners(supabase, { ...banners, [v.data]: remaining });
   if (error) return { ok: false, error: error.message };
 
@@ -141,7 +147,27 @@ export async function removeHeroBanner(view: unknown): Promise<ActionResult> {
   const { error } = await writeBanners(supabase, { ...banners, [v.data]: [] });
   if (error) return { ok: false, error: error.message };
 
-  if (previous.length > 0) await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove(previous);
+  if (previous.length > 0) await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove(previous.map((s) => s.path));
+  revalidatePath('/admin/products/banners');
+  revalidatePath('/');
+  return { ok: true };
+}
+
+/** Moves the focal point: the part of the photo that stays in view when a screen crops it. */
+export async function setBannerFocus(view: unknown, path: unknown, fx: unknown, fy: unknown): Promise<ActionResult> {
+  const auth = await authorizePermission('manage_products');
+  if (!auth.ok) return auth;
+  const v = viewSchema.safeParse(view);
+  const parsed = heroFocusSchema.safeParse({ path, fx, fy });
+  if (!v.success || !parsed.success || !validPathFor(v.data, parsed.data.path)) return { ok: false, error: 'Invalid focal point.' };
+
+  const supabase = await createClient();
+  const banners = await currentBanners(supabase);
+  if (!banners[v.data].some((s) => s.path === parsed.data.path)) return { ok: false, error: 'That slide is no longer there.' };
+  const slides = banners[v.data].map((s) => (s.path === parsed.data.path ? { ...s, fx: parsed.data.fx, fy: parsed.data.fy } : s));
+  const { error } = await writeBanners(supabase, { ...banners, [v.data]: slides });
+  if (error) return { ok: false, error: error.message };
+
   revalidatePath('/admin/products/banners');
   revalidatePath('/');
   return { ok: true };

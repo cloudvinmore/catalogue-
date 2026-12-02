@@ -15,7 +15,6 @@ import {
   QrCode,
   Search,
   Truck,
-  UserCheck,
   X,
 } from 'lucide-react';
 import { getBrowserClient } from '@/lib/supabase/client';
@@ -27,6 +26,8 @@ import {
   CLAIM_VIDEO_BUCKET,
   MAX_CLAIM_PHOTOS,
   checkClaimVideo,
+  type ClaimCursor,
+  type ClaimSearchInput,
   type ClaimType,
   type ClaimableOrder,
   type ClaimableOrderItem,
@@ -40,22 +41,37 @@ import { createClaim, discardClaimPhotos, discardClaimVideo } from '../actions';
 const SCAN_FOR_CLAIM = '/scan?then=claim';
 const fmtDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 
-export type ClaimCustomerHit = {
-  id: string;
-  name: string;
-  business: string | null;
-  mobile: string;
-};
-
 type Props = {
   userId: string;
-  canPickCustomer: boolean;
-  initialMode: 'customer' | 'all';
-  initialCustomer: ClaimCustomerHit | null;
-  initialOrderId: string | null;
+  recentIsLimited: boolean;
+  activeCustomer: { id: string; name: string } | null;
   initialSku: string | null;
+  initialOrderId: string | null;
   initialOrders: ClaimableOrder[];
+  initialCursor: ClaimCursor | null;
 };
+
+const DATE_CHIPS = [
+  { days: 7, label: 'Last 7 days' },
+  { days: 30, label: 'Last 30 days' },
+  { days: 0, label: 'Any date' },
+] as const;
+
+/** First day of the range as YYYY-MM-DD in India, counting today. */
+const daysAgo = (days: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(Date.now() - (days - 1) * 86_400_000));
+
+/** One box for everything: a 10-digit mobile goes as `mobile` (matched exactly, never echoed back), anything else as `q`. */
+function searchParamsFor(query: string, customerId: string | undefined, sku: string | null, days: number): ClaimSearchInput {
+  const text = query.trim();
+  const digits = text.replace(/\s+/g, '').replace(/^\+91/, '');
+  const isMobile = /^[6-9]\d{9}$/.test(digits);
+  return {
+    ...(isMobile ? { mobile: digits } : text.length >= 2 ? { q: text } : {}),
+    ...(customerId ? { customerId } : {}),
+    ...(sku ? { sku } : {}),
+    ...(days ? { from: daysAgo(days) } : {}),
+  };
+}
 
 async function fileToWebp(file: File): Promise<Blob> {
   const bitmap = await createImageBitmap(file).catch(() => null);
@@ -79,32 +95,22 @@ async function fileToWebp(file: File): Promise<Blob> {
   return file;
 }
 
-export function ClaimForm({
-  userId,
-  canPickCustomer,
-  initialMode,
-  initialCustomer,
-  initialOrderId,
-  initialSku,
-  initialOrders,
-}: Props) {
+export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku, initialOrderId, initialOrders, initialCursor }: Props) {
   const router = useRouter();
   const [supabase] = useState(() => getBrowserClient());
 
-  const [mode, setMode] = useState<'customer' | 'all'>(initialMode);
-  const [customer, setCustomer] = useState<ClaimCustomerHit | null>(initialCustomer);
-  const [custQuery, setCustQuery] = useState('');
-  const [custHits, setCustHits] = useState<ClaimCustomerHit[]>([]);
-  const [custBusy, setCustBusy] = useState(false);
-
-  const [orderSearch, setOrderSearch] = useState('');
+  const [query, setQuery] = useState('');
+  const [customer, setCustomer] = useState(activeCustomer);
   const [skuFilter, setSkuFilter] = useState<string | null>(initialSku);
+  const [days, setDays] = useState(0);
   const [orders, setOrders] = useState<ClaimableOrder[]>(initialOrders);
+  const [nextCursor, setNextCursor] = useState<ClaimCursor | null>(initialCursor);
   const [ordersBusy, setOrdersBusy] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
-  const preOrder = (initialOrderId ? initialOrders.find((o) => o.order_id === initialOrderId) : null) ?? (initialOrders.length === 1 && (initialOrderId || initialSku) ? initialOrders[0] : null);
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(preOrder?.order_id ?? null);
-  const selectedOrder = orders.find((o) => o.order_id === selectedOrderId) ?? (preOrder?.order_id === selectedOrderId ? preOrder : null);
+  const preOrder = initialOrders.length === 1 && (initialOrderId || initialSku) ? initialOrders[0] : (initialOrders.find((o) => o.order_id === initialOrderId) ?? null);
+  // The chosen order is kept itself, so a later search never drops it from under the form.
+  const [selectedOrder, setSelectedOrder] = useState<ClaimableOrder | null>(preOrder);
 
   const preItem = preOrder && preOrder.items.length === 1 ? preOrder.items[0] : null;
   const [selectedItemId, setSelectedItemId] = useState<string | null>(preItem?.order_item_id ?? null);
@@ -124,118 +130,48 @@ export function ClaimForm({
   const photoInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
 
-  // Sync customer search hits for Sales/Admin "By Customer" mode
-  useEffect(() => {
-    if (!canPickCustomer || mode !== 'customer') return;
-    const trimmed = custQuery.trim();
-    if (trimmed.length < 2) {
-      setCustHits([]);
-      return;
-    }
-    const t = setTimeout(async () => {
-      setCustBusy(true);
-      try {
-        const res = await fetch('/api/customers/search', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ q: trimmed }),
-        });
-        const d = await res.json().catch(() => ({}));
-        setCustHits(Array.isArray(d.results) ? d.results : []);
-      } finally {
-        setCustBusy(false);
-      }
-    }, 200);
-    return () => clearTimeout(t);
-  }, [canPickCustomer, custQuery, mode]);
+  const params = searchParamsFor(query, customer?.id, skuFilter, days);
+  const paramsKey = JSON.stringify(params);
+  const searching = Boolean(params.q || params.mobile || params.customerId || params.sku);
+  const sequence = useRef(0);
+  // The server already ran the first search.
+  const lastKey = useRef(paramsKey);
 
-  // Helper to fetch eligible delivered orders from /api/claims/eligible-orders
-  async function loadEligibleOrders(opts: { customerId?: string | null; q?: string | null; sku?: string | null }) {
+  async function load(body: ClaimSearchInput, append: boolean) {
+    const mine = ++sequence.current;
     setOrdersBusy(true);
-    setError(null);
+    setSearchError(null);
     try {
-      const p = new URLSearchParams();
-      if (opts.customerId) p.set('customerId', opts.customerId);
-      if (opts.q?.trim()) p.set('q', opts.q.trim());
-      if (opts.sku?.trim()) p.set('sku', opts.sku.trim());
-      const res = await fetch(`/api/claims/eligible-orders?${p.toString()}`);
-      const d = await res.json().catch(() => ({}));
-      if (res.ok && Array.isArray(d.orders)) {
-        setOrders(d.orders as ClaimableOrder[]);
-      } else {
-        setOrders([]);
-        if (d.error) setError(d.error);
+      const res = await fetch('/api/claims/eligible-orders', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      const d = (await res.json().catch(() => ({}))) as { error?: string; orders?: ClaimableOrder[]; nextCursor?: ClaimCursor | null };
+      if (mine !== sequence.current) return; // a newer search has started
+      if (!res.ok || !d.orders) {
+        setSearchError(d.error ?? 'Could not load orders. Try again.');
+        return;
       }
+      const found = d.orders;
+      setOrders((prev) => (append ? [...prev, ...found] : found));
+      setNextCursor(d.nextCursor ?? null);
+    } catch {
+      if (mine === sequence.current) setSearchError('No connection. Try again.');
     } finally {
-      setOrdersBusy(false);
+      if (mine === sequence.current) setOrdersBusy(false);
     }
   }
 
-  // Search/filter delivered orders automatically in "All Delivered Orders" mode
-  const didMountAllRef = useRef(false);
   useEffect(() => {
-    if (mode !== 'all') return;
-    if (!didMountAllRef.current) {
-      didMountAllRef.current = true;
-      return;
-    }
+    if (paramsKey === lastKey.current) return;
     const t = setTimeout(() => {
-      void loadEligibleOrders({ q: orderSearch, sku: skuFilter });
-    }, 220);
+      lastKey.current = paramsKey;
+      void load(JSON.parse(paramsKey) as ClaimSearchInput, false);
+    }, 250);
     return () => clearTimeout(t);
-  }, [mode, orderSearch, skuFilter]);
-
-  function switchMode(next: 'customer' | 'all') {
-    setMode(next);
-    setError(null);
-    setSelectedOrderId(null);
-    setSelectedItemId(null);
-    setQuantity(1);
-    if (next === 'customer') {
-      if (customer) {
-        void loadEligibleOrders({ customerId: customer.id });
-      } else {
-        setOrders([]);
-      }
-    } else {
-      void loadEligibleOrders({ q: orderSearch, sku: skuFilter });
-    }
-  }
-
-  function pickCustomer(c: ClaimCustomerHit) {
-    setCustomer(c);
-    setCustQuery('');
-    setCustHits([]);
-    setSelectedOrderId(null);
-    setSelectedItemId(null);
-    setQuantity(1);
-    void loadEligibleOrders({ customerId: c.id });
-  }
-
-  function clearCustomer() {
-    setCustomer(null);
-    setSelectedOrderId(null);
-    setSelectedItemId(null);
-    setQuantity(1);
-    setOrders([]);
-  }
+  }, [paramsKey]);
 
   function pickOrder(order: ClaimableOrder) {
-    setSelectedOrderId(order.order_id);
-    // Auto-fill matching customer when selecting from All Delivered Orders
-    setCustomer({
-      id: order.customer_id,
-      name: order.customer_name,
-      business: order.business_name,
-      mobile: '',
-    });
-    if (order.items.length === 1) {
-      setSelectedItemId(order.items[0].order_item_id);
-      setQuantity(1);
-    } else {
-      setSelectedItemId(null);
-      setQuantity(1);
-    }
+    setSelectedOrder(order);
+    setSelectedItemId(order.items.length === 1 ? order.items[0].order_item_id : null);
+    setQuantity(1);
     setError(null);
   }
 
@@ -355,188 +291,100 @@ export function ClaimForm({
           </Link>
         </div>
 
-        {/* Mode toggle when staff can browse customers directly */}
-        {canPickCustomer ? (
-          <div role="tablist" aria-label="Order lookup mode" className="grid grid-cols-2 gap-1.5 rounded-full border border-line bg-tint/60 p-1">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'customer'}
-              onClick={() => switchMode('customer')}
-              className={cn(
-                'min-h-10 rounded-full px-3 py-2 text-xs font-semibold transition-colors sm:text-sm',
-                mode === 'customer' ? 'bg-primary text-on-primary shadow-sm' : 'text-ink-2 hover:text-ink',
-              )}
-            >
-              By customer
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'all'}
-              onClick={() => switchMode('all')}
-              className={cn(
-                'min-h-10 rounded-full px-3 py-2 text-xs font-semibold transition-colors sm:text-sm',
-                mode === 'all' ? 'bg-primary text-on-primary shadow-sm' : 'text-ink-2 hover:text-ink',
-              )}
-            >
-              All delivered orders
-            </button>
-          </div>
-        ) : null}
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" aria-hidden />
+          <Input
+            type="search"
+            name="claim_search"
+            autoComplete="off"
+            maxLength={60}
+            enterKeyHint="search"
+            aria-label="Search delivered orders by PI number, customer, mobile or product"
+            placeholder="PI number, customer, mobile or product"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.preventDefault(); // searching is live; Enter must not submit the claim
+            }}
+            className="pl-10"
+          />
+        </div>
 
-        {/* SKU scan badge if filtered by ?sku= */}
-        {skuFilter ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary/[0.06] px-3.5 py-2.5 text-sm">
-            <p className="text-ink">
-              Showing delivered orders with SKU <span className="font-semibold tracking-[0.04em] tabular-nums">{skuFilter}</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="radiogroup" aria-label="Delivery date" className="flex flex-wrap gap-2">
+            {DATE_CHIPS.map((c) => (
+              <button
+                key={c.days}
+                type="button"
+                role="radio"
+                aria-checked={days === c.days}
+                onClick={() => setDays(c.days)}
+                className={cn(
+                  'press h-11 rounded-full border px-4 text-[13px] font-medium',
+                  days === c.days ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink-2 hover:bg-tint hover:text-ink',
+                )}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+          {customer ? <FilterChip label={`For ${customer.name}`} removeLabel="Show all customers" onRemove={() => setCustomer(null)} /> : null}
+          {skuFilter ? <FilterChip label={`SKU ${skuFilter}`} removeLabel="Show all products" onRemove={() => setSkuFilter(null)} /> : null}
+        </div>
+
+        <div className="flex flex-col gap-2" aria-busy={ordersBusy}>
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-semibold text-ink">{searching ? 'Results' : 'Recent'}</h3>
+            {ordersBusy ? <Loader2 className="size-4 animate-spin text-muted" aria-label="Loading orders…" /> : null}
+          </div>
+          {searchError ? <Alert tone="error">{searchError}</Alert> : null}
+          {orders.length === 0 && !ordersBusy && !searchError ? (
+            <p role="status" className="rounded-xl border border-dashed border-line-strong px-4 py-5 text-sm text-muted">
+              {recentIsLimited && !searching ? 'Search or scan to find older orders. Recent shows the last 14 days.' : 'No delivered orders match. Try the PI number or scan the product.'}
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                setSkuFilter(null);
-                setSelectedOrderId(null);
-                setSelectedItemId(null);
-                void loadEligibleOrders({ customerId: mode === 'customer' ? customer?.id : null, q: orderSearch });
-              }}
-              className="text-xs font-semibold text-primary underline underline-offset-4"
-            >
-              Show all items
-            </button>
-          </div>
-        ) : null}
-
-        {/* Flow 1: By Customer */}
-        {canPickCustomer && mode === 'customer' ? (
-          <div className="flex flex-col gap-3">
-            {customer ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line-strong bg-tint/40 px-4 py-3">
-                <div className="min-w-0">
-                  <p className="flex items-center gap-1.5 text-xs font-semibold text-ok">
-                    <UserCheck className="size-3.5" aria-hidden /> Customer selected
-                  </p>
-                  <p className="mt-0.5 truncate font-semibold text-ink">{customer.business || customer.name}</p>
-                  {customer.business ? <p className="text-xs text-muted">{customer.name}</p> : null}
-                </div>
-                <Button type="button" variant="ghost" size="sm" onClick={clearCustomer}>
-                  Change customer
-                </Button>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-2">
-                <label htmlFor="claim-customer-search" className="text-xs font-semibold text-ink-2">
-                  Find customer or business
-                </label>
-                <div className="relative">
-                  <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" aria-hidden />
-                  <Input
-                    id="claim-customer-search"
-                    value={custQuery}
-                    onChange={(e) => setCustQuery(e.target.value)}
-                    placeholder="Type customer name, business or mobile…"
-                    className="pl-10"
-                  />
-                </div>
-                {custBusy ? <p className="text-xs text-muted">Searching customers…</p> : null}
-                {custHits.length > 0 ? (
-                  <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-paper">
-                    {custHits.map((c) => (
-                      <li key={c.id}>
-                        <button
-                          type="button"
-                          onClick={() => pickCustomer(c)}
-                          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-tint/60"
-                        >
-                          <div className="min-w-0">
-                            <p className="truncate font-semibold text-ink">{c.business || c.name}</p>
-                            <p className="truncate text-xs text-muted">
-                              {c.business ? `${c.name} · ` : ''}
-                              {c.mobile}
-                            </p>
-                          </div>
-                          <span className="shrink-0 text-xs font-semibold text-primary">Select</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : custQuery.trim().length >= 2 && !custBusy ? (
-                  <p className="text-xs text-muted">No matching customers found.</p>
-                ) : null}
-              </div>
-            )}
-          </div>
-        ) : null}
-
-        {/* Flow 2: All Delivered Orders Search */}
-        {mode === 'all' ? (
-          <div className="flex flex-col gap-2">
-            <label htmlFor="claim-order-search" className="text-xs font-semibold text-ink-2">
-              Search delivered PI orders (PI number, customer, product or SKU)
-            </label>
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" aria-hidden />
-              <Input
-                id="claim-order-search"
-                value={orderSearch}
-                onChange={(e) => setOrderSearch(e.target.value)}
-                placeholder="Type PI-2026, customer name, or furniture SKU…"
-                className="pl-10"
-              />
-            </div>
-          </div>
-        ) : null}
-
-        {/* Delivered Orders List */}
-        {(mode === 'all' || customer) && (
-          <div className="flex flex-col gap-2">
-            {ordersBusy ? (
-              <div className="flex items-center gap-2 py-4 text-sm text-muted">
-                <Loader2 className="size-4 animate-spin" aria-hidden /> Loading delivered orders…
-              </div>
-            ) : orders.length === 0 ? (
-              <Alert>
-                <span className="font-semibold text-ink">No eligible delivered orders found.</span>{' '}
-                {mode === 'customer' && customer
-                  ? `${customer.business || customer.name} has no PIs marked as delivered yet.`
-                  : skuFilter
-                    ? `No delivered PI contains SKU ${skuFilter}.`
-                    : 'Only locked PI orders marked delivered are eligible for claims.'}
-              </Alert>
-            ) : (
-              <ul className="flex flex-col gap-2">
-                {orders.map((ord) => {
-                  const active = selectedOrder?.order_id === ord.order_id;
-                  const custLabel = ord.business_name ? `${ord.business_name} (${ord.customer_name})` : ord.customer_name;
-                  return (
-                    <li key={ord.order_id}>
-                      <button
-                        type="button"
-                        onClick={() => pickOrder(ord)}
-                        className={cn(
-                          'flex w-full flex-col gap-1.5 rounded-xl border p-3.5 text-left transition-colors',
-                          active ? 'border-primary bg-primary/[0.06] ring-1 ring-primary' : 'border-line bg-paper hover:border-line-strong hover:bg-tint/40',
-                        )}
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold tracking-[0.02em] text-ink tabular-nums">{ord.doc_number}</span>
-                          <span className="inline-flex items-center gap-1 rounded-full border border-ok/30 bg-ok/[0.08] px-2.5 py-0.5 text-xs font-medium text-ok">
-                            <Truck className="size-3" aria-hidden /> Delivered · {fmtDate.format(new Date(ord.delivered_at))}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                          <span className="font-medium text-ink-2">{custLabel}</span>
-                          <span className="tabular-nums">
-                            {ord.items.length} {ord.items.length === 1 ? 'item' : 'items'}
-                          </span>
-                        </div>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-        )}
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {orders.map((ord) => {
+                const active = selectedOrder?.order_id === ord.order_id;
+                const custLabel = ord.business_name ? `${ord.business_name} (${ord.customer_name})` : ord.customer_name;
+                return (
+                  <li key={ord.order_id}>
+                    <button
+                      type="button"
+                      data-claim-order
+                      aria-pressed={active}
+                      onClick={() => pickOrder(ord)}
+                      className={cn(
+                        'flex w-full flex-col gap-1.5 rounded-xl border p-3.5 text-left transition-colors',
+                        active ? 'border-primary bg-primary/[0.06] ring-1 ring-primary' : 'border-line bg-paper hover:border-line-strong hover:bg-tint/40',
+                      )}
+                    >
+                      <span className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold tracking-[0.02em] text-ink tabular-nums" translate="no">
+                          {ord.doc_number}
+                        </span>
+                        <span className="inline-flex items-center gap-1 rounded-full border border-ok/30 bg-ok/[0.08] px-2.5 py-0.5 text-xs font-medium text-ok">
+                          <Truck className="size-3" aria-hidden /> Delivered {fmtDate.format(new Date(ord.delivered_at))}
+                        </span>
+                      </span>
+                      <span className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                        <span className="min-w-0 font-medium break-words text-ink-2">{custLabel}</span>
+                        <span className="tabular-nums">
+                          {ord.items.length} {ord.items.length === 1 ? 'item' : 'items'}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {nextCursor ? (
+            <Button type="button" variant="outline" className="self-center" disabled={ordersBusy} onClick={() => void load({ ...params, cursor: nextCursor }, true)}>
+              Load more
+            </Button>
+          ) : null}
+        </div>
       </section>
 
       {/* Step 2: Select Item & Claimed Qty from that Delivered Order */}
@@ -744,5 +592,17 @@ export function ClaimForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+/** A filter that is on, with its own way off (44px). */
+function FilterChip({ label, removeLabel, onRemove }: { label: string; removeLabel: string; onRemove: () => void }) {
+  return (
+    <span className="inline-flex h-11 max-w-full items-center rounded-full border border-primary/35 bg-primary/[0.06] pl-4 text-[13px] font-medium text-ink">
+      <span className="truncate">{label}</span>
+      <button type="button" aria-label={removeLabel} onClick={onRemove} className="press flex size-11 shrink-0 items-center justify-center rounded-full text-muted hover:text-ink">
+        <X className="size-3.5" aria-hidden />
+      </button>
+    </span>
   );
 }

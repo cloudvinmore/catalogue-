@@ -75,6 +75,38 @@ export type ClaimableOrder = {
   items: ClaimableOrderItem[];
 };
 
+const blankToUndefined = (v: unknown) => (typeof v === 'string' && !v.trim() ? undefined : v);
+const optionalText = (max: number) => z.preprocess(blankToUndefined, z.string().trim().max(max).optional());
+const optionalDay = z.preprocess(blankToUndefined, z.iso.date().optional());
+
+/**
+ * Body of POST /api/claims/eligible-orders. A POST on purpose: search text and mobile numbers never appear in a URL.
+ * A mobile that is not a 10-digit Indian number is dropped, never an error.
+ */
+export const claimSearchSchema = z.object({
+  orderId: z.preprocess(blankToUndefined, z.string().uuid().optional()),
+  customerId: z.preprocess(blankToUndefined, z.string().uuid().optional()),
+  q: optionalText(60),
+  sku: z.preprocess(blankToUndefined, z.string().trim().toUpperCase().max(50).optional()),
+  mobile: z
+    .string()
+    .max(20)
+    .optional()
+    .transform((v) => {
+      const digits = (v ?? '').replace(/\s+/g, '').replace(/^\+91/, '');
+      return /^[6-9]\d{9}$/.test(digits) ? digits : undefined;
+    }),
+  from: optionalDay,
+  to: optionalDay,
+  cursor: z.object({ at: z.iso.datetime({ offset: true }), id: z.string().uuid() }).optional(),
+});
+export type ClaimSearchInput = z.input<typeof claimSearchSchema>;
+export type ClaimSearch = z.output<typeof claimSearchSchema>;
+export type ClaimCursor = { at: string; id: string };
+export type ClaimSearchResult = { orders: ClaimableOrder[]; nextCursor: ClaimCursor | null };
+/** Orders per page; the server asks the database for one more to know whether there are others. */
+export const CLAIM_PAGE = 15;
+
 export const newClaimSchema = z.object({
   order_id: z.string({ error: 'Select a delivered order' }).uuid('Select a delivered order'),
   order_item_id: z.string({ error: 'Select the delivered item from that order' }).uuid('Select the delivered item from that order'),

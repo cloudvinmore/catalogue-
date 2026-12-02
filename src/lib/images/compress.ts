@@ -8,7 +8,7 @@ const TARGET_MB = 0.14; // ~140 KB
 /**
  * Resize to ≤1200px and encode as WebP (~100–150 KB) in the browser.
  * Optionally stamps a subtle bottom-right watermark such as "VESLA · WL-DC-101".
- * `maxDimension` / `targetMB` raise the limits for wide images such as the Home hero banners (default: product photos).
+ * `maxDimension` / `targetMB` raise the limits for wide images: Home hero banners use 2400 px and 0.6 MB (default: product photos).
  */
 export async function compressToWebp(
   file: File | Blob,

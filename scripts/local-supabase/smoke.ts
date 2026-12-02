@@ -23,6 +23,8 @@ import { CLAIM_VIDEO_BUCKET, MAX_CLAIM_VIDEO_BYTES, checkClaimVideo } from '../.
 import { parseRange } from './storage';
 import { LAUNCH_SEED } from './seed-dev';
 import { encodePresentCookie } from '../../src/lib/present-cookie';
+import { heroFrame, normalizeHeroBanners } from '../../src/lib/catalogue-shared';
+import { heroSlideSchema } from '../../src/lib/validation/hero';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail?: unknown) {
@@ -1868,17 +1870,17 @@ async function main() {
       check('top-bar search carries no colours unless asked; a misspelt "zebrno" still finds the product', plain.hits.every((h) => !('colours' in h)) && fuzzy.hits.some((h) => h.sku_code === ZZ), { plain: plain.hits.length, fuzzy: fuzzy.hits.map((h) => h.sku_code) });
 
       // eligible-orders API + claim form: delivered PI orders only, 2-way selector, zero price leak for warehouse
-      const eligRes = await call(`/api/claims/eligible-orders?sku=${ZZ}`, { cookie: staffCookie });
+      const eligRes = await call('/api/claims/eligible-orders', { method: 'POST', body: JSON.stringify({ sku: ZZ }), cookie: staffCookie });
       const eligText = await eligRes.text();
       const eligJson = JSON.parse(eligText) as { ok?: boolean; orders?: { order_id: string; doc_number: string; customer_id: string; items: { order_item_id: string; variant_sku: string; quantity: number }[] }[] };
       const accEligCookie = await cookieFor(accUser.code, accUser.password);
-      const accElig = await call('/api/claims/eligible-orders', { cookie: accEligCookie });
+      const accElig = await call('/api/claims/eligible-orders', { method: 'POST', body: '{}', cookie: accEligCookie });
       const zzDelivered = eligJson.orders?.find((o) => o.items.some((i) => i.variant_sku === `${ZZ}-GRY`));
       const zzDeliveredItem = zzDelivered?.items.find((i) => i.variant_sku === `${ZZ}-GRY`);
       check('/api/claims/eligible-orders (warehouse): returns delivered orders only with zero prices; accounts (no log_claims) gets 403', eligRes.status === 200 && Boolean(zzDelivered) && Boolean(zzDeliveredItem) && !PRICE_LEAK.test(eligText) && accElig.status === 403, { status: eligRes.status, acc: accElig.status, count: eligJson.orders?.length });
 
       const finder = await (await call('/claims/new', { cookie: staffCookie })).text();
-      check('/claims/new (warehouse): delivered-order selector, scan shortcut and optional video with zero price leak', /Select a delivered order/i.test(finder) && /Delivered PI orders only/.test(finder) && /href="\/scan\?then=claim"/.test(finder) && /Add video/.test(finder) && !PRICE_LEAK.test(finder));
+      check('/claims/new (warehouse): delivered-order search, scan shortcut and optional video with zero price leak', /Select a delivered order/i.test(finder) && /Delivered PI orders only/.test(finder) && /href="\/scan\?then=claim"/.test(finder) && /Add video/.test(finder) && !PRICE_LEAK.test(finder));
       const scanned = await (await call(`/claims/new?sku=${ZZ}`, { cookie: staffCookie })).text();
       check('/claims/new?sku=<product SKU>: finds delivered order with that SKU, waiting to pick the ordered item', Boolean(zzDelivered) && scanned.includes(zzDelivered!.doc_number) && /Zebrano smoke lounger/.test(scanned) && !PRICE_LEAK.test(scanned));
       const scanForClaim = await (await call('/scan?then=claim', { cookie: staffCookie })).text();
@@ -2142,6 +2144,64 @@ async function main() {
           !pProd.includes('Product code') && pOrders.status === 307 && pathOf(pOrders) === '/catalogue' && pCustomers.status === 307 && pathOf(pCustomers) === '/catalogue' && pAdd.status === 403,
         { dp: [noDp(pList), noDp(pProd)], orders: pOrders.status, customers: pCustomers.status, add: pAdd.status, code: pProd.includes('Product code') },
       );
+    }
+
+    // ---- Phase 3: private, paged claim search; adaptive hero ----
+    {
+      const salesCk = await cookieFor(sales.code, sales.password);
+      const whCk = await cookieFor(wh.code, wh.password);
+      type Page = { ok?: boolean; orders?: { order_id: string }[]; nextCursor?: { at: string; id: string } | null };
+      const searchAs = async (cookie: string, body: unknown) => {
+        const res = await call('/api/claims/eligible-orders', { method: 'POST', body: JSON.stringify(body), cookie });
+        const text = await res.text();
+        const json = (text.startsWith('{') ? JSON.parse(text) : {}) as Page;
+        return { res, text, json, ids: (json.orders ?? []).map((o) => o.order_id) };
+      };
+      const PRIVATE_KEY = /"[^"]*(price|total|discount|gst|mobile|whatsapp|gstin)[^"]*"\s*:/i;
+
+      const get = await call('/api/claims/eligible-orders', { cookie: whCk });
+      check('P3 claim search is POST only: GET answers 405', get.status === 405, get.status);
+
+      const teamDoc = (await svc.from('orders_quotes').select('doc_number').eq('id', LAUNCH_SEED.orderTeam).single()).data!.doc_number as string;
+      const salesRecent = await searchAs(salesCk, {});
+      const salesByDoc = await searchAs(salesCk, { q: teamDoc });
+      check("P3 sales Recent leaves out a team-mate's order; its PI number finds it", salesRecent.res.status === 200 && !salesRecent.ids.includes(LAUNCH_SEED.orderTeam) && salesByDoc.ids.includes(LAUNCH_SEED.orderTeam), { recent: salesRecent.ids.length, byDoc: salesByDoc.ids });
+
+      const byMobile = await searchAs(whCk, { mobile: '+91 97450 34567' });
+      check('P3 warehouse finds an order by the customer mobile, and the answer never contains the mobile', byMobile.ids.includes(LAUNCH_SEED.orderOld) && !byMobile.text.includes('9745034567') && !byMobile.text.includes('97450 34567') && !PRIVATE_KEY.test(byMobile.text), byMobile.ids);
+
+      const whRecent = await searchAs(whCk, {});
+      const oneChar = await searchAs(whCk, { q: 'x' });
+      check('P3 a one-character search behaves as Recent', oneChar.res.status === 200 && oneChar.ids.join() === whRecent.ids.join(), { recent: whRecent.ids.length, one: oneChar.ids.length });
+
+      // enough delivered orders for a second page (delivered PIs cannot be deleted; local data only)
+      const item = (await svc.from('order_items').select('product_id, variant_id, sku_snapshot, name_snapshot, base_unit_price').eq('order_id', LAUNCH_SEED.orderSales).single()).data!;
+      const base = Number(item.base_unit_price);
+      for (let n = whRecent.ids.length; n < 17; n++) {
+        const order = (await s.from('orders_quotes').insert({ customer_id: '10000000-0000-4000-8000-000000000001', created_by: sales.id, pricing_tier: 'DP', gst_type: 'INTRA_STATE', subtotal: base, gst_amount: 0, grand_total: base, balance_payable: base, notes: 'Smoke paging order' }).select('id').single()).data!;
+        const line = (await s.from('order_items').insert({ order_id: order.id, ...item, requested_qty: 1, discount_value: 0, net_unit_price: base, gst_rate: 0, line_total: base }).select('id').single()).data!;
+        await s.rpc('request_stock_check', { p_order: order.id });
+        await s.rpc('confirm_stock_verified', { p_order: order.id, p_items: [{ id: line.id, verified_qty: 1, line_total: base }], p_totals: { subtotal: base, item_discount_total: 0, gst_amount: 0, grand_total: base }, p_notes: 'smoke' });
+        await s.rpc('lock_pi', { p_order: order.id });
+        await s.rpc('mark_order_delivered', { p_order: order.id });
+      }
+
+      const page1 = await searchAs(whCk, {});
+      const recentCount = (await svc.from('orders_quotes').select('id', { count: 'exact', head: true }).gte('delivered_at', new Date(Date.now() - 14 * 86400_000).toISOString())).count ?? 0;
+      check('P3 warehouse POST {}: 15 orders at most, a next cursor when there are more, no price or contact keys, never cached', page1.res.status === 200 && page1.ids.length === 15 && recentCount > 15 && !!page1.json.nextCursor && !PRIVATE_KEY.test(page1.text) && /no-store/.test(page1.res.headers.get('cache-control') ?? ''), { n: page1.ids.length, recentCount, cursor: page1.json.nextCursor });
+      const page2 = await searchAs(whCk, { cursor: page1.json.nextCursor });
+      check('P3 page 2 shares no order with page 1', page2.res.status === 200 && page2.ids.length > 0 && !page2.ids.some((id) => page1.ids.includes(id)), { page2: page2.ids.length });
+
+      const cards = (html: string) => (html.match(/data-claim-order/g) ?? []).length;
+      const whNew = await (await call('/claims/new', { cookie: whCk })).text();
+      const salesNew = await (await call('/claims/new', { cookie: salesCk })).text();
+      check('P3 /claims/new renders at most 15 order cards (warehouse, and sales with no customer)', cards(whNew) > 0 && cards(whNew) <= 15 && cards(salesNew) > 0 && cards(salesNew) <= 15, { wh: cards(whNew), sales: cards(salesNew) });
+
+      const legacy = normalizeHeroBanners({ BOTH: 'banners/both-abcd.webp', WESTLA: [{ path: 'banners/westla-abcd.webp', w: 100, h: 900, fx: 50, fy: 50 }], GENERAL: ['../etc/passwd', { path: 'banners/general-abcd.webp/../x', w: 1600, h: 900, fx: 50, fy: 50 }] });
+      check('P3 hero banners: a legacy string reads as 1600 x 900 centred; a 100 px slide and hostile paths are dropped', JSON.stringify(legacy.BOTH) === JSON.stringify([{ path: 'banners/both-abcd.webp', w: 1600, h: 900, fx: 50, fy: 50 }]) && legacy.WESTLA.length === 0 && legacy.GENERAL.length === 0, legacy);
+      check('P3 hero frame clamps: 3:1 on a phone is 16:9, 1:1 on a tablet is 1.5, no slide is 16:9', heroFrame({ w: 2400, h: 800 }, 'phone').aspect === 16 / 9 && heroFrame({ w: 900, h: 900 }, 'tablet').aspect === 1.5 && heroFrame(null, 'desktop').aspect === 16 / 9);
+      const slide = { path: 'banners/both-abcd.webp', w: 2400, h: 1350, fx: 50, fy: 50 };
+      check('P3 a banner slide with an absurd width is refused by the schema the save action uses', heroSlideSchema.safeParse(slide).success && !heroSlideSchema.safeParse({ ...slide, w: 99999 }).success && !heroSlideSchema.safeParse({ ...slide, fx: 101 }).success);
     }
 
     for (const id of Object.values(tmpIds)) await svcAdmin.auth.admin.deleteUser(id);

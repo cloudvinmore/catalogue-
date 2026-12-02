@@ -2,7 +2,7 @@ import 'server-only';
 import { createClient } from '@/lib/supabase/server';
 import { assertPriceFree } from '@/lib/price-guard';
 import { signImagePaths } from '@/lib/products';
-import type { ClaimableOrder, ClaimableOrderItem } from '@/lib/validation/claim';
+import { CLAIM_PAGE, type ClaimableOrder, type ClaimableOrderItem, type ClaimSearch, type ClaimSearchResult } from '@/lib/validation/claim';
 
 type RpcItem = {
   order_item_id: string;
@@ -26,25 +26,32 @@ type RpcOrderRow = {
 };
 
 /**
- * Delivered PI orders & items eligible for return/damage claims.
- * Powered by the price-free `search_claimable_orders` SECURITY DEFINER RPC so staff
- * with `log_claims` (including warehouse) never receive pricing, tax, or customer PII tables.
+ * One page of delivered PI orders & items eligible for return/damage claims, keyset-paged on (delivered_at, id).
+ * Powered by the price-free `search_claimable_orders` SECURITY DEFINER RPC (it also scopes the unfiltered "Recent" list by role),
+ * so staff with `log_claims` (including warehouse) never receive pricing, tax, or customer PII tables.
  */
-export async function listClaimableOrders(opts: {
-  customerId?: string | null;
-  q?: string | null;
-  sku?: string | null;
-} = {}): Promise<ClaimableOrder[]> {
+export async function searchClaimableOrders(input: ClaimSearch): Promise<ClaimSearchResult> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('search_claimable_orders', {
-    p_customer_id: opts.customerId ?? null,
-    p_query: opts.q?.trim() ? opts.q.trim().slice(0, 60) : null,
-    p_sku: opts.sku?.trim() ? opts.sku.trim().toUpperCase().slice(0, 50) : null,
-    p_limit: 30,
+    p_order_id: input.orderId ?? null,
+    p_customer_id: input.customerId ?? null,
+    p_query: input.q ?? null,
+    p_sku: input.sku ?? null,
+    p_mobile: input.mobile ?? null,
+    p_from: input.from ?? null,
+    p_to: input.to ?? null,
+    p_before_at: input.cursor?.at ?? null,
+    p_before_id: input.cursor?.id ?? null,
+    p_limit: CLAIM_PAGE + 1,
   });
   if (error) throw new Error(error.message);
 
-  const rows = ((data ?? []) as RpcOrderRow[]).filter((r) => Array.isArray(r.items) && r.items.length > 0);
+  const all = (data ?? []) as RpcOrderRow[];
+  const page = all.slice(0, CLAIM_PAGE);
+  const last = page[page.length - 1];
+  const nextCursor = all.length > CLAIM_PAGE && last ? { at: last.delivered_at, id: last.order_id } : null;
+
+  const rows = page.filter((r) => Array.isArray(r.items) && r.items.length > 0);
   const paths = rows.flatMap((r) => (r.items ?? []).map((i) => i.image_path).filter((p): p is string => Boolean(p)));
   const urls = paths.length ? await signImagePaths(paths) : {};
 
@@ -69,7 +76,7 @@ export async function listClaimableOrders(opts: {
     ),
   }));
 
-  return assertPriceFree(orders, 'listClaimableOrders');
+  return assertPriceFree({ orders, nextCursor }, 'searchClaimableOrders');
 }
 
 export type ClaimLinkMeta = {

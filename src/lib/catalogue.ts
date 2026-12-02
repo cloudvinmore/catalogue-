@@ -331,24 +331,26 @@ export async function searchProducts(term: string, limit = 8, opts: { colours?: 
   );
 }
 
+export type HeroSlide = { url: string; w: number; h: number; fx: number; fy: number };
+
 /**
- * Home hero slides for a catalogue view (uploaded by the owner or catalogue editors in `/admin/products/banners`, as signed URLs;
- * supports both legacy string values and multi-slide arrays). Falls back to curated `public/` editorial slides when none are uploaded.
+ * Home hero slides for a catalogue view (uploaded by the owner or catalogue editors in `/admin/products/banners`, as signed URLs,
+ * with their size and focal point). Falls back to curated `public/` editorial slides when none are uploaded.
  */
-export async function getHeroBannerSlides(view: BrandView): Promise<{ slides: string[]; delayMs: number; isCustom: boolean }> {
+export async function getHeroBannerSlides(view: BrandView): Promise<{ slides: HeroSlide[]; delayMs: number; isCustom: boolean }> {
   const supabase = await createClient();
   const { data } = await supabase.from('app_settings').select('value').eq('key', HERO_BANNERS_KEY).maybeSingle();
   const normalized = normalizeHeroBanners(data?.value);
-  const paths = normalized[view];
+  const stored = normalized[view];
 
-  if (paths.length > 0) {
-    const urls = await signImagePaths(paths);
-    const signed = paths.map((p) => urls[p]).filter((u): u is string => Boolean(u));
+  if (stored.length > 0) {
+    const urls = await signImagePaths(stored.map((x) => x.path));
+    const signed = stored.flatMap(({ path, w, h, fx, fy }) => (urls[path] ? [{ url: urls[path], w, h, fx, fy }] : []));
     if (signed.length > 0) return { slides: signed, delayMs: normalized.delayMs, isCustom: true };
   }
 
   return {
-    slides: DEFAULT_PUBLIC_SLIDES.map((p) => encodeURI(p)),
+    slides: DEFAULT_PUBLIC_SLIDES.map((p) => ({ url: encodeURI(p), w: 1400, h: 1000, fx: 50, fy: 60 })),
     delayMs: normalized.delayMs,
     isCustom: false,
   };
@@ -357,5 +359,5 @@ export async function getHeroBannerSlides(view: BrandView): Promise<{ slides: st
 /** Convenience wrapper returning the primary hero banner URL when a custom banner is set. */
 export async function getHeroBannerUrl(view: BrandView): Promise<string | null> {
   const res = await getHeroBannerSlides(view);
-  return res.isCustom ? res.slides[0] ?? null : null;
+  return res.isCustom ? (res.slides[0]?.url ?? null) : null;
 }

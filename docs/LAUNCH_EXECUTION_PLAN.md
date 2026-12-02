@@ -788,6 +788,7 @@ Then run the **gate**.
 - **M3:** `rp.ts` and middleware `redirectTo` read `x-forwarded-host/proto` only when `TRUSTED_PROXY_HOPS > 0` (default 1); with `0` they use `host` and `nextUrl.protocol`. Document it in `.env.example` and the runbook (the production proxy must overwrite these headers).
 
 ### 5.5 M2/F1: 30-minute idle lock (paused on `/admin/*`)
+- Also (noted after Phase 2): make `indfurn_present` fail closed when its 4-hour expiry passes: lock / sign out to `/login?locked=1` instead of silently returning to the staff screens.
 - **New `src/components/idle-lock.tsx`** (client), mounted in `(internal)/layout.tsx`:
   - activity events: `pointerdown`, `keydown`, `wheel`, `touchstart`, `visibilitychange` → visible;
   - store `lastActive` in `sessionStorage`; check every 30 s and on visibility change;

@@ -90,8 +90,33 @@ export const MAX_HERO_SLIDES = 6;
 export const DEFAULT_BANNER_DELAY_MS = 4500;
 export const MIN_BANNER_DELAY_MS = 2500;
 export const MAX_BANNER_DELAY_MS = 10000;
-export type HeroBannerPaths = Partial<Record<BrandView, string | string[]>> & { delayMs?: number };
-export type NormalizedHeroBanners = Record<BrandView, string[]> & { delayMs: number };
+/** One banner: storage path, stored pixel size and the focal point (percent) that stays in view when a screen crops it. */
+export type HeroSlideMeta = { path: string; w: number; h: number; fx: number; fy: number };
+/** Stored value. A bare string (or string[]) is the shape used before sizes were recorded. */
+export type HeroBannerPaths = Partial<Record<BrandView, (string | HeroSlideMeta)[] | string>> & { delayMs?: number };
+export type NormalizedHeroBanners = Record<BrandView, HeroSlideMeta[]> & { delayMs: number };
+
+/** What is accepted at all. Anything outside this is refused on upload and dropped on read. */
+export const HERO_LIMITS = { minSide: 320, maxSide: 6000, minRatio: 1, maxRatio: 3 } as const;
+/** What looks good. Outside this the upload still happens, with a warning. */
+export const HERO_RECOMMENDED = { w: 2400, h: 1350, minW: 1600, minH: 900, minRatio: 4 / 3, maxRatio: 21 / 9 } as const;
+
+export type HeroBreakpoint = 'phone' | 'tablet' | 'desktop';
+const FRAMES: Record<HeroBreakpoint, { min: number; max: number; minH: number; maxH: string }> = {
+  phone: { min: 0.8, max: 16 / 9, minH: 240, maxH: '68vh' },
+  tablet: { min: 1.5, max: 21 / 9, minH: 280, maxH: '56vh' },
+  desktop: { min: 4 / 3, max: 21 / 9, minH: 420, maxH: '520px' },
+};
+
+/** The hero frame for a screen size, shaped after the first slide (16:9 when there is none). Pure: server, client and tests. */
+export function heroFrame(first: Pick<HeroSlideMeta, 'w' | 'h'> | null, bp: HeroBreakpoint): { aspect: number; minH: number; maxH: string } {
+  const f = FRAMES[bp];
+  const aspect = first ? Math.min(f.max, Math.max(f.min, first.w / first.h)) : 16 / 9;
+  return { aspect, minH: f.minH, maxH: f.maxH };
+}
+
+/** CSS object-position for a slide's focal point. */
+export const focalPosition = (s: { fx: number; fy: number }) => `${s.fx}% ${s.fy}%`;
 
 /** Default curated editorial lookbook sequence in `public/` when a brand view has no uploaded custom banners. */
 export const DEFAULT_PUBLIC_SLIDES = [
@@ -110,24 +135,38 @@ export function clampBannerDelay(value: unknown): number {
   return Math.round(Math.min(MAX_BANNER_DELAY_MS, Math.max(MIN_BANNER_DELAY_MS, n)));
 }
 
+/** A stored entry as a slide, or null when its path or numbers are not acceptable. */
+function readHeroSlide(item: unknown): HeroSlideMeta | null {
+  if (typeof item === 'string') return HERO_BANNER_PATH_RE.test(item) ? { path: item, w: 1600, h: 900, fx: 50, fy: 50 } : null;
+  if (!item || typeof item !== 'object') return null;
+  const { path, w, h, fx, fy } = item as Record<string, unknown>;
+  const int = (v: unknown, min: number, max: number): v is number => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+  const { minSide, maxSide, minRatio, maxRatio } = HERO_LIMITS;
+  if (typeof path !== 'string' || !HERO_BANNER_PATH_RE.test(path)) return null;
+  if (!int(w, minSide, maxSide) || !int(h, minSide, maxSide) || !int(fx, 0, 100) || !int(fy, 0, 100)) return null;
+  if (w / h < minRatio || w / h > maxRatio) return null;
+  return { path, w, h, fx, fy };
+}
+
 /** Normalizes both legacy single-string and array hero_banners entries, filtering out invalid/hostile paths. */
 export function normalizeHeroBanners(raw: unknown): NormalizedHeroBanners {
   const obj = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const out = {
-    WESTLA: [] as string[],
-    WONDERWOOD: [] as string[],
-    BOTH: [] as string[],
-    GENERAL: [] as string[],
+    WESTLA: [] as HeroSlideMeta[],
+    WONDERWOOD: [] as HeroSlideMeta[],
+    BOTH: [] as HeroSlideMeta[],
+    GENERAL: [] as HeroSlideMeta[],
     delayMs: clampBannerDelay(obj.delayMs),
   } satisfies NormalizedHeroBanners;
 
   for (const view of BRAND_VIEWS) {
     const val = obj[view];
     const candidates = typeof val === 'string' ? [val] : Array.isArray(val) ? val : [];
-    const unique: string[] = [];
+    const unique: HeroSlideMeta[] = [];
     for (const item of candidates) {
-      if (typeof item === 'string' && HERO_BANNER_PATH_RE.test(item) && !unique.includes(item)) {
-        unique.push(item);
+      const slide = readHeroSlide(item);
+      if (slide && !unique.some((u) => u.path === slide.path)) {
+        unique.push(slide);
         if (unique.length >= MAX_HERO_SLIDES) break;
       }
     }

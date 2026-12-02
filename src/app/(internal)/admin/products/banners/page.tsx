@@ -16,18 +16,13 @@ export default async function HomeBannersPage() {
   const { data } = await supabase.from('app_settings').select('value').eq('key', HERO_BANNERS_KEY).maybeSingle();
 
   const normalized = normalizeHeroBanners(data?.value);
-  const allPaths = BRAND_VIEWS.flatMap((v) => normalized[v]);
+  const allPaths = BRAND_VIEWS.flatMap((v) => normalized[v].map((s) => s.path));
   const urls = allPaths.length ? await signImagePaths(allPaths) : {};
 
   const initialSlides = Object.fromEntries(
     BRAND_VIEWS.map((v) => [
       v,
-      normalized[v]
-        .map((path): BannerSlideItem | null => {
-          const url = urls[path];
-          return url ? { path, url } : null;
-        })
-        .filter((item): item is BannerSlideItem => item !== null),
+      normalized[v].flatMap((slide): BannerSlideItem[] => (urls[slide.path] ? [{ ...slide, url: urls[slide.path] }] : [])),
     ]),
   ) as Record<BrandView, BannerSlideItem[]>;
 

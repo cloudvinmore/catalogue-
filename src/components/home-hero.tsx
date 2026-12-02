@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
-import { BRAND_VIEW_HERO, BRAND_VIEW_LABEL, clampBannerDelay, DEFAULT_PUBLIC_SLIDES, type BrandView } from '@/lib/catalogue-shared';
+import { BRAND_VIEW_HERO, BRAND_VIEW_LABEL, clampBannerDelay, focalPosition, heroFrame, type BrandView } from '@/lib/catalogue-shared';
+import type { HeroSlide } from '@/lib/catalogue';
 import { cn } from '@/lib/utils';
 
 const VIEW_SUBTITLE: Record<BrandView, string> = {
@@ -15,8 +16,10 @@ const VIEW_SUBTITLE: Record<BrandView, string> = {
 
 /**
  * Adaptive luxury showroom hero carousel.
- * - Mobile (`< md`): full 4:5 portrait framing with bottom-only gradient scrim and swipe gesture support.
- * - Desktop (`md:`+): 5/7 split editorial showcase with slide counter, prev/next buttons, and hairline story bars.
+ * The frame takes its shape from the first slide (see `heroFrame`), through CSS variables, so nothing is measured in the browser.
+ * - Phone (< 768px): full-width frame, copy over a bottom scrim, swipe.
+ * - Tablet (768 to 1279px): full-width frame with a slim copy bar below it.
+ * - Desktop (1280px+): 5/7 split with slide counter and prev/next buttons.
  * Auto-advances every `delayMs`, pausing cleanly on touch/drag, hover, hidden tab, or `prefers-reduced-motion`.
  */
 export function HomeHero({
@@ -27,13 +30,18 @@ export function HomeHero({
   href,
 }: {
   view: BrandView;
-  slides: string[];
+  slides: HeroSlide[];
   delayMs?: number;
   isCustom?: boolean;
   href: string;
 }) {
-  const safeSlides = slides.length > 0 ? slides : DEFAULT_PUBLIC_SLIDES.map((p) => encodeURI(p));
-  const total = safeSlides.length;
+  const total = slides.length;
+  const first = slides[0] ?? null;
+  const frameVars = {
+    '--hero-ar-phone': heroFrame(first, 'phone').aspect,
+    '--hero-ar-tablet': heroFrame(first, 'tablet').aspect,
+    '--hero-ar-desktop': heroFrame(first, 'desktop').aspect,
+  } as React.CSSProperties;
   const safeDelay = clampBannerDelay(delayMs);
   const copy = BRAND_VIEW_HERO[view];
   const isVesla = view === 'WESTLA';
@@ -154,46 +162,43 @@ export function HomeHero({
         if (e.key === 'ArrowLeft') goTo(current - 1);
         else if (e.key === 'ArrowRight') goTo(current + 1);
       }}
-      className={cn(
-        'relative overflow-hidden rounded-[24px] border border-line bg-surface md:grid md:min-h-[420px] md:grid-cols-12 md:rounded-[28px] lg:min-h-[460px]',
-      )}
+      className="relative flex flex-col overflow-hidden rounded-[24px] border border-line bg-surface md:rounded-[28px] xl:grid xl:grid-cols-12"
     >
-      {/* Carousel visual: Mobile 4:5 portrait edge-to-edge; Desktop 7-col gallery stage */}
+      {/* Carousel visual: its own aspect ratio per screen size; the 7-column stage from 1280px */}
       <div
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={endTouch}
         onTouchCancel={endTouch}
-        className="relative aspect-[4/5] max-h-[68vh] w-full touch-pan-y overflow-hidden bg-tint select-none md:order-2 md:col-span-7 md:aspect-auto md:max-h-none md:min-h-[420px] lg:min-h-[460px]"
+        style={frameVars}
+        className="relative [aspect-ratio:var(--hero-ar-phone)] max-h-[68vh] min-h-[240px] w-full touch-pan-y overflow-hidden bg-tint select-none md:[aspect-ratio:var(--hero-ar-tablet)] md:max-h-[56vh] md:min-h-[280px] xl:order-2 xl:col-span-7 xl:[aspect-ratio:var(--hero-ar-desktop)] xl:max-h-[520px] xl:min-h-[420px] xl:self-stretch"
       >
         <div
           style={{ transform: `translate3d(calc(-${current * 100}% + ${dragOffset}px), 0, 0)` }}
           className={cn(
-            'flex h-full will-change-transform',
+            'absolute inset-0 flex will-change-transform',
             draggingX ? 'transition-none' : 'transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]',
           )}
         >
-          {safeSlides.map((src, i) => (
-            <div key={`${src}-${i}`} className="relative h-full w-full shrink-0 overflow-hidden">
+          {slides.map((slide, i) => (
+            <div key={`${slide.url}-${i}`} className="relative h-full w-full shrink-0 overflow-hidden">
               <img
-                src={src}
+                src={slide.url}
                 alt={`${BRAND_VIEW_LABEL[view]} showcase slide ${i + 1}`}
-                width={1400}
-                height={1000}
+                width={slide.w}
+                height={slide.h}
+                style={{ objectPosition: focalPosition(slide) }}
                 draggable={false}
                 loading={i === 0 ? 'eager' : 'lazy'}
                 decoding="async"
                 fetchPriority={i === 0 ? 'high' : 'auto'}
-                className={cn(
-                  'size-full object-cover object-center',
-                  !isCustom && 'md:object-contain md:p-2 lg:p-3',
-                )}
+                className={cn('size-full object-cover', !isCustom && 'xl:object-contain xl:p-3')}
               />
             </div>
           ))}
         </div>
 
-        {/* Mobile-only bottom 35% gradient scrim so the chair remains unobstructed */}
+        {/* Phone only: bottom scrim under the overlaid copy */}
         <div
           aria-hidden
           className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-scrim/88 via-scrim/38 to-transparent md:hidden"
@@ -206,7 +211,7 @@ export function HomeHero({
             aria-label="Hero slides"
             className="absolute inset-x-4 bottom-0 z-20 flex items-center gap-1.5 sm:inset-x-6 sm:bottom-1"
           >
-            {safeSlides.map((_, i) => {
+            {slides.map((_, i) => {
               const completed = i < current;
               const isCurrent = i === current;
               return (
@@ -248,9 +253,9 @@ export function HomeHero({
         ) : null}
       </div>
 
-      {/* Editorial copy: Mobile bottom scrim overlay; Desktop left 5-column panel */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col justify-end p-5 pb-8 sm:p-6 sm:pb-9 md:pointer-events-auto md:static md:order-1 md:col-span-5 md:justify-between md:border-r md:border-line md:bg-surface md:p-8 lg:p-10">
-        <div className="flex flex-col items-start gap-2.5 md:gap-4">
+      {/* Copy: over the photo on phones, a slim bar under it on tablets, the left column on desktop */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col items-start gap-3 p-5 pb-8 sm:p-6 sm:pb-9 md:pointer-events-auto md:static md:flex-row md:items-center md:justify-between md:gap-6 md:border-t md:border-line md:bg-surface md:px-6 md:py-5 xl:order-1 xl:col-span-5 xl:flex-col xl:items-start xl:justify-start xl:gap-5 xl:border-t-0 xl:border-r xl:p-10">
+        <div className="flex min-w-0 flex-col items-start gap-2.5 md:gap-2 xl:gap-4">
           <span
             translate="no"
             className={cn(
@@ -270,23 +275,24 @@ export function HomeHero({
 
           <h1
             id="hero-h"
-            className="reveal font-display text-2xl leading-[1.06] font-bold tracking-[-0.03em] text-on-scrim sm:text-3xl md:text-ink lg:text-[38px]"
+            className="reveal font-display text-2xl leading-[1.06] font-bold tracking-[-0.03em] text-balance text-on-scrim sm:text-3xl md:text-[28px] md:text-ink xl:text-[38px]"
           >
             {copy.headline}
           </h1>
 
-          <p className="hidden max-w-[36ch] text-sm leading-relaxed text-muted md:block">{VIEW_SUBTITLE[view]}</p>
+          <p className="hidden max-w-[36ch] text-sm leading-relaxed text-muted xl:block">{VIEW_SUBTITLE[view]}</p>
+        </div>
 
+        <div className="flex shrink-0 items-center gap-4 xl:w-full xl:flex-1 xl:flex-col xl:items-start xl:justify-between">
           <Link
             href={href}
-            className="press group pointer-events-auto mt-1 inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-on-primary shadow-sm hover:bg-primary-hover hover:ring-1 hover:ring-gold/50 md:mt-2"
+            className="press group pointer-events-auto inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-on-primary shadow-sm hover:bg-primary-hover hover:ring-1 hover:ring-gold/50"
           >
             Explore collection <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-gold" aria-hidden />
           </Link>
-        </div>
 
-        {/* Desktop slide counter + circular prev/next navigation */}
-        <div className="hidden items-center justify-between gap-4 border-t border-line pt-5 md:flex">
+          {/* Slide counter + prev/next (tablet and desktop) */}
+          <div className="hidden items-center gap-3 md:flex xl:w-full xl:justify-between xl:border-t xl:border-line xl:pt-5">
           <span aria-live="polite" className="text-xs font-semibold tracking-[0.12em] text-muted tabular-nums">
             {slideLabel}
           </span>
@@ -311,6 +317,7 @@ export function HomeHero({
             </div>
           ) : null}
         </div>
+      </div>
       </div>
     </section>
   );

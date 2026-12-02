@@ -1,38 +1,25 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { UUID_RE } from '@/lib/api-utils';
 import { authorizePermission } from '@/lib/auth/session';
-import { listClaimableOrders } from '@/lib/claims';
+import { searchClaimableOrders } from '@/lib/claims';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
+import { claimSearchSchema } from '@/lib/validation/claim';
 
 const noStore = { 'Cache-Control': 'private, no-store' };
+const fail = (error: string, status: number) => NextResponse.json({ ok: false, error }, { status, headers: noStore });
 
 /**
- * Price-free delivered orders & items eligible for return/damage claims.
- * Accessible to anyone with `log_claims` (warehouse, sales, managers, owner).
+ * Price-free delivered orders & items eligible for return/damage claims, one page at a time.
+ * Anyone with `log_claims` (warehouse, sales, managers, owner). POST only (GET answers 405), so a mobile number or a customer
+ * name typed into the search never lands in a URL, a log or browser history.
  */
-export async function GET(req: NextRequest) {
+export async function POST(req: NextRequest) {
   const auth = await authorizePermission('log_claims');
-  if (!auth.ok) {
-    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.error.includes('session') ? 401 : 403, headers: noStore });
-  }
+  if (!auth.ok) return fail(auth.error, auth.error.includes('session') ? 401 : 403);
+  if (!rateLimit(`eligible-orders:${auth.profile.id}:${clientIp(req.headers)}`, 120, 60_000).ok) return fail('Too many requests. Wait a moment.', 429);
 
-  if (!rateLimit(`eligible-orders:${auth.profile.id}:${clientIp(req.headers)}`, 120, 60_000).ok) {
-    return NextResponse.json({ ok: false, error: 'Too many requests. Wait a moment.' }, { status: 429, headers: noStore });
-  }
+  const parsed = claimSearchSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return fail('Check the search and try again.', 400);
 
-  const sp = req.nextUrl.searchParams;
-  const rawCustomerId = sp.get('customerId')?.trim() || '';
-  if (rawCustomerId && !UUID_RE.test(rawCustomerId)) {
-    return NextResponse.json({ ok: false, error: 'Invalid customer filter.' }, { status: 400, headers: noStore });
-  }
-  const q = (sp.get('q') ?? '').trim().slice(0, 60);
-  const sku = (sp.get('sku') ?? '').trim().slice(0, 50);
-
-  const orders = await listClaimableOrders({
-    customerId: rawCustomerId || null,
-    q: q || null,
-    sku: sku || null,
-  });
-
-  return NextResponse.json({ ok: true, orders }, { headers: noStore });
+  const { orders, nextCursor } = await searchClaimableOrders(parsed.data);
+  return NextResponse.json({ ok: true, orders, nextCursor }, { headers: noStore });
 }

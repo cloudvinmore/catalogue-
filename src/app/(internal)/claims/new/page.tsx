@@ -4,52 +4,26 @@ import { ArrowLeft } from 'lucide-react';
 import { UUID_RE } from '@/lib/api-utils';
 import { canAccess } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
-import { listClaimableOrders } from '@/lib/claims';
+import { searchClaimableOrders } from '@/lib/claims';
 import { getActiveCustomer } from '@/lib/customer-session';
-import type { ClaimableOrder } from '@/lib/validation/claim';
+import { claimSearchSchema } from '@/lib/validation/claim';
 import { ClaimForm } from './claim-form';
 
 export const metadata: Metadata = { title: 'Log a return or damage claim' };
 
-type Search = { orderId?: string; customerId?: string; sku?: string };
+type Search = { orderId?: string; sku?: string };
 
 export default async function NewClaimPage({ searchParams }: { searchParams: Promise<Search> }) {
   const profile = await requirePermission('log_claims');
   const sp = await searchParams;
 
-  const canPickCustomer = canAccess(profile, 'manage_customers');
-  const paramOrderId = sp.orderId && UUID_RE.test(sp.orderId) ? sp.orderId : null;
-  const paramCustomerId = sp.customerId && UUID_RE.test(sp.customerId) ? sp.customerId : null;
-  const paramSku = (sp.sku ?? '').trim().toUpperCase().slice(0, 50) || null;
+  const orderId = sp.orderId && UUID_RE.test(sp.orderId) ? sp.orderId : undefined;
+  const sku = (sp.sku ?? '').trim().toUpperCase().slice(0, 50) || undefined;
+  // The active customer narrows the list only for people who may handle customers, and only when nothing more specific was asked.
+  const active = !orderId && !sku && canAccess(profile, 'manage_customers') ? await getActiveCustomer() : null;
 
-  const activeSessionCustomer = canPickCustomer ? await getActiveCustomer() : null;
-  const initialCustomer = paramCustomerId
-    ? null
-    : activeSessionCustomer
-      ? {
-          id: activeSessionCustomer.customerId,
-          name: activeSessionCustomer.full_name,
-          business: activeSessionCustomer.business_name,
-          mobile: '',
-        }
-      : null;
-
-  // When arriving from an Order detail link (`?orderId=`), fetch delivered orders unfiltered so the chosen order is guaranteed present.
-  // When arriving via QR/product (`?sku=`), fetch delivered orders matching that SKU; otherwise pre-filter by customer if known.
-  const effectiveCustomerFilter = paramOrderId ? null : paramSku ? null : (paramCustomerId ?? initialCustomer?.id ?? null);
-  let initialOrders: ClaimableOrder[] = [];
-  let initialOrder: ClaimableOrder | null = null;
-
-  if (paramOrderId) {
-    const allDelivered = await listClaimableOrders();
-    initialOrder = allDelivered.find((o) => o.order_id === paramOrderId) ?? null;
-    initialOrders = initialOrder ? [initialOrder] : allDelivered;
-  } else {
-    initialOrders = await listClaimableOrders({
-      customerId: effectiveCustomerFilter,
-      sku: paramSku,
-    });
-  }
+  const search = claimSearchSchema.parse(orderId ? { orderId } : sku ? { sku } : active ? { customerId: active.customerId } : {});
+  const { orders, nextCursor } = await searchClaimableOrders(search);
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 pb-24 lg:pb-10">
@@ -71,16 +45,13 @@ export default async function NewClaimPage({ searchParams }: { searchParams: Pro
 
       <ClaimForm
         userId={profile.id}
-        canPickCustomer={canPickCustomer}
-        initialMode={paramOrderId ? 'all' : paramSku ? 'all' : effectiveCustomerFilter && canPickCustomer ? 'customer' : canPickCustomer ? 'customer' : 'all'}
-        initialCustomer={
-          initialOrder
-            ? { id: initialOrder.customer_id, name: initialOrder.customer_name, business: initialOrder.business_name, mobile: '' }
-            : initialCustomer
-        }
-        initialOrderId={initialOrder?.order_id ?? paramOrderId}
-        initialSku={paramSku}
-        initialOrders={initialOrders}
+        // Warehouse and production see only the last 14 days until they search.
+        recentIsLimited={profile.role !== 'super_admin' && !canAccess(profile, ['manage_customers', 'create_orders', 'verify_stock'])}
+        activeCustomer={active ? { id: active.customerId, name: active.business_name || active.full_name } : null}
+        initialSku={sku ?? null}
+        initialOrderId={orderId ?? null}
+        initialOrders={orders}
+        initialCursor={nextCursor}
       />
     </div>
   );
