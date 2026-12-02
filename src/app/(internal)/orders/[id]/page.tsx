@@ -53,7 +53,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       {mismatch && activeName ? (
         <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/35 bg-accent/[0.08] px-4 py-3 text-sm">
           <p className="text-ink">
-            Currently attending <span className="font-semibold">{activeName}</span> — this document belongs to{' '}
+            Currently attending <span className="font-semibold">{activeName}</span>. This document belongs to{' '}
             <span className="font-semibold">{c.business || c.name}</span>.
           </p>
           <Link href="/orders" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
@@ -263,7 +263,7 @@ function OrderClaimsPanel({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4 sm:px-6">
         <div>
           <h2 id="order-claims-title" className="font-display text-[22px] leading-tight font-bold tracking-[-0.02em]">
-            Returns &amp; Damage Claims
+            Returns and damage claims
           </h2>
           <p className="mt-0.5 text-xs text-muted">Linked claims raised against delivered items in this order.</p>
         </div>

@@ -2,6 +2,8 @@
 
 import { useOptimistic, useTransition } from 'react';
 import { Lock } from 'lucide-react';
+import { m } from 'motion/react';
+import { GLIDE } from '@/components/motion/presets';
 import { setPriceMode } from '@/app/(internal)/actions';
 import type { PriceMode } from '@/lib/catalogue-shared';
 import { cn } from '@/lib/utils';
@@ -11,13 +13,16 @@ const OPTIONS: { mode: PriceMode; label: string; title: string }[] = [
   { mode: 'dealer', label: 'B2B', title: 'B2B view: shows dealer price (DP) with the MRP for reference.' },
 ];
 
-/** Segmented control (D2C = MRP only, B2B = DP + MRP). The server re-renders with or without DP; DP is never sent "hidden". */
+/**
+ * Segmented control (D2C = MRP only, B2B = DP + MRP). The server re-renders with or without DP; DP is never sent "hidden".
+ * The fill glides to the tapped side at once (optimistic) while the server re-renders the prices.
+ */
 export function PriceModeToggle({ mode, locked = false }: { mode: PriceMode; locked?: boolean }) {
   const [pending, start] = useTransition();
   const [optimistic, setOptimistic] = useOptimistic(mode);
 
   return (
-    <div role="radiogroup" aria-label="Price view" className={cn('inline-flex rounded-full border border-line bg-surface p-0.5', pending && 'opacity-70')}>
+    <div role="radiogroup" aria-label="Price view" className={cn('inline-flex rounded-full border border-line bg-surface p-0.5 transition-opacity', pending && 'opacity-80')}>
       {OPTIONS.map((o) => (
         <button
           key={o.mode}
@@ -33,10 +38,11 @@ export function PriceModeToggle({ mode, locked = false }: { mode: PriceMode; loc
             })
           }
           className={cn(
-            'min-w-11 rounded-full px-3.5 py-1.5 text-[11px] font-semibold tracking-[0.12em] whitespace-nowrap transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50',
-            optimistic === o.mode ? 'bg-primary text-on-primary' : 'text-ink-2 hover:bg-tint hover:text-ink',
+            'hit-44 relative isolate inline-flex h-10 min-w-14 items-center justify-center rounded-full px-4 text-xs font-semibold tracking-[0.1em] whitespace-nowrap transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50',
+            optimistic === o.mode ? 'text-on-primary' : 'text-ink-2 hover:text-ink',
           )}
         >
+          {optimistic === o.mode ? <m.span layoutId="price-mode-pill" transition={GLIDE} className="absolute inset-0 -z-10 rounded-full bg-primary" aria-hidden /> : null}
           {locked && o.mode === 'dealer' ? <Lock className="mr-1 inline size-3" aria-hidden /> : null}
           {o.label}
         </button>

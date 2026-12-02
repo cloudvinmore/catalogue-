@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Check, Loader2, Minus, Plus, ShoppingBag, UserPlus } from 'lucide-react';
+import { AnimatePresence, m } from 'motion/react';
+import { SETTLE } from '@/components/motion/presets';
 import type { DetailVariant } from '@/lib/catalogue-shared';
 import { discountError, formatRupees, lineFigures, type DiscountType } from '@/lib/money';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -109,7 +111,16 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
       aria-label="Add to draft"
       className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 border-t border-line bg-surface/95 backdrop-blur-md lg:sticky lg:bottom-4 lg:z-20 lg:rounded-2xl lg:border lg:shadow-float"
     >
+      <AnimatePresence initial={false}>
       {showDiscount ? (
+        <m.div
+          key="discount"
+          initial={{ height: 0, opacity: 0 }}
+          animate={{ height: 'auto', opacity: 1 }}
+          exit={{ height: 0, opacity: 0, transition: { duration: 0.2 } }}
+          transition={SETTLE}
+          className="overflow-hidden"
+        >
         <div className="mx-auto flex max-w-5xl flex-col gap-3 border-b border-line px-4 py-3.5 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
             <span>
@@ -132,7 +143,7 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
                     aria-pressed={type === t}
                     aria-label={t === 'PERCENT' ? 'Percentage' : 'Flat rupees'}
                     onClick={() => setType(t)}
-                    className={cn('h-8 w-9 rounded-full text-xs font-semibold transition-colors', type === t ? 'bg-primary text-on-primary' : 'text-muted hover:text-ink')}
+                    className={cn('h-10 w-11 rounded-full text-sm font-semibold transition-colors', type === t ? 'bg-primary text-on-primary' : 'text-muted hover:text-ink')}
                   >
                     {t === 'PERCENT' ? '%' : '₹'}
                   </button>
@@ -148,7 +159,7 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
                 placeholder="0"
                 value={value}
                 onChange={(e) => setValue(e.target.value.replace(/[^\d.]/g, '').slice(0, 10))}
-                className={cn('h-9 w-24 rounded-full border bg-paper px-3.5 text-sm tabular-nums focus-visible:border-primary focus-visible:outline-none', problem ? 'border-danger' : 'border-line-strong')}
+                className={cn('h-11 w-24 rounded-full border bg-paper px-3.5 text-base tabular-nums focus-visible:border-primary focus-visible:outline-none', problem ? 'border-danger' : 'border-field')}
               />
             </div>
 
@@ -160,16 +171,18 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
 
           {problem ? <p className="text-xs text-danger">{problem}</p> : null}
         </div>
+        </m.div>
       ) : null}
+      </AnimatePresence>
 
-      <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
-        <div role="group" aria-label="Quantity" className="inline-flex h-10 shrink-0 items-center rounded-full border border-line bg-surface text-ink">
+      <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
+        <div role="group" aria-label="Quantity" className="inline-flex h-11 shrink-0 items-center rounded-full border border-line bg-surface text-ink">
           <button
             type="button"
             aria-label="One fewer"
             disabled={qty <= 1}
             onClick={() => setQty((q) => Math.max(1, q - 1))}
-            className="flex size-10 items-center justify-center rounded-full transition-colors hover:bg-tint disabled:opacity-35"
+            className="press flex size-11 items-center justify-center rounded-full transition-colors hover:bg-tint disabled:opacity-35"
           >
             <Minus className="size-3.5" />
           </button>
@@ -184,20 +197,20 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
               const n = Math.floor(Number(e.target.value.replace(/\D/g, '')));
               setQty(Number.isFinite(n) && n > 0 ? Math.min(9999, n) : 1);
             }}
-            className="w-10 bg-transparent text-center text-sm font-semibold tabular-nums focus:outline-none"
+            className="w-10 bg-transparent text-center text-base font-semibold tabular-nums focus:outline-none"
           />
           <button
             type="button"
             aria-label="One more"
             onClick={() => setQty((q) => Math.min(9999, q + 1))}
-            className="flex size-10 items-center justify-center rounded-full transition-colors hover:bg-tint"
+            className="press flex size-11 items-center justify-center rounded-full transition-colors hover:bg-tint"
           >
             <Plus className="size-3.5" />
           </button>
         </div>
 
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          <p className="hidden text-sm font-bold text-ink tabular-nums min-[380px]:block sm:text-base" aria-live="polite">
+          <p key={fig.lineTotal} className="tick-in hidden text-sm font-bold text-ink tabular-nums min-[380px]:block sm:text-base" aria-live="polite">
             {formatRupees(fig.lineTotal)}
           </p>
           <button
@@ -205,7 +218,7 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
             aria-expanded={showDiscount}
             onClick={() => setShowDiscount((v) => !v)}
             className={cn(
-              'h-9 shrink-0 rounded-full border px-3 text-xs font-medium transition-colors',
+              'press h-11 shrink-0 rounded-full border px-3.5 text-xs font-medium tabular-nums',
               showDiscount || discountActive
                 ? 'border-gold/40 bg-gold-soft/50 text-gold-ink'
                 : 'border-line bg-surface text-ink-2 hover:border-gold/40 hover:bg-tint hover:text-ink',
@@ -215,7 +228,7 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
           </button>
         </div>
 
-        <Button onClick={add} disabled={busy || Boolean(problem)} size="default" className="h-10 shrink-0 px-4 sm:px-5">
+        <Button onClick={add} disabled={busy || Boolean(problem)} size="default" className="shrink-0 px-4 sm:px-5">
           {busy ? <Loader2 className="animate-spin" /> : done ? <Check /> : <ShoppingBag />}
           <span>{existing || done?.updated ? 'Update draft' : 'Add to draft'}</span>
         </Button>

@@ -341,7 +341,7 @@ export function DeliveryPanel({
           </div>
           {canLogClaims ? (
             <Link href={`/claims/new?orderId=${orderId}`} className={buttonVariants({ size: 'sm' })}>
-              <TriangleAlert className="size-4" aria-hidden /> + Log Return / Damage Claim
+              <TriangleAlert className="size-4" aria-hidden /> Log a return or damage claim
             </Link>
           ) : null}
         </div>

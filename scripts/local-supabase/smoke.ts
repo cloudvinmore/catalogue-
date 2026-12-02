@@ -21,6 +21,7 @@ import { specRows } from '../../src/lib/specs';
 import { emptySpecs, productSchema, specsFromJson } from '../../src/lib/validation/product';
 import { CLAIM_VIDEO_BUCKET, MAX_CLAIM_VIDEO_BYTES, checkClaimVideo } from '../../src/lib/validation/claim';
 import { parseRange } from './storage';
+import { LAUNCH_SEED } from './seed-dev';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail?: unknown) {
@@ -37,6 +38,183 @@ async function signIn(code: string, password: string) {
   const { data, error } = await c.auth.signInWithPassword({ email: email(code), password });
   if (error || !data.session) throw new Error(`sign-in failed for ${code}: ${error?.message}`);
   return createClient(API_URL, ANON_KEY, { ...opts, global: { headers: { Authorization: `Bearer ${data.session.access_token}` } } });
+}
+
+// ---- 011 (DB): visit channel + handover, claim search, claim labels, tier guards, sign-in limiter, password flag ----
+type Client = Awaited<ReturnType<typeof signIn>>;
+type ClaimRow = { order_id: string; delivered_at: string; items: Record<string, unknown>[] };
+
+async function checks011({ owner, sales, warehouse, manager, svc }: { owner: Client; sales: Client; warehouse: Client; manager: Client; svc: ReturnType<typeof mk> }) {
+  const user = (code: string) => DEV_USERS.find((u) => u.code === code)!;
+  const [ownerUser, salesUser, whUser] = [user('EMP-001'), user('EMP-002'), user('EMP-003')];
+  const vn = await signIn('VN1004', user('VN1004').password);
+  const PRIYA = '10000000-0000-4000-8000-000000000003';
+  const ARJUN = '10000000-0000-4000-8000-000000000004';
+  const stamp = String(Date.now()).slice(-8);
+  const tmpCustomers: string[] = [];
+  const tmpOrders: string[] = [];
+
+  const newCustomer = async (prefix: string, segment: string, extra: Record<string, unknown> = {}, args: Record<string, unknown> = {}) => {
+    const res = await sales.rpc('create_customer_with_visit', { p_customer: { full_name: 'Smoke 011', mobile_number: `${prefix}${stamp}`, segment, ...extra }, ...args });
+    const data = res.data as { customer_id: string; visit_id: string } | null;
+    if (data) tmpCustomers.push(data.customer_id);
+    return { error: res.error, customer: data?.customer_id ?? '', visit: data?.visit_id ?? '' };
+  };
+  const visitRow = async (id: string) => (await svc.from('customer_visits').select('channel, brand_presented, handled_by, handed_over_from, handed_over_at').eq('id', id).maybeSingle()).data;
+
+  // 1. channel
+  const dealer = await newCustomer('61', 'B2B_REGISTERED');
+  const phone = await sales.rpc('start_customer_visit', { p_customer: dealer.customer, p_brand: 'WESTLA', p_channel: 'PHONE' });
+  const twoArg = await sales.rpc('start_customer_visit', { p_customer: dealer.customer, p_brand: 'WESTLA' });
+  const phoneRow = await visitRow(phone.data as string);
+  const twoArgRow = await visitRow(twoArg.data as string);
+  check('011 start_customer_visit stores the channel; the 2-argument call still works (SHOWROOM)', !phone.error && !twoArg.error && phoneRow?.channel === 'PHONE' && twoArgRow?.channel === 'SHOWROOM' && twoArgRow?.brand_presented === 'WESTLA', { phone: phone.error ?? phoneRow, twoArg: twoArg.error ?? twoArgRow });
+
+  // 2. profile_complete
+  const quick = await newCustomer('62', 'B2B_REGISTERED', { profile_complete: false }, { p_channel: 'EXPO' });
+  const quickRow = (await svc.from('customers').select('profile_complete').eq('id', quick.customer).maybeSingle()).data;
+  check('011 create_customer_with_visit stores profile_complete = false (and the EXPO channel)', !quick.error && quickRow?.profile_complete === false && (await visitRow(quick.visit))?.channel === 'EXPO', quick.error ?? quickRow);
+
+  // 3. retail is always shown both brands
+  const retail = await newCustomer('63', 'RETAIL', {}, { p_brand: 'WESTLA' });
+  const again = await sales.rpc('start_customer_visit', { p_customer: retail.customer, p_brand: 'WESTLA' });
+  const retailRows = [await visitRow(retail.visit), await visitRow(again.data as string)];
+  const retailCust = (await svc.from('customers').select('default_brand_view').eq('id', retail.customer).maybeSingle()).data;
+  check('011 RETAIL asking for WESTLA is stored as BOTH by both visit RPCs', retailRows.every((r) => r?.brand_presented === 'BOTH') && retailCust?.default_brand_view === 'BOTH', { retailRows, retailCust });
+
+  // 4. warehouse cannot hand over
+  const whHand = await warehouse.rpc('handover_customer_visit', { p_visit: dealer.visit, p_to: user('VN1004').id });
+  check('011 warehouse cannot call handover_customer_visit', !!whHand.error && (await visitRow(dealer.visit))?.handled_by === salesUser.id, whHand.error);
+
+  // 5. handover rules
+  const toWarehouseMgr = await sales.rpc('handover_customer_visit', { p_visit: dealer.visit, p_to: user('IN1026').id });
+  const toSelf = await sales.rpc('handover_customer_visit', { p_visit: dealer.visit, p_to: salesUser.id });
+  const handed = await sales.rpc('handover_customer_visit', { p_visit: dealer.visit, p_to: user('VN1004').id });
+  const handedRow = await visitRow(dealer.visit);
+  const twice = await sales.rpc('handover_customer_visit', { p_visit: dealer.visit, p_to: ownerUser.id });
+  check(
+    '011 sales hands a fresh visit to VN1004; not to a warehouse manager or to themselves, and not again once handed',
+    !handed.error && handedRow?.handled_by === user('VN1004').id && handedRow?.handed_over_from === salesUser.id && !!handedRow?.handed_over_at && !!toWarehouseMgr.error && !!toSelf.error && !!twice.error,
+    { handed: handed.error, handedRow, toWarehouseMgr: toWarehouseMgr.error, toSelf: toSelf.error, twice: twice.error },
+  );
+
+  // 6. targets
+  const targets = await sales.rpc('handover_targets');
+  const rows = (targets.data ?? []) as { id: string; can_quote: boolean }[];
+  const ids = new Set(rows.map((r) => r.id));
+  const blocked = DEV_USERS.filter((u) => /warehouse|production/i.test(`${u.role} ${u.department}`)).map((u) => u.id);
+  const whTargets = await warehouse.rpc('handover_targets');
+  check(
+    '011 handover_targets: colleagues who attend customers (never self, warehouse or production), quoting ones first; warehouse refused',
+    !targets.error && ids.has(user('VN1004').id) && !ids.has(salesUser.id) && blocked.every((id) => !ids.has(id)) && rows.every((r, i) => i === 0 || Number(rows[i - 1].can_quote) >= Number(r.can_quote)) && Object.keys(rows[0] ?? {}).sort().join() === 'can_quote,designation,full_name,id' && !!whTargets.error,
+    targets.error ?? { rows, whTargets: whTargets.data },
+  );
+
+  // ---- claim search ----
+  const search = async (c: Client, args: Record<string, unknown> = {}) => {
+    const res = await c.rpc('search_claimable_orders', args);
+    const data = (res.data ?? []) as ClaimRow[];
+    return { error: res.error, rows: data, ids: data.map((r) => r.order_id) };
+  };
+  const seeded = (await svc.from('orders_quotes').select('id, doc_number, delivered_at').in('id', [LAUNCH_SEED.orderSales, LAUNCH_SEED.orderTeam, LAUNCH_SEED.orderOld])).data ?? [];
+  const seed = (id: string) => seeded.find((o) => o.id === id);
+  // Recent mode narrowed to one delivery date, so orders left behind by other checks cannot push a sample off the page.
+  const onDayOf = (id: string) => {
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(seed(id)?.delivered_at ?? 0));
+    return { p_from: day, p_to: day, p_limit: 31 };
+  };
+
+  // 7. warehouse recent
+  const whRecent = await search(warehouse, { p_limit: 15 });
+  const keys = whRecent.rows.flatMap((r) => [...Object.keys(r), ...r.items.flatMap((i) => Object.keys(i))]);
+  const whOldDay = await search(warehouse, onDayOf(LAUNCH_SEED.orderOld));
+  check(
+    '011 warehouse Recent: only the last 14 days, at most 15 rows, no price or contact keys',
+    !whRecent.error && seeded.length === 3 && whRecent.rows.length > 0 && whRecent.rows.length <= 15 && whRecent.rows.every((r) => Date.parse(r.delivered_at) >= Date.now() - 14 * 86400_000) && !whOldDay.ids.includes(LAUNCH_SEED.orderOld) && !keys.some((k) => /price|total|discount|gst|mobile|whatsapp|gstin|address/i.test(k)),
+    whRecent.error ?? { count: whRecent.rows.length, keys: [...new Set(keys)] },
+  );
+
+  // 8. mobile
+  const byMobile = await search(warehouse, { p_mobile: '9745034567', p_limit: 31 });
+  const badMobile = await search(warehouse, { p_mobile: '12345', p_limit: 15 });
+  check('011 warehouse finds a delivered order by the exact mobile; a short number is ignored', byMobile.ids.includes(LAUNCH_SEED.orderOld) && !badMobile.error && badMobile.ids.join() === whRecent.ids.join() && !JSON.stringify(byMobile.rows).includes('9745034567'), { byMobile: byMobile.error ?? byMobile.ids, badMobile: badMobile.ids });
+
+  // 9. own scope
+  const sRecent = await search(sales, onDayOf(LAUNCH_SEED.orderSales));
+  const sTeamDay = await search(sales, onDayOf(LAUNCH_SEED.orderTeam));
+  const sOldDay = await search(sales, onDayOf(LAUNCH_SEED.orderOld));
+  const byDoc = await search(sales, { p_query: seed(LAUNCH_SEED.orderOld)?.doc_number });
+  check('011 sales Recent shows their own orders only; a PI number search reaches any delivered order', sRecent.ids.includes(LAUNCH_SEED.orderSales) && !sTeamDay.ids.includes(LAUNCH_SEED.orderTeam) && !sOldDay.ids.includes(LAUNCH_SEED.orderOld) && byDoc.ids.includes(LAUNCH_SEED.orderOld), { sRecent: sRecent.error ?? sRecent.ids, sTeamDay: sTeamDay.ids, byDoc: byDoc.ids });
+
+  // 10. team scope  11. owner
+  const teamRecent = await search(vn, onDayOf(LAUNCH_SEED.orderTeam));
+  check('011 manager VN1004 Recent includes the team member order', teamRecent.ids.includes(LAUNCH_SEED.orderTeam), teamRecent.error ?? teamRecent.ids);
+  const ownerRecent = await search(owner, onDayOf(LAUNCH_SEED.orderOld));
+  check('011 owner Recent includes an order delivered 30 days ago', ownerRecent.ids.includes(LAUNCH_SEED.orderOld), ownerRecent.error ?? ownerRecent.ids);
+
+  // 12. keyset
+  const page1 = await search(owner, { p_limit: 1 });
+  const last = page1.rows[0];
+  const page2 = await search(owner, { p_limit: 1, p_before_at: last?.delivered_at, p_before_id: last?.order_id });
+  check('011 keyset page 2 never repeats page 1', page1.rows.length === 1 && page2.rows.length === 1 && page2.ids[0] !== page1.ids[0] && Date.parse(page2.rows[0].delivered_at) <= Date.parse(last.delivered_at), { page1: page1.ids, page2: page2.error ?? page2.ids });
+
+  // 13. old RPC gone
+  const old = await sales.rpc('list_claimable_orders', {});
+  check('011 list_claimable_orders no longer exists', !!old.error, old.data);
+
+  // 14. labels
+  const item = (await svc.from('order_items').select('id, product_id, variant_id, sku_snapshot').eq('order_id', LAUNCH_SEED.orderSales).single()).data!;
+  const claimBy = async (c: Client, uid: string) =>
+    c.from('damage_claims').insert({ order_id: LAUNCH_SEED.orderSales, order_item_id: item.id, customer_id: '10000000-0000-4000-8000-000000000001', product_id: item.product_id, variant_id: item.variant_id, sku_scanned: item.sku_snapshot, quantity: 1, claim_type: 'TRANSIT_DAMAGE', photos: [`claims/${uid}/${crypto.randomUUID()}.webp`], status: 'OPEN', logged_by: uid }).select('id').single();
+  const salesClaim = await claimBy(sales, salesUser.id);
+  const whClaim = await claimBy(warehouse, whUser.id);
+  const others = await warehouse.rpc('claim_link_labels', { p_claim_ids: [salesClaim.data?.id] });
+  const mine = await warehouse.rpc('claim_link_labels', { p_claim_ids: [whClaim.data?.id] });
+  check("011 claim_link_labels: nothing for someone else's claim, one row (PI number, customer, product) for your own", !salesClaim.error && !whClaim.error && !others.error && others.data?.length === 0 && mine.data?.length === 1 && !!mine.data[0].doc_number && !!mine.data[0].customer_label && !!mine.data[0].product_name, { salesClaim: salesClaim.error, whClaim: whClaim.error, others: others.error ?? others.data, mine: mine.error ?? mine.data });
+  await svc.from('damage_claims').delete().in('id', [salesClaim.data?.id, whClaim.data?.id].filter(Boolean) as string[]);
+
+  // 15. order tier
+  const dpArch = await owner.from('orders_quotes').insert({ customer_id: ARJUN, created_by: ownerUser.id, pricing_tier: 'DP' }).select('id');
+  if (dpArch.data) tmpOrders.push(...dpArch.data.map((o) => o.id as string));
+  check('011 a DP order for an architect is refused by the database', !!dpArch.error && /Dealer price is never used/.test(dpArch.error.message), dpArch.error ?? dpArch.data);
+
+  // 16. item tier
+  const picked = (await svc.from('product_variants').select('id, variant_sku, price_delta, product_id, products!inner(name, dp_price, mrp_price)').eq('is_active', true).limit(1).single()).data!;
+  const prod = picked.products as unknown as { name: string; dp_price: number; mrp_price: number };
+  const money = (n: number) => Math.round(n * 100) / 100;
+  const dp = money(Number(prod.dp_price) + Number(picked.price_delta));
+  const mrp = money(Number(prod.mrp_price) + Number(picked.price_delta));
+  const retailOrder = await sales.from('orders_quotes').insert({ customer_id: PRIYA, created_by: salesUser.id, pricing_tier: 'MRP' }).select('id').single();
+  if (retailOrder.data) tmpOrders.push(retailOrder.data.id as string);
+  const line = (base: number) => ({ order_id: retailOrder.data?.id, product_id: picked.product_id, variant_id: picked.id, sku_snapshot: picked.variant_sku, name_snapshot: prod.name, requested_qty: 1, base_unit_price: base, net_unit_price: base, gst_rate: 18, line_total: base });
+  const dpLine = await sales.from('order_items').insert(line(dp)).select('id');
+  const mrpLine = await sales.from('order_items').insert(line(mrp)).select('id').single();
+  const toDp = await sales.from('order_items').update({ base_unit_price: dp }).eq('id', mrpLine.data?.id ?? '').select('id');
+  const qty = await sales.from('order_items').update({ requested_qty: 3 }).eq('id', mrpLine.data?.id ?? '').select('requested_qty');
+  check('011 retail lines: a DP price is refused on insert and on update; a quantity change is allowed', dp !== mrp && !!dpLine.error && !mrpLine.error && !!toDp.error && qty.data?.[0]?.requested_qty === 3, { dpLine: dpLine.error ?? dpLine.data, mrpLine: mrpLine.error, toDp: toDp.error ?? toDp.data, qty: qty.error ?? qty.data });
+
+  // 17. sign-in limiter
+  const key = `signin:SMOKE-${stamp}`;
+  const sSel = await sales.from('auth_attempts').select('id');
+  const sIns = await sales.from('auth_attempts').insert({ key });
+  const sRpc = await sales.rpc('auth_fail', { p_key: key, p_ip: '127.0.0.1' });
+  const f1 = await svc.rpc('auth_fail', { p_key: key, p_ip: '127.0.0.1' });
+  const f2 = await svc.rpc('auth_fail', { p_key: key, p_ip: '127.0.0.1' });
+  const counted = await svc.rpc('auth_fail_count', { p_key: key });
+  await svc.rpc('auth_fail_clear', { p_key: key });
+  const cleared = await svc.rpc('auth_fail_count', { p_key: key });
+  check('011 auth_attempts is closed to signed-in users; the service role counts failures up and clears them', !!sSel.error && !!sIns.error && !!sRpc.error && f1.data === 1 && f2.data === 2 && counted.data === 2 && cleared.data === 0, { sSel: sSel.error, sIns: sIns.error, sRpc: sRpc.error, f1: f1.error ?? f1.data, f2: f2.data, counted: counted.data, cleared: cleared.data });
+
+  // 18. must_change_password
+  const member = user('EMP-005').id;
+  const byManager = await manager.from('profiles').update({ must_change_password: true }).eq('id', member).select('id');
+  const byService = await svc.from('profiles').update({ must_change_password: true }).eq('id', member).select('must_change_password').single();
+  await svc.from('profiles').update({ must_change_password: false }).eq('id', member);
+  check('011 must_change_password: a manager cannot write it on their own team member; the service role can', !!byManager.error && byService.data?.must_change_password === true, { byManager: byManager.error ?? byManager.data, byService: byService.error ?? byService.data });
+
+  // tidy up (drafts first: orders restrict customer deletion)
+  if (tmpOrders.length) await svc.from('orders_quotes').delete().in('id', tmpOrders);
+  if (tmpCustomers.length) await svc.from('customers').delete().in('id', tmpCustomers);
 }
 
 async function main() {
@@ -242,7 +420,7 @@ async function main() {
 
   // visit RPCs as sales, on a throwaway customer
   const tmpMobile = `9${String(Date.now()).slice(-9)}`;
-  const mkCust = await s.rpc('create_customer_with_visit', { p_customer: { full_name: 'Smoke Visitor', mobile_number: tmpMobile, segment: 'RETAIL', gst_health_status: 'NOT_CHECKED' }, p_brand: 'WONDERWOOD' });
+  const mkCust = await s.rpc('create_customer_with_visit', { p_customer: { full_name: 'Smoke Visitor', mobile_number: tmpMobile, segment: 'B2B_REGISTERED', gst_health_status: 'NOT_CHECKED' }, p_brand: 'WONDERWOOD' });
   const cid = mkCust.data?.customer_id as string | undefined;
   const vid = mkCust.data?.visit_id as string | undefined;
   check('create_customer_with_visit saves the customer and the first visit atomically', !mkCust.error && !!cid && !!vid, mkCust.error);
@@ -302,6 +480,7 @@ async function main() {
     const m008 = read('008_manager_hierarchy_permissions.sql');
     const m009 = read('009_catalogue_editor_and_claim_video.sql');
     const m010 = read('010_delivered_order_claims.sql');
+    const m011 = read('011_launch_hardening_and_expo_flows.sql');
     const m001 = read('001_initial_schema.sql');
     const m002 = read('002_rls_policies.sql');
     const blockOf = (src: string, tag: string) => {
@@ -313,6 +492,7 @@ async function main() {
       ['008:enum', m008, m001], ['008:columns', m008, m001], ['008:functions', m008, m001], ['008:policies', m008, m002],
       ['009:claims', m009, m001], ['009:upsert', m009, m001], ['009:bucket', m009, m001], ['009:access', m009, m002],
       ['010:claims', m010, m001], ['010:access', m010, m002],
+      ['011:schema', m011, m001], ['011:access', m011, m002],
     ];
     for (const [tag, source, mirror] of mirrors) {
       const src = blockOf(source, tag);
@@ -718,14 +898,14 @@ async function main() {
     const draftDeliver = await s.rpc('mark_order_delivered', { p_order: zzDraft.id });
     const okDeliver = await s.rpc('mark_order_delivered', { p_order: zzOrd.id });
     const anonDeliver = await mk(ANON_KEY).rpc('mark_order_delivered', { p_order: zzOrd.id });
-    const anonEligible = await mk(ANON_KEY).rpc('list_claimable_orders', {});
+    const anonEligible = await mk(ANON_KEY).rpc('search_claimable_orders', {});
     check('delivery RPC: requires locked PI & order handler; anon/warehouse/draft refused; delivered claim rejected before delivery', !!beforeDeliverClaim.error && !!whDeliver.error && !!draftDeliver.error && !okDeliver.error && !!anonDeliver.error && !!anonEligible.error, { beforeDeliverClaim: beforeDeliverClaim.error, whDeliver: whDeliver.error, draftDeliver: draftDeliver.error, okDeliver: okDeliver.error });
 
-    const wEligible = await w.rpc('list_claimable_orders', { p_sku: ZZ });
+    const wEligible = await w.rpc('search_claimable_orders', { p_sku: ZZ });
     const wEligibleJson = JSON.stringify(wEligible.data ?? []);
     const wHasZz = ((wEligible.data ?? []) as { order_id: string }[]).some((o) => o.order_id === zzOrd.id);
     const wHasDraft = ((wEligible.data ?? []) as { order_id: string }[]).some((o) => o.order_id === zzDraft.id);
-    check('list_claimable_orders: returns delivered PI to warehouse without drafts or any price keys', !wEligible.error && wHasZz && !wHasDraft && !/dp_price|mrp_price|price_delta|grand_total|subtotal|gst_amount|net_unit_price/.test(wEligibleJson), { err: wEligible.error, count: (wEligible.data ?? []).length });
+    check('search_claimable_orders: returns delivered PI to warehouse without drafts or any price keys', !wEligible.error && wHasZz && !wHasDraft && !/dp_price|mrp_price|price_delta|grand_total|subtotal|gst_amount|net_unit_price/.test(wEligibleJson), { err: wEligible.error, count: (wEligible.data ?? []).length });
 
     const own = await w.from('damage_claims').insert({ order_id: zzOrd.id, order_item_id: zzOrdItem.id, customer_id: rajeshId, product_id: zzId, variant_id: zzGry, sku_scanned: `${ZZ}-GRY`, quantity: 1, claim_type: 'TRANSIT_DAMAGE', photos: [`claims/${wh.id}/${crypto.randomUUID()}.webp`], video_path: `claims/${wh.id}/${crypto.randomUUID()}.mp4`, status: 'OPEN' }).select('id, video_path, order_id, order_item_id, logged_by').single();
     const draftClaim = await w.from('damage_claims').insert({ order_id: zzDraft.id, order_item_id: zzDraftItem.id, customer_id: rajeshId, product_id: zzId, variant_id: zzGry, sku_scanned: `${ZZ}-GRY`, quantity: 1, claim_type: 'TRANSIT_DAMAGE', photos: [], status: 'OPEN' });
@@ -745,6 +925,8 @@ async function main() {
     }
     await svc.from('orders_quotes').delete().eq('id', zzDraft.id);
   }
+
+  await checks011({ owner: a, sales: s, warehouse: w, manager: m, svc });
 
   // ---- app routes + passkeys (needs `npm run dev:local`; skipped when the app is not running) ----
   const APP = process.env.LOCAL_APP_URL ?? 'http://localhost:3000';
@@ -891,7 +1073,8 @@ async function main() {
     check('the passkey sign-in set a real Supabase session cookie', minted.startsWith(cookieName), minted.slice(0, 60));
     const home = await call('/', { cookie: minted });
     const homeHtml = await home.text();
-    check('that session opens the staff home (warehouse, role from the database)', home.status === 200 && homeHtml.includes('Scan a product or box'), home.status);
+    // The warehouse Home is the price-free branch ("Catalogue pieces", no hero); Scan is the bottom-bar / sidebar tab, not a second card on Home.
+    check('that session opens the staff home (warehouse, role from the database)', home.status === 200 && homeHtml.includes('Catalogue pieces') && /href="\/scan"/.test(homeHtml) && !homeHtml.includes('Explore collection'), home.status);
     check('the passkey session is a warehouse session: no price data on the pages it loads', !/dp_price|mrp_price|₹/.test(homeHtml) && (await (await call('/catalogue', { cookie: minted })).text()).search(/dp_price|mrp_price|₹/) === -1);
     const adminForStaff = await call('/admin/products', { cookie: minted });
     check('the passkey staff session cannot open admin pages', adminForStaff.status === 307, adminForStaff.status);
@@ -1372,7 +1555,7 @@ async function main() {
     const listQt = await (await call('/orders?group=quotation', { cookie: adminCk })).text();
     check('/orders lists documents; shows Delivered badge; Paid and Quotations filters work', list.includes('Orders') && listPi.includes(lock.out.docNumber) && /Delivered/.test(listPi) && listQt.includes(q.out.docNumber) && !listPi.includes(q.out.docNumber));
     const piPage = await (await call(`/orders/${piId}`, { cookie: salesCookie })).text();
-    check('the PI page shows the advance block, delivery confirmation and Returns & Damage Claims panel', /Advance and payment/.test(piPage) && /Paid in full/.test(piPage) && /Received/.test(piPage) && /Discount earned/.test(piPage) && /Delivered ·/.test(piPage) && /Returns &amp; Damage Claims/.test(piPage));
+    check('the PI page shows the advance block, delivery confirmation and returns and damage claims panel', /Advance and payment/.test(piPage) && /Paid in full/.test(piPage) && /Received/.test(piPage) && /Discount earned/.test(piPage) && /Delivered ·/.test(piPage) && /Returns and damage claims/i.test(piPage));
     const strip = await (await call(`/products/${one.data!.id}`, { cookie: asCustomer(b2b) })).text();
     const stripRetail = await (await call(`/products/${one.data!.id}`, { cookie: asCustomer(retail) })).text();
     check('B2B product page shows the add-to-draft strip; retail shows it too but with no dealer price anywhere', /Add to draft|Update draft/.test(strip) && /Add to draft|Update draft/.test(stripRetail) && !DP.test(stripRetail));
@@ -1551,7 +1734,7 @@ async function main() {
       // Home: one hero, clean header, price switch only where products are presented
       const homeSales = await page('/', salesCookie);
       check('Home: hero with "Explore collection", no brand tile grid, no "Start a customer visit" in the header, no D2C/B2B switch', /Explore collection/.test(homeSales) && !/Browse the catalogue/.test(homeSales) && !/Start a customer visit/.test(homeSales) && !/aria-label="Price view"/.test(homeSales) && /Good (morning|afternoon|evening), Local/.test(homeSales.replace(/<!-- -->/g, "")), homeSales.length);
-      check('Home: quick actions (New customer visit, Scan QR, Orders) stay', /New customer visit/.test(homeSales) && /Scan QR/.test(homeSales) && /Orders/.test(homeSales));
+      check('Home: New customer visit sits in the customer bar once, Scan and Orders come from the nav (no repeated quick links or top-bar scan)', (homeSales.match(/New customer visit</g) ?? []).length === 1 && /href="\/scan"/.test(homeSales) && /href="\/orders"/.test(homeSales) && !/aria-label="Scan a QR code"/.test(homeSales));
       check('Home with no customer: Explore collection opens /catalogue (the chooser)', /href="\/catalogue"[^>]*>Explore collection/.test(homeSales));
       const homeCust = await page('/', `${rajeshCk}; indfurn_brand=WONDERWOOD`);
       check('Home with a Wonderwud customer: Wonderwud hero and theme, CTA into that pool, the customer pill stays', /Furniture with natural character/.test(homeCust) && themeOf(homeCust) === 'wonderwud' && /href="\/catalogue\?brand=WONDERWOOD"[^>]*>Explore collection/.test(homeCust) && /Menon Furniture Mart/.test(homeCust));
@@ -1694,7 +1877,7 @@ async function main() {
       check('/api/claims/eligible-orders (warehouse): returns delivered orders only with zero prices; accounts (no log_claims) gets 403', eligRes.status === 200 && Boolean(zzDelivered) && Boolean(zzDeliveredItem) && !PRICE_LEAK.test(eligText) && accElig.status === 403, { status: eligRes.status, acc: accElig.status, count: eligJson.orders?.length });
 
       const finder = await (await call('/claims/new', { cookie: staffCookie })).text();
-      check('/claims/new (warehouse): delivered-order selector, scan shortcut and optional video with zero price leak', /Select Delivered Order/.test(finder) && /Delivered PI orders only/.test(finder) && /href="\/scan\?then=claim"/.test(finder) && /Add video/.test(finder) && !PRICE_LEAK.test(finder));
+      check('/claims/new (warehouse): delivered-order selector, scan shortcut and optional video with zero price leak', /Select a delivered order/i.test(finder) && /Delivered PI orders only/.test(finder) && /href="\/scan\?then=claim"/.test(finder) && /Add video/.test(finder) && !PRICE_LEAK.test(finder));
       const scanned = await (await call(`/claims/new?sku=${ZZ}`, { cookie: staffCookie })).text();
       check('/claims/new?sku=<product SKU>: finds delivered order with that SKU, waiting to pick the ordered item', Boolean(zzDelivered) && scanned.includes(zzDelivered!.doc_number) && /Zebrano smoke lounger/.test(scanned) && !PRICE_LEAK.test(scanned));
       const scanForClaim = await (await call('/scan?then=claim', { cookie: staffCookie })).text();
@@ -1735,7 +1918,7 @@ async function main() {
       const salesOrderHtml = await (await call(`/orders/${zzDelivered!.order_id}`, { cookie: salesCookie })).text();
       const videoSrc = /<video[^>]+src="([^"]+claim-videos[^"]+)"/.exec(mine)?.[1]?.replace(/&amp;/g, '&');
       check('/claims and /admin/claims show linked PI number and clip player; warehouse gets zero order links or prices', !!videoSrc && /token=/.test(videoSrc) && mine.includes(zzDelivered!.doc_number) && !mine.includes(`/orders/${zzDelivered!.order_id}`) && !PRICE_LEAK.test(mine) && /<video[^>]+claim-videos/.test(reviewHtml) && reviewHtml.includes(zzDelivered!.doc_number), { videoSrc, hasPi: mine.includes(zzDelivered!.doc_number) });
-      check('/orders/[id] (sales) displays the warehouse-logged claim inside Returns & Damage Claims', /Returns &amp; Damage Claims/.test(salesOrderHtml) && /smoke: linked to delivered order/.test(salesOrderHtml));
+      check('/orders/[id] (sales) displays the warehouse-logged claim inside returns and damage claims', /Returns and damage claims/i.test(salesOrderHtml) && /smoke: linked to delivered order/.test(salesOrderHtml));
       if (videoSrc) {
         const ranged = await fetch(new URL(videoSrc, APP), { headers: { range: 'bytes=0-99' } });
         check('the clip is served with byte ranges (206), as a video player and iOS Safari expect', ranged.status === 206 && ranged.headers.get('content-range') === `bytes 0-99/${64 * 1024}` && (await ranged.arrayBuffer()).byteLength === 100, { status: ranged.status, range: ranged.headers.get('content-range') });

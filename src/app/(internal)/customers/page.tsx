@@ -5,6 +5,8 @@ import { EndCustomerVisitButton } from '@/components/attending-actions';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
 import { buttonVariants } from '@/components/ui/button';
 import { requirePermission } from '@/lib/auth/session';
+import { canWorkOrders } from '@/lib/auth/permissions';
+import { navPlacement } from '@/lib/nav';
 import { getActiveCustomer } from '@/lib/customer-session';
 import { getCustomerDetail, listCustomers } from '@/lib/customers';
 import { SEGMENTS, SEGMENT_LABEL, SESSION_BRAND_LABEL, type Segment, type SessionBrand } from '@/lib/customer-shared';
@@ -17,11 +19,13 @@ const PAGE = 40;
 type Search = { q?: string; segment?: string; health?: string; show?: string; browse?: string };
 const HEALTHS = ['HEALTHY', 'CAUTION', 'HIGH_RISK', 'NOT_CHECKED'] as const;
 
-const chip = 'shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-[13.5px] font-medium transition-colors duration-200';
+const chip = 'press hit-44 inline-flex h-10 shrink-0 items-center whitespace-nowrap rounded-full border px-4 text-[13.5px] font-medium';
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export default async function CustomersPage({ searchParams }: { searchParams: Promise<Search> }) {
-  await requirePermission('manage_customers'); // warehouse is redirected home, never shown a customer
+  const profile = await requirePermission('manage_customers'); // warehouse is redirected home, never shown a customer
+  // "Their orders" only where the nav does not already offer Orders (bottom bar: never; sidebar only: until 1024px).
+  const ordersPlacement = canWorkOrders(profile) ? navPlacement(profile, '/orders') : 'bar';
   const sp = await searchParams;
   const limit = Math.min(Math.max(Number(sp.show) || PAGE, PAGE), 400);
   const q = sp.q?.trim().slice(0, 60) || undefined;
@@ -57,10 +61,10 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       </div>
 
       {activeCustomer ? (
-        <section aria-label="Currently Attending" className="rounded-2xl border border-primary/35 bg-surface p-5 sm:p-6">
+        <section aria-label="Currently attending" className="rounded-2xl border border-primary/35 bg-surface p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="micro text-primary">Currently Attending</p>
+              <p className="micro text-primary">Currently attending</p>
               <h2 className="mt-1 font-display text-2xl font-bold tracking-[-0.03em] text-ink break-words">
                 {activeCustomer.business_name || activeCustomer.full_name}
               </h2>
@@ -123,17 +127,19 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           ) : null}
 
           <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
-            <Link href={`/customers/${activeCustomer.customerId}`} className={buttonVariants({ size: 'sm' })}>
-              View Full Profile
+            <Link href="/catalogue" className={buttonVariants()}>
+              Open catalogue
             </Link>
-            <Link href="/orders" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-              Their Orders
+            <Link href={`/customers/${activeCustomer.customerId}`} className={buttonVariants({ variant: 'outline' })}>
+              Open profile
             </Link>
-            <Link href="/catalogue" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-              Browse Catalogue
-            </Link>
+            {ordersPlacement !== 'bar' ? (
+              <Link href="/orders" className={cn(buttonVariants({ variant: 'outline' }), ordersPlacement === 'side' && 'lg:hidden')}>
+                Their orders
+              </Link>
+            ) : null}
             {!showDirectory ? (
-              <Link href="/customers?browse=1" className="ml-auto text-xs font-medium text-muted underline-offset-4 hover:text-ink hover:underline">
+              <Link href="/customers?browse=1" className="ml-auto inline-flex min-h-11 items-center text-sm font-medium text-ink-2 underline-offset-4 hover:text-ink hover:underline">
                 Browse all customers
               </Link>
             ) : null}
@@ -151,7 +157,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
               placeholder="Name, business, mobile or GSTIN"
               aria-label="Search customers"
               autoComplete="off"
-              className="h-12 w-full rounded-full border border-line-strong bg-surface pr-4 pl-11 text-[15px] text-ink shadow-[inset_0_1px_2px_color-mix(in_srgb,var(--ink)_4%,transparent)] transition-[border-color,box-shadow] duration-200 placeholder:text-muted/70 hover:border-ink/30 focus-visible:border-primary focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_14%,transparent)] focus-visible:outline-none"
+              className="h-12 w-full rounded-full border border-field bg-surface pr-4 pl-11 text-[15px] text-ink shadow-[inset_0_1px_2px_color-mix(in_srgb,var(--ink)_4%,transparent)] transition-[border-color,box-shadow] duration-200 placeholder:text-muted hover:border-ink/30 focus-visible:border-primary focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_14%,transparent)] focus-visible:outline-none"
             />
             {sp.segment ? <input type="hidden" name="segment" value={sp.segment} /> : null}
             {sp.health ? <input type="hidden" name="health" value={sp.health} /> : null}
@@ -159,7 +165,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           </form>
 
           <div className="flex flex-col gap-2.5">
-            <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 no-scrollbar md:mx-0 md:flex-wrap md:overflow-visible md:px-0" aria-label="Customer type">
+            <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 no-scrollbar md:mx-0 md:flex-wrap md:overflow-visible md:px-0" aria-label="Customer type">
               <Link
                 href={href({ segment: undefined })}
                 aria-current={!sp.segment ? 'true' : undefined}
@@ -178,7 +184,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                 </Link>
               ))}
             </div>
-            <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 no-scrollbar md:mx-0 md:flex-wrap md:overflow-visible md:px-0" aria-label="GST health">
+            <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 no-scrollbar md:mx-0 md:flex-wrap md:overflow-visible md:px-0" aria-label="GST health">
               <Link
                 href={href({ health: undefined })}
                 aria-current={!sp.health ? 'true' : undefined}

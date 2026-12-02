@@ -31,11 +31,19 @@ export type ActiveBarCustomer = {
 };
 
 /**
- * Compact Customer & Phone-Order Quick Bar for Home.
- * No customer: live dealer quick-find + "+ New Customer" pill.
- * Active customer: focused single-customer summary with 1-tap Open Catalogue / Their Orders / Details / End Session.
+ * Customer bar on Home (the header strip steps aside here, so these actions appear once).
+ * No customer: live returning-customer search + "New customer visit".
+ * Active customer: summary with Open catalogue, Orders (only where the nav lacks it), Profile and End visit.
  */
-export function HomeCustomerBar({ active, catalogueHref }: { active: ActiveBarCustomer | null; catalogueHref: string }) {
+export function HomeCustomerBar({
+  active,
+  catalogueHref,
+  ordersPlacement = null,
+}: {
+  active: ActiveBarCustomer | null;
+  catalogueHref: string;
+  ordersPlacement?: 'bar' | 'side' | null | 'none';
+}) {
   const router = useRouter();
   const boxRef = useRef<HTMLDivElement>(null);
   const [q, setQ] = useState('');
@@ -107,14 +115,16 @@ export function HomeCustomerBar({ active, catalogueHref }: { active: ActiveBarCu
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Link href={catalogueHref} className={buttonVariants({ size: 'sm' })}>
-              Open Catalogue
+            <Link href={catalogueHref} className={buttonVariants()}>
+              Open catalogue
             </Link>
-            <Link href="/orders" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-              Their Orders
-            </Link>
-            <Link href={`/customers/${active.customerId}`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-              Details
+            {ordersPlacement === null || ordersPlacement === 'side' ? (
+              <Link href="/orders" className={cn(buttonVariants({ variant: 'outline' }), ordersPlacement === 'side' && 'lg:hidden')}>
+                Their orders
+              </Link>
+            ) : null}
+            <Link href={`/customers/${active.customerId}`} className={buttonVariants({ variant: 'outline' })}>
+              Profile
             </Link>
             <button
               type="button"
@@ -125,9 +135,9 @@ export function HomeCustomerBar({ active, catalogueHref }: { active: ActiveBarCu
                   router.refresh();
                 })
               }
-              className="px-2 py-1 text-xs font-medium text-muted underline-offset-4 transition-colors hover:text-danger hover:underline disabled:opacity-50"
+              className="inline-flex h-11 items-center px-3 text-sm font-medium text-muted underline-offset-4 transition-colors hover:text-danger hover:underline disabled:opacity-50"
             >
-              {pending ? 'Ending…' : 'End Session'}
+              {pending ? 'Ending…' : 'End visit'}
             </button>
           </div>
         </div>
@@ -148,23 +158,23 @@ export function HomeCustomerBar({ active, catalogueHref }: { active: ActiveBarCu
               setQ(e.target.value);
               setError(null);
             }}
-            placeholder="Quick-find dealer by name, mobile, or GSTIN…"
-            aria-label="Quick-find dealer by name, mobile, or GSTIN"
+            placeholder="Name, mobile or GSTIN"
+            aria-label="Find a returning customer by name, mobile or GSTIN"
             autoComplete="off"
-            className="h-10 w-full rounded-full border border-line bg-paper pr-9 pl-10 text-sm text-ink placeholder:text-muted focus-visible:border-primary focus-visible:outline-none [&::-webkit-search-cancel-button]:appearance-none"
+            className="h-11 w-full rounded-full border border-field bg-paper pr-10 pl-10 text-sm text-ink placeholder:text-muted focus-visible:border-primary focus-visible:outline-none [&::-webkit-search-cancel-button]:appearance-none"
           />
           {searching || pending ? (
             <Loader2 className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-muted" aria-hidden />
           ) : q ? (
             <button
               type="button"
-              aria-label="Clear dealer search"
+              aria-label="Clear customer search"
               onClick={() => {
                 setQ('');
                 setHits([]);
                 setOpen(false);
               }}
-              className="absolute top-1/2 right-1.5 flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:bg-tint hover:text-ink"
+              className="absolute top-1/2 right-1 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:bg-tint hover:text-ink"
             >
               <X className="size-3.5" />
             </button>
@@ -174,7 +184,7 @@ export function HomeCustomerBar({ active, catalogueHref }: { active: ActiveBarCu
             <div className="absolute inset-x-0 top-full z-30 mt-1.5 max-h-72 overflow-y-auto rounded-2xl border border-line bg-surface shadow-float">
               {hits.length === 0 && !searching ? (
                 <p className="px-4 py-3 text-xs text-muted">
-                  No dealer matches “{term}”. Use <span className="font-semibold text-ink">+ New Customer</span> to add them.
+                  No customer matches “{term}”. Use <span className="font-semibold text-ink">New customer visit</span> to add them.
                 </p>
               ) : (
                 <ul className="divide-y divide-line">
@@ -189,7 +199,7 @@ export function HomeCustomerBar({ active, catalogueHref }: { active: ActiveBarCu
                             if (res && !res.ok) setError(res.error);
                           })
                         }
-                        className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-tint/60 disabled:opacity-60"
+                        className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-tint/60 disabled:opacity-60"
                       >
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-semibold text-ink">{h.business || h.name}</span>
@@ -211,8 +221,8 @@ export function HomeCustomerBar({ active, catalogueHref }: { active: ActiveBarCu
           ) : null}
         </div>
 
-        <Link href="/customers/new" className={cn(buttonVariants(), 'h-10 shrink-0 px-4 text-sm')}>
-          <Plus className="size-4" /> New Customer
+        <Link href="/customers/new" className={cn(buttonVariants(), 'shrink-0 px-5')}>
+          <Plus className="size-4" /> New customer visit
         </Link>
       </div>
       {error ? (

@@ -201,3 +201,6 @@ export type SearchHit = {
 export type SearchColour = { variant_sku: string; color_name: string; color_hex: string | null; thumbUrl: string | null };
 
 export type CategoryChip = { category: string; products: number };
+
+/** Catalogue link for a category. `brand` keeps an explicitly chosen catalogue (?brand=) while the category changes. */
+export const categoryHref = (c: string, brand?: string) => `/catalogue?${brand ? `brand=${brand}&` : ''}cat=${encodeURIComponent(c)}`;

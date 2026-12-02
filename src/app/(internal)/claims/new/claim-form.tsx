@@ -348,9 +348,9 @@ export function ClaimForm({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="micro text-muted">Step 1</p>
-            <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-ink">Select Delivered Order</h2>
+            <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-ink">Select a delivered order</h2>
           </div>
-          <Link href={SCAN_FOR_CLAIM} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+          <Link href={SCAN_FOR_CLAIM} className={buttonVariants({ variant: 'outline' })}>
             <QrCode className="size-4" aria-hidden /> Scan item QR
           </Link>
         </div>
@@ -364,11 +364,11 @@ export function ClaimForm({
               aria-selected={mode === 'customer'}
               onClick={() => switchMode('customer')}
               className={cn(
-                'rounded-full px-3 py-2 text-xs font-semibold transition-colors sm:text-sm',
+                'min-h-10 rounded-full px-3 py-2 text-xs font-semibold transition-colors sm:text-sm',
                 mode === 'customer' ? 'bg-primary text-on-primary shadow-sm' : 'text-ink-2 hover:text-ink',
               )}
             >
-              By Customer
+              By customer
             </button>
             <button
               type="button"
@@ -376,11 +376,11 @@ export function ClaimForm({
               aria-selected={mode === 'all'}
               onClick={() => switchMode('all')}
               className={cn(
-                'rounded-full px-3 py-2 text-xs font-semibold transition-colors sm:text-sm',
+                'min-h-10 rounded-full px-3 py-2 text-xs font-semibold transition-colors sm:text-sm',
                 mode === 'all' ? 'bg-primary text-on-primary shadow-sm' : 'text-ink-2 hover:text-ink',
               )}
             >
-              All Delivered Orders
+              All delivered orders
             </button>
           </div>
         ) : null}
@@ -623,7 +623,7 @@ export function ClaimForm({
       <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 sm:p-6">
         <div>
           <p className="micro text-muted">Step 3</p>
-          <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-ink">What Happened?</h2>
+          <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-ink">What happened?</h2>
         </div>
 
         <div role="radiogroup" aria-label="Claim reason" className="grid gap-2.5 sm:grid-cols-2">
@@ -664,7 +664,7 @@ export function ClaimForm({
       <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 sm:p-6">
         <div>
           <p className="micro text-muted">Step 4</p>
-          <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-ink">Photos &amp; Optional Video</h2>
+          <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-ink">Photos and an optional video</h2>
           <p className="mt-0.5 text-xs text-muted">Add 1 to {MAX_CLAIM_PHOTOS} photos (auto-compressed). Optional clip up to 15 MB.</p>
         </div>
 
@@ -740,7 +740,7 @@ export function ClaimForm({
         </Link>
         <Button type="submit" disabled={pending || photoBusy || videoBusy || !selectedOrder || !selectedItem}>
           {pending ? <Loader2 className="size-4 animate-spin" /> : null}
-          Submit Claim
+          Submit claim
         </Button>
       </div>
     </form>

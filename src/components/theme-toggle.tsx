@@ -77,7 +77,7 @@ export function ThemeToggle({ variant = 'icon', className }: { variant?: 'icon' 
         onClick={cycle}
         aria-label={`Appearance: ${LABEL[active]}. Switch theme`}
         className={cn(
-          'flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium text-ink transition-colors hover:bg-tint/70',
+          'flex min-h-11 w-full items-center justify-between gap-2.5 rounded-xl px-3 text-sm font-medium text-ink transition-colors hover:bg-tint/70',
           className,
         )}
       >
@@ -96,11 +96,11 @@ export function ThemeToggle({ variant = 'icon', className }: { variant?: 'icon' 
       aria-label={`Appearance: ${LABEL[active]}. Switch theme`}
       title={`Theme: ${LABEL[active]}`}
       className={cn(
-        'flex size-10 items-center justify-center rounded-full text-ink transition-colors hover:bg-tint',
+        'flex size-11 items-center justify-center rounded-full text-ink transition-colors hover:bg-tint',
         className,
       )}
     >
-      <Icon className="size-[19px]" strokeWidth={1.6} />
+      <Icon className="size-[18px]" strokeWidth={1.6} />
     </button>
   );
 }

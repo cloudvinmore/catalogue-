@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 
 /** Inputs read as inset (a faint inner shadow), hairline edge; on focus the edge turns primary with a soft halo. */
 const control =
-  'w-full rounded-xl border border-line-strong bg-surface px-4 text-[15px] text-ink shadow-[inset_0_1px_2px_color-mix(in_srgb,var(--ink)_4%,transparent)] transition-[border-color,box-shadow] duration-200 placeholder:text-muted/70 hover:border-ink/30 focus-visible:border-primary focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_14%,transparent)] focus-visible:outline-none disabled:opacity-60 aria-[invalid=true]:border-danger';
+  'w-full rounded-xl border border-field bg-surface px-4 text-[15px] text-ink shadow-[inset_0_1px_2px_color-mix(in_srgb,var(--ink)_4%,transparent)] transition-[border-color,box-shadow] duration-200 placeholder:text-muted hover:border-ink/30 focus-visible:border-primary focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_14%,transparent)] focus-visible:outline-none disabled:opacity-60 aria-[invalid=true]:border-danger';
 
 export function Input({ className, ...props }: React.ComponentProps<'input'>) {
   return <input className={cn(control, 'h-11', className)} {...props} />;

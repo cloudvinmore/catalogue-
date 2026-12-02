@@ -7,14 +7,14 @@ import { Button } from '@/components/ui/button';
 import { endCustomerSession } from '@/app/(internal)/customers/actions';
 
 /** Ends the active customer visit and refreshes the current page so the directory or full order list becomes accessible. */
-export function EndCustomerVisitButton({ label = 'End / Switch Customer' }: { label?: string }) {
+export function EndCustomerVisitButton({ label = 'End visit' }: { label?: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   return (
     <Button
       type="button"
       variant="ghost"
-      size="sm"
+      size="default"
       disabled={pending}
       onClick={() =>
         start(async () => {

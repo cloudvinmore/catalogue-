@@ -1,6 +1,5 @@
 import 'server-only';
 import { createClient } from '@/lib/supabase/server';
-import { createAdminClient } from '@/lib/supabase/admin';
 import { assertPriceFree } from '@/lib/price-guard';
 import { signImagePaths } from '@/lib/products';
 import type { ClaimableOrder, ClaimableOrderItem } from '@/lib/validation/claim';
@@ -28,7 +27,7 @@ type RpcOrderRow = {
 
 /**
  * Delivered PI orders & items eligible for return/damage claims.
- * Powered by the price-free `list_claimable_orders` SECURITY DEFINER RPC so staff
+ * Powered by the price-free `search_claimable_orders` SECURITY DEFINER RPC so staff
  * with `log_claims` (including warehouse) never receive pricing, tax, or customer PII tables.
  */
 export async function listClaimableOrders(opts: {
@@ -37,10 +36,11 @@ export async function listClaimableOrders(opts: {
   sku?: string | null;
 } = {}): Promise<ClaimableOrder[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc('list_claimable_orders', {
+  const { data, error } = await supabase.rpc('search_claimable_orders', {
     p_customer_id: opts.customerId ?? null,
-    p_search: opts.q?.trim() ? opts.q.trim().slice(0, 60) : null,
+    p_query: opts.q?.trim() ? opts.q.trim().slice(0, 60) : null,
     p_sku: opts.sku?.trim() ? opts.sku.trim().toUpperCase().slice(0, 50) : null,
+    p_limit: 30,
   });
   if (error) throw new Error(error.message);
 
@@ -79,40 +79,31 @@ export type ClaimLinkMeta = {
 };
 
 /**
- * Resolves display-only labels (PI number, customer label, product name) for claims
- * already loaded via RLS on `/claims`. Never returns prices, totals, or customer contact details.
+ * Resolves display-only labels (PI number, customer label, product name) for claims already loaded via RLS
+ * on `/claims`, through the `claim_link_labels` RPC (it re-checks claim visibility). No service role.
+ * Never returns prices, totals, or customer contact details.
  */
-export async function loadClaimLinkMeta(rows: { order_id: string | null; customer_id: string | null; product_id: string | null }[]): Promise<{
+export async function loadClaimLinkMeta(rows: { id: string; order_id: string | null; customer_id: string | null; product_id: string | null }[]): Promise<{
   orders: Map<string, string>;
   customers: Map<string, string>;
   products: Map<string, string>;
 }> {
-  const orderIds = [...new Set(rows.map((r) => r.order_id).filter((x): x is string => Boolean(x)))];
-  const customerIds = [...new Set(rows.map((r) => r.customer_id).filter((x): x is string => Boolean(x)))];
-  const productIds = [...new Set(rows.map((r) => r.product_id).filter((x): x is string => Boolean(x)))];
-
-  if (!orderIds.length && !customerIds.length && !productIds.length) {
-    return { orders: new Map(), customers: new Map(), products: new Map() };
-  }
-
-  const admin = createAdminClient();
-  const [{ data: ordRows }, { data: custRows }, { data: prodRows }] = await Promise.all([
-    orderIds.length ? admin.from('orders_quotes').select('id, doc_number').in('id', orderIds) : Promise.resolve({ data: [] }),
-    customerIds.length ? admin.from('customers').select('id, full_name, business_name').in('id', customerIds) : Promise.resolve({ data: [] }),
-    productIds.length ? admin.from('products').select('id, name').in('id', productIds) : Promise.resolve({ data: [] }),
-  ]);
-
   const orders = new Map<string, string>();
-  for (const o of ordRows ?? []) {
-    if (o.doc_number) orders.set(o.id as string, o.doc_number as string);
-  }
   const customers = new Map<string, string>();
-  for (const c of custRows ?? []) {
-    customers.set(c.id as string, (c.business_name as string | null) || (c.full_name as string));
-  }
   const products = new Map<string, string>();
-  for (const p of prodRows ?? []) {
-    products.set(p.id as string, p.name as string);
+  if (!rows.length) return { orders, customers, products };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('claim_link_labels', { p_claim_ids: rows.map((r) => r.id) });
+  if (error) throw new Error(error.message);
+
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  for (const label of (data ?? []) as { claim_id: string; doc_number: string | null; customer_label: string | null; product_name: string | null }[]) {
+    const row = byId.get(label.claim_id);
+    if (!row) continue;
+    if (row.order_id && label.doc_number) orders.set(row.order_id, label.doc_number);
+    if (row.customer_id && label.customer_label) customers.set(row.customer_id, label.customer_label);
+    if (row.product_id && label.product_name) products.set(row.product_id, label.product_name);
   }
 
   return assertPriceFree({ orders, customers, products }, 'loadClaimLinkMeta');

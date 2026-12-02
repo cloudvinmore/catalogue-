@@ -40,7 +40,7 @@ function Pills<T extends string>({ label, value, options, counts, onChange }: { 
             aria-pressed={value === o}
             onClick={() => onChange(o)}
             className={cn(
-              'rounded-full border px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
+              'press hit-44 inline-flex h-10 items-center rounded-full border px-3.5 text-sm font-medium whitespace-nowrap',
               value === o ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink hover:border-line-strong',
             )}
           >

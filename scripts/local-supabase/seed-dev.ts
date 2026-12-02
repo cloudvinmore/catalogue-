@@ -209,6 +209,7 @@ export async function seedDev(db: Db, log: (m: string) => void = () => {}, opts:
 
   await seedSampleCustomers(db);
   await seedSampleClaim(db);
+  await ensureLaunchSamples(db);
   log(`  seeded ${DEV_USERS.length} staff logins, ${PRODUCTS.length} products, 1 delivered PI + claim`);
 }
 
@@ -351,4 +352,81 @@ export async function seedSampleClaim(db: Db): Promise<boolean> {
     );
   });
   return true;
+}
+
+/** Fixed ids of the migration 011 samples (smoke reads them). */
+export const LAUNCH_SEED = {
+  /** (a) by EMP-002, delivered 3 days ago. (b) by IN1027 (VN1004's team), 5 days. (c) by EMP-001, 30 days, retail at MRP. */
+  orderSales: '20000000-0000-4000-8000-00000000000a',
+  orderTeam: '20000000-0000-4000-8000-00000000000b',
+  orderOld: '20000000-0000-4000-8000-00000000000c',
+  incompleteCustomer: '10000000-0000-4000-8000-000000000005',
+} as const;
+
+/**
+ * Delivered PIs with different creators and delivery dates (claim search scoping) and one incomplete customer. Idempotent.
+ * Each order walks the real workflow as its creator; only the delivery stamp is written directly, to backdate it.
+ */
+export async function ensureLaunchSamples(db: Db): Promise<void> {
+  await seedSampleCustomers(db);
+  const user = (code: string) => DEV_USERS.find((u) => u.code === code)!;
+
+  await db.query(
+    `insert into public.customers (id, full_name, mobile_number, segment, visit_count, last_visited_at, created_by, profile_complete)
+     values ($1::uuid, 'Suresh Kumar', '9656056789', 'RETAIL', 1, now() - interval '4 days', $2::uuid, false)
+     on conflict (id) do nothing`,
+    [LAUNCH_SEED.incompleteCustomer, user('EMP-002').id],
+  );
+
+  const picked = await db.query<{ product_id: string; name: string; dp: string; mrp: string; gst_rate: string; variant_id: string; sku: string; color: string | null; img: string | null }>(
+    `select p.id as product_id, p.name,
+            round(p.dp_price + v.price_delta, 2)::text as dp, round(p.mrp_price + v.price_delta, 2)::text as mrp, p.gst_rate::text,
+            v.id as variant_id, v.variant_sku as sku, v.color_name as color, v.images[1] as img
+       from public.product_variants v
+       join public.products p on p.id = v.product_id
+      where p.is_active and v.is_active
+      order by (cardinality(v.images) > 0) desc, v.variant_sku
+      limit 1`,
+  );
+  const line = picked.rows[0];
+  if (!line) return;
+
+  const samples = [
+    { id: LAUNCH_SEED.orderSales, code: 'EMP-002', customer: '10000000-0000-4000-8000-000000000001', tier: 'DP', daysAgo: 3 },
+    { id: LAUNCH_SEED.orderTeam, code: 'IN1027', customer: '10000000-0000-4000-8000-000000000002', tier: 'DP', daysAgo: 5 },
+    { id: LAUNCH_SEED.orderOld, code: 'EMP-001', customer: '10000000-0000-4000-8000-000000000003', tier: 'MRP', daysAgo: 30 },
+  ];
+  for (const o of samples) {
+    const have = await db.query(`select 1 from public.orders_quotes where id = $1::uuid`, [o.id]);
+    if (have.rows.length) continue;
+    const who = user(o.code);
+    const base = Number(o.tier === 'DP' ? line.dp : line.mrp);
+    const gst = Math.round(base * Number(line.gst_rate)) / 100;
+    const total = Math.round((base + gst) * 100) / 100;
+
+    await asPrincipal(db, principalOf(who), {}, async (tx) => {
+      await tx.query(
+        `insert into public.orders_quotes
+           (id, customer_id, created_by, pricing_tier, gst_type, subtotal, item_discount_total, gst_amount, grand_total, balance_payable, notes)
+         values ($1::uuid, $2::uuid, $3::uuid, $4::text::public.pricing_tier, 'INTRA_STATE', $5, 0, $6, $7, $7, 'Sample delivered PI order (local dev).')`,
+        [o.id, o.customer, who.id, o.tier, base, gst, total],
+      );
+      const item = await tx.query<{ id: string }>(
+        `insert into public.order_items
+           (order_id, product_id, variant_id, sku_snapshot, name_snapshot, color_snapshot, image_snapshot, requested_qty, base_unit_price, discount_value, net_unit_price, gst_rate, line_total)
+         values ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7, 1, $8, 0, $8, $9, $8)
+         returning id`,
+        [o.id, line.product_id, line.variant_id, line.sku, line.name, line.color, line.img, base, Number(line.gst_rate)],
+      );
+      await tx.query(`select public.request_stock_check($1::uuid)`, [o.id]);
+      await tx.query(`select public.confirm_stock_verified($1::uuid, $2::jsonb, $3::jsonb, $4::text)`, [
+        o.id,
+        JSON.stringify([{ id: item.rows[0].id, verified_qty: 1, line_total: base }]),
+        JSON.stringify({ subtotal: base, item_discount_total: 0, gst_amount: gst, grand_total: total }),
+        'Stock verified in local dev seed.',
+      ]);
+      await tx.query(`select public.lock_pi($1::uuid)`, [o.id]);
+    });
+    await db.query(`update public.orders_quotes set delivered_at = now() - make_interval(days => $2::int), delivered_by = $3::uuid where id = $1::uuid`, [o.id, o.daysAgo, who.id]);
+  }
 }

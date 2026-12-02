@@ -13,7 +13,7 @@ Schema reference: `docs/DB_SCHEMA.md`. Update TASKS.md (`- [x]`) as work lands.
 
 ## Folder map
 ```
-supabase/migrations/   001 schema+functions, 002 RLS+views+storage, 003 search+claims, 004 staff card fields, 005 passkeys, 006 customer visits (M4 RPCs), 007 orders, 008 manager hierarchy + permissions, 009 catalogue editors + claim video + fuzzy search, 010 delivered-order claims; seed.sql
+supabase/migrations/   001 schema+functions, 002 RLS+views+storage, 003 search+claims, 004 staff card fields, 005 passkeys, 006 customer visits (M4 RPCs), 007 orders, 008 manager hierarchy + permissions, 009 catalogue editors + claim video + fuzzy search, 010 delivered-order claims, 011 launch hardening + expo flows; seed.sql
 scripts/local-supabase/ zero-Docker local Supabase (PGlite + Auth/REST/Storage shim), dev seeds, `dev:local` runner. Dev tooling only: the only src/ code aware of it is `src/lib/supabase/local-proxy.ts` (no-op with a real Supabase URL)
 scripts/create-admin.ts, scripts/import-staff-excel.ts (`npm run import:staff`), src/middleware.ts  bootstrap first super_admin; session refresh + redirect unauthenticated → /login (covers /p/[sku])
 src/lib/supabase/       server.ts (RSC/actions), client.ts (browser), admin.ts (service role, server-only)
@@ -112,9 +112,11 @@ come from Supabase. `buildStaffCardText` prints the card (admin can switch to a 
 
 ## Look and feel
 Airy European furniture gallery, light surfaces only (never a dark full-page background): white hairline cards on a tinted canvas, one palette per brand pool (below), product photos
-as the loudest thing on every screen. One typeface (Instrument Sans), sentence case, no all-caps labels. `src/lib/nav.ts` is the single role-aware nav list (phones AND tablets: 5-tab
+as the loudest thing on every screen. One typeface (Plus Jakarta Sans), sentence case; the only uppercase is the `micro` caption utility, never a brand name (print VESLA / Wonderwud / General as written). **`DESIGN.md` is the design source of truth** (palettes, AA contrast, devices, one control per job, motion). `src/lib/nav.ts` is the single role-aware nav list (phones AND tablets: 5-tab
 bottom bar, Scan filled; from `lg` / 1024px: sidebar; the shell switches at `lg` not `md`, because the 256px sidebar left ~510px at 768px). Cards are image-first (1:1 crop biased low to hide baked-in titles).
-Design for tablets and phones first (presentations); desktop is mainly back-end admin. Test at 375px and 768px.
+Design for tablets and phones first (presentations); desktop is mainly back-end admin. Test at 375px, 768px and 1024px (admin at 1280px). Touch targets 44px (`hit-44` utility for short chips).
+- **One control per job**: an in-page shortcut never repeats the nav (`navPlacement` / `shortcutClass` in `src/lib/nav.ts`: left out when the bottom bar has it, `lg:hidden` when only the sidebar does). No top-bar Scan or theme button: theme lives in the account menu (< lg) and the sidebar footer (lg+). The customer strip steps aside on `/`, `/customers` and the active customer's page (they show the full card).
+- **Motion**: `motion/react` loaded lazily (`src/components/motion/`: `MotionProvider` in the root layout = `MotionConfig reducedMotion="user"` + `LazyMotion strict`, so use `m.*` never `motion.*`; presets `GLIDE`, `SETTLE`, `EASE_ARCH`). Gliding `layoutId` pills in the brand switcher, category chips, D2C / B2B, bottom bar and sidebar; CSS utilities in globals.css: `reveal` (page titles), `stagger-in` (grids, `--i` index, capped), `press` (scale 0.98), `tick-in` (changed totals). Animate transform / opacity only.
 
 ## Brand names, themes and the Home hero (Update 1)
 - **Display names.** Stored enum values stay `WESTLA`, `WONDERWOOD`, `GENERAL` (migrations, RLS, data, stickers never change); people read **VESLA** (*Vividly Modern*), **Wonderwud** (*Furniture with natural character*), **General**.
@@ -161,7 +163,7 @@ npm run local:smoke  # self-test of the running local Supabase + app (~515 check
 npm run icons       # redraw public/icons/* + public/icon.svg (staff and owner app icons) with sharp
 ```
 Local dev: `dev:local` re-applies 00_platform + migrations + seed.sql when they change. The shim runs each request as the caller's Postgres role (RLS is real); if the app needs a
-PostgREST/Storage feature it lacks, extend `scripts/local-supabase/` and add a check to `smoke.ts`. Migrations: run `001_*.sql` … `010_*.sql` in order, then `supabase/seed.sql`
+PostgREST/Storage feature it lacks, extend `scripts/local-supabase/` and add a check to `smoke.ts`. Migrations: run `001_*.sql` … `011_*.sql` in order, then `supabase/seed.sql`
 (idempotent, any order). Test SQL in PGlite first. After changing SQL, update `docs/DB_SCHEMA.md`.
 
 ## Project skills (.claude/skills)
@@ -171,7 +173,7 @@ before any SQL/RLS change. New screens: frontend-design while building, then web
 ## Delivered-order claims (Migration 010)
 - **Delivery gate**: Claims on `public.damage_claims` MUST link to a locked, delivered PI order (`order_id`, `order_item_id`, `quantity`, `customer_id`). Enforced in SQL (`app.guard_claim_order`, `orders_guard_delivery`, RLS `claims_internal_insert`) and `createClaim`.
 - **Delivery confirmation**: `public.mark_order_delivered(p_order)` / `PATCH /api/orders/[id]` (`{ op: 'mark_delivered' }`) stamps `orders_quotes.delivered_at` + `delivered_by` for locked PIs (sales/admin/stock verifiers only; warehouse denied). Once delivered, PIs cannot be cancelled or altered.
-- **Warehouse zero-price lookup**: `public.list_claimable_orders(p_customer_id, p_search, p_sku)` (`SECURITY DEFINER`, revoked from `anon`/`public`) and `GET /api/claims/eligible-orders` expose ONLY price-free order/item snapshots (`order_id`, `doc_number`, `delivered_at`, `customer_id`, `customer_name`, `business_name`, `items`) for `log_claims` roles.
+- **Warehouse zero-price lookup**: `public.search_claimable_orders(...)` (011; `SECURITY DEFINER`, revoked from `anon`/`public`, Recent list scoped per role, keyset-paged) and `GET /api/claims/eligible-orders` expose ONLY price-free order/item snapshots (`order_id`, `doc_number`, `delivered_at`, `customer_id`, `customer_name`, `business_name`, `items`) for `log_claims` roles.
 
 ## Installable apps (PWA): staff and owner, two manifests
 - An installed app has no address bar, so the owner could never type the unlisted `/owner/login` into the staff app. Two manifests fix it:
@@ -189,3 +191,9 @@ before any SQL/RLS change. New screens: frontend-design while building, then web
 - `InstallAppButton` (`src/components/install-app-button.tsx`): Chrome / Edge / Android -> "Install App" (native prompt; the root layout's inline script keeps a
   `beforeinstallprompt` that fires before hydration), iOS -> "Add to Home Screen" two-step guide; hidden when already standalone. Placed on `/login` (footer),
   `/account` (card, not for the owner: the staff app opens the staff door when signed out) and `/owner/login` ("Install Owner App").
+
+## Launch hardening (Migration 011, database layer)
+- Visits carry a `channel`; retail and architect visits are always stored as `BOTH`. Handover, customer-view, idle lock and the sign-in limiter have their DB side only until their phases in `docs/LAUNCH_EXECUTION_PLAN.md` land.
+- The database refuses dealer price for retail and architects (`orders_guard_tier`, `order_items_guard_tier`). A revision may keep the earlier MRP of the same customer's MRP document.
+- `auth_attempts`, `auth_fail*` and `profiles.must_change_password` are service-role only.
+- `loadClaimLinkMeta` uses `claim_link_labels` with the user's session (no service-role reads in `src/lib/claims.ts`). Details: `docs/DB_SCHEMA.md`.

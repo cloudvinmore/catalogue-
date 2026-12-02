@@ -186,7 +186,7 @@ export function BannerManager({
               <Clock className="size-4" aria-hidden />
             </span>
             <div>
-              <p className="text-sm font-semibold text-ink">Auto-Slide Delay</p>
+              <p className="text-sm font-semibold text-ink">Auto-slide delay</p>
               <p className="text-xs text-muted">How long each Home hero slide displays before transitioning smoothly.</p>
               {delayNote ? (
                 <p role={delayNote.ok ? 'status' : 'alert'} className={cn('mt-1 text-xs', delayNote.ok ? 'text-ok' : 'text-danger')}>
@@ -281,7 +281,7 @@ export function BannerManager({
                                 aria-label={`Move slide ${i + 1} left`}
                                 disabled={!!busy || i === 0}
                                 onClick={() => void moveSlide(view, i, -1)}
-                                className="flex size-7 items-center justify-center rounded-full border border-line text-ink-2 transition-colors hover:bg-tint disabled:opacity-35"
+                                className="press flex size-10 items-center justify-center rounded-full border border-line text-ink-2 hover:bg-tint disabled:opacity-35"
                               >
                                 <ArrowLeft className="size-3.5" />
                               </button>
@@ -290,7 +290,7 @@ export function BannerManager({
                                 aria-label={`Move slide ${i + 1} right`}
                                 disabled={!!busy || i === slides.length - 1}
                                 onClick={() => void moveSlide(view, i, 1)}
-                                className="flex size-7 items-center justify-center rounded-full border border-line text-ink-2 transition-colors hover:bg-tint disabled:opacity-35"
+                                className="press flex size-10 items-center justify-center rounded-full border border-line text-ink-2 hover:bg-tint disabled:opacity-35"
                               >
                                 <ArrowRight className="size-3.5" />
                               </button>

@@ -65,13 +65,15 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
             </p>
           ) : null}
         </div>
+        {/* The empty state below carries its own "Open catalogue" and "Show all orders", so the header leaves them out then. */}
+        {emptyCustomerOrders ? null : (
         <div className="flex flex-wrap items-center gap-2">
           {isolated ? (
-            <Link href={href(group, { all: '1' })} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-              Show All Orders
+            <Link href={href(group, { all: '1' })} className={buttonVariants({ variant: 'ghost' })}>
+              Show all orders
             </Link>
           ) : activeCustomer ? (
-            <Link href={href(group, { all: undefined })} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+            <Link href={href(group, { all: undefined })} className={buttonVariants({ variant: 'ghost' })}>
               Filter to {activeName}
             </Link>
           ) : null}
@@ -79,6 +81,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
             Add products
           </Link>
         </div>
+        )}
       </div>
 
       {emptyCustomerOrders && activeCustomer ? (
@@ -105,9 +108,6 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                 <p className="mt-1.5 text-sm text-muted">{activeCustomer.full_name}</p>
               )}
             </div>
-            <Link href={`/customers/${activeCustomer.customerId}`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-              View profile
-            </Link>
           </div>
 
           <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
@@ -118,10 +118,10 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
             </p>
             <div className="mt-2 flex flex-wrap items-center justify-center gap-2.5">
               <Link href="/catalogue" className={buttonVariants()}>
-                Browse Catalogue to Add Items <ArrowRight className="size-4" aria-hidden />
+                Open catalogue <ArrowRight className="size-4" aria-hidden />
               </Link>
-              <Link href={href('', { all: '1' })} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-                Show All Orders
+              <Link href={href('', { all: '1' })} className={buttonVariants({ variant: 'ghost' })}>
+                Show all orders
               </Link>
             </div>
           </div>
@@ -150,14 +150,11 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                     </div>
                   ) : null}
                 </div>
-                <Link href={`/customers/${activeCustomer.customerId}`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-                  View profile
-                </Link>
               </div>
             </section>
           ) : null}
 
-          <nav aria-label="Order status" className="-mx-4 overflow-x-auto px-4 no-scrollbar md:mx-0 md:px-0">
+          <nav aria-label="Order status" className="-mx-4 overflow-x-auto px-4 py-0.5 no-scrollbar md:mx-0 md:px-0">
             <div className="flex w-max items-center gap-2">
               {[['', 'All'], ...Object.entries(ORDER_GROUPS).map(([k, v]) => [k, v.label])].map(([k, label]) => (
                 <Link
@@ -165,7 +162,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                   href={href(k)}
                   aria-current={group === k ? 'page' : undefined}
                   className={cn(
-                    'rounded-full border px-4 py-2 text-xs whitespace-nowrap transition-colors duration-200',
+                    'press hit-44 inline-flex h-10 items-center rounded-full border px-4 text-xs whitespace-nowrap',
                     group === k
                       ? 'border-primary bg-primary font-semibold text-on-primary'
                       : 'border-line bg-surface font-medium text-ink-2 hover:bg-tint hover:text-ink',
@@ -208,13 +205,10 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               <div className="flex flex-col items-center gap-3 rounded-3xl border border-line bg-surface px-6 py-12 text-center">
                 <ClipboardList className="size-6 text-muted" strokeWidth={1.5} aria-hidden />
                 <p className="font-display text-2xl font-bold tracking-[-0.02em] text-ink">No matching orders for {activeName}</p>
-                <p className="max-w-md text-sm text-muted">Clear the status or document filters above, or add items from the catalogue.</p>
+                <p className="max-w-md text-sm text-muted">Clear the status or document filters above, or use Add products to start a draft.</p>
                 <div className="mt-2 flex flex-wrap items-center justify-center gap-2.5">
-                  <Link href="/orders" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                  <Link href="/orders" className={buttonVariants({ variant: 'outline' })}>
                     Clear filters
-                  </Link>
-                  <Link href="/catalogue" className={buttonVariants({ size: 'sm' })}>
-                    Browse Catalogue <ArrowRight className="size-4" aria-hidden />
                   </Link>
                 </div>
               </div>

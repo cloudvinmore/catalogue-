@@ -14,7 +14,9 @@ export const metadata: Metadata = { title: 'Products' };
 
 /** Owner and catalogue editors (manage_products, which always comes with dealer price, so DP may show here). */
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; brand?: string }> }) {
-  await requirePermission('manage_products');
+  const profile = await requirePermission('manage_products');
+  // The owner reaches Bulk import from the admin tabs (phones, tablets) and the sidebar (desktop); a catalogue editor only from here.
+  const showImport = profile.role !== 'super_admin';
   const { q, brand } = await searchParams;
   const products = await listAdminProducts({ q, brand });
   const heroes = products.map((p) => heroImagePath(p.product_variants));
@@ -42,9 +44,11 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           <Link href="/admin/products/banners" className={buttonVariants({ variant: 'outline' })}>
             Home banners
           </Link>
-          <Link href="/admin/products/import" className={buttonVariants({ variant: 'outline' })}>
-            Bulk import
-          </Link>
+          {showImport ? (
+            <Link href="/admin/products/import" className={buttonVariants({ variant: 'outline' })}>
+              Bulk import
+            </Link>
+          ) : null}
           <Link href="/admin/products/new" className={buttonVariants()}>
             <Plus /> Add product
           </Link>
@@ -102,7 +106,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                           key={v.id}
                           title={v.color_name}
                           className="size-3.5 rounded-full border border-line"
-                          style={{ background: v.color_hex ?? '#ccc' }}
+                          style={{ background: v.color_hex ?? 'var(--tint)' }}
                         />
                       ))}
                       <span className="ml-1 text-xs text-muted">

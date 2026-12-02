@@ -11,9 +11,10 @@ category chips, claim review; also the upgrade path for databases created with t
 permission-driven RLS, `products_mrp` view). Its four `-- >>> 008:<name>` blocks are copied verbatim into 001 (enum, columns, functions) and 002 (policies); `local:smoke` checks they match.
 `009_catalogue_editor_and_claim_video.sql` (Update 3: `manage_products` writes products / variants / product images / the `hero_banners` setting, `damage_claims.video_path` + `claim-videos` bucket + evidence trigger,
 claim photo uploads need `log_claims`, `search_products_fuzzy`). Blocks `009:claims`, `009:upsert`, `009:bucket` are mirrored into 001 and `009:access` into 002 (smoke checks them too).
-`010_delivered_order_claims.sql` (Delivery confirmation `orders_quotes.delivered_at`/`delivered_by` + `mark_order_delivered`, delivered-order linking on `damage_claims` + `guard_claim_order` trigger + updated `claims_select` / `claims_internal_insert`, and price-free `list_claimable_orders` RPC). Blocks `010:claims` are mirrored into 001 and `010:access` into 002 (smoke checks them too).
+`010_delivered_order_claims.sql` (Delivery confirmation `orders_quotes.delivered_at`/`delivered_by` + `mark_order_delivered`, delivered-order linking on `damage_claims` + `guard_claim_order` trigger + updated `claims_select` / `claims_internal_insert`, and price-free `list_claimable_orders` RPC, replaced in 011). Blocks `010:claims` are mirrored into 001 and `010:access` into 002 (smoke checks them too).
+`011_launch_hardening_and_expo_flows.sql` (visit channel and handover, claim search and labels, dealer-price guards, sign-in limiter, `must_change_password`; see the section at the end).
 New enum values are compared as text in 008 because Postgres refuses to use an enum value in the transaction that added it (the SQL editor runs a file as one transaction).
-All files are idempotent; run 001 → … → 010 in order (if you re-run 002, 003, 006, 007, 008 or 009 later, re-run 010 afterward so its policies stay active). Keep this file in sync.
+All files are idempotent; run 001 → … → 011 in order (if you re-run any of 002–009 later, re-run 010 and then 011 afterward; 002 on its own needs 001 first, because it grants on the older function signatures). Keep this file in sync.
 
 ## Enums (schema `public`)
 | Enum | Values |
@@ -147,5 +148,26 @@ Migration 008 is unchanged. What Phase B adds on top of it, for anyone reading t
   - `damage_claims_guard_order` (`app.guard_claim_order`, `SECURITY DEFINER`, `set search_path = ''`): enforces `order_id` + `order_item_id` on insert and any link edit, confirms delivered PI order, matches/auto-fills `customer_id`, `product_id`, `variant_id`, `sku_scanned`, and caps `quantity <= coalesce(verified_qty, requested_qty)`. Allows status/resolution updates on legacy pre-010 rows when link columns are untouched.
 - **RPCs (`SECURITY DEFINER`, `set search_path = ''`, revoked from `public, anon`):**
   - `public.mark_order_delivered(p_order uuid)` — requires `app.can_work_orders()`, stamps `delivered_at` + `delivered_by` atomically on locked PIs.
-  - `public.list_claimable_orders(p_customer_id uuid, p_search text, p_sku text)` — requires `app.has_permission('log_claims')`, returns price-free delivered PI orders + item JSONB snapshots.
+  - `public.list_claimable_orders(...)` — **replaced by `search_claimable_orders` in migration 011** (the old function no longer exists).
 - **RLS updates (`damage_claims`):** `claims_select` opens order-linked claims to `app.can_work_orders()` and customer-linked claims to `app.can_manage_customers()` (warehouse still sees only own `logged_by` claims); `claims_internal_insert` requires `log_claims`, `logged_by = auth.uid()`, `status = 'OPEN'`, and `app.is_delivered_order_customer(order_id, customer_id)`.
+
+## Migration 011: launch hardening and expo flows
+Blocks `011:schema` (mirrored into 001) and `011:access` (mirrored into 002); smoke checks both. The old function signatures are dropped in `011:access`, because the earlier part of 002 still grants on them.
+
+- **Enum:** `visit_channel` = `SHOWROOM`, `PHONE`, `EXPO`, `FIELD`.
+- **Columns:** `customer_visits.channel` (default `SHOWROOM`), `customer_visits.handed_over_from` (→ profiles, set null), `customer_visits.handed_over_at`, `customers.profile_complete` (default true), `profiles.must_change_password` (default false).
+- **Table `auth_attempts`** (`id`, `key` 3..120 chars, `ip`, `created_at`): failed sign-ins per account. RLS on with no policies; no grants to `anon` / `authenticated`.
+- **Functions** (`search_path = ''`, revoked from `public, anon`):
+  - `start_customer_visit(p_customer, p_brand, p_channel)` and `create_customer_with_visit(p_customer, p_brand, p_channel)` (security invoker). Replace the two-argument versions; two-argument calls still work through the defaults. RETAIL and ARCHITECT_DESIGNER are always stored as `BOTH`. `p_customer.profile_complete` is optional (default true).
+  - `handover_customer_visit(p_visit, p_to)` (definer): the caller needs `manage_customers` and is the visit's `handled_by` (or the owner); the target is an active, approved internal colleague with effective `manage_customers`; not self; the visit is under 12 hours old.
+  - `handover_targets()` (definer): `id, full_name, designation, can_quote` (effective `create_orders`), quoting colleagues first, never the caller.
+  - `search_claimable_orders(p_order_id, p_customer_id, p_query, p_sku, p_mobile, p_from, p_to, p_before_at, p_before_id, p_limit)` (definer): needs `log_claims`; `p_limit` 1..31 (default 15); keyset on `(delivered_at, id)` descending; dates are Asia/Kolkata days. With any filter (query of 2+ characters, SKU, order, customer, valid 10-digit mobile) any delivered order can match. With none ("Recent"): owner all; managers who work customers or orders their team's; sales and accounts their own (created, delivered or verified); everyone else, warehouse managers included, the last 14 days. Never returns contact details, addresses or money.
+  - `claim_link_labels(p_claim_ids)` (definer): `claim_id, doc_number, customer_label, product_name`, only for claims visible under `claims_select`; first 200 ids.
+  - `auth_fail(p_key, p_ip)`, `auth_fail_count(p_key, p_window_seconds)`, `auth_fail_clear(p_key)`: **service role only**.
+- **Triggers:**
+  - `orders_guard_tier` (`app.guard_order_tier`): no `DP` order for RETAIL or ARCHITECT_DESIGNER (insert, or update of `pricing_tier` / `customer_id`).
+  - `order_items_guard_tier` (`app.guard_item_tier`): on insert and updates of `base_unit_price` / `product_id` / `variant_id`, an MRP-only customer's line must equal `round(mrp_price + price_delta, 2)`. Skipped when `product_id` is null, when only `variant_id` is being cleared (colour deleted), and for a revision line copying the price of the same customer's earlier MRP document.
+  - `profiles_guard_write` (re-declared `app.guard_profile_write`): `must_change_password` is written only by the service role (forced false on other inserts; a SQL-editor update is refused too).
+- **Indexes:** `customer_visits_handover_idx`, `customer_visits_handed_from_idx`, `customers_incomplete_idx`, `customers_whatsapp_idx`, `customers_full_name_trgm`, `customers_business_name_trgm`, `orders_delivered_recent_idx`, `orders_doc_number_lower_idx`, `order_items_sku_upper_idx`, `auth_attempts_key_time_idx`.
+- **Policy note:** no new policy. `customers_sales_update` (008, `app.can_manage_customers()`) already allows completing a profile.
+- **Existing data:** rows are not rewritten. Before upgrading a live project, look for legacy DP orders on retail or architect customers: `select o.id from orders_quotes o join customers c on c.id = o.customer_id where o.pricing_tier = 'DP' and c.segment <> 'B2B_REGISTERED';`

@@ -8,10 +8,12 @@ import { ClaimStatusBadge } from '@/components/claim-status-badge';
 import { buttonVariants } from '@/components/ui/button';
 import { canWorkOrders } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
+import { navPlacement } from '@/lib/nav';
 import { getActiveCustomer } from '@/lib/customer-session';
 import { getCustomerDetail } from '@/lib/customers';
 import { peekGstProfile } from '@/lib/gst/adapter';
 import { SESSION_BRAND_LABEL, type Segment, type SessionBrand } from '@/lib/customer-shared';
+import { cn } from '@/lib/utils';
 import { CustomerGst, StartVisitButton } from './detail-actions';
 
 export const metadata: Metadata = { title: 'Customer' };
@@ -22,6 +24,8 @@ const CLAIM_LABEL: Record<string, string> = { MANUFACTURING_DEFECT: 'Manufacturi
 export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
   const profile = await requirePermission('manage_customers');
   const showOrders = canWorkOrders(profile);
+  // The attending card links Orders only where the nav does not already have it (bottom bar: never; sidebar only: until 1024px).
+  const ordersPlacement = showOrders ? navPlacement(profile, '/orders') : 'bar';
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const [detail, activeCustomer] = await Promise.all([getCustomerDetail(id), getActiveCustomer()]);
@@ -61,15 +65,15 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             <p className="mt-1 text-sm font-medium text-ink">Active customer visit in progress.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Link href="/catalogue" className={buttonVariants({ size: 'sm' })}>
-              Open Catalogue
+            <Link href="/catalogue" className={buttonVariants()}>
+              Open catalogue
             </Link>
-            {showOrders ? (
-              <Link href="/orders" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-                Their Orders
+            {ordersPlacement !== 'bar' ? (
+              <Link href="/orders" className={cn(buttonVariants({ variant: 'outline' }), ordersPlacement === 'side' && 'lg:hidden')}>
+                Their orders
               </Link>
             ) : null}
-            <EndCustomerVisitButton label="End Session" />
+            <EndCustomerVisitButton />
           </div>
         </section>
       ) : (

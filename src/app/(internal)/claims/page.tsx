@@ -13,7 +13,7 @@ import { createClient } from '@/lib/supabase/server';
 import { cn } from '@/lib/utils';
 import { CLAIM_BUCKET, CLAIM_TYPE_LABEL, CLAIM_VIDEO_BUCKET, type ClaimStatus, type ClaimType } from '@/lib/validation/claim';
 
-export const metadata: Metadata = { title: 'My Claims' };
+export const metadata: Metadata = { title: 'My claims' };
 
 type Row = {
   id: string;
@@ -59,7 +59,7 @@ export default async function MyClaimsPage({ searchParams }: { searchParams: Pro
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-5 pb-24 lg:pb-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="page-title">My Claims</h1>
+          <h1 className="page-title">My claims</h1>
           <p className="mt-1 text-sm text-muted">Return and damage claims you have logged against delivered orders.</p>
         </div>
         <Link href="/claims/new" className={cn(buttonVariants(), 'shrink-0')}>
@@ -76,7 +76,7 @@ export default async function MyClaimsPage({ searchParams }: { searchParams: Pro
           <p className="font-display text-lg font-semibold text-ink">No claims logged yet</p>
           <p className="mt-1 text-sm text-muted">Claims can be logged for any delivered PI order item.</p>
           <div className="mt-4">
-            <Link href="/claims/new" className={buttonVariants({ size: 'sm' })}>
+            <Link href="/claims/new" className={buttonVariants()}>
               Log first claim
             </Link>
           </div>

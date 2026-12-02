@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useState } from 'react';
 import { Download, Share, SquarePlus, X } from 'lucide-react';
+import { AnimatePresence, m } from 'motion/react';
+import { SETTLE } from '@/components/motion/presets';
 import { cn } from '@/lib/utils';
 
 /** Chrome / Edge / Android: the event behind the browser's own install dialog. Not in the DOM typings. */
@@ -97,17 +99,26 @@ export function InstallAppButton({
       onClick={mode === 'prompt' ? install : () => setGuideOpen((v) => !v)}
       aria-expanded={mode === 'ios' ? guideOpen : undefined}
       aria-controls={mode === 'ios' ? guideId : undefined}
-      className="inline-flex h-10 items-center gap-2 rounded-full border border-line bg-surface/80 px-4 text-[13px] font-semibold text-ink-2 transition-[border-color,color,transform] duration-200 hover:border-line-strong hover:text-ink active:scale-[0.98]"
+      className="press inline-flex h-11 items-center gap-2 rounded-full border border-line bg-surface/80 px-4 text-[13px] font-semibold text-ink-2 hover:border-line-strong hover:text-ink"
     >
       {mode === 'prompt' ? <Download className="size-4" aria-hidden /> : <SquarePlus className="size-4" aria-hidden />}
       {mode === 'prompt' ? label : iosLabel}
     </button>
   );
 
-  const guide =
-    mode === 'ios' && guideOpen ? (
-      <div id={guideId} className="relative w-full max-w-xs rounded-2xl border border-line bg-surface p-4 pr-10 text-left text-sm text-ink shadow-float">
-        <button type="button" onClick={() => setGuideOpen(false)} aria-label="Close" className="absolute top-2 right-2 flex size-8 items-center justify-center rounded-full text-muted hover:bg-tint hover:text-ink">
+  const guide = (
+    <AnimatePresence initial={false}>
+    {mode === 'ios' && guideOpen ? (
+      <m.div
+        key="ios-guide"
+        id={guideId}
+        initial={{ opacity: 0, y: -6, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: -4, transition: { duration: 0.16 } }}
+        transition={SETTLE}
+        className="relative w-full max-w-xs origin-top rounded-2xl border border-line bg-surface p-4 pr-12 text-left text-sm text-ink shadow-float"
+      >
+        <button type="button" onClick={() => setGuideOpen(false)} aria-label="Close" className="absolute top-1 right-1 flex size-11 items-center justify-center rounded-full text-muted hover:bg-tint hover:text-ink">
           <X className="size-4" />
         </button>
         <ol className="flex flex-col gap-2.5">
@@ -122,8 +133,10 @@ export function InstallAppButton({
             <span>Tap Add to Home Screen</span>
           </li>
         </ol>
-      </div>
-    ) : null;
+      </m.div>
+    ) : null}
+    </AnimatePresence>
+  );
 
   if (variant === 'card') {
     return (

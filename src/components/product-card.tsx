@@ -13,8 +13,8 @@ export function ProductCard({ card, eager = false, showBrand = false }: { card: 
   const price = card.price;
 
   return (
-    <Link href={`/products/${card.id}`} className="group flex w-full flex-col [contain-intrinsic-size:auto_360px] [content-visibility:auto]">
-      <span className="relative block aspect-[4/5] overflow-hidden rounded-[22px] bg-tint ring-1 ring-transparent transition-all duration-300 group-hover:ring-gold/40">
+    <Link href={`/products/${card.id}`} className="press group flex w-full flex-col [contain-intrinsic-size:auto_360px] [content-visibility:auto]">
+      <span className="relative block aspect-[4/5] overflow-hidden rounded-[22px] bg-tint ring-1 ring-transparent transition-[box-shadow] duration-300 group-hover:ring-gold/40">
         {card.heroUrl ? (
           <img
             src={card.heroUrl}
@@ -61,7 +61,7 @@ export function ProductCard({ card, eager = false, showBrand = false }: { card: 
                     key={`${s.name}-${i}`}
                     title={s.name}
                     className={`size-3 rounded-full ring-1 ${i === 0 ? 'ring-gold/50' : 'ring-ink/15'}`}
-                    style={{ background: s.hex ?? '#d9d6d0' }}
+                    style={{ background: s.hex ?? 'var(--tint)' }}
                   />
                 ))}
                 {extra > 0 ? <span className="ml-0.5 tabular-nums">+{extra}</span> : null}
@@ -70,7 +70,7 @@ export function ProductCard({ card, eager = false, showBrand = false }: { card: 
               <span />
             )}
             {showBrand ? (
-              <span translate="no" className="truncate font-medium tracking-[0.04em] uppercase">
+              <span translate="no" className="truncate font-medium">
                 {formatBrandLabel(card.brand)}
               </span>
             ) : null}

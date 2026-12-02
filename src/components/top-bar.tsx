@@ -1,18 +1,17 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
-import { ScanLine } from 'lucide-react';
 import { AccountMenu } from '@/components/account-menu';
 import { GlobalSearch } from '@/components/global-search';
 import { PresentationControls } from '@/components/presentation-controls';
-import { ThemeToggle } from '@/components/theme-toggle';
 import { TopBarMark } from '@/components/top-bar-mark';
 import type { CategoryChip, PriceMode } from '@/lib/catalogue-shared';
 import type { ActiveCustomer } from '@/lib/customer-shared';
 import { ROLE_LABEL, type SessionProfile } from '@/lib/types';
 
 /**
- * Ultra-minimal 56px header: geometric brand mark on the left, up to 3 circular icon buttons on the right
- * (Search toggle, QR Scan, Account initials). When a customer visit is active, a slim 36px strip sits directly below.
+ * 56px header: brand mark on the left, Search and the account button on the right. Scan lives in the bottom bar / sidebar and
+ * Appearance in the account menu (phones, tablets) or the sidebar footer (1024px+), so neither is repeated here. When a customer
+ * visit is active, the slim customer strip sits directly below.
  */
 export function TopBar({
   profile,
@@ -21,6 +20,7 @@ export function TopBar({
   customer,
   brand,
   draftCount = 0,
+  ordersPlacement = null,
 }: {
   profile: SessionProfile;
   categories: CategoryChip[];
@@ -29,6 +29,8 @@ export function TopBar({
   brand: string;
   priceLocked: boolean;
   draftCount?: number;
+  /** Where Orders already sits in the nav ('bar', 'side' or null); the customer strip only links it where the nav does not. */
+  ordersPlacement?: 'bar' | 'side' | null | 'none';
 }) {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur-md transition-colors duration-300">
@@ -45,21 +47,12 @@ export function TopBar({
         </Suspense>
         <div className="flex items-center gap-1">
           {profile.permissions.view_catalogue ? <GlobalSearch categories={categories} /> : null}
-          {profile.permissions.view_catalogue ? (
-            <Link
-              href="/scan"
-              aria-label="Scan a QR code"
-              title="Scan QR"
-              className="flex size-10 items-center justify-center rounded-full text-ink transition-colors hover:bg-tint"
-            >
-              <ScanLine className="size-[19px]" strokeWidth={1.6} />
-            </Link>
-          ) : null}
-          <ThemeToggle />
-          <AccountMenu fullName={profile.full_name} role={ROLE_LABEL[profile.role]} department={profile.department} />
+          <div className="lg:hidden">
+            <AccountMenu fullName={profile.full_name} role={ROLE_LABEL[profile.role]} department={profile.department} />
+          </div>
         </div>
       </div>
-      {priceMode && customer ? <PresentationControls customer={customer} brand={brand} draftCount={draftCount} /> : null}
+      {priceMode && customer ? <PresentationControls customer={customer} brand={brand} draftCount={draftCount} ordersPlacement={ordersPlacement} /> : null}
     </header>
   );
 }

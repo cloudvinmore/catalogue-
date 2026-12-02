@@ -139,10 +139,10 @@ export function ProductQrCard({
                   QR target SKU
                 </label>
                 <Select id="qr-sku-select" value={activeSku} onChange={(e) => setSelectedSku(e.target.value)} className="h-9 text-sm">
-                  <option value={skuCode}>Product SKU — {skuCode}</option>
+                  <option value={skuCode}>Product SKU: {skuCode}</option>
                   {variants.map((v) => (
                     <option key={v.id} value={v.variant_sku}>
-                      {v.color_name} — {v.variant_sku}
+                      {v.color_name}: {v.variant_sku}
                     </option>
                   ))}
                 </Select>

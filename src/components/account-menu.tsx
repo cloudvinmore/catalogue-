@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Fingerprint, LogOut } from 'lucide-react';
+import { AnimatePresence, m } from 'motion/react';
+import { SETTLE } from '@/components/motion/presets';
 import { signOut } from '@/app/login/actions';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { initialsOf } from '@/lib/utils';
 
-/** Phone-only account button: initials of the signed-in person, their name and department, Sign out. Desktop shows this in the sidebar. */
+/** Phones and tablets: initials of the signed-in person, their name and department, Appearance, Face ID and Sign out. From 1024px the sidebar footer has these. */
 export function AccountMenu({ fullName, role, department }: { fullName: string; role: string; department: string | null }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -36,28 +38,36 @@ export function AccountMenu({ fullName, role, department }: { fullName: string; 
         aria-label={`Account, ${fullName}`}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex size-10 items-center justify-center rounded-full bg-primary text-xs font-semibold tracking-wide text-on-primary transition-opacity hover:opacity-90"
+        className="press flex size-11 items-center justify-center rounded-full bg-primary text-xs font-semibold tracking-wide text-on-primary hover:bg-primary-hover"
       >
         {initials}
       </button>
+      <AnimatePresence>
       {open ? (
-        <div className="absolute top-full right-0 z-50 mt-2 w-64 origin-top-right rounded-2xl border border-line bg-surface p-2 shadow-float">
+        <m.div
+          initial={{ opacity: 0, scale: 0.96, y: -4 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.98, y: -2, transition: { duration: 0.14 } }}
+          transition={SETTLE}
+          className="absolute top-full right-0 z-50 mt-2 w-64 origin-top-right rounded-2xl border border-line bg-surface p-2 shadow-float"
+        >
           <div className="border-b border-line px-3 pt-2 pb-3">
             <p className="font-semibold text-ink">{fullName}</p>
             <p className="text-xs text-muted">{role}</p>
             {department && department !== role ? <p className="text-xs text-muted">{department}</p> : null}
           </div>
           <ThemeToggle variant="row" className="mt-1" />
-          <Link href="/account" onClick={() => setOpen(false)} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-tint/60">
-            <Fingerprint className="size-4" /> Face ID / fingerprint
+          <Link href="/account" onClick={() => setOpen(false)} className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-sm font-medium text-ink hover:bg-tint/60">
+            <Fingerprint className="size-4 text-muted" /> Account, Face ID and fingerprint
           </Link>
           <form action={signOut}>
-            <button type="submit" className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-tint/60">
-              <LogOut className="size-4" /> Sign out
+            <button type="submit" className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-sm font-medium text-ink hover:bg-tint/60">
+              <LogOut className="size-4 text-muted" /> Sign out
             </button>
           </form>
-        </div>
+        </m.div>
       ) : null}
+      </AnimatePresence>
     </div>
   );
 }

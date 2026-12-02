@@ -154,7 +154,7 @@ export function QrStudio({ products, appUrl }: { products: StudioProduct[]; appU
                             onChange={(e) => toggle([`v:${v.id}`], e.target.checked)}
                             label={
                               <span className="inline-flex items-center gap-1.5">
-                                <span className="size-3 rounded-full border border-line" style={{ background: v.color_hex ?? '#ccc' }} />
+                                <span className="size-3 rounded-full border border-line" style={{ background: v.color_hex ?? 'var(--tint)' }} />
                                 {v.color_name}
                                 <span className="text-xs text-muted">{v.variant_sku}</span>
                               </span>

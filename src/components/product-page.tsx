@@ -1,8 +1,7 @@
 import Link from 'next/link';
 import { ArrowLeft, EyeOff } from 'lucide-react';
 import { payloadAccess, type Viewer } from '@/lib/catalogue';
-import type { ProductDetail } from '@/lib/catalogue-shared';
-import { categoryHref } from '@/components/category-chips';
+import { categoryHref, type ProductDetail } from '@/lib/catalogue-shared';
 import { InterestTracker } from '@/components/interest-tracker';
 import type { NegotiationData } from '@/components/negotiation-strip';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
@@ -74,7 +73,6 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
 
       <section className="grid gap-8 border-t border-line pt-8 md:grid-cols-2 md:gap-12">
         <div>
-          <p className="micro mb-1 text-gold-ink">Specifications &amp; craft</p>
           <h2 id="specs-h" className={panelTitle}>
             Specifications
           </h2>

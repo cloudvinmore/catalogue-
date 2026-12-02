@@ -86,6 +86,21 @@ export function manageNav(profile: NavProfile): NavItem[] {
   ];
 }
 
+/**
+ * Where a destination already sits in the shell: 'bar' = the bottom bar on phones and tablets AND the sidebar (every viewport),
+ * 'side' = the sidebar only (1024px+), null = nowhere. In-page shortcuts use it so no screen shows the same link twice.
+ */
+export function navPlacement(profile: NavProfile, href: string): 'bar' | 'side' | null {
+  if (primaryNav(profile).some((i) => i.href === href)) return 'bar';
+  if ([...sideExtraNav(profile), ...manageNav(profile)].some((i) => i.href === href)) return 'side';
+  return null;
+}
+
+/** Class for an in-page shortcut to a destination: null = leave it out (the bar has it), 'lg:hidden' = only until the sidebar appears. */
+export function shortcutClass(placement: ReturnType<typeof navPlacement>): string | null {
+  return placement === 'bar' ? null : placement === 'side' ? 'lg:hidden' : '';
+}
+
 export function isActive(item: NavItem, pathname: string): boolean {
   if (item.exclude?.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return false;
   if (item.exact) return pathname === item.href;

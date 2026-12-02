@@ -138,9 +138,9 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
           </p>
         </div>
       ) : (
-        <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
+        <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 xl:grid-cols-4">
           {cards.map((c, i) => (
-            <li key={c.id} className="flex">
+            <li key={c.id} className="stagger-in flex" style={{ '--i': i } as React.CSSProperties}>
               <ProductCard card={c} eager={i < 4} showBrand={view === 'BOTH'} />
             </li>
           ))}

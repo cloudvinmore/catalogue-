@@ -322,7 +322,7 @@ function VariantEditor({
   return (
     <fieldset className="rounded-lg border border-line p-3">
       <legend className="flex items-center gap-2 px-1 text-sm font-semibold">
-        <span className="size-3.5 rounded-full border border-line" style={{ background: colorHex || '#ccc' }} />
+        <span className="size-3.5 rounded-full border border-line" style={{ background: colorHex || 'var(--tint)' }} />
         Colour {index + 1}
         {isHero ? <span className="rounded-full bg-primary px-2 py-0.5 text-xs text-on-primary">Main colour</span> : null}
       </legend>

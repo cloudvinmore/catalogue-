@@ -458,12 +458,12 @@ function AlreadyVisitedSuggestions({
           <span className="flex size-7 items-center justify-center rounded-full border border-line bg-surface text-primary">
             <Repeat2 className="size-3.5" aria-hidden />
           </span>
-          <p className="text-sm font-semibold text-ink">Already Visited</p>
+          <p className="text-sm font-semibold text-ink">Already visited</p>
         </div>
         <button
           type="button"
           onClick={onDismiss}
-          className="flex size-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface hover:text-ink"
+          className="flex size-11 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface hover:text-ink"
           aria-label="Dismiss suggestions"
         >
           <X className="size-4" />
@@ -513,7 +513,7 @@ function CardSlot({ label, card, busy, onPick, onRemove }: { label: string; card
         {card ? (
           <>
             <img src={card.preview} alt={`${label} of the visiting card`} className="size-full object-cover" />
-            <button type="button" aria-label={`Remove ${label.toLowerCase()} photo`} onClick={onRemove} className="absolute top-2 right-2 flex size-8 items-center justify-center rounded-full bg-ink/80 text-on-primary backdrop-blur-sm transition-colors hover:bg-ink">
+            <button type="button" aria-label={`Remove ${label.toLowerCase()} photo`} onClick={onRemove} className="absolute top-2 right-2 flex size-10 items-center justify-center rounded-full bg-ink/80 text-on-primary backdrop-blur-sm transition-colors hover:bg-ink">
               <X className="size-3.5" />
             </button>
             <span className="absolute bottom-2 left-2 rounded-full bg-ink/75 px-2.5 py-0.5 text-[11px] font-medium text-on-primary tabular-nums backdrop-blur-sm">{card.kb} KB</span>
@@ -526,7 +526,7 @@ function CardSlot({ label, card, busy, onPick, onRemove }: { label: string; card
         )}
       </div>
       {!card ? (
-        <button type="button" onClick={() => input.current?.click()} className="inline-flex min-h-9 items-center justify-center gap-1.5 text-xs font-medium text-muted underline-offset-4 transition-colors hover:text-ink hover:underline">
+        <button type="button" onClick={() => input.current?.click()} className="inline-flex min-h-11 items-center justify-center gap-1.5 text-sm font-medium text-muted underline-offset-4 transition-colors hover:text-ink hover:underline">
           <ImagePlus className="size-3.5" aria-hidden /> Take photo or choose file
         </button>
       ) : null}

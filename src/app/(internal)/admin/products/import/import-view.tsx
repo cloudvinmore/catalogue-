@@ -174,7 +174,7 @@ export function ImportView() {
                         <td className="px-3 py-2">
                           <span className="flex flex-wrap gap-1">
                             {p.variants.map((v) => (
-                              <span key={v.variant_sku} title={`${v.color_name} · ${v.variant_sku}`} className="size-3.5 rounded-full border border-line" style={{ background: v.color_hex || '#ccc' }} />
+                              <span key={v.variant_sku} title={`${v.color_name} · ${v.variant_sku}`} className="size-3.5 rounded-full border border-line" style={{ background: v.color_hex || 'var(--tint)' }} />
                             ))}
                           </span>
                         </td>

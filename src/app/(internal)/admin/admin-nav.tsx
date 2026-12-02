@@ -30,7 +30,7 @@ export function AdminNav({ owner }: { owner: boolean }) {
       : pathname === href || (pathname.startsWith(href + '/') && !(owner && pathname.startsWith('/admin/products/import')));
 
   return (
-    <nav aria-label="Admin" className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] lg:hidden">
+    <nav aria-label="Admin" className="-mx-4 overflow-x-auto px-4 py-0.5 [scrollbar-width:none] lg:hidden">
       <ul className="flex min-w-max gap-2">
         {links.map((l) => (
           <li key={l.href}>
@@ -38,7 +38,7 @@ export function AdminNav({ owner }: { owner: boolean }) {
               href={l.href}
               aria-current={active(l.href, l.exact) ? 'page' : undefined}
               className={cn(
-                'block rounded-full border px-4 py-2 text-sm font-medium',
+                'press hit-44 flex h-10 items-center rounded-full border px-4 text-sm font-medium',
                 active(l.href, l.exact) ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-muted hover:border-line-strong hover:text-ink',
               )}
             >

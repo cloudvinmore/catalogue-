@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Plus_Jakarta_Sans } from 'next/font/google';
+import { MotionProvider } from '@/components/motion/motion-provider';
 import { ServiceWorkerRegister } from '@/components/service-worker-register';
 import './globals.css';
 
@@ -48,7 +49,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: INSTALL_INIT }} />
       </head>
       <body className="min-h-dvh antialiased transition-colors duration-300">
-        {children}
+        <MotionProvider>{children}</MotionProvider>
         <ServiceWorkerRegister />
       </body>
     </html>

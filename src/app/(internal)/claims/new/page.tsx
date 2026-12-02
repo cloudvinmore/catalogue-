@@ -9,7 +9,7 @@ import { getActiveCustomer } from '@/lib/customer-session';
 import type { ClaimableOrder } from '@/lib/validation/claim';
 import { ClaimForm } from './claim-form';
 
-export const metadata: Metadata = { title: 'Log Return & Damage Claim' };
+export const metadata: Metadata = { title: 'Log a return or damage claim' };
 
 type Search = { orderId?: string; customerId?: string; sku?: string };
 
@@ -54,7 +54,7 @@ export default async function NewClaimPage({ searchParams }: { searchParams: Pro
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 pb-24 lg:pb-10">
       <div className="flex items-center justify-between gap-3">
-        <Link href="/claims" className="-my-1 inline-flex items-center gap-1.5 rounded-full py-1 pr-3 text-xs font-medium text-muted transition-colors hover:text-ink">
+        <Link href="/claims" className="-my-2 inline-flex min-h-11 items-center gap-1.5 rounded-full pr-3 text-sm font-medium text-muted transition-colors hover:text-ink">
           <ArrowLeft className="size-4" /> My claims
         </Link>
         <span className="rounded-full border border-line bg-tint/60 px-3 py-1 text-xs font-medium text-ink-2">
@@ -63,9 +63,9 @@ export default async function NewClaimPage({ searchParams }: { searchParams: Pro
       </div>
 
       <div>
-        <h1 className="page-title">Log Return or Damage Claim</h1>
+        <h1 className="page-title">Log a return or damage claim</h1>
         <p className="mt-1.5 text-sm text-muted">
-          Claims link directly to a delivered order item and its customer so warehouse, sales, and admin stay in sync.
+          Each claim is tied to a delivered item and its customer, so the warehouse, sales and the office see the same record.
         </p>
       </div>
 

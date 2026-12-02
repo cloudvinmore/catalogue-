@@ -552,3 +552,35 @@ grant execute on function public.list_claimable_orders(uuid, text, text) to auth
 revoke all on all functions in schema app from public, anon;
 grant execute on all functions in schema app to authenticated, service_role;
 -- <<< 010:access
+
+-- >>> 011:access
+-- Old signatures (006 / 010) go, so PostgREST never sees an ambiguous overload.
+drop function if exists public.start_customer_visit(uuid, public.brand_view);
+drop function if exists public.create_customer_with_visit(jsonb, public.brand_view);
+drop function if exists public.list_claimable_orders(uuid, text, text);
+
+revoke all on function public.create_customer_with_visit(jsonb, public.brand_view, public.visit_channel) from public, anon;
+grant execute on function public.create_customer_with_visit(jsonb, public.brand_view, public.visit_channel) to authenticated, service_role;
+revoke all on function public.start_customer_visit(uuid, public.brand_view, public.visit_channel) from public, anon;
+grant execute on function public.start_customer_visit(uuid, public.brand_view, public.visit_channel) to authenticated, service_role;
+revoke all on function public.handover_customer_visit(uuid, uuid) from public, anon;
+grant execute on function public.handover_customer_visit(uuid, uuid) to authenticated, service_role;
+revoke all on function public.handover_targets() from public, anon;
+grant execute on function public.handover_targets() to authenticated, service_role;
+revoke all on function public.search_claimable_orders(uuid, uuid, text, text, text, date, date, timestamptz, uuid, int) from public, anon;
+grant execute on function public.search_claimable_orders(uuid, uuid, text, text, text, date, date, timestamptz, uuid, int) to authenticated, service_role;
+revoke all on function public.claim_link_labels(uuid[]) from public, anon;
+grant execute on function public.claim_link_labels(uuid[]) to authenticated, service_role;
+
+revoke all on public.auth_attempts from public, anon, authenticated;
+revoke all on sequence public.auth_attempts_id_seq from public, anon, authenticated;
+revoke all on function public.auth_fail(text, text) from public, anon, authenticated;
+grant execute on function public.auth_fail(text, text) to service_role;
+revoke all on function public.auth_fail_count(text, int) from public, anon, authenticated;
+grant execute on function public.auth_fail_count(text, int) to service_role;
+revoke all on function public.auth_fail_clear(text) from public, anon, authenticated;
+grant execute on function public.auth_fail_clear(text) to service_role;
+
+revoke all on all functions in schema app from public, anon;
+grant execute on all functions in schema app to authenticated, service_role;
+-- <<< 011:access

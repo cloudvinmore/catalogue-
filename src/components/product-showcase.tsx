@@ -2,7 +2,9 @@
 
 import { useRef, useState } from 'react';
 import Link from 'next/link';
-import { ImageOff, Pencil, ScanLine, TriangleAlert } from 'lucide-react';
+import { ImageOff, Pencil, TriangleAlert } from 'lucide-react';
+import { AnimatePresence, m } from 'motion/react';
+import { EASE_ARCH } from '@/components/motion/presets';
 import { formatBrandLabel, type DetailVariant, type Price, type ProductDetail } from '@/lib/catalogue-shared';
 import { formatINR } from '@/lib/money';
 import { NegotiationStrip, type NegotiationData } from '@/components/negotiation-strip';
@@ -18,7 +20,7 @@ type Props = {
 };
 
 /**
- * Gallery + colour swatches + price + actions. Picking a colour swaps photos and the active
+ * Gallery + colour swatches + price + actions. Picking a colour crossfades to its photos and swaps the active
  * colour SKU in place (no navigation) and keeps the URL shareable via ?color=.
  */
 export function ProductShowcase({ product, initialSku, mode, negotiation }: Props) {
@@ -39,12 +41,23 @@ export function ProductShowcase({ product, initialSku, mode, negotiation }: Prop
     <div className="flex flex-col gap-7">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-7 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:gap-10 xl:gap-14">
         <div className="md:sticky md:top-20 md:self-start">
-          <Gallery key={active?.id ?? 'none'} images={active?.images ?? []} alt={`${product.name}${active ? ` in ${active.color_name}` : ''}`} />
+          {/* popLayout lifts the outgoing colour out of the flow, so the two galleries overlap and crossfade instead of flashing. */}
+          <AnimatePresence initial={false} mode="popLayout">
+            <m.div
+              key={active?.id ?? 'none'}
+              initial={{ opacity: 0, scale: 0.985 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.26, ease: EASE_ARCH }}
+            >
+              <Gallery images={active?.images ?? []} alt={`${product.name}${active ? ` in ${active.color_name}` : ''}`} />
+            </m.div>
+          </AnimatePresence>
         </div>
 
         <div className="flex flex-col gap-6 md:pt-1">
           <div className="flex flex-col gap-2.5">
-            <p className="text-xs font-medium tracking-[0.12em] text-muted uppercase tabular-nums" translate="no">
+            <p className="text-xs font-medium tracking-[0.02em] text-muted tabular-nums" translate="no">
               {formatBrandLabel(product.brand)} · {sku}
             </p>
             <h1 className="font-display text-3xl leading-[1.02] font-bold tracking-[-0.03em] text-ink sm:text-4xl">{product.name}</h1>
@@ -55,7 +68,7 @@ export function ProductShowcase({ product, initialSku, mode, negotiation }: Prop
           {product.variants.length > 0 ? (
             <div className="flex flex-col gap-3">
               <p className="text-xs text-muted">
-                finish — <span className="font-semibold text-ink">{active?.color_name}</span>
+                Finish: <span className="font-semibold text-ink">{active?.color_name}</span>
               </p>
               <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-3">
                 {product.variants.map((v, i) => (
@@ -68,10 +81,10 @@ export function ProductShowcase({ product, initialSku, mode, negotiation }: Prop
                     title={v.color_name}
                     onClick={() => pick(i)}
                     className={cn(
-                      'size-12 rounded-2xl transition-[box-shadow,transform] duration-200 active:scale-95',
+                      'press size-12 rounded-2xl',
                       i === index ? 'ring-2 ring-gold ring-offset-2 ring-offset-paper' : 'ring-1 ring-ink/15 hover:ring-gold/50',
                     )}
-                    style={{ background: v.color_hex ?? '#d9d6d0' }}
+                    style={{ background: v.color_hex ?? 'var(--tint)' }}
                   />
                 ))}
               </div>
@@ -87,15 +100,12 @@ export function ProductShowcase({ product, initialSku, mode, negotiation }: Prop
           <div className="flex flex-wrap gap-2.5 pt-1">
             <Link
               href={`/claims/new?sku=${encodeURIComponent(sku)}`}
-              className={cn(buttonVariants({ variant: big ? 'default' : 'outline', size: big ? 'lg' : 'sm' }), big && 'w-full sm:w-auto')}
+              className={cn(buttonVariants({ variant: big ? 'default' : 'outline', size: big ? 'lg' : 'default' }), big && 'w-full sm:w-auto')}
             >
-              <TriangleAlert /> Log Return Claim (Delivered Orders)
-            </Link>
-            <Link href="/scan" className={buttonVariants({ variant: 'outline', size: big ? 'lg' : 'sm' })}>
-              <ScanLine /> Scan next
+              <TriangleAlert /> Log a return claim
             </Link>
             {mode === 'admin' ? (
-              <Link href={`/admin/products/${product.id}`} className={buttonVariants({ variant: 'dark', size: 'sm' })}>
+              <Link href={`/admin/products/${product.id}`} className={buttonVariants({ variant: 'dark' })}>
                 <Pencil /> Edit product
               </Link>
             ) : null}
@@ -195,7 +205,7 @@ function Gallery({ images, alt }: { images: string[]; alt: string }) {
               onClick={() => go(i)}
               aria-label={`Show photo ${i + 1}`}
               aria-current={i === current ? 'true' : undefined}
-              className={cn('size-16 shrink-0 overflow-hidden rounded-2xl bg-tint transition-all', i === current ? 'ring-2 ring-primary ring-offset-2 ring-offset-paper' : 'opacity-75 hover:opacity-100')}
+              className={cn('press size-16 shrink-0 overflow-hidden rounded-2xl bg-tint', i === current ? 'ring-2 ring-primary ring-offset-2 ring-offset-paper' : 'opacity-75 hover:opacity-100')}
             >
               <img src={src} alt="" loading="lazy" className="size-full object-cover" />
             </button>

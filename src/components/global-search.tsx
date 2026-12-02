@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, ImageOff, Loader2, ScanLine, Search, X } from 'lucide-react';
+import { AnimatePresence, m } from 'motion/react';
+import { SETTLE } from '@/components/motion/presets';
 import { formatBrandLabel, type CategoryChip, type SearchHit } from '@/lib/catalogue-shared';
 
 const catHref = (c: string) => `/catalogue?cat=${encodeURIComponent(c)}`;
@@ -78,14 +80,20 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
         aria-expanded={open}
         aria-controls="global-search-panel"
         onClick={() => setOpen((v) => !v)}
-        className="flex size-10 items-center justify-center rounded-full text-ink transition-colors hover:bg-tint"
+        className="relative flex size-11 items-center justify-center rounded-full text-ink transition-colors hover:bg-tint"
       >
-        {open ? <X className="size-[19px]" strokeWidth={1.6} /> : <Search className="size-[19px]" strokeWidth={1.6} />}
+        <Search className={`size-[19px] transition-[opacity,scale,filter] duration-200 ${open ? 'scale-25 opacity-0 blur-[4px]' : ''}`} strokeWidth={1.6} />
+        <X className={`absolute size-[19px] transition-[opacity,scale,filter] duration-200 ${open ? '' : 'scale-25 opacity-0 blur-[4px]'}`} strokeWidth={1.6} />
       </button>
 
+      <AnimatePresence>
       {open ? (
-        <div
+        <m.div
           id="global-search-panel"
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6, transition: { duration: 0.16 } }}
+          transition={SETTLE}
           className="fixed inset-x-0 top-14 z-40 border-b border-line bg-paper/95 backdrop-blur-md shadow-float lg:left-64"
         >
           <form
@@ -107,7 +115,7 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
                   type="search"
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
-                  placeholder="Search furniture, SKU, colour or category…"
+                  placeholder="Name, SKU, colour or category"
                   aria-label="Search products"
                   role="combobox"
                   aria-autocomplete="list"
@@ -115,7 +123,7 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
                   aria-controls="global-search-results"
                   autoComplete="off"
                   enterKeyHint="search"
-                  className="h-11 w-full rounded-full border border-line-strong bg-surface pr-10 pl-11 text-[15px] text-ink transition-[border-color,box-shadow] duration-200 placeholder:text-muted focus-visible:border-primary focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_12%,transparent)] focus-visible:outline-none [&::-webkit-search-cancel-button]:appearance-none"
+                  className="h-11 w-full rounded-full border border-field bg-surface pr-10 pl-11 text-[15px] text-ink transition-[border-color,box-shadow] duration-200 placeholder:text-muted focus-visible:border-primary focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_12%,transparent)] focus-visible:outline-none [&::-webkit-search-cancel-button]:appearance-none"
                 />
                 {q ? (
                   <button
@@ -177,7 +185,7 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
                   {chipMatches.length ? (
                     <div className="flex flex-wrap gap-2 border-t border-line px-4 py-3">
                       {chipMatches.map((c) => (
-                        <Link key={c.category} href={catHref(c.category)} onClick={close} className="rounded-full border border-line bg-paper px-3 py-1 text-xs font-medium hover:border-primary">
+                        <Link key={c.category} href={catHref(c.category)} onClick={close} className="press inline-flex min-h-9 items-center rounded-full border border-line bg-paper px-3.5 text-xs font-medium text-ink hover:border-primary">
                           {c.category}
                         </Link>
                       ))}
@@ -196,7 +204,7 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
                         key={c.category}
                         href={catHref(c.category)}
                         onClick={close}
-                        className="rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-primary"
+                        className="press inline-flex min-h-10 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-xs font-medium text-ink hover:border-primary"
                       >
                         {c.category} <span className="text-muted tabular-nums">{c.products}</span>
                       </Link>
@@ -208,8 +216,9 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
               )}
             </div>
           </form>
-        </div>
+        </m.div>
       ) : null}
+      </AnimatePresence>
     </div>
   );
 }

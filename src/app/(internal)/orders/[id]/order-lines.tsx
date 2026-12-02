@@ -117,8 +117,8 @@ function EditableLine({ orderId, line }: { orderId: string; line: OrderLine }) {
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-3.5">
-        <div className="inline-flex items-center rounded-full border border-line-strong bg-surface focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15" role="group" aria-label={`Quantity of ${line.name}`}>
-          <button type="button" aria-label="One fewer" disabled={qty <= 1} onClick={() => setQty((q) => Math.max(1, q - 1))} className="flex size-11 items-center justify-center rounded-full transition-colors hover:bg-ink/5 disabled:opacity-35">
+        <div className="inline-flex items-center rounded-full border border-field bg-surface focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15" role="group" aria-label={`Quantity of ${line.name}`}>
+          <button type="button" aria-label="One fewer" disabled={qty <= 1} onClick={() => setQty((q) => Math.max(1, q - 1))} className="press flex size-11 items-center justify-center rounded-full hover:bg-ink/5 disabled:opacity-35">
             <Minus className="size-4" />
           </button>
           <input
@@ -134,7 +134,7 @@ function EditableLine({ orderId, line }: { orderId: string; line: OrderLine }) {
             }}
             className="w-12 bg-transparent text-center font-semibold tabular-nums"
           />
-          <button type="button" aria-label="One more" onClick={() => setQty((q) => Math.min(9999, q + 1))} className="flex size-11 items-center justify-center rounded-full transition-colors hover:bg-ink/5">
+          <button type="button" aria-label="One more" onClick={() => setQty((q) => Math.min(9999, q + 1))} className="press flex size-11 items-center justify-center rounded-full hover:bg-ink/5">
             <Plus className="size-4" />
           </button>
         </div>
@@ -166,7 +166,7 @@ function EditableLine({ orderId, line }: { orderId: string; line: OrderLine }) {
             onChange={(e) => setValue(e.target.value.replace(/[^\d.]/g, '').slice(0, 10))}
             className={cn(
               'h-11 w-24 rounded-full border bg-surface px-4 text-base tabular-nums transition-[border-color,box-shadow] focus-visible:border-primary focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_14%,transparent)] focus-visible:outline-none',
-              problem ? 'border-danger' : 'border-line-strong',
+              problem ? 'border-danger' : 'border-field',
             )}
           />
         </div>
@@ -175,7 +175,7 @@ function EditableLine({ orderId, line }: { orderId: string; line: OrderLine }) {
           <p className="text-xs text-muted tabular-nums">
             {formatRupees(fig.netUnit)} each{fig.discountPerUnit > 0 ? `, ${formatRupees(fig.discountPerUnit)} off` : ''}
           </p>
-          <p className="text-lg font-semibold text-ink tabular-nums">{formatRupees(fig.lineTotal)}</p>
+          <p key={fig.lineTotal} className="tick-in text-lg font-semibold text-ink tabular-nums">{formatRupees(fig.lineTotal)}</p>
         </div>
       </div>
 

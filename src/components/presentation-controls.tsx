@@ -1,18 +1,26 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import { ActiveCustomerPill } from '@/components/active-customer-pill';
 import type { ActiveCustomer } from '@/lib/customer-shared';
 
-/** Renders the slim Active Customer Strip directly under the top bar ONLY when a customer visit is active. */
+/**
+ * The slim active-customer strip under the top bar, shown only while a visit is active. Home and the customer pages already show
+ * the full customer card with the same actions, so the strip steps aside there instead of repeating them.
+ */
 export function PresentationControls({
   customer,
   brand,
   draftCount = 0,
+  ordersPlacement = null,
 }: {
   customer: ActiveCustomer | null;
   brand: string;
   draftCount?: number;
+  ordersPlacement?: 'bar' | 'side' | null | 'none';
 }) {
+  const pathname = usePathname();
   if (!customer) return null;
-  return <ActiveCustomerPill customer={customer} brand={brand} draftCount={draftCount} />;
+  if (pathname === '/' || pathname === '/customers' || pathname === `/customers/${customer.customerId}`) return null;
+  return <ActiveCustomerPill customer={customer} brand={brand} draftCount={draftCount} ordersPlacement={ordersPlacement} />;
 }

@@ -196,7 +196,7 @@ export function HomeHero({
         {/* Mobile-only bottom 35% gradient scrim so the chair remains unobstructed */}
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-[#131210]/88 via-[#131210]/38 to-transparent md:hidden"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-scrim/88 via-scrim/38 to-transparent md:hidden"
         />
 
         {/* Hairline story progress bars across the bottom of the visual */}
@@ -204,7 +204,7 @@ export function HomeHero({
           <div
             role="tablist"
             aria-label="Hero slides"
-            className="absolute inset-x-4 bottom-2 z-20 flex items-center gap-1.5 sm:inset-x-6 sm:bottom-3"
+            className="absolute inset-x-4 bottom-0 z-20 flex items-center gap-1.5 sm:inset-x-6 sm:bottom-1"
           >
             {safeSlides.map((_, i) => {
               const completed = i < current;
@@ -217,9 +217,9 @@ export function HomeHero({
                   aria-selected={isCurrent}
                   aria-label={`Show slide ${i + 1} of ${total}`}
                   onClick={() => goTo(i)}
-                  className="group flex flex-1 items-center py-2 focus-visible:outline-none"
+                  className="group flex h-8 flex-1 items-center focus-visible:outline-none"
                 >
-                  <span className="relative block h-[2.5px] w-full overflow-hidden rounded-full bg-[#faf5f0]/30 transition-colors group-hover:bg-[#faf5f0]/50 md:bg-ink/20 md:group-hover:bg-ink/35">
+                  <span className="relative block h-[2.5px] w-full overflow-hidden rounded-full bg-on-scrim/30 transition-colors group-hover:bg-on-scrim/50 md:bg-ink/20 md:group-hover:bg-ink/35">
                     {completed ? (
                       <span className="block size-full rounded-full bg-gold" />
                     ) : isCurrent ? (
@@ -254,12 +254,12 @@ export function HomeHero({
           <span
             translate="no"
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold tracking-[0.14em] uppercase',
+              'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold tracking-[0.02em]',
               isWonderwud
                 ? 'border border-gold/25 bg-gold-soft text-gold-ink shadow-sm'
                 : isVesla
                   ? 'border border-primary/25 bg-accent-soft text-primary shadow-sm'
-                  : 'bg-[#131210]/55 text-[#efece6] backdrop-blur-sm md:border md:border-line md:bg-tint md:text-ink-2',
+                  : 'bg-scrim/55 text-on-scrim backdrop-blur-sm md:border md:border-line md:bg-tint md:text-ink-2',
             )}
           >
             {isWonderwud ? <span className="size-1.5 rounded-full bg-gold" aria-hidden /> : null}
@@ -270,7 +270,7 @@ export function HomeHero({
 
           <h1
             id="hero-h"
-            className="font-display text-2xl leading-[1.06] font-bold tracking-[-0.03em] text-[#f5f2ec] sm:text-3xl md:text-ink lg:text-[38px]"
+            className="reveal font-display text-2xl leading-[1.06] font-bold tracking-[-0.03em] text-on-scrim sm:text-3xl md:text-ink lg:text-[38px]"
           >
             {copy.headline}
           </h1>
@@ -279,7 +279,7 @@ export function HomeHero({
 
           <Link
             href={href}
-            className="group pointer-events-auto mt-1 inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-on-primary shadow-sm transition-all hover:bg-primary-hover hover:ring-1 hover:ring-gold/50 md:mt-2"
+            className="press group pointer-events-auto mt-1 inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-on-primary shadow-sm hover:bg-primary-hover hover:ring-1 hover:ring-gold/50 md:mt-2"
           >
             Explore collection <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-gold" aria-hidden />
           </Link>
@@ -296,7 +296,7 @@ export function HomeHero({
                 type="button"
                 aria-label="Previous slide"
                 onClick={() => goTo(current - 1)}
-                className="flex size-10 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:bg-tint"
+                className="press flex size-11 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:bg-tint"
               >
                 <ArrowLeft className="size-4" strokeWidth={1.7} />
               </button>
@@ -304,7 +304,7 @@ export function HomeHero({
                 type="button"
                 aria-label="Next slide"
                 onClick={() => goTo(current + 1)}
-                className="flex size-10 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:bg-tint"
+                className="press flex size-11 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:bg-tint"
               >
                 <ArrowRight className="size-4" strokeWidth={1.7} />
               </button>
