@@ -29,6 +29,10 @@ export const EVENT_TAG = 'DEC_2026_EXPO';
 
 export const VISIT_CHANNELS = ['SHOWROOM', 'PHONE', 'EXPO', 'FIELD'] as const;
 export type VisitChannel = (typeof VISIT_CHANNELS)[number];
+export const CHANNEL_LABEL: Record<VisitChannel, string> = { SHOWROOM: 'Showroom', PHONE: 'Phone call', EXPO: 'Expo', FIELD: 'Field visit' };
+
+/** sessionStorage key: a new caller's mobile goes to the quick-capture form this way, never in a URL. */
+export const PREFILL_MOBILE_KEY = 'indfurn_prefill_mobile';
 
 export type CustomerMatch = {
   id: string;
@@ -45,6 +49,8 @@ export type CustomerMatch = {
   interested_categories: string[];
   interested_products: { id: string; name: string }[];
   draft_count: number;
+  /** Their open draft, when the viewer may see orders. */
+  openDraftId: string | null;
 };
 
 export type ActiveCustomer = {

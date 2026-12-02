@@ -4,6 +4,7 @@ import { AccountMenu } from '@/components/account-menu';
 import { GlobalSearch } from '@/components/global-search';
 import { PresentationControls } from '@/components/presentation-controls';
 import { PresentEntry } from '@/components/present-entry';
+import { PhoneOrderSheet } from '@/components/phone-order-sheet';
 import { canAccess } from '@/lib/auth/permissions';
 import { canOpen } from '@/lib/nav';
 import { TopBarMark } from '@/components/top-bar-mark';
@@ -56,6 +57,7 @@ export function TopBar({
         <div className="flex items-center gap-1">
           {presenting ? null : (
             <>
+              {canAccess(profile, 'manage_customers') ? <PhoneOrderSheet variant="icon" canOpenOrders={canOpen(profile, '/orders')} /> : null}
               {canPresent ? <PresentEntry /> : null}
               {profile.permissions.view_catalogue ? <GlobalSearch categories={categories} /> : null}
               <div className="lg:hidden">
@@ -73,6 +75,7 @@ export function TopBar({
           ordersPlacement={ordersPlacement}
           canOpenCustomers={canOpen(profile, '/customers')}
           canOpenOrders={canOpen(profile, '/orders')}
+          canHandOver={canAccess(profile, 'manage_customers')}
         />
       ) : null}
     </header>

@@ -36,6 +36,8 @@ export function LeadsView({ rows, truncated }: { rows: LeadRow[]; truncated: boo
         'Interested categories': r.categories.join(', '),
         'Interested products': r.products.join(', '),
         'Latest draft or PI': r.latestDoc,
+        Channel: r.channels.join(', '),
+        Profile: r.profileComplete ? 'Complete' : 'Incomplete',
       }));
       const ws = XLSX.utils.json_to_sheet(data);
       ws['!cols'] = Object.keys(data[0] ?? { a: 1 }).map((k) => ({ wch: Math.min(40, Math.max(12, k.length + 2)) }));
@@ -93,7 +95,9 @@ export function LeadsView({ rows, truncated }: { rows: LeadRow[]; truncated: boo
                 <p className="mt-2 text-xs text-muted">
                   Last visit {fmt(r.lastVisited)}
                   {r.salesman ? `, ${r.salesman}` : ''}
+                  {r.channels.length ? `, ${r.channels.join(', ')}` : ''}
                 </p>
+                {r.profileComplete ? null : <p className="mt-1 text-xs font-semibold text-gold-ink">Profile incomplete</p>}
                 {r.categories.length ? <p className="mt-1 text-xs">{r.categories.join(', ')}</p> : null}
               </li>
             ))}
@@ -111,6 +115,8 @@ export function LeadsView({ rows, truncated }: { rows: LeadRow[]; truncated: boo
                   <th className="px-3 py-3 font-medium">Last visit</th>
                   <th className="px-3 py-3 font-medium">Salesman</th>
                   <th className="px-3 py-3 font-medium">Interested in</th>
+                  <th className="px-3 py-3 font-medium">Channel</th>
+                  <th className="px-3 py-3 font-medium">Profile</th>
                   <th className="px-3 py-3 font-medium">Card</th>
                 </tr>
               </thead>
@@ -134,6 +140,8 @@ export function LeadsView({ rows, truncated }: { rows: LeadRow[]; truncated: boo
                     <td className="px-3 py-3 whitespace-nowrap text-muted">{fmt(r.lastVisited)}</td>
                     <td className="px-3 py-3 text-muted">{r.salesman || 'None'}</td>
                     <td className="max-w-56 px-3 py-3 text-xs">{r.categories.join(', ') || <span className="text-muted">None yet</span>}</td>
+                    <td className="px-3 py-3 text-xs text-muted">{r.channels.join(', ') || 'None'}</td>
+                    <td className={r.profileComplete ? 'px-3 py-3 text-xs text-muted' : 'px-3 py-3 text-xs font-semibold text-gold-ink'}>{r.profileComplete ? 'Complete' : 'Incomplete'}</td>
                     <td className="px-3 py-3">
                       <CardThumb url={r.cardThumb} hasCard={r.hasCard} name={r.name} />
                     </td>

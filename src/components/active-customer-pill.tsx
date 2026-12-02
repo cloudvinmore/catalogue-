@@ -6,6 +6,7 @@ import { useTransition } from 'react';
 import { Loader2 } from 'lucide-react';
 import { SEGMENT_SHORT, type ActiveCustomer } from '@/lib/customer-shared';
 import { endCustomerSession } from '@/app/(internal)/customers/actions';
+import { HandoverSheet } from '@/components/handover-sheet';
 import { cn } from '@/lib/utils';
 
 /**
@@ -18,6 +19,7 @@ export function ActiveCustomerPill({
   ordersPlacement = null,
   canOpenCustomers,
   canOpenOrders,
+  canHandOver,
 }: {
   customer: ActiveCustomer | null;
   brand?: string;
@@ -26,6 +28,7 @@ export function ActiveCustomerPill({
   /** canOpen() answers: a page the person cannot open is shown as plain text, never as a link. */
   canOpenCustomers: boolean;
   canOpenOrders: boolean;
+  canHandOver: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -64,6 +67,9 @@ export function ActiveCustomerPill({
             <Link href="/orders" className={cn('flex h-full items-center px-2 text-ink-2 transition-colors hover:text-ink', ordersPlacement === 'side' && 'lg:hidden')}>
               Orders
             </Link>
+          ) : null}
+          {canHandOver ? (
+            <HandoverSheet customerName={customer.business_name || customer.full_name} className="flex h-full items-center px-2 text-ink-2 transition-colors hover:text-ink" />
           ) : null}
           <button
             type="button"

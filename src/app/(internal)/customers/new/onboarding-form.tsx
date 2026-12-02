@@ -3,20 +3,19 @@
 import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Camera, CheckCircle2, ChevronRight, ImagePlus, Loader2, Repeat2, ShieldCheck, X } from 'lucide-react';
+import { CheckCircle2, ChevronRight, Loader2, Repeat2, ShieldCheck, X } from 'lucide-react';
 import { GstHealthCard } from '@/components/gst-health-card';
 import { ReturningVisitorCard } from '@/components/returning-visitor-card';
+import { useVisitingCards, VisitingCardFields } from '@/components/visiting-cards';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
-import { compressToWebp } from '@/lib/images/compress';
-import { getBrowserClient } from '@/lib/supabase/client';
 import { GSTIN_RE, MOCK_TEST_GSTINS, type GstVerifyResult } from '@/lib/gst/types';
-import { SEGMENT_LABEL, SEGMENTS, SESSION_BRAND_LABEL, SESSION_BRANDS, isB2B, type CustomerMatch, type Segment, type SessionBrand } from '@/lib/customer-shared';
+import { SEGMENT_LABEL, SEGMENTS, SESSION_BRAND_LABEL, SESSION_BRANDS, isB2B, PREFILL_MOBILE_KEY, type CustomerMatch, type Segment, type SessionBrand, type VisitChannel } from '@/lib/customer-shared';
 import { normalizePhone } from '@/lib/validation/employee';
-import { onboardingSchema } from '@/lib/validation/customer';
+import { onboardingSchema, quickCustomerSchema } from '@/lib/validation/customer';
 import { cn } from '@/lib/utils';
-import { createCustomerAndStartVisit, discardCardUploads, startCustomerSession } from '../actions';
+import { createCustomerAndStartVisit, startCustomerSession } from '../actions';
 
 const SEGMENT_NOTE: Record<Segment, string> = {
   B2B_REGISTERED: 'Has a GSTIN. Sees dealer price and MRP.',
@@ -25,10 +24,24 @@ const SEGMENT_NOTE: Record<Segment, string> = {
   ARCHITECT_DESIGNER: 'Sees MRP only. Negotiate by discount.',
 };
 
-type Card = { path: string; preview: string; kb: number };
 type SearchSuggestion = { id: string; name: string; business: string | null; mobile: string; visit_count?: number };
 
-export function OnboardingForm({ userId, executives, mockMode, next }: { userId: string; executives: { id: string; full_name: string }[]; mockMode: boolean; next?: string }) {
+export function OnboardingForm({
+  userId,
+  executives,
+  mockMode,
+  next,
+  quick = false,
+  channel = 'SHOWROOM',
+}: {
+  userId: string;
+  executives: { id: string; full_name: string }[];
+  mockMode: boolean;
+  next?: string;
+  /** The 30-second capture: name, mobile, type and a note; the profile is completed later. */
+  quick?: boolean;
+  channel?: VisitChannel;
+}) {
   const router = useRouter();
   const [fullName, setFullName] = useState('');
   const [mobile, setMobile] = useState('');
@@ -43,9 +56,7 @@ export function OnboardingForm({ userId, executives, mockMode, next }: { userId:
   const [shipping, setShipping] = useState('');
   const [hasSalesman, setHasSalesman] = useState(false);
   const [salesman, setSalesman] = useState('');
-  const [front, setFront] = useState<Card | null>(null);
-  const [back, setBack] = useState<Card | null>(null);
-  const [cardBusy, setCardBusy] = useState<'front' | 'back' | null>(null);
+  const [note, setNote] = useState('');
   const [brand, setBrand] = useState<SessionBrand | ''>('');
 
   const [match, setMatch] = useState<CustomerMatch | null>(null);
@@ -63,10 +74,20 @@ export function OnboardingForm({ userId, executives, mockMode, next }: { userId:
   const [error, setError] = useState<string | null>(null);
   const [existingId, setExistingId] = useState<string | null>(null);
 
+  const cards = useVisitingCards(userId, setError);
   const b2b = segment ? isB2B(segment) : false;
+
+  // A new caller's number arrives through sessionStorage (never the URL) and is read once.
+  useEffect(() => {
+    if (!quick) return;
+    const prefill = sessionStorage.getItem(PREFILL_MOBILE_KEY);
+    if (!prefill) return;
+    sessionStorage.removeItem(PREFILL_MOBILE_KEY);
+    setMobile(prefill);
+  }, [quick]);
   const gstinReady = GSTIN_RE.test(gstin.trim().toUpperCase());
   const mobileReady = /^[6-9][0-9]{9}$/.test(normalizePhone(mobile.trim()));
-  const gstinVisible = segment === 'B2B_REGISTERED' || (segment === 'ARCHITECT_DESIGNER' && showGstin);
+  const gstinVisible = !quick && (segment === 'B2B_REGISTERED' || (segment === 'ARCHITECT_DESIGNER' && showGstin));
 
   // Live returning-visitor lookup: GSTIN first, then mobile (the API applies that order). Debounced; failures are silent.
   const lastKey = useRef('');
@@ -152,37 +173,10 @@ export function OnboardingForm({ userId, executives, mockMode, next }: { userId:
     }
   }
 
-  async function addCard(side: 'front' | 'back', file: File | undefined) {
-    if (!file) return;
-    setCardBusy(side);
-    setError(null);
-    try {
-      const blob = await compressToWebp(file);
-      const path = `cards/${userId}/${crypto.randomUUID()}-${side}.webp`;
-      const { error: upErr } = await getBrowserClient().storage.from('visiting-cards').upload(path, blob, { contentType: 'image/webp', upsert: false });
-      if (upErr) throw upErr;
-      const card = { path, preview: URL.createObjectURL(blob), kb: Math.round(blob.size / 1024) };
-      if (side === 'front') setFront(card);
-      else setBack(card);
-    } catch (e) {
-      setError(`The ${side} of the card did not upload: ${e instanceof Error ? e.message : 'check the connection and try again'}.`);
-    } finally {
-      setCardBusy(null);
-    }
-  }
-
-  function removeCard(side: 'front' | 'back') {
-    const card = side === 'front' ? front : back;
-    if (!card) return;
-    if (side === 'front') setFront(null);
-    else setBack(null);
-    void discardCardUploads([card.path]);
-  }
-
   function startExisting(id: string) {
     setMatchError(null);
     startReturning(async () => {
-      const res = await startCustomerSession(id, b2b ? brand || undefined : undefined, { next });
+      const res = await startCustomerSession(id, b2b ? brand || undefined : undefined, { next, channel });
       if (res.ok) router.push(res.data.redirect);
       else setMatchError(res.error);
     });
@@ -191,7 +185,10 @@ export function OnboardingForm({ userId, executives, mockMode, next }: { userId:
   function save() {
     setError(null);
     setExistingId(null);
-    const parsed = onboardingSchema.safeParse({
+    const brandChoice = segment && !isB2B(segment) ? 'BOTH' : brand || undefined;
+    const quickInput = { full_name: fullName, mobile_number: mobile, segment: segment || undefined, business_name: b2b ? business : '', brand: brandChoice, note, channel, profile_complete: false };
+    const parsed = quick ? quickCustomerSchema.safeParse(quickInput) : onboardingSchema.safeParse({
+      channel,
       full_name: fullName,
       mobile_number: mobile,
       whatsapp_same: waSame,
@@ -203,9 +200,9 @@ export function OnboardingForm({ userId, executives, mockMode, next }: { userId:
       shipping_same: shipSame,
       shipping_address: shipping,
       assigned_salesman_id: b2b && hasSalesman ? salesman : '',
-      card_front_url: front?.path ?? '',
-      card_back_url: back?.path ?? '',
-      brand: segment && !isB2B(segment) ? 'BOTH' : brand || undefined,
+      card_front_url: cards.front?.path ?? '',
+      card_back_url: cards.back?.path ?? '',
+      brand: brandChoice,
     });
     if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? 'Check the form.');
     startSave(async () => {
@@ -242,6 +239,7 @@ export function OnboardingForm({ userId, executives, mockMode, next }: { userId:
           <Input value={mobile} onChange={(e) => setMobile(e.target.value)} inputMode="tel" autoComplete="off" placeholder="98470 12345" className="h-12 text-base tabular-nums" />
         </Field>
 
+        {quick ? null : (
         <div className="flex flex-col gap-2.5">
           <Checkbox label="WhatsApp number is the same as mobile" checked={waSame} onChange={(e) => setWaSame(e.target.checked)} />
           {!waSame ? (
@@ -251,6 +249,9 @@ export function OnboardingForm({ userId, executives, mockMode, next }: { userId:
           ) : null}
         </div>
 
+        )}
+
+        {quick && !b2b ? null : (
         <Field label="Business or firm name" hint="Skip this for a walk-in retail buyer">
           <Input
             value={business}
@@ -263,6 +264,8 @@ export function OnboardingForm({ userId, executives, mockMode, next }: { userId:
             className="h-12 text-base"
           />
         </Field>
+
+        )}
 
         <AlreadyVisitedSuggestions
           next={next}
@@ -296,7 +299,7 @@ export function OnboardingForm({ userId, executives, mockMode, next }: { userId:
           </div>
         </fieldset>
 
-        {segment === 'ARCHITECT_DESIGNER' && !showGstin ? (
+        {!quick && segment === 'ARCHITECT_DESIGNER' && !showGstin ? (
           <button type="button" className="self-start text-sm font-semibold text-primary underline underline-offset-4 hover:text-primary-hover" onClick={() => setShowGstin(true)}>
             Add a GSTIN (optional)
           </button>
@@ -353,6 +356,8 @@ export function OnboardingForm({ userId, executives, mockMode, next }: { userId:
           </div>
         ) : null}
 
+        {quick ? null : (
+        <>
         <Field label="Billing address">
           <Textarea value={billing} onChange={(e) => setBilling(e.target.value)} rows={3} />
         </Field>
@@ -383,14 +388,9 @@ export function OnboardingForm({ userId, executives, mockMode, next }: { userId:
           </div>
         ) : null}
 
-        <div className="flex flex-col gap-2">
-          <p className="text-[13px] font-semibold text-ink-2">Visiting card</p>
-          <p className="-mt-1 text-xs text-muted">Take a photo of each side. You type the details yourself.</p>
-          <div className="grid grid-cols-2 gap-3">
-            <CardSlot label="Front" card={front} busy={cardBusy === 'front'} onPick={(f) => void addCard('front', f)} onRemove={() => removeCard('front')} />
-            <CardSlot label="Back" card={back} busy={cardBusy === 'back'} onPick={(f) => void addCard('back', f)} onRemove={() => removeCard('back')} />
-          </div>
-        </div>
+        <VisitingCardFields cards={cards} />
+        </>
+        )}
 
         {b2b ? (
         <fieldset className="flex flex-col gap-2.5">
@@ -415,6 +415,12 @@ export function OnboardingForm({ userId, executives, mockMode, next }: { userId:
           </div>
         </fieldset>
         ) : null}
+
+        {quick ? (
+          <Field label="What were they looking at?">
+            <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} autoComplete="off" className="h-12 text-base" />
+          </Field>
+        ) : null}
       </div>
 
       {error ? (
@@ -429,7 +435,7 @@ export function OnboardingForm({ userId, executives, mockMode, next }: { userId:
       ) : null}
 
       <div className="flex flex-col gap-2.5">
-        <Button size="lg" onClick={save} disabled={saving || !!cardBusy}>
+        <Button size="lg" onClick={save} disabled={saving || !!cards.busy}>
           {saving ? <Loader2 className="animate-spin" /> : <CheckCircle2 />} Save and open catalogue
         </Button>
         <Link href="/customers" className="inline-flex h-11 items-center justify-center self-center rounded-full px-5 text-sm font-medium text-muted underline-offset-4 transition-colors hover:text-ink hover:underline">
@@ -509,47 +515,5 @@ function AlreadyVisitedSuggestions({
         </p>
       ) : null}
     </section>
-  );
-}
-
-function CardSlot({ label, card, busy, onPick, onRemove }: { label: string; card: Card | null; busy: boolean; onPick: (f: File | undefined) => void; onRemove: () => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  return (
-    <div className="flex flex-col gap-2">
-      <div className={cn('relative aspect-[3/2] overflow-hidden rounded-2xl border transition-colors', card ? 'border-line bg-surface' : 'border-dashed border-line-strong bg-tint/30 hover:border-primary/50 hover:bg-tint/50')}>
-        {card ? (
-          <>
-            <img src={card.preview} alt={`${label} of the visiting card`} className="size-full object-cover" />
-            <button type="button" aria-label={`Remove ${label.toLowerCase()} photo`} onClick={onRemove} className="absolute top-2 right-2 flex size-10 items-center justify-center rounded-full bg-ink/80 text-on-primary backdrop-blur-sm transition-colors hover:bg-ink">
-              <X className="size-3.5" />
-            </button>
-            <span className="absolute bottom-2 left-2 rounded-full bg-ink/75 px-2.5 py-0.5 text-[11px] font-medium text-on-primary tabular-nums backdrop-blur-sm">{card.kb} KB</span>
-          </>
-        ) : (
-          <button type="button" onClick={() => input.current?.click()} disabled={busy} className="flex size-full flex-col items-center justify-center gap-1.5 text-sm font-medium text-muted transition-colors hover:text-ink">
-            {busy ? <Loader2 className="size-5 animate-spin" /> : <Camera className="size-5" strokeWidth={1.6} />}
-            {busy ? 'Uploading' : `${label} of card`}
-          </button>
-        )}
-      </div>
-      {!card ? (
-        <button type="button" onClick={() => input.current?.click()} className="inline-flex min-h-11 items-center justify-center gap-1.5 text-sm font-medium text-muted underline-offset-4 transition-colors hover:text-ink hover:underline">
-          <ImagePlus className="size-3.5" aria-hidden /> Take photo or choose file
-        </button>
-      ) : null}
-      <input
-        ref={input}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        className="sr-only"
-        tabIndex={-1}
-        aria-label={`${label} of the visiting card`}
-        onChange={(e) => {
-          onPick(e.target.files?.[0]);
-          e.target.value = '';
-        }}
-      />
-    </div>
   );
 }

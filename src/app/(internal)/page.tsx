@@ -5,7 +5,8 @@ import { can, type Capability } from '@/lib/auth/roles';
 import { PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
 import { brandSplitAllowed, getBrandView, getCategoryChips, getHeroBannerSlides, getViewer, listCatalogue } from '@/lib/catalogue';
 import { BRAND_VIEW_LABEL, categoryHref, type BrandView } from '@/lib/catalogue-shared';
-import { getCustomerDetail } from '@/lib/customers';
+import { getCustomerDetail, listHandedVisits } from '@/lib/customers';
+import { HandedVisits } from '@/components/handed-visits';
 import { canOpen, navPlacement, shortcutClass } from '@/lib/nav';
 import { ROLE_LABEL } from '@/lib/types';
 import { HomeCustomerBar, type ActiveBarCustomer } from '@/components/home-customer-bar';
@@ -164,10 +165,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const browse = can(profile, 'catalogue');
   const canCustomers = can(profile, 'customers');
 
-  const [hero, catalogueSample, customerDetail] = await Promise.all([
+  const [hero, catalogueSample, customerDetail, handed] = await Promise.all([
     browse ? getHeroBannerSlides(view) : Promise.resolve(null),
     browse ? listCatalogue(viewer, { view, limit: 8 }) : Promise.resolve({ cards: [], hasMore: false }),
     canCustomers && viewer.customer ? getCustomerDetail(viewer.customer.customerId) : Promise.resolve(null),
+    canCustomers ? listHandedVisits(profile.id, viewer.customer?.visitId) : Promise.resolve([]),
   ]);
 
   const exploreHref = viewer.customer ? `/catalogue?brand=${view}` : '/catalogue';
@@ -222,13 +224,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       {deniedNote}
 
+      <HandedVisits visits={handed} />
+
       {browse && hero ? (
         <HomeHero view={view} slides={hero.slides} delayMs={hero.delayMs} isCustom={hero.isCustom} href={exploreHref} />
       ) : (
         <h1 className="page-title">{roleSubtitle}</h1>
       )}
 
-      {canCustomers ? <HomeCustomerBar active={activeBar} catalogueHref={exploreHref} ordersPlacement={ordersPlacement} canOpenCustomers={canOpen(profile, '/customers')} /> : null}
+      {canCustomers ? <HomeCustomerBar active={activeBar} catalogueHref={exploreHref} ordersPlacement={ordersPlacement} canOpenCustomers={canOpen(profile, '/customers')} canOpenOrders={canOpen(profile, '/orders')} /> : null}
 
       {browse && catalogueSample.cards.length > 0 ? (
         <section aria-labelledby="featured-h" className="flex flex-col gap-4">

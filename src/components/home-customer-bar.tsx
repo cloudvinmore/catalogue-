@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Loader2, Plus, Search, X } from 'lucide-react';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
+import { PhoneOrderSheet } from '@/components/phone-order-sheet';
 import { buttonVariants } from '@/components/ui/button';
 import { SEGMENT_SHORT, type HealthStatus, type Segment } from '@/lib/customer-shared';
 import { cn } from '@/lib/utils';
@@ -40,12 +41,14 @@ export function HomeCustomerBar({
   catalogueHref,
   ordersPlacement = null,
   canOpenCustomers,
+  canOpenOrders,
 }: {
   active: ActiveBarCustomer | null;
   catalogueHref: string;
   ordersPlacement?: 'bar' | 'side' | null | 'none';
   /** canOpen(profile, '/customers'): without it no link into the customer pages is rendered. */
   canOpenCustomers: boolean;
+  canOpenOrders: boolean;
 }) {
   const router = useRouter();
   const boxRef = useRef<HTMLDivElement>(null);
@@ -131,6 +134,7 @@ export function HomeCustomerBar({
                 Profile
               </Link>
             ) : null}
+            {canOpenCustomers ? <PhoneOrderSheet variant="button" canOpenOrders={canOpenOrders} /> : null}
             <button
               type="button"
               disabled={pending}
@@ -227,6 +231,7 @@ export function HomeCustomerBar({
           ) : null}
         </div>
 
+        {canOpenCustomers ? <PhoneOrderSheet variant="button" canOpenOrders={canOpenOrders} /> : null}
         {canOpenCustomers ? (
           <Link href="/customers/new" className={cn(buttonVariants(), 'shrink-0 px-5')}>
             <Plus className="size-4" /> New customer visit

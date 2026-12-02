@@ -16,7 +16,7 @@ import { cn, safeNextPath } from '@/lib/utils';
 export const metadata: Metadata = { title: 'Customers' };
 
 const PAGE = 40;
-type Search = { q?: string; segment?: string; health?: string; show?: string; browse?: string; find?: string; next?: string };
+type Search = { q?: string; segment?: string; health?: string; show?: string; browse?: string; find?: string; next?: string; incomplete?: string };
 const HEALTHS = ['HEALTHY', 'CAUTION', 'HIGH_RISK', 'NOT_CHECKED'] as const;
 
 const chip = 'press hit-44 inline-flex h-10 shrink-0 items-center whitespace-nowrap rounded-full border px-4 text-[13.5px] font-medium';
@@ -33,16 +33,17 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const finding = sp.find === '1';
   const next = safeNextPath(sp.next, '') || undefined; // the product that sent them here, carried to "Start new visit"
   const nextQuery = next ? `?next=${encodeURIComponent(next)}` : '';
-  const showDirectory = !activeCustomer || finding || Boolean(q || sp.segment || sp.health || sp.browse === '1');
+  const incomplete = sp.incomplete === '1';
+  const showDirectory = !activeCustomer || finding || incomplete || Boolean(q || sp.segment || sp.health || sp.browse === '1');
 
   const [{ rows, hasMore }, activeDetail] = await Promise.all([
-    showDirectory ? listCustomers({ q, segment: sp.segment, health: sp.health, limit }) : Promise.resolve({ rows: [], hasMore: false }),
+    showDirectory ? listCustomers({ q, segment: sp.segment, health: sp.health, incomplete, limit }) : Promise.resolve({ rows: [], hasMore: false }),
     activeCustomer ? getCustomerDetail(activeCustomer.customerId) : Promise.resolve(null),
   ]);
 
   const href = (patch: Partial<Search>) => {
     const next = new URLSearchParams();
-    for (const [k, v] of Object.entries({ q, segment: sp.segment, health: sp.health, browse: sp.browse, find: sp.find, next, ...patch })) if (v) next.set(k, String(v));
+    for (const [k, v] of Object.entries({ q, segment: sp.segment, health: sp.health, browse: sp.browse, find: sp.find, next, incomplete: sp.incomplete, ...patch })) if (v) next.set(k, String(v));
     const qs = next.toString();
     return qs ? `/customers?${qs}` : '/customers';
   };
@@ -168,6 +169,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
             {sp.browse ? <input type="hidden" name="browse" value={sp.browse} /> : null}
             {finding ? <input type="hidden" name="find" value="1" /> : null}
             {next ? <input type="hidden" name="next" value={next} /> : null}
+            {incomplete ? <input type="hidden" name="incomplete" value="1" /> : null}
           </form>
 
           <div className="flex flex-col gap-2.5">
@@ -178,6 +180,13 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                 className={cn(chip, !sp.segment ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink-2 hover:bg-tint hover:text-ink')}
               >
                 All types
+              </Link>
+              <Link
+                href={href({ incomplete: incomplete ? undefined : '1' })}
+                aria-current={incomplete ? 'true' : undefined}
+                className={cn(chip, incomplete ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink-2 hover:bg-tint hover:text-ink')}
+              >
+                Incomplete
               </Link>
               {SEGMENTS.map((s) => (
                 <Link

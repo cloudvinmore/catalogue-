@@ -1528,6 +1528,15 @@ async function main() {
     const simAgain = await api('POST', '/api/payments/mock-pay', { link_id: link3.out.linkId }, salesCookie);
     check('Simulate payment paid (mock): runs the real signed webhook path, credits once, link PAID with a mock UTR; a paid link cannot be paid again', sim.out.ok === true && Number(afterSim.advance_paid) > Number(afterLink.advance_paid) && l3.status === 'PAID' && /^MOCK/.test(l3.utr_number ?? '') && simAgain.res.status === 409, { sim: sim.out, simAgain: simAgain.out });
 
+    {
+      const probe = await api('GET', `/api/orders/${piId}`, undefined, salesCookie);
+      const keys = Object.keys(probe.out).sort().join();
+      const whProbe = await api('GET', `/api/orders/${piId}`, undefined, whCookie);
+      const badId = await api('GET', '/api/orders/not-an-id', undefined, salesCookie);
+      check('P4 order status probe: statuses and times only; warehouse 403; a bad id 400', probe.res.status === 200 && keys === 'linkExpiresAt,linkStatus,ok,status,version' && whProbe.res.status === 403 && badId.res.status === 400, { keys, wh: whProbe.res.status, bad: badId.res.status });
+      check('P4 after the mock payment the probe reports the order paid and the link PAID', ['ADVANCE_PAID', 'FULLY_PAID'].includes(probe.out.status) && probe.out.linkStatus === 'PAID', probe.out);
+    }
+
     // expiry: an expired link cannot be simulated; the page shows it as expired
     const link4 = await api('POST', '/api/payments/create-link', { order_id: piId, amount: 100, expiry_minutes: 15 }, salesCookie);
     await svc.from('payment_links').update({ expires_at: new Date(Date.now() - 60_000).toISOString() }).eq('id', link4.out.linkId);
@@ -2202,6 +2211,89 @@ async function main() {
       check('P3 hero frame clamps: 3:1 on a phone is 16:9, 1:1 on a tablet is 1.5, no slide is 16:9', heroFrame({ w: 2400, h: 800 }, 'phone').aspect === 16 / 9 && heroFrame({ w: 900, h: 900 }, 'tablet').aspect === 1.5 && heroFrame(null, 'desktop').aspect === 16 / 9);
       const slide = { path: 'banners/both-abcd.webp', w: 2400, h: 1350, fx: 50, fy: 50 };
       check('P3 a banner slide with an absurd width is refused by the schema the save action uses', heroSlideSchema.safeParse(slide).success && !heroSlideSchema.safeParse({ ...slide, w: 99999 }).success && !heroSlideSchema.safeParse({ ...slide, fx: 101 }).success);
+    }
+
+    // ---- Phase 4: phone-order start, quick capture, visit handover, payment status ----
+    {
+      const salesCk = await cookieFor(sales.code, sales.password);
+      const whCk = await cookieFor(wh.code, wh.password);
+      const vnUser = DEV_USERS.find((u) => u.code === 'VN1004')!;
+      const vnCk = await cookieFor(vnUser.code, vnUser.password);
+      const actionIdOf = async (page: string, exportName: string, cookie: string) => {
+        await call(page, { cookie }); // dev compiles the page (and registers its actions) on first request
+        const manifest = path.join(process.cwd(), '.next', 'server', 'server-reference-manifest.json');
+        const text = fs.existsSync(manifest) ? decodeURIComponent(fs.readFileSync(manifest, 'utf8')) : '';
+        return new RegExp(`"id":"([0-9a-f]+)","exportedName":"${exportName}"`).exec(text.replace(/\\"/g, '"'))?.[1] ?? null;
+      };
+      type ActionOut = { ok?: boolean; error?: string; existingId?: string; data?: { redirect?: string } } | null;
+      const act = async (page: string, exportName: string, args: unknown[], cookie: string): Promise<ActionOut> => {
+        const id = await actionIdOf(page, exportName, cookie);
+        if (!id) return null;
+        const res = await fetch(`${APP}${page}`, {
+          method: 'POST',
+          redirect: 'manual',
+          headers: { 'next-action': id, 'content-type': 'text/plain;charset=UTF-8', accept: 'text/x-component', origin: new URL(APP).origin, cookie, 'x-forwarded-for': runIp },
+          body: JSON.stringify(args),
+        });
+        for (const line of (await res.text()).split('\n')) {
+          const row = /^[0-9a-f]+:(\{"ok":.*\})\s*$/.exec(line);
+          if (row) return JSON.parse(row[1]) as ActionOut;
+        }
+        return null;
+      };
+      const stamp = String(Date.now()).slice(-8);
+      const customerByMobile = async (mobile: string) => (await svc.from('customers').select('id, profile_complete, notes').eq('mobile_number', mobile).maybeSingle()).data;
+
+      // #1 phone order
+      const callerMobile = `70${stamp}`;
+      const caller = (await s.rpc('create_customer_with_visit', { p_customer: { full_name: `Smoke Caller ${stamp}`, mobile_number: callerMobile, segment: 'B2B_UNREGISTERED' } })).data as { customer_id: string; visit_id: string };
+      const started = await act(`/customers/${caller.customer_id}`, 'startCustomerSession', [caller.customer_id, null, { channel: 'PHONE', next: '//evil.example' }], salesCk);
+      const lastVisit = (await svc.from('customer_visits').select('channel').eq('customer_id', caller.customer_id).order('visited_at', { ascending: false }).limit(1).single()).data;
+      check('P4 phone order: the visit action stores channel PHONE and a hostile next becomes /catalogue', started?.ok === true && started.data?.redirect === '/catalogue' && lastVisit?.channel === 'PHONE', { started, lastVisit });
+
+      const draft = (await svc.from('orders_quotes').select('id').eq('customer_id', '10000000-0000-4000-8000-000000000001').eq('status', 'DRAFT').order('updated_at', { ascending: false }).limit(1).maybeSingle()).data
+        ?? (await s.from('orders_quotes').insert({ customer_id: '10000000-0000-4000-8000-000000000001', created_by: sales.id, pricing_tier: 'DP' }).select('id').single()).data;
+      const looked = await postJson('/api/customers/lookup', { mobile: '9847012345' }, salesCk);
+      const whLookup = await postJson('/api/customers/lookup', { mobile: '9847012345' }, whCk);
+      const whSearch = await postJson('/api/customers/search', { q: 'Rajesh' }, whCk);
+      check('P4 lookup gives the open draft id; warehouse gets 403 from lookup and search', looked.json.match?.openDraftId === draft!.id && whLookup.res.status === 403 && whSearch.res.status === 403, { open: looked.json.match?.openDraftId, want: draft?.id, wh: [whLookup.res.status, whSearch.res.status] });
+
+      // #4 quick capture
+      const quickMobile = `71${stamp}`;
+      const quickName = `Smoke Quick ${stamp}`;
+      const quickInput = { full_name: quickName, mobile_number: quickMobile, segment: 'RETAIL', brand: 'WESTLA', note: 'Looking at dining chairs', channel: 'EXPO', profile_complete: false };
+      const quick = await act('/customers/new?quick=1', 'createCustomerAndStartVisit', [quickInput], salesCk);
+      const saved = await customerByMobile(quickMobile);
+      const listed = await (await call('/customers?incomplete=1', { cookie: salesCk })).text();
+      check('P4 quick capture saves an incomplete EXPO visitor with the note, listed under Incomplete', quick?.ok === true && saved?.profile_complete === false && saved.notes === 'Looking at dining chairs' && listed.includes(quickName), { quick, saved });
+      const dup = await act('/customers/new?quick=1', 'createCustomerAndStartVisit', [{ ...quickInput, full_name: 'Someone Else' }], salesCk);
+      const dupes = (await svc.from('customers').select('id').eq('mobile_number', quickMobile)).data?.length;
+      const quickId = (await customerByMobile(quickMobile))!;
+      const quickCustomerId = (await svc.from('customers').select('id').eq('mobile_number', quickMobile).single()).data!.id as string;
+      check('P4 the same mobile again is blocked and points at the saved customer', !!quickId && dup?.ok === false && dup.existingId === quickCustomerId && dupes === 1, { dup, dupes });
+      const completed = await act(`/customers/${quickCustomerId}`, 'completeCustomerProfile', [quickCustomerId, { billing_address: 'Smoke Road, Kochi' }], salesCk);
+      check('P4 completing the profile flips profile_complete to true', completed?.ok === true && (await customerByMobile(quickMobile))?.profile_complete === true, completed);
+
+      // #5 handover, with draft continuity
+      const handMobile = `72${stamp}`;
+      const handName = `Smoke Handover ${stamp}`;
+      const hand = (await s.rpc('create_customer_with_visit', { p_customer: { full_name: handName, mobile_number: handMobile, segment: 'B2B_UNREGISTERED' } })).data as { customer_id: string; visit_id: string };
+      const visitCk = visitCookie(hand.customer_id, hand.visit_id);
+      const two = (await svc.from('product_variants').select('id, product_id, products!inner(is_active)').eq('is_active', true).eq('products.is_active', true).limit(2)).data!;
+      const first = await api('POST', '/api/orders/items', { product_id: two[0].product_id, variant_id: two[0].id, qty: 1 }, `${salesCk}; ${visitCk}`);
+      const handedOver = await act(`/customers/${hand.customer_id}`, 'handOverVisit', [vnUser.id], `${salesCk}; ${visitCk}`);
+      const giver = await (await call('/catalogue?brand=BOTH', { cookie: `${salesCk}; ${visitCk}` })).text();
+      const receiverHome = await (await call('/', { cookie: vnCk })).text();
+      const whHome = await (await call('/', { cookie: whCk })).text();
+      check("P4 handover ends the giver's visit and shows on the receiver's Home only", handedOver?.ok === true && !giver.includes(handName) && receiverHome.includes('Handed to you') && receiverHome.includes(handName) && !whHome.includes('Handed to you'), { handedOver, giver: giver.includes(handName), receiver: receiverHome.includes(handName) });
+
+      const vnVisit = `${vnCk}; ${visitCk}`;
+      const second = await api('POST', '/api/orders/items', { product_id: two[1].product_id, variant_id: two[1].id, qty: 1 }, vnVisit);
+      const lines = (await svc.from('order_items').select('id').eq('order_id', first.out.orderId).order('created_at')).data ?? [];
+      const owner = (await svc.from('orders_quotes').select('created_by').eq('id', first.out.orderId).single()).data;
+      const edit = await api('PATCH', `/api/orders/${first.out.orderId}`, { op: 'update_item', item_id: lines[0]?.id, qty: 3 }, vnCk);
+      check('P4 the receiver continues the same draft: a second line, an edit of the first, still created by the giver', second.res.status === 200 && second.out.orderId === first.out.orderId && lines.length === 2 && owner?.created_by === sales.id && edit.res.status === 200, { first: first.out, second: second.out, lines: lines.length, edit: edit.out });
+      await svc.from('orders_quotes').update({ status: 'CANCELLED' }).eq('id', first.out.orderId);
     }
 
     for (const id of Object.values(tmpIds)) await svcAdmin.auth.admin.deleteUser(id);

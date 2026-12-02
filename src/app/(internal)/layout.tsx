@@ -5,6 +5,7 @@ import { signOut } from '@/app/login/actions';
 import { can, isInternalRole } from '@/lib/auth/roles';
 import { canAccess } from '@/lib/auth/permissions';
 import { PresentExit } from '@/components/present-exit';
+import { Flash } from '@/components/flash';
 import { brandSplitAllowed, getBrandView, getCategoryChips, getViewer } from '@/lib/catalogue';
 import { themeForView } from '@/lib/catalogue-shared';
 import { manageNav, navPlacement, primaryNav, sideExtraNav } from '@/lib/nav';
@@ -73,6 +74,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
         </main>
       </div>
       {presenting ? <PresentExit /> : <BottomNav items={main} />}
+      <Flash />
     </BrandThemeScope>
   );
 }

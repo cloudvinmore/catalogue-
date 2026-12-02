@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { authorizePermission } from '@/lib/auth/session';
-import { listCustomers } from '@/lib/customers';
+import { listCustomers, openDraftIds } from '@/lib/customers';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 
 const noStore = { 'Cache-Control': 'no-store' };
 const Body = z.object({ q: z.string().trim().max(60) });
 
-/** Small typeahead used by the claim form: name, business, mobile or GSTIN. Sales/admin only; never exposed to warehouse. */
+/** Small typeahead used by the visit form and "Who's calling?": name, business, mobile or GSTIN. Sales/admin only; never exposed to warehouse. */
 export async function POST(req: Request) {
   const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.error.includes('session') ? 401 : 403, headers: noStore });
@@ -16,6 +16,7 @@ export async function POST(req: Request) {
   if (!rateLimit(`cust-search:${auth.profile.id}:${clientIp(req.headers)}`, 90, 60_000).ok) return NextResponse.json({ error: 'Slow down.' }, { status: 429, headers: noStore });
 
   const { rows } = await listCustomers({ q: parsed.data.q, limit: 8 });
+  const drafts = await openDraftIds(rows.map((r) => r.id));
   return NextResponse.json(
     {
       results: rows.map((r) => ({
@@ -27,6 +28,7 @@ export async function POST(req: Request) {
         last_visited_at: r.last_visited_at,
         segment: r.segment,
         gst_health_status: r.gst_health_status,
+        openDraftId: drafts.get(r.id) ?? null,
       })),
     },
     { headers: noStore },

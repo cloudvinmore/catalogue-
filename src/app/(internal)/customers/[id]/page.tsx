@@ -11,8 +11,12 @@ import { requirePermission } from '@/lib/auth/session';
 import { navPlacement } from '@/lib/nav';
 import { getActiveCustomer } from '@/lib/customer-session';
 import { getCustomerDetail } from '@/lib/customers';
+import { isGstMockMode } from '@/lib/gst/adapter';
 import { peekGstProfile } from '@/lib/gst/adapter';
-import { SESSION_BRAND_LABEL, type Segment, type SessionBrand } from '@/lib/customer-shared';
+import { CHANNEL_LABEL, SESSION_BRAND_LABEL, type Segment, type SessionBrand } from '@/lib/customer-shared';
+import { HandoverSheet } from '@/components/handover-sheet';
+import { listSalesExecutives } from '@/lib/customers';
+import { CompleteProfileForm } from './complete-profile-form';
 import { cn, safeNextPath } from '@/lib/utils';
 import { CustomerGst, StartVisitButton } from './detail-actions';
 
@@ -34,6 +38,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   const { customer: c, visits, claims, drafts, cardFront, cardBack } = detail;
   // Service-role read of the cache, only after requirePermission above (RLS makes gst_cache admin-only for sessions).
   const gst = c.gstin ? await peekGstProfile(c.gstin) : null;
+  const executives = c.profile_complete === false ? await listSalesExecutives() : [];
   const wa = c.whatsapp_number ?? c.mobile_number;
   const isAttendingThis = activeCustomer?.customerId === c.id;
   const attendingOther = Boolean(activeCustomer && activeCustomer.customerId !== c.id);
@@ -59,6 +64,18 @@ export default async function CustomerPage({ params, searchParams }: { params: P
         </div>
       </div>
 
+      {c.profile_complete === false ? (
+        <CompleteProfileForm
+          userId={profile.id}
+          customerId={c.id}
+          segment={c.segment as Segment}
+          initialBusiness={c.business_name ?? ''}
+          executives={executives}
+          mockMode={isGstMockMode()}
+        />
+      ) : null}
+      {c.notes ? <p className="rounded-2xl border border-line bg-surface px-4 py-3 text-sm whitespace-pre-line text-ink-2">{c.notes}</p> : null}
+
       {isAttendingThis ? (
         <section aria-label="Active visit" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/35 bg-surface p-4 sm:p-5">
           <div>
@@ -74,6 +91,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                 Their orders
               </Link>
             ) : null}
+            <HandoverSheet customerName={c.business_name || c.full_name} className={buttonVariants({ variant: 'outline' })} />
             <EndCustomerVisitButton />
           </div>
         </section>
@@ -170,6 +188,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <p className="font-semibold text-ink tabular-nums">{fmt(v.visited_at)}</p>
                 <p className="text-xs text-muted">
+                  {CHANNEL_LABEL[v.channel]}.{' '}
                   {v.brand_presented ? `Showed ${SESSION_BRAND_LABEL[v.brand_presented as SessionBrand] ?? v.brand_presented}` : 'Brand not recorded'}
                   {v.handled_by_name ? `, by ${v.handled_by_name}` : ''}
                 </p>

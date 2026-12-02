@@ -1,7 +1,7 @@
 import 'server-only';
 import { createClient } from '@/lib/supabase/server';
 import { signPrivatePaths } from '@/lib/products';
-import type { HealthStatus, Segment } from '@/lib/customer-shared';
+import { CHANNEL_LABEL, type HealthStatus, type Segment, type VisitChannel } from '@/lib/customer-shared';
 
 export type LeadRow = {
   id: string;
@@ -24,6 +24,8 @@ export type LeadRow = {
   latestDoc: string;
   visitsInRange: number;
   events: string[];
+  channels: string[];
+  profileComplete: boolean;
 };
 
 export type LeadFilters = { from?: string; to?: string; tag?: string; segment?: string; health?: string; salesman?: string };
@@ -45,9 +47,9 @@ export async function listLeads(f: LeadFilters): Promise<{ rows: LeadRow[]; tags
     .from('customers')
     .select(
       `id, full_name, mobile_number, whatsapp_number, business_name, segment, gstin, gst_health_status, visit_count, last_visited_at,
-       billing_address, shipping_address, card_front_url, card_back_url, assigned_salesman_id,
+       billing_address, shipping_address, card_front_url, card_back_url, assigned_salesman_id, profile_complete,
        salesman:profiles!assigned_salesman_id(full_name),
-       customer_visits${filterVisits ? '!inner' : ''}(visited_at, event_tag, interested_categories, interested_product_ids)`,
+       customer_visits${filterVisits ? '!inner' : ''}(visited_at, event_tag, channel, interested_categories, interested_product_ids)`,
     )
     .order('last_visited_at', { ascending: false })
     .limit(1001);
@@ -85,7 +87,7 @@ export async function listLeads(f: LeadFilters): Promise<{ rows: LeadRow[]; tags
   const cardUrls = await signPrivatePaths('visiting-cards', cardPaths, 60 * 60);
 
   const rows: LeadRow[] = page.map((c) => {
-    const visits = (c.customer_visits ?? []) as { event_tag: string; interested_categories?: string[]; interested_product_ids?: string[] }[];
+    const visits = (c.customer_visits ?? []) as { event_tag: string; channel: VisitChannel; interested_categories?: string[]; interested_product_ids?: string[] }[];
     const cats = [...new Set(visits.flatMap((v) => v.interested_categories ?? []))];
     const prods = [...new Set(visits.flatMap((v) => v.interested_product_ids ?? []))].map((id) => names.get(id) ?? 'Product');
     return {
@@ -109,6 +111,8 @@ export async function listLeads(f: LeadFilters): Promise<{ rows: LeadRow[]; tags
       latestDoc: latestDoc.get(c.id) ?? '',
       visitsInRange: visits.length,
       events: [...new Set(visits.map((v) => v.event_tag))],
+      channels: [...new Set(visits.map((v) => CHANNEL_LABEL[v.channel]))],
+      profileComplete: c.profile_complete !== false,
     };
   });
 

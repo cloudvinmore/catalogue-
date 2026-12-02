@@ -4,7 +4,7 @@ import { sanitizeSearch, signPrivatePaths } from '@/lib/products';
 import { normalizePhone } from '@/lib/validation/employee';
 import { GSTIN_RE } from '@/lib/gst/types';
 import type { BrandView } from '@/lib/catalogue-shared';
-import type { CustomerMatch, HealthStatus, Segment } from '@/lib/customer-shared';
+import type { CustomerMatch, HealthStatus, Segment, VisitChannel } from '@/lib/customer-shared';
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -51,7 +51,7 @@ export async function findReturningCustomer(input: { gstin?: string; mobile?: st
   }
   if (!row) return null;
 
-  const h = await history(supabase, row.id as string);
+  const [h, drafts] = await Promise.all([history(supabase, row.id as string), openDraftIds([row.id as string])]);
   return {
     id: row.id as string,
     matchedBy,
@@ -67,7 +67,36 @@ export async function findReturningCustomer(input: { gstin?: string; mobile?: st
     interested_categories: h.categories,
     interested_products: h.products,
     draft_count: h.drafts,
+    openDraftId: drafts.get(row.id as string) ?? null,
   };
+}
+
+/** Each customer's most recent open draft. Orders are RLS-protected, so people without them get none. */
+export async function openDraftIds(customerIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!customerIds.length) return out;
+  const supabase = await createClient();
+  const { data } = await supabase.from('orders_quotes').select('id, customer_id').in('customer_id', customerIds).eq('status', 'DRAFT').order('updated_at', { ascending: false });
+  for (const d of (data ?? []) as { id: string; customer_id: string }[]) if (!out.has(d.customer_id)) out.set(d.customer_id, d.id);
+  return out;
+}
+
+export type HandedVisit = { visitId: string; customer: string; from: string; at: string };
+
+/** Visits a colleague handed to this person in the last 12 hours, newest first (the one already on screen is left out). */
+export async function listHandedVisits(userId: string, activeVisitId?: string): Promise<HandedVisit[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from('customer_visits')
+    .select('id, handed_over_at, customer:customers(full_name, business_name), giver:profiles!handed_over_from(full_name)')
+    .eq('handled_by', userId)
+    .gte('handed_over_at', new Date(Date.now() - 12 * 60 * 60_000).toISOString())
+    .order('handed_over_at', { ascending: false })
+    .limit(5);
+  type Row = { id: string; handed_over_at: string; customer: { full_name: string; business_name: string | null } | null; giver: { full_name: string } | null };
+  return ((data ?? []) as unknown as Row[])
+    .filter((v) => v.id !== activeVisitId && v.customer)
+    .map((v) => ({ visitId: v.id, customer: v.customer!.business_name || v.customer!.full_name, from: v.giver?.full_name ?? 'a colleague', at: v.handed_over_at }));
 }
 
 export type CustomerListItem = {
@@ -82,7 +111,7 @@ export type CustomerListItem = {
   last_visited_at: string;
 };
 
-export async function listCustomers(opts: { q?: string; segment?: string; health?: string; limit: number }): Promise<{ rows: CustomerListItem[]; hasMore: boolean }> {
+export async function listCustomers(opts: { q?: string; segment?: string; health?: string; incomplete?: boolean; limit: number }): Promise<{ rows: CustomerListItem[]; hasMore: boolean }> {
   const supabase = await createClient();
   let query = supabase
     .from('customers')
@@ -98,6 +127,7 @@ export async function listCustomers(opts: { q?: string; segment?: string; health
   }
   if (opts.segment && ['B2B_REGISTERED', 'B2B_UNREGISTERED', 'RETAIL', 'ARCHITECT_DESIGNER'].includes(opts.segment)) query = query.eq('segment', opts.segment as Segment);
   if (opts.health && ['HEALTHY', 'CAUTION', 'HIGH_RISK', 'NOT_CHECKED'].includes(opts.health)) query = query.eq('gst_health_status', opts.health as HealthStatus);
+  if (opts.incomplete) query = query.eq('profile_complete', false);
   const { data, error } = await query;
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as CustomerListItem[];
@@ -109,6 +139,7 @@ export type VisitRow = {
   visited_at: string;
   event_tag: string;
   brand_presented: BrandView | null;
+  channel: VisitChannel;
   interested_categories: string[];
   products: { id: string; name: string }[];
   handled_by_name: string | null;
@@ -124,7 +155,7 @@ export async function getCustomerDetail(id: string) {
   if (!c) return null;
 
   const [{ data: visits }, { data: claims }, { data: drafts }] = await Promise.all([
-    supabase.from('customer_visits').select('id, visited_at, event_tag, brand_presented, interested_categories, interested_product_ids, handler:profiles!handled_by(full_name)').eq('customer_id', id).order('visited_at', { ascending: false }).limit(50),
+    supabase.from('customer_visits').select('id, visited_at, event_tag, brand_presented, channel, interested_categories, interested_product_ids, handler:profiles!handled_by(full_name)').eq('customer_id', id).order('visited_at', { ascending: false }).limit(50),
     supabase.from('damage_claims').select('id, claim_type, status, sku_scanned, quantity, order_id, created_at').eq('customer_id', id).order('created_at', { ascending: false }).limit(20),
     supabase.from('orders_quotes').select('id, doc_type, doc_number, status, grand_total, delivered_at, created_at').eq('customer_id', id).order('created_at', { ascending: false }).limit(20),
   ]);
@@ -146,6 +177,7 @@ export async function getCustomerDetail(id: string) {
     visited_at: v.visited_at,
     event_tag: v.event_tag,
     brand_presented: v.brand_presented as BrandView | null,
+    channel: v.channel as VisitChannel,
     interested_categories: v.interested_categories ?? [],
     products: (v.interested_product_ids ?? []).map((pid: string) => ({ id: pid, name: nameOf.get(pid) ?? 'Product' })),
     handled_by_name: (v.handler as unknown as { full_name?: string } | null)?.full_name ?? null,

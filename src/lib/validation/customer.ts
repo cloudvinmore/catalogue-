@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { GSTIN_RE } from '@/lib/gst/types';
-import { SEGMENTS, SESSION_BRANDS } from '@/lib/customer-shared';
+import { SEGMENTS, SESSION_BRANDS, VISIT_CHANNELS } from '@/lib/customer-shared';
 import { normalizePhone } from '@/lib/validation/employee';
 
 /** Required 10-digit mobile: spaces, hyphens, +91 and a leading 0 are stripped first. */
@@ -46,9 +46,36 @@ export const onboardingSchema = z
     card_front_url: cardPath,
     card_back_url: cardPath,
     brand: z.enum(SESSION_BRANDS, { error: 'Choose which brand to show' }),
+    channel: z.enum(VISIT_CHANNELS).default('SHOWROOM'),
   })
   .refine((v) => v.whatsapp_same || v.whatsapp_number !== '', { path: ['whatsapp_number'], message: 'Enter the WhatsApp number' });
 export type OnboardingInput = z.input<typeof onboardingSchema>;
+
+/** The 30-second capture (expo stand, phone call): just enough to find them again; the profile is completed later. */
+export const quickCustomerSchema = z.object({
+  full_name: z.string().trim().min(2, 'Enter the name').max(80),
+  mobile_number: requiredMobile,
+  segment: z.enum(SEGMENTS, { error: 'Choose a customer type' }),
+  business_name: z.string().trim().max(150).default(''),
+  brand: z.enum(SESSION_BRANDS).default('BOTH'),
+  note: z.string().trim().max(200, 'Keep the note under 200 characters').default(''),
+  channel: z.enum(VISIT_CHANNELS).default('EXPO'),
+  profile_complete: z.literal(false),
+});
+
+/** "Complete profile": everything the quick capture left out. */
+export const completeProfileSchema = z.object({
+  whatsapp_number: optionalMobile,
+  business_name: z.string().trim().max(150).default(''),
+  gstin: optionalGstin,
+  billing_address: z.string().trim().max(500).default(''),
+  shipping_same: z.boolean().default(true),
+  shipping_address: z.string().trim().max(500).default(''),
+  assigned_salesman_id: z.union([z.string().uuid(), z.literal('')]).default(''),
+  card_front_url: cardPath,
+  card_back_url: cardPath,
+});
+export type CompleteProfileInput = z.input<typeof completeProfileSchema>;
 
 export const lookupSchema = z.object({
   gstin: z.string().trim().toUpperCase().optional(),

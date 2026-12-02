@@ -206,3 +206,10 @@ before any SQL/RLS change. New screens: frontend-design while building, then web
 ## Claim search and Home hero (Launch plan Phase 3)
 - **Claim search contract**: `POST /api/claims/eligible-orders` only (never PII or search text in a URL), body `claimSearchSchema` (`orderId`, `customerId`, `q`, `sku`, `mobile`, `from`, `to`, `cursor`), answers `{ orders, nextCursor }`, 15 per page, `private, no-store`. The server reads through `searchClaimableOrders`; the form never displays a matched mobile.
 - **Hero slides** are `{ path, w, h, fx, fy }` in `app_settings.hero_banners` (bare strings still read as 1600 x 900 centred). Accepted 1:1 to 3:1, 320 to 6000 px (`HERO_LIMITS`); recommended `HERO_RECOMMENDED`. `heroFrame()` shapes Home and the admin preview through CSS variables; `focalPosition()` sets `object-position`. Uploads compress to 2400 px / 0.6 MB (bucket limit 1 MB).
+
+## Expo flows (Launch plan Phase 4)
+- **Channels**: `VISIT_CHANNELS` / `CHANNEL_LABEL`; every visit action passes `channel` (default SHOWROOM; PHONE from "Who's calling?", EXPO from quick capture).
+- **Phone order** (`phone-order-sheet.tsx`, top bar except on Home, and the Home customer bar): mobile / GSTIN / name by POST only; a new caller's number goes through `sessionStorage` (`PREFILL_MOBILE_KEY`), never a URL.
+- **Quick capture** `/customers/new?quick=1[&channel=]` (`quickCustomerSchema`, `profile_complete: false`, note in `customers.notes`); `completeCustomerProfile` finishes it with the staff session.
+- **Handover**: `listHandoverTargets` / `handOverVisit` (ends the giver's visit) / `resumeHandedVisit`; drafts follow the customer, `created_by` stays the giver.
+- **Payment probe**: `GET /api/orders/[id]` returns `{ status, linkStatus, linkExpiresAt, version }`, never money; the panel polls every 5 s only while a link is open and the tab visible (30 min).

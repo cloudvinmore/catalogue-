@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import QRCode from 'qrcode';
 import { Banknote, Check, Copy, Link2, Loader2, Send } from 'lucide-react';
@@ -46,6 +46,39 @@ export function PaymentsPanel(p: Props) {
   const invalid = !(add > 0) || fig.overpaid;
   const active = p.links.find((l) => l.status === 'ACTIVE');
 
+  // "Payment received": the link that was open on this screen is now PAID (found by polling, or after any refresh).
+  const waitingFor = useRef<string | null>(active?.id ?? null);
+  const [received, setReceived] = useState(false);
+  useEffect(() => {
+    if (waitingFor.current && p.links.some((l) => l.id === waitingFor.current && l.status === 'PAID')) setReceived(true);
+    if (active) waitingFor.current = active.id;
+  }, [p.links, active]);
+
+  // While a link is open and this tab is visible, ask every 5 s whether anything changed (for at most 30 minutes).
+  const activeId = active?.id;
+  const activeExpires = active?.expiresAt;
+  useEffect(() => {
+    if (!activeId || !activeExpires || new Date(activeExpires).getTime() <= Date.now()) return;
+    const stopAt = Date.now() + 30 * 60_000;
+    let version: string | null = null;
+    const timer = setInterval(async () => {
+      if (Date.now() > stopAt || Date.now() > new Date(activeExpires).getTime()) return clearInterval(timer);
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const res = await fetch(`/api/orders/${p.orderId}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const body = (await res.json()) as { linkStatus: string | null; version: string };
+        const changed = version !== null && body.version !== version;
+        version = body.version;
+        if (body.linkStatus !== 'ACTIVE') clearInterval(timer);
+        if (changed || body.linkStatus !== 'ACTIVE') router.refresh();
+      } catch {
+        /* offline for a moment: try again on the next tick */
+      }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [activeId, activeExpires, p.orderId, router]);
+
   function pick(kind: '25' | '50' | 'FULL' | 'CUSTOM') {
     setPreset(kind);
     setError(null);
@@ -87,6 +120,12 @@ export function PaymentsPanel(p: Props) {
         <p className="mt-1 text-sm text-muted tabular-nums">The prompt-payment discount ({p.advance.rate}%) is earned only on the advance actually paid.</p>
       </div>
 
+      {received ? (
+        <p role="status" className="flex items-center gap-2 rounded-xl border border-ok/30 bg-ok/[0.08] p-3.5 text-sm font-semibold text-ok">
+          <Check className="size-4 shrink-0" aria-hidden /> Payment received
+        </p>
+      ) : null}
+
       <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
         {[
           ['Order total', formatRupees(p.grandTotal)],
@@ -96,7 +135,9 @@ export function PaymentsPanel(p: Props) {
         ].map(([k, v], i) => (
           <div key={k} className={cn('min-w-0 rounded-xl border border-line p-3.5', i === 3 ? 'border-primary/30 bg-tint/80' : 'bg-tint/45')}>
             <dt className="micro text-muted">{k}</dt>
-            <dd className="mt-1 truncate text-lg font-semibold text-ink tabular-nums">{v}</dd>
+            <dd key={v} className={cn('mt-1 truncate text-lg font-semibold text-ink tabular-nums', received && i === 3 && 'tick-in')}>
+              {v}
+            </dd>
           </div>
         ))}
       </dl>
@@ -321,14 +362,6 @@ function ActiveLink({ link, docNumber, customer, mockMode }: { link: LinkRow; do
   useEffect(() => {
     if (left === 0) router.refresh();
   }, [left, router]);
-  // The bank confirms through the webhook; pick that up without a manual reload.
-  useEffect(() => {
-    const t = setInterval(() => {
-      if (document.visibilityState === 'visible') router.refresh();
-    }, 8000);
-    return () => clearInterval(t);
-  }, [router]);
-
   const secs = left ?? 0;
   const mm = String(Math.floor(secs / 60)).padStart(2, '0');
   const ss = String(secs % 60).padStart(2, '0');
@@ -362,6 +395,11 @@ function ActiveLink({ link, docNumber, customer, mockMode }: { link: LinkRow; do
             {left === null ? '…' : left > 0 ? `${mm}:${ss} left` : 'Expired'}
           </p>
         </div>
+        {left === 0 ? (
+          <p role="status" className="text-sm font-medium text-danger">
+            Link expired. Create a new one.
+          </p>
+        ) : null}
         {link.shortUrl ? <p className="truncate text-xs tracking-[0.03em] text-muted tabular-nums">{link.shortUrl}</p> : null}
         <div className="flex flex-wrap gap-2">
           <a

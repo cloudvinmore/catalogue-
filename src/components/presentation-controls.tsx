@@ -15,6 +15,7 @@ export function PresentationControls({
   ordersPlacement = null,
   canOpenCustomers,
   canOpenOrders,
+  canHandOver,
 }: {
   customer: ActiveCustomer | null;
   brand: string;
@@ -22,9 +23,10 @@ export function PresentationControls({
   ordersPlacement?: 'bar' | 'side' | null | 'none';
   canOpenCustomers: boolean;
   canOpenOrders: boolean;
+  canHandOver: boolean;
 }) {
   const pathname = usePathname();
   if (!customer) return null;
   if (pathname === '/' || pathname === '/customers' || pathname === `/customers/${customer.customerId}`) return null;
-  return <ActiveCustomerPill customer={customer} brand={brand} draftCount={draftCount} ordersPlacement={ordersPlacement} canOpenCustomers={canOpenCustomers} canOpenOrders={canOpenOrders} />;
+  return <ActiveCustomerPill customer={customer} brand={brand} draftCount={draftCount} ordersPlacement={ordersPlacement} canOpenCustomers={canOpenCustomers} canOpenOrders={canOpenOrders} canHandOver={canHandOver} />;
 }

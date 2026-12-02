@@ -4,12 +4,13 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { authorizePermission } from '@/lib/auth/session';
 import { cookies } from 'next/headers';
-import { activateVisit, deactivateVisit, getActiveCustomer } from '@/lib/customer-session';
+import { activateVisit, deactivateVisit, getActiveCustomer, getPresenting } from '@/lib/customer-session';
 import { findReturningCustomer } from '@/lib/customers';
 import { getGstProfile } from '@/lib/gst/adapter';
 import { BRAND_COOKIE } from '@/lib/catalogue-shared';
 import { isB2B, isMrpOnlySegment, SESSION_BRANDS, VISIT_CHANNELS, type SessionBrand, type VisitChannel } from '@/lib/customer-shared';
-import { cardPathFor, onboardingSchema } from '@/lib/validation/customer';
+import { cardPathFor, completeProfileSchema, onboardingSchema, quickCustomerSchema } from '@/lib/validation/customer';
+import type { BrandView } from '@/lib/catalogue-shared';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { safeNextPath, type ActionResult } from '@/lib/utils';
@@ -28,12 +29,19 @@ export type CreateCustomerResult = { ok: true; data: { redirect: string } } | { 
 export async function createCustomerAndStartVisit(input: unknown, next?: string): Promise<CreateCustomerResult> {
   const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return { ok: false, error: auth.error };
-  const parsed = onboardingSchema.safeParse(input);
+  // The quick capture says so with profile_complete: false; everything it leaves out starts empty.
+  const quick = (input as { profile_complete?: unknown } | null)?.profile_complete === false;
+  const parsed = quick ? quickCustomerSchema.safeParse(input) : onboardingSchema.safeParse(input);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     return { ok: false, error: issue?.message ?? 'Check the form.', field: issue?.path[0]?.toString() };
   }
-  const c = parsed.data;
+  const data0 = parsed.data;
+  const note = 'note' in data0 ? data0.note : '';
+  const c =
+    'profile_complete' in data0
+      ? { ...data0, whatsapp_same: true, whatsapp_number: '', gstin: '', billing_address: '', shipping_same: true, shipping_address: '', assigned_salesman_id: '', card_front_url: '', card_back_url: '' }
+      : data0;
   const brand: SessionBrand = isMrpOnlySegment(c.segment) ? 'BOTH' : c.brand; // no brand split for retail and architects
 
   const ownCards = cardPathFor(auth.profile.id);
@@ -80,8 +88,11 @@ export async function createCustomerAndStartVisit(input: unknown, next?: string)
       assigned_salesman_id: salesman,
       card_front_url: c.card_front_url,
       card_back_url: c.card_back_url,
+      notes: note,
+      profile_complete: !quick,
     },
     p_brand: brand,
+    p_channel: c.channel,
   });
   if (error || !data) {
     if (error?.code === '23505') return { ok: false, error: 'A customer with this GSTIN is already saved.', field: 'gstin' };
@@ -171,6 +182,98 @@ export async function recordInterest(productId: string): Promise<ActionResult> {
   if (!product) return { ok: false, error: 'Unknown product.' };
   const { error } = await supabase.rpc('record_visit_interest', { p_visit: active.visitId, p_product: productId, p_categories: (product.categories as string[]) ?? [] });
   return error ? { ok: false, error: 'Could not record interest.' } : { ok: true };
+}
+
+/** Fills in what the quick capture skipped, through the staff member's own session (RLS), and marks the profile complete. */
+export async function completeCustomerProfile(customerId: string, input: unknown): Promise<{ ok: true } | { ok: false; error: string; existingId?: string }> {
+  const auth = await authorizePermission('manage_customers');
+  if (!auth.ok) return auth;
+  if (!uuid.safeParse(customerId).success) return { ok: false, error: 'Unknown customer.' };
+  const parsed = completeProfileSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the form.' };
+  const f = parsed.data;
+  const ownCards = cardPathFor(auth.profile.id);
+  for (const path of [f.card_front_url, f.card_back_url]) if (path && !ownCards.test(path)) return { ok: false, error: 'The visiting card upload is not valid. Take the photo again.' };
+
+  const supabase = await createClient();
+  const { data: customer } = await supabase.from('customers').select('id, segment, mobile_number').eq('id', customerId).maybeSingle();
+  if (!customer) return { ok: false, error: 'Customer not found.' };
+
+  const gstin = customer.segment === 'B2B_REGISTERED' || customer.segment === 'ARCHITECT_DESIGNER' ? f.gstin : '';
+  let health: string | null = null;
+  if (gstin) {
+    try {
+      health = (await getGstProfile(gstin)).profile.health;
+    } catch {
+      health = 'NOT_CHECKED'; // non-blocking, as in onboarding
+    }
+  }
+
+  const { data: updated, error } = await supabase
+    .from('customers')
+    .update({
+      whatsapp_number: f.whatsapp_number || customer.mobile_number,
+      business_name: f.business_name || null,
+      billing_address: f.billing_address || null,
+      shipping_address: (f.shipping_same ? f.billing_address : f.shipping_address) || null,
+      assigned_salesman_id: f.assigned_salesman_id || null,
+      ...(gstin ? { gstin, gst_health_status: health } : {}),
+      ...(f.card_front_url ? { card_front_url: f.card_front_url } : {}),
+      ...(f.card_back_url ? { card_back_url: f.card_back_url } : {}),
+      profile_complete: true,
+    })
+    .eq('id', customerId)
+    .select('id');
+  if (error?.code === '23505') {
+    const other = await findReturningCustomer({ gstin });
+    return { ok: false, error: `This GSTIN belongs to ${other?.business_name || other?.full_name || 'another customer'}.`, existingId: other?.id };
+  }
+  if (error || !updated?.length) return { ok: false, error: 'Could not save the profile. Try again.' };
+  revalidatePath(`/customers/${customerId}`);
+  revalidatePath('/customers');
+  return { ok: true };
+}
+
+export type HandoverTarget = { id: string; full_name: string; designation: string | null; can_quote: boolean };
+
+/** Colleagues who can take over a visit (those who can also quote come first). */
+export async function listHandoverTargets(): Promise<ActionResult<HandoverTarget[]>> {
+  const auth = await authorizePermission('manage_customers');
+  if (!auth.ok) return auth;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('handover_targets');
+  if (error) return { ok: false, error: 'Could not load your colleagues. Try again.' };
+  return { ok: true, data: (data ?? []) as HandoverTarget[] };
+}
+
+/** The visit moves to a colleague and ends on this screen at once. */
+export async function handOverVisit(toProfileId: string): Promise<ActionResult> {
+  const auth = await authorizePermission('manage_customers');
+  if (!auth.ok) return auth;
+  if (!uuid.safeParse(toProfileId).success) return { ok: false, error: 'Choose a colleague.' };
+  if (await getPresenting(auth.profile.id)) return { ok: false, error: 'Exit customer view first.' };
+  const active = await getActiveCustomer();
+  if (!active) return { ok: false, error: 'There is no active visit to hand over.' };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('handover_customer_visit', { p_visit: active.visitId, p_to: toProfileId });
+  if (error) return { ok: false, error: error.code === 'P0001' ? error.message : 'Could not hand over the visit. Try again.' };
+  await deactivateVisit();
+  revalidatePath('/', 'layout');
+  return { ok: true };
+}
+
+/** Pick up a visit a colleague handed over. */
+export async function resumeHandedVisit(visitId: string): Promise<ActionResult> {
+  const auth = await authorizePermission('manage_customers');
+  if (!auth.ok) return auth;
+  if (!uuid.safeParse(visitId).success) return { ok: false, error: 'Unknown visit.' };
+  const supabase = await createClient();
+  const { data: visit } = await supabase.from('customer_visits').select('id, customer_id, handled_by, handed_over_at, brand_presented').eq('id', visitId).maybeSingle();
+  if (!visit || visit.handled_by !== auth.profile.id || !visit.handed_over_at) return { ok: false, error: 'That visit is no longer yours.' };
+  if (Date.now() - new Date(visit.handed_over_at).getTime() > 12 * 60 * 60_000) return { ok: false, error: 'This visit has ended.' };
+  await activateVisit(visit.customer_id, visit.id, (visit.brand_presented as BrandView | null) ?? 'BOTH');
+  revalidatePath('/', 'layout');
+  return { ok: true };
 }
 
 /** Removes visiting-card uploads the user abandoned (service role, only paths under their own folder). */
