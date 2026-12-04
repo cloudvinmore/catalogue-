@@ -26,9 +26,11 @@ export default async function InternalLayout({ children }: { children: React.Rea
   if (!viewer || !isInternalRole(viewer.profile.role)) redirect('/login');
   if (viewer.profile.mustChangePassword) redirect('/change-password');
   const { profile } = viewer;
-  const categories = canAccess(profile, 'view_catalogue') ? await getCategoryChips(brand) : [];
-  // Orders badge: items in the active customer's open draft. Only people who create orders reach this query (never warehouse).
-  const draftCount = canAccess(profile, 'create_orders') && viewer.customer ? await draftItemCount(viewer.customer.customerId) : 0;
+  // Orders badge: items in the active customer's open draft. Only people who create orders reach that query (never warehouse).
+  const [categories, draftCount] = await Promise.all([
+    canAccess(profile, 'view_catalogue') ? getCategoryChips(brand) : [],
+    canAccess(profile, 'create_orders') && viewer.customer ? draftItemCount(viewer.customer.customerId) : 0,
+  ]);
   const withBadge = (items: ReturnType<typeof primaryNav>) => items.map((i) => (i.icon === 'orders' && draftCount ? { ...i, badge: draftCount } : i));
   const main = withBadge(primaryNav(profile));
   // The sidebar lists /admin pages under "Manage", so the bottom bar's Admin (owner) or Products (catalogue editor) tab is left out of its main list.

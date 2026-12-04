@@ -1,3 +1,4 @@
+import { removeMedia } from '@/lib/storage-urls';
 import 'server-only';
 import { z } from 'zod';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
@@ -25,11 +26,11 @@ export async function writeCardChange(id: string, input: unknown, leaderId?: str
   if (leaderId) update = update.eq('manager_id', leaderId);
   const { data, error } = await update.select('id');
   if (error || !data?.length) {
-    if (change.avatar_path) await supabase.storage.from(STAFF_AVATAR_BUCKET).remove([change.avatar_path]);
+    if (change.avatar_path) await removeMedia(supabase, STAFF_AVATAR_BUCKET, [change.avatar_path]);
     return { ok: false, error: error?.message ?? 'You cannot change that person.' };
   }
   const old = before?.avatar_path;
-  if (change.avatar_path !== undefined && old && old !== change.avatar_path) await supabase.storage.from(STAFF_AVATAR_BUCKET).remove([old]);
+  if (change.avatar_path !== undefined && old && old !== change.avatar_path) await removeMedia(supabase, STAFF_AVATAR_BUCKET, [old]);
   return { ok: true };
 }
 

@@ -1,5 +1,6 @@
 'use server';
 
+import { removeMedia } from '@/lib/storage-urls';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { MEDIA_ACCESS } from '@/lib/auth/permissions';
@@ -41,8 +42,8 @@ async function removeSlideFiles(supabase: Awaited<ReturnType<typeof createClient
   const videos = slides.filter((s) => s.kind === 'video').map((s) => s.path);
   const images = slides.flatMap((s) => (s.kind === 'video' ? (s.posterPath ? [s.posterPath] : []) : [s.path]));
   await Promise.all([
-    images.length ? supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove(images) : null,
-    videos.length ? supabase.storage.from(HERO_VIDEO_BUCKET).remove(videos) : null,
+    images.length ? removeMedia(supabase, PRODUCT_IMAGES_BUCKET, images) : null,
+    videos.length ? removeMedia(supabase, HERO_VIDEO_BUCKET, videos) : null,
   ]);
 }
 

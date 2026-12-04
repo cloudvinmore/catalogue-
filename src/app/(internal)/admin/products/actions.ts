@@ -1,5 +1,6 @@
 'use server';
 
+import { removeMedia } from '@/lib/storage-urls';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { MEDIA_ACCESS } from '@/lib/auth/permissions';
@@ -49,7 +50,7 @@ export async function saveProduct(input: unknown): Promise<ActionResult<{ id: st
   // Delete photos that are no longer referenced by this product.
   const kept = new Set(parsed.data.variants.flatMap((v) => v.images));
   const orphans = before.filter((p) => !kept.has(p));
-  if (orphans.length) await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove(orphans);
+  if (orphans.length) await removeMedia(supabase, PRODUCT_IMAGES_BUCKET, orphans);
 
   revalidatePath('/admin/products');
   revalidatePath(`/admin/products/${id}`);
@@ -65,7 +66,7 @@ export async function deleteProduct(id: string): Promise<ActionResult> {
   const images = await existingImages(supabase, [id]);
   const { error } = await supabase.from('products').delete().eq('id', id);
   if (error) return { ok: false, error: error.message };
-  if (images.length) await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove(images);
+  if (images.length) await removeMedia(supabase, PRODUCT_IMAGES_BUCKET, images);
 
   revalidatePath('/admin/products');
   return { ok: true };
@@ -89,7 +90,7 @@ export async function saveProductMedia(input: unknown): Promise<ActionResult> {
     if (res.error) return { ok: false, error: res.error.message };
     orphans.push(...((res.data as string[] | null) ?? []));
   }
-  if (orphans.length) await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove(orphans);
+  if (orphans.length) await removeMedia(supabase, PRODUCT_IMAGES_BUCKET, orphans);
 
   revalidatePath('/admin/products');
   revalidatePath(`/admin/products/${id}`);
@@ -108,7 +109,7 @@ export async function discardUploads(paths: string[]): Promise<ActionResult> {
   const { data, error } = await supabase.rpc('unreferenced_product_images', { p_paths: safe.data });
   if (error) return { ok: false, error: error.message };
   const removable = (data as string[] | null) ?? [];
-  if (removable.length) await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove(removable);
+  if (removable.length) await removeMedia(supabase, PRODUCT_IMAGES_BUCKET, removable);
   return { ok: true };
 }
 

@@ -1,5 +1,6 @@
 'use server';
 
+import { removeMedia } from '@/lib/storage-urls';
 import { revalidatePath } from 'next/cache';
 import { MEDIA_ACCESS } from '@/lib/auth/permissions';
 import { authorizePermission } from '@/lib/auth/session';
@@ -35,12 +36,12 @@ export async function saveStaffMedia(input: unknown): Promise<ActionResult> {
     if (s.avatar_path) {
       const { data: list } = await supabase.rpc('list_staff_for_media');
       const current = (list as { id: string; avatar_path: string | null }[] | null)?.find((r) => r.id === s.id);
-      if (current && current.avatar_path !== s.avatar_path) await supabase.storage.from(STAFF_AVATAR_BUCKET).remove([s.avatar_path]);
+      if (current && current.avatar_path !== s.avatar_path) await removeMedia(supabase, STAFF_AVATAR_BUCKET, [s.avatar_path]);
     }
     return { ok: false, error: error.code === '22023' ? error.message : 'Those details were not saved.' };
   }
   const old = previous as string | null;
-  if (old && old !== s.avatar_path) await supabase.storage.from(STAFF_AVATAR_BUCKET).remove([old]);
+  if (old && old !== s.avatar_path) await removeMedia(supabase, STAFF_AVATAR_BUCKET, [old]);
   revalidatePath('/admin/staff-media');
   return { ok: true };
 }

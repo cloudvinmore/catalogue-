@@ -1,5 +1,6 @@
 'use server';
 
+import { removeMedia } from '@/lib/storage-urls';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { authorize } from '@/lib/auth/session';
@@ -51,11 +52,11 @@ export async function updateOwnCard(input: unknown): Promise<ActionResult> {
   const change = { ...parsed.data, ...(phone === undefined ? {} : { phone: phone || null }) };
   const { error } = await supabase.rpc('update_own_card', { p_change: change });
   if (error) {
-    if (avatar_path) await supabase.storage.from('staff-avatars').remove([avatar_path]);
+    if (avatar_path) await removeMedia(supabase, 'staff-avatars', [avatar_path]);
     return { ok: false, error: 'Your details were not saved.' };
   }
   const old = before?.avatar_path;
-  if (avatar_path !== undefined && old && old !== avatar_path) await supabase.storage.from('staff-avatars').remove([old]);
+  if (avatar_path !== undefined && old && old !== avatar_path) await removeMedia(supabase, 'staff-avatars', [old]);
   revalidatePath('/', 'layout');
   return { ok: true };
 }

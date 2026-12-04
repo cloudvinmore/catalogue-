@@ -8,7 +8,8 @@ import { isB2B, isMrpOnlySegment, type ActiveCustomer } from '@/lib/customer-sha
 import { canAccess } from '@/lib/auth/permissions';
 import { assertPriceFree, guardPricePayload, type PriceAccess } from '@/lib/price-guard';
 import { round2 } from '@/lib/money';
-import { sanitizeSearch, signImagePaths, signPrivatePaths } from '@/lib/products';
+import { sanitizeSearch, signImagePaths } from '@/lib/products';
+import { signMediaPaths } from '@/lib/storage-urls';
 import { alternateSearch } from '@/lib/search-normalize';
 import {
   BRAND_COOKIE,
@@ -349,7 +350,7 @@ export async function signHeroSlides<T extends { path: string; kind?: 'image' | 
   const videos = stored.filter((s) => s.kind === 'video');
   const [imageUrls, videoUrls] = await Promise.all([
     signImagePaths(stored.flatMap((s) => (s.kind === 'video' ? (s.posterPath ? [s.posterPath] : []) : [s.path]))),
-    videos.length ? signPrivatePaths(HERO_VIDEO_BUCKET, videos.map((s) => s.path), 6 * 60 * 60) : Promise.resolve({} as Record<string, string>),
+    signMediaPaths(HERO_VIDEO_BUCKET, videos.map((s) => s.path)),
   ]);
   return stored.flatMap((s) => {
     const url = s.kind === 'video' ? videoUrls[s.path] : imageUrls[s.path];

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { MEDIA_ACCESS } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
-import { signPrivatePaths } from '@/lib/products';
+import { signMediaPaths } from '@/lib/storage-urls';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
 import { createClient } from '@/lib/supabase/server';
 import { StaffMediaView, type MediaStaff } from './staff-media-view';
@@ -16,7 +16,7 @@ export default async function StaffMediaPage() {
   if (error) throw new Error('The staff list could not be loaded.');
 
   const rows = (data ?? []) as Omit<MediaStaff, 'avatarUrl'>[];
-  const urls = await signPrivatePaths(STAFF_AVATAR_BUCKET, rows.flatMap((r) => (r.avatar_path ? [r.avatar_path] : [])), 60 * 60);
+  const urls = await signMediaPaths(STAFF_AVATAR_BUCKET, rows.flatMap((r) => (r.avatar_path ? [r.avatar_path] : [])));
   const staff = rows.map((r) => ({ ...r, avatarUrl: r.avatar_path ? (urls[r.avatar_path] ?? null) : null }));
 
   return <StaffMediaView staff={staff} />;

@@ -127,12 +127,14 @@ async function handle(request: NextRequest): Promise<NextResponse> {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims() refreshes an expiring session and verifies the token's signature here against the project's cached public
+  // key (ES256), so most clicks cost no Auth round trip (a symmetric-key project falls back to asking Auth). A ban or a
+  // sign-out elsewhere is caught by the page / action / route, which all call getUser() and read is_active.
+  const { data: auth } = await supabase.auth.getClaims();
+  const userId = auth?.claims.sub;
 
   const { pathname, search } = request.nextUrl;
-  if (!user && !isPublic(pathname)) {
+  if (!userId && !isPublic(pathname)) {
     if (pathname.startsWith('/api/')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
@@ -144,9 +146,9 @@ async function handle(request: NextRequest): Promise<NextResponse> {
 
   for (const name of RETIRED_COOKIES) if (request.cookies.has(name)) response.cookies.delete(name);
 
-  const gate = user ? gateFor(pathname) : undefined;
+  const gate = userId ? gateFor(pathname) : undefined;
   if (gate) {
-    const { data: me } = await supabase.from('profiles').select('role, department, permissions, is_active, approval_status').eq('id', user!.id).maybeSingle();
+    const { data: me } = await supabase.from('profiles').select('role, department, permissions, is_active, approval_status').eq('id', userId!).maybeSingle();
     // Effective flags: stored flags with the role / department ceilings applied (same rules as app.effective_permissions).
     const allowed =
       !!me &&

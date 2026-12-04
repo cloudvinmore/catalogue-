@@ -8,7 +8,7 @@ Schema reference: `docs/DB_SCHEMA.md`. Update TASKS.md (`- [x]`) as work lands.
 - We moved from the local stand-in (`dev:local`: PGlite + Auth/REST/Storage shim + Next.js) to the **Supabase Cloud** project, because running all three locally exhausted the PC's RAM and froze it.
 - **Never start `npm run dev:local`, `local:supabase`, `local:reset`, `local:smoke` or any PGlite process unless the user asks for it in that session.** That includes "just to test SQL".
   `dev:local` also rewrites `.env.local` with local values (the cloud one is kept as `.env.local.backup*`), which would point the app away from Cloud.
-- Use `npm run dev` (plain Next.js) against the Cloud credentials in `.env.local`. Check code with `npm run typecheck` and `npm run lint`; both start no database.
+- Use `npm run dev` (`scripts/dev-cloud.ts`: Next.js with Turbopack, then prints the addresses and active staff IDs; `dev:webpack` is the plain fallback) against the Cloud credentials in `.env.local`. Check code with `npm run typecheck` and `npm run lint`; both start no database.
 - SQL changes: add the migration as before, run `npm run cloud:sql` (plain file work, no DB) to regenerate `supabase/cloud_setup/`, and have the user paste it in the Cloud SQL Editor. Without PGlite there is no automatic SQL test: read the SQL carefully (enum values compared as text, everything idempotent, nothing that needs ownership of `storage.*` / `auth.*`).
 - Data comes in through the real tools, never raw SQL inserts: `npm run create-admin` (owner), `npm run import:staff` (roster Excel), `/admin/products/import` (products + prices Excel), optionally `npm run import:products` (photos from `products/`, needs `IMPORT_EMPLOYEE_CODE` / `IMPORT_PASSWORD` in the shell).
 
@@ -158,12 +158,13 @@ Design for tablets and phones first (presentations); desktop is mainly back-end 
 - Server Components by default; `'use client'` only for interactive leaves. Async `params`/`searchParams`/`cookies()`. Mutations = Server Actions in `actions.ts`
   next to the route, returning `{ ok: true, ... } | { ok: false, error }`.
 - Product writes: RPC `admin_upsert_products`. SKUs are uppercase (trigger); categories free-text, case-sensitive. Images are Storage paths, not URLs: product photos via
-  `signImagePaths` (shared 5 h cache), claim photos and visiting cards per-user via `signPrivatePaths`.
+  `signImagePaths` (shared 5 h cache; cached media signing lives in `src/lib/storage-urls.ts`: delete media with `removeMedia`, never cache private documents), claim photos and visiting cards per-user via `signPrivatePaths`.
 - UI copy: sentence case, plain verbs ("Save product", not "Submit"). Mobile-first; test at 375px.
 
 ## Commands
 ```
-npm run dev          # http://localhost:3000, against the Supabase Cloud project in .env.local (the default way to run the app)
+npm run dev          # http://localhost:3000, Turbopack, against the Supabase Cloud project in .env.local (the default way to run the app)
+npm run dev:webpack  # same without Turbopack or the staff list
 npm run typecheck | lint | build   # tsc --noEmit | eslint | next build
 npm run create-admin # first super_admin (needs SUPABASE_SERVICE_ROLE_KEY in .env.local)
 npm run cloud:sql    # regenerate supabase/cloud_setup/*.sql from the migrations + seed (no database)

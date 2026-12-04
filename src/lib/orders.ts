@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import { canAccess } from '@/lib/auth/permissions';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
@@ -99,27 +100,38 @@ export async function findOpenDraft(supabase: Sb, customerId: string): Promise<{
   return data ? { id: data.id as string, gstType: data.gst_type as GstType } : null;
 }
 
+type DraftItem = { product_id: string | null; variant_id: string | null; requested_qty: number; discount_type: DiscountType | null; discount_value: unknown };
+
+/**
+ * The open draft with its lines in one query, shared by the layout's badge and the product page within one render.
+ * Reads only: writes use findOpenDraft, which is never memoised.
+ */
+const readOpenDraft = cache(async (customerId: string): Promise<{ id: string; items: DraftItem[] } | null> => {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from('orders_quotes')
+    .select('id, order_items(product_id, variant_id, requested_qty, discount_type, discount_value)')
+    .eq('customer_id', customerId)
+    .eq('status', 'DRAFT')
+    .order('updated_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data ? { id: data.id as string, items: (data.order_items ?? []) as unknown as DraftItem[] } : null;
+});
+
 /** Items in the active customer's open draft (for the Orders badge). */
 export async function draftItemCount(customerId: string): Promise<number> {
-  const supabase = await createClient();
-  const draft = await findOpenDraft(supabase, customerId);
-  if (!draft) return 0;
-  const { count } = await supabase.from('order_items').select('id', { count: 'exact', head: true }).eq('order_id', draft.id);
-  return count ?? 0;
+  return (await readOpenDraft(customerId))?.items.length ?? 0;
 }
 
 /** What the negotiation strip needs to prefill: the lines already in the open draft (no prices). */
 export async function draftLinesFor(customerId: string, productId: string) {
-  const supabase = await createClient();
-  const draft = await findOpenDraft(supabase, customerId);
-  if (!draft) return { draftId: null as string | null, itemCount: 0, lines: {} as Record<string, { qty: number; discountType: DiscountType | null; discountValue: number }> };
-  const { data } = await supabase.from('order_items').select('product_id, variant_id, requested_qty, discount_type, discount_value').eq('order_id', draft.id);
-  const rows = (data ?? []) as Row[];
+  const draft = await readOpenDraft(customerId);
   const lines: Record<string, { qty: number; discountType: DiscountType | null; discountValue: number }> = {};
-  for (const r of rows) {
-    if (r.product_id === productId && r.variant_id) lines[r.variant_id as string] = { qty: r.requested_qty, discountType: r.discount_type, discountValue: num(r.discount_value) };
+  for (const r of draft?.items ?? []) {
+    if (r.product_id === productId && r.variant_id) lines[r.variant_id] = { qty: r.requested_qty, discountType: r.discount_type, discountValue: num(r.discount_value) };
   }
-  return { draftId: draft.id, itemCount: rows.length, lines };
+  return { draftId: draft?.id ?? null, itemCount: draft?.items.length ?? 0, lines };
 }
 
 /** Recompute and store the draft's totals from its stored lines. */

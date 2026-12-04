@@ -1,11 +1,12 @@
 import 'server-only';
 import { createClient } from '@/lib/supabase/server';
 import { viaLocalProxy } from '@/lib/supabase/local-proxy';
+import { signMediaPaths } from '@/lib/storage-urls';
 import type { Brand, ProductRow, VariantRow } from '@/lib/types';
 import { BRANDS } from '@/lib/types';
 import { tidySearch } from '@/lib/search-normalize';
 
-export const PRODUCT_IMAGES_BUCKET = 'product-images';
+export const PRODUCT_IMAGES_BUCKET = 'product-images' as const;
 
 export type AdminProduct = ProductRow & { product_variants: VariantRow[] };
 
@@ -50,41 +51,9 @@ export async function listCategories(): Promise<string[]> {
   return [...set].sort((a, b) => a.localeCompare(b));
 }
 
-/*
- * Product photo URLs are signed for 6 h and reused for 5 h across requests, so the same
- * photo keeps the same URL and phones can serve it from their HTTP cache (objects are
- * uploaded with a 1-year Cache-Control). Product photos are visible to every internal
- * role, so sharing a signed URL between viewers grants nothing new. Claim photos (per-user
- * access) must NEVER go through this cache — use signPrivatePaths.
- */
-const SIGN_TTL_S = 6 * 60 * 60;
-const REUSE_MS = 5 * 60 * 60 * 1000;
-const MAX_CACHED = 5000;
-const signedCache = new Map<string, { url: string; until: number }>();
-
-/** Batch-sign product photo paths (≤1 request, cached). Returns path → URL. */
-export async function signImagePaths(paths: string[]): Promise<Record<string, string>> {
-  const now = Date.now();
-  const out: Record<string, string> = {};
-  const missing: string[] = [];
-  for (const p of new Set(paths.filter(Boolean))) {
-    const hit = signedCache.get(p);
-    if (hit && hit.until > now) out[p] = hit.url;
-    else missing.push(p);
-  }
-  if (missing.length === 0) return out;
-
-  const supabase = await createClient();
-  const { data } = await supabase.storage.from(PRODUCT_IMAGES_BUCKET).createSignedUrls(missing, SIGN_TTL_S);
-  if (signedCache.size > MAX_CACHED) signedCache.clear();
-  for (const item of data ?? []) {
-    if (item.path && item.signedUrl) {
-      const url = viaLocalProxy(item.signedUrl);
-      out[item.path] = url;
-      signedCache.set(item.path, { url, until: now + REUSE_MS });
-    }
-  }
-  return out;
+/** Batch-sign product photo paths (at most one request, cached: see storage-urls.ts). Claim photos must use signPrivatePaths. */
+export function signImagePaths(paths: string[]): Promise<Record<string, string>> {
+  return signMediaPaths(PRODUCT_IMAGES_BUCKET, paths);
 }
 
 /** Sign paths in a per-user private bucket (claim photos). Never cached across requests. */
@@ -144,8 +113,10 @@ export async function listMediaProducts(access: { view_mrp: boolean; view_dp: bo
   }
 
   const ids = products.map((p) => p.id);
-  const mrp = access.view_mrp ? await supabase.from('products_mrp').select('id, mrp_price').in('id', ids) : null;
-  const dp = access.view_dp ? await supabase.from('products').select('id, dp_price').in('id', ids) : null;
+  const [mrp, dp] = await Promise.all([
+    access.view_mrp ? supabase.from('products_mrp').select('id, mrp_price').in('id', ids) : null,
+    access.view_dp ? supabase.from('products').select('id, dp_price').in('id', ids) : null,
+  ]);
   const mrpById = new Map((mrp?.data ?? []).map((r) => [r.id as string, Number(r.mrp_price)]));
   const dpById = new Map((dp?.data ?? []).map((r) => [r.id as string, Number(r.dp_price)]));
 

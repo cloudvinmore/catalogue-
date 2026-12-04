@@ -5,7 +5,7 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from '@/lib/env';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { viaLocalProxy } from '@/lib/supabase/local-proxy';
 
-export const STAFF_AVATAR_BUCKET = 'staff-avatars';
+export const STAFF_AVATAR_BUCKET = 'staff-avatars' as const;
 
 export type PublicStaffCard =
   | { status: 'INACTIVE' }

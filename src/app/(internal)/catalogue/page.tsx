@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Catalogue' };
 
-const PAGE = 48;
+const PAGE = 36;
 
 /** VESLA and Wonderwud views always include General (agency) products; General only is its own view. */
 const VIEWS: { view: BrandView; dot?: string }[] = [
