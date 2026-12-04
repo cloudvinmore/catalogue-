@@ -100,7 +100,7 @@ export function LoginForm({ next }: { next: string }) {
   }
 
   const scanHint = isProductScan ? (
-    <p className="rounded-xl border border-line bg-tint/60 px-4 py-2.5 text-[13px] text-ink-2">
+    <p className="rounded-panel border border-line bg-tint/60 px-4 py-2.5 text-[13px] text-ink-2">
       Sign in to open the scanned product.
     </p>
   ) : null;

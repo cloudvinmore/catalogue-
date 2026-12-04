@@ -77,7 +77,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   // A refused page lands here. Name the switch, say who controls it, and offer the person's own start screen (always allowed).
   const homeRoute = getStartScreenForUser(profile);
   const deniedNote = denied ? (
-    <div role="alert" className="flex flex-col gap-3 rounded-2xl border border-gold/40 bg-gold-soft/50 p-4 sm:flex-row sm:items-center">
+    <div role="alert" className="flex flex-col gap-3 rounded-card border border-gold/40 bg-gold-soft/50 p-4 sm:flex-row sm:items-center">
       <div className="flex min-w-0 flex-1 items-start gap-2.5">
         <ShieldAlert className="mt-0.5 size-[18px] shrink-0 text-gold-ink" aria-hidden />
         <div className="min-w-0 text-sm">
@@ -159,7 +159,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 key={href}
                 href={href}
                 className={cn(
-                  'press flex min-h-16 items-center gap-3 rounded-2xl border px-4 py-3 transition-colors',
+                  'press flex min-h-16 items-center gap-3 rounded-card border px-4 py-3 transition-colors',
                   i === 0 ? 'border-primary bg-primary text-on-primary hover:bg-primary-hover' : 'border-line bg-surface text-ink hover:bg-tint',
                 )}
               >
@@ -317,7 +317,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       )}
 
       {ownerConsole.length ? (
-        <section aria-labelledby="console-h" className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 sm:p-5">
+        <section aria-labelledby="console-h" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 sm:p-5">
           <div className="flex items-center justify-between gap-3">
             <h2 id="console-h" className="font-display text-lg font-bold tracking-[-0.02em] text-ink">
               Admin console
@@ -328,7 +328,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-4">
             {ownerConsole.map(({ href, label, icon: Icon }) => (
-              <Link key={href} href={href} className="press flex min-h-14 items-center gap-2.5 rounded-xl border border-line bg-paper px-3 text-sm font-medium text-ink hover:bg-tint">
+              <Link key={href} href={href} className="press flex min-h-14 items-center gap-2.5 rounded-panel border border-line bg-paper px-3 text-sm font-medium text-ink hover:bg-tint">
                 <Icon className="size-4 shrink-0 text-primary" strokeWidth={1.7} aria-hidden />
                 <span className="min-w-0 leading-tight">{label}</span>
               </Link>

@@ -11,7 +11,7 @@ Work top to bottom. Tick each box on the real project, not on `dev:local`.
   where o.pricing_tier = 'DP' and c.segment <> 'B2B_REGISTERED';
   ```
   The new guard covers `RETAIL` and `ARCHITECT_DESIGNER`; a `B2B_UNREGISTERED` row in the result is fine.
-- [ ] New project: paste `supabase/cloud_setup/01_extensions_enums_grants.sql`, then `02_schema.sql`, then `03_policies_rpcs_buckets_seed.sql`, **each as its own query** (regenerate with `npm run cloud:sql` after any migration change). Step 3 ends with one check row: every column should read as its name says. Same content as running `001` … `016` + `seed.sql` in order. Existing project at `007`: run `008` … `016`, each as one run.
+- [ ] New project: paste `supabase/cloud_setup/01_extensions_enums_grants.sql`, then `02_schema.sql`, then `03_policies_rpcs_buckets_seed.sql`, **each as its own query** (regenerate with `npm run cloud:sql` after any migration change). Step 3 ends with one check row: every column should read as its name says. Same content as running `001` … `017` + `seed.sql` in order. Existing project at `007`: run `008` … `017`, each as one run.
 - [ ] Authentication > Sign In / Providers: switch **Allow new users to sign up** off (staff are created only by the owner, managers and the import, all through the service role).
 - [ ] `013_digital_marketing_role_and_media.sql`: role `marketing_staff`, flag `manage_media`, media-only RPCs and policies. Afterwards give the Sales Manager (VN1004) `manage_products` and `manage_media` (re-run the staff import, or use the switches), then add Digital Marketing staff from Team or Staff.
 - [ ] Hero banner videos (`012_hero_banner_videos.sql`): a separate private bucket `hero-videos` (MP4 / WebM, 25 MB) plus its four policies. `product-images` is not changed (product photos stay image-only, 1 MB). The bucket part on its own, if you only need that:
@@ -106,3 +106,8 @@ Work top to bottom. Tick each box on the real project, not on `dev:local`.
 ## Migration 016 (staff photos & ID cards studio)
 1. Run `supabase/migrations/016_staff_media_studio.sql` after 015. If 002, 008, 013 or 015 is ever re-run, run 016 again.
 2. Check as a Digital Marketing person: Home → Staff photos & IDs lists everyone except the owner; upload one portrait and open that person's public card.
+
+## Migration 017 (profile photo uploads)
+1. Run `supabase/migrations/017_restrict_avatar_uploads.sql` after 016, as one query. If 002, 014, 015 or 016 is ever re-run, run 017 again.
+2. Check as a sales person without media rights: My account shows the photo with no upload buttons. As their manager: My team can still change it.
+

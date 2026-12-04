@@ -1,11 +1,15 @@
+import { cn } from '@/lib/utils';
+
 /**
  * The sign-in doors' mat: a hairline frame inset from the viewport edge, like the mount around a print. The same inset hairline
- * frames the Home hero, so the first and second screens share one gesture. Purely decorative.
+ * frames the Home hero, so the first and second screens share one gesture. Purely decorative. `tone="brass"` is the owner door's
+ * double frame in the Wonderwud brass (the staff door keeps the neutral hairline), so the two doors are told apart at a glance.
  */
-export function DoorFrame() {
+export function DoorFrame({ tone = 'hairline' }: { tone?: 'hairline' | 'brass' }) {
+  const brass = tone === 'brass';
   return (
-    <div aria-hidden className="pointer-events-none fixed inset-3 rounded-[28px] border border-line md:inset-5 md:rounded-[36px]">
-      <div className="absolute inset-1.5 rounded-[23px] border border-line/50 md:rounded-[31px]" />
+    <div aria-hidden className={cn('pointer-events-none fixed inset-3 rounded-gallery border md:inset-5', brass ? 'border-gold/45' : 'border-line')}>
+      <div className={cn('absolute inset-1.5 rounded-[calc(var(--radius-gallery)-6px)] border', brass ? 'border-gold/25' : 'border-line/50')} />
     </div>
   );
 }

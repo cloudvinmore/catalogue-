@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { canEditOwnAvatar } from '@/lib/auth/permissions';
 import { requireSession } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 import { InstallAppButton } from '@/components/install-app-button';
@@ -16,13 +17,14 @@ export default async function AccountPage() {
   const supabase = await createClient();
   const [{ data }, { data: own }] = await Promise.all([
     supabase.from('user_passkeys').select('id, device_name, created_at, last_used_at').order('created_at'),
-    supabase.from('profiles').select('phone, show_phone_on_card').eq('id', profile.id).maybeSingle(),
+    supabase.from('profiles').select('phone, show_phone_on_card, organisation').eq('id', profile.id).maybeSingle(),
   ]);
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
       <h1 className="page-title">My account</h1>
       <ProfileCard
+        canEditAvatar={canEditOwnAvatar(profile)}
         me={{
           id: profile.id,
           name: profile.full_name,
@@ -31,6 +33,7 @@ export default async function AccountPage() {
           phone: own?.phone ?? '',
           showPhone: own?.show_phone_on_card ?? false,
           hasCard: profile.role !== 'super_admin',
+          card: { designation: profile.designation, department: profile.department, organisation: own?.organisation ?? null, employee_code: profile.employee_code ?? '' },
         }}
       />
       <PasskeyManager userId={profile.id} items={(data ?? []) as PasskeyItem[]} remove={removePasskey} />

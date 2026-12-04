@@ -87,7 +87,7 @@ export function MediaForm({
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {variants.map((v) => (
-            <fieldset key={v.id} className="rounded-lg border border-line p-3">
+            <fieldset key={v.id} className="rounded-card border border-line p-3">
               <legend className="flex items-center gap-2 px-1 text-sm font-semibold">
                 <span className="size-3.5 rounded-full border border-line" style={{ background: v.color_hex || 'var(--tint)' }} />
                 {v.color_name}
@@ -183,7 +183,7 @@ export function MediaForm({
 
       {error ? <Alert tone="error">{error}</Alert> : null}
 
-      <div className="fixed inset-x-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 rounded-[22px] border border-line/80 bg-surface/90 shadow-float backdrop-blur-xl lg:inset-x-auto lg:right-6 lg:bottom-5 lg:left-[calc(16rem+1.5rem)]">
+      <div className="fixed inset-x-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 rounded-panel border border-line/80 bg-surface/90 shadow-float backdrop-blur-xl lg:inset-x-auto lg:right-6 lg:bottom-5 lg:left-[calc(16rem+1.5rem)]">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-2 px-3 py-2.5 lg:px-4">
           <Button type="submit" disabled={saving}>
             {saveLabel}

@@ -3,14 +3,15 @@ import Link from 'next/link';
 import { CheckCircle2, MessageCircle, Phone, Search, SearchX, UserPlus, UsersRound, Zap } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { EndCustomerVisitButton } from '@/components/attending-actions';
-import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
+import { HealthBadge, HealthDot, SegmentBadge } from '@/components/customer-badges';
+import { groupByMonth, LedgerPanel, ledgerRow } from '@/components/ledger';
 import { buttonVariants } from '@/components/ui/button';
 import { requirePermission } from '@/lib/auth/session';
 import { canWorkOrders } from '@/lib/auth/permissions';
 import { navPlacement } from '@/lib/nav';
 import { getActiveCustomer } from '@/lib/customer-session';
 import { getCustomerDetail, listCustomers } from '@/lib/customers';
-import { SEGMENTS, SEGMENT_LABEL, SESSION_BRAND_LABEL, type Segment, type SessionBrand } from '@/lib/customer-shared';
+import { SEGMENTS, SEGMENT_LABEL, SEGMENT_SHORT, SESSION_BRAND_LABEL, type Segment, type SessionBrand } from '@/lib/customer-shared';
 import { HEALTH_LABEL } from '@/lib/gst/types';
 import { cn, safeNextPath } from '@/lib/utils';
 
@@ -21,6 +22,7 @@ type Search = { q?: string; segment?: string; health?: string; show?: string; br
 const HEALTHS = ['HEALTHY', 'CAUTION', 'HIGH_RISK', 'NOT_CHECKED'] as const;
 
 const chip = 'press hit-44 inline-flex h-10 shrink-0 items-center whitespace-nowrap rounded-full border px-4 text-[13.5px] font-medium';
+const lastSeen = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export default async function CustomersPage({ searchParams }: { searchParams: Promise<Search> }) {
@@ -66,7 +68,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       </div>
 
       {activeCustomer ? (
-        <section aria-label="Currently attending" className="rounded-2xl border border-primary/35 bg-surface p-5 sm:p-6">
+        <section aria-label="Currently attending" className="rounded-card border border-primary/35 bg-surface p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="micro text-primary">Currently attending</p>
@@ -163,7 +165,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
               placeholder="Name, business, mobile or GSTIN"
               aria-label="Search customers"
               autoComplete="off"
-              className="h-12 w-full rounded-full border border-field bg-surface pr-4 pl-11 text-[15px] text-ink shadow-[inset_0_1px_2px_color-mix(in_srgb,var(--ink)_4%,transparent)] transition-[border-color,box-shadow] duration-200 placeholder:text-muted hover:border-ink/30 focus-visible:border-primary focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_14%,transparent)] focus-visible:outline-none"
+              className="h-12 w-full rounded-full border border-field bg-surface pr-4 pl-11 text-[15px] text-ink shadow-[inset_0_1px_2px_color-mix(in_srgb,var(--shadow-tint)_4%,transparent)] transition-[border-color,box-shadow] duration-200 placeholder:text-muted hover:border-ink/30 focus-visible:border-primary focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_14%,transparent)] focus-visible:outline-none"
             />
             {sp.segment ? <input type="hidden" name="segment" value={sp.segment} /> : null}
             {sp.health ? <input type="hidden" name="health" value={sp.health} /> : null}
@@ -264,30 +266,32 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
               </EmptyState>
             )
           ) : (
-            <ul className="divide-y divide-line overflow-hidden rounded-[20px] border border-line bg-surface">
-              {rows.map((c) => (
-                <li key={c.id}>
-                  <Link href={`/customers/${c.id}${nextQuery}`} className="flex items-center justify-between gap-4 px-4 py-4 transition-colors hover:bg-tint/60 sm:px-5">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[15px] font-bold text-ink">{c.business_name || c.full_name}</p>
-                      <p className="mt-0.5 truncate text-sm text-muted tabular-nums">
-                        {c.business_name ? `${c.full_name}, ` : ''}
-                        {c.mobile_number}
-                      </p>
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        <SegmentBadge segment={c.segment} short />
-                        {c.gstin ? <HealthBadge status={c.gst_health_status} /> : null}
-                      </div>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <p className="text-lg leading-tight font-semibold text-ink tabular-nums">{c.visit_count}</p>
-                      <p className="text-xs text-muted">{c.visit_count === 1 ? 'visit' : 'visits'}</p>
-                      <p className="mt-0.5 text-xs text-muted tabular-nums">{new Date(c.last_visited_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</p>
-                    </div>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <LedgerPanel
+              label="Customers"
+              groups={groupByMonth(rows, (c) => c.last_visited_at)}
+              rowKey={(c) => c.id}
+              renderRow={(c) => (
+                <Link href={`/customers/${c.id}${nextQuery}`} className={cn(ledgerRow, 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 md:grid-cols-[minmax(0,1fr)_14rem_6.5rem]')}>
+                  <div className="min-w-0">
+                    <p className="truncate text-[15px] font-bold text-ink">{c.business_name || c.full_name}</p>
+                    <p className="truncate text-xs text-muted tabular-nums">
+                      {c.business_name ? `${c.full_name}, ` : ''}
+                      {c.mobile_number}
+                    </p>
+                  </div>
+                  <div className="text-right md:order-last">
+                    <p className="text-[15px] font-semibold text-ink tabular-nums">
+                      {c.visit_count} <span className="text-xs font-medium text-muted">{c.visit_count === 1 ? 'visit' : 'visits'}</span>
+                    </p>
+                    <p className="text-xs text-muted tabular-nums">{lastSeen(c.last_visited_at)}</p>
+                  </div>
+                  <div className="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-1 md:col-span-1 md:flex-col md:items-start md:gap-1">
+                    <span className="text-xs font-medium text-ink-2">{SEGMENT_SHORT[c.segment]}</span>
+                    {c.gstin ? <HealthDot status={c.gst_health_status} /> : null}
+                  </div>
+                </Link>
+              )}
+            />
           )}
 
           {hasMore ? (

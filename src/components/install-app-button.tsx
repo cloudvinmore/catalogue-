@@ -116,7 +116,7 @@ export function InstallAppButton({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: -4, transition: { duration: 0.16 } }}
         transition={SETTLE}
-        className="relative w-full max-w-xs origin-top rounded-2xl border border-line bg-surface p-4 pr-12 text-left text-sm text-ink shadow-float"
+        className="relative w-full max-w-xs origin-top rounded-card border border-line bg-surface p-4 pr-12 text-left text-sm text-ink shadow-float"
       >
         <button type="button" onClick={() => setGuideOpen(false)} aria-label="Close" className="absolute top-1 right-1 flex size-11 items-center justify-center rounded-full text-muted hover:bg-tint hover:text-ink">
           <X className="size-4" />
@@ -140,7 +140,7 @@ export function InstallAppButton({
 
   if (variant === 'card') {
     return (
-      <section className={cn('flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5', className)} aria-label={title ?? label}>
+      <section className={cn('flex flex-col gap-4 rounded-card border border-line bg-surface p-5', className)} aria-label={title ?? label}>
         <div>
           {title ? <h2 className="text-[15px] font-semibold">{title}</h2> : null}
           {description ? <p className="mt-1 text-sm text-muted">{description}</p> : null}

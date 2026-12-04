@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
  */
 export function SuccessNotice({ title, children, actions, className }: { title: React.ReactNode; children?: React.ReactNode; actions?: React.ReactNode; className?: string }) {
   return (
-    <div role="status" className={cn('tick-in flex flex-col gap-3 rounded-2xl border border-ok/30 bg-ok/[0.08] p-4 text-ink sm:flex-row sm:items-center', className)}>
+    <div role="status" className={cn('tick-in flex flex-col gap-3 rounded-card border border-ok/30 bg-ok/[0.08] p-4 text-ink sm:flex-row sm:items-center', className)}>
       <div className="flex min-w-0 flex-1 items-start gap-2.5">
         <CheckCircle2 className="mt-0.5 size-[18px] shrink-0 text-ok" aria-hidden />
         <div className="min-w-0">
@@ -41,7 +41,7 @@ export function ErrorNotice({
   className?: string;
 }) {
   return (
-    <div role="alert" className={cn('flex flex-col gap-3 rounded-2xl border border-danger/25 bg-danger/[0.05] p-4 sm:flex-row sm:items-center', className)}>
+    <div role="alert" className={cn('flex flex-col gap-3 rounded-card border border-danger/25 bg-danger/[0.05] p-4 sm:flex-row sm:items-center', className)}>
       <div className="flex min-w-0 flex-1 items-start gap-2.5">
         <AlertTriangle className="mt-0.5 size-[18px] shrink-0 text-danger" aria-hidden />
         <div className="min-w-0">

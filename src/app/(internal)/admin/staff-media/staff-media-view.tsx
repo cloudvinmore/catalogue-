@@ -8,9 +8,10 @@ import { showFlash } from '@/components/flash';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/form';
+import { StatusDot } from '@/components/ledger';
 import { DEPARTMENTS, sameDepartment } from '@/lib/auth/permissions';
-import { cn, upperCaseInput } from '@/lib/utils';
-import { Portrait } from './portrait';
+import { upperCaseInput } from '@/lib/utils';
+import { PortraitFrame } from './portrait';
 import { StaffMediaSheet } from './staff-media-sheet';
 
 /** Exactly what list_staff_for_media returns, plus the signed portrait address. */
@@ -112,27 +113,25 @@ export function StaffMediaView({ staff }: { staff: MediaStaff[] }) {
       </div>
 
       {shown.length ? (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-          {shown.map((p) => (
-            <li key={p.id} className="flex">
-              <button
-                type="button"
-                onClick={() => setEditing(p.id)}
-                aria-haspopup="dialog"
-                className="press flex w-full min-w-0 flex-col items-center gap-2 rounded-2xl border border-line bg-surface px-3 py-4 text-center transition-colors hover:border-line-strong hover:bg-tint"
-              >
-                <Portrait name={p.full_name} src={p.avatarUrl} className="size-24" />
-                <span className="line-clamp-2 text-sm leading-snug font-semibold break-words text-ink">{p.full_name}</span>
-                <span translate="no" className="text-xs tabular-nums text-ink-2">
-                  {p.employee_code}
+        <ul className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-6">
+          {shown.map((p, i) => (
+            <li key={p.id} className="stagger-in flex" style={{ '--i': Math.min(i, 12) } as React.CSSProperties}>
+              <button type="button" onClick={() => setEditing(p.id)} aria-haspopup="dialog" className="press group flex w-full min-w-0 flex-col gap-2.5 text-left">
+                <span className="relative block">
+                  <PortraitFrame name={p.full_name} src={p.avatarUrl} dim={!p.is_active} />
+                  {!p.is_active ? <span className="glass absolute top-2 left-2 rounded-full px-2.5 py-1 text-[11px] leading-none font-semibold text-ink">Switched off</span> : null}
                 </span>
-                {p.designation ? <span className="line-clamp-2 text-xs break-words text-muted">{p.designation}</span> : null}
-                <span className="mt-auto flex flex-col items-center gap-1.5 pt-1">
-                  {p.department ? <span className="rounded-full bg-tint px-2.5 py-0.5 text-[11px] font-medium text-ink-2">{p.department}</span> : null}
-                  <span className={cn('text-xs font-medium', p.avatar_path ? 'text-ok' : 'text-gold-ink')}>
-                    {p.avatar_path ? 'Photo ready' : 'No photo'}
-                    {p.is_active ? '' : ' (switched off)'}
+                <span className="flex min-w-0 flex-col gap-0.5 px-0.5">
+                  <span className="truncate text-sm font-semibold text-ink transition-colors group-hover:text-primary">{p.full_name}</span>
+                  <span className="truncate text-xs text-muted">
+                    <span translate="no" className="tabular-nums text-ink-2">
+                      {p.employee_code}
+                    </span>
+                    {p.designation ? ` · ${p.designation}` : ''}
                   </span>
+                  <StatusDot dot={p.avatar_path ? 'bg-ok' : 'bg-gold'} className="mt-1">
+                    {p.avatar_path ? 'Photo ready' : 'No photo'}
+                  </StatusDot>
                 </span>
                 <span className="sr-only">Edit photo and details</span>
               </button>

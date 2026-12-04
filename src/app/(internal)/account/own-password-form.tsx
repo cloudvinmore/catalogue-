@@ -34,7 +34,7 @@ export function OwnPasswordForm({ username }: { username: string }) {
   const confirmIssue = values.confirm && values.confirm !== values.password ? 'The two passwords do not match.' : undefined;
 
   return (
-    <section aria-labelledby="own-password-h" className="rounded-[20px] border border-line bg-surface p-5 sm:p-6">
+    <section aria-labelledby="own-password-h" className="rounded-panel border border-line bg-surface p-5 sm:p-6">
       <h2 id="own-password-h" className="text-lg font-bold tracking-[-0.02em] text-ink">
         Password
       </h2>

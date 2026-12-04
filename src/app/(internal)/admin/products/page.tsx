@@ -113,14 +113,14 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           </EmptyState>
         )
       ) : (
-        <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
+        <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
           {products.map((p, i) => {
             const hero = heroes[i];
             const active = p.product_variants.filter((v) => v.is_active);
             return (
               <li key={p.id}>
                 <Link href={`/admin/products/${p.id}`} className="flex items-center gap-3 p-3 hover:bg-paper">
-                  <span className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-paper">
+                  <span className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-field bg-paper">
                     {hero && urls[hero] ? (
                       <img src={urls[hero]} alt="" loading="lazy" className="size-full object-cover" />
                     ) : (

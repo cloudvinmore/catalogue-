@@ -33,7 +33,7 @@ export function PasskeyPrompt({ userId }: { userId: string }) {
   }
 
   return (
-    <div className="mb-5 flex items-start gap-3 rounded-2xl border border-line bg-surface p-4">
+    <div className="mb-5 flex items-start gap-3 rounded-card border border-line bg-surface p-4">
       <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-paper">
         <Fingerprint className="size-5" />
       </span>

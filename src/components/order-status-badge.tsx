@@ -1,18 +1,34 @@
+import { StatusDot } from '@/components/ledger';
 import { STATUS_LABEL, type OrderStatus } from '@/lib/orders-shared';
 import { cn } from '@/lib/utils';
 
-const tone: Record<OrderStatus, string> = {
-  DRAFT: 'border-line bg-tint text-ink-2',
-  QUOTATION_SENT: 'border-line-strong bg-soft/75 text-ink',
-  PENDING_STOCK_CHECK: 'border-accent/30 bg-accent/[0.09] text-accent-strong',
-  STOCK_VERIFIED: 'border-ok/25 bg-ok/[0.07] text-ok',
+/** The two milestones that earn a filled badge: the PI is locked (stock committed) and the money is all in. */
+const FILLED: Partial<Record<OrderStatus, string>> = {
   PI_LOCKED: 'border-primary bg-primary text-on-primary',
-  ADVANCE_PAID: 'border-ok/30 bg-ok/[0.09] text-ok',
   FULLY_PAID: 'border-ok bg-ok text-on-primary',
-  CANCELLED: 'border-line bg-tint/60 text-muted line-through',
 };
 
-/** Status as words on a quiet chip. Colour only reinforces the word. */
+/** Every other status is a quiet dot and the word. */
+const DOT: Record<OrderStatus, string> = {
+  DRAFT: 'bg-line-strong',
+  QUOTATION_SENT: 'bg-ink-2',
+  PENDING_STOCK_CHECK: 'bg-accent',
+  STOCK_VERIFIED: 'bg-ok',
+  PI_LOCKED: 'bg-primary',
+  ADVANCE_PAID: 'bg-ok',
+  FULLY_PAID: 'bg-ok',
+  CANCELLED: 'bg-muted',
+};
+
+/** Status as words. Only "PI locked" and "Paid in full" are filled badges; the rest stay quiet so the ledger reads calmly. */
 export function OrderStatusBadge({ status, className }: { status: OrderStatus; className?: string }) {
-  return <span className={cn('inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap', tone[status], className)}>{STATUS_LABEL[status]}</span>;
+  const filled = FILLED[status];
+  if (filled) {
+    return <span className={cn('inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap', filled, className)}>{STATUS_LABEL[status]}</span>;
+  }
+  return (
+    <StatusDot dot={DOT[status]} className={cn(status === 'CANCELLED' && 'text-muted line-through', className)}>
+      {STATUS_LABEL[status]}
+    </StatusDot>
+  );
 }

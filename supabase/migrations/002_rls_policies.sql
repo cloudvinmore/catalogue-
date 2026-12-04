@@ -796,3 +796,28 @@ revoke all on function public.update_staff_media_profile(uuid, text, text, text,
 grant execute on function public.list_staff_for_media() to authenticated;
 grant execute on function public.update_staff_media_profile(uuid, text, text, text, text, boolean, text) to authenticated;
 -- <<< 016:access
+
+-- >>> 017:access
+-- One write rule for staff-avatars. Replaces the 014 (leader), 015 (own folder) and 016 (media) write policies.
+-- Reading stays as in 014 (every internal person).
+drop policy if exists "staff avatars: leader insert" on storage.objects;
+drop policy if exists "staff avatars: leader update" on storage.objects;
+drop policy if exists "staff avatars: leader delete" on storage.objects;
+drop policy if exists "staff avatars: own insert" on storage.objects;
+drop policy if exists "staff avatars: own update" on storage.objects;
+drop policy if exists "staff avatars: own delete" on storage.objects;
+drop policy if exists "staff avatars: media insert" on storage.objects;
+drop policy if exists "staff avatars: media update" on storage.objects;
+drop policy if exists "staff avatars: media delete" on storage.objects;
+
+drop policy if exists "staff avatars: editor insert" on storage.objects;
+create policy "staff avatars: editor insert" on storage.objects for insert to authenticated
+  with check (bucket_id = 'staff-avatars' and app.can_edit_avatar((storage.foldername(name))[1]));
+drop policy if exists "staff avatars: editor update" on storage.objects;
+create policy "staff avatars: editor update" on storage.objects for update to authenticated
+  using (bucket_id = 'staff-avatars' and app.can_edit_avatar((storage.foldername(name))[1]))
+  with check (bucket_id = 'staff-avatars' and app.can_edit_avatar((storage.foldername(name))[1]));
+drop policy if exists "staff avatars: editor delete" on storage.objects;
+create policy "staff avatars: editor delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'staff-avatars' and app.can_edit_avatar((storage.foldername(name))[1]));
+-- <<< 017:access

@@ -4,10 +4,23 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { CameraOff, ImagePlus, Loader2, RefreshCw, SwitchCamera } from 'lucide-react';
 import type { Html5Qrcode } from 'html5-qrcode';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 type Phase = 'starting' | 'scanning' | 'error';
 export type ErrorKind = 'insecure' | 'denied' | 'no-camera' | 'busy' | 'unknown';
 type Camera = { id: string; label: string };
+type Box = { top: number; left: number; width: number; height: number };
+
+/** The four viewfinder corners (drawn by us; html5-qrcode's own white-then-green bars are hidden, its dim mask is kept). */
+const CORNERS = [
+  '-top-0.5 -left-0.5 rounded-tl-field border-t-[3px] border-l-[3px]',
+  '-top-0.5 -right-0.5 rounded-tr-field border-t-[3px] border-r-[3px]',
+  '-bottom-0.5 -left-0.5 rounded-bl-field border-b-[3px] border-l-[3px]',
+  '-bottom-0.5 -right-0.5 rounded-br-field border-b-[3px] border-r-[3px]',
+] as const;
+
+/** How long the lock-on (corners tighten and turn green) shows before the result is handed over. */
+const LOCK_MS = 160;
 
 const CAMERA_KEY = 'indfurn.camera';
 
@@ -111,6 +124,8 @@ export function QrScanner({
   const generation = useRef(0); // bumps on unmount / retry so stale starts abandon themselves
   const lastHit = useRef({ text: '', at: 0 });
   const fileInput = useRef<HTMLInputElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const lockTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [phase, setPhase] = useState<Phase>('starting');
   const [errorKind, setErrorKind] = useState<ErrorKind>('unknown');
@@ -118,6 +133,8 @@ export function QrScanner({
   const [currentCamera, setCurrentCamera] = useState<string | null>(null);
   const [photoMessage, setPhotoMessage] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [box, setBox] = useState<Box | null>(null);
+  const [locked, setLocked] = useState(false);
 
   const stateRef = useRef(onCameraState);
   useEffect(() => {
@@ -137,10 +154,57 @@ export function QrScanner({
     const now = Date.now();
     if (text === lastHit.current.text && now - lastHit.current.at < 2500) return; // same frame burst
     lastHit.current = { text, at: now };
-    onResultRef.current(text);
     const s = activeScanner.current;
     if (!continuousRef.current && s?.isScanning) void s.pause(true);
+    // Lock-on: the corners tighten and turn green, a 30ms tick where the phone supports it, then the result is handed over.
+    setLocked(true);
+    try {
+      navigator.vibrate?.(30);
+    } catch {
+      /* not allowed here */
+    }
+    if (lockTimer.current) clearTimeout(lockTimer.current);
+    lockTimer.current = setTimeout(() => {
+      lockTimer.current = null;
+      onResultRef.current(text);
+      if (continuousRef.current) setTimeout(() => setLocked(false), 420);
+    }, LOCK_MS);
   }, []);
+
+  // Where html5-qrcode put its scan box: the clear middle of its shaded region (rect minus the dim borders), relative to our frame.
+  const measureBox = useCallback(() => {
+    const outer = frame.current;
+    const region = outer?.querySelector<HTMLElement>('#qr-shaded-region');
+    if (!outer || !region) return setBox(null);
+    const o = outer.getBoundingClientRect();
+    const r = region.getBoundingClientRect();
+    const cs = getComputedStyle(region);
+    const top = r.top - o.top + parseFloat(cs.borderTopWidth);
+    const left = r.left - o.left + parseFloat(cs.borderLeftWidth);
+    setBox({ top, left, width: region.clientWidth, height: region.clientHeight });
+  }, []);
+
+  useEffect(() => {
+    if (phase !== 'scanning') {
+      setBox(null);
+      return;
+    }
+    setLocked(false);
+    const raf = requestAnimationFrame(measureBox);
+    const ro = new ResizeObserver(() => measureBox());
+    if (frame.current) ro.observe(frame.current);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
+  }, [phase, measureBox]);
+
+  useEffect(
+    () => () => {
+      if (lockTimer.current) clearTimeout(lockTimer.current);
+    },
+    [],
+  );
 
   const stopNow = useCallback(async () => {
     const s = activeScanner.current;
@@ -313,10 +377,30 @@ export function QrScanner({
 
   return (
     <div className={className}>
-      <div className="relative min-h-72 w-full overflow-hidden rounded-2xl bg-scrim">
+      <div ref={frame} className="relative min-h-72 w-full overflow-hidden rounded-card bg-scrim">
         {/* html5-qrcode owns this element; React never renders children into it */}
         {/* natural aspect ratio: html5-qrcode maps its scan box assuming the video is not cropped */}
-        <div id={viewId} className="w-full [&_video]:!h-auto [&_video]:!w-full" />
+        {/* its corner bars are hidden (our corners replace them); its dim mask around the box stays */}
+        <div id={viewId} className="w-full [&_#qr-shaded-region>div]:!hidden [&_video]:!h-auto [&_video]:!w-full" />
+        {box && phase === 'scanning' ? (
+          <div
+            aria-hidden
+            className={cn(
+              'pointer-events-none absolute transition-transform duration-[180ms] ease-[var(--ease-arch)] motion-reduce:transition-none',
+              locked && 'scale-[0.94] motion-reduce:scale-100',
+            )}
+            style={{ top: box.top, left: box.left, width: box.width, height: box.height }}
+          >
+            {CORNERS.map((c) => (
+              <span key={c} className={cn('absolute size-8 transition-colors duration-[180ms]', c, locked ? 'border-scan-ok' : 'border-on-scrim')} />
+            ))}
+          </div>
+        ) : null}
+        {locked ? (
+          <span role="status" className="sr-only">
+            Code found
+          </span>
+        ) : null}
         {phase === 'starting' ? (
           <div className="absolute inset-0 grid place-items-center text-sm text-on-scrim/85" role="status">
             <span className="flex items-center gap-2">

@@ -281,10 +281,12 @@ async function checks014({ warehouse, svc }: { warehouse: Client; svc: ReturnTyp
   const row = async () => (await svc.from('profiles').select('role, department, designation, employee_code, manager_id, is_active, approval_status, must_change_password, permissions, id_card_token, phone, avatar_path, show_phone_on_card').eq('id', whId).single()).data!;
   const before = await row();
   const mineUp = await warehouse.storage.from('staff-avatars').upload(`${whId}/own.webp`, webp(), { contentType: 'image/webp', upsert: true });
+  const ownPhoto = await warehouse.rpc('update_own_card', { p_change: { avatar_path: `${whId}/own.webp` } });
+  check('017 staff without photo rights can neither upload nor set their own photo', !!mineUp.error && ownPhoto.error?.code === '42501', { upload: mineUp.error, rpc: ownPhoto.error });
   const theirsUp = await warehouse.storage.from('staff-avatars').upload(`${teamId}/own.webp`, webp(), { contentType: 'image/webp' });
-  const saved = await warehouse.rpc('update_own_card', { p_change: { phone: '9847000111', show_phone_on_card: true, avatar_path: `${whId}/own.webp` } });
+  const saved = await warehouse.rpc('update_own_card', { p_change: { phone: '9847000111', show_phone_on_card: true } });
   const after = await row();
-  check('015 staff save their own phone, card choice and photo, and upload only into their own folder', !mineUp.error && !!theirsUp.error && !saved.error && after.phone === '9847000111' && after.show_phone_on_card === true && after.avatar_path === `${whId}/own.webp`, { mine: mineUp.error, saved: saved.error, after });
+  check('015 staff save their own phone and card choice; nobody else’s photo folder opens', !!theirsUp.error && !saved.error && after.phone === '9847000111' && after.show_phone_on_card === true && after.avatar_path === before.avatar_path, { saved: saved.error, after });
   const forbidden = ['role', 'permissions', 'department', 'designation', 'employee_code', 'manager_id', 'is_active', 'approval_status', 'must_change_password', 'id_card_token'];
   const viaRpc = await Promise.all(forbidden.map((k) => warehouse.rpc('update_own_card', { p_change: { [k]: null } })));
   const direct = await warehouse.from('profiles').update({ role: 'super_admin', permissions: { view_dp: true }, id_card_token: 'b'.repeat(48) }).eq('id', whId).select('id');
@@ -294,7 +296,6 @@ async function checks014({ warehouse, svc }: { warehouse: Client; svc: ReturnTyp
   check('015 nobody changes their own role, flags, department, reporting line, status or card link', viaRpc.every((r) => !!r.error) && (direct.data?.length ?? 0) === 0 && !!borrowed.error && !!renewSelf.error && forbidden.every((k) => JSON.stringify(now[k as keyof typeof now]) === JSON.stringify(before[k as keyof typeof before])), { viaRpc: viaRpc.map((r) => r.error?.code), direct: direct.data, now });
   check('015 anon can call neither function', !!(await anon.rpc('update_own_card', { p_change: {} })).error && !!(await anon.rpc('rotate_id_card_token', { p_id: whId })).error);
   await svc.from('profiles').update({ phone: before.phone, show_phone_on_card: before.show_phone_on_card, avatar_path: before.avatar_path }).eq('id', whId);
-  await warehouse.storage.from('staff-avatars').remove([`${whId}/own.webp`]);
 
   const old = (await svc.from('profiles').select('id_card_token').eq('id', teamId).single()).data!.id_card_token as string;
   const outside = await vm.rpc('rotate_id_card_token', { p_id: mine.id });
@@ -760,6 +761,7 @@ async function main() {
     const m014 = read('014_public_staff_card.sql');
     const m015 = read('015_own_card_and_token_strength.sql');
     const m016 = read('016_staff_media_studio.sql');
+    const m017 = read('017_restrict_avatar_uploads.sql');
     const m001 = read('001_initial_schema.sql');
     const m002 = read('002_rls_policies.sql');
     const blockOf = (src: string, tag: string) => {
@@ -776,6 +778,7 @@ async function main() {
       ['014:schema', m014, m001], ['014:access', m014, m002],
       ['015:schema', m015, m001], ['015:access', m015, m002],
       ['016:schema', m016, m001], ['016:access', m016, m002],
+      ['017:schema', m017, m001], ['017:access', m017, m002],
     ];
     for (const [tag, source, mirror] of mirrors) {
       const src = blockOf(source, tag);

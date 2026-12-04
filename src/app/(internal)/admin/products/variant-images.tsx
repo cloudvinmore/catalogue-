@@ -81,10 +81,10 @@ export function VariantImages({
         {paths.map((path, idx) => {
           const src = previews[path] ?? signedUrls[path];
           return (
-            <figure key={path} className="relative size-24 overflow-hidden rounded-md border border-line bg-paper">
+            <figure key={path} className="relative size-24 overflow-hidden rounded-field border border-line bg-paper">
               {src ? <img src={src} alt={`Photo ${idx + 1}`} className="size-full object-cover" /> : null}
               {idx === 0 ? (
-                <span className="absolute top-1 left-1 rounded-sm bg-scrim/80 px-1 text-[10px] text-on-scrim">Main</span>
+                <span className="absolute top-1 left-1 rounded-tag bg-scrim/80 px-1 text-[10px] text-on-scrim">Main</span>
               ) : null}
               <div className="absolute inset-x-0 bottom-0 flex justify-between bg-scrim/70 p-0.5">
                 <button
@@ -92,7 +92,7 @@ export function VariantImages({
                   aria-label="Make main photo"
                   disabled={idx === 0}
                   onClick={() => onChange([path, ...paths.filter((p) => p !== path)])}
-                  className="rounded p-1 text-on-scrim disabled:opacity-30"
+                  className="rounded-tag p-1 text-on-scrim disabled:opacity-30"
                 >
                   {idx === 0 ? <Star className="size-3.5" /> : <ArrowLeft className="size-3.5" />}
                 </button>
@@ -100,7 +100,7 @@ export function VariantImages({
                   type="button"
                   aria-label="Remove photo"
                   onClick={() => onChange(paths.filter((p) => p !== path))}
-                  className="rounded p-1 text-on-scrim"
+                  className="rounded-tag p-1 text-on-scrim"
                 >
                   <Trash2 className="size-3.5" />
                 </button>

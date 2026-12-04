@@ -79,7 +79,7 @@ export function LeadsView({ rows, truncated }: { rows: LeadRow[]; truncated: boo
           {/* phones: one card per visitor */}
           <ul className="flex flex-col gap-3 md:hidden">
             {rows.map((r) => (
-              <li key={r.id} className="rounded-2xl border border-line bg-surface p-4">
+              <li key={r.id} className="rounded-card border border-line bg-surface p-4">
                 <div className="flex items-start gap-3">
                   <CardThumb url={r.cardThumb} hasCard={r.hasCard} name={r.name} />
                   <div className="min-w-0 flex-1">
@@ -112,7 +112,7 @@ export function LeadsView({ rows, truncated }: { rows: LeadRow[]; truncated: boo
           </ul>
 
           {/* desktop: table */}
-          <div className="hidden overflow-x-auto rounded-2xl border border-line bg-surface md:block">
+          <div className="hidden overflow-x-auto rounded-card border border-line bg-surface md:block">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-line text-xs text-muted">
                 <tr>
@@ -167,13 +167,13 @@ export function LeadsView({ rows, truncated }: { rows: LeadRow[]; truncated: boo
 function CardThumb({ url, hasCard, name }: { url: string | null; hasCard: boolean; name: string }) {
   if (url) {
     return (
-      <a href={url} target="_blank" rel="noreferrer" className="block h-12 w-[4.5rem] shrink-0 overflow-hidden rounded-lg border border-line bg-paper" title="Open visiting card">
+      <a href={url} target="_blank" rel="noreferrer" className="block h-12 w-[4.5rem] shrink-0 overflow-hidden rounded-card border border-line bg-paper" title="Open visiting card">
         <img src={url} alt={`Visiting card of ${name}`} loading="lazy" className="size-full object-cover" />
       </a>
     );
   }
   return (
-    <span className="flex h-12 w-[4.5rem] shrink-0 items-center justify-center rounded-lg border border-dashed border-line-strong text-muted" title={hasCard ? 'Card uploaded' : 'No card'}>
+    <span className="flex h-12 w-[4.5rem] shrink-0 items-center justify-center rounded-card border border-dashed border-line-strong text-muted" title={hasCard ? 'Card uploaded' : 'No card'}>
       <ImageOff className="size-4" aria-label={hasCard ? 'Card uploaded' : 'No card'} />
     </span>
   );

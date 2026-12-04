@@ -83,7 +83,7 @@ export function TeamView({ team, leaderId, leaderDepartment, leaderOrganisation,
       ) : null}
 
       {team.length ? (
-        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+        <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
           {team.map((m) => (
             <Member key={m.id} member={m} leaderId={leaderId} holder={holder} asOwner={asOwner} />
           ))}
@@ -280,7 +280,7 @@ function Member({ member: m, leaderId, holder, asOwner }: { member: EmployeeRow;
       </div>
 
       <Expand open={open}>
-        <div className="mt-3 flex flex-col gap-4 rounded-lg border border-line bg-paper p-3">
+        <div className="mt-3 flex flex-col gap-4 border-t border-line pt-4 pb-1">
           <p className="text-sm text-muted">
             {ROLE_LABEL[m.role]}
             {m.phone ? ` · ${m.phone}` : ''}

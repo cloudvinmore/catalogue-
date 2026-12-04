@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { ImageOff, Pencil, TriangleAlert } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import { EASE_ARCH } from '@/components/motion/presets';
+import { EASE_ARCH, GLIDE } from '@/components/motion/presets';
 import { formatBrandLabel, type DetailVariant, type Price, type ProductDetail } from '@/lib/catalogue-shared';
 import { formatINR } from '@/lib/money';
 import { NegotiationStrip, type NegotiationData } from '@/components/negotiation-strip';
@@ -24,6 +24,10 @@ type Props = {
 /**
  * Gallery + colour swatches + price + actions. Picking a colour crossfades to its photos and swaps the active
  * colour SKU in place (no navigation) and keeps the URL shareable via ?color=.
+ *
+ * The finish change is the page's one authored moment: the gold ring glides to the tapped swatch (shared layoutId), the
+ * new photos crossfade in over 300ms while settling from 101.5% to 100%, and the finish name and price swap with a soft fade.
+ * Under reduced motion the ring jumps and the photos only crossfade (MotionConfig reducedMotion="user").
  */
 export function ProductShowcase({ product, initialSku, mode, negotiation, canClaim }: Props) {
   const startIndex = Math.max(0, product.variants.findIndex((v) => v.variant_sku === initialSku));
@@ -47,12 +51,11 @@ export function ProductShowcase({ product, initialSku, mode, negotiation, canCla
           <AnimatePresence initial={false} mode="popLayout">
             <m.div
               key={active?.id ?? 'none'}
-              initial={{ opacity: 0, scale: 0.985 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.26, ease: EASE_ARCH }}
+              initial={{ opacity: 0, scale: 1.015 }}
+              animate={{ opacity: 1, scale: 1, transition: { duration: 0.3, ease: EASE_ARCH } }}
+              exit={{ opacity: 0, transition: { duration: 0.2, ease: EASE_ARCH } }}
             >
-              <Gallery images={active?.images ?? []} alt={`${product.name}${active ? ` in ${active.color_name}` : ''}`} />
+              <Gallery key={active?.id ?? 'none'} ringId={`thumb-ring-${active?.id ?? 'none'}`} images={active?.images ?? []} alt={`${product.name}${active ? ` in ${active.color_name}` : ''}`} />
             </m.div>
           </AnimatePresence>
         </div>
@@ -65,14 +68,17 @@ export function ProductShowcase({ product, initialSku, mode, negotiation, canCla
             <h1 className="font-display text-3xl leading-[1.02] font-bold tracking-[-0.03em] text-ink sm:text-4xl">{product.name}</h1>
           </div>
 
-          {active?.price ? <PriceBlock price={active.price} gstRate={product.gst_rate} /> : null}
+          {active?.price ? <PriceBlock key={active.id} price={active.price} gstRate={product.gst_rate} /> : null}
 
           {product.variants.length > 0 ? (
             <div className="flex flex-col gap-3">
               <p className="text-xs text-muted">
-                Finish: <span className="font-semibold text-ink">{active?.color_name}</span>
+                Finish:{' '}
+                <span key={active?.id} className="fade-in font-semibold text-ink">
+                  {active?.color_name}
+                </span>
               </p>
-              <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-3">
+              <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-3 p-1 -m-1">
                 {product.variants.map((v, i) => (
                   <button
                     key={v.id}
@@ -82,12 +88,12 @@ export function ProductShowcase({ product, initialSku, mode, negotiation, canCla
                     aria-label={`${v.color_name} (${v.variant_sku})`}
                     title={v.color_name}
                     onClick={() => pick(i)}
-                    className={cn(
-                      'press size-12 rounded-2xl',
-                      i === index ? 'ring-2 ring-gold ring-offset-2 ring-offset-paper' : 'ring-1 ring-ink/15 hover:ring-gold/50',
-                    )}
+                    className={cn('press-sm relative size-12 rounded-card ring-1 ring-ink/15 transition-shadow duration-200', i !== index && 'hover:ring-gold/50')}
                     style={{ background: v.color_hex ?? 'var(--tint)' }}
-                  />
+                  >
+                    {/* card radius + 5px gap: the ring stays concentric as it glides between finishes. */}
+                    {i === index ? <m.span layoutId={`swatch-ring-${product.id}`} transition={GLIDE} className="pointer-events-none absolute -inset-[5px] rounded-[calc(var(--radius-card)+5px)] border-2 border-gold" aria-hidden /> : null}
+                  </button>
                 ))}
               </div>
             </div>
@@ -111,7 +117,7 @@ export function ProductShowcase({ product, initialSku, mode, negotiation, canCla
               </Link>
             ) : null}
             {mode === 'admin' ? (
-              <Link href={`/admin/products/${product.id}`} className={buttonVariants({ variant: 'dark' })}>
+              <Link href={`/admin/products/${product.id}`} className={buttonVariants()}>
                 <Pencil /> Edit product
               </Link>
             ) : null}
@@ -126,9 +132,10 @@ export function ProductShowcase({ product, initialSku, mode, negotiation, canCla
 /** Drop ".00" on whole-rupee prices; keep paise when present. */
 const rupees = (n: number) => formatINR(n, { whole: Number.isInteger(n) });
 
+/** Keyed on the colour by its caller, so a finish with a different price settles in rather than snapping. */
 function PriceBlock({ price, gstRate }: { price: Price; gstRate?: number }) {
   return (
-    <div className="border-y border-line py-4">
+    <div className="tick-in border-y border-line py-4">
       {price.dp != null ? (
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <p className="text-3xl leading-none font-bold tracking-[-0.03em] text-ink tabular-nums">{rupees(price.dp)}</p>
@@ -148,13 +155,13 @@ function PriceBlock({ price, gstRate }: { price: Price; gstRate?: number }) {
 }
 
 /** Swipeable multi-angle gallery: scroll-snap track, dots, and thumbnails. Whole photo is always visible. */
-function Gallery({ images, alt }: { images: string[]; alt: string }) {
+function Gallery({ images, alt, ringId }: { images: string[]; alt: string; /** One per colour, so the ring never glides across two galleries mid-crossfade. */ ringId: string }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(0);
 
   if (images.length === 0) {
     return (
-      <div className="flex aspect-[4/5] items-center justify-center rounded-[28px] bg-tint text-sm text-muted sm:aspect-square">
+      <div className="flex aspect-[4/5] items-center justify-center rounded-gallery bg-tint text-sm text-muted sm:aspect-square">
         <span className="flex flex-col items-center gap-2">
           <ImageOff className="size-8" strokeWidth={1.5} /> No photo for this colour yet
         </span>
@@ -177,7 +184,7 @@ function Gallery({ images, alt }: { images: string[]; alt: string }) {
             const i = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
             if (i !== current) setCurrent(i);
           }}
-          className="flex aspect-[4/5] snap-x snap-mandatory overflow-x-auto rounded-[28px] bg-tint no-scrollbar sm:aspect-square"
+          className="flex aspect-[4/5] snap-x snap-mandatory overflow-x-auto rounded-gallery bg-tint no-scrollbar sm:aspect-square"
           aria-label="Product photos"
         >
           {images.map((src, i) => (
@@ -193,7 +200,7 @@ function Gallery({ images, alt }: { images: string[]; alt: string }) {
         </div>
         {images.length > 1 ? (
           <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center">
-            <span className="flex gap-1.5 rounded-full bg-surface/85 px-2.5 py-1.5 backdrop-blur-sm">
+            <span className="glass flex gap-1.5 rounded-full px-2.5 py-1.5 shadow-sheen">
               {images.map((src, i) => (
                 <span key={src} className={cn('h-1.5 w-1.5 rounded-full bg-ink/20 transition-[width,background-color] duration-300', i === current && 'w-4 bg-gold')} />
               ))}
@@ -202,7 +209,7 @@ function Gallery({ images, alt }: { images: string[]; alt: string }) {
         ) : null}
       </div>
       {images.length > 1 ? (
-        <div className="flex gap-2 overflow-x-auto no-scrollbar">
+        <div className="-m-1 flex gap-2 overflow-x-auto p-1 no-scrollbar">
           {images.map((src, i) => (
             <button
               key={src}
@@ -210,9 +217,10 @@ function Gallery({ images, alt }: { images: string[]; alt: string }) {
               onClick={() => go(i)}
               aria-label={`Show photo ${i + 1}`}
               aria-current={i === current ? 'true' : undefined}
-              className={cn('press size-16 shrink-0 overflow-hidden rounded-2xl bg-tint', i === current ? 'ring-2 ring-primary ring-offset-2 ring-offset-paper' : 'opacity-75 hover:opacity-100')}
+              className={cn('press-sm relative size-16 shrink-0 rounded-card bg-tint transition-opacity duration-200', i === current ? 'opacity-100' : 'opacity-75 hover:opacity-100')}
             >
-              <img src={src} alt="" loading="lazy" className="size-full object-cover" />
+              <img src={src} alt="" loading="lazy" className="size-full rounded-card object-cover" />
+              {i === current ? <m.span layoutId={ringId} transition={GLIDE} className="pointer-events-none absolute -inset-1 rounded-[calc(var(--radius-card)+4px)] border-2 border-primary" aria-hidden /> : null}
             </button>
           ))}
         </div>

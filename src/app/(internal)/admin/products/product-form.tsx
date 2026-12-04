@@ -290,7 +290,7 @@ export function ProductForm({
       <Checkbox label="Show this product in the catalogue" {...register('is_active')} />
 
       {/* Floats above the bottom tab bar on phones and tablets; on desktop it spans the content column beside the sidebar. */}
-      <div className="fixed inset-x-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 rounded-[22px] border border-line/80 bg-surface/90 shadow-float backdrop-blur-xl lg:inset-x-auto lg:right-6 lg:bottom-5 lg:left-[calc(16rem+1.5rem)]">
+      <div className="fixed inset-x-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 rounded-panel border border-line/80 bg-surface/90 shadow-float backdrop-blur-xl lg:inset-x-auto lg:right-6 lg:bottom-5 lg:left-[calc(16rem+1.5rem)]">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-2 px-3 py-2.5 lg:px-4">
           <Button type="submit" disabled={saving}>
             {saveLabel}
@@ -353,7 +353,7 @@ function VariantEditor({
   });
 
   return (
-    <fieldset className="rounded-lg border border-line p-3">
+    <fieldset className="rounded-card border border-line p-3">
       <legend className="flex items-center gap-2 px-1 text-sm font-semibold">
         <span className="size-3.5 rounded-full border border-line" style={{ background: colorHex || 'var(--tint)' }} />
         Colour {index + 1}
@@ -373,7 +373,7 @@ function VariantEditor({
               name={`variants.${index}.color_hex`}
               render={({ field }) => (
                 <>
-                  <input type="color" aria-label="Pick swatch colour" value={field.value || '#cccccc'} onChange={(e) => field.onChange(e.target.value.toUpperCase())} className="h-10 w-12 cursor-pointer rounded-md border border-line bg-surface p-1" />
+                  <input type="color" aria-label="Pick swatch colour" value={field.value || '#cccccc'} onChange={(e) => field.onChange(e.target.value.toUpperCase())} className="h-10 w-12 cursor-pointer rounded-field border border-line bg-surface p-1" />
                   <Input value={field.value ?? ''} onChange={field.onChange} onBlur={field.onBlur} className="uppercase" />
                 </>
               )}

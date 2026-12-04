@@ -10,9 +10,9 @@ import { cn } from '@/lib/utils';
 
 function Thumb({ url, name }: { url: string | null; name: string }) {
   return url ? (
-    <img src={url} alt={name} width={64} height={64} loading="lazy" className="size-16 shrink-0 rounded-xl border border-line bg-tint/40 object-cover object-[50%_72%]" />
+    <img src={url} alt={name} width={64} height={64} loading="lazy" className="size-16 shrink-0 rounded-panel border border-line bg-tint/40 object-cover object-[50%_72%]" />
   ) : (
-    <span className="flex size-16 shrink-0 items-center justify-center rounded-xl border border-dashed border-line-strong bg-tint/30 text-muted">
+    <span className="flex size-16 shrink-0 items-center justify-center rounded-panel border border-dashed border-line-strong bg-tint/30 text-muted">
       <ImageOff className="size-5" aria-label="No photo" />
     </span>
   );
@@ -24,7 +24,7 @@ const discountLabel = (l: OrderLine) => (l.discountValue > 0 ? (l.discountType =
 export function EditableLines({ orderId, items }: { orderId: string; items: OrderLine[] }) {
   if (items.length === 0) {
     return (
-      <div className="rounded-3xl border border-line bg-surface px-6 py-12 text-center">
+      <div className="rounded-panel border border-line bg-surface px-6 py-12 text-center">
         <p className="font-display text-[24px] leading-tight font-medium">This draft is empty.</p>
         <p className="mt-2 text-sm text-muted">Open a product and use Add to draft.</p>
       </div>
@@ -92,7 +92,7 @@ function EditableLine({ orderId, line }: { orderId: string; line: OrderLine }) {
   }
 
   return (
-    <div className="rounded-2xl border border-line bg-surface p-4 sm:p-5">
+    <div className="rounded-card border border-line bg-surface p-4 sm:p-5">
       <div className="flex gap-3.5">
         <Thumb url={line.imageUrl} name={line.name} />
         <div className="min-w-0 flex-1">
@@ -189,7 +189,7 @@ function EditableLine({ orderId, line }: { orderId: string; line: OrderLine }) {
 /** Quotation and PI: lines as they appear on the document. */
 export function ReadOnlyLines({ items, showRequested }: { items: OrderLine[]; showRequested: boolean }) {
   return (
-    <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+    <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
       {items.map((l) => {
         const short = showRequested && l.verifiedQty != null && l.verifiedQty < l.requestedQty;
         return (

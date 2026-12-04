@@ -72,7 +72,7 @@ function CardSlot({ label, card, busy, phase, onPick, onRemove }: { label: strin
   const slow = useSlowStatus(busy);
   return (
     <div className="flex flex-col gap-2">
-      <div className={cn('relative aspect-[3/2] overflow-hidden rounded-2xl border transition-colors', card ? 'border-line bg-surface' : 'border-dashed border-line-strong bg-tint/30 hover:border-primary/50 hover:bg-tint/50')}>
+      <div className={cn('relative aspect-[3/2] overflow-hidden rounded-card border transition-colors', card ? 'border-line bg-surface' : 'border-dashed border-line-strong bg-tint/30 hover:border-primary/50 hover:bg-tint/50')}>
         {card ? (
           <>
             <img src={card.preview} alt={`${label} of the visiting card`} className="size-full object-cover" />

@@ -222,3 +222,11 @@ export function togglePermission(
   const current = effectivePermissions(role, department, stored);
   return effectivePermissions(role, department, { ...current, [key]: value });
 }
+
+/**
+ * Own profile photo (017, mirrors app.can_edit_avatar for one's own folder): the owner, managers and media rights holders.
+ * Everyone else has it set for them.
+ */
+export function canEditOwnAvatar(profile: { role: UserRole; permissions: PermissionSet }): boolean {
+  return profile.role === 'super_admin' || profile.role === 'manager' || canAccess(profile, MEDIA_ACCESS);
+}

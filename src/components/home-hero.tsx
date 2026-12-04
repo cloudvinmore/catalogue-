@@ -198,7 +198,7 @@ export function HomeHero({
         if (e.key === 'ArrowLeft') goTo(current - 1);
         else if (e.key === 'ArrowRight') goTo(current + 1);
       }}
-      className="relative flex flex-col overflow-hidden rounded-[24px] border border-line bg-surface md:rounded-[28px] xl:grid xl:grid-cols-12"
+      className="relative flex flex-col overflow-hidden rounded-gallery border border-line bg-surface md:rounded-gallery xl:grid xl:grid-cols-12"
     >
       {/* Carousel visual: its own aspect ratio per screen size; the 7-column stage from 1280px */}
       <div
@@ -213,7 +213,7 @@ export function HomeHero({
           style={{ transform: `translate3d(calc(-${current * 100}% + ${dragOffset}px), 0, 0)` }}
           className={cn(
             'absolute inset-0 flex will-change-transform',
-            draggingX ? 'transition-none' : 'transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]',
+            draggingX ? 'transition-none' : 'transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
           )}
         >
           {slides.map((slide, i) => (
@@ -265,7 +265,7 @@ export function HomeHero({
         {/* Phone only: one glass pill bottom-right, the dots bottom-left. No headline on the media, no scrim. */}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-3 p-3 md:hidden">
           {total > 1 ? (
-            <div className="pointer-events-auto flex items-center rounded-full border border-on-scrim/20 bg-scrim/50 px-1 backdrop-blur-md" role="group" aria-label="Hero slides">
+            <div className="glass-scrim pointer-events-auto flex items-center rounded-full px-1" role="group" aria-label="Hero slides">
               {slides.map((_, i) => (
                 <button
                   key={i}
@@ -275,7 +275,7 @@ export function HomeHero({
                   onClick={() => goTo(i)}
                   className="flex h-11 w-6 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-on-scrim"
                 >
-                  <span className={cn('block h-1.5 rounded-full transition-[width,background-color] duration-300 ease-[var(--ease-arch)]', i === current ? 'w-4 bg-on-scrim' : 'w-1.5 bg-on-scrim/60')} />
+                  <span className={cn('block h-1.5 rounded-full transition-[width,background-color] duration-300 ease-[var(--ease-arch)]', i === current ? 'w-4 bg-on-scrim' : 'w-1.5 bg-on-scrim/75')} />
                 </button>
               ))}
             </div>
@@ -284,15 +284,16 @@ export function HomeHero({
           )}
           <Link
             href={href}
-            className="press pointer-events-auto inline-flex h-11 items-center gap-1.5 rounded-full border border-on-scrim/20 bg-scrim/60 px-4 text-[13px] font-semibold text-on-scrim backdrop-blur-md hover:bg-scrim/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-scrim"
+            className="glass-scrim press group pointer-events-auto inline-flex h-11 items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold text-on-scrim hover:bg-scrim/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-scrim"
           >
-            Explore collection <ArrowRight className="size-3.5" aria-hidden />
+            Explore collection <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden />
           </Link>
         </div>
 
-        {/* Tablet and desktop: hairline progress bars along the bottom edge of the media */}
+        {/* Tablet and desktop: slide progress in a small dark-glass capsule at the foot of the media. The capsule keeps the light
+            fill at 4.5:1 against it and 3:1 against the track over any banner, pale or dark (a bare track over a pale photo vanished). */}
         {total > 1 ? (
-          <div role="tablist" aria-label="Hero slides" className="absolute inset-x-6 bottom-1 z-20 hidden items-center gap-1.5 md:flex">
+          <div role="tablist" aria-label="Hero slides" className="glass-scrim absolute bottom-3 left-1/2 z-20 hidden w-44 -translate-x-1/2 items-center gap-1.5 rounded-full px-3 md:flex xl:w-52">
             {slides.map((_, i) => {
               const completed = i < current;
               const isCurrent = i === current;
@@ -304,13 +305,13 @@ export function HomeHero({
                   aria-selected={isCurrent}
                   aria-label={`Show slide ${i + 1} of ${total}`}
                   onClick={() => goTo(i)}
-                  className="group flex h-8 flex-1 items-center focus-visible:outline-none"
+                  className="group flex h-8 flex-1 items-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-on-scrim"
                 >
-                  <span className="relative block h-[2.5px] w-full overflow-hidden rounded-full bg-on-scrim/35 transition-colors group-hover:bg-on-scrim/55">
+                  <span className="relative block h-[3px] w-full overflow-hidden rounded-full bg-on-scrim/22 transition-colors group-hover:bg-on-scrim/40">
                     {completed ? (
-                      <span className="block size-full rounded-full bg-gold" />
+                      <span className="block size-full rounded-full bg-on-scrim" />
                     ) : isCurrent && currentIsVideo ? (
-                      <span style={{ transform: `scaleX(${videoProgress})`, transformOrigin: 'left center' }} className="block size-full rounded-full bg-gold transition-transform duration-300 ease-linear" />
+                      <span style={{ transform: `scaleX(${videoProgress})`, transformOrigin: 'left center' }} className="block size-full rounded-full bg-on-scrim transition-transform duration-300 ease-linear" />
                     ) : isCurrent ? (
                       <span
                         key={`${current}-${interactionTick}-${safeDelay}`}
@@ -326,7 +327,7 @@ export function HomeHero({
                                 animationPlayState: paused ? 'paused' : 'running',
                               }
                         }
-                        className="block size-full rounded-full bg-gold"
+                        className="block size-full rounded-full bg-on-scrim"
                       />
                     ) : null}
                   </span>

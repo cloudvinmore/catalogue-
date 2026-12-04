@@ -115,7 +115,7 @@ export function useFormDraft<T extends Record<string, unknown>>(route: string, v
 /** "Restored your unsaved draft" with Discard. `onDiscard` should also reset the form's fields. */
 export function DraftRestoredNote({ onDiscard, onDismiss }: { onDiscard: () => void; onDismiss?: () => void }) {
   return (
-    <div role="status" className="tick-in flex items-center gap-3 rounded-2xl border border-line bg-tint/60 py-2 pr-2 pl-4 text-sm text-ink">
+    <div role="status" className="tick-in flex items-center gap-3 rounded-card border border-line bg-tint/60 py-2 pr-2 pl-4 text-sm text-ink">
       <RotateCcw className="size-4 shrink-0 text-muted" aria-hidden />
       <p className="min-w-0 flex-1">Restored your unsaved draft.</p>
       <button type="button" onClick={onDiscard} className="press hit-44 inline-flex h-9 items-center rounded-full border border-line bg-surface px-3.5 text-[13px] font-semibold text-ink hover:bg-tint">

@@ -19,7 +19,7 @@ export function LockedNote({ reason }: { reason: ExitReason | null }) {
   }, [reason]);
   if (!reason) return null;
   return (
-    <div role="status" className="mb-4 flex items-start gap-2.5 rounded-2xl border border-gold/40 bg-gold-soft/50 p-3.5 text-sm text-ink">
+    <div role="status" className="mb-4 flex items-start gap-2.5 rounded-card border border-gold/40 bg-gold-soft/50 p-3.5 text-sm text-ink">
       <Lock className="mt-0.5 size-4 shrink-0 text-gold-ink" aria-hidden />
       <div>
         <p>{LOCK_MESSAGE[reason]}</p>

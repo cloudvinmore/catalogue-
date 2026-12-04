@@ -74,10 +74,10 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           mockMode={isGstMockMode()}
         />
       ) : null}
-      {c.notes ? <p className="rounded-2xl border border-line bg-surface px-4 py-3 text-sm whitespace-pre-line text-ink-2">{c.notes}</p> : null}
+      {c.notes ? <p className="rounded-card border border-line bg-surface px-4 py-3 text-sm whitespace-pre-line text-ink-2">{c.notes}</p> : null}
 
       {isAttendingThis ? (
-        <section aria-label="Active visit" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/35 bg-surface p-4 sm:p-5">
+        <section aria-label="Active visit" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-primary/35 bg-surface p-4 sm:p-5">
           <div>
             <p className="micro text-primary">Currently attending</p>
             <p className="mt-1 text-sm font-medium text-ink">Active customer visit in progress.</p>
@@ -98,7 +98,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       ) : (
         <div className="flex flex-col gap-3">
           {attendingOther && activeCustomer ? (
-            <p role="status" className="rounded-2xl border border-accent/35 bg-accent/[0.08] px-4 py-3 text-sm text-ink">
+            <p role="status" className="rounded-card border border-accent/35 bg-accent/[0.08] px-4 py-3 text-sm text-ink">
               Currently attending <span className="font-semibold">{activeCustomer.business_name || activeCustomer.full_name}</span>. Starting a visit here will switch your active session.
             </p>
           ) : null}
@@ -106,7 +106,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
         </div>
       )}
 
-      <section className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
+      <section className="rounded-card border border-line bg-surface p-5 sm:p-6">
         <h2 className="mb-4 font-display text-[22px] leading-tight font-medium tracking-[-0.01em]">Contact</h2>
         <dl className="divide-y divide-line border-t border-line text-sm">
           <div className="grid gap-1.5 py-3 sm:grid-cols-[11rem_1fr] sm:items-center sm:gap-4">
@@ -153,14 +153,14 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       {gst ? (
         <CustomerGst customerId={c.id} profile={gst.profile} fetchedAt={gst.fetchedAt} expired={gst.expired} />
       ) : c.gstin ? (
-        <section className="rounded-2xl border border-line bg-tint/40 p-5 text-sm sm:p-6">
+        <section className="rounded-card border border-line bg-tint/40 p-5 text-sm sm:p-6">
           <p className="font-semibold text-ink">GST health has not been checked yet.</p>
           <p className="mt-1 text-muted">Start a visit from the form, or open this customer from the GST check to run it.</p>
         </section>
       ) : null}
 
       {cardFront || cardBack ? (
-        <section className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
+        <section className="rounded-card border border-line bg-surface p-5 sm:p-6">
           <h2 className="mb-4 font-display text-[22px] leading-tight font-medium tracking-[-0.01em]">Visiting card</h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {[
@@ -169,7 +169,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
             ].map((s) =>
               s.url ? (
                 <figure key={s.label} className="flex flex-col gap-2">
-                  <a href={s.url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border border-line bg-tint/30 transition-colors hover:border-line-strong">
+                  <a href={s.url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-panel border border-line bg-tint/30 transition-colors hover:border-line-strong">
                     <img src={s.url} alt={`${s.label} of the visiting card`} loading="lazy" className="aspect-[3/2] w-full object-cover" />
                   </a>
                   <figcaption className="micro text-muted">{s.label}</figcaption>
@@ -180,7 +180,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
         </section>
       ) : null}
 
-      <section className="overflow-hidden rounded-2xl border border-line bg-surface">
+      <section className="overflow-hidden rounded-card border border-line bg-surface">
         <h2 className="border-b border-line px-5 py-4 font-display text-[22px] leading-tight font-medium tracking-[-0.01em] sm:px-6">Visits</h2>
         <ol className="divide-y divide-line">
           {visits.map((v) => (
@@ -215,7 +215,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       </section>
 
       {drafts.length ? (
-        <section className="overflow-hidden rounded-2xl border border-line bg-surface">
+        <section className="overflow-hidden rounded-card border border-line bg-surface">
           <h2 className="border-b border-line px-5 py-4 font-display text-[22px] leading-tight font-medium tracking-[-0.01em] sm:px-6">Drafts and PIs</h2>
           <ul className="divide-y divide-line text-sm">
             {drafts.map((d) => (
@@ -248,7 +248,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       ) : null}
 
       {claims.length ? (
-        <section className="overflow-hidden rounded-2xl border border-line bg-surface">
+        <section className="overflow-hidden rounded-card border border-line bg-surface">
           <h2 className="border-b border-line px-5 py-4 font-display text-[22px] leading-tight font-medium tracking-[-0.01em] sm:px-6">Claims linked to this customer</h2>
           <ul className="divide-y divide-line text-sm">
             {claims.map((cl) => (

@@ -53,7 +53,7 @@ export function GstHealthCard({
     profile.status === 'Active' ? 'border-ok/25 bg-ok/[0.07] text-ok' : 'border-danger/25 bg-danger/[0.06] text-danger';
 
   return (
-    <section aria-label="GST health" className={cn('rounded-2xl border border-line bg-surface p-5 sm:p-6', className)}>
+    <section aria-label="GST health" className={cn('rounded-card border border-line bg-surface p-5 sm:p-6', className)}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <h3 className="font-display text-[22px] leading-snug font-medium tracking-[-0.01em] text-ink break-words">{profile.legalName ?? 'GST registration'}</h3>
@@ -82,7 +82,7 @@ export function GstHealthCard({
       </dl>
 
       {profile.filings.length ? (
-        <div className="mt-4 flex flex-col gap-3 rounded-xl border border-line bg-tint/45 p-4">
+        <div className="mt-4 flex flex-col gap-3 rounded-panel border border-line bg-tint/45 p-4">
           <p className="text-sm text-ink-2">
             <span className="font-semibold text-ink tabular-nums">
               {onTime} of {total}

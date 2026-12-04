@@ -17,7 +17,6 @@ import { Avatar } from '@/components/avatar';
 import { BrandThemeScope } from '@/components/brand-theme-scope';
 import { BottomNav, SideNav } from '@/components/nav-links';
 import { PasskeyPrompt } from '@/components/passkey-prompt';
-import { ThemeToggle } from '@/components/theme-toggle';
 import { TopBar } from '@/components/top-bar';
 
 export default async function InternalLayout({ children }: { children: React.ReactNode }) {
@@ -52,21 +51,20 @@ export default async function InternalLayout({ children }: { children: React.Rea
         </div>
         <div className="shrink-0 border-t border-line p-3">
           <div className="flex items-center gap-1">
-            <Link href="/account" className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl px-1.5 py-1 transition-colors hover:bg-tint/60" title="Account, Face ID and fingerprint">
+            <Link href="/account" className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-panel px-1.5 py-1 transition-colors hover:bg-tint/60" title="Account, Face ID and fingerprint">
               <Avatar name={profile.full_name} src={profile.avatarUrl} />
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="block truncate text-sm font-semibold text-ink">{profile.full_name}</span>
                 <span className="mt-0.5 block truncate text-xs text-muted">{profile.department && profile.department !== ROLE_LABEL[profile.role] ? `${ROLE_LABEL[profile.role]}, ${profile.department}` : ROLE_LABEL[profile.role]}</span>
               </span>
             </Link>
-            <ThemeToggle className="size-11 shrink-0 text-muted hover:text-ink" />
           </div>
           <div className="mt-2 grid grid-cols-2 gap-2">
-            <LockNowButton className="press flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-paper px-2.5 text-sm font-medium whitespace-nowrap text-ink transition-colors hover:bg-tint">
+            <LockNowButton className="press flex min-h-11 items-center justify-center gap-2 rounded-panel border border-line bg-paper px-2.5 text-sm font-medium whitespace-nowrap text-ink transition-colors hover:bg-tint">
               <Lock className="size-4 text-muted" aria-hidden /> Lock now
             </LockNowButton>
             <form action={signOut}>
-              <button type="submit" className="press flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-line bg-paper px-2.5 text-sm font-medium whitespace-nowrap text-ink transition-colors hover:bg-tint">
+              <button type="submit" className="press flex min-h-11 w-full items-center justify-center gap-2 rounded-panel border border-line bg-paper px-2.5 text-sm font-medium whitespace-nowrap text-ink transition-colors hover:bg-tint">
                 <LogOut className="size-4 text-muted" aria-hidden /> Sign out
               </button>
             </form>
@@ -76,7 +74,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
 
       <div className="flex min-h-dvh flex-col">
         <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} customer={viewer.customer} brand={brand} priceLocked={viewer.priceLocked} draftCount={draftCount} ordersPlacement={ordersPlacement} />
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 lg:px-10 lg:pb-16">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 lg:px-10 lg:pb-16">
           <OfflineStrip />
           <PasskeyPrompt userId={profile.id} />
           <DraftKeeper userId={profile.id} ownerDoor={profile.role === 'super_admin'}>

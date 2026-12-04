@@ -1,6 +1,8 @@
 'use server';
 
 import { removeMedia } from '@/lib/storage-urls';
+import { canEditOwnAvatar } from '@/lib/auth/permissions';
+import { PHOTO_LOCKED } from '@/lib/staff-card-write';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { authorize } from '@/lib/auth/session';
@@ -35,8 +37,8 @@ const ownCardSchema = z.strictObject({
 });
 
 /**
- * Your OWN phone, card choice and photo. update_own_card (015) writes only those columns of auth.uid(); there is no way
- * to change a role, flag or the card link from here.
+ * Your OWN phone, card choice and (for those allowed, see canEditOwnAvatar) photo. update_own_card (015) writes only those
+ * columns of auth.uid(); there is no way to change a role, flag or the card link from here.
  */
 export async function updateOwnCard(input: unknown): Promise<ActionResult> {
   const auth = await authorize(INTERNAL_ROLES);
@@ -45,6 +47,8 @@ export async function updateOwnCard(input: unknown): Promise<ActionResult> {
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'That change is not valid.' };
   const own = auth.profile.id;
   const { phone, avatar_path } = parsed.data;
+  // Before Storage or the database is touched. 017 enforces the same rule in Postgres.
+  if (avatar_path !== undefined && !canEditOwnAvatar(auth.profile)) return { ok: false, error: PHOTO_LOCKED };
   if (avatar_path && !avatar_path.startsWith(`${own}/`)) return { ok: false, error: 'That photo is not valid.' };
 
   const supabase = await createClient();

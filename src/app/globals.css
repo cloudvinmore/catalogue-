@@ -1,10 +1,11 @@
-@import 'tailwindcss';
+/* Scan src/ only: the skill docs in .claude/ hold example classes (dark:*, gray-*) that would otherwise ship to every page. */
+@import 'tailwindcss' source('../');
 
 /*
-  INDFURN design system: architectural furniture gallery. App-wide: Gallery Alabaster (light) / Obsidian Carbon (dark).
-  Brand palettes (`data-brand-theme="vesla" | "wonderwud"`) apply ONLY on the catalogue and product screens; every other
-  screen is `default`. Never stark #FFFFFF or harsh #000000. Light and dark via `html.dark`. DESIGN.md explains the roles;
-  every text pair below meets WCAG AA (checked for all six palettes).
+  INDFURN design system: architectural furniture gallery, light only. App-wide: Gallery Alabaster. Brand palettes
+  (`data-brand-theme="vesla" | "wonderwud"`) apply ONLY on the catalogue and product screens; every other screen is `default`.
+  There is no dark mode: the catalogue photos are pale gallery interiors and belong on light grounds. Never stark #FFFFFF or
+  harsh #000000. DESIGN.md explains the roles; every text pair below meets WCAG AA (checked for all three palettes).
 
   Semantic tokens:
     paper        page canvas
@@ -18,6 +19,8 @@
     muted        helper text
     primary      CTA and active pills (+ primary-hover, on-primary)
     gold         brushed champagne accent (+ gold-ink for text, gold-soft for fills)
+    shadow-tint  the palette's shadow colour (graphite / warm umber / forest umber): every shadow is mixed from it, never from ink
+    highlight    the specular top edge that raised and glass surfaces catch (porcelain / linen white)
 */
 
 /* Registered as colours so a theme change fades instead of snapping (browsers without @property just switch). */
@@ -38,6 +41,8 @@
 @property --gold-ink { syntax: '<color>'; inherits: true; initial-value: #785f37; }
 @property --gold-soft { syntax: '<color>'; inherits: true; initial-value: #efebe2; }
 @property --accent-soft { syntax: '<color>'; inherits: true; initial-value: #e4e4df; }
+@property --shadow-tint { syntax: '<color>'; inherits: true; initial-value: #1a1a17; }
+@property --highlight { syntax: '<color>'; inherits: true; initial-value: rgb(255 255 255 / 0.72); }
 
 /* Gallery Alabaster */
 :root,
@@ -63,33 +68,8 @@
   --accent: #9e622b;
   --accent-strong: #7d4c1f;
   --danger: #9b3a33;
-}
-
-/* Obsidian Carbon */
-html.dark,
-html.dark[data-brand-theme='default'],
-html.dark [data-brand-theme='default'] {
-  --paper: #0d0e10;
-  --surface: #15171a;
-  --tint: #1d2024;
-  --soft: #25292e;
-  --accent-soft: #25292e;
-  --line: #272b31;
-  --line-strong: #3a4049;
-  --field: #5e6673;
-  --ink: #f2f2ef;
-  --ink-2: #c8cbd0;
-  --muted: #8e95a0;
-  --primary: #f0efea;
-  --primary-hover: #dfddd6;
-  --on-primary: #111214;
-  --gold: #c9ad7d;
-  --gold-ink: #dec496;
-  --gold-soft: #211e18;
-  --ok: #6ba888;
-  --accent: #d69b5c;
-  --accent-strong: #e3ad72;
-  --danger: #e07a72;
+  --shadow-tint: #1a1a17;
+  --highlight: rgb(255 255 255 / 0.72);
 }
 
 /* VESLA, Terracotta and Porcelain (light) */
@@ -111,28 +91,9 @@ html.dark [data-brand-theme='default'] {
   --gold: #a8764c;
   --gold-ink: #7c5232;
   --gold-soft: #f3e7dc;
-}
-
-/* VESLA, smoked terracotta obsidian (dark) */
-html.dark[data-brand-theme='vesla'],
-html.dark [data-brand-theme='vesla'] {
-  --paper: #120f0e;
-  --surface: #1b1715;
-  --tint: #241e1b;
-  --soft: #2e2522;
-  --accent-soft: #2e2522;
-  --line: #2f2724;
-  --line-strong: #463b36;
-  --field: #76675f;
-  --ink: #f3ede8;
-  --ink-2: #d3c7bf;
-  --muted: #a39188;
-  --primary: #dc8770;
-  --primary-hover: #e69a85;
-  --on-primary: #1a100d;
-  --gold: #d8a47b;
-  --gold-ink: #ebbf9b;
-  --gold-soft: #2b201a;
+  /* Warm umber shadows and a porcelain glaze edge. */
+  --shadow-tint: #3a1d13;
+  --highlight: rgb(255 251 247 / 0.8);
 }
 
 /* Wonderwud, Linen, Deep Forest and Brushed Brass (light) */
@@ -154,31 +115,12 @@ html.dark [data-brand-theme='vesla'] {
   --gold: #a88b54;
   --gold-ink: #76602f;
   --gold-soft: #efe9d9;
+  /* Forest umber shadows and a linen edge. */
+  --shadow-tint: #13241b;
+  --highlight: rgb(255 253 245 / 0.8);
 }
 
-/* Wonderwud, forest obsidian (dark) */
-html.dark[data-brand-theme='wonderwud'],
-html.dark [data-brand-theme='wonderwud'] {
-  --paper: #0e1311;
-  --surface: #151c19;
-  --tint: #1c2521;
-  --soft: #23302a;
-  --accent-soft: #23302a;
-  --line: #26302b;
-  --line-strong: #3a4741;
-  --field: #62726a;
-  --ink: #eef0ea;
-  --ink-2: #c6cfc9;
-  --muted: #8e9c94;
-  --primary: #8fbaa2;
-  --primary-hover: #a2c8b3;
-  --on-primary: #0d1411;
-  --gold: #cdb07a;
-  --gold-ink: #e0c797;
-  --gold-soft: #25221a;
-}
-
-/* Smooth palette change when the brand pool or mode switches. Time is cut to ~0 by the reduced-motion rule below. */
+/* Smooth palette change when the brand pool switches. Time is cut to ~0 by the reduced-motion rule below. */
 html,
 [data-brand-theme] {
   transition:
@@ -198,12 +140,9 @@ html,
     --gold-soft 0.3s ease,
     --ink 0.3s ease,
     --ink-2 0.3s ease,
-    --muted 0.3s ease;
-}
-
-[data-brand-theme='vesla'] .brand-signature-bar,
-[data-brand-theme='wonderwud'] .brand-signature-bar {
-  display: block;
+    --muted 0.3s ease,
+    --shadow-tint 0.3s ease,
+    --highlight 0.3s ease;
 }
 
 :root {
@@ -211,9 +150,11 @@ html,
   --brand-vesla: #9a4330;
   --brand-wonderwud: #1e4d3b;
   --brand-general: #6b6e62;
-  /* Fixed dark scrim for photo captions and the camera viewport: always dark, whichever theme or mode is active. */
+  /* Fixed dark scrim for photo captions, the camera viewport and glass controls over media: always dark, in every palette. */
   --scrim: #111214;
   --on-scrim: #f5f5f2;
+  /* The scanner's lock-on green: bright enough to read over the camera image (the `ok` green is for light surfaces). */
+  --scan-ok: #8fdcae;
   --radius: 16px;
   /* Architectural ease: fast start, long settle. Every UI transition uses it (DESIGN.md, Motion). */
   --ease-arch: cubic-bezier(0.22, 1, 0.36, 1);
@@ -236,6 +177,7 @@ html,
   --color-field: var(--field);
   --color-scrim: var(--scrim);
   --color-on-scrim: var(--on-scrim);
+  --color-scan-ok: var(--scan-ok);
   --color-muted: var(--muted);
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
@@ -251,10 +193,21 @@ html,
   --radius-md: 12px;
   --radius-lg: var(--radius);
   --radius-xl: 20px;
+  /* DESIGN.md radii by job: rounded-tag, -field, -card, -panel, -gallery. */
+  --radius-tag: 8px;
+  --radius-field: 12px;
+  --radius-card: 16px;
+  --radius-panel: 20px;
+  --radius-gallery: 28px;
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
-  --shadow-float: 0 1px 2px color-mix(in srgb, var(--ink) 6%, transparent), 0 14px 36px -14px color-mix(in srgb, var(--ink) 24%, transparent);
-  --shadow-lift: 0 1px 2px color-mix(in srgb, var(--ink) 5%, transparent), 0 8px 22px -12px color-mix(in srgb, var(--ink) 18%, transparent);
+  /* Palette-matched depth, mixed from --shadow-tint (never --ink): contact for resting surfaces, lift for raised cards,
+     float for menus, sheets, the dock and the toast (float also carries the specular top edge). */
+  --shadow-sm: 0 1px 1px color-mix(in srgb, var(--shadow-tint) 5%, transparent), 0 2px 6px -2px color-mix(in srgb, var(--shadow-tint) 9%, transparent);
+  --shadow-contact: 0 1px 1px color-mix(in srgb, var(--shadow-tint) 4%, transparent), 0 2px 6px -2px color-mix(in srgb, var(--shadow-tint) 7%, transparent);
+  --shadow-lift: 0 1px 2px color-mix(in srgb, var(--shadow-tint) 6%, transparent), 0 4px 10px -4px color-mix(in srgb, var(--shadow-tint) 8%, transparent), 0 16px 32px -16px color-mix(in srgb, var(--shadow-tint) 16%, transparent);
+  --shadow-float: inset 0 1px 0 var(--highlight), 0 1px 2px color-mix(in srgb, var(--shadow-tint) 7%, transparent), 0 8px 18px -8px color-mix(in srgb, var(--shadow-tint) 12%, transparent), 0 24px 48px -20px color-mix(in srgb, var(--shadow-tint) 24%, transparent);
+  --shadow-sheen: inset 0 1px 0 var(--highlight);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-arch: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -298,13 +251,101 @@ html,
   animation: tick-in 180ms var(--ease-arch) both;
 }
 
-/* Tactile press for cards, chips and swatches (buttons carry it in buttonVariants). */
+/* Tactile press for cards and large surfaces: goes down in 90ms (feels instant), comes back over 200ms. */
 @utility press {
   transition-property: transform, background-color, border-color, color, box-shadow, opacity;
   transition-duration: 200ms;
   transition-timing-function: var(--ease-arch);
   &:active {
     transform: scale(0.98);
+    transition-duration: 90ms;
+  }
+}
+
+/* The same press for small controls (pills, chips, swatches, steppers, dock tabs): a touch deeper, since they are small. */
+@utility press-sm {
+  transition-property: transform, background-color, border-color, color, box-shadow, opacity;
+  transition-duration: 200ms;
+  transition-timing-function: var(--ease-arch);
+  &:active {
+    transform: scale(0.97);
+    transition-duration: 90ms;
+  }
+}
+
+/* A soft fade for text that swaps in place (finish name, labels). */
+@utility fade-in {
+  animation: fade-in 220ms var(--ease-arch) both;
+}
+
+/*
+  The sign-in doors' one authored moment: the INDFURN wordmark comes into focus (blur 6px to crisp, 6px rise, 700ms), then the
+  caption and the sign-in card follow. `--d` delays a part. Runs once per page load; reduced motion keeps the fade only.
+*/
+@utility door-in {
+  animation: door-in 700ms var(--ease-arch) both;
+  animation-delay: var(--d, 0ms);
+}
+
+/*
+  Architectural glass for chrome that floats over content (top bar, bottom dock). The palette's surface at 78%, blurred and
+  saturated so photos scrolling beneath turn into soft colour, never a muddy grey. Without backdrop-filter it is a near-solid
+  surface. Pair with shadow-float or shadow-sheen for the specular top edge. Never on a surface with nothing behind it.
+*/
+@utility glass {
+  background-color: color-mix(in srgb, var(--surface) 95%, transparent);
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    background-color: color-mix(in srgb, var(--surface) 78%, transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(170%);
+    backdrop-filter: blur(20px) saturate(170%);
+  }
+}
+
+/*
+  The public ID credential (/id/<token>): one light sweep across the card on load (900ms, after the card settles), a brass-tinted
+  sheen rather than a white flash. Transform and opacity only; hidden under reduced motion.
+*/
+@utility credential-sweep {
+  position: absolute;
+  top: -10%;
+  bottom: -10%;
+  left: 0;
+  z-index: 2;
+  width: 42%;
+  pointer-events: none;
+  background-image: linear-gradient(
+    100deg,
+    transparent 15%,
+    color-mix(in srgb, var(--gold) 14%, transparent) 40%,
+    rgb(255 255 255 / 0.6) 50%,
+    color-mix(in srgb, var(--gold) 14%, transparent) 60%,
+    transparent 85%
+  );
+  opacity: 0;
+  animation: credential-sweep 900ms var(--ease-arch) 420ms both;
+}
+
+/* The credential's page: alabaster with two soft light pools (brass from the top, palette shade low right). CSS only. */
+@utility credential-backdrop {
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(120% 70% at 50% -12%, color-mix(in srgb, var(--gold) 16%, transparent), transparent 62%),
+    radial-gradient(90% 60% at 100% 105%, color-mix(in srgb, var(--shadow-tint) 7%, transparent), transparent 70%),
+    radial-gradient(70% 45% at 0% 70%, color-mix(in srgb, var(--gold-soft) 70%, transparent), transparent 70%);
+}
+
+/*
+  Dark glass for controls over photos and video (hero pill, slide dots, progress). Fixed scrim at 62% keeps on-scrim text at
+  4.5:1 even over a white banner (blur adds no contrast); a faint light hairline and top edge give it the cut-glass look.
+*/
+@utility glass-scrim {
+  background-color: color-mix(in srgb, var(--scrim) 78%, transparent);
+  border: 1px solid color-mix(in srgb, var(--on-scrim) 18%, transparent);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16);
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    background-color: color-mix(in srgb, var(--scrim) 62%, transparent);
+    -webkit-backdrop-filter: blur(16px) saturate(150%);
+    backdrop-filter: blur(16px) saturate(150%);
   }
 }
 
@@ -350,10 +391,6 @@ html,
     -webkit-tap-highlight-color: transparent;
     scroll-padding-top: 5rem;
     color-scheme: light;
-  }
-
-  html.dark {
-    color-scheme: dark;
   }
 
   body {
@@ -433,6 +470,34 @@ html,
   }
 }
 
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes credential-sweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-140%) skewX(-16deg);
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(330%) skewX(-16deg);
+  }
+}
+
+@keyframes door-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+    filter: blur(6px);
+  }
+}
+
 @keyframes hero-progress {
   from {
     transform: scaleX(0);
@@ -442,12 +507,100 @@ html,
   }
 }
 
+/*
+  Sheets (native <dialog>, src/components/sheet.tsx): open by sliding up 24px on phones and tablets or settling from 0.97 on
+  desktop, over 320ms, with the scrim and a 6px blur fading in behind; close in 180ms. Pure CSS (@starting-style +
+  allow-discrete): browsers without it just open and close at once.
+*/
+@layer components {
+  .sheet-dialog {
+    opacity: 1;
+    transform: none;
+    transition:
+      transform 320ms var(--ease-arch),
+      opacity 240ms var(--ease-arch),
+      overlay 320ms allow-discrete,
+      display 320ms allow-discrete;
+  }
+  .sheet-dialog:not([open]) {
+    opacity: 0;
+    transform: translateY(24px);
+    transition-duration: 180ms;
+  }
+  @starting-style {
+    .sheet-dialog[open] {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+  }
+  .sheet-dialog::backdrop {
+    background-color: transparent;
+    -webkit-backdrop-filter: blur(0);
+    backdrop-filter: blur(0);
+    transition:
+      background-color 280ms var(--ease-arch),
+      backdrop-filter 280ms var(--ease-arch),
+      -webkit-backdrop-filter 280ms var(--ease-arch),
+      overlay 280ms allow-discrete,
+      display 280ms allow-discrete;
+  }
+  .sheet-dialog[open]::backdrop {
+    background-color: color-mix(in srgb, var(--scrim) 45%, transparent);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+  @starting-style {
+    .sheet-dialog[open]::backdrop {
+      background-color: transparent;
+      -webkit-backdrop-filter: blur(0);
+      backdrop-filter: blur(0);
+    }
+  }
+  @media (width >= 64rem) {
+    .sheet-dialog:not([open]) {
+      transform: scale(0.97);
+    }
+    @starting-style {
+      .sheet-dialog[open] {
+        transform: scale(0.97);
+      }
+    }
+  }
+}
+
+/*
+  Reduced motion: movement goes, feedback stays. Entrances and number settles become plain fades, presses stop scaling, sheets
+  fade without sliding, and nothing waits on a stagger. Colour, opacity and focus transitions keep working, so a confirmation
+  is still seen. (motion/react follows the same rule through MotionConfig reducedMotion="user".)
+*/
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
+  .page-title,
+  .reveal,
+  .stagger-in,
+  .door-in {
+    animation-name: fade-in !important;
     animation-delay: 0s !important;
-    transition-duration: 0.01ms !important;
+  }
+  .tick-in {
+    animation-name: fade-in !important;
+  }
+  .credential-sweep {
+    display: none;
+  }
+  .press:active,
+  .press-sm:active {
+    transform: none;
+  }
+  :active {
+    scale: none !important;
+  }
+  .sheet-dialog,
+  .sheet-dialog:not([open]) {
+    transform: none !important;
+  }
+  @starting-style {
+    .sheet-dialog[open] {
+      transform: none !important;
+    }
   }
 }

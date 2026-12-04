@@ -209,7 +209,7 @@ export function EmployeesView({ employees, currentUserId }: { employees: Employe
       </div>
 
       {selected.size ? (
-        <div className="grid grid-cols-[1fr_auto] gap-2 rounded-2xl border border-line bg-surface p-3 sm:flex sm:flex-wrap sm:items-center">
+        <div className="grid grid-cols-[1fr_auto] gap-2 rounded-card border border-line bg-surface p-3 sm:flex sm:flex-wrap sm:items-center">
           <Select value={codeType} onChange={(e) => setCodeType(e.target.value as CodeType)} className="col-span-2 w-full sm:w-auto" aria-label="What to print">
             <option value="card">ID card (QR and barcode)</option>
             <option value="qr-link">Verification QR labels</option>
@@ -230,9 +230,9 @@ export function EmployeesView({ employees, currentUserId }: { employees: Employe
 
       {flat ? (
         visible.length ? (
-          <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">{visible.map((e) => row(e))}</ul>
+          <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">{visible.map((e) => row(e))}</ul>
         ) : (
-          <p className="rounded-xl border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-muted">Nobody matches. Clear a filter or the search.</p>
+          <p className="rounded-panel border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-muted">Nobody matches. Clear a filter or the search.</p>
         )
       ) : (
         <div className="flex flex-col gap-3">
@@ -241,7 +241,7 @@ export function EmployeesView({ employees, currentUserId }: { employees: Employe
             const isOpen = open.has(m.id) || (filtering && shown.length > 0);
             const active = team.filter((e) => e.is_active).length;
             return (
-              <section key={m.id} className="overflow-hidden rounded-2xl border border-line bg-surface">
+              <section key={m.id} className="overflow-hidden rounded-panel border border-line bg-surface">
                 <h2>
                   <button
                     type="button"
@@ -275,7 +275,7 @@ export function EmployeesView({ employees, currentUserId }: { employees: Employe
                 </h2>
                 <Expand open={isOpen}>
                   <div className="border-t border-line">
-                    <ul className="divide-y divide-line bg-paper">{row(m, 'own')}</ul>
+                    <ul className="divide-y divide-line bg-tint/40">{row(m, 'own')}</ul>
                     {shown.length ? (
                       <ul className="divide-y divide-line border-t border-line" aria-label={`${m.full_name}’s team`}>
                         {shown.map((e) => row(e))}
@@ -301,13 +301,13 @@ export function EmployeesView({ employees, currentUserId }: { employees: Employe
             );
           })}
           {direct.length ? (
-            <section className="overflow-hidden rounded-2xl border border-line bg-surface">
+            <section className="overflow-hidden rounded-panel border border-line bg-surface">
               <h2 className="border-b border-line px-4 py-3 font-semibold">Direct and independent staff</h2>
               <ul className="divide-y divide-line">{direct.map((e) => row(e))}</ul>
             </section>
           ) : null}
           {!teams.length && !direct.length ? (
-            <p className="rounded-xl border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-muted">Nobody matches. Clear a filter.</p>
+            <p className="rounded-panel border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-muted">Nobody matches. Clear a filter.</p>
           ) : null}
         </div>
       )}
@@ -606,7 +606,7 @@ function EmployeeItem({
       </div>
 
       <Expand open={open}>
-        <div className="mt-3 flex flex-col gap-4 rounded-md border border-line bg-surface p-3">
+        <div className="mt-3 flex flex-col gap-4 border-t border-line pt-4 pb-1 sm:pl-11">
           <div>
             <p className="mb-2 text-sm font-medium">Features</p>
             <PermissionSwitches
@@ -666,7 +666,7 @@ function EmployeeItem({
               <Input value={form.emergency_phone} inputMode="tel" onChange={(ev) => setForm({ ...form, emergency_phone: ev.target.value })} />
             </Field>
             <div className="flex items-end">
-              <Button variant="dark" disabled={pending} onClick={() => run(() => updateEmployee({ id: e.id, ...form }), 'Details saved.')}>
+              <Button disabled={pending} onClick={() => run(() => updateEmployee({ id: e.id, ...form }), 'Details saved.')}>
                 Save details
               </Button>
             </div>

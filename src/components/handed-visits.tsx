@@ -31,7 +31,7 @@ export function HandedVisits({ visits }: { visits: HandedVisit[] }) {
   }
 
   return (
-    <section aria-labelledby="handed-h" className="rounded-2xl border border-primary/35 bg-surface p-4">
+    <section aria-labelledby="handed-h" className="rounded-card border border-primary/35 bg-surface p-4">
       <h2 id="handed-h" className="text-sm font-semibold text-ink">
         Handed to you
       </h2>

@@ -1,5 +1,6 @@
 import { SEGMENT_LABEL, SEGMENT_SHORT, type HealthStatus, type Segment } from '@/lib/customer-shared';
 import { HEALTH_LABEL } from '@/lib/gst/types';
+import { StatusDot } from '@/components/ledger';
 import { cn } from '@/lib/utils';
 
 const HEALTH_STYLE: Record<HealthStatus, { dot: string; chip: string }> = {
@@ -17,6 +18,15 @@ export function HealthBadge({ status, className }: { status: HealthStatus; class
       <span className={cn('size-1.5 rounded-full', s.dot)} aria-hidden />
       {status === 'NOT_CHECKED' ? 'GST not checked' : `GST ${HEALTH_LABEL[status].toLowerCase()}`}
     </span>
+  );
+}
+
+/** The ledger's quieter GST health: the same dot and words, no chip. */
+export function HealthDot({ status, className }: { status: HealthStatus; className?: string }) {
+  return (
+    <StatusDot dot={HEALTH_STYLE[status].dot} className={className}>
+      {status === 'NOT_CHECKED' ? 'GST not checked' : `GST ${HEALTH_LABEL[status].toLowerCase()}`}
+    </StatusDot>
   );
 }
 

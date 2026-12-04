@@ -67,7 +67,7 @@ export function BannerPreview({
           onFocus(slide.path, clamp(slide.fx + move[0]), clamp(slide.fy + move[1]));
         }}
         style={{ aspectRatio: screen.width / height }}
-        className={cn('relative w-full cursor-crosshair touch-manipulation overflow-hidden rounded-xl border border-line bg-tint', screen.preview)}
+        className={cn('relative w-full cursor-crosshair touch-manipulation overflow-hidden rounded-panel border border-line bg-tint', screen.preview)}
       >
         {slide.kind === 'video' ? (
           <video
@@ -85,7 +85,7 @@ export function BannerPreview({
         ) : (
           <img src={slide.url} alt="" width={slide.w} height={slide.h} draggable={false} className="size-full object-cover" style={{ objectPosition: focalPosition(slide) }} />
         )}
-        <span aria-hidden className="pointer-events-none absolute inset-[15%] rounded-md border border-dashed border-line-strong" />
+        <span aria-hidden className="pointer-events-none absolute inset-[15%] rounded-field border border-dashed border-line-strong" />
         <span
           aria-hidden
           className="pointer-events-none absolute size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-on-scrim bg-primary shadow-float"

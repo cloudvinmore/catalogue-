@@ -13,7 +13,7 @@ const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day
 export function ReturningVisitorCard({ match, onStart, starting, error, next }: { match: CustomerMatch; onStart: () => void; starting: boolean; error?: string | null; next?: string }) {
   const regular = match.visit_count >= 3;
   return (
-    <section aria-label="Returning visitor" className="rounded-2xl border border-line-strong bg-surface p-5 sm:p-6">
+    <section aria-label="Returning visitor" className="rounded-card border border-line-strong bg-surface p-5 sm:p-6">
       <div className="flex items-start gap-3.5">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-full border border-line bg-tint text-primary">
           <Repeat2 className="size-4" strokeWidth={1.7} aria-hidden />
@@ -36,16 +36,16 @@ export function ReturningVisitorCard({ match, onStart, starting, error, next }: 
       </div>
 
       <dl className="mt-5 grid grid-cols-3 gap-2.5 text-center">
-        <div className="min-w-0 rounded-xl border border-line bg-tint/45 px-2.5 py-3">
+        <div className="min-w-0 rounded-panel border border-line bg-tint/45 px-2.5 py-3">
           <dt className="micro text-muted">Visits</dt>
           <dd className="mt-1 text-xl font-semibold text-ink tabular-nums">{match.visit_count}</dd>
           {regular ? <p className="mt-0.5 text-[11px] font-medium text-accent-strong">Regular</p> : null}
         </div>
-        <div className="min-w-0 rounded-xl border border-line bg-tint/45 px-2.5 py-3">
+        <div className="min-w-0 rounded-panel border border-line bg-tint/45 px-2.5 py-3">
           <dt className="micro text-muted">Last visit</dt>
           <dd className="mt-1.5 text-sm font-semibold text-ink tabular-nums">{fmtDate(match.last_visited_at)}</dd>
         </div>
-        <div className="min-w-0 rounded-xl border border-line bg-tint/45 px-2.5 py-3">
+        <div className="min-w-0 rounded-panel border border-line bg-tint/45 px-2.5 py-3">
           <dt className="micro text-muted">Drafts / PIs</dt>
           <dd className="mt-1 text-xl font-semibold text-ink tabular-nums">{match.draft_count}</dd>
         </div>

@@ -99,7 +99,7 @@ export function ProductQrPrint({
               <label
                 key={f.value}
                 className={cn(
-                  'flex min-h-14 cursor-pointer flex-col items-center justify-center rounded-xl border px-2 py-1.5 text-center text-[13px] transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary',
+                  'flex min-h-14 cursor-pointer flex-col items-center justify-center rounded-panel border px-2 py-1.5 text-center text-[13px] transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary',
                   layout === f.value ? 'border-primary bg-primary/[0.08] font-semibold text-ink' : 'border-line bg-surface text-ink-2 hover:bg-tint',
                 )}
               >
@@ -133,7 +133,7 @@ export function ProductQrPrint({
           </div>
         ) : null}
 
-        <ul className="flex flex-col divide-y divide-line overflow-hidden rounded-xl border border-line">
+        <ul className="flex flex-col divide-y divide-line overflow-hidden rounded-panel border border-line">
           {items.map((i) => {
             const on = picked.has(i.key);
             const n = countFor(i);

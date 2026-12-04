@@ -284,7 +284,7 @@ export function OnboardingForm({
 
       {draft.restored && draftNote ? <DraftRestoredNote onDiscard={discardDraft} onDismiss={() => setDraftNote(false)} /> : null}
 
-      <div ref={formRef} className="flex flex-col gap-5 rounded-3xl border border-line bg-surface p-5 sm:p-7">
+      <div ref={formRef} className="flex flex-col gap-5 rounded-panel border border-line bg-surface p-5 sm:p-7">
         <Field label="Name" error={fieldErrors.full_name || undefined}>
           <Input
             value={fullName}
@@ -374,7 +374,7 @@ export function OnboardingForm({
                   fix('segment');
                 }}
                 className={cn(
-                  'rounded-2xl border p-3.5 text-left transition-colors',
+                  'rounded-card border p-3.5 text-left transition-colors',
                   segment === s ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40',
                 )}
               >
@@ -397,7 +397,7 @@ export function OnboardingForm({
         ) : null}
 
         {gstinVisible ? (
-          <div className="flex flex-col gap-3.5 rounded-2xl border border-line bg-tint/35 p-4 sm:p-5">
+          <div className="flex flex-col gap-3.5 rounded-card border border-line bg-tint/35 p-4 sm:p-5">
             <Field label="GSTIN" error={fieldErrors.gstin || undefined} hint={segment === 'B2B_REGISTERED' ? 'Checks how regularly this dealer files GST returns' : undefined}>
                 <Input
                   value={gstin}
@@ -425,7 +425,7 @@ export function OnboardingForm({
             ) : null}
             {gst ? <GstHealthCard profile={gst.profile} cached={gst.cached} fetchedAt={gst.fetchedAt} onRefresh={() => void checkGst(true)} refreshing={gstBusy} /> : null}
             {mockMode ? (
-              <div className="rounded-xl border border-line bg-surface/80 p-3 text-xs text-muted">
+              <div className="rounded-panel border border-line bg-surface/80 p-3 text-xs text-muted">
                 <p className="mb-1.5 font-semibold text-ink-2">Test mode: these GSTINs give each rating</p>
                 <ul className="flex flex-col gap-1.5">
                   {MOCK_TEST_GSTINS.map((t) => (
@@ -508,7 +508,7 @@ export function OnboardingForm({
                   fix('brand');
                 }}
                 className={cn(
-                  'min-h-14 rounded-2xl border px-2 py-3 text-center text-sm font-semibold transition-colors',
+                  'min-h-14 rounded-card border px-2 py-3 text-center text-sm font-semibold transition-colors',
                   brand === b ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40',
                 )}
               >
@@ -574,7 +574,7 @@ function AlreadyVisitedSuggestions({
 }) {
   if (hidden || suggestions.length === 0) return null;
   return (
-    <section aria-label="Already visited" className="rounded-2xl border border-line-strong bg-tint/45 p-4">
+    <section aria-label="Already visited" className="rounded-card border border-line-strong bg-tint/45 p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <span className="flex size-7 items-center justify-center rounded-full border border-line bg-surface text-primary">
@@ -595,7 +595,7 @@ function AlreadyVisitedSuggestions({
         {suggestions.map((s) => {
           const visits = s.visit_count ?? 1;
           return (
-            <li key={s.id} className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-line bg-surface p-3 transition-colors hover:border-line-strong">
+            <li key={s.id} className="flex flex-wrap items-center justify-between gap-2.5 rounded-panel border border-line bg-surface p-3 transition-colors hover:border-line-strong">
               <Link href={next ? `/customers/${s.id}?next=${encodeURIComponent(next)}` : `/customers/${s.id}`} className="group flex min-w-0 flex-1 items-center gap-2">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">

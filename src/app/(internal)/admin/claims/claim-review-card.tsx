@@ -60,7 +60,7 @@ export function ClaimReviewCard({ claim }: { claim: AdminClaim }) {
     });
 
   return (
-    <article className="rounded-lg border border-line bg-surface p-3">
+    <article className="rounded-card border border-line bg-surface p-3">
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="flex flex-wrap items-center gap-2 font-semibold">
@@ -106,7 +106,7 @@ export function ClaimReviewCard({ claim }: { claim: AdminClaim }) {
       {claim.photos.length ? (
         <div className="mt-3 flex gap-2 overflow-x-auto">
           {claim.photos.map((src, i) => (
-            <a key={src} href={src} target="_blank" rel="noreferrer" className="size-24 shrink-0 overflow-hidden rounded-md border border-line bg-surface">
+            <a key={src} href={src} target="_blank" rel="noreferrer" className="size-24 shrink-0 overflow-hidden rounded-field border border-line bg-surface">
               <img src={src} alt={`Claim photo ${i + 1}`} loading="lazy" className="size-full object-cover" />
             </a>
           ))}
@@ -124,7 +124,7 @@ export function ClaimReviewCard({ claim }: { claim: AdminClaim }) {
             <Button
               key={s}
               size="sm"
-              variant={s === 'RESOLVED' ? 'default' : s === 'REJECTED' ? 'outline' : 'dark'}
+              variant={s === 'REJECTED' ? 'outline' : 'default'}
               disabled={pending}
               onClick={() => move(s)}
               className={s === 'REJECTED' ? 'text-danger' : undefined}

@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import QRCode from 'qrcode';
 import { Banknote, Check, Copy, Link2, Loader2, Send } from 'lucide-react';
 import { ErrorNotice } from '@/components/ui/notice';
+import { IconSwap } from '@/components/motion/icon-swap';
+import { SettleValue } from '@/components/motion/settle-value';
 import { useBusyLabel } from '@/lib/use-slow-status';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input, Select, Textarea } from '@/components/ui/form';
@@ -127,7 +129,7 @@ export function PaymentsPanel(p: Props) {
   }
 
   return (
-    <section className="flex flex-col gap-6 rounded-2xl border border-line bg-surface p-5 sm:p-6" aria-labelledby="pay-title">
+    <section className="flex flex-col gap-6 rounded-card border border-line bg-surface p-5 sm:p-6" aria-labelledby="pay-title">
       <div>
         <h2 id="pay-title" className="font-display text-[24px] leading-tight font-medium tracking-[-0.01em] text-balance">
           Advance and payment
@@ -136,7 +138,7 @@ export function PaymentsPanel(p: Props) {
       </div>
 
       {received ? (
-        <p role="status" className="flex items-center gap-2 rounded-xl border border-ok/30 bg-ok/[0.08] p-3.5 text-sm font-semibold text-ok">
+        <p role="status" className="flex items-center gap-2 rounded-panel border border-ok/30 bg-ok/[0.08] p-3.5 text-sm font-semibold text-ok">
           <Check className="size-4 shrink-0" aria-hidden /> Payment received
         </p>
       ) : null}
@@ -148,17 +150,17 @@ export function PaymentsPanel(p: Props) {
           ['Discount earned', formatRupees(p.advance.discount)],
           ['Balance payable', formatRupees(p.advance.balance)],
         ].map(([k, v], i) => (
-          <div key={k} className={cn('min-w-0 rounded-xl border border-line p-3.5', i === 3 ? 'border-primary/30 bg-tint/80' : 'bg-tint/45')}>
+          <div key={k} className={cn('min-w-0 rounded-panel border border-line p-3.5', i === 3 ? 'border-primary/30 bg-tint/80' : 'bg-tint/45')}>
             <dt className="micro text-muted">{k}</dt>
-            <dd key={v} className={cn('mt-1 truncate text-lg font-semibold text-ink tabular-nums', received && i === 3 && 'tick-in')}>
-              {v}
+            <dd className="mt-1 truncate text-lg font-semibold text-ink tabular-nums">
+              <SettleValue value={v} />
             </dd>
           </div>
         ))}
       </dl>
 
       {p.status === 'FULLY_PAID' ? (
-        <p className="flex items-center gap-2 rounded-xl border border-ok/25 bg-ok/[0.07] p-3.5 text-sm font-medium text-ok">
+        <p className="flex items-center gap-2 rounded-panel border border-ok/25 bg-ok/[0.07] p-3.5 text-sm font-medium text-ok">
           <Check className="size-4 shrink-0" /> Paid in full. Nothing left to collect.
         </p>
       ) : null}
@@ -216,7 +218,7 @@ export function PaymentsPanel(p: Props) {
               />
             </div>
 
-            <div className="rounded-xl border border-line bg-tint/45 p-3.5 text-sm" aria-live="polite">
+            <div className="rounded-panel border border-line bg-tint/45 p-3.5 text-sm" aria-live="polite">
               {add > 0 && !fig.overpaid ? (
                 <dl className="grid grid-cols-3 gap-3">
                   <div className="min-w-0">
@@ -255,7 +257,7 @@ export function PaymentsPanel(p: Props) {
                   onClick={() => setHow(k)}
                   className={cn(
                     'inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors',
-                    how === k ? 'bg-primary text-on-primary shadow-[0_1px_2px_color-mix(in_srgb,var(--ink)_18%,transparent)]' : 'text-muted hover:text-ink',
+                    how === k ? 'bg-primary text-on-primary shadow-[0_1px_2px_color-mix(in_srgb,var(--shadow-tint)_18%,transparent)]' : 'text-muted hover:text-ink',
                   )}
                 >
                   <Icon className="size-4" aria-hidden /> {label}
@@ -337,7 +339,7 @@ export function PaymentsPanel(p: Props) {
       {p.payments.length ? (
         <div>
           <h3 className="micro mb-2.5 text-muted">Received</h3>
-          <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface text-sm">
+          <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface text-sm">
             {p.payments.map((x) => (
               <li key={x.id} className="flex items-start justify-between gap-3 px-4 py-3">
                 <div className="min-w-0">
@@ -366,7 +368,7 @@ function ActiveLink({ link, docNumber, customer, mockMode }: { link: LinkRow; do
   const [qr, setQr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   useEffect(() => {
     if (!link.shortUrl) return;
@@ -397,9 +399,9 @@ function ActiveLink({ link, docNumber, customer, mockMode }: { link: LinkRow; do
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-2xl border border-line-strong bg-tint/40 p-4 sm:p-5 md:flex-row md:items-center lg:flex-col xl:flex-row" aria-label="Active payment link">
+    <div className="flex flex-col gap-4 rounded-card border border-line-strong bg-tint/40 p-4 sm:p-5 md:flex-row md:items-center lg:flex-col xl:flex-row" aria-label="Active payment link">
       {qr ? (
-        <img src={qr} alt="QR code for the payment link" width={140} height={140} className="size-36 shrink-0 self-center rounded-xl border border-line bg-surface p-2" />
+        <img src={qr} alt="QR code for the payment link" width={140} height={140} className="size-36 shrink-0 self-center rounded-panel border border-line bg-surface p-2" />
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -420,7 +422,7 @@ function ActiveLink({ link, docNumber, customer, mockMode }: { link: LinkRow; do
             Link expired. Create a new one.
           </p>
         ) : null}
-        {link.shortUrl ? <p className="truncate text-xs tracking-[0.03em] text-muted tabular-nums">{link.shortUrl}</p> : null}
+        {link.shortUrl ? <p className="truncate text-xs tracking-[0.03em] text-muted tabular-nums select-all">{link.shortUrl}</p> : null}
         <div className="flex flex-wrap gap-2">
           <a
             href={whatsappLink(customer.whatsapp ?? customer.mobile, text)}
@@ -433,12 +435,22 @@ function ActiveLink({ link, docNumber, customer, mockMode }: { link: LinkRow; do
           <Button
             variant="outline"
             onClick={async () => {
-              if (link.shortUrl) await navigator.clipboard?.writeText(link.shortUrl).catch(() => undefined);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1800);
+              // "Copied" only when the clipboard really took it (it refuses on plain http, in some in-app browsers, or without a link).
+              let ok = false;
+              if (link.shortUrl && navigator.clipboard?.writeText) {
+                ok = await navigator.clipboard.writeText(link.shortUrl).then(
+                  () => true,
+                  () => false,
+                );
+              }
+              setCopied(ok ? 'copied' : 'failed');
+              setTimeout(() => setCopied('idle'), ok ? 1800 : 4000);
             }}
           >
-            {copied ? <Check /> : <Copy />} {copied ? 'Copied' : 'Copy link'}
+            <IconSwap swapKey={copied === 'copied' ? 'check' : 'copy'}>{copied === 'copied' ? <Check /> : <Copy />}</IconSwap>
+            <span key={copied} className="fade-in">
+              {copied === 'copied' ? 'Copied' : 'Copy link'}
+            </span>
           </Button>
           {mockMode && link.gateway === 'MOCK' ? (
             <Button variant="outline" onClick={simulate} disabled={busy || left === 0 || left === null}>
@@ -446,6 +458,11 @@ function ActiveLink({ link, docNumber, customer, mockMode }: { link: LinkRow; do
             </Button>
           ) : null}
         </div>
+        {copied === 'failed' ? (
+          <p role="status" className="fade-in text-sm text-ink-2">
+            Could not copy here. Press and hold the link above to copy it.
+          </p>
+        ) : null}
         {msg ? (
           <p role="alert" className="text-sm text-danger">
             {msg}

@@ -30,7 +30,7 @@ export function PermissionSwitches({
   return (
     <div className="flex flex-col gap-2">
       {isPriceBlocked(role, department) ? <p className="text-sm text-muted">{PRICE_BLOCK_REASON}.</p> : null}
-    <ul className="divide-y divide-line rounded-xl border border-line bg-surface" aria-label="Features">
+    <ul className="divide-y divide-line/80 rounded-card bg-tint/55" aria-label="Features">
       {keys.map((key: Permission) => {
         const st = states[key];
         const label = PERMISSION_LABEL[key];

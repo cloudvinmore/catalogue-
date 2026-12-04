@@ -22,14 +22,16 @@ export default async function OwnerLoginPage({ searchParams }: { searchParams: P
 
   return (
     <main className="relative flex min-h-dvh flex-col bg-paper">
-      <DoorFrame />
+      <DoorFrame tone="brass" />
       <div className="relative mx-auto flex w-full max-w-[25rem] flex-1 flex-col justify-center px-6 py-14">
         <div className="mb-10 flex flex-col items-center gap-4 text-center">
-          <p className="wordmark pl-[0.32em] text-[36px] leading-none md:text-[42px]">INDFURN</p>
-          <p className="micro text-muted">Owner sign in</p>
+          <p className="door-in wordmark pl-[0.32em] text-[36px] leading-none md:text-[42px]">INDFURN</p>
+          <p className="door-in micro text-muted" style={{ '--d': '120ms' } as React.CSSProperties}>
+            Owner sign in
+          </p>
         </div>
         <LockedNote reason={parseExitReason(locked, expired)} />
-        <div className="rounded-3xl border border-line/70 bg-surface p-6 shadow-float sm:p-7">
+        <div className="door-in rounded-gallery border border-line/70 bg-surface p-6 shadow-float sm:p-7" style={{ '--d': '200ms' } as React.CSSProperties}>
           <OwnerLoginForm next={next ? safeNextPath(next, '') : ''} />
         </div>
         {/* Installs the "INDFURN Owner" app (this page links the owner manifest): its icon opens this door, not the staff one. */}

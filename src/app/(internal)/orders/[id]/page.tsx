@@ -24,6 +24,7 @@ import { EditableLines, ReadOnlyLines } from './order-lines';
 import { DeliveryPanel, DocActions, DraftActions, GstToggle, NotesField, StockCheckPanel, StockVerifiedPanel } from './order-actions';
 import { PaymentsPanel } from './payments-panel';
 import { ShareButtons } from './share-buttons';
+import { SettleValue } from '@/components/motion/settle-value';
 
 export const metadata: Metadata = { title: 'Order' };
 
@@ -66,7 +67,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       </Link>
 
       {mismatch && activeName ? (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/35 bg-accent/[0.08] px-4 py-3 text-sm">
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-accent/35 bg-accent/[0.08] px-4 py-3 text-sm">
           <p className="text-ink">
             Currently attending <span className="font-semibold">{activeName}</span>. This document belongs to{' '}
             <span className="font-semibold">{c.business || c.name}</span>.
@@ -121,7 +122,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                 <StockVerifiedPanel orderId={order.id} verifiedBy={order.verifiedBy} verifiedAt={order.verifiedAt} stockNotes={order.stockNotes} />
               ) : null}
               {steps.hasPdf && order.docNumber ? (
-                <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5 sm:p-6" aria-label="Document">
+                <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5 sm:p-6" aria-label="Document">
                   <div>
                     <h2 className="font-display text-[22px] leading-tight font-bold tracking-[-0.02em]">{kind === 'PI' ? 'Proforma invoice' : 'Quotation'}</h2>
                     <p className="mt-1 text-sm text-muted tabular-nums">
@@ -130,7 +131,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                     </p>
                   </div>
                   {missingCompany ? (
-                    <p role="status" className="rounded-xl border border-accent/30 bg-accent/[0.08] p-3.5 text-sm leading-relaxed text-accent-strong">
+                    <p role="status" className="rounded-panel border border-accent/30 bg-accent/[0.08] p-3.5 text-sm leading-relaxed text-accent-strong">
                       The PDF has no company {missingCompany} yet.{' '}
                       {profile.role === 'super_admin' ? (
                         <Link href="/admin/settings" className="font-semibold underline underline-offset-4">
@@ -151,7 +152,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                   <DocActions orderId={order.id} kind={kind} canRevise={steps.canRevise} canCancel={steps.canCancel} />
                 </section>
               ) : null}
-              {order.status === 'CANCELLED' ? <p className="rounded-2xl border border-line bg-tint/50 p-5 text-sm text-muted">This order was cancelled. It stays here for the record.</p> : null}
+              {order.status === 'CANCELLED' ? <p className="rounded-card border border-line bg-tint/50 p-5 text-sm text-muted">This order was cancelled. It stays here for the record.</p> : null}
               {isLockedStatus(order.status) ? (
                 <DeliveryPanel
                   orderId={order.id}
@@ -190,7 +191,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
         <aside className="flex min-w-0 flex-col gap-5 lg:sticky lg:top-24 lg:col-span-5 xl:col-span-4">
           <Summary order={order} />
-          <div className="flex flex-col gap-5 rounded-2xl border border-line bg-surface p-5 sm:p-6">
+          <div className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5 sm:p-6">
             <GstToggle orderId={order.id} gstType={order.gstType} editable={steps.canEdit} gstin={c.gstin} />
             {order.status !== 'CANCELLED' ? <NotesField orderId={order.id} notes={order.notes} /> : null}
           </div>
@@ -217,7 +218,7 @@ function Summary({ order }: { order: OrderView }) {
   ];
   const showAdvance = order.advance.paid > 0;
   return (
-    <section className="rounded-2xl border border-line bg-surface p-5 sm:p-6" aria-labelledby="summary-title">
+    <section className="rounded-card border border-line bg-surface p-5 sm:p-6" aria-labelledby="summary-title">
       <h2 id="summary-title" className="mb-4 font-display text-[22px] leading-tight font-bold tracking-[-0.02em]">
         Summary
       </h2>
@@ -225,26 +226,36 @@ function Summary({ order }: { order: OrderView }) {
         {rows.map(([k, v]) => (
           <div key={k} className="flex items-baseline justify-between gap-3">
             <dt className="text-muted tabular-nums">{k}</dt>
-            <dd className="font-medium text-ink tabular-nums">{v}</dd>
+            <dd className="font-medium text-ink tabular-nums">
+              <SettleValue value={v} />
+            </dd>
           </div>
         ))}
         <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-line pt-3.5 text-base">
           <dt className="font-semibold text-ink">Grand total</dt>
-          <dd className="font-semibold text-ink tabular-nums">{formatRupees(t.grandTotal)}</dd>
+          <dd className="font-semibold text-ink tabular-nums">
+            <SettleValue value={formatRupees(t.grandTotal)} />
+          </dd>
         </div>
         {showAdvance ? (
           <>
             <div className="flex items-baseline justify-between gap-3 pt-1">
               <dt className="text-muted">Advance paid</dt>
-              <dd className="font-medium text-ink tabular-nums">{formatRupees(order.advance.paid)}</dd>
+              <dd className="font-medium text-ink tabular-nums">
+                <SettleValue value={formatRupees(order.advance.paid)} />
+              </dd>
             </div>
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-muted tabular-nums">Discount earned ({order.advance.rate}%)</dt>
-              <dd className="font-medium text-ok tabular-nums">- {formatRupees(order.advance.discount)}</dd>
+              <dd className="font-medium text-ok tabular-nums">
+                <SettleValue value={`- ${formatRupees(order.advance.discount)}`} />
+              </dd>
             </div>
             <div className={cn('mt-1 flex items-baseline justify-between gap-3 border-t border-line pt-3.5 text-base')}>
               <dt className="font-semibold text-ink">Balance payable</dt>
-              <dd className="font-semibold text-primary tabular-nums">{formatRupees(order.advance.balance)}</dd>
+              <dd className="font-semibold text-primary tabular-nums">
+                <SettleValue value={formatRupees(order.advance.balance)} />
+              </dd>
             </div>
           </>
         ) : null}
@@ -256,7 +267,7 @@ function Summary({ order }: { order: OrderView }) {
 function CustomerCard({ order }: { order: OrderView }) {
   const c = order.customer;
   return (
-    <section className="rounded-2xl border border-line bg-surface p-5 text-sm sm:p-6" aria-labelledby="cust-title">
+    <section className="rounded-card border border-line bg-surface p-5 text-sm sm:p-6" aria-labelledby="cust-title">
       <h2 id="cust-title" className="mb-3 font-display text-[22px] leading-tight font-bold tracking-[-0.02em]">
         Customer
       </h2>
@@ -287,7 +298,7 @@ function OrderClaimsPanel({
   claimQr: Map<string, QrPrintItem[]>;
 }) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-line bg-surface" aria-labelledby="order-claims-title">
+    <section className="overflow-hidden rounded-card border border-line bg-surface" aria-labelledby="order-claims-title">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4 sm:px-6">
         <div>
           <h2 id="order-claims-title" className="font-display text-[22px] leading-tight font-bold tracking-[-0.02em]">

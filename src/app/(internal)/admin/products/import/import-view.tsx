@@ -148,7 +148,7 @@ export function ImportView() {
             ) : null}
 
             {plan.products.length ? (
-              <div className="max-h-96 overflow-auto rounded-md border border-line">
+              <div className="max-h-96 overflow-auto rounded-field border border-line">
                 <table className="w-full text-left text-sm">
                   <thead className="sticky top-0 bg-paper text-xs text-muted">
                     <tr>
@@ -226,7 +226,7 @@ export function ImportView() {
 
 function IssueTable({ issues }: { issues: { row: number; field: string; message: string }[] }) {
   return (
-    <div className="max-h-56 overflow-auto rounded-md border border-line">
+    <div className="max-h-56 overflow-auto rounded-field border border-line">
       <table className="w-full text-left text-sm">
         <thead className="sticky top-0 bg-paper text-xs text-muted">
           <tr>

@@ -7,7 +7,7 @@ import { GLIDE } from '@/components/motion/presets';
 import { categoryHref, type CategoryChip } from '@/lib/catalogue-shared';
 import { cn } from '@/lib/utils';
 
-const chip = 'press hit-44 relative isolate flex h-10 shrink-0 items-center whitespace-nowrap rounded-full border px-4 text-xs';
+const chip = 'press-sm hit-44 relative isolate flex h-10 shrink-0 items-center whitespace-nowrap rounded-full border px-4 text-xs';
 
 /** Horizontal category pills in the active brand theme. The active fill glides to the tapped chip straight away. */
 export function CategoryChipRow({ categories, active, brand, className }: { categories: CategoryChip[]; active?: string; brand?: string; className?: string }) {

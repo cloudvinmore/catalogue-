@@ -159,7 +159,7 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
 
             <div id="global-search-results" className="mt-3 max-h-[60dvh] overflow-y-auto">
               {active ? (
-                <div className="rounded-2xl border border-line bg-surface">
+                <div className="rounded-card border border-line bg-surface">
                   {loading && hits.length === 0 ? (
                     <SkeletonRows count={3} label="Searching products" />
                   ) : failed && hits.length === 0 ? (
@@ -201,7 +201,7 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
                             onClick={close}
                             className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-tint/50"
                           >
-                            <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-tint">
+                            <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-panel bg-tint">
                               {h.thumbUrl ? <img src={h.thumbUrl} alt="" className="size-full object-cover" /> : <ImageOff className="size-4 text-muted" />}
                             </span>
                             <span className="min-w-0 flex-1">

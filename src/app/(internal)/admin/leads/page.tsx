@@ -23,7 +23,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         <p className="mt-1.5 text-pretty text-muted">Every visitor saved at the expo. Filter, then export the rows you see.</p>
       </div>
 
-      <form method="get" className="grid gap-3 rounded-2xl border border-line bg-surface p-4 sm:grid-cols-2 lg:grid-cols-3">
+      <form method="get" className="grid gap-3 rounded-card border border-line bg-surface p-4 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Visited from">
           <Input type="date" name="from" defaultValue={sp.from} />
         </Field>

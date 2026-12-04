@@ -336,3 +336,34 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] `/id/<token>` rebuilt as a credential (header seal, ringed portrait, hairline details, checked date); still no app links
 - [x] `Expand` (motion) for manager cards and staff rows on /admin/employees and /team
 - [ ] Not verified: real phones (Safari / Chrome), video hero slides over the new pill
+
+## UI and motion upgrade, Phase 1: light-only foundation (2026-12-04)
+- [x] Dark mode removed (owner's decision): theme button, startup script, three dark palettes, dark status bar, `dark` button variant; offline page light-only (`indfurn-offline-v3`)
+- [x] Palette-matched depth: `--shadow-tint` + `--highlight` per palette; `shadow-contact`, `shadow-sm`, `shadow-lift`, `shadow-float`, `shadow-sheen`; radius tokens
+- [x] `glass` top bar (gradient stripe removed) and floating glass dock with a gliding capsule; `main` bottom clearance 104px, toast moved above the dock
+- [x] Hero controls on `glass-scrim`; tablet / desktop progress in a capsule (light fill 4.8:1, 3.2:1 on its track over a white banner)
+- [x] Owner app launch screen alabaster (icon stays obsidian); DESIGN.md and CLAUDE.md updated
+- [ ] Not verified: live look at 375 / 768 / 1024 / 1280 on `npm run dev`, real phones (blur on older Android tablets)
+
+## UI and motion upgrade, Phase 2: chooser, switcher and motion (2026-12-04)
+- [x] Catalogue chooser: VESLA and Wonderwud portal cards in their own palettes (inset mat, brand lettering, diagonal arrow), All brands / General only as compact tiles, CSS stagger
+- [x] Brand switcher as one segmented rail with a gliding pill; filter pills glide (per-row `layoutId`)
+- [x] Sheets enter / exit (phones slide 24px, `lg` scale 0.97, backdrop blur fade, 180ms close); toast exit
+- [x] Finish change: gliding selection ring on swatches and thumbnails, 300ms photo crossfade with 1.015 settle, finish name fade
+- [x] Quote card: qty settles on +/- taps only; "Add to draft" morphs to Check + "Added" / "Updated"
+- [x] Copy link: "Copied" only on a real clipboard success, otherwise a press-and-hold hint; Copy to Check morph
+- [x] Order summary and advance figures settle when they change (`SettleValue`, not on first paint)
+- [x] QR scanner: custom corners, lock-on (tighten, `scan-ok`, 30ms vibration) before the result
+- [x] Sign-in doors: one-time wordmark / card entrance; brass double mat on the owner door
+- [x] Press scales 0.97 / 0.98 (down in 90ms); reduced-motion pass (fades only)
+- [ ] Not verified: live look on `npm run dev` at 375 / 768 / 1280, the scanner lock-on on a real phone camera, sheet exit in Safari (needs `@starting-style`: Safari 17.5+; older ones just skip the animation)
+
+## UI and motion upgrade, Phase 3: cards, ledgers, consoles, credential (2026-12-04)
+- [x] Product cards: square photo cropped low, neutral 10% photo outline, `glass` brand badge on the photo in the All brands view; loading skeletons square
+- [x] Ledgers for `/orders`, `/customers`, `/claims` (`LedgerPanel`): month captions, document number as anchor, right-aligned tabular amounts, status dots; only PI locked and Paid in full stay filled
+- [x] Staff consoles: one panel per team, rows edit in place under a hairline (no nested boxes); switches and card preview on a borderless tint well
+- [x] Radii consolidated to the six tokens across `src/` (84 files; concentric corners as `calc()` from a token)
+- [x] `/admin/staff-media` as a 4:5 portrait contact sheet (opens the animated sheet)
+- [x] Shared `Credential`: `/id/<token>` as a frosted light credential with brass hairline, CSS backdrop and one 900ms light sweep (off under reduced motion); `/account` previews the same card (photo button only for people allowed to change it; reads its own `organisation`)
+- [x] unslop-ui, web-design-guidelines and Impeccable detector passes on the changed files; typecheck, lint, build
+- [ ] Not verified: live look at 375 / 768 / 1280 on `npm run dev`; warehouse sign-in on the real catalogue (code path unchanged: `card.price` absent, no new price fields)

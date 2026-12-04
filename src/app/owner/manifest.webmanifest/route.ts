@@ -14,8 +14,9 @@ const OWNER_MANIFEST = {
   start_url: '/owner/login',
   scope: '/',
   display: 'standalone',
-  background_color: '#0D0E10',
-  theme_color: '#0D0E10',
+  // The icon stays Obsidian (tells the owner app from the staff one); the launch screen and status bar are Alabaster, like the page.
+  background_color: '#F4F4F2',
+  theme_color: '#F4F4F2',
   lang: 'en-IN',
   dir: 'ltr',
   icons: [

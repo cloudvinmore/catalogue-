@@ -13,6 +13,8 @@ import { requirePermission } from '@/lib/auth/session';
 import { getActiveCustomer } from '@/lib/customer-session';
 import { getCustomerDetail } from '@/lib/customers';
 import { formatRupees } from '@/lib/money';
+import { cn } from '@/lib/utils';
+import { groupByMonth, LedgerPanel, ledgerRow, StatusDot } from '@/components/ledger';
 import { listOrders, ORDER_GROUPS } from '@/lib/orders';
 
 export const metadata: Metadata = { title: 'Orders' };
@@ -97,7 +99,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       </div>
 
       {emptyCustomerOrders && activeCustomer ? (
-        <section aria-label="Active customer orders empty state" className="overflow-hidden rounded-3xl border border-line bg-surface">
+        <section aria-label="Active customer orders empty state" className="overflow-hidden rounded-panel border border-line bg-surface">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line p-5 sm:p-6">
             <div className="min-w-0">
               <p className="micro text-muted">Active customer</p>
@@ -143,7 +145,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       ) : (
         <>
           {isolated && activeCustomer ? (
-            <section aria-label="Active customer" className="rounded-2xl border border-line bg-surface p-4 sm:p-5">
+            <section aria-label="Active customer" className="rounded-card border border-line bg-surface p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="micro text-muted">Active customer</p>
@@ -204,7 +206,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
 
           {rows.length === 0 ? (
             isolated && activeCustomer ? (
-              <div className="flex flex-col items-center gap-3 rounded-3xl border border-line bg-surface px-6 py-12 text-center">
+              <div className="flex flex-col items-center gap-3 rounded-panel border border-line bg-surface px-6 py-12 text-center">
                 <ClipboardList className="size-6 text-muted" strokeWidth={1.5} aria-hidden />
                 <p className="font-display text-2xl font-bold tracking-[-0.02em] text-ink">No matching orders for {activeName}</p>
                 <p className="max-w-md text-sm text-muted">Clear the status or document filters above, or use Add products to start a draft.</p>
@@ -244,34 +246,31 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               )
             )
           ) : (
-            <ul className="divide-y divide-line overflow-hidden rounded-[20px] border border-line bg-surface">
-              {rows.map((r) => (
-                <li key={r.id}>
-                  <Link href={`/orders/${r.id}`} className="flex flex-col gap-2 px-4 py-4 transition-colors hover:bg-tint/60 sm:px-5 md:grid md:grid-cols-[8.5rem_minmax(0,1fr)_auto_7rem] md:items-center md:gap-4 xl:grid-cols-[10rem_minmax(0,1fr)_auto_8rem]">
-                    <div className="flex items-baseline justify-between gap-3 md:block">
-                      <p className="text-[15px] font-bold tracking-[0.01em] text-ink tabular-nums">{r.docNumber ?? 'Draft'}</p>
-                      <p className="font-semibold text-ink tabular-nums md:hidden">{formatRupees(r.grandTotal)}</p>
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-[15px] font-semibold text-ink">{r.customerBusiness || r.customerName}</p>
-                      <p className="mt-0.5 truncate text-sm text-muted tabular-nums">
-                        {r.customerBusiness ? `${r.customerName}, ` : ''}
-                        {r.itemCount} {r.itemCount === 1 ? 'item' : 'items'}, updated {when(r.updatedAt)}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5 md:flex-col md:items-end lg:flex-row lg:items-center lg:justify-end">
-                      <OrderStatusBadge status={r.status} />
-                      {r.deliveredAt ? (
-                        <span className="inline-flex items-center rounded-full border border-ok/30 bg-ok/[0.08] px-2.5 py-0.5 text-xs font-medium text-ok whitespace-nowrap">
-                          Delivered · {when(r.deliveredAt)}
-                        </span>
-                      ) : null}
-                    </div>
-                    <p className="hidden text-right text-[15px] font-semibold text-ink tabular-nums md:block">{formatRupees(r.grandTotal)}</p>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <LedgerPanel
+              label="Orders"
+              groups={groupByMonth(rows, (r) => r.updatedAt)}
+              rowKey={(r) => r.id}
+              renderRow={(r) => (
+                <Link
+                  href={`/orders/${r.id}`}
+                  className={cn(ledgerRow, 'grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 md:grid-cols-[9rem_minmax(0,1fr)_10rem_8rem] md:items-center xl:grid-cols-[10rem_minmax(0,1fr)_11rem_9rem]')}
+                >
+                  <p className={cn('text-[15px] font-bold tracking-[0.01em] tabular-nums', r.docNumber ? 'text-ink' : 'text-ink-2')}>{r.docNumber ?? 'Draft'}</p>
+                  <p className="text-right text-[15px] font-semibold text-ink tabular-nums md:order-last">{formatRupees(r.grandTotal)}</p>
+                  <div className="col-span-2 min-w-0 md:col-span-1">
+                    <p className="truncate text-sm font-semibold text-ink">{r.customerBusiness || r.customerName}</p>
+                    <p className="truncate text-xs text-muted tabular-nums">
+                      {r.customerBusiness ? `${r.customerName}, ` : ''}
+                      {r.itemCount} {r.itemCount === 1 ? 'item' : 'items'}, updated {when(r.updatedAt)}
+                    </p>
+                  </div>
+                  <div className="col-span-2 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 md:col-span-1 md:mt-0 md:flex-col md:items-start md:gap-1">
+                    <OrderStatusBadge status={r.status} />
+                    {r.deliveredAt ? <StatusDot dot="bg-ok">Delivered {when(r.deliveredAt)}</StatusDot> : null}
+                  </div>
+                </Link>
+              )}
+            />
           )}
         </>
       )}

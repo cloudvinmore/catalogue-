@@ -288,7 +288,7 @@ export function BannerManager({
 
   return (
     <div className="flex flex-col gap-5">
-      <section aria-labelledby="banner-size-h" className="rounded-2xl border border-line bg-surface p-5">
+      <section aria-labelledby="banner-size-h" className="rounded-card border border-line bg-surface p-5">
         <h2 id="banner-size-h" className="text-sm font-semibold text-ink">
           Recommended size
         </h2>
@@ -353,7 +353,7 @@ export function BannerManager({
             const full = slides.length >= MAX_HERO_SLIDES;
 
             return (
-              <section key={view} aria-label={BRAND_VIEW_LABEL[view]} className="flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-paper p-4">
+              <section key={view} aria-label={BRAND_VIEW_LABEL[view]} className="flex min-w-0 flex-col gap-4 rounded-card border border-line bg-paper p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div translate="no" className="flex items-center gap-2 font-semibold text-ink">
                     {DOT[view] ? <span className={cn('size-2.5 rounded-full', DOT[view])} aria-hidden /> : null}
@@ -365,13 +365,13 @@ export function BannerManager({
                 </div>
 
                 {slides.length === 0 ? (
-                  <div className="flex flex-col gap-3 rounded-xl border border-dashed border-line-strong bg-surface/60 p-3.5">
+                  <div className="flex flex-col gap-3 rounded-panel border border-dashed border-line-strong bg-surface/60 p-3.5">
                     <p className="text-xs leading-relaxed text-muted">
                       Showing the default photos until you upload your own.
                     </p>
                     <div className="grid grid-cols-4 gap-2">
                       {DEFAULT_PUBLIC_SLIDES.map((p, idx) => (
-                        <div key={p} className="relative aspect-[4/5] overflow-hidden rounded-lg border border-line bg-tint">
+                        <div key={p} className="relative aspect-[4/5] overflow-hidden rounded-card border border-line bg-tint">
                           <img src={encodeURI(p)} alt={`Default slide ${idx + 1}`} loading="lazy" className="size-full object-cover opacity-85" />
                         </div>
                       ))}
@@ -383,13 +383,13 @@ export function BannerManager({
                       const confirming = confirmingPath === slide.path;
                       const shown = (selected[view] ?? slides[0].path) === slide.path;
                       return (
-                        <div key={slide.path} className={cn('flex flex-col gap-2 rounded-xl border bg-surface p-2', shown ? 'border-primary' : 'border-line')}>
+                        <div key={slide.path} className={cn('flex flex-col gap-2 rounded-panel border bg-surface p-2', shown ? 'border-primary' : 'border-line')}>
                           <button
                             type="button"
                             aria-pressed={shown}
                             aria-label={`Preview slide ${i + 1}`}
                             onClick={() => setSelected((prev) => ({ ...prev, [view]: slide.path }))}
-                            className="relative aspect-[16/10] overflow-hidden rounded-lg bg-tint"
+                            className="relative aspect-[16/10] overflow-hidden rounded-card bg-tint"
                           >
                             {slide.kind === 'video' && !slide.posterUrl ? (
                               <video src={slide.url} muted playsInline preload="metadata" aria-hidden className="size-full object-cover" style={{ objectPosition: `${slide.fx}% ${slide.fy}%` }} />

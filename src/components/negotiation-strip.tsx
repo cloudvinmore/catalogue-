@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Check, ChevronDown, Minus, Plus, ShoppingBag, UserPlus } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { SETTLE } from '@/components/motion/presets';
+import { IconSwap } from '@/components/motion/icon-swap';
+import { settle } from '@/components/motion/settle';
 import type { DetailVariant } from '@/lib/catalogue-shared';
 import { discountError, formatRupees, lineFigures, type DiscountType } from '@/lib/money';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -35,12 +37,12 @@ export type NegotiationData =
  */
 export function NegotiationStrip({ data, variant, gstRate }: { data: NegotiationData; variant: DetailVariant | undefined; gstRate: number }) {
   if (data.state === 'no_visit_rights') {
-    return <p className="rounded-2xl bg-tint p-4 text-sm leading-relaxed text-ink-2">Ask a sales colleague to start a visit to quote this.</p>;
+    return <p className="rounded-card bg-tint p-4 text-sm leading-relaxed text-ink-2">Ask a sales colleague to start a visit to quote this.</p>;
   }
   if (data.state === 'needs_customer') {
     const next = encodeURIComponent(data.returnTo);
     return (
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-tint p-4 sm:px-5" aria-label="Add to draft">
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-card bg-tint p-4 sm:px-5" aria-label="Add to draft">
         <div className="flex items-center gap-2.5">
           <ShoppingBag className="size-4 shrink-0 text-primary" strokeWidth={1.7} aria-hidden />
           <p className="text-sm font-medium text-ink">Start a customer visit to quote this</p>
@@ -58,7 +60,7 @@ export function NegotiationStrip({ data, variant, gstRate }: { data: Negotiation
   }
   if (data.state === 'dealer_hidden') {
     return (
-      <p className="rounded-2xl bg-tint p-4 text-sm leading-relaxed text-muted">
+      <p className="rounded-card bg-tint p-4 text-sm leading-relaxed text-muted">
         Dealer prices are hidden while you present to {data.customerName}. Switch to <span className="font-semibold text-ink">B2B</span> at the top of this page to add this to their draft.
       </p>
     );
@@ -79,8 +81,15 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ orderId: string; updated: boolean } | null>(null);
+  const [justAdded, setJustAdded] = useState(false); // the button reads "Added" with a check for 1.6s after a save
+  const qtyRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => setDone(null), [qty, type, value]);
+  useEffect(() => {
+    if (!justAdded) return;
+    const t = setTimeout(() => setJustAdded(false), 1600);
+    return () => clearTimeout(t);
+  }, [justAdded]);
 
   const discount = value === '' ? 0 : Number(value);
   const problem = Number.isFinite(discount) ? discountError(base, type, discount) : 'Enter the discount as a number, like 5 or 250.';
@@ -103,6 +112,7 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
       const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; orderId?: string; updated?: boolean };
       if (!res.ok || !body.ok) return setError(body.error ?? 'The server did not add the item. Nothing changed in the draft. Try again.');
       setDone({ orderId: body.orderId!, updated: Boolean(body.updated) });
+      setJustAdded(true);
       setShowDiscount(false);
       router.refresh();
     } catch {
@@ -119,7 +129,7 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
   // In the normal flow (never fixed or sticky): opening the discount pushes the button down instead of covering anything,
   // and the page's own bottom padding keeps it clear of the bottom bar.
   return (
-    <section aria-label="Add to draft" className="flex flex-col gap-4 rounded-[20px] border border-line bg-surface p-4 sm:p-5">
+    <section aria-label="Add to draft" className="flex flex-col gap-4 rounded-panel border border-line bg-surface p-4 sm:p-5">
       <div className="flex items-baseline justify-between gap-3 text-xs text-muted">
         <p className="min-w-0 truncate">
           Quote for <span className="font-semibold text-ink">{data.customerName}</span>
@@ -143,12 +153,16 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
             type="button"
             aria-label="One fewer"
             disabled={qty <= 1}
-            onClick={() => setQty((q) => Math.max(1, q - 1))}
-            className="press flex size-11 items-center justify-center rounded-full transition-colors hover:bg-tint disabled:opacity-35"
+            onClick={() => {
+              setQty((q) => Math.max(1, q - 1));
+              settle(qtyRef.current, 'down');
+            }}
+            className="press-sm flex size-11 items-center justify-center rounded-full transition-colors hover:bg-tint disabled:opacity-35"
           >
             <Minus className="size-3.5" />
           </button>
           <input
+            ref={qtyRef}
             aria-label="Quantity"
             name="qty"
             autoComplete="off"
@@ -164,8 +178,11 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
           <button
             type="button"
             aria-label="One more"
-            onClick={() => setQty((q) => Math.min(9999, q + 1))}
-            className="press flex size-11 items-center justify-center rounded-full transition-colors hover:bg-tint"
+            onClick={() => {
+              setQty((q) => Math.min(9999, q + 1));
+              settle(qtyRef.current, 'up');
+            }}
+            className="press-sm flex size-11 items-center justify-center rounded-full transition-colors hover:bg-tint"
           >
             <Plus className="size-3.5" />
           </button>
@@ -254,8 +271,10 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
 
       {/* 3. The one action, full width, below everything it depends on */}
       <Button onClick={add} disabled={busy || Boolean(problem)} size="lg" className="w-full">
-        {done && !busy ? <Check /> : <ShoppingBag />}
-        <span>{addLabel}</span>
+        <IconSwap swapKey={done && !busy ? 'check' : 'bag'}>{done && !busy ? <Check /> : <ShoppingBag />}</IconSwap>
+        <span key={justAdded ? 'added' : addLabel} className="fade-in">
+          {justAdded ? (done?.updated ? 'Updated' : 'Added') : addLabel}
+        </span>
       </Button>
 
       {done ? (

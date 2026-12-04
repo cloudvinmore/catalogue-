@@ -324,7 +324,7 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
   return (
     <form onSubmit={submit} className="flex flex-col gap-6">
       {/* Step 1: 2-Way Delivered Order Selector */}
-      <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 sm:p-6">
+      <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="micro text-muted">Step 1</p>
@@ -395,17 +395,17 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
             </ErrorNotice>
           ) : null}
           {ordersBusy && orders.length === 0 ? (
-            <SkeletonRows count={3} thumb={false} label="Searching delivered orders" className="rounded-xl border border-line" />
+            <SkeletonRows count={3} thumb={false} label="Searching delivered orders" className="rounded-panel border border-line" />
           ) : orders.length === 0 && !searchError ? (
             !searching && !days && recentIsLimited ? (
-              <p role="status" className="rounded-xl border border-dashed border-line-strong px-4 py-5 text-sm text-muted">
+              <p role="status" className="rounded-panel border border-dashed border-line-strong px-4 py-5 text-sm text-muted">
                 Search or scan to find older orders. Recent shows the last 14 days.
               </p>
             ) : (
               <EmptyState
                 compact
                 icon={<SearchX />}
-                className="rounded-xl border border-dashed border-line-strong"
+                className="rounded-panel border border-dashed border-line-strong"
                 title={query.trim() ? `No delivered orders match “${query.trim()}”.` : 'No delivered orders match these filters.'}
                 actions={
                   <>
@@ -436,7 +436,7 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
                       aria-pressed={active}
                       onClick={() => pickOrder(ord)}
                       className={cn(
-                        'flex w-full flex-col gap-1.5 rounded-xl border p-3.5 text-left transition-colors',
+                        'flex w-full flex-col gap-1.5 rounded-panel border p-3.5 text-left transition-colors',
                         active ? 'border-primary bg-primary/[0.06] ring-1 ring-primary' : 'border-line bg-paper hover:border-line-strong hover:bg-tint/40',
                       )}
                     >
@@ -470,7 +470,7 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
 
       {/* Step 2: Select Item & Claimed Qty from that Delivered Order */}
       {selectedOrder ? (
-        <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 sm:p-6">
+        <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 sm:p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
               <p className="micro text-muted">Step 2</p>
@@ -495,14 +495,14 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
                     type="button"
                     onClick={() => pickItem(item)}
                     className={cn(
-                      'flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors',
+                      'flex w-full items-center gap-3 rounded-panel border p-3 text-left transition-colors',
                       active ? 'border-primary bg-primary/[0.07] ring-1 ring-primary' : 'border-line bg-paper hover:border-line-strong',
                     )}
                   >
                     {item.image_url ? (
-                      <img src={item.image_url} alt={item.product_name} className="size-14 shrink-0 rounded-lg border border-line object-cover" />
+                      <img src={item.image_url} alt={item.product_name} className="size-14 shrink-0 rounded-card border border-line object-cover" />
                     ) : (
-                      <div className="flex size-14 shrink-0 items-center justify-center rounded-lg border border-line bg-tint text-muted">
+                      <div className="flex size-14 shrink-0 items-center justify-center rounded-card border border-line bg-tint text-muted">
                         <Package className="size-5" aria-hidden />
                       </div>
                     )}
@@ -522,7 +522,7 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
           </ul>
 
           {selectedItem ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-tint/35 px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-line bg-tint/35 px-4 py-3">
               <div>
                 <p className="text-sm font-semibold text-ink">Claimed quantity</p>
                 <p className="text-xs text-muted tabular-nums">Maximum {selectedItem.quantity} delivered</p>
@@ -554,7 +554,7 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
       ) : null}
 
       {/* Step 3: Issue Type & Notes */}
-      <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 sm:p-6">
+      <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 sm:p-6">
         <div>
           <p className="micro text-muted">Step 3</p>
           <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-ink">What happened?</h2>
@@ -585,7 +585,7 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
               <label
                 key={t}
                 className={cn(
-                  'flex cursor-pointer flex-col gap-1 rounded-xl border p-3.5 transition-colors',
+                  'flex cursor-pointer flex-col gap-1 rounded-panel border p-3.5 transition-colors',
                   checked ? 'border-primary bg-primary text-on-primary' : 'border-line bg-paper text-ink hover:border-line-strong',
                 )}
               >
@@ -628,7 +628,7 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
       </section>
 
       {/* Step 4: Photos & Optional Video */}
-      <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 sm:p-6">
+      <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 sm:p-6">
         <div>
           <p className="micro text-muted">Step 4</p>
           <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-ink">Photos and an optional video</h2>
@@ -637,7 +637,7 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
 
         <div id="claim-photos" tabIndex={-1} aria-describedby={fieldErrors.photos ? 'claim-photos-error' : undefined} className="flex flex-wrap gap-3 outline-none">
           {photos.map((p, idx) => (
-            <div key={p.path} className="relative size-24 overflow-hidden rounded-xl border border-line bg-paper">
+            <div key={p.path} className="relative size-24 overflow-hidden rounded-panel border border-line bg-paper">
               <img src={p.preview} alt={`Claim photo ${idx + 1}`} className="size-full object-cover" />
               <button
                 type="button"
@@ -650,7 +650,7 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
             </div>
           ))}
           {photos.length < MAX_CLAIM_PHOTOS ? (
-            <label className="flex size-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-line-strong bg-paper text-xs font-medium text-muted transition-colors hover:border-primary hover:text-ink">
+            <label className="flex size-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-panel border border-dashed border-line-strong bg-paper text-xs font-medium text-muted transition-colors hover:border-primary hover:text-ink">
               <Camera className="size-5" />
               <span>Add photo</span>
               <input
@@ -678,14 +678,14 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
         ) : null}
         <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
           {video ? (
-            <div className="flex w-full flex-col gap-2 rounded-xl border border-line bg-paper p-3">
+            <div className="flex w-full flex-col gap-2 rounded-panel border border-line bg-paper p-3">
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="truncate font-medium text-ink">{video.name}</span>
                 <button type="button" onClick={removeVideo} className="font-semibold text-danger">
                   Remove video
                 </button>
               </div>
-              <video src={video.preview} controls playsInline preload="metadata" className="max-h-48 w-full rounded-lg bg-tint" />
+              <video src={video.preview} controls playsInline preload="metadata" className="max-h-48 w-full rounded-card bg-tint" />
             </div>
           ) : (
             <label className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'cursor-pointer')}>

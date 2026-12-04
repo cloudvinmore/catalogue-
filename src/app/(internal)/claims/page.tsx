@@ -4,6 +4,7 @@ import { Plus, ShieldCheck } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SuccessNotice } from '@/components/ui/notice';
 import { ClaimStatusBadge } from '@/components/claim-status-badge';
+import { groupByMonth, LedgerPanel } from '@/components/ledger';
 import { ClaimVideo } from '@/components/claim-video';
 import { ProductQrPrint } from '@/components/product-qr-print';
 import { buttonVariants } from '@/components/ui/button';
@@ -117,8 +118,11 @@ export default async function MyClaimsPage({ searchParams }: { searchParams: Pro
           When a delivered item comes back damaged or wrong, log it here with photos. Only delivered PI orders can be claimed.
         </EmptyState>
       ) : (
-        <ul className="divide-y divide-line overflow-hidden rounded-[20px] border border-line bg-surface">
-          {rows.map((r) => {
+        <LedgerPanel
+          label="My claims"
+          groups={groupByMonth(rows, (r) => r.created_at)}
+          rowKey={(r) => r.id}
+          renderRow={(r) => {
             const docNumber = r.order_id ? meta.orders.get(r.order_id) ?? null : null;
             const customerName = r.customer_id ? meta.customers.get(r.customer_id) ?? null : null;
             const productName = r.product_id ? meta.products.get(r.product_id) ?? null : null;
@@ -126,61 +130,52 @@ export default async function MyClaimsPage({ searchParams }: { searchParams: Pro
             const video = r.video_path ? videoUrls[r.video_path] ?? null : null;
 
             return (
-              <li key={r.id} className="p-4 sm:p-5">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[15px] font-bold text-ink">{CLAIM_TYPE_LABEL[r.claim_type].label}</span>
-                      <ClaimStatusBadge status={r.status} />
-                    </div>
-                    <p className="mt-1 text-sm text-ink-2">
-                      {productName ?? 'Item'}{' '}
-                      {r.sku_scanned ? <span className="text-muted tabular-nums tracking-[0.04em]">({r.sku_scanned})</span> : null}
-                      {' · '}
-                      <span className="font-medium tabular-nums">Qty {Math.max(1, r.quantity ?? 1)}</span>
-                    </p>
-                    {docNumber || customerName ? (
-                      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-                        {docNumber ? (
-                          r.order_id && canOpenOrders ? (
-                            <Link href={`/orders/${r.order_id}`} className="font-semibold text-primary underline underline-offset-4 tabular-nums">
-                              {docNumber}
-                            </Link>
-                          ) : (
-                            <span className="rounded-full border border-line bg-tint/60 px-2.5 py-0.5 font-semibold text-ink tabular-nums">
-                              {docNumber}
-                            </span>
-                          )
-                        ) : null}
-                        {customerName ? (
-                          r.customer_id && canOpenCustomers ? (
-                            <Link href={`/customers/${r.customer_id}`} className="font-medium text-ink underline underline-offset-4">
-                              {customerName}
-                            </Link>
-                          ) : (
-                            <span className="font-medium text-ink-2">{customerName}</span>
-                          )
-                        ) : null}
-                      </p>
-                    ) : null}
-                  </div>
-                  <div className="flex flex-col items-end gap-0.5">
-                    <time className="text-xs text-muted tabular-nums">{fmt.format(new Date(r.created_at))}</time>
-                    {r.sku_scanned ? (
+              <div className="px-4 py-4 sm:px-5">
+                <div className="flex items-baseline justify-between gap-3">
+                  {docNumber && r.order_id && canOpenOrders ? (
+                    <Link href={`/orders/${r.order_id}`} className="text-[15px] font-bold tracking-[0.01em] text-ink tabular-nums underline-offset-4 hover:text-primary hover:underline">
+                      {docNumber}
+                    </Link>
+                  ) : (
+                    <p className="text-[15px] font-bold tracking-[0.01em] text-ink tabular-nums">{docNumber ?? claimRef(r.id)}</p>
+                  )}
+                  <time dateTime={r.created_at} className="shrink-0 text-xs text-muted tabular-nums">
+                    {fmt.format(new Date(r.created_at))}
+                  </time>
+                </div>
+                <p className="mt-1 text-sm text-ink-2">
+                  <span className="font-semibold text-ink">{CLAIM_TYPE_LABEL[r.claim_type].label}</span>
+                  {' · '}
+                  {productName ?? 'Item'} {r.sku_scanned ? <span className="text-muted tabular-nums tracking-[0.04em]">({r.sku_scanned})</span> : null}
+                  {' · '}
+                  <span className="font-medium tabular-nums">Qty {Math.max(1, r.quantity ?? 1)}</span>
+                </p>
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <ClaimStatusBadge status={r.status} />
+                  {customerName ? (
+                    r.customer_id && canOpenCustomers ? (
+                      <Link href={`/customers/${r.customer_id}`} className="text-xs font-medium text-ink underline underline-offset-4">
+                        {customerName}
+                      </Link>
+                    ) : (
+                      <span className="text-xs font-medium text-ink-2">{customerName}</span>
+                    )
+                  ) : null}
+                  {r.sku_scanned ? (
+                    <span className="ml-auto">
                       <ProductQrPrint
                         items={[{ key: r.id, label: labelFor(r.sku_scanned, labelInfo, { name: productName }) }]}
                         fileStem={r.sku_scanned}
                         trigger="Print QR"
                         compact
                       />
-                    ) : null}
-                  </div>
+                    </span>
+                  ) : null}
                 </div>
-
                 {photos.length ? (
                   <div className="mt-3 flex gap-2 overflow-x-auto">
                     {photos.map((src, i) => (
-                      <a key={src} href={src} target="_blank" rel="noreferrer" className="size-20 shrink-0 overflow-hidden rounded-lg border border-line bg-paper">
+                      <a key={src} href={src} target="_blank" rel="noreferrer" className="size-20 shrink-0 overflow-hidden rounded-card border border-line bg-paper">
                         <img src={src} alt={`Claim photo ${i + 1}`} loading="lazy" className="size-full object-cover" />
                       </a>
                     ))}
@@ -190,14 +185,14 @@ export default async function MyClaimsPage({ searchParams }: { searchParams: Pro
                 {video ? <ClaimVideo src={video} className="mt-3" /> : null}
                 {r.notes ? <p className="mt-3 text-sm text-ink-2 whitespace-pre-line">{r.notes}</p> : null}
                 {r.resolution_note ? (
-                  <p className="mt-2 rounded-xl bg-tint px-3 py-2 text-xs text-ink-2">
+                  <p className="mt-2 rounded-panel bg-tint px-3 py-2 text-xs text-ink-2">
                     <span className="font-semibold text-ink">Resolution note:</span> {r.resolution_note}
                   </p>
                 ) : null}
-              </li>
+              </div>
             );
-          })}
-        </ul>
+          }}
+        />
       )}
     </div>
   );

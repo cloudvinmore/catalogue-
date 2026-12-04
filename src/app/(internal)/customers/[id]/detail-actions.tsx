@@ -19,7 +19,7 @@ export function StartVisitButton({ customerId, defaultBrand, segment, next }: { 
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   return (
-    <div className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5 sm:p-6">
+    <div className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5 sm:p-6">
       <h2 className="font-display text-xl leading-tight font-bold tracking-[-0.02em]">Start a new visit</h2>
       {split ? (
       <div role="radiogroup" aria-label="Brand to show" className="grid grid-cols-3 gap-2">

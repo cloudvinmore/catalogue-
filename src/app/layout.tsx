@@ -39,13 +39,10 @@ const STAFF_METADATA: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f4f4f2' },
-    { media: '(prefers-color-scheme: dark)', color: '#0d0e10' },
-  ],
+  // Light only (DESIGN.md): the three palettes are gallery-light, so the browser chrome stays Alabaster whatever the phone's setting.
+  themeColor: '#f4f4f2',
+  colorScheme: 'light',
 };
-
-const THEME_INIT = `try{var t=localStorage.getItem('indfurn-theme')||'system';var d=t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme:dark)').matches);document.documentElement.classList.toggle('dark',d);}catch(e){}`;
 
 /** Keeps Chrome's install event if it fires before React hydrates; InstallAppButton picks it up from window.__indfurnInstall. */
 const INSTALL_INIT = `addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__indfurnInstall=e;});`;
@@ -56,10 +53,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en-IN" className={sans.variable} suppressHydrationWarning>
       <head>
-        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_INIT }} />
         {publicCard ? null : <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: INSTALL_INIT }} />}
       </head>
-      <body className="min-h-dvh antialiased transition-colors duration-300">
+      <body className="min-h-dvh antialiased">
         <MotionProvider>{children}</MotionProvider>
         {publicCard ? null : <ServiceWorkerRegister />}
       </body>

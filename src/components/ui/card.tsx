@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 
 /** Resting surface: white, 1px hairline, 16px radius, no shadow (shadows are for things that float). */
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('rounded-2xl border border-line bg-surface', className)} {...props} />;
+  return <div className={cn('rounded-card border border-line bg-surface', className)} {...props} />;
 }
 
 export function CardHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
@@ -23,7 +23,7 @@ export function Alert({ tone = 'info', className, ...props }: React.HTMLAttribut
     <div
       role={tone === 'error' ? 'alert' : 'status'}
       className={cn(
-        'rounded-xl border px-4 py-3 text-sm leading-relaxed',
+        'rounded-panel border px-4 py-3 text-sm leading-relaxed',
         tone === 'error' && 'border-danger/25 bg-danger/[0.04] text-danger',
         tone === 'ok' && 'border-ok/25 bg-ok/[0.05] text-ok',
         tone === 'info' && 'border-line bg-tint/60 text-ink',

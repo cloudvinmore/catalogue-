@@ -116,7 +116,7 @@ export function HomeCustomerBar({
 
   if (active) {
     return (
-      <section aria-label="Active customer session" className="rounded-2xl border border-line bg-surface p-4">
+      <section aria-label="Active customer session" className="rounded-card border border-line bg-surface p-4">
         <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
           <div className="min-w-0">
             <p className="micro text-muted">Active customer</p>
@@ -179,7 +179,7 @@ export function HomeCustomerBar({
   }
 
   return (
-    <section aria-label="Start with a customer" ref={boxRef} className="flex flex-col gap-3 rounded-[20px] border border-line bg-surface p-3 sm:p-4">
+    <section aria-label="Start with a customer" ref={boxRef} className="flex flex-col gap-3 rounded-panel border border-line bg-surface p-3 sm:p-4">
       <div className="flex items-center justify-between gap-3">
         <div role="radiogroup" aria-label="Who is it?" className="inline-flex rounded-full border border-line bg-paper p-0.5">
           {(
@@ -248,7 +248,7 @@ export function HomeCustomerBar({
           ) : null}
 
           {open && term.length >= 2 ? (
-            <div className="absolute inset-x-0 top-full z-30 mt-1.5 max-h-72 overflow-y-auto rounded-2xl border border-line bg-surface shadow-float">
+            <div className="absolute inset-x-0 top-full z-30 mt-1.5 max-h-72 overflow-y-auto rounded-card border border-line bg-surface shadow-float">
               {hits.length === 0 && !searching ? (
                 <p className="px-4 py-3 text-xs text-muted">
                   No customer matches “{term}”. Use <span className="font-semibold text-ink">New customer visit</span> to add them.

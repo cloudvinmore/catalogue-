@@ -39,7 +39,7 @@ export function PasskeyManager({ userId, items, remove }: { userId: string; item
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="rounded-2xl border border-line bg-surface p-5">
+      <div className="rounded-card border border-line bg-surface p-5">
         <div className="flex items-start gap-3">
           <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-paper">
             <Fingerprint className="size-5" />
@@ -60,7 +60,7 @@ export function PasskeyManager({ userId, items, remove }: { userId: string; item
         </div>
       </div>
 
-      <div className="rounded-2xl border border-line bg-surface">
+      <div className="rounded-card border border-line bg-surface">
         <h2 className="border-b border-line px-5 py-3 font-semibold">Your devices</h2>
         {items.length === 0 ? (
           <p className="px-5 py-4 text-sm text-muted">No devices yet. You always have your password.</p>

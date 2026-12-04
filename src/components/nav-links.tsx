@@ -35,36 +35,39 @@ function Badge({ n, className }: { n?: number; className?: string }) {
 }
 
 /**
- * Edge-to-edge bottom tab bar for phones and tablets: thin icons, crisp 11px label, and a gold indicator that glides to the
- * active tab (shared layoutId; the bar lives in the layout, so it survives navigation).
+ * Floating glass dock for phones and tablets: inset from the screen edges, thin icons, crisp 11px labels, and a soft
+ * palette-tinted capsule that glides behind the active tab (shared layoutId; the dock lives in the layout, so it survives
+ * navigation). The gaps beside the dock let taps through to the page. Page bodies keep their bottom padding so the dock never
+ * covers a primary action (layout `main` pb + `pb-24` on long pages).
  */
 export function BottomNav({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md transition-colors duration-300 lg:hidden">
+    <nav aria-label="Main" className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:hidden">
       <ul
-        className="mx-auto grid h-16 max-w-lg"
+        className="glass pointer-events-auto mx-auto grid h-16 max-w-lg rounded-gallery border border-line/70 p-1.5 shadow-float transition-colors duration-300"
         style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
       >
         {items.map((item) => {
           const Icon = ICONS[item.icon];
           const active = isActive(item, pathname);
           return (
-            <li key={item.href}>
+            <li key={item.href} className="min-w-0">
               <Link
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'relative flex h-full flex-col items-center justify-center gap-1 text-[11px] transition-colors',
-                  active ? 'font-semibold text-primary' : 'font-medium text-muted hover:text-ink',
+                  'press-sm relative isolate flex h-full flex-col items-center justify-center gap-1 rounded-[calc(var(--radius-gallery)-6px)] px-1 text-[11px] transition-colors',
+                  active ? 'font-semibold text-ink' : 'font-medium text-ink-2 hover:text-ink',
                 )}
               >
-                {active ? <m.span layoutId="nav-bar-indicator" transition={GLIDE} className="absolute top-0 h-[2.5px] w-7 rounded-full bg-gold" aria-hidden /> : null}
+                {active ? <m.span layoutId="nav-bar-indicator" transition={GLIDE} className="absolute inset-0 -z-10 rounded-[calc(var(--radius-gallery)-6px)] bg-primary/[0.09] shadow-sheen" aria-hidden /> : null}
                 <span className="relative flex items-center justify-center">
-                  <Icon className="size-5" strokeWidth={active ? 2 : 1.6} />
+                  {/* Active: the palette colour on the icon, ink on the label (terracotta text would dip under 4.5:1 over dark content). */}
+                  <Icon className={cn('size-5', active && 'text-primary')} strokeWidth={active ? 2 : 1.6} />
                   <Badge n={item.badge} className="absolute -top-1.5 -right-3 ring-2 ring-surface" />
                 </span>
-                <span className="truncate">{item.label}</span>
+                <span className="max-w-full truncate">{item.label}</span>
               </Link>
             </li>
           );

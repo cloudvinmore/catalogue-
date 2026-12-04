@@ -130,7 +130,7 @@ export function CompleteProfileForm({
   }
 
   return (
-    <section aria-label="Profile incomplete" className="rounded-2xl border border-gold/40 bg-gold-soft/50 p-4 sm:p-5">
+    <section aria-label="Profile incomplete" className="rounded-card border border-gold/40 bg-gold-soft/50 p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-start gap-2.5">
           <TriangleAlert className="mt-0.5 size-4 shrink-0 text-gold-ink" aria-hidden />
@@ -143,7 +143,7 @@ export function CompleteProfileForm({
       </div>
 
       {open ? (
-        <form ref={formRef} onSubmit={save} noValidate className="mt-4 flex flex-col gap-5 rounded-2xl border border-line bg-surface p-4 sm:p-5">
+        <form ref={formRef} onSubmit={save} noValidate className="mt-4 flex flex-col gap-5 rounded-card border border-line bg-surface p-4 sm:p-5">
           {draft.restored && draftNote ? (
             <DraftRestoredNote
               onDiscard={() => {
@@ -184,7 +184,7 @@ export function CompleteProfileForm({
           </Field>
 
           {takesGstin ? (
-            <div className="flex flex-col gap-3.5 rounded-2xl border border-line bg-tint/35 p-4">
+            <div className="flex flex-col gap-3.5 rounded-card border border-line bg-tint/35 p-4">
               <Field label="GSTIN" hint={mockMode ? 'Test mode: 32AABCH1234A1Z5 is a healthy sample' : undefined} error={fieldErrors.gstin || undefined}>
                 <Input
                   value={gstin}

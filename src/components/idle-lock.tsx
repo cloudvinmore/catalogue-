@@ -91,7 +91,7 @@ export function IdleLock({ userId }: { userId: string }) {
 
   if (left === null) return null;
   return (
-    <div role="alert" className="fixed inset-x-4 top-4 z-[60] mx-auto flex max-w-sm flex-col gap-3 rounded-2xl border border-gold/40 bg-surface p-4 shadow-float">
+    <div role="alert" className="fixed inset-x-4 top-4 z-[60] mx-auto flex max-w-sm flex-col gap-3 rounded-card border border-gold/40 bg-surface p-4 shadow-float">
       <p className="flex items-start gap-2.5 text-sm font-semibold text-ink">
         <Lock className="mt-0.5 size-4 shrink-0 text-gold-ink" aria-hidden />
         {/* Read out once: a countdown announced every second would talk over everything. */}

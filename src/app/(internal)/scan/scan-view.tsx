@@ -108,7 +108,7 @@ export function ScanView({ then = null }: { then?: 'claim' | null }) {
         <QrScanner onResult={onScanned} continuous onCameraState={setCamera} />
       )}
 
-      <section aria-labelledby="scan-manual-h" className={cameraDown ? 'flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4' : 'flex flex-col gap-3'}>
+      <section aria-labelledby="scan-manual-h" className={cameraDown ? 'flex flex-col gap-3 rounded-card border border-line bg-surface p-4' : 'flex flex-col gap-3'}>
         {cameraDown ? (
           <div className="flex items-start gap-3">
             <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-tint text-muted">
@@ -142,13 +142,13 @@ export function ScanView({ then = null }: { then?: 'claim' | null }) {
               className="pl-10"
             />
           </div>
-          <Button type="submit" variant="dark">
+          <Button type="submit">
             Open
           </Button>
         </form>
 
         {term.length >= 2 ? (
-          <div className="overflow-hidden rounded-2xl border border-line bg-surface" aria-live="polite">
+          <div className="overflow-hidden rounded-card border border-line bg-surface" aria-live="polite">
             {busy && !hits.length ? (
               <SkeletonRows count={3} label="Finding products" />
             ) : failed ? (
@@ -167,7 +167,7 @@ export function ScanView({ then = null }: { then?: 'claim' | null }) {
                       href={h.matchedVariant ? skuHref(h.matchedVariant) : then === 'claim' ? skuHref(h.sku_code) : `/products/${h.id}`}
                       className="flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-tint/50"
                     >
-                      <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-tint">
+                      <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-panel bg-tint">
                         {h.thumbUrl ? <img src={h.thumbUrl} alt="" className="size-full object-cover" /> : <ImageOff className="size-4 text-muted" aria-hidden />}
                       </span>
                       <span className="min-w-0 flex-1">

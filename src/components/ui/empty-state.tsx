@@ -30,7 +30,7 @@ export function EmptyState({
     <Tag
       className={cn(
         'flex flex-col items-center text-center',
-        compact ? 'gap-2 px-4 py-6' : 'gap-3 rounded-[22px] border border-dashed border-line-strong bg-surface/60 px-6 py-12 sm:py-14',
+        compact ? 'gap-2 px-4 py-6' : 'gap-3 rounded-panel border border-dashed border-line-strong bg-surface/60 px-6 py-12 sm:py-14',
         className,
       )}
     >

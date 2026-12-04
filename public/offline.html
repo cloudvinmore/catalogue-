@@ -4,15 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
-    <meta name="theme-color" content="#f4f4f2" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0d0e10" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f4f4f2" />
     <title>Offline · INDFURN</title>
     <!-- Served by the service worker when a page cannot reach the network. Holds no data: products, prices and customers are never stored on the device. -->
     <style>
-      :root { color-scheme: light dark; --paper: #f4f4f2; --surface: #fcfcfb; --line: #e2e2dc; --ink: #141413; --muted: #63635e; --primary: #161615; --on-primary: #f7f7f5; }
-      @media (prefers-color-scheme: dark) {
-        :root { --paper: #0d0e10; --surface: #15171a; --line: #272b31; --ink: #f2f2ef; --muted: #8e95a0; --primary: #f0efea; --on-primary: #111214; }
-      }
+      :root { color-scheme: light; --paper: #f4f4f2; --surface: #fcfcfb; --line: #e2e2dc; --ink: #141413; --muted: #63635e; --primary: #161615; --on-primary: #f7f7f5; }
       * { box-sizing: border-box; }
       body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: var(--paper); color: var(--ink);
         font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased; }

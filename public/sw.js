@@ -11,7 +11,7 @@
  */
 const DEV = new URL(self.location.href).searchParams.get('mode') === 'dev';
 const STATIC_CACHE = 'indfurn-static-v1';
-const OFFLINE_CACHE = 'indfurn-offline-v2'; // v2: offline page checks the connection before reloading
+const OFFLINE_CACHE = 'indfurn-offline-v3'; // v3: light-only offline page (v2: checks the connection before reloading)
 const OFFLINE_URL = '/offline.html';
 /** The offline page and the one image it shows, stored at install so they work with no connection (also in dev mode). */
 const OFFLINE_ASSETS = [OFFLINE_URL, '/icons/icon-192.png'];

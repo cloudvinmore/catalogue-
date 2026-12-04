@@ -19,13 +19,16 @@ export const brandDot: Record<Brand, string> = {
   GENERAL: 'bg-brand-general',
 };
 
-/** Brand tag: a small frosted pill with the brand's dot and its display name (VESLA, Wonderwud, General). Readable on any photo, quiet next to it. */
+/**
+ * Brand tag: a small `glass` pill (78% surface + blur, near-solid without backdrop-filter) with the brand's dot and its display
+ * name (VESLA, Wonderwud, General). Ink text stays AA over any photo; a palette-tinted hairline keeps it crisp on white.
+ */
 export function BrandBadge({ brand, subBrand, className }: { brand: Brand; subBrand?: string | null; className?: string }) {
   return (
     <span
       translate="no"
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full bg-surface/90 px-2.5 py-1 text-[11px] leading-none font-semibold tracking-[0.02em] text-ink shadow-[0_0_0_1px_color-mix(in_srgb,var(--ink)_7%,transparent)] backdrop-blur-sm',
+        'glass inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] leading-none font-semibold tracking-[0.02em] text-ink shadow-[0_0_0_1px_color-mix(in_srgb,var(--shadow-tint)_8%,transparent)]',
         className,
       )}
     >

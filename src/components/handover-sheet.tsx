@@ -71,7 +71,7 @@ export function HandoverSheet({ customerName, className }: { customerName: strin
           <ul className="flex flex-col gap-2">
             {targets.map((t) => (
               <li key={t.id}>
-                <button type="button" onClick={() => setChosen(t)} className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-line px-4 py-2.5 text-left transition-colors hover:bg-tint">
+                <button type="button" onClick={() => setChosen(t)} className="flex min-h-14 w-full items-center justify-between gap-3 rounded-card border border-line px-4 py-2.5 text-left transition-colors hover:bg-tint">
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold text-ink">{t.full_name}</span>
                     {t.designation ? <span className="block truncate text-xs font-normal text-muted">{t.designation}</span> : null}

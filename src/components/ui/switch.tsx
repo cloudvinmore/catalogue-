@@ -23,7 +23,7 @@ export function Switch({
     >
       <span
         className={cn(
-          'absolute top-0.5 left-0.5 size-5.5 rounded-full bg-surface shadow-[0_1px_3px_color-mix(in_srgb,var(--ink)_22%,transparent)] transition-transform duration-200 ease-[var(--ease-out)]',
+          'absolute top-0.5 left-0.5 size-5.5 rounded-full bg-surface shadow-[0_1px_3px_color-mix(in_srgb,var(--shadow-tint)_22%,transparent)] transition-transform duration-200 ease-[var(--ease-out)]',
           checked ? 'translate-x-5' : 'translate-x-0',
         )}
       />

@@ -13,7 +13,8 @@ import type { ActiveCustomer } from '@/lib/customer-shared';
 import { ROLE_LABEL, type SessionProfile } from '@/lib/types';
 
 /**
- * 56px header: brand mark on the left, Search and the account button on the right. Scan lives in the bottom bar / sidebar and
+ * 56px glass header (photos scrolling beneath soften into colour): brand mark on the left, Search and the account button on the right.
+ * The brand mark alone carries the VESLA / Wonderwud identity (no decorative stripe). Scan lives in the bottom bar / sidebar and
  * Appearance in the account menu (phones, tablets) or the sidebar footer (1024px+), so neither is repeated here. When a customer
  * visit is active, the slim customer strip sits directly below.
  */
@@ -37,8 +38,7 @@ export function TopBar({
   ordersPlacement?: 'bar' | 'side' | null | 'none';
 }) {
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur-md transition-colors duration-300">
-      <div className="brand-signature-bar hidden h-[2px] w-full bg-gradient-to-r from-primary via-gold to-primary/40" aria-hidden />
+    <header className="glass sticky top-0 z-30 border-b border-line/70 transition-colors duration-300">
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-3 px-4 md:px-8 lg:px-10">
         <Suspense
           fallback={

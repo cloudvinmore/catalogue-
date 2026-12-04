@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 export function ClaimVideo({ src, className }: { src: string; className?: string }) {
   return (
     <figure className={cn('flex max-w-md flex-col gap-1', className)}>
-      <video src={src} controls playsInline preload="metadata" aria-label="Claim video" className="max-h-72 w-full rounded-lg border border-line bg-paper" />
+      <video src={src} controls playsInline preload="metadata" aria-label="Claim video" className="max-h-72 w-full rounded-card border border-line bg-paper" />
       <figcaption>
         <a href={src} target="_blank" rel="noreferrer" className="text-xs text-muted underline-offset-4 hover:text-ink hover:underline">
           Open the video file

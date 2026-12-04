@@ -93,7 +93,7 @@ export function GstToggle({ orderId, gstType, editable, gstin }: { orderId: stri
             disabled={busy !== null}
             onClick={() => gstType !== k && run('gst', { op: 'set_gst', gst_type: k })}
             className={cn(
-              'rounded-2xl border p-3 text-left transition-colors',
+              'rounded-card border p-3 text-left transition-colors',
               gstType === k ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40',
             )}
           >
@@ -153,14 +153,14 @@ export function DraftActions({ orderId, hasItems, isB2B }: { orderId: string; ha
   return (
     <div className="flex flex-col gap-3.5">
       <div className="grid gap-3.5 md:grid-cols-2">
-        <section className="flex flex-col justify-between gap-4 rounded-2xl border border-line bg-surface p-5 sm:p-6">
+        <section className="flex flex-col justify-between gap-4 rounded-card border border-line bg-surface p-5 sm:p-6">
           <div>
             <h3 className="font-display text-[22px] leading-tight font-medium tracking-[-0.01em]">Quotation</h3>
             <p className="mt-1 text-sm leading-relaxed text-muted">A price sheet for the customer. No stock check needed.</p>
           </div>
           {remind ? (
             <div className="flex flex-col gap-3">
-              <p role="status" className="rounded-xl border border-line bg-tint/50 p-3.5 text-sm leading-relaxed text-ink-2">
+              <p role="status" className="rounded-panel border border-line bg-tint/50 p-3.5 text-sm leading-relaxed text-ink-2">
                 {B2B_QUOTE_REMINDER}
               </p>
               <div className="flex flex-wrap gap-2">
@@ -179,7 +179,7 @@ export function DraftActions({ orderId, hasItems, isB2B }: { orderId: string; ha
           )}
         </section>
 
-        <section className="flex flex-col justify-between gap-4 rounded-2xl border border-line bg-surface p-5 sm:p-6">
+        <section className="flex flex-col justify-between gap-4 rounded-card border border-line bg-surface p-5 sm:p-6">
           <div>
             <h3 className="font-display text-[22px] leading-tight font-medium tracking-[-0.01em]">Proforma invoice</h3>
             <p className="mt-1 text-sm leading-relaxed text-muted">A firm order. Stock is checked by hand before the PI is locked.</p>
@@ -210,11 +210,11 @@ export function StockCheckPanel({ orderId, items, stockNotes }: { orderId: strin
   const none = items.every((i) => (qty[i.id] ?? 0) === 0);
 
   return (
-    <section className="flex flex-col gap-5 rounded-2xl border border-line bg-surface p-5 sm:p-6" aria-labelledby="stock-title">
+    <section className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5 sm:p-6" aria-labelledby="stock-title">
       <h2 id="stock-title" className="font-display text-[24px] leading-tight font-medium tracking-[-0.01em] text-balance">
         Check stock
       </h2>
-      <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line">
+      <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line">
         {items.map((i) => {
           const v = qty[i.id] ?? 0;
           return (
@@ -288,7 +288,7 @@ export function StockCheckPanel({ orderId, items, stockNotes }: { orderId: strin
 export function StockVerifiedPanel({ orderId, verifiedBy, verifiedAt, stockNotes }: { orderId: string; verifiedBy: string | null; verifiedAt: string | null; stockNotes: string | null }) {
   const { run, busy, error, failedOp } = useOp(orderId);
   return (
-    <section className="flex flex-col gap-4 rounded-2xl border border-ok/25 bg-ok/[0.06] p-5 sm:p-6" aria-labelledby="verified-title">
+    <section className="flex flex-col gap-4 rounded-card border border-ok/25 bg-ok/[0.06] p-5 sm:p-6" aria-labelledby="verified-title">
       <div>
         <h2 id="verified-title" className="flex items-center gap-2 font-display text-[24px] leading-tight font-medium tracking-[-0.01em] text-ok">
           Stock verified
@@ -358,7 +358,7 @@ export function DeliveryPanel({
 
   if (deliveredAt) {
     return (
-      <section className="flex flex-col gap-3 rounded-2xl border border-ok/30 bg-ok/[0.06] p-5 sm:p-6" aria-labelledby="delivery-title">
+      <section className="flex flex-col gap-3 rounded-card border border-ok/30 bg-ok/[0.06] p-5 sm:p-6" aria-labelledby="delivery-title">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 id="delivery-title" className="flex items-center gap-2 font-display text-[20px] leading-tight font-bold tracking-[-0.02em] text-ok">
@@ -379,7 +379,7 @@ export function DeliveryPanel({
   if (!canMarkDelivered) return null;
 
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-5 sm:p-6" aria-labelledby="delivery-title">
+    <section className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5 sm:p-6" aria-labelledby="delivery-title">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 id="delivery-title" className="flex items-center gap-2 font-display text-[20px] leading-tight font-bold tracking-[-0.02em] text-ink">

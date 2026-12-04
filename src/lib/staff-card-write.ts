@@ -1,9 +1,13 @@
 import { removeMedia } from '@/lib/storage-urls';
 import 'server-only';
+import { canEditOwnAvatar } from '@/lib/auth/permissions';
+import { getSessionProfile } from '@/lib/auth/session';
 import { z } from 'zod';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
 import { createClient } from '@/lib/supabase/server';
 import type { ActionResult } from '@/lib/utils';
+
+export const PHOTO_LOCKED = 'Profile photos are updated by your Manager or Digital Marketing team.';
 
 const cardChangeSchema = z.strictObject({
   avatar_path: z.string().max(200).nullable().optional(),
@@ -19,6 +23,11 @@ export async function writeCardChange(id: string, input: unknown, leaderId?: str
   if (!parsed.success || !z.string().uuid().safeParse(id).success) return { ok: false, error: 'That change is not valid.' };
   const change = parsed.data;
   if (change.avatar_path && !change.avatar_path.startsWith(`${id}/`)) return { ok: false, error: 'That photo is not valid.' };
+
+  if (change.avatar_path !== undefined) {
+    const me = await getSessionProfile();
+    if (!me || (me.id === id && !canEditOwnAvatar(me))) return { ok: false, error: PHOTO_LOCKED };
+  }
 
   const supabase = await createClient();
   const { data: before } = await supabase.from('profiles').select('avatar_path').eq('id', id).maybeSingle();

@@ -15,7 +15,7 @@ claim photo uploads need `log_claims`, `search_products_fuzzy`). Blocks `009:cla
 `011_launch_hardening_and_expo_flows.sql` (visit channel and handover, claim search and labels, dealer-price guards, sign-in limiter, `must_change_password`; see the section at the end).
 `012_hero_banner_videos.sql` (private `hero-videos` bucket for looping Home banner videos, MP4 / WebM up to 25 MB, read by every internal role, written by `manage_products` under `banners/`; no table change).
 New enum values are compared as text in 008 because Postgres refuses to use an enum value in the transaction that added it (the SQL editor runs a file as one transaction).
-All files are idempotent; run 001 → … → 016 in order (if you re-run any of 002–009 later, re-run 010, 011 and 013 afterward; after re-running 012 re-run 013; after 008, 013 or 015 re-run 016; 002 on its own needs 001 first, because it grants on the older function signatures). Keep this file in sync.
+All files are idempotent; run 001 → … → 017 in order (if you re-run any of 002–009 later, re-run 010, 011 and 013 afterward; after re-running 012 re-run 013; after 008, 013 or 015 re-run 016; after 002, 014, 015 or 016 re-run 017; 002 on its own needs 001 first, because it grants on the older function signatures). Keep this file in sync.
 
 ## Enums (schema `public`)
 | Enum | Values |
@@ -208,3 +208,10 @@ Blocks `011:schema` (mirrored into 001) and `011:access` (mirrored into 002); sm
 - `app.guard_profile_write`: new exception, active only while the RPC names its target in `app.staff_media_target`, and only if nothing but the six columns (and `updated_at`) differs. There is no new RLS policy on `profiles`.
 - Storage `staff-avatars`: media insert / update / delete through `app.can_media_avatar(folder)` (any non-owner internal folder).
 - Blocks `016:schema` / `016:access` are mirrored into 001 / 002 (smoke checks them).
+
+## Migration 017: who may change a profile photo
+- `app.can_edit_avatar(folder)`: the owner (any); `app.can_manage_media()` for any internal non-owner, themselves included; an active manager for their own folder, and with `manage_team` for a direct report in a team role.
+- Storage `staff-avatars` insert / update / delete use only that function (policies `staff avatars: editor *`). The 014 leader, 015 own and 016 media write policies are dropped. Read is unchanged.
+- `app.guard_card_fields` refuses (42501) a signed-in change of `avatar_path` that the function does not allow, whichever RPC or update it comes through. `update_own_card` still saves phone and card choice for everyone.
+- `app.can_manage_avatar` (014) now only governs card link renewal. Blocks `017:schema` / `017:access` are mirrored into 001 / 002.
+

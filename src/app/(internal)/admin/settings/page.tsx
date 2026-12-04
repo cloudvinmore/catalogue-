@@ -36,7 +36,7 @@ export default async function SettingsPage() {
     <div className="flex flex-col gap-4">
       <h1 className="page-title">Settings</h1>
       <SettingsForm initial={initial} />
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-4">
         <div className="min-w-0">
           <p className="font-semibold">Home banners</p>
           <p className="text-sm text-muted">Now with the products, so a catalogue editor can change them too.</p>

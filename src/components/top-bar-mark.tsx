@@ -27,7 +27,7 @@ export function TopBarMark({ view }: { view: string }) {
       <Link href="/catalogue?brand=WESTLA" translate="no" className="inline-flex h-11 items-center gap-2.5 text-ink" aria-label="VESLA collection">
         <span className="size-2 shrink-0 rounded-full bg-primary" aria-hidden />
         <span className="font-display text-base font-semibold tracking-[0.22em] uppercase sm:text-[17px]">VESLA</span>
-        <span className="hidden border-l border-line pl-2.5 text-[10px] font-semibold tracking-[0.18em] text-muted uppercase sm:inline">
+        <span className="hidden border-l border-line pl-2.5 text-[10px] font-semibold tracking-[0.18em] text-ink-2 uppercase sm:inline">
           Vividly Modern
         </span>
       </Link>
@@ -38,7 +38,7 @@ export function TopBarMark({ view }: { view: string }) {
       <Link href="/catalogue?brand=WONDERWOOD" translate="no" className="inline-flex h-11 items-center gap-2.5 text-ink" aria-label="Wonderwud collection">
         <span className="size-2 shrink-0 rounded-full bg-gold" aria-hidden />
         <span className="font-display text-xl font-bold tracking-[-0.03em]">Wonderwud</span>
-        <span className="hidden border-l border-line pl-2.5 text-[10px] font-semibold tracking-[0.18em] text-gold-ink uppercase sm:inline">
+        <span className="hidden border-l border-line pl-2.5 text-[10px] font-semibold tracking-[0.18em] text-ink-2 uppercase sm:inline">
           Natural character
         </span>
       </Link>

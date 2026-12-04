@@ -168,7 +168,7 @@ export function CallerPanel({ rights, onDone, autoFocus = false }: { rights: Cal
             {openingLabel}
           </p>
         ) : looking && !rows.length ? (
-          <SkeletonRows count={3} thumb={false} label="Looking for the caller" className="rounded-2xl border border-line bg-surface" />
+          <SkeletonRows count={3} thumb={false} label="Looking for the caller" className="rounded-card border border-line bg-surface" />
         ) : null}
         {error ? (
           searched === key || looking ? (
@@ -194,7 +194,7 @@ export function CallerPanel({ rights, onDone, autoFocus = false }: { rights: Cal
                   <button
                     type="button"
                     onClick={() => setPicked(r.id)}
-                    className="press flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-2.5 text-left transition-colors hover:bg-tint"
+                    className="press flex min-h-14 w-full items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-2.5 text-left transition-colors hover:bg-tint"
                   >
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-semibold text-ink">{r.business || r.name}</span>
@@ -217,7 +217,7 @@ export function CallerPanel({ rights, onDone, autoFocus = false }: { rights: Cal
           <EmptyState
             compact
             icon={<SearchX />}
-            className="rounded-2xl border border-dashed border-line-strong"
+            className="rounded-card border border-dashed border-line-strong"
             title={`No customer found for “${query.trim()}”.`}
             actions={
               <>
@@ -261,7 +261,7 @@ function CallerCard({
   const recent = rights.canOpenOrders ? row.caller?.recent ?? [] : [];
   const iconBtn = 'press flex size-11 items-center justify-center rounded-full border border-line bg-paper text-ink transition-colors hover:bg-tint';
   return (
-    <article aria-label={`Caller ${row.business || row.name}`} className="flex flex-col gap-4 rounded-[20px] border border-line bg-surface p-4">
+    <article aria-label={`Caller ${row.business || row.name}`} className="flex flex-col gap-4 rounded-panel border border-line bg-surface p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">

@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
  */
 export function QrRejectNotice({ title, children, onScanAgain }: { title: string; children: React.ReactNode; onScanAgain: () => void }) {
   return (
-    <div role="alert" className="flex flex-col gap-3 rounded-2xl border border-danger/30 bg-danger/[0.08] p-4">
+    <div role="alert" className="flex flex-col gap-3 rounded-card border border-danger/30 bg-danger/[0.08] p-4">
       <div className="flex items-start gap-3">
         <TriangleAlert className="mt-0.5 size-5 shrink-0 text-danger" aria-hidden />
         <div className="min-w-0">
