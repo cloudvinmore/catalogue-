@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, useTransition } from 'react';
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -9,74 +9,93 @@ import { Button } from '@/components/ui/button';
 import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Field, Input, Select } from '@/components/ui/form';
+import { PasswordInput } from '@/components/ui/password-input';
 import { Switch } from '@/components/ui/switch';
+import { Pills } from '@/components/filter-pills';
+import { CardSettings } from '@/components/staff/card-settings';
 import { CardPreview, printIdCards, toCard } from '@/components/staff/id-card';
 import { PermissionSwitches } from '@/components/staff/permission-switches';
-import { DEPARTMENTS, defaultPermissions, effectivePermissions, sameDepartment, type PermissionSet } from '@/lib/auth/permissions';
+import { Disclosure } from '@/components/ui/disclosure';
+import { Expand } from '@/components/motion/expand';
+import { DEPARTMENTS, defaultPermissions, effectivePermissions, sameDepartment, suggestedRole, type PermissionSet } from '@/lib/auth/permissions';
 import { BLOOD_GROUPS, employeeSchema, type EmployeeInput } from '@/lib/validation/employee';
-import { buildStaffCardText } from '@/lib/auth/employee';
+import { cardLink } from '@/lib/qr/id-card';
+import { monogram } from '@/lib/qr/monogram';
 import { INTERNAL_ROLES, ROLE_LABEL, type EmployeeRow, type InternalRole } from '@/lib/types';
 import { buildStickerPdf, downloadBlob, type StickerLayout } from '@/lib/qr/stickers';
-import { cn } from '@/lib/utils';
-import { createEmployee, resetEmployeePassword, setEmployeeActive, setEmployeePermissions, updateEmployee } from './actions';
+import { cn, upperCaseInput } from '@/lib/utils';
+import { createEmployee, resetEmployeePassword, setEmployeeActive, renewEmployeeCard, setEmployeeCard, setEmployeePermissions, updateEmployee } from './actions';
 
-type CodeType = 'qr-full' | 'qr-code' | 'barcode' | 'card';
+type CodeType = 'qr-link' | 'qr-code' | 'barcode' | 'card';
+type ViewMode = 'By team' | 'All staff';
 type StatusFilter = 'All' | 'Active' | 'Inactive';
 type DeptFilter = 'All' | (typeof DEPARTMENTS)[number];
+const VIEWS: ViewMode[] = ['By team', 'All staff'];
 const STATUSES: StatusFilter[] = ['All', 'Active', 'Inactive'];
 const DEPT_FILTERS: DeptFilter[] = ['All', ...DEPARTMENTS];
+const ROLE_FILTERS = ['All', 'Managers', 'Sales', 'Digital Marketing', 'Accounts', 'Warehouse', 'Production'] as const;
+type RoleFilter = (typeof ROLE_FILTERS)[number];
+const FILTER_ROLE: Record<Exclude<RoleFilter, 'All'>, InternalRole> = {
+  Managers: 'manager',
+  Sales: 'sales_staff',
+  'Digital Marketing': 'marketing_staff',
+  Accounts: 'accounts_staff',
+  Warehouse: 'warehouse_staff',
+  Production: 'production_staff',
+};
+const FIRST_SIGN_IN_NOTE = 'In production, staff will be prompted to choose their own personal password on first sign-in.';
 
 /** People a person can report to: managers and the owner. */
 const isLeader = (e: EmployeeRow) => e.role === 'manager' || e.role === 'super_admin';
 
-function Pills<T extends string>({ label, value, options, counts, onChange }: { label: string; value: T; options: readonly T[]; counts: Record<string, number>; onChange: (v: T) => void }) {
-  return (
-    <div role="group" aria-label={label} className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0">
-      <div className="flex w-max gap-1.5">
-        {options.map((o) => (
-          <button
-            key={o}
-            type="button"
-            aria-pressed={value === o}
-            onClick={() => onChange(o)}
-            className={cn(
-              'press hit-44 inline-flex h-10 items-center rounded-full border px-3.5 text-sm font-medium whitespace-nowrap',
-              value === o ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink hover:border-line-strong',
-            )}
-          >
-            {o} <span className={cn('tabular-nums', value === o ? 'text-on-primary/75' : 'text-muted')}>{counts[o] ?? 0}</span>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
+/** What the add form starts from: a new manager, or a staff member (optionally already on a manager's team). */
+type Adding = { mode: 'manager' } | { mode: 'staff'; manager?: EmployeeRow };
 
 export function EmployeesView({ employees, currentUserId }: { employees: EmployeeRow[]; currentUserId: string }) {
-  const [showCreate, setShowCreate] = useState(employees.length <= 1);
+  const [adding, setAdding] = useState<Adding | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [layout, setLayout] = useState<StickerLayout>('A4_24');
   const [printing, setPrinting] = useState(false);
   const [codeType, setCodeType] = useState<CodeType>('card');
+  const [view, setView] = useState<ViewMode>('By team');
+  const [role, setRole] = useState<RoleFilter>('All');
   const [dept, setDept] = useState<DeptFilter>('All');
   const [status, setStatus] = useState<StatusFilter>('All');
   const [q, setQ] = useState('');
+  const [open, setOpen] = useState<Set<string>>(new Set());
 
   const leaders = useMemo(() => employees.filter(isLeader), [employees]);
+  const managers = useMemo(() => employees.filter((e) => e.role === 'manager'), [employees]);
   const nameOf = useMemo(() => new Map(employees.map((e) => [e.id, e.full_name])), [employees]);
 
   const needle = q.trim().toLowerCase();
+  const digits = needle.replace(/\D/g, '');
+  const inRole = (e: EmployeeRow, r: RoleFilter) => r === 'All' || e.role === FILTER_ROLE[r];
   const inStatus = (e: EmployeeRow) => status === 'All' || (status === 'Active') === e.is_active;
   const inDept = (e: EmployeeRow, d: string) => d === 'All' || sameDepartment(e.department, d);
-  const inSearch = (e: EmployeeRow) => !needle || `${e.full_name} ${e.employee_code} ${e.designation ?? ''}`.toLowerCase().includes(needle);
-  const visible = employees.filter((e) => inDept(e, dept) && inStatus(e) && inSearch(e));
+  const inSearch = (e: EmployeeRow) =>
+    !needle || `${e.full_name} ${e.employee_code} ${e.designation ?? ''}`.toLowerCase().includes(needle) || (digits.length >= 4 && (e.phone ?? '').includes(digits));
+  const matches = (e: EmployeeRow) => inRole(e, role) && inDept(e, dept) && inStatus(e) && inSearch(e);
+  const visible = employees.filter(matches);
 
-  // Each pill row counts what you would get after choosing it, given the other filters.
-  const deptCounts: Record<string, number> = { All: employees.filter((e) => inStatus(e) && inSearch(e)).length };
-  for (const d of DEPARTMENTS) deptCounts[d] = employees.filter((e) => inDept(e, d) && inStatus(e) && inSearch(e)).length;
+  // A role or a search is a hunt for particular people: show them flat, wherever they sit in the hierarchy.
+  const flat = view === 'All staff' || role !== 'All' || needle !== '';
+  const filtering = dept !== 'All' || status !== 'All';
+  const managerIds = new Set(managers.map((m) => m.id));
+  const teams = managers
+    .map((m) => {
+      const team = employees.filter((e) => e.manager_id === m.id);
+      return { manager: m, team, shown: filtering ? team.filter(matches) : team };
+    })
+    .filter((t) => !filtering || matches(t.manager) || t.shown.length > 0);
+  // Nobody is lost: everyone who is not a manager and not on a manager's team.
+  const direct = employees.filter((e) => e.role !== 'manager' && !(e.manager_id && managerIds.has(e.manager_id)) && matches(e));
+
+  const roleCounts = Object.fromEntries(ROLE_FILTERS.map((r) => [r, employees.filter((e) => inRole(e, r) && inDept(e, dept) && inStatus(e) && inSearch(e)).length]));
+  const deptCounts = Object.fromEntries(DEPT_FILTERS.map((d) => [d, employees.filter((e) => inRole(e, role) && inDept(e, d) && inStatus(e) && inSearch(e)).length]));
   const statusCounts: Record<string, number> = { All: 0, Active: 0, Inactive: 0 };
   for (const e of employees) {
-    if (!inDept(e, dept) || !inSearch(e)) continue;
+    if (!inRole(e, role) || !inDept(e, dept) || !inSearch(e)) continue;
     statusCounts.All++;
     statusCounts[e.is_active ? 'Active' : 'Inactive']++;
   }
@@ -92,7 +111,7 @@ export function EmployeesView({ employees, currentUserId }: { employees: Employe
         const blob = await buildStickerPdf(
           chosen.map((e) => ({
             kind: codeType === 'barcode' ? ('barcode' as const) : ('qr' as const),
-            qr: codeType === 'qr-full' ? buildStaffCardText(toCard(e)) : e.employee_code!,
+            qr: codeType === 'qr-link' ? cardLink(e.id_card_token) : e.employee_code!,
             title: e.full_name,
             lines: [e.employee_code!, e.designation ?? ROLE_LABEL[e.role], 'INDFURN staff ID'],
           })),
@@ -105,52 +124,74 @@ export function EmployeesView({ employees, currentUserId }: { employees: Employe
     }
   }
 
+  const select = (id: string, on: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   const allVisibleSelected = visible.length > 0 && visible.every((e) => selected.has(e.id));
+
+  const row = (e: EmployeeRow, variant: 'row' | 'own' = 'row') => (
+    <EmployeeItem
+      key={e.id}
+      variant={variant}
+      employee={e}
+      leaders={leaders}
+      managerName={e.manager_id ? (nameOf.get(e.manager_id) ?? null) : null}
+      isSelf={e.id === currentUserId}
+      selected={selected.has(e.id)}
+      onSelect={(on) => select(e.id, on)}
+    />
+  );
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Button onClick={() => setShowCreate((s) => !s)} variant={showCreate ? 'outline' : 'default'}>
-          <UserPlus /> {showCreate ? 'Close form' : 'Add staff member'}
+        <Button onClick={() => setAdding({ mode: 'manager' })}>
+          <UserPlus aria-hidden /> Add manager
         </Button>
-        <div className="grid w-full grid-cols-[1fr_auto] gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center md:ml-auto">
-          <Select value={codeType} onChange={(e) => setCodeType(e.target.value as CodeType)} className="col-span-2 w-full sm:w-auto" aria-label="What to print">
-            <option value="card">ID card (QR and barcode)</option>
-            <option value="qr-full">Full details QR labels</option>
-            <option value="qr-code">ID-only QR labels</option>
-            <option value="barcode">Staff ID barcode labels</option>
-          </Select>
-          <Select value={layout} onChange={(e) => setLayout(e.target.value as StickerLayout)} disabled={codeType === 'card'} className="min-w-0 w-full sm:w-auto sm:max-w-64" aria-label="Label format">
-            <option value="A4_24">A4 · 24 per sheet</option>
-            <option value="A4_40">A4 · 40 per sheet</option>
-            <option value="T50x50">Thermal 50 × 50 mm</option>
-            <option value="T50x25">Thermal 50 × 25 mm (barcode or ID-only QR)</option>
-          </Select>
-          <Button variant="outline" onClick={printQr} disabled={!selected.size || printing}>
-            {printing ? <Loader2 className="animate-spin" /> : <Printer />} Print ({selected.size})
-          </Button>
+        <Button variant="outline" onClick={() => setAdding({ mode: 'staff' })}>
+          <UserPlus aria-hidden /> Add staff
+        </Button>
+        <div role="group" aria-label="View" className="ml-auto inline-flex rounded-full border border-line bg-tint p-1">
+          {VIEWS.map((v) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={view === v}
+              onClick={() => setView(v)}
+              className={cn('press hit-44 h-9 rounded-full px-4 text-sm font-semibold', view === v ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink')}
+            >
+              {v}
+            </button>
+          ))}
         </div>
       </div>
 
-      {showCreate ? <CreateEmployee leaders={leaders} onDone={() => setShowCreate(false)} /> : null}
+      {adding ? (
+        <CreateEmployee key={adding.mode === 'staff' ? `staff-${adding.manager?.id ?? ''}` : 'manager'} adding={adding} leaders={leaders} onDone={() => setAdding(null)} />
+      ) : null}
 
-      <div className="flex flex-col gap-2.5">
+      <div className="flex flex-col gap-2">
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" aria-hidden />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, ID or designation" aria-label="Search staff" className="pl-10" />
+          <Input type="search" name="staff-search" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, staff ID or phone…" aria-label="Search staff" className="pl-10" />
         </div>
+        <Pills label="Role" value={role} options={ROLE_FILTERS} counts={roleCounts} onChange={setRole} />
         <Pills label="Department" value={dept} options={DEPT_FILTERS} counts={deptCounts} onChange={setDept} />
         <Pills label="Status" value={status} options={STATUSES} counts={statusCounts} onChange={setStatus} />
       </div>
 
-      <div className="flex items-center justify-between gap-2 text-sm text-muted">
-        <p>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
+        <p aria-live="polite">
           {visible.length} {visible.length === 1 ? 'person' : 'people'}
         </p>
-        <label className="inline-flex cursor-pointer items-center gap-2">
+        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">
           <input
             type="checkbox"
-            className="size-4 accent-[var(--ink)]"
+            className="size-[18px] accent-[var(--ink)]"
             checked={allVisibleSelected}
             onChange={(ev) =>
               setSelected((prev) => {
@@ -167,31 +208,120 @@ export function EmployeesView({ employees, currentUserId }: { employees: Employe
         </label>
       </div>
 
-      {visible.length ? (
-        <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
-          {visible.map((e) => (
-            <EmployeeItem
-              key={e.id}
-              employee={e}
-              leaders={leaders}
-              managerName={e.manager_id ? (nameOf.get(e.manager_id) ?? null) : null}
-              isSelf={e.id === currentUserId}
-              selected={selected.has(e.id)}
-              onSelect={(on) =>
-                setSelected((prev) => {
-                  const next = new Set(prev);
-                  if (on) next.add(e.id);
-                  else next.delete(e.id);
-                  return next;
-                })
-              }
-            />
-          ))}
-        </ul>
+      {selected.size ? (
+        <div className="grid grid-cols-[1fr_auto] gap-2 rounded-2xl border border-line bg-surface p-3 sm:flex sm:flex-wrap sm:items-center">
+          <Select value={codeType} onChange={(e) => setCodeType(e.target.value as CodeType)} className="col-span-2 w-full sm:w-auto" aria-label="What to print">
+            <option value="card">ID card (QR and barcode)</option>
+            <option value="qr-link">Verification QR labels</option>
+            <option value="qr-code">ID-only QR labels</option>
+            <option value="barcode">Staff ID barcode labels</option>
+          </Select>
+          <Select value={layout} onChange={(e) => setLayout(e.target.value as StickerLayout)} disabled={codeType === 'card'} className="w-full min-w-0 sm:w-auto sm:max-w-64" aria-label="Label format">
+            <option value="A4_24">A4 · 24 per sheet</option>
+            <option value="A4_40">A4 · 40 per sheet</option>
+            <option value="T50x50">Thermal 50 × 50 mm</option>
+            <option value="T50x25">Thermal 50 × 25 mm (barcode or ID-only QR)</option>
+          </Select>
+          <Button variant="outline" onClick={printQr} disabled={printing}>
+            {printing ? <Loader2 className="animate-spin" aria-hidden /> : <Printer aria-hidden />} Print ({selected.size})
+          </Button>
+        </div>
+      ) : null}
+
+      {flat ? (
+        visible.length ? (
+          <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">{visible.map((e) => row(e))}</ul>
+        ) : (
+          <p className="rounded-xl border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-muted">Nobody matches. Clear a filter or the search.</p>
+        )
       ) : (
-        <p className="rounded-lg border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-muted">Nobody matches these filters.</p>
+        <div className="flex flex-col gap-3">
+          {teams.map(({ manager: m, team, shown }) => {
+            // A department or status filter opens the groups it found people in.
+            const isOpen = open.has(m.id) || (filtering && shown.length > 0);
+            const active = team.filter((e) => e.is_active).length;
+            return (
+              <section key={m.id} className="overflow-hidden rounded-2xl border border-line bg-surface">
+                <h2>
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() =>
+                      setOpen((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(m.id)) next.delete(m.id);
+                        else next.add(m.id);
+                        return next;
+                      })
+                    }
+                    className="flex w-full items-center gap-3 p-4 text-left hover:bg-tint/60"
+                  >
+                    <Face person={m} />
+                    <span className="min-w-0 flex-1">
+                      <span translate="no" className={cn('block truncate font-semibold', !m.is_active && 'text-muted')}>
+                        {m.full_name}
+                      </span>
+                      <span className="block truncate text-sm text-muted">{m.employee_code}</span>
+                      <span className="mt-1.5 flex flex-wrap gap-1.5">
+                        <Badge>{m.department ?? 'No department'}</Badge>
+                        {!m.is_active ? <Badge className="border-danger/40 text-danger">Inactive</Badge> : null}
+                        <span className="rounded-full bg-tint px-2.5 py-0.5 text-xs font-semibold text-ink tabular-nums">
+                          {team.length} staff · {active} active
+                        </span>
+                      </span>
+                    </span>
+                    <ChevronDown className={cn('size-5 shrink-0 text-muted transition-transform', isOpen && 'rotate-180')} aria-hidden />
+                  </button>
+                </h2>
+                <Expand open={isOpen}>
+                  <div className="border-t border-line">
+                    <ul className="divide-y divide-line bg-paper">{row(m, 'own')}</ul>
+                    {shown.length ? (
+                      <ul className="divide-y divide-line border-t border-line" aria-label={`${m.full_name}’s team`}>
+                        {shown.map((e) => row(e))}
+                      </ul>
+                    ) : (
+                      <p className="border-t border-line px-4 py-3 text-sm text-muted">{team.length ? 'Nobody in this team matches the filters.' : 'No one reports to this manager yet.'}</p>
+                    )}
+                    <div className="border-t border-line p-3">
+                      <Button
+                        variant="outline"
+                        className="h-auto min-h-11 whitespace-normal"
+                        onClick={() => {
+                          setAdding({ mode: 'staff', manager: m });
+                          window.scrollTo({ top: 0 });
+                        }}
+                      >
+                        <UserPlus aria-hidden /> Add staff to {m.full_name.split(/\s+/)[0]}’s team
+                      </Button>
+                    </div>
+                  </div>
+                </Expand>
+              </section>
+            );
+          })}
+          {direct.length ? (
+            <section className="overflow-hidden rounded-2xl border border-line bg-surface">
+              <h2 className="border-b border-line px-4 py-3 font-semibold">Direct and independent staff</h2>
+              <ul className="divide-y divide-line">{direct.map((e) => row(e))}</ul>
+            </section>
+          ) : null}
+          {!teams.length && !direct.length ? (
+            <p className="rounded-xl border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-muted">Nobody matches. Clear a filter.</p>
+          ) : null}
+        </div>
       )}
     </div>
+  );
+}
+
+function Face({ person }: { person: EmployeeRow }) {
+  return person.avatarUrl ? (
+    <img src={person.avatarUrl} alt="" width={48} height={48} loading="lazy" className="size-12 shrink-0 rounded-full object-cover" />
+  ) : (
+    <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-full bg-tint font-display text-base font-bold text-ink-2">
+      {monogram(person.full_name)}
+    </span>
   );
 }
 
@@ -226,50 +356,57 @@ function ManagerSelect({ value, onChange, leaders, selfId, id }: { value: string
   );
 }
 
-function CreateEmployee({ leaders, onDone }: { leaders: EmployeeRow[]; onDone: () => void }) {
+function CreateEmployee({ adding, leaders, onDone }: { adding: Adding; leaders: EmployeeRow[]; onDone: () => void }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const { register, handleSubmit, formState, reset, watch, setValue } = useForm<EmployeeInput>({
+  const isManager = adding.mode === 'manager';
+  const lead = adding.mode === 'staff' ? adding.manager : undefined;
+  const firstRole: InternalRole = isManager ? 'manager' : lead ? suggestedRole(lead.department) : 'sales_staff';
+  const { register, handleSubmit, formState, watch, setValue } = useForm<EmployeeInput>({
     resolver: zodResolver(employeeSchema),
     defaultValues: {
       employee_code: '',
       full_name: '',
       phone: '',
       designation: '',
-      department: '',
-      organisation: 'Indfurn',
+      department: lead?.department ?? '',
+      organisation: lead?.organisation ?? 'Indfurn',
       doj: '',
       blood_group: '',
       emergency_phone: '',
-      role: 'sales_staff',
-      manager_id: '',
+      role: firstRole,
+      manager_id: lead?.id ?? '',
       password: '',
     },
   });
+  const codeField = register('employee_code');
   const err = formState.errors;
-  const role = watch('role') ?? 'sales_staff';
+  const role = watch('role') ?? firstRole;
   const department = watch('department') ?? '';
   const managerId = watch('manager_id') ?? '';
-  const [flags, setFlags] = useState<PermissionSet>(() => defaultPermissions('sales_staff'));
+  const [flags, setFlags] = useState<PermissionSet>(() => effectivePermissions(firstRole, lead?.department ?? '', defaultPermissions(firstRole)));
+  // Once the owner has chosen who this person reports to ("Direct to Owner" included), it is not suggested again.
+  const choseManager = useRef(Boolean(lead));
 
-  // A new role (or department) starts from that role's defaults with the ceilings applied; the switches below then adjust them.
+  // A new role (or department) starts from that role's defaults with the ceilings applied; the switches then adjust them.
   useEffect(() => {
     setFlags(effectivePermissions(role, department, defaultPermissions(role)));
   }, [role, department]);
 
-  // Suggest the manager of the chosen department (only when exactly one fits and nobody is picked yet).
+  // Suggest the manager of the chosen department, only when exactly one fits.
   useEffect(() => {
-    if (managerId || role === 'super_admin' || role === 'manager') return;
+    if (isManager || choseManager.current || role === 'super_admin') return;
     const fits = leaders.filter((l) => l.role === 'manager' && sameDepartment(l.department, department));
-    if (fits.length === 1) setValue('manager_id', fits[0].id);
-  }, [department, role, managerId, leaders, setValue]);
+    setValue('manager_id', fits.length === 1 ? fits[0].id : '');
+  }, [department, role, isManager, leaders, setValue]);
+
+  const title = isManager ? 'Add manager' : lead ? `Add staff to ${lead.full_name.split(/\s+/)[0]}’s team` : 'Add staff';
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>New staff member</CardTitle>
-        <p className="text-sm text-muted">Share the starting password in person. Staff can ask their manager or the owner to reset it any time.</p>
+        <CardTitle>{title}</CardTitle>
       </CardHeader>
       <CardContent>
         <form
@@ -277,72 +414,107 @@ function CreateEmployee({ leaders, onDone }: { leaders: EmployeeRow[]; onDone: (
           onSubmit={handleSubmit((data) =>
             start(async () => {
               setError(null);
-              const res = await createEmployee({ ...data, permissions: flags });
+              if (isManager && !data.department) return setError('Choose the department this manager runs.');
+              const res = await createEmployee({ ...data, manager_id: data.role === 'super_admin' ? '' : data.manager_id, permissions: flags });
               if (!res.ok) return setError(res.error);
-              reset();
               onDone();
               router.refresh();
             }),
           )}
         >
-          <Field label="Employee ID" error={err.employee_code?.message}>
-            <Input {...register('employee_code')} placeholder="IN1026" className="uppercase" />
-          </Field>
           <Field label="Full name" error={err.full_name?.message}>
-            <Input {...register('full_name')} />
+            <Input {...register('full_name')} autoComplete="off" />
           </Field>
-          <Field label="Mobile" error={err.phone?.message} hint="Spaces and +91 are fine">
-            <Input {...register('phone')} inputMode="tel" autoComplete="off" />
-          </Field>
-          <Field label="Designation" error={err.designation?.message}>
-            <Input {...register('designation')} placeholder="Sales Executive" />
+          <Field label="Staff ID" error={err.employee_code?.message}>
+            <Input
+              {...codeField}
+              onChange={(e) => {
+                upperCaseInput(e); // before React Hook Form reads the value
+                void codeField.onChange(e);
+              }}
+              placeholder="IN1026"
+              autoCapitalize="characters"
+              autoComplete="off"
+              spellCheck={false}
+              className="tracking-wide uppercase"
+            />
           </Field>
           <Field label="Department" error={err.department?.message}>
             <DepartmentSelect value={department} onChange={(v) => setValue('department', v, { shouldValidate: true })} />
           </Field>
-          <Field label="Organisation" error={err.organisation?.message}>
-            <Input {...register('organisation')} />
+          {isManager ? null : (
+            <>
+              <Field label="Role" error={err.role?.message}>
+                <Select {...register('role')}>
+                  {INTERNAL_ROLES.filter((r) => r !== 'manager').map((r) => (
+                    <option key={r} value={r}>
+                      {ROLE_LABEL[r]}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Reports to" error={err.manager_id?.message} hint={role === 'super_admin' ? 'The owner has no manager' : undefined}>
+                <ManagerSelect
+                  value={role === 'super_admin' ? '' : managerId}
+                  onChange={(v) => {
+                    choseManager.current = true;
+                    setValue('manager_id', v);
+                  }}
+                  leaders={leaders}
+                />
+              </Field>
+            </>
+          )}
+          <Field label="Phone (optional)" error={err.phone?.message}>
+            <Input {...register('phone')} type="tel" inputMode="tel" autoComplete="off" />
           </Field>
-          <Field label="Date of joining" error={err.doj?.message}>
-            <Input type="date" {...register('doj')} />
+          <Field label="Initial password" error={err.password?.message} hint="8+ characters with a letter and a number">
+            <PasswordInput autoComplete="new-password" {...register('password')} />
           </Field>
-          <Field label="Blood group" error={err.blood_group?.message}>
-            <Select {...register('blood_group')}>
-              <option value="">Not set</option>
-              {BLOOD_GROUPS.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Emergency number" error={err.emergency_phone?.message}>
-            <Input {...register('emergency_phone')} inputMode="tel" autoComplete="off" />
-          </Field>
-          <Field label="App role" error={err.role?.message}>
-            <Select {...register('role')}>
-              {INTERNAL_ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {ROLE_LABEL[r]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Reports to" error={err.manager_id?.message} hint={role === 'super_admin' ? 'The owner has no manager' : undefined}>
-            <ManagerSelect value={role === 'super_admin' ? '' : managerId} onChange={(v) => setValue('manager_id', v)} leaders={leaders} />
-          </Field>
-          <Field label="Starting password" error={err.password?.message} hint="8+ characters with a letter and a number">
-            <Input type="text" autoComplete="new-password" {...register('password')} />
-          </Field>
-          <div className="sm:col-span-3">
-            <p className="mb-2 text-sm font-medium">Features</p>
+          <p className="text-sm text-muted sm:col-span-3">{FIRST_SIGN_IN_NOTE}</p>
+
+          <Disclosure label="ID card details (optional)" forceOpen={Boolean(err.designation || err.doj || err.blood_group || err.emergency_phone || err.organisation)}>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Designation" error={err.designation?.message}>
+                <Input {...register('designation')} />
+              </Field>
+              <Field label="Organisation" error={err.organisation?.message}>
+                <Input {...register('organisation')} />
+              </Field>
+              <Field label="Date of joining" error={err.doj?.message}>
+                <Input type="date" {...register('doj')} />
+              </Field>
+              <Field label="Blood group" error={err.blood_group?.message}>
+                <Select {...register('blood_group')}>
+                  <option value="">Not set</option>
+                  {BLOOD_GROUPS.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Emergency number" error={err.emergency_phone?.message}>
+                <Input {...register('emergency_phone')} type="tel" inputMode="tel" autoComplete="off" />
+              </Field>
+            </div>
+          </Disclosure>
+          <Disclosure label="Customize permissions (defaults applied)">
             <PermissionSwitches role={role} department={department} stored={flags} onChange={setFlags} />
-          </div>
+          </Disclosure>
+
           <div className="flex flex-wrap items-center gap-2 sm:col-span-3">
             <Button type="submit" disabled={pending}>
-              {pending ? <Loader2 className="animate-spin" /> : null} Create account
+              {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} Create account
             </Button>
-            {error ? <span className="text-sm text-danger">{error}</span> : null}
+            <Button variant="ghost" onClick={onDone}>
+              Cancel
+            </Button>
+            {error ? (
+              <span role="alert" className="text-sm text-danger">
+                {error}
+              </span>
+            ) : null}
           </div>
         </form>
       </CardContent>
@@ -357,7 +529,10 @@ function EmployeeItem({
   isSelf,
   selected,
   onSelect,
+  variant = 'row',
 }: {
+  /** 'own' is the manager's own account inside their team panel: the card above already names them. */
+  variant?: 'row' | 'own';
   employee: EmployeeRow;
   leaders: EmployeeRow[];
   managerName: string | null;
@@ -396,9 +571,12 @@ function EmployeeItem({
   return (
     <li className={cn('p-3', !e.is_active && 'bg-paper')}>
       <div className="flex items-center gap-3">
-        <input type="checkbox" aria-label={`Select ${e.full_name}`} checked={selected} onChange={(ev) => onSelect(ev.target.checked)} className="size-4 shrink-0 accent-[var(--ink)]" />
+        <label className="-mx-1.5 flex size-11 shrink-0 cursor-pointer items-center justify-center">
+          <input type="checkbox" aria-label={`Select ${e.full_name}`} checked={selected} onChange={(ev) => onSelect(ev.target.checked)} className="size-[18px] accent-[var(--ink)]" />
+        </label>
         <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-          <span className="min-w-0 flex-1">
+          {variant === 'own' ? <span className="flex min-h-11 flex-1 items-center text-sm font-semibold">Manager’s account: edit, password, ID card</span> : null}
+          <span className={cn('min-w-0 flex-1', variant === 'own' && 'hidden')}>
             <span className={cn('block truncate font-semibold', !e.is_active && 'text-muted')}>
               {e.full_name} {isSelf ? <span className="text-xs font-normal text-muted">(you)</span> : null}
             </span>
@@ -409,8 +587,12 @@ function EmployeeItem({
               {e.department ?? 'No department'}
               {managerName ? ` · reports to ${managerName}` : ''}
             </span>
+            <span className="mt-1 flex flex-wrap gap-1.5 sm:hidden">
+              <Badge>{ROLE_LABEL[e.role]}</Badge>
+              {!e.is_active ? <Badge className="border-danger/40 text-danger">Inactive</Badge> : null}
+            </span>
           </span>
-          <Badge className="hidden shrink-0 sm:inline-flex">{ROLE_LABEL[e.role]}</Badge>
+          <Badge className={cn('hidden shrink-0 sm:inline-flex', variant === 'own' && 'sm:hidden')}>{ROLE_LABEL[e.role]}</Badge>
           <ChevronDown className={cn('size-4 shrink-0 text-muted transition-transform', open && 'rotate-180')} aria-hidden />
         </button>
         {!isSelf ? (
@@ -423,9 +605,8 @@ function EmployeeItem({
         ) : null}
       </div>
 
-      {open ? (
+      <Expand open={open}>
         <div className="mt-3 flex flex-col gap-4 rounded-md border border-line bg-surface p-3">
-          <p className="text-sm text-muted sm:hidden">{ROLE_LABEL[e.role]}</p>
           <div>
             <p className="mb-2 text-sm font-medium">Features</p>
             <PermissionSwitches
@@ -492,8 +673,8 @@ function EmployeeItem({
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="New password" hint="8+ characters with a letter and a number" className="sm:col-span-2">
-              <Input type="text" autoComplete="new-password" value={newPassword} onChange={(ev) => setNewPassword(ev.target.value)} />
+            <Field label="New password" hint={`8+ characters with a letter and a number. ${FIRST_SIGN_IN_NOTE}`} className="sm:col-span-2">
+              <PasswordInput autoComplete="new-password" value={newPassword} onChange={(ev) => setNewPassword(ev.target.value)} />
             </Field>
             <div className="flex items-start sm:items-end">
               <Button
@@ -512,13 +693,19 @@ function EmployeeItem({
             </div>
           </div>
 
+          <CardSettings person={e} save={(change) => setEmployeeCard(e.id, change)} renew={() => renewEmployeeCard(e.id)} />
           <CardPreview card={toCard(e)} />
+          <div>
+            <Button variant="outline" size="sm" onClick={() => printIdCards([e], `indfurn-id-card-${e.employee_code}.pdf`)}>
+              <Printer aria-hidden /> Print this card
+            </Button>
+          </div>
           <div className="flex flex-wrap items-center gap-3">
             {pending ? <Loader2 className="size-4 animate-spin" /> : null}
             {msg ? <Alert tone={msg.tone}>{msg.text}</Alert> : null}
           </div>
         </div>
-      ) : null}
+      </Expand>
     </li>
   );
 }

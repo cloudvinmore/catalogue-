@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   AlertCircle,
+  CalendarX,
   Camera,
   Check,
   Film,
@@ -14,6 +15,7 @@ import {
   Plus,
   QrCode,
   Search,
+  SearchX,
   Truck,
   X,
 } from 'lucide-react';
@@ -33,9 +35,15 @@ import {
   type ClaimableOrderItem,
 } from '@/lib/validation/claim';
 import { Alert } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorNotice } from '@/components/ui/notice';
+import { SkeletonRows } from '@/components/ui/skeleton';
+import { DraftRestoredNote, useFormDraft } from '@/components/draft-keeper';
+import { useBusyLabel, uploadPhaseLabel, type UploadPhase } from '@/lib/use-slow-status';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/form';
 import { cn } from '@/lib/utils';
+import { fetchJson } from '@/lib/net';
 import { createClaim, discardClaimPhotos, discardClaimVideo } from '../actions';
 
 const SCAN_FOR_CLAIM = '/scan?then=claim';
@@ -121,11 +129,23 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
   const [notes, setNotes] = useState('');
 
   const [photos, setPhotos] = useState<{ path: string; preview: string }[]>([]);
-  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoPhase, setPhotoPhase] = useState<UploadPhase>({ kind: 'idle' });
+  const photoBusy = photoPhase.kind !== 'idle';
   const [video, setVideo] = useState<{ path: string; preview: string; name: string } | null>(null);
   const [videoBusy, setVideoBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Per-step problems from the last submit, shown under each step (aria-describedby) and cleared as each is fixed. */
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<'order' | 'item' | 'type' | 'photos', string>>>({});
   const [pending, start] = useTransition();
+  const submitLabel = useBusyLabel(pending, 'Submitting claim…', 'Submit claim');
+  const videoLabel = useBusyLabel(videoBusy, 'Uploading video…', 'Add video');
+
+  // Reason and notes survive an idle lock for the same person (never photos: those are uploaded files).
+  const draft = useFormDraft('/claims/new', { claim_type: claimType ?? '', notes }, (d) => {
+    if (typeof d.claim_type === 'string' && (CLAIM_TYPES as readonly string[]).includes(d.claim_type)) setClaimType(d.claim_type as ClaimType);
+    if (typeof d.notes === 'string') setNotes(d.notes);
+  });
+  const [draftNote, setDraftNote] = useState(true);
 
   const photoInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
@@ -142,7 +162,7 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
     setOrdersBusy(true);
     setSearchError(null);
     try {
-      const res = await fetch('/api/claims/eligible-orders', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      const res = await fetchJson('/api/claims/eligible-orders', { method: 'POST', headers: { 'content-type': 'application/json', 'x-idempotent': '1' }, body: JSON.stringify(body) });
       const d = (await res.json().catch(() => ({}))) as { error?: string; orders?: ClaimableOrder[]; nextCursor?: ClaimCursor | null };
       if (mine !== sequence.current) return; // a newer search has started
       if (!res.ok || !d.orders) {
@@ -168,7 +188,11 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
     return () => clearTimeout(t);
   }, [paramsKey]);
 
+  const clearField = (k: keyof typeof fieldErrors) => setFieldErrors((f) => (f[k] ? { ...f, [k]: undefined } : f));
+
   function pickOrder(order: ClaimableOrder) {
+    clearField('order');
+    if (order.items.length === 1) clearField('item');
     setSelectedOrder(order);
     setSelectedItemId(order.items.length === 1 ? order.items[0].order_item_id : null);
     setQuantity(1);
@@ -176,6 +200,7 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
   }
 
   function pickItem(item: ClaimableOrderItem) {
+    clearField('item');
     setSelectedItemId(item.order_item_id);
     setQuantity(1);
     setError(null);
@@ -185,22 +210,30 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
     if (!files?.length) return;
     const room = MAX_CLAIM_PHOTOS - photos.length;
     if (room <= 0) return;
-    setPhotoBusy(true);
     setError(null);
+    clearField('photos');
+    const picked = Array.from(files).slice(0, room);
+    let done = 0;
     try {
-      const added: { path: string; preview: string }[] = [];
-      for (const file of Array.from(files).slice(0, room)) {
+      for (const [i, file] of picked.entries()) {
+        setPhotoPhase({ kind: 'preparing', index: i + 1, total: picked.length });
         const blob = await fileToWebp(file);
+        setPhotoPhase({ kind: 'uploading', percent: (i / picked.length) * 100, index: i + 1, total: picked.length });
         const path = `claims/${userId}/${crypto.randomUUID()}.webp`;
         const { error: upErr } = await supabase.storage.from(CLAIM_BUCKET).upload(path, blob, { contentType: 'image/webp' });
-        if (upErr) throw new Error(upErr.message);
-        added.push({ path, preview: URL.createObjectURL(blob) });
+        if (upErr) throw new Error('upload');
+        // Each photo shows as soon as it is stored, so a dropped connection keeps the ones already sent.
+        setPhotos((prev) => [...prev, { path, preview: URL.createObjectURL(blob) }]);
+        done++;
       }
-      setPhotos((prev) => [...prev, ...added]);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not upload photo.');
+    } catch {
+      setError(
+        navigator.onLine
+          ? `Photo ${done + 1} of ${picked.length} did not upload: the server did not accept it. Tap Add photo to try that one again.`
+          : `Photo ${done + 1} of ${picked.length} did not upload because the connection dropped. Reconnect, then tap Add photo again.`,
+      );
     } finally {
-      setPhotoBusy(false);
+      setPhotoPhase({ kind: 'idle' });
       if (photoInputRef.current) photoInputRef.current.value = '';
     }
   }
@@ -229,12 +262,13 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
       const prevPath = video?.path;
       const path = `claims/${userId}/${crypto.randomUUID()}.${check.ext}`;
       const { error: upErr } = await supabase.storage.from(CLAIM_VIDEO_BUCKET).upload(path, file, { contentType: check.type });
-      if (upErr) throw new Error(upErr.message);
+      if (upErr) throw new Error('upload');
       if (video) URL.revokeObjectURL(video.preview);
       setVideo({ path, preview: URL.createObjectURL(file), name: file.name });
       if (prevPath) void discardClaimVideo(prevPath);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not upload video.');
+      void e;
+      setError(navigator.onLine ? 'The video did not upload: the server did not accept it. Try again, or submit with photos only.' : 'The video did not upload because the connection dropped. Reconnect and add it again, or submit with photos only.');
     } finally {
       setVideoBusy(false);
       if (videoInputRef.current) videoInputRef.current.value = '';
@@ -252,10 +286,19 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
   function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!selectedOrder) return setError('Select a delivered order first.');
-    if (!selectedItem) return setError('Select the delivered item from that order.');
-    if (!claimType) return setError('Choose what happened to the item.');
-    if (photos.length === 0) return setError('Add at least one photo of the damage or issue.');
+    const problems: typeof fieldErrors = {};
+    if (!selectedOrder) problems.order = 'Pick the delivered order this item came on (search by PI number, customer or mobile, or scan the item).';
+    else if (!selectedItem) problems.item = 'Tap the item from this order that is damaged or being returned.';
+    if (!claimType) problems.type = 'Choose what happened to the item.';
+    if (photos.length === 0) problems.photos = 'Add at least one photo that shows the damage or the issue.';
+    setFieldErrors(problems);
+    const first = (['order', 'item', 'type', 'photos'] as const).find((k) => problems[k]);
+    if (first || !selectedOrder || !selectedItem || !claimType) {
+      const el = document.getElementById(`claim-${first ?? 'order'}`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el?.focus({ preventScroll: true });
+      return;
+    }
 
     start(async () => {
       const res = await createClaim({
@@ -273,7 +316,8 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
         setError(res.error);
         return;
       }
-      router.push('/claims?logged=1');
+      draft.done();
+      router.push(res.id ? `/claims?logged=${encodeURIComponent(res.id)}` : '/claims?logged=1');
     });
   }
 
@@ -299,6 +343,9 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
             autoComplete="off"
             maxLength={60}
             enterKeyHint="search"
+            id="claim-order"
+            aria-invalid={fieldErrors.order ? true : undefined}
+            aria-describedby={fieldErrors.order ? 'claim-order-error' : undefined}
             aria-label="Search delivered orders by PI number, customer, mobile or product"
             placeholder="PI number, customer, mobile or product"
             value={query}
@@ -332,16 +379,50 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
           {skuFilter ? <FilterChip label={`SKU ${skuFilter}`} removeLabel="Show all products" onRemove={() => setSkuFilter(null)} /> : null}
         </div>
 
+        {fieldErrors.order ? (
+          <p id="claim-order-error" className="text-sm font-medium text-danger">
+            {fieldErrors.order}
+          </p>
+        ) : null}
         <div className="flex flex-col gap-2" aria-busy={ordersBusy}>
           <div className="flex items-center gap-2">
             <h3 className="text-sm font-semibold text-ink">{searching ? 'Results' : 'Recent'}</h3>
-            {ordersBusy ? <Loader2 className="size-4 animate-spin text-muted" aria-label="Loading orders…" /> : null}
+            {ordersBusy && orders.length ? <span className="text-xs text-muted" role="status">Updating…</span> : null}
           </div>
-          {searchError ? <Alert tone="error">{searchError}</Alert> : null}
-          {orders.length === 0 && !ordersBusy && !searchError ? (
-            <p role="status" className="rounded-xl border border-dashed border-line-strong px-4 py-5 text-sm text-muted">
-              {recentIsLimited && !searching ? 'Search or scan to find older orders. Recent shows the last 14 days.' : 'No delivered orders match. Try the PI number or scan the product.'}
-            </p>
+          {searchError ? (
+            <ErrorNotice title="Delivered orders could not load" onRetry={() => void load(params, false)}>
+              {searchError === 'No connection. Try again.' ? 'The connection dropped. Reconnect, then tap Retry.' : searchError}
+            </ErrorNotice>
+          ) : null}
+          {ordersBusy && orders.length === 0 ? (
+            <SkeletonRows count={3} thumb={false} label="Searching delivered orders" className="rounded-xl border border-line" />
+          ) : orders.length === 0 && !searchError ? (
+            !searching && !days && recentIsLimited ? (
+              <p role="status" className="rounded-xl border border-dashed border-line-strong px-4 py-5 text-sm text-muted">
+                Search or scan to find older orders. Recent shows the last 14 days.
+              </p>
+            ) : (
+              <EmptyState
+                compact
+                icon={<SearchX />}
+                className="rounded-xl border border-dashed border-line-strong"
+                title={query.trim() ? `No delivered orders match “${query.trim()}”.` : 'No delivered orders match these filters.'}
+                actions={
+                  <>
+                    {days ? (
+                      <Button type="button" variant="outline" size="sm" className="hit-44" onClick={() => setDays(0)}>
+                        <CalendarX aria-hidden /> Reset date filter
+                      </Button>
+                    ) : null}
+                    <Link href={SCAN_FOR_CLAIM} className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'hit-44')}>
+                      <QrCode aria-hidden /> Scan product QR
+                    </Link>
+                  </>
+                }
+              >
+                Try the PI number (for example PI-2026-0012), the product SKU, or the customer&apos;s full 10-digit mobile. Only locked PIs marked delivered can be claimed.
+              </EmptyState>
+            )
           ) : (
             <ul className="flex flex-col gap-2">
               {orders.map((ord) => {
@@ -400,7 +481,12 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
             </p>
           </div>
 
-          <ul className="grid gap-2.5 sm:grid-cols-2">
+          {fieldErrors.item ? (
+            <p id="claim-item-error" className="text-sm font-medium text-danger">
+              {fieldErrors.item}
+            </p>
+          ) : null}
+          <ul id="claim-item" tabIndex={-1} aria-describedby={fieldErrors.item ? 'claim-item-error' : undefined} className="grid gap-2.5 outline-none sm:grid-cols-2">
             {selectedOrder.items.map((item) => {
               const active = selectedItem?.order_item_id === item.order_item_id;
               return (
@@ -474,7 +560,25 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
           <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-ink">What happened?</h2>
         </div>
 
-        <div role="radiogroup" aria-label="Claim reason" className="grid gap-2.5 sm:grid-cols-2">
+        {draft.restored && draftNote ? (
+          <DraftRestoredNote
+            onDiscard={() => {
+              draft.discard();
+              setClaimType(null);
+              setNotes('');
+            }}
+            onDismiss={() => setDraftNote(false)}
+          />
+        ) : null}
+        <div
+          id="claim-type"
+          tabIndex={-1}
+          role="radiogroup"
+          aria-label="Claim reason"
+          aria-invalid={fieldErrors.type ? true : undefined}
+          aria-describedby={fieldErrors.type ? 'claim-type-error' : undefined}
+          className="grid gap-2.5 outline-none sm:grid-cols-2"
+        >
           {CLAIM_TYPES.map((t) => {
             const checked = claimType === t;
             return (
@@ -485,7 +589,17 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
                   checked ? 'border-primary bg-primary text-on-primary' : 'border-line bg-paper text-ink hover:border-line-strong',
                 )}
               >
-                <input type="radio" name="claim_type" value={t} checked={checked} onChange={() => setClaimType(t)} className="sr-only" />
+                <input
+                  type="radio"
+                  name="claim_type"
+                  value={t}
+                  checked={checked}
+                  onChange={() => {
+                    setClaimType(t);
+                    clearField('type');
+                  }}
+                  className="sr-only"
+                />
                 <span className="font-semibold">{CLAIM_TYPE_LABEL[t].label}</span>
                 <span className={cn('text-xs leading-relaxed', checked ? 'text-on-primary/80' : 'text-muted')}>{CLAIM_TYPE_LABEL[t].hint}</span>
               </label>
@@ -493,6 +607,11 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
           })}
         </div>
 
+        {fieldErrors.type ? (
+          <p id="claim-type-error" className="-mt-2 text-sm font-medium text-danger">
+            {fieldErrors.type}
+          </p>
+        ) : null}
         <div className="flex flex-col gap-1.5">
           <label htmlFor="claim-notes" className="text-xs font-semibold text-ink-2">
             Notes (optional)
@@ -516,7 +635,7 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
           <p className="mt-0.5 text-xs text-muted">Add 1 to {MAX_CLAIM_PHOTOS} photos (auto-compressed). Optional clip up to 15 MB.</p>
         </div>
 
-        <div className="flex flex-wrap gap-3">
+        <div id="claim-photos" tabIndex={-1} aria-describedby={fieldErrors.photos ? 'claim-photos-error' : undefined} className="flex flex-wrap gap-3 outline-none">
           {photos.map((p, idx) => (
             <div key={p.path} className="relative size-24 overflow-hidden rounded-xl border border-line bg-paper">
               <img src={p.preview} alt={`Claim photo ${idx + 1}`} className="size-full object-cover" />
@@ -532,8 +651,8 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
           ))}
           {photos.length < MAX_CLAIM_PHOTOS ? (
             <label className="flex size-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-line-strong bg-paper text-xs font-medium text-muted transition-colors hover:border-primary hover:text-ink">
-              {photoBusy ? <Loader2 className="size-5 animate-spin" /> : <Camera className="size-5" />}
-              <span>{photoBusy ? 'Adding…' : 'Add photo'}</span>
+              <Camera className="size-5" />
+              <span>Add photo</span>
               <input
                 ref={photoInputRef}
                 type="file"
@@ -547,6 +666,16 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
           ) : null}
         </div>
 
+        {photoBusy ? (
+          <p role="status" className="text-sm font-medium text-ink-2 tabular-nums">
+            {uploadPhaseLabel(photoPhase)}
+          </p>
+        ) : null}
+        {fieldErrors.photos ? (
+          <p id="claim-photos-error" className="text-sm font-medium text-danger">
+            {fieldErrors.photos}
+          </p>
+        ) : null}
         <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
           {video ? (
             <div className="flex w-full flex-col gap-2 rounded-xl border border-line bg-paper p-3">
@@ -561,7 +690,7 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
           ) : (
             <label className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'cursor-pointer')}>
               {videoBusy ? <Loader2 className="size-4 animate-spin" /> : <Film className="size-4" />}
-              <span>{videoBusy ? 'Uploading video…' : 'Add video'}</span>
+              <span>{videoLabel}</span>
               <input
                 ref={videoInputRef}
                 type="file"
@@ -586,9 +715,8 @@ export function ClaimForm({ userId, recentIsLimited, activeCustomer, initialSku,
         <Link href="/claims" className={buttonVariants({ variant: 'ghost' })}>
           Cancel
         </Link>
-        <Button type="submit" disabled={pending || photoBusy || videoBusy || !selectedOrder || !selectedItem}>
-          {pending ? <Loader2 className="size-4 animate-spin" /> : null}
-          Submit claim
+        <Button type="submit" disabled={pending || photoBusy || videoBusy} aria-live="polite">
+          {submitLabel}
         </Button>
       </div>
     </form>

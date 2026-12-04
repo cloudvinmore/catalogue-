@@ -108,6 +108,18 @@ export const productSchema = z
   });
 
 export type ProductInput = z.input<typeof productSchema>;
+
+/** What a media-only editor may save. Strict: a price, SKU or status key is refused, not ignored. */
+export const productMediaSchema = z.strictObject({
+  id: z.string().uuid(),
+  description: optionalText(4000).default(''),
+  specs: specsSchema.default(emptySpecs),
+  variants: z
+    .array(z.strictObject({ id: z.string().uuid(), images: z.array(z.string().min(1).max(300)).max(10, 'At most 10 photos per colour'), is_hero: z.boolean() }))
+    .max(60)
+    .refine((v) => v.filter((x) => x.is_hero).length <= 1, 'Only one colour can be the main colour'),
+});
+export type ProductMediaInput = z.input<typeof productMediaSchema>;
 export type ProductData = z.output<typeof productSchema>;
 
 /** Flatten form specs into the stored JSONB object: structured keys (frame_material, leg_base, ...) plus custom details by name. */

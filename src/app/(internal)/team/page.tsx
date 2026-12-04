@@ -3,13 +3,14 @@ import Link from 'next/link';
 import { requireRole } from '@/lib/auth/session';
 import { TEAM_ROLES } from '@/lib/auth/permissions';
 import { createClient } from '@/lib/supabase/server';
+import { withAvatarUrls } from '@/lib/staff-avatars';
 import { Select } from '@/components/ui/form';
 import type { EmployeeRow } from '@/lib/types';
 import { TeamView } from './team-view';
 
 export const metadata: Metadata = { title: 'Team' };
 
-const COLUMNS = 'id, employee_code, full_name, phone, designation, department, organisation, doj, blood_group, emergency_phone, role, is_active, approval_status, created_at, manager_id, permissions';
+const COLUMNS = 'id, employee_code, full_name, phone, designation, department, organisation, doj, blood_group, emergency_phone, role, is_active, approval_status, created_at, manager_id, permissions, id_card_token, avatar_path, show_phone_on_card';
 
 /**
  * A manager sees ONLY the people who report to them (manager_id = their id). The owner opens the same screen for any manager
@@ -45,13 +46,13 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
   }
 
   const { data } = await supabase.from('profiles').select(COLUMNS).eq('manager_id', leader.id).in('role', TEAM_ROLES).order('employee_code');
-  const team = (data ?? []) as EmployeeRow[];
+  const team = await withAvatarUrls((data ?? []) as EmployeeRow[]);
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
       <div>
         <h1 className="page-title">{me.role === 'super_admin' ? `${leader.full_name.split(/\s+/)[0]}’s team` : 'Your team'}</h1>
-        <p className="text-muted">{leader.department ?? 'Your department'}. Add people, switch features on or off, and print their ID cards.</p>
+        <p className="mt-1.5 text-pretty text-muted">{leader.department ?? 'Your department'}. Add people, switch features on or off, and print their ID cards.</p>
       </div>
 
       {me.role === 'super_admin' && managers.length > 1 ? (

@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import QRCode from 'qrcode';
 import { Banknote, Check, Copy, Link2, Loader2, Send } from 'lucide-react';
+import { ErrorNotice } from '@/components/ui/notice';
+import { useBusyLabel } from '@/lib/use-slow-status';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input, Select, Textarea } from '@/components/ui/form';
 import { advanceFigures, formatINR, formatRupees, maxAdditionalAdvance, presetAdvance, whatsappLink } from '@/lib/money';
@@ -38,6 +40,9 @@ export function PaymentsPanel(p: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [failed, setFailed] = useState<'link' | 'offline' | null>(null);
+  const linkLabel = useBusyLabel(busy === 'link', 'Creating payment link…', '');
+  const offlineLabel = useBusyLabel(busy === 'offline', 'Recording advance…', 'Record cash / bank advance');
 
   const open = p.status === 'PI_LOCKED' || p.status === 'ADVANCE_PAID';
   const add = amount === '' ? 0 : Number(amount);
@@ -89,9 +94,15 @@ export function PaymentsPanel(p: Props) {
   async function createLink() {
     setBusy('link');
     setError(null);
+    setFailed(null);
+    setDone(null);
     const r = await callApi('/api/payments/create-link', 'POST', { order_id: p.orderId, amount: add, expiry_minutes: expiry });
     setBusy(null);
-    if (!r.ok) return setError(r.error);
+    if (!r.ok) {
+      setFailed('link');
+      return setError(r.error);
+    }
+    setDone(`Payment link for ${formatINR(add)} is ready. Send it to the customer from the link card.`);
     setAmount('');
     setPreset(null);
     router.refresh();
@@ -100,10 +111,14 @@ export function PaymentsPanel(p: Props) {
   async function recordOffline() {
     setBusy('offline');
     setError(null);
+    setFailed(null);
     setDone(null);
     const r = await patchOrder(p.orderId, { op: 'record_advance', amount: add, mode: offline, reference: reference || undefined });
     setBusy(null);
-    if (!r.ok) return setError(r.error);
+    if (!r.ok) {
+      setFailed('offline');
+      return setError(r.error);
+    }
     setDone(`${MODE_LABEL[offline]} advance of ${formatINR(add)} recorded.`);
     setAmount('');
     setReference('');
@@ -263,7 +278,7 @@ export function PaymentsPanel(p: Props) {
                   </Select>
                 </div>
                 <Button onClick={createLink} disabled={invalid || busy !== null}>
-                  {busy === 'link' ? <Loader2 className="animate-spin" /> : <Link2 />} {active ? 'Replace payment link' : 'Create payment link'}
+                  <Link2 /> {busy === 'link' ? linkLabel : active ? 'Replace payment link' : 'Create payment link'}
                 </Button>
                 <p className="basis-full text-xs text-muted">Pays by UPI QR, UPI ID or net banking. The balance updates when the bank confirms.</p>
               </div>
@@ -295,7 +310,7 @@ export function PaymentsPanel(p: Props) {
                 </label>
                 <Textarea id="ref" name="payment-reference" autoComplete="off" spellCheck={false} rows={2} value={reference} onChange={(e) => setReference(e.target.value.slice(0, 200))} placeholder={offline === 'CASH' ? 'Receipt number or note (optional)…' : 'UTR or reference (optional)…'} />
                 <Button onClick={recordOffline} disabled={invalid || busy !== null} className="self-start">
-                  {busy === 'offline' ? <Loader2 className="animate-spin" /> : <Banknote />} Record cash / bank advance
+                  <Banknote /> {offlineLabel}
                 </Button>
               </div>
             )}
@@ -304,9 +319,14 @@ export function PaymentsPanel(p: Props) {
       ) : null}
 
       {error ? (
-        <p role="alert" className="text-sm text-danger">
+        <ErrorNotice
+          title={failed === 'link' ? 'Payment link was not created' : failed === 'offline' ? 'Advance was not recorded' : 'That did not go through'}
+          // Only the link is offered again: a new link replaces any open one. A cash entry is never repeated on its own.
+          onRetry={failed === 'link' && !invalid ? () => void createLink() : undefined}
+        >
           {error}
-        </p>
+          {failed === 'offline' ? ' Check the payments list above before entering it again.' : ''}
+        </ErrorNotice>
       ) : null}
       {done ? (
         <p role="status" className="text-sm text-ok">

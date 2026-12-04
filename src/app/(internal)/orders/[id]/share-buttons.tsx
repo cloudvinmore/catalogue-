@@ -5,6 +5,8 @@ import { Download, Send } from 'lucide-react';
 import { buttonVariants, Button } from '@/components/ui/button';
 import { formatINR, whatsappLink } from '@/lib/money';
 import { cn } from '@/lib/utils';
+import { ErrorNotice } from '@/components/ui/notice';
+import { SLOW_NOTE, useSlowStatus } from '@/lib/use-slow-status';
 
 /**
  * Download the PDF and send it on WhatsApp. On phones with the Web Share API the PDF itself is shared; elsewhere
@@ -30,20 +32,31 @@ export function ShareButtons({
   const href = `/api/docs/${orderId}/pdf`;
   const [file, setFile] = useState<File | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [pdf, setPdf] = useState<'building' | 'ready' | 'failed'>('building');
+  const [attempt, setAttempt] = useState(0);
+  const slow = useSlowStatus(pdf === 'building');
+  const docLabel = kind === 'PI' ? 'Proforma PDF' : 'quotation PDF';
 
   // Fetch once so the share sheet opens instantly inside the tap (browsers drop the gesture if we await a download first).
   useEffect(() => {
     let live = true;
+    setPdf('building');
     fetch(href)
       .then((r) => (r.ok ? r.blob() : null))
       .then((b) => {
-        if (live && b) setFile(new File([b], `${docNumber}.pdf`, { type: 'application/pdf' }));
+        if (!live) return;
+        if (b) {
+          setFile(new File([b], `${docNumber}.pdf`, { type: 'application/pdf' }));
+          setPdf('ready');
+        } else setPdf('failed');
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (live) setPdf('failed');
+      });
     return () => {
       live = false;
     };
-  }, [href, docNumber]);
+  }, [href, docNumber, attempt]);
 
   const first = customerName.split(' ')[0] || 'there';
   const text =
@@ -75,6 +88,15 @@ export function ShareButtons({
           <Send /> Share on WhatsApp
         </Button>
       </div>
+      {pdf === 'building' ? (
+        <p className="text-sm text-muted" role="status">
+          Building {docLabel}…{slow ? ` ${SLOW_NOTE}` : ''}
+        </p>
+      ) : pdf === 'failed' ? (
+        <ErrorNotice title={`The ${docLabel} could not be built`} onRetry={() => setAttempt((n) => n + 1)}>
+          {typeof navigator !== 'undefined' && !navigator.onLine ? 'The connection dropped. Reconnect, then tap Retry.' : 'The server did not send the file. Tap Retry; Download PDF also tries again.'}
+        </ErrorNotice>
+      ) : null}
       {note ? (
         <p className="text-sm text-muted" role="status">
           {note}

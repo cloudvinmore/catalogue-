@@ -9,8 +9,8 @@
  *   public/icons/owner-192.png, owner-512.png, owner-maskable-512.png, owner-apple-touch-icon.png
  *
  * The mark is an architectural "IF" monogram drawn from rectangles (no font needed) with a square full stop, the "." of the
- * indfurn. wordmark. Staff: Warm Limestone ground, Deep Espresso Bronze mark, bronze-gold stop. Owner: Obsidian Umber ground,
- * Warm Bone mark, champagne stop and a hairline mat, so the owner tells the two home-screen icons apart at a glance.
+ * indfurn. wordmark. Staff: Gallery Alabaster ground, carbon mark, brushed champagne stop. Owner: Obsidian Carbon ground,
+ * Bone mark, champagne stop and a hairline mat, so the owner tells the two home-screen icons apart at a glance.
  * Rendered with sharp (already installed with Next). Re-run after changing the colours below.
  */
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -19,8 +19,8 @@ import sharp from 'sharp';
 
 type Palette = { ground: string; mark: string; stop: string; mat: string | null; matOpacity: number };
 
-const STAFF: Palette = { ground: '#EAE7E0', mark: '#3A332C', stop: '#9A7442', mat: '#3A332C', matOpacity: 0.16 };
-const OWNER: Palette = { ground: '#131210', mark: '#EFECE6', stop: '#D4B483', mat: '#D5C6B0', matOpacity: 0.42 };
+const STAFF: Palette = { ground: '#F4F4F2', mark: '#161615', stop: '#A6895B', mat: '#161615', matOpacity: 0.14 };
+const OWNER: Palette = { ground: '#0D0E10', mark: '#F2F2EF', stop: '#C9AD7D', mat: '#F0EFEA', matOpacity: 0.36 };
 
 /**
  * One 512-unit icon. `rounded` gives the "any" icons soft corners (transparent outside); maskable and Apple icons are full bleed.

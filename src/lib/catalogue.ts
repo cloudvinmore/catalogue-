@@ -3,17 +3,19 @@ import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
 import { getSessionProfile } from '@/lib/auth/session';
-import { getActiveCustomer, getPresenting } from '@/lib/customer-session';
+import { getActiveCustomer } from '@/lib/customer-session';
 import { isB2B, isMrpOnlySegment, type ActiveCustomer } from '@/lib/customer-shared';
 import { canAccess } from '@/lib/auth/permissions';
 import { assertPriceFree, guardPricePayload, type PriceAccess } from '@/lib/price-guard';
 import { round2 } from '@/lib/money';
-import { sanitizeSearch, signImagePaths } from '@/lib/products';
+import { sanitizeSearch, signImagePaths, signPrivatePaths } from '@/lib/products';
+import { alternateSearch } from '@/lib/search-normalize';
 import {
   BRAND_COOKIE,
   DEFAULT_BRAND_VIEW,
   DEFAULT_PUBLIC_SLIDES,
   HERO_BANNERS_KEY,
+  HERO_VIDEO_BUCKET,
   PRICE_MODE_COOKIE,
   brandsForView,
   normalizeHeroBanners,
@@ -46,10 +48,8 @@ export type Viewer = {
   customer: ActiveCustomer | null;
   /** True when the price view cannot be switched to dealer price. */
   priceLocked: boolean;
-  /** Why it is locked: the customer's segment, no view_dp, or customer view with nobody selected. */
-  lockReason: 'segment' | 'no_dp' | 'presenting' | null;
-  /** Customer view: the customer is holding the tablet. MRP columns only, no staff chrome. */
-  presenting: boolean;
+  /** Why it is locked: the customer's segment or no view_dp. */
+  lockReason: 'segment' | 'no_dp' | null;
 };
 
 export const getViewer = cache(async (): Promise<Viewer | null> => {
@@ -61,16 +61,10 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
   let customer: ActiveCustomer | null = null;
   let priceLocked = false;
   let lockReason: Viewer['lockReason'] = null;
-  const presenting = await getPresenting(profile.id);
   if (priced) {
     customer = await getActiveCustomer();
     const pref = (await cookies()).get(PRICE_MODE_COOKIE)?.value;
-    if (presenting) {
-      // Even for a dealer: whoever holds the tablet gets MRP-only COLUMNS (dp_price is never selected).
-      priceMode = 'mrp';
-      priceLocked = true;
-      lockReason = customer ? 'segment' : 'presenting';
-    } else if (customer && isMrpOnlySegment(customer.segment)) {
+    if (customer && isMrpOnlySegment(customer.segment)) {
       // Rule 2: retail buyers and architects get MRP-only COLUMNS from the server (dp_price is never selected), not a hidden DP.
       priceMode = 'mrp';
       priceLocked = true;
@@ -86,7 +80,7 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
       priceMode = pref === 'dealer' ? 'dealer' : 'mrp';
     }
   }
-  return { profile, priced, priceMode, customer, priceLocked, lockReason, presenting };
+  return { profile, priced, priceMode, customer, priceLocked, lockReason };
 });
 
 /** The VESLA / Wonderwud split is a dealer choice: retail buyers and architects always see everything. */
@@ -154,20 +148,24 @@ export type CatalogueQuery = { view: BrandView; q?: string; category?: string; l
 
 export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Promise<{ cards: CatalogueCard[]; hasMore: boolean }> {
   const supabase = await createClient();
-  const term = sanitizeSearch(query.q);
-  const matches = term ? await variantMatches(supabase, term) : [];
-
   const source = pricedSource(viewer);
   const cols = viewer.priced && viewer.priceMode ? `${CARD_COLS}, ${priceCols(viewer.priceMode)}` : CARD_COLS;
 
-  let q = supabase.from(source).select(cols).in('brand', brandsForView(query.view)).order('name').limit(query.limit + 1);
-  if (source !== 'products_public') q = q.eq('is_active', true);
-  if (query.category) q = q.contains('categories', [query.category]);
-  if (term) q = q.or(searchFilter(term, matches.map((m) => m.product_id)));
-
-  const { data, error } = await q;
-  if (error) throw new Error(error.message);
-  const rows = (data ?? []) as unknown as (Record<string, unknown> & { id: string })[];
+  const run = async (term: string) => {
+    const matches = term ? await variantMatches(supabase, term) : [];
+    let q = supabase.from(source).select(cols).in('brand', brandsForView(query.view)).order('name').limit(query.limit + 1);
+    if (source !== 'products_public') q = q.eq('is_active', true);
+    if (query.category) q = q.contains('categories', [query.category]);
+    if (term) q = q.or(searchFilter(term, matches.map((m) => m.product_id)));
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    return (data ?? []) as unknown as (Record<string, unknown> & { id: string })[];
+  };
+  const term = sanitizeSearch(query.q);
+  let rows = await run(term);
+  // Nothing found: try the other spelling once ("GN CAF ALEXA" <-> "GN-CAF-ALEXA").
+  const alt = term && !rows.length ? alternateSearch(term) : null;
+  if (alt) rows = await run(alt);
   const hasMore = rows.length > query.limit;
   const page = rows.slice(0, query.limit);
 
@@ -209,7 +207,7 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
 /** Resolve a sticker/URL SKU (product SKU or colour SKU) to a product id the viewer may see. */
 export async function resolveSku(viewer: Viewer, sku: string): Promise<{ productId: string; variantSku: string | null } | null> {
   const supabase = await createClient();
-  const isAdmin = viewer.profile.role === 'super_admin' && !viewer.presenting;
+  const isAdmin = viewer.profile.role === 'super_admin';
   // Admin may open hidden products through the base tables; everyone else uses the public views.
   const variantSource = isAdmin ? 'product_variants' : 'product_variants_public';
   const productSource = isAdmin ? 'products' : 'products_public';
@@ -223,7 +221,7 @@ export async function resolveSku(viewer: Viewer, sku: string): Promise<{ product
 export async function getProductDetail(viewer: Viewer, productId: string): Promise<ProductDetail | null> {
   const supabase = await createClient();
   const priced = viewer.priced && viewer.priceMode;
-  const isAdmin = viewer.profile.role === 'super_admin' && !viewer.presenting;
+  const isAdmin = viewer.profile.role === 'super_admin';
 
   const productQuery = priced
     ? supabase.from(pricedSource(viewer)).select(`${DETAIL_COLS}, gst_rate, ${priceCols(viewer.priceMode!)}`).eq('id', productId)
@@ -281,17 +279,29 @@ type HitRow = { id: string; sku_code: string; name: string; brand: Brand };
  * `colours: true` adds each hit's active colours (SKU, name, swatch, photo) so the claim form can pick one without a sticker.
  */
 export async function searchProducts(term: string, limit = 8, opts: { colours?: boolean } = {}): Promise<SearchHit[]> {
-  const t = sanitizeSearch(term);
+  let t = sanitizeSearch(term);
   if (t.length < 2) return [];
   const supabase = await createClient();
-  const matches = await variantMatches(supabase, t);
-  const { data } = await supabase
-    .from('products_public')
-    .select('id, sku_code, name, brand')
-    .or(searchFilter(t, matches.map((m) => m.product_id)))
-    .order('name')
-    .limit(limit);
-  let rows = (data ?? []) as HitRow[];
+  const find = async (word: string) => {
+    const found = await variantMatches(supabase, word);
+    const { data } = await supabase
+      .from('products_public')
+      .select('id, sku_code, name, brand')
+      .or(searchFilter(word, found.map((m) => m.product_id)))
+      .order('name')
+      .limit(limit);
+    return { matches: found, rows: (data ?? []) as HitRow[] };
+  };
+  let { matches, rows } = await find(t);
+  const alt = !rows.length ? alternateSearch(t) : null;
+  if (alt) {
+    const second = await find(alt);
+    if (second.rows.length) {
+      matches = second.matches;
+      rows = second.rows;
+      t = alt;
+    }
+  }
   if (!rows.length && t.length >= 3) {
     const { data: fuzzy } = await supabase.rpc('search_products_fuzzy', { p_term: t, p_limit: limit });
     rows = ((fuzzy ?? []) as HitRow[]).map(({ id, sku_code, name, brand }) => ({ id, sku_code, name, brand }));
@@ -331,7 +341,22 @@ export async function searchProducts(term: string, limit = 8, opts: { colours?: 
   );
 }
 
-export type HeroSlide = { url: string; w: number; h: number; fx: number; fy: number };
+/** `url` is the image, or the video for a video slide (then `posterUrl` is its still frame, or null if the poster went missing). */
+export type HeroSlide = { url: string; kind: 'image' | 'video'; posterUrl: string | null; w: number; h: number; fx: number; fy: number };
+
+/** Signed URLs for stored slides: images and posters through the shared 5 h cache, videos from hero-videos (6 h). */
+export async function signHeroSlides<T extends { path: string; kind?: 'image' | 'video'; posterPath?: string }>(stored: T[]): Promise<(T & { url: string; posterUrl: string | null })[]> {
+  const videos = stored.filter((s) => s.kind === 'video');
+  const [imageUrls, videoUrls] = await Promise.all([
+    signImagePaths(stored.flatMap((s) => (s.kind === 'video' ? (s.posterPath ? [s.posterPath] : []) : [s.path]))),
+    videos.length ? signPrivatePaths(HERO_VIDEO_BUCKET, videos.map((s) => s.path), 6 * 60 * 60) : Promise.resolve({} as Record<string, string>),
+  ]);
+  return stored.flatMap((s) => {
+    const url = s.kind === 'video' ? videoUrls[s.path] : imageUrls[s.path];
+    if (!url) return [];
+    return [{ ...s, url, posterUrl: s.kind === 'video' && s.posterPath ? (imageUrls[s.posterPath] ?? null) : null }];
+  });
+}
 
 /**
  * Home hero slides for a catalogue view (uploaded by the owner or catalogue editors in `/admin/products/banners`, as signed URLs,
@@ -344,13 +369,12 @@ export async function getHeroBannerSlides(view: BrandView): Promise<{ slides: He
   const stored = normalized[view];
 
   if (stored.length > 0) {
-    const urls = await signImagePaths(stored.map((x) => x.path));
-    const signed = stored.flatMap(({ path, w, h, fx, fy }) => (urls[path] ? [{ url: urls[path], w, h, fx, fy }] : []));
+    const signed: HeroSlide[] = (await signHeroSlides(stored)).map(({ url, kind, posterUrl, w, h, fx, fy }) => ({ url, kind: kind ?? 'image', posterUrl, w, h, fx, fy }));
     if (signed.length > 0) return { slides: signed, delayMs: normalized.delayMs, isCustom: true };
   }
 
   return {
-    slides: DEFAULT_PUBLIC_SLIDES.map((p) => ({ url: encodeURI(p), w: 1400, h: 1000, fx: 50, fy: 60 })),
+    slides: DEFAULT_PUBLIC_SLIDES.map((p) => ({ url: encodeURI(p), kind: 'image' as const, posterUrl: null, w: 1400, h: 1000, fx: 50, fy: 60 })),
     delayMs: normalized.delayMs,
     isCustom: false,
   };
@@ -359,5 +383,6 @@ export async function getHeroBannerSlides(view: BrandView): Promise<{ slides: He
 /** Convenience wrapper returning the primary hero banner URL when a custom banner is set. */
 export async function getHeroBannerUrl(view: BrandView): Promise<string | null> {
   const res = await getHeroBannerSlides(view);
-  return res.isCustom ? (res.slides[0]?.url ?? null) : null;
+  const first = res.slides[0];
+  return res.isCustom && first ? (first.kind === 'video' ? first.posterUrl : first.url) : null;
 }

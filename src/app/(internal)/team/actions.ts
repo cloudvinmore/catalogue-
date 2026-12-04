@@ -3,8 +3,10 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { authorize } from '@/lib/auth/session';
-import { canManageTeam, isTeamRole, PERMISSIONS, type PermissionSet } from '@/lib/auth/permissions';
+import { canAddMarketing, canManageTeam, isTeamRole, PERMISSIONS, type PermissionSet } from '@/lib/auth/permissions';
 import { employeeEmail } from '@/lib/auth/employee';
+import { clearFailures, signInKey } from '@/lib/auth/attempts';
+import { rotateCardToken, writeCardChange } from '@/lib/staff-card-write';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { password, permissionsSchema, teamMemberSchema } from '@/lib/validation/employee';
@@ -56,6 +58,9 @@ export async function addTeamMember(input: unknown): Promise<ActionResult> {
   const supabase = await createClient();
   const { data: leader } = await supabase.from('profiles').select('id, role, department, organisation').eq('id', g.leaderId).in('role', ['manager', 'super_admin']).maybeSingle();
   if (!leader) return { ok: false, error: 'That team does not exist.' };
+  if (e.role === 'marketing_staff' && !canAddMarketing(leader.department, g.profile.role === 'manager' ? g.profile.permissions : undefined)) {
+    return { ok: false, error: 'Digital Marketing staff are added in the Sales & Marketing team by someone who has “Product images & banners”.' };
+  }
 
   const { data: existing } = await supabase.from('profiles').select('id').eq('employee_code', e.employee_code).maybeSingle();
   if (existing) return { ok: false, error: `${e.employee_code} already has an account.` };
@@ -91,6 +96,12 @@ export async function addTeamMember(input: unknown): Promise<ActionResult> {
     await admin.auth.admin.deleteUser(created.user.id);
     return { ok: false, error: profileError.message };
   }
+  // The typed password is temporary. Only the service role may set the flag, and only now that RLS accepted the profile.
+  const { error: flagError } = await admin.from('profiles').update({ must_change_password: true }).eq('id', created.user.id);
+  if (flagError) {
+    await admin.auth.admin.deleteUser(created.user.id);
+    return { ok: false, error: 'Could not create the login. Try again.' };
+  }
 
   revalidatePath('/team');
   return { ok: true };
@@ -114,6 +125,26 @@ export async function setMemberActive(id: string, active: boolean, leaderId?: st
   return { ok: true };
 }
 
+/** Portrait and phone opt-in for a team member's public ID card. */
+export async function setMemberCard(id: string, change: unknown, leaderId?: string): Promise<ActionResult> {
+  const g = await gate(leaderId);
+  if (!g.ok) return g;
+  if (!(await loadMember(id, g.leaderId))) return { ok: false, error: 'That person is not on your team.' };
+  const res = await writeCardChange(id, change, g.leaderId);
+  if (res.ok) revalidatePath('/team');
+  return res;
+}
+
+/** Replace the QR link on a direct report's ID card. */
+export async function renewMemberCard(id: string, leaderId?: string): Promise<ActionResult> {
+  const g = await gate(leaderId);
+  if (!g.ok) return g;
+  if (!(await loadMember(id, g.leaderId))) return { ok: false, error: 'That person is not on your team.' };
+  const res = await rotateCardToken(id);
+  if (res.ok) revalidatePath('/team');
+  return res;
+}
+
 export async function resetMemberPassword(id: string, newPassword: string, leaderId?: string): Promise<ActionResult> {
   const g = await gate(leaderId);
   if (!g.ok) return g;
@@ -121,12 +152,17 @@ export async function resetMemberPassword(id: string, newPassword: string, leade
   if (!pw.success) return { ok: false, error: pw.error.issues[0]?.message ?? 'Weak password.' };
   if (!(await loadMember(id, g.leaderId))) return { ok: false, error: 'That person is not on your team.' };
 
-  const { error } = await createAdminClient().auth.admin.updateUserById(id, { password: pw.data });
+  const admin = createAdminClient();
+  const { error } = await admin.auth.admin.updateUserById(id, { password: pw.data });
   if (error) return { ok: false, error: error.message };
+  // Service role, only after loadMember proved the person is on this team.
+  const { data: person, error: flagError } = await admin.from('profiles').update({ must_change_password: true }).eq('id', id).select('employee_code').maybeSingle();
+  if (flagError) return { ok: false, error: 'The password was reset, but the account was not marked. Try again.' };
+  if (person?.employee_code) await clearFailures(signInKey(person.employee_code));
   return { ok: true };
 }
 
-/** Feature switches. Sends the full set of nine flags; the trigger refuses any flag the manager does not hold themselves. */
+/** Feature switches. Sends the full set of ten flags; the trigger refuses any flag the manager does not hold themselves. */
 export async function setMemberPermissions(id: string, permissions: unknown, leaderId?: string): Promise<ActionResult> {
   const g = await gate(leaderId);
   if (!g.ok) return g;

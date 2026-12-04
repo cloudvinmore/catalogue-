@@ -2,11 +2,8 @@
 
 import { useEffect } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { parseBrandView, themeForView, type BrandView } from '@/lib/catalogue-shared';
+import { isBrandThemedPath, parseBrandView, themeForView, type BrandView } from '@/lib/catalogue-shared';
 import { useBrandThemeOverride } from '@/components/brand-theme-sync';
-
-/** Screens that wear the brand palette. Everything else (orders, customers, admin, team, claims, account) stays on the neutral default. */
-const THEMED = /^\/($|catalogue(\/|$)|products\/|p\/)/;
 
 /**
  * App shell wrapper that sets `data-brand-theme` (see globals.css) and keeps `<html data-brand-theme>`
@@ -19,7 +16,7 @@ export function BrandThemeScope({ view, lockView = false, className, children }:
   const override = useBrandThemeOverride();
   const fromUrl = !lockView && pathname.startsWith('/catalogue') ? parseBrandView(params.get('brand')) : null;
 
-  const themed = THEMED.test(pathname);
+  const themed = isBrandThemedPath(pathname); // catalogue and product screens only; Home and every operational page stay default
   const baseline = themed ? themeForView(fromUrl ?? view) : 'default';
   const effectiveTheme = themed ? (override ?? baseline) : 'default';
 

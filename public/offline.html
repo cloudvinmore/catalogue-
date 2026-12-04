@@ -4,14 +4,14 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
-    <meta name="theme-color" content="#eae7e0" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#131210" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f4f4f2" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0d0e10" media="(prefers-color-scheme: dark)" />
     <title>Offline · INDFURN</title>
     <!-- Served by the service worker when a page cannot reach the network. Holds no data: products, prices and customers are never stored on the device. -->
     <style>
-      :root { color-scheme: light dark; --paper: #eae7e0; --surface: #f4f2ec; --line: #d4d0c5; --ink: #1f1c18; --muted: #70695f; --primary: #3a332c; --on-primary: #f5f2ec; }
+      :root { color-scheme: light dark; --paper: #f4f4f2; --surface: #fcfcfb; --line: #e2e2dc; --ink: #141413; --muted: #63635e; --primary: #161615; --on-primary: #f7f7f5; }
       @media (prefers-color-scheme: dark) {
-        :root { --paper: #131210; --surface: #1c1a17; --line: #2f2b26; --ink: #efece6; --muted: #8f887e; --primary: #d5c6b0; --on-primary: #151310; }
+        :root { --paper: #0d0e10; --surface: #15171a; --line: #272b31; --ink: #f2f2ef; --muted: #8e95a0; --primary: #f0efea; --on-primary: #111214; }
       }
       * { box-sizing: border-box; }
       body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: var(--paper); color: var(--ink);
@@ -20,6 +20,8 @@
       img { width: 64px; height: 64px; border-radius: 16px; }
       h1 { margin: 24px 0 8px; font-size: 26px; line-height: 1.15; letter-spacing: -0.02em; font-weight: 600; }
       p { margin: 0; color: var(--muted); text-wrap: pretty; }
+      p.hint { margin-top: 12px; font-size: 13px; }
+      .status { margin-top: 14px; min-height: 20px; font-size: 13px; color: var(--muted); }
       button { margin-top: 28px; height: 48px; padding: 0 28px; border: 0; border-radius: 999px; background: var(--primary); color: var(--on-primary);
         font: inherit; font-weight: 600; cursor: pointer; }
       button:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
@@ -28,9 +30,23 @@
   <body>
     <main>
       <img src="/icons/icon-192.png" alt="" />
-      <h1>You are offline</h1>
-      <p>INDFURN needs a connection to show products, prices and customers. Nothing is stored on this device.</p>
-      <button type="button" onclick="location.reload()">Try again</button>
+      <h1>You’re offline</h1>
+      <p>INDFURN needs Wi-Fi or mobile data to open this screen. Products, prices and customers are never stored on the device, so nothing can show until the connection is back.</p>
+      <p class="hint">Check the Wi-Fi, then tap Try again. Anything you already saved is safe on the server.</p>
+      <button type="button" id="retry">Try again</button>
+      <p class="status" id="status" role="status"></p>
     </main>
+    <script>
+      // Reload only when the network answers, so a second tap on a dead connection says so instead of flashing the same page.
+      var b = document.getElementById('retry'), st = document.getElementById('status');
+      function go() {
+        b.disabled = true; st.textContent = 'Checking connection…';
+        fetch('/manifest.webmanifest?ping=' + Date.now(), { method: 'HEAD', cache: 'no-store' })
+          .then(function (r) { if (r.ok) location.reload(); else throw 0; })
+          .catch(function () { b.disabled = false; st.textContent = 'Still offline. Check the Wi-Fi and try again.'; });
+      }
+      b.addEventListener('click', go);
+      addEventListener('online', function () { location.reload(); });
+    </script>
   </body>
 </html>

@@ -8,7 +8,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { DEV_MANAGER_PERMISSIONS, DEV_USERS, STORAGE_DIR } from './config';
+import { fileURLToPath } from 'node:url';
+import { DEV_MANAGER_PERMISSIONS, DEV_USERS, LEGACY_DEV_PASSWORDS, STORAGE_DIR } from './config';
 import type { Db } from './db';
 import { seedSampleCustomers } from './seed-customers';
 import { asPrincipal } from './tx';
@@ -156,6 +157,12 @@ export async function ensureDevUsers(db: Db) {
        on conflict (id) do nothing`,
       [u.id, email, u.password, JSON.stringify({ employee_code: u.code })],
     );
+    // An older local database still on a previous seed password moves to the new one. A password someone chose locally is left alone.
+    await db.query(
+      `update auth.users set encrypted_password = extensions.crypt($2, extensions.gen_salt('bf', 8)), updated_at = now()
+       where id = $1::uuid and exists (select 1 from unnest($3::text[]) old where extensions.crypt(old, encrypted_password) = encrypted_password)`,
+      [u.id, u.password, [...LEGACY_DEV_PASSWORDS]],
+    );
     // Empty permissions = role defaults (trigger app.guard_profile_write); the seeded manager deliberately lacks view_dp.
     const permissions = u.permissions ?? (u.role === 'manager' ? DEV_MANAGER_PERMISSIONS : {});
     await db.query(
@@ -168,6 +175,24 @@ export async function ensureDevUsers(db: Db) {
       [u.id, u.code, u.name, u.designation, u.department, u.role, u.organisation ?? null, u.doj ?? null, u.blood_group ?? null, u.phone ?? null, u.emergency_phone ?? null, JSON.stringify(permissions), u.managerCode ?? null, !u.inactive],
     );
     if (u.inactive) await db.query(`update auth.users set banned_until = now() + interval '100 years' where id = $1::uuid and banned_until is null`, [u.id]);
+  }
+  await ensureDemoAvatars(db);
+}
+
+/** Dev logins that get a demo portrait, in the order of the files in demo-avatars/. Local only: the roster import never sets a photo. */
+const DEMO_AVATAR_CODES = ['EMP-002', 'VN1004', 'IN1026', 'IN1027', 'EMP-005', 'EMP-007'];
+
+/** Idempotent: only a person with no photo gets one, served from the local staff-avatars bucket (no external image host). */
+async function ensureDemoAvatars(db: Db) {
+  for (const [i, code] of DEMO_AVATAR_CODES.entries()) {
+    const user = DEV_USERS.find((u) => u.code === code);
+    const file = fileURLToPath(new URL(`./demo-avatars/portrait-${i + 1}.webp`, import.meta.url));
+    if (!user || !fs.existsSync(file)) continue;
+    const empty = await db.query(`select 1 from public.profiles where id = $1::uuid and avatar_path is null`, [user.id]);
+    if (!empty.rows.length) continue;
+    const name = `${user.id}/demo.webp`;
+    await putObject(db, 'staff-avatars', name, fs.readFileSync(file), 'image/webp', null);
+    await db.query(`update public.profiles set avatar_path = $2 where id = $1::uuid`, [user.id, name]);
   }
 }
 

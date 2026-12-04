@@ -53,7 +53,7 @@ export function PasskeyManager({ userId, items, remove }: { userId: string; item
         </div>
         <div className="mt-4 flex flex-col gap-3">
           <Button onClick={enable} disabled={busy || !available} className="self-start">
-            {busy ? <Loader2 className="animate-spin" /> : <Fingerprint />} {here ? 'Add this device again' : 'Enable Face ID / Fingerprint on this device'}
+            {busy ? <Loader2 className="animate-spin" /> : <Fingerprint />} {here ? 'Add this device again' : 'Turn on Face ID / fingerprint'}
           </Button>
           {available === false ? <p className="text-sm text-muted">{biometricsBlockedReason() ?? 'This device has no Face ID, fingerprint or screen lock set up.'}</p> : null}
           {msg ? <Alert tone={msg.tone}>{msg.text}</Alert> : null}

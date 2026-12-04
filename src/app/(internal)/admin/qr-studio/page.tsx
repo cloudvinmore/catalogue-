@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { createClient } from '@/lib/supabase/server';
 import { requirePermission } from '@/lib/auth/session';
-import { APP_URL } from '@/lib/env';
 import type { Brand } from '@/lib/types';
 import { QrStudio, type StudioProduct } from './qr-studio';
 
@@ -37,12 +36,11 @@ export default async function QrStudioPage() {
     <div className="flex flex-col gap-4">
       <div>
         <h1 className="page-title">QR stickers</h1>
-        <p className="text-sm text-muted">
-          Stickers open <span className="font-medium text-ink">{APP_URL}/p/&lt;SKU&gt;</span>. Only signed-in staff can see the product; anyone else
-          lands on the sign-in page.
+        <p className="mt-1.5 text-pretty text-sm text-muted">
+          Scans open the product inside the app. Only signed-in staff can see it; anyone else lands on the sign-in page.
         </p>
       </div>
-      <QrStudio products={data} appUrl={APP_URL} />
+      <QrStudio products={data} />
     </div>
   );
 }

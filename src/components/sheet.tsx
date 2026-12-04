@@ -2,12 +2,30 @@
 
 import { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 /**
  * Bottom sheet on phones and tablets, centred card from 1024px. A native modal <dialog>: focus stays inside, Escape closes it
  * and focus returns to the control that opened it. The first text field is focused on open.
  */
-export function Sheet({ open, onClose, title, note, children }: { open: boolean; onClose: () => void; title: string; note?: string; children: React.ReactNode }) {
+export function Sheet({
+  open,
+  onClose,
+  title,
+  note,
+  children,
+  focusField = true,
+  className,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  note?: string;
+  children: React.ReactNode;
+  /** false when typing is not the main job, so a phone does not open its keyboard over the sheet. */
+  focusField?: boolean;
+  className?: string;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const noteId = useId();
@@ -17,9 +35,9 @@ export function Sheet({ open, onClose, title, note, children }: { open: boolean;
     if (!dialog) return;
     if (open && !dialog.open) {
       dialog.showModal();
-      dialog.querySelector('input')?.focus(); // showModal would otherwise pick the Close button
+      if (focusField) dialog.querySelector('input')?.focus(); // showModal would otherwise pick the Close button
     } else if (!open && dialog.open) dialog.close();
-  }, [open]);
+  }, [open, focusField]);
 
   return (
     <dialog
@@ -30,7 +48,7 @@ export function Sheet({ open, onClose, title, note, children }: { open: boolean;
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose(); // a tap on the backdrop
       }}
-      className="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[85dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-[20px] border border-line bg-surface p-0 text-left text-ink shadow-float backdrop:bg-scrim/55 lg:inset-0 lg:m-auto lg:h-fit lg:w-[26rem] lg:rounded-[20px]"
+      className={cn('fixed inset-x-0 top-auto bottom-0 m-0 max-h-[85dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-[20px] border border-line bg-surface p-0 text-left text-ink shadow-float backdrop:bg-scrim/55 lg:inset-0 lg:m-auto lg:h-fit lg:w-[26rem] lg:rounded-[20px]', className)}
     >
       {open ? (
         <div className="flex flex-col gap-4 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">

@@ -5,6 +5,8 @@ import { InstallAppButton } from '@/components/install-app-button';
 import { PasskeyManager, type PasskeyItem } from '@/components/passkey-manager';
 import { ROLE_LABEL } from '@/lib/types';
 import { removePasskey } from './actions';
+import { OwnPasswordForm } from './own-password-form';
+import { ProfileCard } from './profile-card';
 
 export const metadata: Metadata = { title: 'My account' };
 
@@ -12,17 +14,27 @@ export default async function AccountPage() {
   const profile = await requireSession();
   // RLS: a user can read only their own passkey rows.
   const supabase = await createClient();
-  const { data } = await supabase.from('user_passkeys').select('id, device_name, created_at, last_used_at').order('created_at');
+  const [{ data }, { data: own }] = await Promise.all([
+    supabase.from('user_passkeys').select('id, device_name, created_at, last_used_at').order('created_at'),
+    supabase.from('profiles').select('phone, show_phone_on_card').eq('id', profile.id).maybeSingle(),
+  ]);
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
-      <div>
-        <h1 className="page-title">My account</h1>
-        <p className="text-muted">
-          {profile.full_name}, {profile.designation ?? ROLE_LABEL[profile.role]}
-        </p>
-      </div>
+      <h1 className="page-title">My account</h1>
+      <ProfileCard
+        me={{
+          id: profile.id,
+          name: profile.full_name,
+          detail: [profile.designation ?? ROLE_LABEL[profile.role], profile.employee_code].filter(Boolean).join(', '),
+          avatarUrl: profile.avatarUrl,
+          phone: own?.phone ?? '',
+          showPhone: own?.show_phone_on_card ?? false,
+          hasCard: profile.role !== 'super_admin',
+        }}
+      />
       <PasskeyManager userId={profile.id} items={(data ?? []) as PasskeyItem[]} remove={removePasskey} />
+      <OwnPasswordForm username={profile.employee_code ?? ''} />
       {/* Staff app only. Not for the owner: the staff app opens the staff door when signed out, which refuses the owner. */}
       {profile.role !== 'super_admin' ? (
         <InstallAppButton variant="card" title="Install INDFURN App" description="Open the catalogue from your home screen, full screen, without the browser bar." />

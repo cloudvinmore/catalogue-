@@ -1,7 +1,7 @@
 import type { PermissionSet } from '@/lib/auth/permissions';
 
 /** Owner → Managers → feature-controlled staff. Order = the order roles are offered in pickers. */
-export const INTERNAL_ROLES = ['super_admin', 'manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff'] as const;
+export const INTERNAL_ROLES = ['super_admin', 'manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff', 'marketing_staff'] as const;
 export const DEALER_ROLES = ['dealer_owner', 'dealer_staff'] as const;
 export type InternalRole = (typeof INTERNAL_ROLES)[number];
 export type UserRole = InternalRole | (typeof DEALER_ROLES)[number];
@@ -17,6 +17,7 @@ export const ROLE_LABEL: Record<UserRole, string> = {
   warehouse_staff: 'Warehouse',
   accounts_staff: 'Accounts',
   production_staff: 'Production',
+  marketing_staff: 'Digital Marketing',
   dealer_owner: 'Dealer owner',
   dealer_staff: 'Dealer staff',
 };
@@ -32,9 +33,13 @@ export interface SessionProfile {
   manager_id: string | null;
   /** Effective feature flags: stored flags with every role/department ceiling applied (see src/lib/auth/permissions.ts). */
   permissions: PermissionSet;
+  /** Signed in with a temporary password: nothing opens until they choose their own. */
+  mustChangePassword: boolean;
+  /** Short-lived signed link to their own portrait (staff-avatars), or null. */
+  avatarUrl: string | null;
 }
 
-export interface EmployeeRow extends Omit<SessionProfile, 'permissions' | 'manager_id'> {
+export interface EmployeeRow extends Omit<SessionProfile, 'permissions' | 'manager_id' | 'mustChangePassword' | 'avatarUrl'> {
   /** Reporting line: the manager (or owner) this person reports to. */
   manager_id: string | null;
   /** Stored flags (the effective set comes from effectivePermissions(role, department, permissions)). */
@@ -44,6 +49,12 @@ export interface EmployeeRow extends Omit<SessionProfile, 'permissions' | 'manag
   doj: string | null;
   blood_group: string | null;
   emergency_phone: string | null;
+  /** Public ID card (014): the link token, the portrait's path in staff-avatars, and the phone opt-in. */
+  id_card_token: string;
+  avatar_path: string | null;
+  show_phone_on_card: boolean;
+  /** Signed by the page for display; never stored. */
+  avatarUrl?: string | null;
   is_active: boolean;
   approval_status: 'APPROVED' | 'PENDING' | 'REJECTED';
   created_at: string;

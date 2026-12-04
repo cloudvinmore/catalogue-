@@ -2,9 +2,10 @@ import 'server-only';
 import { createClient } from '@/lib/supabase/server';
 import { sanitizeSearch, signPrivatePaths } from '@/lib/products';
 import { normalizePhone } from '@/lib/validation/employee';
+import { gstinCompact, mobileDigits } from '@/lib/search-normalize';
 import { GSTIN_RE } from '@/lib/gst/types';
 import type { BrandView } from '@/lib/catalogue-shared';
-import type { CustomerMatch, HealthStatus, Segment, VisitChannel } from '@/lib/customer-shared';
+import type { CallerOrder, CallerSummary, CustomerMatch, HealthStatus, Segment, VisitChannel } from '@/lib/customer-shared';
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -81,6 +82,36 @@ export async function openDraftIds(customerIds: string[]): Promise<Map<string, s
   return out;
 }
 
+/**
+ * Phone-order card data per customer: the open draft (with its item count) and the last two other documents, newest first.
+ * Runs as the caller, so RLS keeps it to order handlers; anyone else simply gets empty summaries. No money is selected.
+ */
+export async function callerSummaries(customerIds: string[]): Promise<Map<string, CallerSummary>> {
+  const out = new Map<string, CallerSummary>();
+  for (const id of customerIds) out.set(id, { openDraft: null, recent: [] });
+  if (!customerIds.length) return out;
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from('orders_quotes')
+    .select('id, customer_id, doc_number, status, created_at, updated_at, items:order_items(id)')
+    .in('customer_id', customerIds)
+    .neq('status', 'CANCELLED')
+    .order('updated_at', { ascending: false })
+    .limit(Math.min(80, customerIds.length * 10));
+  type Row = { id: string; customer_id: string; doc_number: string | null; status: CallerOrder['status']; created_at: string; items: { id: string }[] | null };
+  for (const r of (data ?? []) as unknown as Row[]) {
+    const s = out.get(r.customer_id);
+    if (!s) continue;
+    const item_count = r.items?.length ?? 0;
+    if (r.status === 'DRAFT') {
+      if (!s.openDraft) s.openDraft = { id: r.id, itemCount: item_count };
+    } else if (s.recent.length < 2) {
+      s.recent.push({ id: r.id, doc_number: r.doc_number, status: r.status, item_count, created_at: r.created_at });
+    }
+  }
+  return out;
+}
+
 export type HandedVisit = { visitId: string; customer: string; from: string; at: string };
 
 /** Visits a colleague handed to this person in the last 12 hours, newest first (the one already on screen is left out). */
@@ -120,8 +151,10 @@ export async function listCustomers(opts: { q?: string; segment?: string; health
     .limit(opts.limit + 1);
   const term = sanitizeSearch(opts.q);
   if (term) {
-    const digits = term.replace(/\D/g, '');
-    const parts = [`full_name.ilike.%${term}%`, `business_name.ilike.%${term}%`, `gstin.ilike.%${term}%`];
+    // "+91 98470 12345" / "098470-12345" -> the 10 stored digits; a GSTIN typed with spaces or in lower case is compacted.
+    const digits = mobileDigits(term) ?? term.replace(/\D/g, '');
+    const gstin = gstinCompact(term) ?? term;
+    const parts = [`full_name.ilike.%${term}%`, `business_name.ilike.%${term}%`, `gstin.ilike.%${gstin}%`];
     if (digits.length >= 3) parts.push(`mobile_number.ilike.%${digits}%`);
     query = query.or(parts.join(','));
   }

@@ -1,172 +1,181 @@
 @import 'tailwindcss';
 
 /*
-  INDFURN design system: architectural furniture gallery in Warm Limestone / Obsidian Umber.
-  Never stark #FFFFFF or harsh #000000. Supports system-default Light & Dark modes (`html.dark`)
-  and 3 brand themes (`data-brand-theme="default" | "vesla" | "wonderwud"`).
+  INDFURN design system: architectural furniture gallery. App-wide: Gallery Alabaster (light) / Obsidian Carbon (dark).
+  Brand palettes (`data-brand-theme="vesla" | "wonderwud"`) apply ONLY on the catalogue and product screens; every other
+  screen is `default`. Never stark #FFFFFF or harsh #000000. Light and dark via `html.dark`. DESIGN.md explains the roles;
+  every text pair below meets WCAG AA (checked for all six palettes).
 
   Semantic tokens:
     paper        page canvas
     surface      elevated cards, header, inputs
-    tint         product mats, chips, hover fills
+    tint         product mats, chips, secondary panels
+    soft         hover / active fills (accent-soft is an alias)
     line         hairline border
-    line-strong  control border
+    line-strong  stronger hairline (never the only edge of a control)
+    field        form-field outline (3:1)
     ink / ink-2  primary / secondary text
     muted        helper text
-    primary      luxury brand CTA & active pills (+ primary-hover, on-primary)
-    accent-soft  soft brand tint fill
+    primary      CTA and active pills (+ primary-hover, on-primary)
+    gold         brushed champagne accent (+ gold-ink for text, gold-soft for fills)
 */
 
 /* Registered as colours so a theme change fades instead of snapping (browsers without @property just switch). */
-@property --paper { syntax: '<color>'; inherits: true; initial-value: #eae7e0; }
-@property --surface { syntax: '<color>'; inherits: true; initial-value: #f4f2ec; }
-@property --tint { syntax: '<color>'; inherits: true; initial-value: #dfdcd3; }
-@property --line { syntax: '<color>'; inherits: true; initial-value: #d4d0c5; }
-@property --line-strong { syntax: '<color>'; inherits: true; initial-value: #beb9ac; }
-@property --primary { syntax: '<color>'; inherits: true; initial-value: #3a332c; }
-@property --primary-hover { syntax: '<color>'; inherits: true; initial-value: #2a241f; }
-@property --on-primary { syntax: '<color>'; inherits: true; initial-value: #f5f2ec; }
-@property --soft { syntax: '<color>'; inherits: true; initial-value: #e2ddd3; }
-@property --accent-soft { syntax: '<color>'; inherits: true; initial-value: #e2ddd3; }
-@property --gold { syntax: '<color>'; inherits: true; initial-value: #9a7442; }
-@property --gold-ink { syntax: '<color>'; inherits: true; initial-value: #7a582c; }
-@property --gold-soft { syntax: '<color>'; inherits: true; initial-value: #ede5d6; }
-@property --ink { syntax: '<color>'; inherits: true; initial-value: #1f1c18; }
-@property --ink-2 { syntax: '<color>'; inherits: true; initial-value: #4a443c; }
-@property --muted { syntax: '<color>'; inherits: true; initial-value: #655f56; }
-@property --field { syntax: '<color>'; inherits: true; initial-value: #88847a; }
+@property --paper { syntax: '<color>'; inherits: true; initial-value: #f4f4f2; }
+@property --surface { syntax: '<color>'; inherits: true; initial-value: #fcfcfb; }
+@property --tint { syntax: '<color>'; inherits: true; initial-value: #ecece8; }
+@property --soft { syntax: '<color>'; inherits: true; initial-value: #e4e4df; }
+@property --line { syntax: '<color>'; inherits: true; initial-value: #e2e2dc; }
+@property --line-strong { syntax: '<color>'; inherits: true; initial-value: #c8c8c0; }
+@property --field { syntax: '<color>'; inherits: true; initial-value: #8a8a82; }
+@property --ink { syntax: '<color>'; inherits: true; initial-value: #141413; }
+@property --ink-2 { syntax: '<color>'; inherits: true; initial-value: #3a3a37; }
+@property --muted { syntax: '<color>'; inherits: true; initial-value: #63635e; }
+@property --primary { syntax: '<color>'; inherits: true; initial-value: #161615; }
+@property --primary-hover { syntax: '<color>'; inherits: true; initial-value: #2c2c2a; }
+@property --on-primary { syntax: '<color>'; inherits: true; initial-value: #f7f7f5; }
+@property --gold { syntax: '<color>'; inherits: true; initial-value: #a6895b; }
+@property --gold-ink { syntax: '<color>'; inherits: true; initial-value: #785f37; }
+@property --gold-soft { syntax: '<color>'; inherits: true; initial-value: #efebe2; }
+@property --accent-soft { syntax: '<color>'; inherits: true; initial-value: #e4e4df; }
 
+/* Gallery Alabaster */
 :root,
 [data-brand-theme='default'] {
-  --paper: #eae7e0; /* Calm Warm Limestone canvas */
-  --surface: #f4f2ec; /* Soft Alabaster elevated cards & header */
-  --tint: #dfdcd3; /* Muted Pebble Stone mats, chips & hovers */
-  --line: #d4d0c5;
-  --line-strong: #beb9ac;
-  --field: #88847a; /* form-field outline, 3:1 on surface */
-  --ink: #1f1c18; /* Warm Charcoal Espresso */
-  --ink-2: #4a443c;
-  --muted: #655f56; /* 4.6:1 on tint */
-  --primary: #3a332c; /* Deep Espresso Bronze */
-  --primary-hover: #2a241f;
-  --on-primary: #f5f2ec;
-  --soft: #e2ddd3;
-  --accent-soft: #e2ddd3;
-  --gold: #9a7442;
-  --gold-ink: #7a582c;
-  --gold-soft: #ede5d6;
+  --paper: #f4f4f2;
+  --surface: #fcfcfb;
+  --tint: #ecece8;
+  --soft: #e4e4df;
+  --accent-soft: #e4e4df;
+  --line: #e2e2dc;
+  --line-strong: #c8c8c0;
+  --field: #8a8a82;
+  --ink: #141413;
+  --ink-2: #3a3a37;
+  --muted: #63635e;
+  --primary: #161615;
+  --primary-hover: #2c2c2a;
+  --on-primary: #f7f7f5;
+  --gold: #a6895b;
+  --gold-ink: #785f37;
+  --gold-soft: #efebe2;
   --ok: #2d5a43;
   --accent: #9e622b;
   --accent-strong: #7d4c1f;
   --danger: #9b3a33;
 }
 
+/* Obsidian Carbon */
 html.dark,
 html.dark[data-brand-theme='default'],
 html.dark [data-brand-theme='default'] {
-  --paper: #131210; /* Matte Obsidian Umber */
-  --surface: #1c1a17; /* Smoked Walnut */
-  --tint: #26231f; /* Deep Taupe */
-  --line: #2f2b26;
-  --line-strong: #443e37;
-  --field: #6b665f;
-  --ink: #efece6; /* Warm Bone */
-  --ink-2: #c8c2b8;
-  --muted: #948d83;
-  --primary: #d5c6b0; /* Champagne Sand */
-  --primary-hover: #e3d6c3;
-  --on-primary: #151310;
-  --soft: #2b2721;
-  --accent-soft: #2b2721;
-  --gold: #d4b483;
-  --gold-ink: #e5cba2;
-  --gold-soft: #2b241a;
+  --paper: #0d0e10;
+  --surface: #15171a;
+  --tint: #1d2024;
+  --soft: #25292e;
+  --accent-soft: #25292e;
+  --line: #272b31;
+  --line-strong: #3a4049;
+  --field: #5e6673;
+  --ink: #f2f2ef;
+  --ink-2: #c8cbd0;
+  --muted: #8e95a0;
+  --primary: #f0efea;
+  --primary-hover: #dfddd6;
+  --on-primary: #111214;
+  --gold: #c9ad7d;
+  --gold-ink: #dec496;
+  --gold-soft: #211e18;
   --ok: #6ba888;
   --accent: #d69b5c;
   --accent-strong: #e3ad72;
-  --danger: #d9736b;
+  --danger: #e07a72;
 }
 
+/* VESLA, Terracotta and Porcelain (light) */
 [data-brand-theme='vesla'] {
-  --paper: #efe9e0; /* Warm Matte Porcelain canvas */
-  --surface: #f8f4ee; /* Soft Alabaster Porcelain for cards, header, bottom nav */
-  --tint: #e5d9cd; /* Warm Porcelain-Sand mats, active customer strip, pills */
-  --line: #dacac0; /* Subtle terracotta-warm hairline */
-  --line-strong: #c5afa2;
-  --field: #948278;
-  --ink: #231915; /* Deep Warm Espresso text */
-  --ink-2: #524139;
-  --muted: #6e5b52;
-  --primary: #a34321; /* Signature Couture Terracotta */
-  --primary-hover: #8a3619;
-  --on-primary: #faf5f0; /* Porcelain ink on terracotta */
-  --soft: #eedbd0;
-  --accent-soft: #eedbd0;
-  --gold: #c27b48;
-  --gold-ink: #8e4c24;
-  --gold-soft: #f2e2d5;
+  --paper: #f3eee9;
+  --surface: #faf7f4;
+  --tint: #ece4dd;
+  --soft: #e5d8ce;
+  --accent-soft: #e5d8ce;
+  --line: #e5dad1;
+  --line-strong: #ccbbaf;
+  --field: #988477;
+  --ink: #1f1714;
+  --ink-2: #4d3d36;
+  --muted: #69584f;
+  --primary: #9a4330;
+  --primary-hover: #823627;
+  --on-primary: #fbf7f3;
+  --gold: #a8764c;
+  --gold-ink: #7c5232;
+  --gold-soft: #f3e7dc;
 }
 
+/* VESLA, smoked terracotta obsidian (dark) */
 html.dark[data-brand-theme='vesla'],
 html.dark [data-brand-theme='vesla'] {
-  --paper: #171210; /* Smoked Terracotta Umber */
-  --surface: #221b17; /* Warm Dark Clay card surface */
-  --tint: #2e241e; /* Deep Clay-Porcelain mat */
-  --line: #3c2f28;
-  --line-strong: #534036;
-  --field: #75645b;
-  --ink: #f3ece5; /* Warm Porcelain Bone text */
-  --ink-2: #d0c2b7;
-  --muted: #9c8b80;
-  --primary: #d97752; /* Luminous Warm Terracotta */
-  --primary-hover: #e58a68;
-  --on-primary: #1a120e;
-  --soft: #36241c;
-  --accent-soft: #36241c;
-  --gold: #e09b6b;
-  --gold-ink: #f0b68d;
-  --gold-soft: #332219;
+  --paper: #120f0e;
+  --surface: #1b1715;
+  --tint: #241e1b;
+  --soft: #2e2522;
+  --accent-soft: #2e2522;
+  --line: #2f2724;
+  --line-strong: #463b36;
+  --field: #76675f;
+  --ink: #f3ede8;
+  --ink-2: #d3c7bf;
+  --muted: #a39188;
+  --primary: #dc8770;
+  --primary-hover: #e69a85;
+  --on-primary: #1a100d;
+  --gold: #d8a47b;
+  --gold-ink: #ebbf9b;
+  --gold-soft: #2b201a;
 }
 
+/* Wonderwud, Linen, Deep Forest and Brushed Brass (light) */
 [data-brand-theme='wonderwud'] {
-  --paper: #eae6dc; /* Warm Raw Linen canvas */
-  --surface: #f5f2ea; /* Pressed Natural Linen */
-  --tint: #dfdbd0; /* Woven Oat Linen photo mats & strips */
-  --line: #cfcac0;
-  --line-strong: #b5b0a3;
-  --field: #848479;
-  --ink: #16211b; /* Deep Charcoal-Pine text */
-  --ink-2: #3f4e45;
-  --muted: #556259;
-  --primary: #183929; /* Rich Botanical Forest Green */
-  --primary-hover: #10281c;
-  --on-primary: #f5f2ea; /* Soft Linen ink */
-  --soft: #d7e3db;
-  --accent-soft: #d7e3db;
-  --gold: #b57f3e; /* Burnished Brass / Warm Teak Gold */
-  --gold-ink: #8a5d26;
-  --gold-soft: #efe4d2;
+  --paper: #f5f3ec;
+  --surface: #fbfaf6;
+  --tint: #ece9df;
+  --soft: #e2dfd2;
+  --accent-soft: #e2dfd2;
+  --line: #e1ddd1;
+  --line-strong: #c8c3b4;
+  --field: #8c877a;
+  --ink: #14201a;
+  --ink-2: #384840;
+  --muted: #53625a;
+  --primary: #1e4d3b;
+  --primary-hover: #163b2d;
+  --on-primary: #f7f5ef;
+  --gold: #a88b54;
+  --gold-ink: #76602f;
+  --gold-soft: #efe9d9;
 }
 
+/* Wonderwud, forest obsidian (dark) */
 html.dark[data-brand-theme='wonderwud'],
 html.dark [data-brand-theme='wonderwud'] {
-  --paper: #0f1612; /* Matte Deep Forest Umber */
-  --surface: #17211b; /* Elevated Botanical Pine */
-  --tint: #202d25; /* Deep Moss-Slate photo mat */
-  --line: #2b3b31;
-  --line-strong: #3f5447;
-  --field: #5d6e62;
-  --ink: #efece4; /* Warm Linen Bone */
-  --ink-2: #c5cfc8;
-  --muted: #8a9a90;
-  --primary: #7fa990; /* Luminous Sage Forest */
-  --primary-hover: #92ba9f;
-  --on-primary: #0e1612;
-  --soft: #1e3126;
-  --accent-soft: #1e3126;
-  --gold: #d9a862; /* Rich Champagne Brass */
-  --gold-ink: #e8c082;
-  --gold-soft: #2d2518;
+  --paper: #0e1311;
+  --surface: #151c19;
+  --tint: #1c2521;
+  --soft: #23302a;
+  --accent-soft: #23302a;
+  --line: #26302b;
+  --line-strong: #3a4741;
+  --field: #62726a;
+  --ink: #eef0ea;
+  --ink-2: #c6cfc9;
+  --muted: #8e9c94;
+  --primary: #8fbaa2;
+  --primary-hover: #a2c8b3;
+  --on-primary: #0d1411;
+  --gold: #cdb07a;
+  --gold-ink: #e0c797;
+  --gold-soft: #25221a;
 }
 
 /* Smooth palette change when the brand pool or mode switches. Time is cut to ~0 by the reduced-motion rule below. */
@@ -199,12 +208,12 @@ html,
 
 :root {
   /* Brand identity dots. Fixed: they name a brand wherever it appears, whichever theme is active. */
-  --brand-vesla: #a34321;
-  --brand-wonderwud: #183929;
+  --brand-vesla: #9a4330;
+  --brand-wonderwud: #1e4d3b;
   --brand-general: #6b6e62;
   /* Fixed dark scrim for photo captions and the camera viewport: always dark, whichever theme or mode is active. */
-  --scrim: #131210;
-  --on-scrim: #f5f2ec;
+  --scrim: #111214;
+  --on-scrim: #f5f5f2;
   --radius: 16px;
   /* Architectural ease: fast start, long settle. Every UI transition uses it (DESIGN.md, Motion). */
   --ease-arch: cubic-bezier(0.22, 1, 0.36, 1);
@@ -326,6 +335,17 @@ html,
 }
 
 @layer base {
+  /* PasswordInput draws the only show / hide toggle: hide the browser's own reveal and clear buttons (Edge / legacy IE)
+     and Safari's key-icon autofill button, so a field never shows two eyes. */
+  input[type="password"]::-ms-reveal,
+  input[type="password"]::-ms-clear {
+    display: none;
+  }
+  input[type="password"]::-webkit-credentials-auto-fill-button {
+    visibility: hidden;
+    pointer-events: none;
+  }
+
   html {
     -webkit-tap-highlight-color: transparent;
     scroll-padding-top: 5rem;

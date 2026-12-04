@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { headers } from 'next/headers';
 import { Plus_Jakarta_Sans } from 'next/font/google';
 import { MotionProvider } from '@/components/motion/motion-provider';
 import { ServiceWorkerRegister } from '@/components/service-worker-register';
@@ -8,10 +9,18 @@ import './globals.css';
 const sans = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-jakarta', display: 'swap' });
 
 /**
- * Staff app identity: manifest (src/app/manifest.ts), icons and the iOS home-screen title. /owner/login replaces all four with the
+ * Staff app identity: manifest (src/app/manifest.webmanifest/route.ts), icons and the iOS home-screen title. /owner/login replaces all four with the
  * owner app's (src/app/owner/login/layout.tsx). Icons are declared here, not as app/icon files, so that segment can swap them.
  */
-export const metadata: Metadata = {
+const isPublicCard = async () => (await headers()).get('x-public-card') === '1';
+
+export async function generateMetadata(): Promise<Metadata> {
+  // A public ID card (/id/*) names no app: no manifest, install title, description or app icons.
+  if (await isPublicCard()) return { robots: { index: false, follow: false }, icons: { icon: [{ url: '/icon.svg', type: 'image/svg+xml' }] } };
+  return STAFF_METADATA;
+}
+
+const STAFF_METADATA: Metadata = {
   title: { default: 'INDFURN Catalogue', template: '%s · INDFURN' },
   description: 'INDFURN internal showroom catalogue',
   robots: { index: false, follow: false },
@@ -31,8 +40,8 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#eae7e0' },
-    { media: '(prefers-color-scheme: dark)', color: '#131210' },
+    { media: '(prefers-color-scheme: light)', color: '#f4f4f2' },
+    { media: '(prefers-color-scheme: dark)', color: '#0d0e10' },
   ],
 };
 
@@ -41,16 +50,18 @@ const THEME_INIT = `try{var t=localStorage.getItem('indfurn-theme')||'system';va
 /** Keeps Chrome's install event if it fires before React hydrates; InstallAppButton picks it up from window.__indfurnInstall. */
 const INSTALL_INIT = `addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__indfurnInstall=e;});`;
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const publicCard = await isPublicCard();
+  const nonce = (await headers()).get('x-nonce') ?? undefined; // set by the middleware's Content-Security-Policy
   return (
     <html lang="en-IN" className={sans.variable} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT }} />
-        <script dangerouslySetInnerHTML={{ __html: INSTALL_INIT }} />
+        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_INIT }} />
+        {publicCard ? null : <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: INSTALL_INIT }} />}
       </head>
       <body className="min-h-dvh antialiased transition-colors duration-300">
         <MotionProvider>{children}</MotionProvider>
-        <ServiceWorkerRegister />
+        {publicCard ? null : <ServiceWorkerRegister />}
       </body>
     </html>
   );

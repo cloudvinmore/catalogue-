@@ -11,6 +11,7 @@ const OWNER_LINKS = [
   { href: '/admin/leads', label: 'Expo leads', exact: false },
   { href: '/admin/claims', label: 'Claims', exact: false },
   { href: '/admin/employees', label: 'Staff', exact: false },
+  { href: '/admin/staff-media', label: 'Staff photos & IDs', exact: false },
   { href: '/admin/settings', label: 'Settings', exact: false },
 ];
 
@@ -18,12 +19,13 @@ const OWNER_LINKS = [
 const EDITOR_LINKS = [
   { href: '/admin/products', label: 'Products', exact: false },
   { href: '/admin/qr-studio', label: 'QR stickers', exact: false },
+  { href: '/admin/staff-media', label: 'Staff photos & IDs', exact: false },
 ];
 
 /** Phone/tablet tab strip between admin pages. On desktop the sidebar lists the same pages. */
-export function AdminNav({ owner }: { owner: boolean }) {
+export function AdminNav({ owner, qr }: { owner: boolean; qr: boolean }) {
   const pathname = usePathname();
-  const links = owner ? OWNER_LINKS : EDITOR_LINKS;
+  const links = owner ? OWNER_LINKS : EDITOR_LINKS.filter((l) => qr || l.href !== '/admin/qr-studio');
   const active = (href: string, exact: boolean) =>
     exact
       ? pathname === href

@@ -1,4 +1,4 @@
-import { canAccess, canManageTeam, canWorkOrders, type PermissionSet } from '@/lib/auth/permissions';
+import { MEDIA_ACCESS, canAccess, canManageTeam, canWorkOrders, type PermissionSet } from '@/lib/auth/permissions';
 import { INTERNAL_ROLES, type UserRole } from '@/lib/types';
 
 type Who = { role: UserRole; permissions: PermissionSet } | null | undefined;
@@ -11,6 +11,8 @@ type Who = { role: UserRole; permissions: PermissionSet } | null | undefined;
  */
 export const CAPABILITIES = {
   manageProducts: (p: Who) => canAccess(p, 'manage_products'),
+  /** The product list, photo / description editor and Home banners (manage_products includes it). */
+  manageMedia: (p: Who) => canAccess(p, MEDIA_ACCESS),
   manageEmployees: (p: Who) => p?.role === 'super_admin',
   manageSettings: (p: Who) => p?.role === 'super_admin',
   qrStudio: (p: Who) => canAccess(p, 'manage_products'),

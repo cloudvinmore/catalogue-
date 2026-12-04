@@ -31,8 +31,10 @@ export function Checkbox({ className, label, ...props }: React.ComponentProps<'i
 }
 
 /**
- * Label + control + error/hint. When the child is one of our controls (Input, Select, Textarea) the label is tied to it
- * (generated id + htmlFor) so screen readers and tap-the-label both work; wrappers like a <div> are left alone.
+ * Label + control + error/hint. When the child is one of our controls (Input, Select, Textarea, PasswordInput) the label is
+ * tied to it (generated id + htmlFor) so screen readers and tap-the-label both work, and an error is wired the accessible
+ * way: `<p id="<id>-error">` under the field, `aria-invalid` + `aria-describedby` on the control. Wrappers like a <div>
+ * keep the label and message but are not changed.
  */
 export function Field({
   label,
@@ -50,14 +52,33 @@ export function Field({
   children: React.ReactNode;
 }) {
   const generated = React.useId();
-  const only = React.Children.count(children) === 1 && React.isValidElement<{ id?: string }>(children) ? children : null;
+  type ControlProps = { id?: string; 'aria-invalid'?: boolean; 'aria-describedby'?: string };
+  const only = React.Children.count(children) === 1 && React.isValidElement<ControlProps>(children) ? children : null;
   const tiesLabel = !!only && typeof only.type !== 'string';
   const id = htmlFor ?? (tiesLabel ? (only.props.id ?? generated) : undefined);
+  const base = id ?? generated;
+  const messageId = error ? `${base}-error` : hint ? `${base}-hint` : undefined;
+  const control =
+    tiesLabel && only
+      ? React.cloneElement(only, {
+          ...(!htmlFor && !only.props.id ? { id } : {}),
+          ...(error ? { 'aria-invalid': true } : {}),
+          ...(messageId ? { 'aria-describedby': [only.props['aria-describedby'], messageId].filter(Boolean).join(' ') } : {}),
+        })
+      : children;
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
       <Label htmlFor={id}>{label}</Label>
-      {tiesLabel && only && !htmlFor && !only.props.id ? React.cloneElement(only, { id }) : children}
-      {error ? <p className="text-xs text-danger">{error}</p> : hint ? <p className="text-xs text-muted">{hint}</p> : null}
+      {control}
+      {error ? (
+        <p id={messageId} className="text-xs font-medium text-danger">
+          {error}
+        </p>
+      ) : hint ? (
+        <p id={messageId} className="text-xs text-muted">
+          {hint}
+        </p>
+      ) : null}
     </div>
   );
 }

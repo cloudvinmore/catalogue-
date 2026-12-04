@@ -1,11 +1,11 @@
 import Link from 'next/link';
-import { ArrowUpRight, ImageOff } from 'lucide-react';
+import { ImageOff } from 'lucide-react';
 import { formatBrandLabel, type CatalogueCard } from '@/lib/catalogue-shared';
 import { formatINR } from '@/lib/money';
 
 /**
- * Borderless warm-stone gallery tile: photo first (`rounded-[22px] bg-tint`), clean name + price row below,
- * tiny finish dots and brand micro-label only when browsing all brands. Renders ZERO price markup for Warehouse.
+ * Gallery tile: a 4:5 photo on a soft tonal mat with a faint photo edge, then the name (two lines at most), the price and
+ * the finish dots. Brand name only when browsing all brands. Renders ZERO price markup for Warehouse.
  */
 export function ProductCard({ card, eager = false, showBrand = false }: { card: CatalogueCard; eager?: boolean; showBrand?: boolean }) {
   const shown = card.swatches.slice(0, 5);
@@ -14,7 +14,7 @@ export function ProductCard({ card, eager = false, showBrand = false }: { card: 
 
   return (
     <Link href={`/products/${card.id}`} className="press group flex w-full flex-col [contain-intrinsic-size:auto_360px] [content-visibility:auto]">
-      <span className="relative block aspect-[4/5] overflow-hidden rounded-[22px] bg-tint ring-1 ring-transparent transition-[box-shadow] duration-300 group-hover:ring-gold/40">
+      <span className="relative block aspect-[4/5] overflow-hidden rounded-[22px] bg-tint after:pointer-events-none after:absolute after:inset-0 after:rounded-[22px] after:ring-1 after:ring-ink/[0.06] after:ring-inset after:transition-[box-shadow] after:duration-300 group-hover:after:ring-gold/45">
         {card.heroUrl ? (
           <img
             src={card.heroUrl}
@@ -28,28 +28,16 @@ export function ProductCard({ card, eager = false, showBrand = false }: { card: 
             <ImageOff className="size-6" strokeWidth={1.5} aria-label="No photo yet" />
           </span>
         )}
-        <span
-          aria-hidden
-          className="absolute right-3 bottom-3 flex size-8 items-center justify-center rounded-full border border-line bg-surface/90 text-ink transition-colors duration-200 group-hover:border-primary group-hover:bg-primary group-hover:text-on-primary"
-        >
-          <ArrowUpRight className="size-4" strokeWidth={1.7} />
-        </span>
       </span>
 
-      <span className="flex flex-1 flex-col gap-1 px-1 pt-3">
-        <span className="flex items-baseline justify-between gap-2">
-          <span className="line-clamp-1 text-sm leading-snug font-semibold text-ink transition-colors group-hover:text-primary">
-            {card.name}
-          </span>
-          {price ? (
-            <span className="shrink-0 text-sm font-semibold text-ink tabular-nums">
-              {formatINR(price.dp ?? price.mrp, { whole: true })}
-            </span>
-          ) : null}
-        </span>
+      <span className="flex flex-1 flex-col gap-1.5 px-0.5 pt-3.5">
+        <span className="line-clamp-2 text-[15px] leading-[1.3] font-semibold tracking-[-0.01em] text-ink transition-colors group-hover:text-primary">{card.name}</span>
 
-        {price?.dp != null ? (
-          <span className="text-[11px] text-muted tabular-nums">MRP {formatINR(price.mrp, { whole: true })}</span>
+        {price ? (
+          <span className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
+            <span className="text-sm font-bold text-ink">{formatINR(price.dp ?? price.mrp, { whole: true })}</span>
+            {price.dp != null ? <span className="text-[11px] text-muted">MRP {formatINR(price.mrp, { whole: true })}</span> : null}
+          </span>
         ) : null}
 
         {shown.length || showBrand ? (
@@ -60,7 +48,7 @@ export function ProductCard({ card, eager = false, showBrand = false }: { card: 
                   <span
                     key={`${s.name}-${i}`}
                     title={s.name}
-                    className={`size-3 rounded-full ring-1 ${i === 0 ? 'ring-gold/50' : 'ring-ink/15'}`}
+                    className={`size-3 rounded-full ring-1 ${i === 0 ? 'ring-gold' : 'ring-ink/25'}`}
                     style={{ background: s.hex ?? 'var(--tint)' }}
                   />
                 ))}

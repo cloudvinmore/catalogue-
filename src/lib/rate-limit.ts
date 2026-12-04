@@ -26,6 +26,16 @@ export function resetRateLimit(key: string): void {
   buckets.delete(key);
 }
 
+/**
+ * The caller's address, taking only what a proxy we run can vouch for. A client can send any X-Forwarded-For it likes, and a
+ * trusted proxy APPENDS the address it saw, so the entry TRUSTED_PROXY_HOPS from the right is the real one (default 1: one
+ * proxy such as Caddy). x-vercel-forwarded-for is believed only when actually running on Vercel.
+ */
 export function clientIp(headers: Headers): string {
-  return headers.get('x-forwarded-for')?.split(',')[0]?.trim() || headers.get('x-real-ip') || 'unknown';
+  const vercel = process.env.VERCEL ? headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim() : '';
+  if (vercel) return vercel;
+  const configured = Number.parseInt(process.env.TRUSTED_PROXY_HOPS ?? '1', 10);
+  const hops = Number.isInteger(configured) && configured >= 0 ? configured : 1;
+  const chain = (headers.get('x-forwarded-for') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  return (hops > 0 ? chain[chain.length - hops] : '') || headers.get('x-real-ip') || 'unknown';
 }

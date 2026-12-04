@@ -133,3 +133,6 @@ export const claimReviewSchema = z.object({
   status: z.enum(CLAIM_STATUSES),
   resolution_note: z.string().trim().max(1000).default(''),
 });
+
+/** Short, readable claim reference for staff and the customer ("CLM-3F9A21C0"): the start of the claim's id. */
+export const claimRef = (id: string) => `CLM-${id.replace(/-/g, '').slice(0, 8).toUpperCase()}`;

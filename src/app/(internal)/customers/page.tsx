@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { MessageCircle, Phone, Search, UserPlus } from 'lucide-react';
+import { CheckCircle2, MessageCircle, Phone, Search, SearchX, UserPlus, UsersRound, Zap } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
 import { EndCustomerVisitButton } from '@/components/attending-actions';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
 import { buttonVariants } from '@/components/ui/button';
@@ -221,17 +222,54 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           </div>
 
           {rows.length === 0 ? (
-            <div className="rounded-3xl border border-line bg-surface px-6 py-14 text-center">
-              <p className="font-display text-2xl font-bold tracking-[-0.02em]">{q || sp.segment || sp.health ? 'No customer matches.' : 'No customers yet.'}</p>
-              <p className="mt-2 text-sm text-muted">{q || sp.segment || sp.health ? 'Try another name or number, or clear the filters.' : 'Start a visit and the visitor is saved here.'}</p>
-            </div>
+            q ? (
+              <EmptyState
+                icon={<SearchX />}
+                title={`No customer found for “${q}”.`}
+                actions={
+                  <>
+                    <Link href={`/customers/new?quick=1${next ? `&next=${encodeURIComponent(next)}` : ''}`} className={buttonVariants()}>
+                      <Zap aria-hidden /> Quick capture (30 sec)
+                    </Link>
+                    <Link href={`/customers/new${nextQuery}`} className={buttonVariants({ variant: 'outline' })}>
+                      <UserPlus aria-hidden /> New customer
+                    </Link>
+                    <Link href={href({ q: undefined })} className={buttonVariants({ variant: 'ghost' })}>
+                      Clear search
+                    </Link>
+                  </>
+                }
+              >
+                Search by name, business, 10-digit mobile or GSTIN. Spaces, +91 and lower case are fine.
+              </EmptyState>
+            ) : incomplete ? (
+              <EmptyState icon={<CheckCircle2 />} title="Every quick capture is complete" actions={<Link href={href({ incomplete: undefined })} className={buttonVariants({ variant: 'outline' })}>Show all customers</Link>}>
+                Expo leads saved with Quick capture appear here until their profile is finished.
+              </EmptyState>
+            ) : sp.segment || sp.health ? (
+              <EmptyState icon={<SearchX />} title="No customer has these filters" actions={<Link href={href({ segment: undefined, health: undefined })} className={buttonVariants()}>Clear filters</Link>}>
+                Try one filter at a time.
+              </EmptyState>
+            ) : (
+              <EmptyState
+                icon={<UsersRound />}
+                title="No customers saved yet"
+                actions={
+                  <Link href={`/customers/new${nextQuery}`} className={buttonVariants()}>
+                    <UserPlus aria-hidden /> Start the first visit
+                  </Link>
+                }
+              >
+                Every visitor you attend is saved here, with their visits and orders.
+              </EmptyState>
+            )
           ) : (
-            <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+            <ul className="divide-y divide-line overflow-hidden rounded-[20px] border border-line bg-surface">
               {rows.map((c) => (
                 <li key={c.id}>
-                  <Link href={`/customers/${c.id}${nextQuery}`} className="flex items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-tint/50">
+                  <Link href={`/customers/${c.id}${nextQuery}`} className="flex items-center justify-between gap-4 px-4 py-4 transition-colors hover:bg-tint/60 sm:px-5">
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[15px] font-semibold text-ink">{c.business_name || c.full_name}</p>
+                      <p className="truncate text-[15px] font-bold text-ink">{c.business_name || c.full_name}</p>
                       <p className="mt-0.5 truncate text-sm text-muted tabular-nums">
                         {c.business_name ? `${c.full_name}, ` : ''}
                         {c.mobile_number}

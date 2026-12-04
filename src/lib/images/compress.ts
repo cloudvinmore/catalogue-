@@ -22,7 +22,7 @@ export async function compressToWebp(
     maxSizeMB: targetMB,
     fileType: 'image/webp',
     initialQuality: 0.82,
-    useWebWorker: true,
+    useWebWorker: false, // its worker would load a script from a public CDN: blocked by the CSP, and a supply-chain risk
   });
 
   if (opts.watermark) {
@@ -32,7 +32,7 @@ export async function compressToWebp(
         maxWidthOrHeight: maxDimension,
         maxSizeMB: targetMB,
         fileType: 'image/webp',
-        useWebWorker: true,
+        useWebWorker: false,
       });
     }
   }

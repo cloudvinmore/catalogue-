@@ -14,7 +14,9 @@ export class PasskeyHostError extends Error {}
  * The browser itself binds every passkey to the page's own origin, so a wrong Host can never yield a usable assertion.
  */
 export function relyingParty(headers: Headers): { rpID: string; origin: string } {
-  const host = (headers.get('x-forwarded-host') ?? headers.get('host') ?? '').split(',')[0].trim().toLowerCase();
+  // x-forwarded-* is believed only when a proxy we run sets it (TRUSTED_PROXY_HOPS, default 1; 0 = no proxy).
+  const proxied = Number(process.env.TRUSTED_PROXY_HOPS ?? '1') > 0;
+  const host = ((proxied ? headers.get('x-forwarded-host') : null) ?? headers.get('host') ?? '').split(',')[0].trim().toLowerCase();
   const hostname = host.replace(/:\d+$/, '');
   if (!hostname) throw new PasskeyHostError('Passkeys need a normal web address.');
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(hostname) || hostname.startsWith('[')) {
@@ -33,7 +35,7 @@ export function relyingParty(headers: Headers): { rpID: string; origin: string }
   const allowed = hostname === 'localhost' || tunnel || hostname === appHost || extra.includes(hostname);
   if (!allowed) throw new PasskeyHostError('Passkeys are not enabled for this address.');
 
-  const forwardedProto = headers.get('x-forwarded-proto')?.split(',')[0].trim();
+  const forwardedProto = proxied ? headers.get('x-forwarded-proto')?.split(',')[0].trim() : undefined;
   const proto = forwardedProto ?? (hostname === 'localhost' ? 'http' : 'https');
   return { rpID: hostname, origin: `${proto}://${host}` };
 }

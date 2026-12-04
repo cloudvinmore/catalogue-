@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Clock, ImagePlus, Loader2, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Clock, Film, ImagePlus, Loader2, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import {
@@ -10,12 +10,16 @@ import {
   DEFAULT_PUBLIC_SLIDES,
   HERO_LIMITS,
   HERO_RECOMMENDED,
+  HERO_VIDEO_BUCKET,
+  HERO_VIDEO_MAX_BYTES,
+  HERO_VIDEO_TYPES,
   MAX_HERO_SLIDES,
   type BrandView,
   type HeroSlideMeta,
 } from '@/lib/catalogue-shared';
 import { BannerPreview } from './banner-preview';
 import { compressToWebp } from '@/lib/images/compress';
+import { readVideo } from '@/lib/images/video-poster';
 import { getBrowserClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 import { removeHeroBannerSlide, reorderHeroBanners, saveBannerDelay, saveHeroBanner, setBannerFocus } from './actions';
@@ -33,7 +37,10 @@ const DELAY_PRESETS: { ms: number; label: string }[] = [
   { ms: 8000, label: '8s' },
 ];
 
-export type BannerSlideItem = HeroSlideMeta & { url: string };
+/** `url` is the image, or the video for a video slide (`posterUrl` = its still frame). */
+export type BannerSlideItem = HeroSlideMeta & { url: string; posterUrl?: string | null };
+const isVideoFile = (f: File) => (HERO_VIDEO_TYPES as readonly string[]).includes(f.type);
+const POSTER_MAX_BYTES = 900 * 1024; // product-images bucket limit is 1 MB
 
 const MAX_INPUT_BYTES = 15 * 1024 * 1024;
 const NAMED_RATIOS: [number, string][] = [[16 / 9, '16:9'], [3 / 2, '3:2'], [4 / 3, '4:3'], [21 / 9, '21:9']];
@@ -123,8 +130,14 @@ export function BannerManager({
     try {
       for (let idx = 0; idx < files.length; idx++) {
         const file = files[idx];
+        const labelPrefix = files.length > 1 ? `(${idx + 1}/${files.length}) ` : '';
+        const stem = `banners/${view.toLowerCase()}-${(baseStamp + idx).toString(36)}`;
+        if (isVideoFile(file)) {
+          uploaded.push(await uploadVideo(view, file, stem, labelPrefix, noted));
+          continue;
+        }
         if (!file.type.startsWith('image/')) {
-          throw new Error(`"${file.name}" is not an image file.`);
+          throw new Error(`"${file.name}" is not an image or an MP4 / WebM video.`);
         }
         if (file.size > MAX_INPUT_BYTES) throw new Error(`"${file.name}" is over 15 MB. Export a smaller copy.`);
         const original = await measure(file).catch(() => {
@@ -136,18 +149,18 @@ export function BannerManager({
         }
         noted.push(...warningsFor(original.w, original.h));
         setWarnings({ view, list: [...new Set(noted)] });
-        const labelPrefix = files.length > 1 ? `(${idx + 1}/${files.length}) ` : '';
-        setBusy({ view, label: `${labelPrefix}Compressing…` });
+        setBusy({ view, label: `${labelPrefix}Preparing photo…` });
         const blob = await compressToWebp(file, { maxDimension: HERO_RECOMMENDED.w, targetMB: 0.6 });
         const size = await measure(blob);
-        const path = `banners/${view.toLowerCase()}-${(baseStamp + idx).toString(36)}.webp`;
+        const path = `${stem}.webp`;
 
         setBusy({ view, label: `${labelPrefix}Uploading ${Math.round(blob.size / 1024)} KB…` });
         const { error } = await getBrowserClient()
           .storage.from(BUCKET)
           .upload(path, blob, { contentType: 'image/webp', cacheControl: '31536000', upsert: false });
-        if (error) throw error;
+        if (error) throw new Error(navigator.onLine ? 'The photo did not upload: the server did not accept it. Try again.' : 'The photo did not upload because the connection dropped. Reconnect and try again.');
 
+        setBusy({ view, label: `${labelPrefix}Saving…` });
         const meta: HeroSlideMeta = { path, w: size.w, h: size.h, fx: 50, fy: 50 };
         const saved = await saveHeroBanner(view, meta);
         if (!saved.ok) throw new Error(saved.error);
@@ -160,7 +173,7 @@ export function BannerManager({
         setMessage({
           view,
           ok: true,
-          text: uploaded.length === 1 ? 'Slide uploaded and added.' : `${uploaded.length} slides uploaded and added.`,
+          text: `${uploaded.length === 1 ? 'Slide' : `${uploaded.length} slides`} saved. Drag the focus point if the subject is cut off; Home shows it now.`,
         });
       }
     } catch (e) {
@@ -173,6 +186,48 @@ export function BannerManager({
       const input = inputs.current[view];
       if (input) input.value = '';
     }
+  }
+
+  /** A looping MP4 / WebM: measured and given a 0.5 s WebP poster in the browser, then video (hero-videos) + poster (product-images). */
+  async function uploadVideo(view: BrandView, file: File, stem: string, labelPrefix: string, noted: string[]): Promise<BannerSlideItem> {
+    if (file.size > HERO_VIDEO_MAX_BYTES) {
+      throw new Error(
+        `"${file.name}" is ${(file.size / 1024 / 1024).toFixed(1)} MB; the limit is 25 MB. Export a 15 to 20 second 1080p MP4 (H.264, about 8 Mbps, no sound) and it will fit.`,
+      );
+    }
+    setBusy({ view, label: `${labelPrefix}Reading video…` });
+    const info = await readVideo(file).catch(() => {
+      throw new Error(`"${file.name}" could not be played in this browser. Export it as an H.264 MP4 or a WebM and try again.`);
+    });
+    const ratio = info.w / info.h;
+    if (info.w < HERO_LIMITS.minSide || info.h < HERO_LIMITS.minSide || info.w > HERO_LIMITS.maxSide || info.h > HERO_LIMITS.maxSide || ratio < HERO_LIMITS.minRatio || ratio > HERO_LIMITS.maxRatio) {
+      throw new Error(`"${file.name}" is ${info.w} × ${info.h}. Use a landscape video between 1:1 and 3:1.`);
+    }
+    noted.push(...warningsFor(info.w, info.h).map((w) => w.replace('image', 'video')));
+    if (info.duration > 30) noted.push('Long video: keep banner loops under 20 seconds so they load fast on the showroom Wi-Fi.');
+    setWarnings({ view, list: [...new Set(noted)] });
+
+    const poster = info.poster.size > POSTER_MAX_BYTES ? await compressToWebp(info.poster, { maxDimension: 1600, targetMB: 0.5 }) : info.poster;
+    const ext = file.type === 'video/webm' ? 'webm' : 'mp4';
+    const path = `${stem}.${ext}`;
+    const posterPath = `${stem}.webp`;
+    const storage = getBrowserClient().storage;
+    const failed = () => new Error(navigator.onLine ? 'The video did not upload: the server did not accept it. Try again.' : 'The video did not upload because the connection dropped. Reconnect and try again.');
+
+    setBusy({ view, label: `${labelPrefix}Uploading ${(file.size / 1024 / 1024).toFixed(1)} MB video…` });
+    const up = await storage.from(HERO_VIDEO_BUCKET).upload(path, file, { contentType: file.type, cacheControl: '31536000', upsert: false });
+    if (up.error) throw failed();
+    const upPoster = await storage.from(BUCKET).upload(posterPath, poster, { contentType: 'image/webp', cacheControl: '31536000', upsert: false });
+    if (upPoster.error) {
+      await storage.from(HERO_VIDEO_BUCKET).remove([path]);
+      throw failed();
+    }
+
+    setBusy({ view, label: `${labelPrefix}Saving…` });
+    const meta: HeroSlideMeta = { path, kind: 'video', posterPath, w: info.w, h: info.h, fx: 50, fy: 50 };
+    const saved = await saveHeroBanner(view, meta);
+    if (!saved.ok) throw new Error(saved.error);
+    return { ...meta, url: URL.createObjectURL(file), posterUrl: URL.createObjectURL(poster) };
   }
 
   async function moveSlide(view: BrandView, index: number, delta: -1 | 1) {
@@ -239,6 +294,7 @@ export function BannerManager({
         </h2>
         <p className="mt-1.5 max-w-[75ch] text-sm leading-relaxed text-ink-2">
           Recommended 2400 × 1350 px (16:9). Minimum 1600 × 900. Any shape from 4:3 to 21:9 works. JPG, PNG or WebP up to 15 MB; we store a sharp WebP of about 0.5 MB. Keep the product inside the middle 70% so phones do not crop it.
+          Videos: MP4 (H.264) or WebM up to 25 MB, ideally a 15 to 20 second 1080p loop with no sound. They play muted on Home, and a still frame shows while they load.
         </p>
       </section>
 
@@ -335,14 +391,23 @@ export function BannerManager({
                             onClick={() => setSelected((prev) => ({ ...prev, [view]: slide.path }))}
                             className="relative aspect-[16/10] overflow-hidden rounded-lg bg-tint"
                           >
-                            <img
-                              src={slide.url}
-                              alt={`${BRAND_VIEW_LABEL[view]} slide ${i + 1}`}
-                              width={slide.w}
-                              height={slide.h}
-                              className="size-full object-cover"
-                              style={{ objectPosition: `${slide.fx}% ${slide.fy}%` }}
-                            />
+                            {slide.kind === 'video' && !slide.posterUrl ? (
+                              <video src={slide.url} muted playsInline preload="metadata" aria-hidden className="size-full object-cover" style={{ objectPosition: `${slide.fx}% ${slide.fy}%` }} />
+                            ) : (
+                              <img
+                                src={slide.kind === 'video' ? slide.posterUrl! : slide.url}
+                                alt={`${BRAND_VIEW_LABEL[view]} slide ${i + 1}${slide.kind === 'video' ? ' (video)' : ''}`}
+                                width={slide.w}
+                                height={slide.h}
+                                className="size-full object-cover"
+                                style={{ objectPosition: `${slide.fx}% ${slide.fy}%` }}
+                              />
+                            )}
+                            {slide.kind === 'video' ? (
+                              <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 rounded-full bg-surface/90 px-2 py-0.5 text-[11px] font-semibold text-ink shadow-sm backdrop-blur-sm">
+                                <Film className="size-3" aria-hidden /> Video
+                              </span>
+                            ) : null}
                           </button>
                           <p className="text-[11px] text-muted tabular-nums">
                             {slide.w} × {slide.h} · {ratioLabel(slide.w, slide.h)}
@@ -414,7 +479,7 @@ export function BannerManager({
                       inputs.current[view] = el;
                     }}
                     type="file"
-                    accept="image/*"
+                    accept="image/*,video/mp4,video/webm"
                     multiple
                     className="sr-only"
                     tabIndex={-1}

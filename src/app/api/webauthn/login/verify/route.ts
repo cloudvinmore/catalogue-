@@ -6,10 +6,11 @@ import { isInternalRole } from '@/lib/auth/roles';
 import { parsePortal, roleAllowedInPortal } from '@/lib/auth/portal';
 import { effectivePermissions, getHomeRouteForUser } from '@/lib/auth/permissions';
 import type { UserRole } from '@/lib/types';
-import { deactivateVisit, stopPresenting } from '@/lib/customer-session';
+import { deactivateVisit } from '@/lib/customer-session';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
+import { accountLocked, clearFailures, recordFailure } from '@/lib/auth/attempts';
 import { safeNextPath } from '@/lib/utils';
 import { PasskeyHostError, relyingParty } from '@/lib/webauthn/rp';
 import { consumeChallenge, fromB64, passkeyByCredential } from '@/lib/webauthn/store';
@@ -37,6 +38,14 @@ export async function POST(req: Request) {
   const { challengeId, response, next } = parsed.data;
   const portal = parsePortal(parsed.data.portal);
 
+  // Per credential, on top of the per-address limit above.
+  const key = `passkey:${String(response.id)}`;
+  if ((await accountLocked(key)).locked) return fail('Too many attempts. Wait a few minutes.', 429);
+  const deny = async () => {
+    await recordFailure(key, clientIp(req.headers));
+    return fail();
+  };
+
   let rp: { rpID: string; origin: string };
   try {
     rp = relyingParty(req.headers);
@@ -46,11 +55,11 @@ export async function POST(req: Request) {
   }
 
   const challenge = await consumeChallenge(challengeId, 'authenticate');
-  if (!challenge || challenge.rp_id !== rp.rpID || challenge.origin !== rp.origin) return fail();
+  if (!challenge || challenge.rp_id !== rp.rpID || challenge.origin !== rp.origin) return deny();
 
   const passkey = await passkeyByCredential(response.id);
-  if (!passkey) return fail();
-  if (challenge.user_id && challenge.user_id !== passkey.user_id) return fail();
+  if (!passkey) return deny();
+  if (challenge.user_id && challenge.user_id !== passkey.user_id) return deny();
 
   const admin = createAdminClient();
   const { data: profile } = await admin
@@ -60,7 +69,7 @@ export async function POST(req: Request) {
     .maybeSingle();
   // Wrong door gets the same generic failure as an inactive account: an owner passkey on /login reveals nothing.
   if (!profile?.employee_code || !profile.is_active || profile.approval_status !== 'APPROVED' || !isInternalRole(profile.role) || !roleAllowedInPortal(portal, profile.role)) {
-    return fail();
+    return deny();
   }
 
   let verified;
@@ -74,9 +83,10 @@ export async function POST(req: Request) {
       credential: { id: passkey.credential_id, publicKey: fromB64(passkey.public_key), counter: Number(passkey.counter), transports: passkey.transports as AuthenticatorTransport[] },
     });
   } catch {
-    return fail();
+    return deny();
   }
-  if (!verified.verified) return fail();
+  if (!verified.verified) return deny();
+  await clearFailures(key);
 
   await admin.from('user_passkeys').update({ counter: verified.authenticationInfo.newCounter, last_used_at: new Date().toISOString() }).eq('id', passkey.id);
 
@@ -90,7 +100,6 @@ export async function POST(req: Request) {
     await supabase.auth.signOut();
     return fail('Could not start your session. Use your password instead.', 500);
   }
-  await stopPresenting();
   await deactivateVisit(); // never inherit the previous person's active customer on a shared device
   const role = profile.role as UserRole;
   const home = getHomeRouteForUser({ role, permissions: effectivePermissions(role, profile.department, profile.permissions) });

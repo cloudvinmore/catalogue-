@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, TriangleAlert, Truck } from 'lucide-react';
 import { ClaimStatusBadge } from '@/components/claim-status-badge';
+import { ProductQrPrint, type QrPrintItem } from '@/components/product-qr-print';
 import { OrderStatusBadge } from '@/components/order-status-badge';
 import { SegmentBadge } from '@/components/customer-badges';
 import { buttonVariants } from '@/components/ui/button';
@@ -16,6 +17,7 @@ import { formatRupees } from '@/lib/money';
 import { getOrderSettings, loadOrder, loadOrderClaims } from '@/lib/orders';
 import { isLockedStatus, nextSteps, usesVerifiedQty, type OrderClaimSummary, type OrderView } from '@/lib/orders-shared';
 import { isPaymentMockMode } from '@/lib/payments/adapter';
+import { labelFor, loadProductLabels } from '@/lib/qr/label-info';
 import { cn } from '@/lib/utils';
 import { CLAIM_TYPE_LABEL, type ClaimStatus, type ClaimType } from '@/lib/validation/claim';
 import { EditableLines, ReadOnlyLines } from './order-lines';
@@ -44,6 +46,18 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
   const activeName = activeCustomer ? activeCustomer.business_name || activeCustomer.full_name : null;
   const mismatch = Boolean(activeCustomer && activeCustomer.customerId !== c.id);
+
+  // Optional product QR stickers once a PI is locked (and for claimed items). Built from the price-free views, field by field:
+  // only brand, name, colour and SKU reach the client component, never a price or the customer.
+  const lockedPi = order.docType === 'PI' && isLockedStatus(order.status);
+  const claimSkus = orderClaims.map((cl) => cl.skuScanned);
+  const labelInfo = lockedPi || claimSkus.some(Boolean) ? await loadProductLabels([...(lockedPi ? order.items.map((i) => i.sku) : []), ...claimSkus]) : new Map();
+  const qrItems: QrPrintItem[] = lockedPi
+    ? order.items.map((i) => ({ key: i.id, label: labelFor(i.sku, labelInfo, { name: i.name, color: i.color }), orderQty: i.verifiedQty ?? i.requestedQty }))
+    : [];
+  const claimQr = new Map(
+    orderClaims.filter((cl) => cl.skuScanned).map((cl) => [cl.id, [{ key: cl.id, label: labelFor(cl.skuScanned as string, labelInfo, { name: cl.productName }) }] as QrPrintItem[]]),
+  );
 
   return (
     <div className="flex flex-col gap-6 pb-24 lg:pb-10">
@@ -128,6 +142,12 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                     </p>
                   ) : null}
                   <ShareButtons orderId={order.id} docNumber={order.docNumber} kind={kind} customerName={c.name} whatsapp={c.whatsapp ?? c.mobile} total={order.totals.grandTotal} balance={kind === 'PI' ? order.advance.balance : undefined} />
+                  {qrItems.length ? (
+                    <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
+                      <ProductQrPrint items={qrItems} fileStem={order.docNumber} />
+                      <p className="text-xs text-muted">Optional, for boxes and items. The PI PDF stays as it is.</p>
+                    </div>
+                  ) : null}
                   <DocActions orderId={order.id} kind={kind} canRevise={steps.canRevise} canCancel={steps.canCancel} />
                 </section>
               ) : null}
@@ -148,6 +168,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                   delivered={Boolean(order.deliveredAt)}
                   canLogClaims={canLogClaims}
                   isOwner={isOwner}
+                  claimQr={claimQr}
                 />
               ) : null}
               {kind === 'PI' && order.docNumber && (steps.canCollect || order.status === 'FULLY_PAID') ? (
@@ -256,12 +277,14 @@ function OrderClaimsPanel({
   delivered,
   canLogClaims,
   isOwner,
+  claimQr,
 }: {
   orderId: string;
   claims: OrderClaimSummary[];
   delivered: boolean;
   canLogClaims: boolean;
   isOwner: boolean;
+  claimQr: Map<string, QrPrintItem[]>;
 }) {
   return (
     <section className="overflow-hidden rounded-2xl border border-line bg-surface" aria-labelledby="order-claims-title">
@@ -301,11 +324,14 @@ function OrderClaimsPanel({
                 <span className="font-medium tabular-nums">Qty {cl.quantity}</span>
               </p>
               {cl.notes ? <p className="text-sm text-muted whitespace-pre-line">{cl.notes}</p> : null}
-              {isOwner ? (
-                <div className="pt-0.5">
-                  <Link href={`/admin/claims?status=${cl.status}`} className="text-xs font-semibold text-primary underline underline-offset-4">
-                    Review in admin claims
-                  </Link>
+              {isOwner || claimQr.has(cl.id) ? (
+                <div className="flex flex-wrap items-center gap-x-4">
+                  {claimQr.has(cl.id) ? <ProductQrPrint items={claimQr.get(cl.id)!} fileStem={cl.skuScanned ?? 'claim'} trigger="Print QR" compact /> : null}
+                  {isOwner ? (
+                    <Link href={`/admin/claims?status=${cl.status}`} className="hit-44 inline-flex items-center text-xs font-semibold text-primary underline underline-offset-4">
+                      Review in admin claims
+                    </Link>
+                  ) : null}
                 </div>
               ) : null}
             </li>

@@ -1,16 +1,18 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
-import { effectivePermissions, type Permission } from '@/lib/auth/permissions';
+import { MEDIA_ACCESS, effectivePermissions, type Permission } from '@/lib/auth/permissions';
 import { BRAND_COOKIE, parseBrandView } from '@/lib/catalogue-shared';
 import { safeNextPath } from '@/lib/utils';
+import { contentSecurityPolicy } from '@/lib/csp';
+import { clientIp, rateLimit } from '@/lib/rate-limit';
 
-// Same name as PRESENT_COOKIE in src/lib/present-cookie.ts (that module needs node:crypto, which middleware does not have).
-const PRESENT_COOKIE = 'indfurn_present';
+// Left behind by the retired customer-view mode; nothing reads it any more, so it is simply dropped.
+const RETIRED_COOKIES = ['indfurn_present'];
 
 // Public on purpose: both sign-in doors (/owner/login is unlisted and matched exactly), the pre-login greeting, the passkey
-// sign-in endpoints (they verify a signed WebAuthn assertion themselves) and payment webhooks. Everything else needs a session;
+// sign-in endpoints (they verify a signed WebAuthn assertion themselves) payment webhooks and /id/<token> (public ID card). Everything else needs a session;
 // /admin/* and /team/* also need the right role or flag. (The dev-only local Supabase proxy never reaches middleware: see `config`.)
-const PUBLIC_PATHS = ['/login', '/owner/login', '/api/auth/employee-lookup', '/api/webauthn/login/', '/api/webhooks/'];
+const PUBLIC_PATHS = ['/login', '/owner/login', '/api/auth/employee-lookup', '/api/webauthn/login/', '/api/webhooks/', '/id/'];
 
 /**
  * Installable-app files a browser fetches without the session (they hold no data: names, colours, icons, a static offline page and
@@ -21,14 +23,19 @@ const PUBLIC_APP_FILES = ['/manifest.webmanifest', '/owner/manifest.webmanifest'
 
 /**
  * Role / flag gates, checked here as well as in the server layouts, pages and actions (defence in depth). First match wins, so
- * the two catalogue prefixes come before /admin: a catalogue editor (manage_products, never warehouse or production: SQL
- * ceiling) opens products, bulk import, Home banners and QR stickers, and every other /admin page (staff, leads, claims,
+ * the narrower prefixes come before /admin: a catalogue editor (manage_products, never warehouse or production: SQL
+ * ceiling) opens products, bulk import, Home banners, QR stickers and staff photos, and every other /admin page (staff, leads, claims,
  * settings, anything added later) stays the owner's. Layouts also check the manage_team flag for /team.
  */
-type Gate = { prefix: string; roles: readonly string[]; permission?: Permission };
+type Gate = { prefix: string; roles: readonly string[]; permission?: readonly Permission[] };
 const ROLE_GATES: Gate[] = [
-  { prefix: '/admin/products', roles: ['super_admin'], permission: 'manage_products' },
-  { prefix: '/admin/qr-studio', roles: ['super_admin'], permission: 'manage_products' },
+  // Creating and bulk-importing products (prices) stays manage_products; the rest of /admin/products also admits manage_media.
+  { prefix: '/admin/products/new', roles: ['super_admin'], permission: ['manage_products'] },
+  { prefix: '/admin/products/import', roles: ['super_admin'], permission: ['manage_products'] },
+  { prefix: '/admin/products', roles: ['super_admin'], permission: MEDIA_ACCESS },
+  { prefix: '/admin/qr-studio', roles: ['super_admin'], permission: ['manage_products'] },
+  // Staff portraits and card details (016): media people and the owner. Every other /admin/* page below stays the owner's.
+  { prefix: '/admin/staff-media', roles: ['super_admin'], permission: MEDIA_ACCESS },
   { prefix: '/admin', roles: ['super_admin'] },
   { prefix: '/team', roles: ['super_admin', 'manager'] },
 ];
@@ -43,15 +50,17 @@ function gateFor(pathname: string) {
  * (Middleware cannot return a relative Location: Next requires an absolute URL there.) Falls back to nextUrl when no proxy headers.
  */
 function redirectTo(request: NextRequest, target: string) {
-  const h = request.headers;
-  const host = h.get('x-forwarded-host')?.split(',')[0].trim() || h.get('host') || request.nextUrl.host;
-  const proto = h.get('x-forwarded-proto')?.split(',')[0].trim() || request.nextUrl.protocol.replace(':', '');
-  return NextResponse.redirect(new URL(target, `${proto}://${host}`));
+  const host = forwarded(request, 'x-forwarded-host') || request.headers.get('host') || request.nextUrl.host;
+  return NextResponse.redirect(new URL(target, `${protocolOf(request)}://${host}`));
 }
 
-/** What a customer holding the tablet (customer view) may reach. */
-function allowedWhilePresenting(pathname: string) {
-  return ['/catalogue', '/products', '/p', '/api/search'].some((p) => pathname === p || pathname.startsWith(`${p}/`)) || isPublic(pathname);
+/** x-forwarded-* is believed only when a proxy we run sets it (TRUSTED_PROXY_HOPS, default 1; 0 = no proxy). */
+function forwarded(request: NextRequest, name: 'x-forwarded-host' | 'x-forwarded-proto') {
+  return Number(process.env.TRUSTED_PROXY_HOPS ?? '1') > 0 ? request.headers.get(name)?.split(',')[0].trim() : undefined;
+}
+
+function protocolOf(request: NextRequest) {
+  return forwarded(request, 'x-forwarded-proto') || request.nextUrl.protocol.replace(':', '');
 }
 
 function isPublic(pathname: string) {
@@ -65,6 +74,39 @@ function isPublic(pathname: string) {
  * (requireRole / requirePermission / authorize*) and in Postgres RLS.
  */
 export async function middleware(request: NextRequest) {
+  const nonce = btoa(crypto.randomUUID());
+  const csp = contentSecurityPolicy({
+    nonce,
+    supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL ?? '',
+    isDev: process.env.NODE_ENV !== 'production',
+    https: protocolOf(request) === 'https',
+  });
+  request.headers.set('x-nonce', nonce);
+  // The root layout drops every trace of the app (manifest, install prompt, service worker) on a public ID card.
+  const publicCard = request.nextUrl.pathname.startsWith('/id/');
+  if (publicCard) request.headers.set('x-public-card', '1');
+  else request.headers.delete('x-public-card');
+  request.headers.set('content-security-policy', csp);
+  const response = await handle(request);
+  if (publicCard) response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  response.headers.set(process.env.CSP_REPORT_ONLY === 'true' ? 'Content-Security-Policy-Report-Only' : 'Content-Security-Policy', csp);
+  return response;
+}
+
+async function handle(request: NextRequest): Promise<NextResponse> {
+  // A public ID card never reads or refreshes a session.
+  if (request.nextUrl.pathname.startsWith('/id/')) {
+    const limit = rateLimit(`id-card:${clientIp(request.headers)}`, 30, 60_000);
+    if (!limit.ok) {
+      return new NextResponse('Too many requests. Try again in a minute.', {
+        status: 429,
+        headers: { 'Retry-After': String(limit.retryAfterSec), 'Cache-Control': 'private, no-store', 'Content-Type': 'text/plain; charset=utf-8' },
+      });
+    }
+    const card = NextResponse.next({ request });
+    card.headers.set('Cache-Control', 'private, no-store');
+    return card;
+  }
   let response = NextResponse.next({ request });
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -100,17 +142,7 @@ export async function middleware(request: NextRequest) {
     return redirect;
   }
 
-  // Customer view. Presence of the cookie is enough because it can only RESTRICT (the PIN signature is checked server-side).
-  // A cookie left by another account is dropped, so it never traps the next person on a shared tablet.
-  const present = user ? request.cookies.get(PRESENT_COOKIE)?.value : undefined;
-  if (present && present.split('.')[0] !== user!.id) {
-    response.cookies.delete(PRESENT_COOKIE);
-  } else if (present && !allowedWhilePresenting(pathname)) {
-    if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'Exit customer view first.' }, { status: 403 });
-    const redirect = redirectTo(request, '/catalogue');
-    response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
-    return redirect;
-  }
+  for (const name of RETIRED_COOKIES) if (request.cookies.has(name)) response.cookies.delete(name);
 
   const gate = user ? gateFor(pathname) : undefined;
   if (gate) {
@@ -120,7 +152,7 @@ export async function middleware(request: NextRequest) {
       !!me &&
       me.is_active &&
       me.approval_status === 'APPROVED' &&
-      (gate.roles.includes(me.role) || (!!gate.permission && effectivePermissions(me.role, me.department, me.permissions)[gate.permission]));
+      (gate.roles.includes(me.role) || !!gate.permission?.some((p) => effectivePermissions(me.role, me.department, me.permissions)[p]));
     if (!allowed) {
       const redirect = redirectTo(request, '/?denied=1');
       response.cookies.getAll().forEach((c) => redirect.cookies.set(c));

@@ -20,8 +20,7 @@ import { specRows } from '@/lib/specs';
  * Dealer price is offered only for a B2B customer while the screen is in B2B view; retail and architects are MRP-only.
  */
 async function negotiationFor(viewer: Viewer, productId: string, returnTo: string): Promise<NegotiationData | undefined> {
-  // Customer view: the person holding the tablet never gets the quote strip.
-  if (viewer.presenting || !viewer.priced || !canAccess(viewer.profile, 'create_orders')) return undefined;
+  if (!viewer.priced || !canAccess(viewer.profile, 'create_orders')) return undefined;
   const c = viewer.customer;
   if (!c) return canAccess(viewer.profile, 'manage_customers') ? { state: 'needs_customer', returnTo } : { state: 'no_visit_rights' };
   const name = c.business_name || c.full_name;
@@ -51,12 +50,12 @@ export async function ProductPage({ viewer, detail, initialSku, returnTo }: { vi
   // Last check at the client boundary: price-free viewers get no price key at all, MRP-only viewers no DP key.
   const showcase = guardPricePayload(showcaseProps, payloadAccess(viewer), 'showcase');
   const negotiation = await negotiationFor(viewer, detail.id, returnTo ?? `/products/${detail.id}`);
-  const showPriceToggle = Boolean(!viewer.presenting && viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
+  const showPriceToggle = Boolean(viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-8">
       <div className="flex items-center justify-between gap-3">
-        <Link href="/catalogue" className="-my-1 inline-flex items-center gap-1.5 rounded-full py-1 pr-3 text-xs font-medium text-muted transition-colors hover:text-ink">
+        <Link href="/catalogue" className="-my-2.5 -ml-1 inline-flex h-11 items-center gap-1.5 rounded-full pr-3 pl-1 text-xs font-medium text-muted transition-colors hover:text-ink">
           <ArrowLeft className="size-4" /> Catalogue
         </Link>
         {showPriceToggle && viewer.priceMode ? (
@@ -64,7 +63,7 @@ export async function ProductPage({ viewer, detail, initialSku, returnTo }: { vi
         ) : null}
       </div>
 
-      {!detail.is_active && !viewer.presenting ? (
+      {!detail.is_active ? (
         <Alert tone="error" className="flex items-center gap-2">
           <EyeOff className="size-4" /> Hidden from the catalogue. Only admins can see this product.
         </Alert>
@@ -75,8 +74,7 @@ export async function ProductPage({ viewer, detail, initialSku, returnTo }: { vi
         product={showcase}
         initialSku={initialSku}
         mode={mode}
-        canClaim={!viewer.presenting && canOpen(viewer.profile, '/claims/new')}
-        presenting={viewer.presenting}
+        canClaim={canOpen(viewer.profile, '/claims/new')}
         {...(negotiation ? { negotiation } : {})}
       />
 
@@ -87,11 +85,9 @@ export async function ProductPage({ viewer, detail, initialSku, returnTo }: { vi
           </h2>
           <table aria-labelledby="specs-h" className="w-full text-sm">
             <tbody className="divide-y divide-line border-t border-line">
-              {viewer.presenting ? null : (
-                <SpecRow label="Product code">
-                  <span className="tracking-[0.04em] tabular-nums">{detail.sku_code}</span>
-                </SpecRow>
-              )}
+              <SpecRow label="Product code">
+                <span className="tracking-[0.04em] tabular-nums">{detail.sku_code}</span>
+              </SpecRow>
               {detail.pieces_per_set > 1 ? (
                 <SpecRow label="Pieces per set">
                   <span className="tabular-nums">{detail.pieces_per_set}</span>
@@ -107,7 +103,7 @@ export async function ProductPage({ viewer, detail, initialSku, returnTo }: { vi
           {detail.categories.length ? (
             <div className="mt-5 flex flex-wrap gap-2">
               {detail.categories.map((c) => (
-                <Link key={c} href={categoryHref(c)} className="rounded-full bg-tint px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-soft">
+                <Link key={c} href={categoryHref(c)} className="press hit-44 rounded-full bg-tint px-3.5 py-1.5 text-xs font-medium text-ink hover:bg-soft">
                   {c}
                 </Link>
               ))}

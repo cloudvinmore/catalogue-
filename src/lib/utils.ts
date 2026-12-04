@@ -40,3 +40,18 @@ export function safeNextPath(next: unknown, fallback = '/'): string {
 }
 
 export type ActionResult<T = undefined> = ({ ok: true } & (T extends undefined ? object : { data: T })) | { ok: false; error: string };
+
+/**
+ * Staff ID fields: uppercase what was typed or pasted in place (caret kept), so `in1027` reads as `IN1027` while
+ * typing. Returns the new value; for React Hook Form, call it before the registered onChange.
+ */
+export function upperCaseInput(e: { target: HTMLInputElement }): string {
+  const el = e.target;
+  const upper = el.value.toUpperCase();
+  if (upper !== el.value) {
+    const { selectionStart, selectionEnd } = el;
+    el.value = upper;
+    if (selectionStart !== null && selectionEnd !== null) el.setSelectionRange(selectionStart, selectionEnd);
+  }
+  return upper;
+}

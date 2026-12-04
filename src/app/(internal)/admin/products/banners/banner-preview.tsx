@@ -69,7 +69,22 @@ export function BannerPreview({
         style={{ aspectRatio: screen.width / height }}
         className={cn('relative w-full cursor-crosshair touch-manipulation overflow-hidden rounded-xl border border-line bg-tint', screen.preview)}
       >
-        <img src={slide.url} alt="" width={slide.w} height={slide.h} draggable={false} className="size-full object-cover" style={{ objectPosition: focalPosition(slide) }} />
+        {slide.kind === 'video' ? (
+          <video
+            src={slide.url}
+            poster={slide.posterUrl ?? undefined}
+            muted
+            loop
+            autoPlay
+            playsInline
+            preload="metadata"
+            aria-hidden
+            className="pointer-events-none size-full object-cover"
+            style={{ objectPosition: focalPosition(slide) }}
+          />
+        ) : (
+          <img src={slide.url} alt="" width={slide.w} height={slide.h} draggable={false} className="size-full object-cover" style={{ objectPosition: focalPosition(slide) }} />
+        )}
         <span aria-hidden className="pointer-events-none absolute inset-[15%] rounded-md border border-dashed border-line-strong" />
         <span
           aria-hidden

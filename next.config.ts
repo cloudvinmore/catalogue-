@@ -21,7 +21,9 @@ const localSupabase = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.tes
  * hosts below are trusted explicitly: localhost, Cloudflare Quick Tunnels, the host of NEXT_PUBLIC_APP_URL, and any custom
  * tunnel / preview host listed in WEBAUTHN_ALLOWED_HOSTS (comma separated, same list the passkey code trusts).
  */
-const actionOrigins = new Set<string>(['localhost:3000', '127.0.0.1:3000', '*.trycloudflare.com']);
+const actionOrigins = new Set<string>(['localhost:3000', '127.0.0.1:3000']);
+// Quick Tunnels are anyone's: trusted in dev, and in a production build only when asked for.
+if (process.env.NODE_ENV !== 'production' || process.env.WEBAUTHN_ALLOW_TUNNELS === 'true') actionOrigins.add('*.trycloudflare.com');
 try {
   if (process.env.NEXT_PUBLIC_APP_URL) actionOrigins.add(new URL(process.env.NEXT_PUBLIC_APP_URL).host);
 } catch {
@@ -48,9 +50,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   experimental: {
     serverActions: { bodySizeLimit: '4mb', allowedOrigins: [...actionOrigins] },
-    // Local proxy only: Next buffers a proxied request body and cuts it at 10 MB, which would truncate a 15 MB claim video on
-    // its way to the local Supabase. Real Supabase is reached directly by the browser, so production keeps the default.
-    ...(localSupabase ? { middlewareClientMaxBodySize: '16mb' as const } : {}),
+    // Local proxy only: Next buffers a proxied request body and cuts it at 10 MB, which would truncate a 15 MB claim video or a
+    // 25 MB hero banner video on its way to the local Supabase. Real Supabase is reached directly by the browser, so production keeps the default.
+    ...(localSupabase ? { middlewareClientMaxBodySize: '26mb' as const } : {}),
   },
   async rewrites() {
     return localSupabase ? [{ source: '/api/local-supabase/:path*', destination: `${localSupabase}/:path*` }] : [];

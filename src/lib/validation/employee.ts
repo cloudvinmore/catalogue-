@@ -58,6 +58,23 @@ export const cardFields = {
   emergency_phone: mobile,
 };
 
+export const ORGANISATIONS = ['Indfurn', 'Vinmore'] as const;
+
+/**
+ * Staff photos & IDs (016): the six columns media people may change. Strict, so a role or flag sent along is refused.
+ * An unchanged older organisation is allowed through; update_staff_media_profile decides.
+ */
+export const staffMediaSchema = z.strictObject({
+  id: z.string().uuid(),
+  full_name: z.string().trim().min(2, 'Enter the full name').max(100),
+  designation: z.string().trim().max(60),
+  organisation: z.string().trim().max(60),
+  phone: mobile,
+  show_phone_on_card: z.boolean(),
+  avatar_path: z.string().max(200).nullable(),
+});
+export type StaffMediaInput = z.input<typeof staffMediaSchema>;
+
 /** Feature flags sent from the console: known keys only, true/false only. Ceilings are applied by Postgres (and shown by permissionStates). */
 export const permissionsSchema = z
   .object(Object.fromEntries(PERMISSIONS.map((k) => [k, z.boolean()])) as Record<Permission, z.ZodBoolean>)

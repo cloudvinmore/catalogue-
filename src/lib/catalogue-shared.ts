@@ -51,6 +51,14 @@ export const BRAND_VIEW_LABEL: Record<BrandView, string> = {
   GENERAL: 'General only',
 };
 
+/**
+ * The only screens that wear a brand palette: the catalogue and product pages (`/catalogue`, `/products/*`, `/p/*`).
+ * Home, customers, orders, claims, admin, team, account and the sign-in doors always stay on the app palette.
+ */
+export function isBrandThemedPath(pathname: string): boolean {
+  return pathname === '/catalogue' || ['/catalogue/', '/products/', '/p/'].some((p) => pathname.startsWith(p));
+}
+
 /** Which colour theme a catalogue view uses. */
 export function themeForView(view: BrandView): BrandTheme {
   return view === 'WESTLA' ? 'vesla' : view === 'WONDERWOOD' ? 'wonderwud' : 'default';
@@ -90,8 +98,17 @@ export const MAX_HERO_SLIDES = 6;
 export const DEFAULT_BANNER_DELAY_MS = 4500;
 export const MIN_BANNER_DELAY_MS = 2500;
 export const MAX_BANNER_DELAY_MS = 10000;
-/** One banner: storage path, stored pixel size and the focal point (percent) that stays in view when a screen crops it. */
-export type HeroSlideMeta = { path: string; w: number; h: number; fx: number; fy: number };
+/**
+ * One banner: storage path, stored pixel size and the focal point (percent) that stays in view when a screen crops it.
+ * `kind` is 'image' when omitted (every slide saved before videos). A video lives in the hero-videos bucket and carries a
+ * WebP `posterPath` (product-images, same name rules as an image banner) so a phone never shows a black box while it loads.
+ */
+export type HeroSlideMeta = { path: string; kind?: 'image' | 'video'; posterPath?: string; w: number; h: number; fx: number; fy: number };
+/** Private bucket for banner videos (migration 012). product-images stays image-only. */
+export const HERO_VIDEO_BUCKET = 'hero-videos';
+/** Bucket limit. The browser checks it first and suggests compressing. */
+export const HERO_VIDEO_MAX_BYTES = 25 * 1024 * 1024;
+export const HERO_VIDEO_TYPES = ['video/mp4', 'video/webm'] as const;
 /** Stored value. A bare string (or string[]) is the shape used before sizes were recorded. */
 export type HeroBannerPaths = Partial<Record<BrandView, (string | HeroSlideMeta)[] | string>> & { delayMs?: number };
 export type NormalizedHeroBanners = Record<BrandView, HeroSlideMeta[]> & { delayMs: number };
@@ -128,6 +145,10 @@ export const DEFAULT_PUBLIC_SLIDES = [
 
 /** Storage path of an uploaded banner: `banners/<view>-<stamp>.webp` (a new name per upload, so cached copies never go stale). */
 export const HERO_BANNER_PATH_RE = /^banners\/(westla|wonderwood|both|general)-[a-z0-9]{4,16}\.webp$/;
+/** Storage path of an uploaded banner video in hero-videos: `banners/<view>-<stamp>.mp4|webm`. */
+export const HERO_VIDEO_PATH_RE = /^banners\/(westla|wonderwood|both|general)-[a-z0-9]{4,16}\.(mp4|webm)$/;
+/** Any stored slide path (image or video). */
+export const isHeroSlidePath = (p: unknown): p is string => typeof p === 'string' && (HERO_BANNER_PATH_RE.test(p) || HERO_VIDEO_PATH_RE.test(p));
 
 export function clampBannerDelay(value: unknown): number {
   const n = typeof value === 'number' ? value : Number(value);
@@ -139,13 +160,17 @@ export function clampBannerDelay(value: unknown): number {
 function readHeroSlide(item: unknown): HeroSlideMeta | null {
   if (typeof item === 'string') return HERO_BANNER_PATH_RE.test(item) ? { path: item, w: 1600, h: 900, fx: 50, fy: 50 } : null;
   if (!item || typeof item !== 'object') return null;
-  const { path, w, h, fx, fy } = item as Record<string, unknown>;
+  const { path, kind, posterPath, w, h, fx, fy } = item as Record<string, unknown>;
   const int = (v: unknown, min: number, max: number): v is number => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
   const { minSide, maxSide, minRatio, maxRatio } = HERO_LIMITS;
-  if (typeof path !== 'string' || !HERO_BANNER_PATH_RE.test(path)) return null;
+  const video = kind === 'video';
+  if (kind !== undefined && kind !== 'image' && !video) return null;
+  if (typeof path !== 'string' || !(video ? HERO_VIDEO_PATH_RE : HERO_BANNER_PATH_RE).test(path)) return null;
   if (!int(w, minSide, maxSide) || !int(h, minSide, maxSide) || !int(fx, 0, 100) || !int(fy, 0, 100)) return null;
   if (w / h < minRatio || w / h > maxRatio) return null;
-  return { path, w, h, fx, fy };
+  if (!video) return { path, w, h, fx, fy };
+  const poster = typeof posterPath === 'string' && HERO_BANNER_PATH_RE.test(posterPath) ? posterPath : undefined;
+  return { path, kind: 'video', ...(poster ? { posterPath: poster } : {}), w, h, fx, fy };
 }
 
 /** Normalizes both legacy single-string and array hero_banners entries, filtering out invalid/hostile paths. */

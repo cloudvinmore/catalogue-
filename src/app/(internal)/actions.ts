@@ -16,7 +16,6 @@ export async function setPriceMode(mode: PriceMode): Promise<ActionResult> {
   if (mode !== 'mrp' && mode !== 'dealer') return { ok: false, error: 'Unknown price view.' };
   if (mode === 'dealer' && !canAccess(auth.profile, 'view_dp')) return { ok: false, error: 'Dealer price is not available for your account.' };
   const viewer = await getViewer();
-  if (viewer?.presenting && mode === 'dealer') return { ok: false, error: 'Dealer price is not shown in customer view.' };
   if (viewer?.priceLocked && mode === 'dealer') return { ok: false, error: 'Dealer price is not shown to retail buyers and architects.' };
 
   (await cookies()).set(PRICE_MODE_COOKIE, mode, {

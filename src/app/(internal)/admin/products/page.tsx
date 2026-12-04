@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ImageOff, Plus } from 'lucide-react';
+import { FileUp, ImageOff, PackageOpen, Plus, SearchX } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
 import { requirePermission } from '@/lib/auth/session';
-import { heroImagePath, listAdminProducts, signImagePaths } from '@/lib/products';
+import { MEDIA_ACCESS, canAccess } from '@/lib/auth/permissions';
+import { heroImagePath, listAdminProducts, listMediaProducts, signImagePaths } from '@/lib/products';
 import { formatINR } from '@/lib/money';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
 import { BRANDS } from '@/lib/types';
@@ -12,13 +14,17 @@ import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Products' };
 
-/** Owner and catalogue editors (manage_products, which always comes with dealer price, so DP may show here). */
+/**
+ * Owner and catalogue editors (manage_products, which always comes with dealer price) get everything. Marketing
+ * (manage_media only) gets the list and the photo editor: no add / import, and only the prices their flags allow.
+ */
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; brand?: string }> }) {
-  const profile = await requirePermission('manage_products');
+  const profile = await requirePermission(MEDIA_ACCESS);
+  const full = canAccess(profile, 'manage_products');
   // The owner reaches Bulk import from the admin tabs (phones, tablets) and the sidebar (desktop); a catalogue editor only from here.
-  const showImport = profile.role !== 'super_admin';
+  const showImport = full && profile.role !== 'super_admin';
   const { q, brand } = await searchParams;
-  const products = await listAdminProducts({ q, brand });
+  const products = full ? await listAdminProducts({ q, brand }) : await listMediaProducts(profile.permissions, { q, brand });
   const heroes = products.map((p) => heroImagePath(p.product_variants));
   const urls = await signImagePaths(heroes.filter((h): h is string => !!h));
 
@@ -35,7 +41,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="page-title">Products</h1>
-          <p className="text-sm text-muted">
+          <p className="mt-1.5 text-pretty text-sm text-muted">
             {products.length} {products.length === 1 ? 'product' : 'products'}
             {q ? ` matching “${q}”` : ''}
           </p>
@@ -49,9 +55,11 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
               Bulk import
             </Link>
           ) : null}
-          <Link href="/admin/products/new" className={buttonVariants()}>
-            <Plus /> Add product
-          </Link>
+          {full ? (
+            <Link href="/admin/products/new" className={buttonVariants()}>
+              <Plus /> Add product
+            </Link>
+          ) : null}
         </div>
       </div>
 
@@ -72,10 +80,38 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       </div>
 
       {products.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-line bg-surface p-8 text-center">
-          <p className="font-medium">{q || brand ? 'No products match this filter.' : 'No products yet.'}</p>
-          <p className="mt-1 text-sm text-muted">Add one at a time, or upload the Excel template to add many at once.</p>
-        </div>
+        q || brand ? (
+          <EmptyState
+            icon={<SearchX />}
+            title={q ? `No products match “${q}”.` : 'No products in this brand yet'}
+            actions={
+              <Link href="/admin/products" className={buttonVariants()}>
+                Clear filter
+              </Link>
+            }
+          >
+            Search by name or SKU. Spaces and lower case are fine.
+          </EmptyState>
+        ) : (
+          <EmptyState
+            icon={<PackageOpen />}
+            title="No products yet"
+            actions={
+              full ? (
+              <>
+                <Link href="/admin/products/new" className={buttonVariants()}>
+                  <Plus aria-hidden /> Add a product
+                </Link>
+                <Link href="/admin/products/import" className={buttonVariants({ variant: 'outline' })}>
+                  <FileUp aria-hidden /> Import from Excel
+                </Link>
+              </>
+              ) : undefined
+            }
+          >
+            {full ? 'Add one at a time, or upload the Excel template to add many at once.' : 'Products appear here once they are added to the catalogue.'}
+          </EmptyState>
+        )
       ) : (
         <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
           {products.map((p, i) => {
@@ -114,10 +150,12 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                       </span>
                     </span>
                   </span>
-                  <span className="hidden shrink-0 text-right text-sm sm:block">
-                    <span className="block">DP {formatINR(p.dp_price, { whole: true })}</span>
-                    <span className="block text-muted">MRP {formatINR(p.mrp_price, { whole: true })}</span>
-                  </span>
+                  {p.mrp_price != null ? (
+                    <span className="hidden shrink-0 text-right text-sm sm:block">
+                      {p.dp_price != null ? <span className="block">DP {formatINR(p.dp_price, { whole: true })}</span> : null}
+                      <span className="block text-muted">MRP {formatINR(p.mrp_price, { whole: true })}</span>
+                    </span>
+                  ) : null}
                 </Link>
               </li>
             );

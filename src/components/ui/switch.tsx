@@ -15,8 +15,8 @@ export function Switch({
       aria-checked={checked}
       onClick={() => onCheckedChange(!checked)}
       className={cn(
-        'relative h-7 w-12 shrink-0 rounded-full border transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45',
-        checked ? 'border-primary bg-primary' : 'border-line-strong bg-tint',
+        "relative h-7 w-12 shrink-0 rounded-full border transition-colors duration-200 after:absolute after:inset-x-0 after:-inset-y-2 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45",
+        checked ? 'border-primary bg-primary' : 'border-field bg-tint',
         className,
       )}
       {...props}

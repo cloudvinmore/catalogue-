@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { authorizePermission } from '@/lib/auth/session';
-import { findReturningCustomer } from '@/lib/customers';
+import { callerSummaries, findReturningCustomer } from '@/lib/customers';
 import { lookupSchema } from '@/lib/validation/customer';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 
@@ -21,5 +21,7 @@ export async function POST(req: Request) {
   }
 
   const match = await findReturningCustomer(parsed.data);
-  return NextResponse.json({ match }, { headers: noStore });
+  // Phone-order card: open draft + last two documents (no money; empty without order access, RLS).
+  const caller = match ? (await callerSummaries([match.id])).get(match.id) ?? null : null;
+  return NextResponse.json({ match, caller }, { headers: noStore });
 }

@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { authorize } from '@/lib/auth/session';
 import { employeeEmail } from '@/lib/auth/employee';
+import { clearFailures, signInKey } from '@/lib/auth/attempts';
+import { rotateCardToken, writeCardChange } from '@/lib/staff-card-write';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { cardFields, employeeSchema, managerId, mobile, password, permissionsSchema } from '@/lib/validation/employee';
@@ -51,6 +53,7 @@ export async function createEmployee(input: unknown): Promise<ActionResult> {
     permissions: e.permissions ?? {},
     approval_status: 'APPROVED',
     is_active: true,
+    must_change_password: true, // the password typed here is temporary
   });
   if (profileError) {
     await admin.auth.admin.deleteUser(created.user.id);
@@ -120,6 +123,24 @@ export async function setEmployeePermissions(id: string, permissions: unknown): 
   return { ok: true };
 }
 
+/** Portrait and phone opt-in for the public ID card. */
+export async function setEmployeeCard(id: string, change: unknown): Promise<ActionResult> {
+  const auth = await authorize(['super_admin']);
+  if (!auth.ok) return auth;
+  const res = await writeCardChange(id, change);
+  if (res.ok) revalidatePath('/admin/employees');
+  return res;
+}
+
+/** Replace the QR link on someone's ID card. The account is untouched. */
+export async function renewEmployeeCard(id: string): Promise<ActionResult> {
+  const auth = await authorize(['super_admin']);
+  if (!auth.ok) return auth;
+  const res = await rotateCardToken(id);
+  if (res.ok) revalidatePath('/admin/employees');
+  return res;
+}
+
 export async function setEmployeeActive(id: string, active: boolean): Promise<ActionResult> {
   const auth = await authorize(['super_admin']);
   if (!auth.ok) return auth;
@@ -144,7 +165,18 @@ export async function resetEmployeePassword(id: string, newPassword: string): Pr
   const pw = password.safeParse(newPassword);
   if (!pw.success) return { ok: false, error: pw.error.issues[0]?.message ?? 'Weak password.' };
 
-  const { error } = await createAdminClient().auth.admin.updateUserById(id, { password: pw.data });
+  const admin = createAdminClient();
+  const { error } = await admin.auth.admin.updateUserById(id, { password: pw.data });
   if (error) return { ok: false, error: error.message };
+  const { data: person, error: flagError } = await admin
+    .from('profiles')
+    // Resetting your own password is choosing it; anyone else's is temporary.
+    .update({ must_change_password: id !== auth.profile.id })
+    .eq('id', id)
+    .select('employee_code')
+    .maybeSingle();
+  if (flagError) return { ok: false, error: 'The password was reset, but the account was not marked. Try again.' };
+  // Expo-day rescue: a locked-out person can sign in with the new password at once.
+  if (person?.employee_code) await clearFailures(signInKey(person.employee_code));
   return { ok: true };
 }

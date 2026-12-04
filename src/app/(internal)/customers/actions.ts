@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { authorizePermission } from '@/lib/auth/session';
 import { cookies } from 'next/headers';
-import { activateVisit, deactivateVisit, getActiveCustomer, getPresenting } from '@/lib/customer-session';
+import { activateVisit, deactivateVisit, getActiveCustomer } from '@/lib/customer-session';
 import { findReturningCustomer } from '@/lib/customers';
 import { getGstProfile } from '@/lib/gst/adapter';
 import { BRAND_COOKIE } from '@/lib/catalogue-shared';
@@ -251,7 +251,6 @@ export async function handOverVisit(toProfileId: string): Promise<ActionResult> 
   const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
   if (!uuid.safeParse(toProfileId).success) return { ok: false, error: 'Choose a colleague.' };
-  if (await getPresenting(auth.profile.id)) return { ok: false, error: 'Exit customer view first.' };
   const active = await getActiveCustomer();
   if (!active) return { ok: false, error: 'There is no active visit to hand over.' };
   const supabase = await createClient();

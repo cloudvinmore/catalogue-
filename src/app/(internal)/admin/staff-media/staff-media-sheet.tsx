@@ -1,0 +1,186 @@
+'use client';
+
+import { useEffect, useRef, useState, useTransition } from 'react';
+import { Camera, Loader2, Printer, Trash2 } from 'lucide-react';
+import { Sheet } from '@/components/sheet';
+import { CardPreview, printIdCards, toCard } from '@/components/staff/id-card';
+import { Button } from '@/components/ui/button';
+import { Alert } from '@/components/ui/card';
+import { Field, Input, Select } from '@/components/ui/form';
+import { Switch } from '@/components/ui/switch';
+import { uploadStaffPhoto } from '@/lib/images/staff-photo';
+import { ORGANISATIONS, staffMediaSchema } from '@/lib/validation/employee';
+import { saveStaffMedia } from './actions';
+import { Portrait } from './portrait';
+import type { MediaStaff } from './staff-media-view';
+
+export function StaffMediaSheet({ person, onClose, onSaved }: { person: MediaStaff | null; onClose: () => void; onSaved: () => void }) {
+  return (
+    <Sheet open={!!person} onClose={onClose} title={person?.full_name ?? 'Staff'} note={person?.employee_code} focusField={false} className="lg:w-[34rem]">
+      {person ? <Editor key={person.id} person={person} onSaved={onSaved} /> : null}
+    </Sheet>
+  );
+}
+
+/** What goes on the badge from here: only the fields this studio is given (no joining date, blood group or emergency number). */
+const cardOf = (p: MediaStaff) => ({ ...p, doj: null, blood_group: null, emergency_phone: null });
+
+type Errors = Partial<Record<'full_name' | 'designation' | 'phone', string>>;
+
+function Editor({ person, onSaved }: { person: MediaStaff; onSaved: () => void }) {
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [form, setForm] = useState({
+    full_name: person.full_name,
+    designation: person.designation ?? '',
+    organisation: person.organisation ?? '',
+    phone: person.phone ?? '',
+    show_phone_on_card: person.show_phone_on_card,
+  });
+  // undefined = keep the current photo, null = remove it, a File = replace it. Nothing is written until Save.
+  const [photo, setPhoto] = useState<File | null | undefined>(undefined);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Errors>({});
+  const [error, setError] = useState<string | null>(null);
+  const [saving, startSaving] = useTransition();
+  const [printing, setPrinting] = useState(false);
+
+  useEffect(() => {
+    if (!photo) return setPreview(null);
+    const url = URL.createObjectURL(photo);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photo]);
+
+  const src = photo === undefined ? person.avatarUrl : preview;
+  const dirty =
+    photo !== undefined ||
+    form.full_name !== person.full_name ||
+    form.designation !== (person.designation ?? '') ||
+    form.organisation !== (person.organisation ?? '') ||
+    form.phone !== (person.phone ?? '') ||
+    form.show_phone_on_card !== person.show_phone_on_card;
+  const organisations: string[] = [...ORGANISATIONS];
+  if (person.organisation && !organisations.includes(person.organisation)) organisations.push(person.organisation);
+  const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
+
+  function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = { id: person.id, ...form, avatar_path: photo === null ? null : person.avatar_path };
+    const parsed = staffMediaSchema.safeParse(values);
+    if (!parsed.success) {
+      const next: Errors = {};
+      for (const issue of parsed.error.issues) next[issue.path[0] as keyof Errors] ??= issue.message;
+      setErrors(next);
+      event.currentTarget.querySelector<HTMLElement>(`[name="${String(parsed.error.issues[0].path[0])}"]`)?.focus();
+      return;
+    }
+    setErrors({});
+    setError(null);
+    startSaving(async () => {
+      try {
+        if (photo) {
+          const path = await uploadStaffPhoto(person.id, photo);
+          if (!path) return setError('The photo did not upload. Try a different picture.');
+          values.avatar_path = path;
+        }
+        const res = await saveStaffMedia(values);
+        if (!res.ok) return setError(res.error);
+        onSaved();
+      } catch {
+        setError('That did not save. Check the connection and try again.');
+      }
+    });
+  }
+
+  async function print() {
+    setPrinting(true);
+    setError(null);
+    try {
+      await printIdCards([cardOf(person)], `indfurn-id-card-${person.employee_code}.pdf`);
+    } catch {
+      setError('The card PDF was not made. Try again.');
+    } finally {
+      setPrinting(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <form onSubmit={save} noValidate className="flex flex-col gap-4">
+        <div className="flex flex-col items-center gap-3">
+          <Portrait name={form.full_name || person.full_name} src={src} className="size-40" />
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button variant="outline" disabled={saving} onClick={() => fileInput.current?.click()}>
+              <Camera aria-hidden /> {src ? 'Replace photo' : 'Upload photo'}
+            </Button>
+            {src ? (
+              <Button variant="ghost" disabled={saving} onClick={() => setPhoto(person.avatar_path ? null : undefined)}>
+                <Trash2 aria-hidden /> Remove photo
+              </Button>
+            ) : null}
+            {photo !== undefined ? (
+              <Button variant="ghost" disabled={saving} onClick={() => setPhoto(undefined)}>
+                Undo
+              </Button>
+            ) : null}
+          </div>
+          <input
+            ref={fileInput}
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) setPhoto(file);
+            }}
+          />
+        </div>
+
+        <Field label="Full name" error={errors.full_name}>
+          <Input name="full_name" autoComplete="off" value={form.full_name} onChange={(e) => set({ full_name: e.target.value })} />
+        </Field>
+        <Field label="Designation" error={errors.designation}>
+          <Input name="designation" autoComplete="off" value={form.designation} onChange={(e) => set({ designation: e.target.value })} />
+        </Field>
+        <Field label="Organisation">
+          <Select name="organisation" value={form.organisation} onChange={(e) => set({ organisation: e.target.value })}>
+            <option value="">Not set</option>
+            {organisations.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Work phone (optional)" error={errors.phone}>
+          <Input name="phone" type="tel" inputMode="tel" autoComplete="off" value={form.phone} onChange={(e) => set({ phone: e.target.value })} />
+        </Field>
+        <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
+          <span>Show work phone on public ID card</span>
+          <Switch checked={form.show_phone_on_card} aria-label="Show work phone on public ID card" disabled={saving} onCheckedChange={(on) => set({ show_phone_on_card: on })} />
+        </div>
+
+        {error ? <Alert tone="error">{error}</Alert> : null}
+        <Button type="submit" disabled={saving || !dirty}>
+          {saving ? <Loader2 className="animate-spin" aria-hidden /> : null} {saving ? 'Saving…' : 'Save changes'}
+        </Button>
+      </form>
+
+      <section aria-label="Staff ID card" className="flex flex-col gap-3 border-t border-line pt-4">
+        <h3 className="text-sm font-semibold">Staff ID card</h3>
+        <CardPreview card={toCard(cardOf(person))} />
+        <p className="text-xs text-muted">
+          {dirty ? 'Save your changes to see them on the card. ' : ''}
+          {person.is_active ? '' : 'This account is switched off, so the public card shows it as inactive. '}
+          Cards printed here leave out joining date, blood group and emergency number. The owner prints those from Staff.
+        </p>
+        <Button variant="outline" disabled={printing || dirty || saving} onClick={print}>
+          {printing ? <Loader2 className="animate-spin" aria-hidden /> : <Printer aria-hidden />} Download card PDF
+        </Button>
+      </section>
+    </div>
+  );
+}

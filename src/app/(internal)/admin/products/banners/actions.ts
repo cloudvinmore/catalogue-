@@ -2,13 +2,15 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
+import { MEDIA_ACCESS } from '@/lib/auth/permissions';
 import { authorizePermission } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 import { PRODUCT_IMAGES_BUCKET } from '@/lib/products';
 import {
   BRAND_VIEWS,
   HERO_BANNERS_KEY,
-  HERO_BANNER_PATH_RE,
+  HERO_VIDEO_BUCKET,
+  isHeroSlidePath,
   type HeroSlideMeta,
   MAX_BANNER_DELAY_MS,
   MAX_HERO_SLIDES,
@@ -23,15 +25,25 @@ import type { ActionResult } from '@/lib/utils';
 
 /*
  * Home hero banners: up to 6 optional slides per catalogue view + auto-slide delay (`delayMs`),
- * stored in app_settings.hero_banners. Catalogue editors (manage_products) and the owner only;
- * RLS (migration 009) lets them write ONLY this key of app_settings.
+ * stored in app_settings.hero_banners. manage_media, manage_products and the owner only;
+ * RLS (migration 013) lets them write ONLY this key of app_settings.
  */
 
 const viewSchema = z.enum(BRAND_VIEWS);
 const delaySchema = z.number().int().min(MIN_BANNER_DELAY_MS).max(MAX_BANNER_DELAY_MS);
 
 function validPathFor(view: BrandView, path: unknown): path is string {
-  return typeof path === 'string' && HERO_BANNER_PATH_RE.test(path) && path.startsWith(`banners/${view.toLowerCase()}-`);
+  return isHeroSlidePath(path) && path.startsWith(`banners/${view.toLowerCase()}-`);
+}
+
+/** Deletes a slide's stored files: an image from product-images, or a video from hero-videos plus its poster. */
+async function removeSlideFiles(supabase: Awaited<ReturnType<typeof createClient>>, slides: Pick<HeroSlideMeta, 'path' | 'kind' | 'posterPath'>[]) {
+  const videos = slides.filter((s) => s.kind === 'video').map((s) => s.path);
+  const images = slides.flatMap((s) => (s.kind === 'video' ? (s.posterPath ? [s.posterPath] : []) : [s.path]));
+  await Promise.all([
+    images.length ? supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove(images) : null,
+    videos.length ? supabase.storage.from(HERO_VIDEO_BUCKET).remove(videos) : null,
+  ]);
 }
 
 async function currentBanners(supabase: Awaited<ReturnType<typeof createClient>>): Promise<NormalizedHeroBanners> {
@@ -51,15 +63,18 @@ async function writeBanners(supabase: Awaited<ReturnType<typeof createClient>>, 
   return supabase.from('app_settings').upsert({ key: HERO_BANNERS_KEY, value: serializeBanners(state) }, { onConflict: 'key' });
 }
 
-/** Appends a newly uploaded WebP slide (`banners/<view>-<stamp>.webp`, max 6 per view) with its size and focal point. */
+/**
+ * Appends a newly uploaded slide (max 6 per view) with its size and focal point: a WebP image (`banners/<view>-<stamp>.webp`)
+ * or a looping MP4 / WebM video in hero-videos with its WebP poster.
+ */
 export async function saveHeroBanner(view: unknown, slide: unknown): Promise<ActionResult> {
-  const auth = await authorizePermission('manage_products');
+  const auth = await authorizePermission(MEDIA_ACCESS);
   if (!auth.ok) return auth;
   const v = viewSchema.safeParse(view);
   if (!v.success) return { ok: false, error: 'Unknown banner.' };
   const parsed = heroSlideSchema.safeParse(slide);
-  if (!parsed.success || !validPathFor(v.data, parsed.data.path)) {
-    return { ok: false, error: 'That image is not valid. Use a landscape image between 1:1 and 3:1.' };
+  if (!parsed.success || !validPathFor(v.data, parsed.data.path) || (parsed.data.kind === 'video' && !validPathFor(v.data, parsed.data.posterPath))) {
+    return { ok: false, error: 'That file is not valid. Use a landscape image or video between 1:1 and 3:1.' };
   }
   const meta: HeroSlideMeta = parsed.data;
   const { path } = meta;
@@ -69,14 +84,14 @@ export async function saveHeroBanner(view: unknown, slide: unknown): Promise<Act
   const existing = banners[v.data];
   if (existing.some((s) => s.path === path)) return { ok: true };
   if (existing.length >= MAX_HERO_SLIDES) {
-    await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove([path]);
+    await removeSlideFiles(supabase, [meta]);
     return { ok: false, error: `Maximum ${MAX_HERO_SLIDES} slides per brand.` };
   }
 
   const next: NormalizedHeroBanners = { ...banners, [v.data]: [...existing, meta] };
   const { error } = await writeBanners(supabase, next);
   if (error) {
-    await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove([path]); // avoid orphaned upload on DB failure
+    await removeSlideFiles(supabase, [meta]); // avoid orphaned upload on DB failure
     return { ok: false, error: error.message };
   }
 
@@ -87,7 +102,7 @@ export async function saveHeroBanner(view: unknown, slide: unknown): Promise<Act
 
 /** Updates slide ordering for a single catalogue view without changing stored files. */
 export async function reorderHeroBanners(view: unknown, orderedPaths: unknown): Promise<ActionResult> {
-  const auth = await authorizePermission('manage_products');
+  const auth = await authorizePermission(MEDIA_ACCESS);
   if (!auth.ok) return auth;
   const v = viewSchema.safeParse(view);
   if (!v.success) return { ok: false, error: 'Unknown banner.' };
@@ -116,7 +131,7 @@ export async function reorderHeroBanners(view: unknown, orderedPaths: unknown): 
 
 /** Removes one slide from a brand view and deletes its object from Storage. */
 export async function removeHeroBannerSlide(view: unknown, path: unknown): Promise<ActionResult> {
-  const auth = await authorizePermission('manage_products');
+  const auth = await authorizePermission(MEDIA_ACCESS);
   if (!auth.ok) return auth;
   const v = viewSchema.safeParse(view);
   if (!v.success) return { ok: false, error: 'Unknown banner.' };
@@ -124,11 +139,12 @@ export async function removeHeroBannerSlide(view: unknown, path: unknown): Promi
 
   const supabase = await createClient();
   const banners = await currentBanners(supabase);
+  const removed = banners[v.data].filter((s) => s.path === path);
   const remaining = banners[v.data].filter((s) => s.path !== path);
   const { error } = await writeBanners(supabase, { ...banners, [v.data]: remaining });
   if (error) return { ok: false, error: error.message };
 
-  await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove([path]);
+  await removeSlideFiles(supabase, removed.length ? removed : [{ path }]);
   revalidatePath('/admin/products/banners');
   revalidatePath('/');
   return { ok: true };
@@ -136,7 +152,7 @@ export async function removeHeroBannerSlide(view: unknown, path: unknown): Promi
 
 /** Removes all custom slides for a brand view and cleans up Storage objects. */
 export async function removeHeroBanner(view: unknown): Promise<ActionResult> {
-  const auth = await authorizePermission('manage_products');
+  const auth = await authorizePermission(MEDIA_ACCESS);
   if (!auth.ok) return auth;
   const v = viewSchema.safeParse(view);
   if (!v.success) return { ok: false, error: 'Unknown banner.' };
@@ -147,7 +163,7 @@ export async function removeHeroBanner(view: unknown): Promise<ActionResult> {
   const { error } = await writeBanners(supabase, { ...banners, [v.data]: [] });
   if (error) return { ok: false, error: error.message };
 
-  if (previous.length > 0) await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove(previous.map((s) => s.path));
+  if (previous.length > 0) await removeSlideFiles(supabase, previous);
   revalidatePath('/admin/products/banners');
   revalidatePath('/');
   return { ok: true };
@@ -155,7 +171,7 @@ export async function removeHeroBanner(view: unknown): Promise<ActionResult> {
 
 /** Moves the focal point: the part of the photo that stays in view when a screen crops it. */
 export async function setBannerFocus(view: unknown, path: unknown, fx: unknown, fy: unknown): Promise<ActionResult> {
-  const auth = await authorizePermission('manage_products');
+  const auth = await authorizePermission(MEDIA_ACCESS);
   if (!auth.ok) return auth;
   const v = viewSchema.safeParse(view);
   const parsed = heroFocusSchema.safeParse({ path, fx, fy });
@@ -175,7 +191,7 @@ export async function setBannerFocus(view: unknown, path: unknown, fx: unknown, 
 
 /** Updates auto-slide advance delay (`delayMs`) in `hero_banners`. */
 export async function saveBannerDelay(delayMs: unknown): Promise<ActionResult> {
-  const auth = await authorizePermission('manage_products');
+  const auth = await authorizePermission(MEDIA_ACCESS);
   if (!auth.ok) return auth;
   const parsed = delaySchema.safeParse(delayMs);
   if (!parsed.success) return { ok: false, error: 'Choose an interval between 2.5s and 10s.' };

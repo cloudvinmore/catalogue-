@@ -44,8 +44,8 @@ const divRound = (num: number, den: number) => Math.floor((num * 2 + den) / (den
 export function discountError(base: number, type: DiscountType | null, value: number): string | null {
   if (!Number.isFinite(value) || value < 0) return 'Discount cannot be negative.';
   if (!type || value === 0) return null;
-  if (type === 'PERCENT' && value > 100) return 'A percentage discount cannot be above 100%.';
-  if (type === 'FIXED' && paise(value) > paise(base)) return 'A flat discount cannot be more than the price.';
+  if (type === 'PERCENT' && value > 100) return 'A percentage discount can be at most 100%. Enter a smaller number.';
+  if (type === 'FIXED' && paise(value) > paise(base)) return `Discount cannot exceed the item price (${formatRupees(base)}). Enter a smaller amount.`;
   return null;
 }
 

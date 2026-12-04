@@ -61,3 +61,13 @@ export type ActiveCustomer = {
   segment: Segment;
   gst_health_status: HealthStatus;
 };
+
+/** One of a caller's recent documents on the phone-order card. No money: status and size only. */
+export type CallerOrder = { id: string; doc_number: string | null; status: OrderStatusName; item_count: number; created_at: string };
+type OrderStatusName = 'DRAFT' | 'QUOTATION_SENT' | 'PENDING_STOCK_CHECK' | 'STOCK_VERIFIED' | 'PI_LOCKED' | 'ADVANCE_PAID' | 'FULLY_PAID' | 'CANCELLED';
+
+/** What "Who's calling?" shows once a caller is matched. Empty for people without order access (RLS). */
+export type CallerSummary = { openDraft: { id: string; itemCount: number } | null; recent: CallerOrder[] };
+
+/** WhatsApp link for a stored 10-digit Indian mobile (wa.me needs the country code, no +). */
+export const whatsappHref = (mobile: string) => `https://wa.me/91${mobile.replace(/[^0-9]/g, '').slice(-10)}`;

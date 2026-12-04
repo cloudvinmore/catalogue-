@@ -19,15 +19,13 @@ type Props = {
   negotiation?: NegotiationData;
   /** The person may open /claims/new (never a dead-end button). */
   canClaim: boolean;
-  /** Customer view: no SKU codes, no staff actions. */
-  presenting?: boolean;
 };
 
 /**
  * Gallery + colour swatches + price + actions. Picking a colour crossfades to its photos and swaps the active
  * colour SKU in place (no navigation) and keeps the URL shareable via ?color=.
  */
-export function ProductShowcase({ product, initialSku, mode, negotiation, canClaim, presenting = false }: Props) {
+export function ProductShowcase({ product, initialSku, mode, negotiation, canClaim }: Props) {
   const startIndex = Math.max(0, product.variants.findIndex((v) => v.variant_sku === initialSku));
   const [index, setIndex] = useState(startIndex);
   const active: DetailVariant | undefined = product.variants[index];
@@ -62,7 +60,7 @@ export function ProductShowcase({ product, initialSku, mode, negotiation, canCla
         <div className="flex flex-col gap-6 md:pt-1">
           <div className="flex flex-col gap-2.5">
             <p className="text-xs font-medium tracking-[0.02em] text-muted tabular-nums" translate="no">
-              {presenting ? formatBrandLabel(product.brand) : `${formatBrandLabel(product.brand)} · ${sku}`}
+              {`${formatBrandLabel(product.brand)} · ${sku}`}
             </p>
             <h1 className="font-display text-3xl leading-[1.02] font-bold tracking-[-0.03em] text-ink sm:text-4xl">{product.name}</h1>
           </div>
@@ -81,7 +79,7 @@ export function ProductShowcase({ product, initialSku, mode, negotiation, canCla
                     type="button"
                     role="radio"
                     aria-checked={i === index}
-                    aria-label={presenting ? v.color_name : `${v.color_name} (${v.variant_sku})`}
+                    aria-label={`${v.color_name} (${v.variant_sku})`}
                     title={v.color_name}
                     onClick={() => pick(i)}
                     className={cn(
@@ -101,6 +99,8 @@ export function ProductShowcase({ product, initialSku, mode, negotiation, canCla
             </p>
           ) : null}
 
+          {negotiation ? <NegotiationStrip data={negotiation} variant={active} gstRate={product.gst_rate ?? 18} /> : null}
+
           <div className="flex flex-wrap gap-2.5 pt-1 empty:hidden">
             {canClaim ? (
               <Link
@@ -110,7 +110,7 @@ export function ProductShowcase({ product, initialSku, mode, negotiation, canCla
                 <TriangleAlert /> Log a return claim
               </Link>
             ) : null}
-            {mode === 'admin' && !presenting ? (
+            {mode === 'admin' ? (
               <Link href={`/admin/products/${product.id}`} className={buttonVariants({ variant: 'dark' })}>
                 <Pencil /> Edit product
               </Link>
@@ -119,7 +119,6 @@ export function ProductShowcase({ product, initialSku, mode, negotiation, canCla
         </div>
       </div>
 
-      {negotiation ? <NegotiationStrip data={negotiation} variant={active} gstRate={product.gst_rate ?? 18} /> : null}
     </div>
   );
 }

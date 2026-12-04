@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "create-admin": "tsx scripts/create-admin.ts",
+    "cloud:sql": "tsx scripts/build-cloud-sql.ts",
     "dev:local": "tsx scripts/local-supabase/dev.ts",
     "local:supabase": "tsx scripts/local-supabase/serve.ts",
     "local:reset": "tsx scripts/local-supabase/reset.ts",

@@ -8,6 +8,7 @@ import { BrandBadge } from '@/components/ui/badge';
 import { Checkbox, Field, Input, Select } from '@/components/ui/form';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
 import { BRANDS, type Brand } from '@/lib/types';
+import { productLabelSticker } from '@/lib/qr/product-labels';
 import { STICKER_LAYOUTS, buildStickerPdf, downloadBlob, type Sticker, type StickerLayout } from '@/lib/qr/stickers';
 import { cn } from '@/lib/utils';
 
@@ -23,7 +24,7 @@ export type StudioProduct = {
 
 type Mode = 'variant' | 'product';
 
-export function QrStudio({ products, appUrl }: { products: StudioProduct[]; appUrl: string }) {
+export function QrStudio({ products }: { products: StudioProduct[] }) {
   const [brand, setBrand] = useState<Brand | 'ALL'>('ALL');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -60,16 +61,9 @@ export function QrStudio({ products, appUrl }: { products: StudioProduct[]; appU
     for (const p of products) {
       const pChecked = selected.has(`p:${p.id}`);
       const chosen = p.variants.filter((v) => selected.has(`v:${v.id}`));
-      const base = [
-        `${formatBrandLabel(p.brand)}${p.sub_brand ? ` · ${p.sub_brand}` : ''}`,
-        p.name,
-      ];
-      const tail = [setLabel && p.pieces_per_set > 1 ? `Set of ${p.pieces_per_set} pcs` : '', extraLine.trim()];
-      const make = (sku: string, colour?: string): Sticker => ({
-        qr: `${appUrl}/p/${encodeURIComponent(sku)}`,
-        title: sku,
-        lines: [...base, colour ? `Colour: ${colour}` : '', ...tail],
-      });
+      // Same price-free label as orders and claims (src/lib/qr/product-labels.ts).
+      const make = (sku: string, colour?: string): Sticker =>
+        productLabelSticker({ sku, name: p.name, brand: p.brand, subBrand: p.sub_brand, color: colour, piecesPerSet: p.pieces_per_set }, { setLabel, extraLine });
       if (mode === 'product' || p.variants.length === 0) {
         if (pChecked || chosen.length) for (let i = 0; i < n; i++) out.push(make(p.sku_code));
       } else {
@@ -77,7 +71,7 @@ export function QrStudio({ products, appUrl }: { products: StudioProduct[]; appU
       }
     }
     return out;
-  }, [products, selected, mode, copies, setLabel, extraLine, appUrl]);
+  }, [products, selected, mode, copies, setLabel, extraLine]);
 
   async function generate() {
     setError(null);

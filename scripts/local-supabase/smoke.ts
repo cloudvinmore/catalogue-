@@ -3,12 +3,12 @@
  * (the same calls the app makes): auth, embedded selects, RPC, RLS/price isolation, storage.
  */
 import { createClient } from '@supabase/supabase-js';
-import { parseEmployeeQr, buildStaffCardText } from '../../src/lib/auth/employee';
+import { parseEmployeeQr, parseStaffScan, buildStaffCardText } from '../../src/lib/auth/employee';
 import { normalizeBloodGroup, normalizePhone, employeeSchema } from '../../src/lib/validation/employee';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PERMISSIONS, defaultPermissions, effectivePermissions, getHomeRouteForUser } from '../../src/lib/auth/permissions';
-import { ANON_KEY, API_URL, DEV_MANAGER_PERMISSIONS as DEV_MANAGER_FLAGS, DEV_USERS, MIGRATIONS_DIR, SERVICE_ROLE_KEY } from './config';
+import { PERMISSIONS, PERMISSION_LABEL, defaultPermissions, effectivePermissions, getHomeRouteForUser, getStartScreenForUser } from '../../src/lib/auth/permissions';
+import { ANON_KEY, API_URL, DEV_MANAGER_PERMISSIONS as DEV_MANAGER_FLAGS, DEV_STAFF_PASSWORD, DEV_USERS, MIGRATIONS_DIR, SERVICE_ROLE_KEY } from './config';
 import { SoftAuthenticator } from './soft-authenticator';
 import * as XLSX from 'xlsx';
 import { roleAllowedInPortal } from '../../src/lib/auth/portal';
@@ -22,9 +22,14 @@ import { emptySpecs, productSchema, specsFromJson } from '../../src/lib/validati
 import { CLAIM_VIDEO_BUCKET, MAX_CLAIM_VIDEO_BYTES, checkClaimVideo } from '../../src/lib/validation/claim';
 import { parseRange } from './storage';
 import { LAUNCH_SEED } from './seed-dev';
-import { encodePresentCookie } from '../../src/lib/present-cookie';
+import { IDLE_MS, LOCK_MESSAGE, isIdleExempt, lockTarget, parseExitReason, parseLockReason } from '../../src/lib/idle';
 import { heroFrame, normalizeHeroBanners } from '../../src/lib/catalogue-shared';
 import { heroSlideSchema } from '../../src/lib/validation/hero';
+import { DRAFT_PREFIX, DRAFT_TTL_MS, anyDraft, draftKey, loadDraft, purgeOtherUsers, saveDraft } from '../../src/lib/form-draft';
+import { alternateSearch, gstinCompact, mobileDigits, tidySearch } from '../../src/lib/search-normalize';
+import { clampLabelCount, productLabelSticker } from '../../src/lib/qr/product-labels';
+import { getQrBaseUrl } from '../../src/lib/qr/base-url';
+import { claimRef } from '../../src/lib/validation/claim';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail?: unknown) {
@@ -220,6 +225,273 @@ async function checks011({ owner, sales, warehouse, manager, svc }: { owner: Cli
   if (tmpCustomers.length) await svc.from('customers').delete().in('id', tmpCustomers);
 }
 
+// ---- 013: product & pricing (manage_products) vs marketing media (manage_media), data layer ----
+/** Every key the public card RPC may answer with. */
+const CARD_KEYS = ['avatar_path', 'department', 'designation', 'employee_code', 'full_name', 'organisation', 'public_phone', 'status'];
+
+async function cardTokens(svc: ReturnType<typeof mk>) {
+  const { data } = await svc.from('profiles').select('employee_code, id, id_card_token, full_name, phone').in('employee_code', ['EMP-001', 'EMP-002', 'IN1001', 'IN1026', 'IN1032', 'VN1004']);
+  return new Map((data ?? []).map((p) => [p.employee_code as string, p as { id: string; id_card_token: string; full_name: string; phone: string | null }]));
+}
+
+/** 014, data layer: what anon may ask, and who may set a photo or the phone opt-in. */
+async function checks014({ warehouse, svc }: { warehouse: Client; svc: ReturnType<typeof mk> }) {
+  const user = (code: string) => DEV_USERS.find((u) => u.code === code)!;
+  const t = await cardTokens(svc);
+  const anon = mk(ANON_KEY);
+  const card = (token: string) => anon.rpc('get_public_staff_card', { p_token: token });
+
+  const all = (await svc.from('profiles').select('id_card_token')).data ?? [];
+  check('014 every profile has its own 192-bit (48 hex) card token', all.length > 0 && all.every((p) => /^[0-9a-f]{48}$/.test(p.id_card_token)) && new Set(all.map((p) => p.id_card_token)).size === all.length);
+
+  const th = t.get('IN1026')!;
+  const live = await card(th.id_card_token);
+  check('014 anon gets only the public card fields, and no phone while the switch is off', !live.error && live.data.length === 1 && JSON.stringify(Object.keys(live.data[0]).sort()) === JSON.stringify(CARD_KEYS) && live.data[0].status === 'ACTIVE' && live.data[0].public_phone === null, live.error ?? live.data);
+  const gone = await card(t.get('IN1001')!.id_card_token);
+  check('014 a switched-off person answers INACTIVE and nothing else', !gone.error && gone.data.length === 1 && gone.data[0].status === 'INACTIVE' && Object.entries(gone.data[0]).every(([k, v]) => k === 'status' || v === null), gone.data);
+  const owner = await card(t.get('EMP-001')!.id_card_token);
+  const unknown = await card('0'.repeat(48));
+  check('014 the owner and an unknown token give no row', !owner.error && owner.data.length === 0 && !unknown.error && unknown.data.length === 0, { owner: owner.data, unknown: unknown.data });
+  check('014 anon still cannot read profiles', !!(await anon.from('profiles').select('id_card_token')).error);
+
+  const vm = await signIn('VN1004', user('VN1004').password);
+  const mine = t.get('IN1026')!;
+  const teamId = (await svc.from('profiles').select('id').eq('employee_code', 'EMP-007').single()).data!.id as string;
+  const webp = () => new Blob([new Uint8Array([82, 73, 70, 70, 0, 0, 0, 0, 87, 69, 66, 80])], { type: 'image/webp' });
+  const ownPath = `${teamId}/smoke.webp`;
+  const ok = await vm.storage.from('staff-avatars').upload(ownPath, webp(), { contentType: 'image/webp', upsert: true });
+  // 016 lets media rights holders (VN1004) write any non-owner portrait, so the team-only rule is shown with a manager without them
+  const plain = await signIn('EMP-004', user('EMP-004').password);
+  const other = await plain.storage.from('staff-avatars').upload(`${mine.id}/smoke.webp`, webp(), { contentType: 'image/webp' });
+  const whUp = await warehouse.storage.from('staff-avatars').upload(`${teamId}/wh.webp`, webp(), { contentType: 'image/webp' });
+  check("014 a manager uploads for their own team; one without media rights cannot for others, nor can warehouse staff", !ok.error && !!other.error && !!whUp.error, { ok: ok.error, other: other.data, wh: whUp.data });
+  const phone = await vm.from('profiles').update({ show_phone_on_card: true }).eq('id', teamId).select('id');
+  const reach = await vm.from('profiles').update({ show_phone_on_card: true }).eq('id', mine.id).select('id');
+  const retoken = await vm.from('profiles').update({ id_card_token: 'a'.repeat(48) }).eq('id', teamId).select('id');
+  const stray = await vm.from('profiles').update({ avatar_path: `${mine.id}/demo.webp` }).eq('id', teamId).select('id');
+  check("014 the phone switch follows the team rule; nobody signed in can change a token or borrow another folder's photo", phone.data?.length === 1 && (reach.data?.length ?? 0) === 0 && !!retoken.error && !!stray.error, { phone: phone.error, reach: reach.data, retoken: retoken.data, stray: stray.data });
+  await svc.from('profiles').update({ show_phone_on_card: false }).eq('id', teamId);
+  await vm.storage.from('staff-avatars').remove([ownPath]);
+
+  const url = 'https://example.test/id/' + th.id_card_token;
+  check('014 the sign-in scanner reads a card link, a barcode and nothing else', JSON.stringify(parseStaffScan(url)) === JSON.stringify({ cardToken: th.id_card_token }) && JSON.stringify(parseStaffScan('IN1027')) === JSON.stringify({ employeeCode: 'IN1027' }) && parseStaffScan('https://example.test/id/123') === null && parseStaffScan('upi://pay?pa=x@y') === null);
+
+  // ---- 015: own photo and phone, and nothing else; card link renewal ----
+  const whId = (await warehouse.auth.getUser()).data.user!.id;
+  const row = async () => (await svc.from('profiles').select('role, department, designation, employee_code, manager_id, is_active, approval_status, must_change_password, permissions, id_card_token, phone, avatar_path, show_phone_on_card').eq('id', whId).single()).data!;
+  const before = await row();
+  const mineUp = await warehouse.storage.from('staff-avatars').upload(`${whId}/own.webp`, webp(), { contentType: 'image/webp', upsert: true });
+  const theirsUp = await warehouse.storage.from('staff-avatars').upload(`${teamId}/own.webp`, webp(), { contentType: 'image/webp' });
+  const saved = await warehouse.rpc('update_own_card', { p_change: { phone: '9847000111', show_phone_on_card: true, avatar_path: `${whId}/own.webp` } });
+  const after = await row();
+  check('015 staff save their own phone, card choice and photo, and upload only into their own folder', !mineUp.error && !!theirsUp.error && !saved.error && after.phone === '9847000111' && after.show_phone_on_card === true && after.avatar_path === `${whId}/own.webp`, { mine: mineUp.error, saved: saved.error, after });
+  const forbidden = ['role', 'permissions', 'department', 'designation', 'employee_code', 'manager_id', 'is_active', 'approval_status', 'must_change_password', 'id_card_token'];
+  const viaRpc = await Promise.all(forbidden.map((k) => warehouse.rpc('update_own_card', { p_change: { [k]: null } })));
+  const direct = await warehouse.from('profiles').update({ role: 'super_admin', permissions: { view_dp: true }, id_card_token: 'b'.repeat(48) }).eq('id', whId).select('id');
+  const borrowed = await warehouse.rpc('update_own_card', { p_change: { avatar_path: `${teamId}/demo.webp` } });
+  const renewSelf = await warehouse.rpc('rotate_id_card_token', { p_id: whId });
+  const now = await row();
+  check('015 nobody changes their own role, flags, department, reporting line, status or card link', viaRpc.every((r) => !!r.error) && (direct.data?.length ?? 0) === 0 && !!borrowed.error && !!renewSelf.error && forbidden.every((k) => JSON.stringify(now[k as keyof typeof now]) === JSON.stringify(before[k as keyof typeof before])), { viaRpc: viaRpc.map((r) => r.error?.code), direct: direct.data, now });
+  check('015 anon can call neither function', !!(await anon.rpc('update_own_card', { p_change: {} })).error && !!(await anon.rpc('rotate_id_card_token', { p_id: whId })).error);
+  await svc.from('profiles').update({ phone: before.phone, show_phone_on_card: before.show_phone_on_card, avatar_path: before.avatar_path }).eq('id', whId);
+  await warehouse.storage.from('staff-avatars').remove([`${whId}/own.webp`]);
+
+  const old = (await svc.from('profiles').select('id_card_token').eq('id', teamId).single()).data!.id_card_token as string;
+  const outside = await vm.rpc('rotate_id_card_token', { p_id: mine.id });
+  const renewed = await vm.rpc('rotate_id_card_token', { p_id: teamId });
+  check('015 a manager renews their own team member’s card link only; the old link gives no row', !!outside.error && !renewed.error && /^[0-9a-f]{48}$/.test(String(renewed.data)) && renewed.data !== old && (await card(old)).data?.length === 0 && (await card(String(renewed.data))).data?.length === 1, { outside: outside.error?.code, renewed: renewed.error });
+
+  const keep = process.env.NEXT_PUBLIC_APP_URL;
+  const browser = globalThis as unknown as { window?: { location: { origin: string } } };
+  const base = (env: string, origin?: string) => {
+    process.env.NEXT_PUBLIC_APP_URL = env;
+    browser.window = origin ? { location: { origin } } : undefined;
+    return getQrBaseUrl();
+  };
+  const results = [base('https://x.trycloudflare.com/ ', 'http://localhost:3000'), base('http://localhost:3000', 'http://192.168.1.5:3000'), base('http://localhost:3000'), base('', 'https://tab.example')];
+  browser.window = undefined;
+  process.env.NEXT_PUBLIC_APP_URL = keep;
+  check('015 QR base URL: a set address wins; the localhost default falls back to the browser’s address', JSON.stringify(results) === JSON.stringify(['https://x.trycloudflare.com', 'http://192.168.1.5:3000', 'http://localhost:3000', 'https://tab.example']), results);
+}
+
+async function checks013({ warehouse, svc }: { warehouse: Client; svc: ReturnType<typeof mk> }) {
+  const user = (code: string) => DEV_USERS.find((u) => u.code === code)!;
+  const vm = await signIn('VN1004', user('VN1004').password);
+  const mk7 = await signIn('EMP-007', user('EMP-007').password);
+  const SKU = 'ZZ-MEDIA-1';
+  const webp = () => new Blob([new Uint8Array([82, 73, 70, 70, 0, 0, 0, 0, 87, 69, 66, 80])], { type: 'image/webp' });
+  const payload = [{ sku_code: SKU, name: 'Media smoke chair', brand: 'GENERAL', dp_price: 1000, mrp_price: 1600, categories: ['Stool'], specs: {}, variants: [{ variant_sku: `${SKU}-A`, color_name: 'Ash', images: [], is_hero: true }, { variant_sku: `${SKU}-B`, color_name: 'Birch', images: [] }] }];
+  await svc.from('products').delete().eq('sku_code', SKU);
+
+  const created = await vm.rpc('admin_upsert_products', { p_products: payload, p_prune_variants: true });
+  const row = (await vm.from('products').select('id').eq('sku_code', SKU).maybeSingle()).data;
+  const priced = await vm.from('products').update({ mrp_price: 1700, dp_price: 1100 }).eq('id', row?.id ?? '').select('mrp_price, dp_price');
+  check('013 Sales Manager VN1004 creates a product and edits MRP and DP', !created.error && priced.data?.[0]?.mrp_price === 1700 && priced.data[0].dp_price === 1100, created.error ?? priced.error ?? priced.data);
+  const id = row?.id ?? '';
+  const variants = (await svc.from('product_variants').select('id, variant_sku').eq('product_id', id).order('variant_sku')).data ?? [];
+  const [a, b] = variants;
+
+  const my = await mk7.rpc('my_permissions');
+  check('013 EMP-007 marketing: manage_media only, no MRP, no dealer price, no manage_products', !my.error && my.data.manage_media && !my.data.manage_products && !my.data.view_mrp && !my.data.view_dp, my.error ?? my.data);
+  const base = await mk7.from('products').select('id, dp_price').eq('id', id);
+  const mrpView = await mk7.from('products_mrp').select('id, mrp_price').eq('id', id);
+  const pub = await mk7.from('products_public').select('*').eq('id', id);
+  const rawVariants = await mk7.from('product_variants').select('price_delta').eq('product_id', id);
+  check('013 marketing reads no price at all (base table, MRP view and variants empty; public view has no price key)', (base.data?.length ?? 0) === 0 && (mrpView.data?.length ?? 0) === 0 && (rawVariants.data?.length ?? 0) === 0 && pub.data?.length === 1 && !/dp_price|mrp_price|price_delta/.test(JSON.stringify(pub.data)), { base: base.data, mrp: mrpView.data, pub: pub.data });
+
+  const photo = `products/${SKU}/${SKU}-B/${crypto.randomUUID()}.webp`;
+  const up = await mk7.storage.from('product-images').upload(photo, webp(), { contentType: 'image/webp' });
+  const set = await mk7.rpc('update_variant_media', { p_variant_id: b?.id, p_images: [photo], p_is_hero: true });
+  const text = await mk7.rpc('update_product_media', { p_product_id: id, p_description: 'Shot by marketing', p_specs: { finish: 'Oak' } });
+  const after = (await svc.from('product_variants').select('variant_sku, images, is_hero').eq('product_id', id).order('variant_sku')).data ?? [];
+  const afterP = (await svc.from('products').select('description, specs, mrp_price, dp_price').eq('id', id).single()).data;
+  check('013 marketing uploads a photo, sets it on a colour, moves the main colour and edits description / specs', !up.error && !set.error && !text.error && after[1]?.images?.[0] === photo && after[1]?.is_hero === true && after[0]?.is_hero === false && afterP?.description === 'Shot by marketing' && afterP?.specs?.finish === 'Oak' && afterP?.mrp_price === 1700 && afterP?.dp_price === 1100, { up: up.error, set: set.error, text: text.error, after, afterP });
+  const foreign = await mk7.rpc('update_variant_media', { p_variant_id: a?.id, p_images: [photo], p_is_hero: false });
+  const rupee = await mk7.rpc('update_product_media', { p_product_id: id, p_description: 'x', p_specs: { finish: '₹999' } });
+  check("013 media RPCs refuse another colour's photo and a ₹ in a specification", !!foreign.error && !!rupee.error, { foreign: foreign.data, rupee: rupee.data });
+
+  const priceW = await mk7.from('products').update({ mrp_price: 1, dp_price: 1, gst_rate: 5, sku_code: 'ZZ-HACK', brand: 'WESTLA', is_active: false }).eq('id', id).select('id');
+  const deltaW = await mk7.from('product_variants').update({ price_delta: 999 }).eq('product_id', id).select('id');
+  const insP = await mk7.from('products').insert({ sku_code: `${SKU}-NEW`, name: 'No', brand: 'GENERAL', dp_price: 1, mrp_price: 2 }).select('id');
+  const insV = await mk7.from('product_variants').insert({ product_id: id, variant_sku: `${SKU}-C`, color_name: 'No' }).select('id');
+  const delP = await mk7.from('products').delete().eq('id', id).select('id');
+  const delV = await mk7.from('product_variants').delete().eq('product_id', id).select('id');
+  const rpc = await mk7.rpc('admin_upsert_products', { p_products: payload, p_prune_variants: true });
+  const still = (await svc.from('products').select('sku_code, mrp_price, dp_price, is_active, product_variants(price_delta)').eq('id', id).maybeSingle()).data;
+  check('013 marketing is hard-blocked in Postgres: no price / SKU / status change, no create or delete', (priceW.data?.length ?? 0) === 0 && (deltaW.data?.length ?? 0) === 0 && !!insP.error && !!insV.error && (delP.data?.length ?? 0) === 0 && (delV.data?.length ?? 0) === 0 && !!rpc.error && still?.sku_code === SKU && still.mrp_price === 1700 && still.dp_price === 1100 && still.is_active === true && still.product_variants.length === 2, { priceW: priceW.data, insP: insP.data, delP: delP.data, rpc: rpc.data, still });
+
+  const banner = `banners/both-zm${Date.now().toString(36)}`;
+  const bannerUp = await mk7.storage.from('product-images').upload(`${banner}.webp`, webp(), { contentType: 'image/webp' });
+  const videoUp = await mk7.storage.from('hero-videos').upload(`${banner}.mp4`, new Blob([new Uint8Array(32)], { type: 'video/mp4' }), { contentType: 'video/mp4' });
+  const oddUp = await mk7.storage.from('product-images').upload(`misc/${crypto.randomUUID()}.webp`, webp(), { contentType: 'image/webp' });
+  const prevHero = (await svc.from('app_settings').select('value').eq('key', 'hero_banners').maybeSingle()).data;
+  const heroW = await mk7.from('app_settings').upsert({ key: 'hero_banners', value: prevHero?.value ?? {} }, { onConflict: 'key' }).select('key');
+  const companyW = await mk7.from('app_settings').upsert({ key: 'company_profile', value: { name: 'Hacked' } }, { onConflict: 'key' }).select('key');
+  const bankW = await mk7.from('app_settings').update({ value: {} }).eq('key', 'company_bank_details').select('key');
+  check('013 marketing uploads Home banner images and videos and writes hero_banners only', !bannerUp.error && !videoUp.error && !!oddUp.error && !heroW.error && !!companyW.error && (bankW.data?.length ?? 0) === 0, { bannerUp: bannerUp.error, videoUp: videoUp.error, heroW: heroW.error, companyW: companyW.data, bankW: bankW.data });
+  if (!prevHero) await svc.from('app_settings').delete().eq('key', 'hero_banners');
+  await svc.storage.from('product-images').remove([`${banner}.webp`, photo]);
+  await svc.storage.from('hero-videos').remove([`${banner}.mp4`]);
+
+  // the manager who holds it switches it for their own marketing person
+  const mk7Id = user('EMP-007').id;
+  const flags = (await svc.from('profiles').select('permissions').eq('id', mk7Id).single()).data!.permissions as Record<string, boolean>;
+  const off = await vm.from('profiles').update({ permissions: { ...flags, manage_media: false } }).eq('id', mk7Id).select('permissions');
+  const blockedRpc = await mk7.rpc('update_product_media', { p_product_id: id, p_description: 'after off', p_specs: {} });
+  const on = await vm.from('profiles').update({ permissions: flags }).eq('id', mk7Id).select('permissions');
+  check('013 VN1004 switches manage_media off and on for their marketing person (off = refused)', off.data?.[0]?.permissions.manage_media === false && !!blockedRpc.error && on.data?.[0]?.permissions.manage_media === true, { off: off.error ?? off.data, on: on.error ?? on.data, blockedRpc: blockedRpc.error });
+
+  // role ceiling: whatever the owner (service role) forces on, Digital Marketing never gets dealer price or pricing rights
+  const forcedAll = await svc.from('profiles').update({ permissions: Object.fromEntries(PERMISSIONS.map((k) => [k, true])) }).eq('id', mk7Id).select('permissions').single();
+  const f = (forcedAll.data?.permissions ?? {}) as Record<string, boolean>;
+  const ts = effectivePermissions('marketing_staff', 'Sales & Marketing', Object.fromEntries(PERMISSIONS.map((k) => [k, true])));
+  check('013 marketing_staff ceiling (SQL = TS): MRP and claims allowed; never DP, products, customers, orders, stock or team', f.view_mrp && f.log_claims && f.manage_media && !f.view_dp && !f.manage_products && !f.manage_customers && !f.create_orders && !f.verify_stock && !f.manage_team && PERMISSIONS.every((k) => f[k] === ts[k]), { sql: f, ts, error: forcedAll.error });
+  await svc.from('profiles').update({ permissions: flags }).eq('id', mk7Id);
+  const team = await vm.from('profiles').select('role').eq('id', mk7Id).eq('manager_id', user('VN1004').id);
+  const dp = await vm.from('profiles').update({ permissions: { ...flags, view_mrp: true, view_dp: true } }).eq('id', mk7Id).select('permissions');
+  check('013 VN1004 manages the marketing_staff person; dealer price stays off even when VN1004 switches it on', team.data?.[0]?.role === 'marketing_staff' && dp.data?.[0]?.permissions.view_dp === false, { team: team.data, dp: dp.error ?? dp.data });
+  await svc.from('profiles').update({ permissions: flags }).eq('id', mk7Id);
+
+  // warehouse can never be granted either flag
+  for (const code of ['IN1026', 'EMP-003']) {
+    const before = (await svc.from('profiles').select('permissions').eq('employee_code', code).single()).data!.permissions as Record<string, boolean>;
+    const forced = await svc.from('profiles').update({ permissions: { ...before, view_mrp: true, view_dp: true, manage_products: true, manage_media: true } }).eq('employee_code', code).select('permissions').single();
+    check(`013 ${code}: manage_media and manage_products are stored false even when forced on`, forced.data?.permissions.manage_media === false && forced.data.permissions.manage_products === false, forced.error ?? forced.data);
+    await svc.from('profiles').update({ permissions: before }).eq('employee_code', code);
+  }
+  const whRpc = await warehouse.rpc('update_product_media', { p_product_id: id, p_description: 'wh', p_specs: {} });
+  const whVar = await warehouse.rpc('update_variant_media', { p_variant_id: a?.id, p_images: [], p_is_hero: true });
+  check('013 warehouse cannot call the media RPCs', !!whRpc.error && !!whVar.error, { whRpc: whRpc.data, whVar: whVar.data });
+
+  await svc.from('products').delete().eq('id', id);
+}
+
+// ---- 016: Staff photos & IDs (media people), data layer ----
+const MEDIA_STAFF_KEYS = ['avatar_path', 'department', 'designation', 'employee_code', 'full_name', 'id', 'id_card_token', 'is_active', 'organisation', 'phone', 'role', 'show_phone_on_card'];
+
+async function checks016({ svc }: { svc: ReturnType<typeof mk> }) {
+  const user = (code: string) => DEV_USERS.find((u) => u.code === code)!;
+  const login = (code: string) => signIn(code, user(code).password);
+  const [mk7, owner] = [await login('EMP-007'), await login('EMP-001')];
+  type Row = { id: string; employee_code: string; full_name: string; designation: string | null; organisation: string | null; role: string; phone: string | null; show_phone_on_card: boolean; avatar_path: string | null };
+  const everything = async (id: string) => (await svc.from('profiles').select('*').eq('id', id).single()).data as Record<string, unknown>;
+  const webp = () => new Blob([new Uint8Array([82, 73, 70, 70, 0, 0, 0, 0, 87, 69, 66, 80])], { type: 'image/webp' });
+  const args = (r: Row, change: Record<string, unknown> = {}) => ({
+    p_target_id: r.id, p_full_name: r.full_name, p_designation: r.designation, p_organisation: r.organisation,
+    p_phone: r.phone, p_show_phone_on_card: r.show_phone_on_card, p_avatar_path: r.avatar_path, ...change,
+  });
+
+  const listed = await mk7.rpc('list_staff_for_media');
+  const rows = (listed.data ?? []) as Row[];
+  check(
+    '016 marketing lists staff with card fields only; the owner (EMP-001) is never in it',
+    !listed.error && rows.length > 3 && !rows.some((r) => r.employee_code === 'EMP-001' || r.role === 'super_admin') && Object.keys(rows[0]).sort().join() === MEDIA_STAFF_KEYS.join(),
+    listed.error ?? { count: rows.length, keys: Object.keys(rows[0] ?? {}) },
+  );
+
+  const target = rows.find((r) => r.employee_code === 'EMP-002')!;
+  const before = await everything(target.id);
+  const path = `${target.id}/smoke016.webp`;
+  const bucket = mk7.storage.from('staff-avatars');
+  const up = await bucket.upload(path, webp(), { contentType: 'image/webp' });
+  const over = await bucket.update(path, webp(), { contentType: 'image/webp' });
+  const saved = await mk7.rpc('update_staff_media_profile', args(target, { p_avatar_path: path, p_designation: 'Smoke Designer' }));
+  const after = await everything(target.id);
+  const changed = Object.keys(after).filter((k) => JSON.stringify(after[k]) !== JSON.stringify(before[k]) && k !== 'updated_at').sort();
+  check(
+    '016 marketing uploads and overwrites a portrait, then saves avatar_path + designation; nothing else changes',
+    !up.error && !over.error && !saved.error && saved.data === before.avatar_path && after.avatar_path === path && after.designation === 'Smoke Designer' && changed.join() === 'avatar_path,designation',
+    { up: up.error, over: over.error, saved: saved.error, changed },
+  );
+
+  const ownerId = user('EMP-001').id;
+  const ownerBefore = await everything(ownerId);
+  const ownerRpc = await mk7.rpc('update_staff_media_profile', args({ ...target, id: ownerId }, { p_full_name: 'Not the owner', p_avatar_path: null }));
+  const ownerUp = await bucket.upload(`${ownerId}/smoke016.webp`, webp(), { contentType: 'image/webp' });
+  check(
+    '016 marketing is hard-blocked from the owner: no profile change, no file in the owner folder',
+    ownerRpc.error?.code === '42501' && !!ownerUp.error && JSON.stringify(await everything(ownerId)) === JSON.stringify(ownerBefore),
+    { rpc: ownerRpc.error, up: ownerUp.error },
+  );
+
+  const direct = await mk7.from('profiles').update({ role: 'manager', permissions: { view_dp: true }, is_active: false }).eq('id', target.id).select('id');
+  const self = await mk7.from('profiles').update({ role: 'super_admin' }).eq('id', user('EMP-007').id).select('id');
+  const extra = await mk7.rpc('update_staff_media_profile', { ...args(target), p_role: 'manager' });
+  const outside = await mk7.rpc('update_staff_media_profile', args(target, { p_avatar_path: `${ownerId}/x.webp` }));
+  const org = await mk7.rpc('update_staff_media_profile', args(target, { p_organisation: 'Elsewhere Ltd' }));
+  const now = await everything(target.id);
+  check(
+    '016 marketing cannot alter role, permissions or is_active, point a photo elsewhere or invent an organisation',
+    (direct.data?.length ?? 0) === 0 && (self.data?.length ?? 0) === 0 && !!extra.error && !!outside.error && !!org.error && now.role === before.role && now.is_active === before.is_active && JSON.stringify(now.permissions) === JSON.stringify(before.permissions),
+    { direct: direct.data, self: self.data, extra: extra.error, outside: outside.error, org: org.error },
+  );
+
+  // the exception inside the profile write guard lasts only for the RPC's own write
+  const team = rows.find((r) => r.employee_code === 'IN1027')!;
+  const vm = await login('VN1004');
+  const mgr = await vm.rpc('update_staff_media_profile', args(team));
+  const mgrRaw = await vm.from('profiles').update({ role: 'manager' }).eq('id', user('EMP-007').id).select('id');
+  check('016 a manager with media rights may use the RPC but gains no profile rights from it', !mgr.error && (!!mgrRaw.error || (mgrRaw.data?.length ?? 0) === 0), { mgr: mgr.error, mgrRaw: mgrRaw.data ?? mgrRaw.error });
+
+  const byOwner = await owner.rpc('update_staff_media_profile', args(target, { p_avatar_path: before.avatar_path as string | null }));
+  check('016 the owner may use the studio RPC too', !byOwner.error && (await everything(target.id)).avatar_path === before.avatar_path, byOwner.error);
+
+  for (const code of ['IN1026', 'EMP-003', 'EMP-002', 'EMP-005']) {
+    const c = await login(code);
+    const other = target.employee_code === code ? team : target;
+    const l = await c.rpc('list_staff_for_media');
+    const w = await c.rpc('update_staff_media_profile', args(other, { p_designation: 'Nope' }));
+    const f = await c.storage.from('staff-avatars').upload(`${other.id}/smoke016-no.webp`, webp(), { contentType: 'image/webp' });
+    check(`016 ${code} (no media rights) is refused the list, the update and another person's photo folder`, l.error?.code === '42501' && w.error?.code === '42501' && !!f.error, { list: l.data, write: w.error, upload: f.error });
+  }
+  const anonList = await mk(ANON_KEY).rpc('list_staff_for_media');
+  check('016 anon cannot call the studio RPCs', !!anonList.error, anonList.data);
+
+  const gone = await bucket.remove([path]);
+  check('016 marketing removes a portrait file', !gone.error && gone.data?.length === 1, gone.error ?? gone.data);
+  await svc.from('profiles').update({ designation: before.designation, avatar_path: before.avatar_path }).eq('id', target.id);
+}
+
 async function main() {
   const [admin, sales, wh] = DEV_USERS;
   const anon = mk(ANON_KEY); // used for auth calls only (it keeps the session it signs in)
@@ -357,7 +629,7 @@ async function main() {
     blood_group: 'b+',
     doj: '2026-07-01',
     role: 'warehouse_staff',
-    password: 'Store@12345',
+    password: DEV_STAFF_PASSWORD,
   });
   check(
     'employeeSchema accepts the real card and normalises it',
@@ -378,7 +650,7 @@ async function main() {
   check('DB rejects a malformed blood group', !!badBlood.error, badBlood);
   const badPhone = await a.from('profiles').update({ emergency_phone: '12345' }).eq('employee_code', 'IN1026');
   check('DB rejects a malformed emergency phone', !!badPhone.error, badPhone);
-  const thLogin = await mk(ANON_KEY).auth.signInWithPassword({ email: email('IN1026'), password: 'Store@12345' });
+  const thLogin = await mk(ANON_KEY).auth.signInWithPassword({ email: email('IN1026'), password: DEV_STAFF_PASSWORD });
   if (thLogin.data.session) check('IN1026 signs in with its seeded password', true);
   else console.log('NOTE  IN1026 no longer accepts the seeded password (changed locally); skipping that check');
 
@@ -484,6 +756,10 @@ async function main() {
     const m009 = read('009_catalogue_editor_and_claim_video.sql');
     const m010 = read('010_delivered_order_claims.sql');
     const m011 = read('011_launch_hardening_and_expo_flows.sql');
+    const m013 = read('013_digital_marketing_role_and_media.sql');
+    const m014 = read('014_public_staff_card.sql');
+    const m015 = read('015_own_card_and_token_strength.sql');
+    const m016 = read('016_staff_media_studio.sql');
     const m001 = read('001_initial_schema.sql');
     const m002 = read('002_rls_policies.sql');
     const blockOf = (src: string, tag: string) => {
@@ -492,10 +768,14 @@ async function main() {
       return s >= 0 && e > s ? src.slice(s, e) : null;
     };
     const mirrors: [string, string, string][] = [
-      ['008:enum', m008, m001], ['008:columns', m008, m001], ['008:functions', m008, m001], ['008:policies', m008, m002],
+      ['013:enum', m013, m001], ['008:enum', m008, m001], ['008:columns', m008, m001], ['008:functions', m008, m001], ['008:policies', m008, m002],
       ['009:claims', m009, m001], ['009:upsert', m009, m001], ['009:bucket', m009, m001], ['009:access', m009, m002],
       ['010:claims', m010, m001], ['010:access', m010, m002],
       ['011:schema', m011, m001], ['011:access', m011, m002],
+      ['013:schema', m013, m001], ['013:access', m013, m002],
+      ['014:schema', m014, m001], ['014:access', m014, m002],
+      ['015:schema', m015, m001], ['015:access', m015, m002],
+      ['016:schema', m016, m001], ['016:access', m016, m002],
     ];
     for (const [tag, source, mirror] of mirrors) {
       const src = blockOf(source, tag);
@@ -529,10 +809,10 @@ async function main() {
     const pid = probe.data.user!.id;
     await svc.from('profiles').insert({ id: pid, employee_code: 'SMK-PERM', full_name: 'Smoke perm', role: 'sales_staff', is_active: true, approval_status: 'APPROVED' });
     const allTrue = Object.fromEntries(PERMISSIONS.map((k) => [k, true]));
-    const flagSets: Record<string, boolean>[] = [allTrue, {}, { view_dp: true }, { view_mrp: true, create_orders: true, verify_stock: true }, { view_mrp: true, view_dp: true, manage_products: true, manage_team: true }];
+    const flagSets: Record<string, boolean>[] = [allTrue, {}, { view_dp: true }, { view_mrp: true, create_orders: true, verify_stock: true }, { view_mrp: true, view_dp: true, manage_products: true, manage_team: true }, { view_catalogue: true, manage_media: true }];
     const mismatches: unknown[] = [];
     let cases = 0;
-    for (const role of ['super_admin', 'manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff']) {
+    for (const role of ['super_admin', 'manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff', 'marketing_staff']) {
       for (const department of ['Sales', 'Warehouse & Logistics', 'Production', null]) {
         await svc.from('profiles').update({ role, department }).eq('id', pid);
         for (const flags of flagSets) {
@@ -543,7 +823,7 @@ async function main() {
         }
       }
     }
-    check(`SQL clamp equals TS effectivePermissions for ${cases} role × department × flag cases`, mismatches.length === 0 && cases === 120, mismatches.slice(0, 3));
+    check(`SQL clamp equals TS effectivePermissions for ${cases} role × department × flag cases`, mismatches.length === 0 && cases === 168, mismatches.slice(0, 3));
     await svc.auth.admin.deleteUser(pid);
   }
 
@@ -665,7 +945,7 @@ async function main() {
     check('plan: warehouse manager IN1026 has manage_team, view_catalogue, log_claims and NO view_mrp / view_dp (verify_stock is clamped off: it needs prices)', eq(flagList('IN1026'), ['view_catalogue', 'log_claims', 'manage_team']) && of('IN1026').clamped.includes('verify_stock'), { flags: flagList('IN1026'), clamped: of('IN1026').clamped });
     check(
       'plan: sales manager VN1004, accounts manager IN1037 and production manager IN1002 get exactly the flags in the brief',
-      eq(flagList('VN1004'), ['view_catalogue', 'view_mrp', 'view_dp', 'manage_customers', 'create_orders', 'verify_stock', 'log_claims', 'manage_team']) &&
+      eq(flagList('VN1004'), ['view_catalogue', 'view_mrp', 'view_dp', 'manage_customers', 'create_orders', 'verify_stock', 'log_claims', 'manage_products', 'manage_team', 'manage_media']) &&
         eq(flagList('IN1037'), ['view_catalogue', 'view_mrp', 'view_dp', 'verify_stock', 'manage_team']) &&
         eq(flagList('IN1002'), ['view_catalogue', 'log_claims', 'manage_team']),
     );
@@ -684,8 +964,8 @@ async function main() {
     check('the department filter pills are the four departments in the brief', eq([...DEPARTMENTS], ['Sales & Marketing', 'Warehouse & Logistics', 'Production', 'Accounts & Admin']));
 
     // doors: the same role rule the sign-in action, lookup and passkey routes use
-    const ALL_ROLES = ['super_admin', 'manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff', 'dealer_owner', 'dealer_staff'];
-    check('/login (staff door) refuses super_admin and dealers; /owner/login admits only super_admin', ALL_ROLES.filter((r) => roleAllowedInPortal('staff', r)).join() === 'manager,sales_staff,warehouse_staff,accounts_staff,production_staff' && ALL_ROLES.filter((r) => roleAllowedInPortal('owner', r)).join() === 'super_admin');
+    const ALL_ROLES = ['super_admin', 'manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff', 'marketing_staff', 'dealer_owner', 'dealer_staff'];
+    check('/login (staff door) refuses super_admin and dealers; /owner/login admits only super_admin', ALL_ROLES.filter((r) => roleAllowedInPortal('staff', r)).join() === 'manager,sales_staff,warehouse_staff,accounts_staff,production_staff,marketing_staff' && ALL_ROLES.filter((r) => roleAllowedInPortal('owner', r)).join() === 'super_admin');
 
     // switches: what the owner / manager UI shows and allows
     const sw = permissionStates('warehouse_staff', 'Warehouse & Logistics', defaultPermissions('warehouse_staff'));
@@ -711,7 +991,7 @@ async function main() {
     const igMy = await ig.rpc('my_permissions');
     check('IN1026: manager with manage_team, catalogue and claims; no MRP, no dealer price, no customers, no orders', !igMy.error && igMy.data.manage_team && igMy.data.view_catalogue && igMy.data.log_claims && !igMy.data.view_mrp && !igMy.data.view_dp && !igMy.data.manage_customers && !igMy.data.create_orders && !igMy.data.verify_stock, igMy.data);
     const vmMy = await vm.rpc('my_permissions');
-    check('VN1004: manager with every sales flag including dealer price', !vmMy.error && vmMy.data.manage_team && vmMy.data.view_dp && vmMy.data.view_mrp && vmMy.data.create_orders && vmMy.data.manage_customers && !vmMy.data.manage_products, vmMy.data);
+    check('VN1004: manager with every sales flag including dealer price', !vmMy.error && vmMy.data.manage_team && vmMy.data.view_dp && vmMy.data.view_mrp && vmMy.data.create_orders && vmMy.data.manage_customers && vmMy.data.manage_products && vmMy.data.manage_media, vmMy.data);
     const igTeam = await ig.from('profiles').select('employee_code').eq('manager_id', ig1026);
     check('IN1026 sees IN1032 in their team and nobody from sales', !igTeam.error && igTeam.data!.some((r) => r.employee_code === 'IN1032') && !igTeam.data!.some((r) => r.employee_code === 'IN1027'), igTeam.error ?? igTeam.data);
 
@@ -779,14 +1059,28 @@ async function main() {
 
   // home routes for the seeded people (same helper the sign-in action and passkey route use)
   const editorUser = DEV_USERS.find((u) => u.code === 'EMP-006')!;
-  check('getHomeRouteForUser: owner /admin/employees, manager /team, sales /catalogue, accounts /orders, warehouse /scan, catalogue editor /admin/products', [
-    getHomeRouteForUser({ role: 'super_admin', permissions: defaultPermissions('super_admin') }),
-    getHomeRouteForUser({ role: 'manager', permissions: effectivePermissions('manager', 'Sales', DEV_MANAGER_FLAGS) }),
-    getHomeRouteForUser({ role: 'sales_staff', permissions: defaultPermissions('sales_staff') }),
-    getHomeRouteForUser({ role: 'accounts_staff', permissions: defaultPermissions('accounts_staff') }),
-    getHomeRouteForUser({ role: 'warehouse_staff', permissions: defaultPermissions('warehouse_staff') }),
-    getHomeRouteForUser({ role: 'sales_staff', permissions: effectivePermissions('sales_staff', editorUser.department, editorUser.permissions) }),
+  const landingProfiles = [
+    { role: 'super_admin', permissions: defaultPermissions('super_admin') },
+    { role: 'manager', permissions: effectivePermissions('manager', 'Sales', DEV_MANAGER_FLAGS) },
+    { role: 'sales_staff', permissions: defaultPermissions('sales_staff') },
+    { role: 'accounts_staff', permissions: defaultPermissions('accounts_staff') },
+    { role: 'warehouse_staff', permissions: defaultPermissions('warehouse_staff') },
+    { role: 'production_staff', permissions: defaultPermissions('production_staff') },
+    { role: 'sales_staff', permissions: effectivePermissions('sales_staff', editorUser.department, editorUser.permissions) },
+  ] as const;
+  check('getHomeRouteForUser: every role (owner, manager, sales, accounts, warehouse, production, editor) lands on Home (/)', landingProfiles.every((p) => getHomeRouteForUser(p) === '/') && getHomeRouteForUser(null) === '/login');
+  check('getStartScreenForUser (Home "Go to my start screen"): owner /admin/employees, manager /team, sales /catalogue, accounts /orders, warehouse /scan, catalogue editor /admin/products', [
+    getStartScreenForUser(landingProfiles[0]),
+    getStartScreenForUser(landingProfiles[1]),
+    getStartScreenForUser(landingProfiles[2]),
+    getStartScreenForUser(landingProfiles[3]),
+    getStartScreenForUser(landingProfiles[4]),
+    getStartScreenForUser(landingProfiles[6]),
   ].join() === '/admin/employees,/team,/catalogue,/orders,/scan,/admin/products');
+
+  await checks013({ warehouse: w, svc });
+  await checks014({ warehouse: w, svc });
+  await checks016({ svc });
 
   // ---- Update 3 (data layer): catalogue editor (manage_products), claim videos, structured specs, typo-tolerant search ----
   const ce = await signIn(editorUser.code, editorUser.password);
@@ -950,6 +1244,9 @@ async function main() {
     };
 
     const pathOf = (res: Response) => new URL(res.headers.get('location') ?? '/', APP).pathname;
+    // A page under a loading.tsx streams its skeleton first, so its refusal is an in-stream redirect (200 + NEXT_REDIRECT, no data)
+    // instead of a 307. Either counts as refused; `to` is the denied target both forms must name.
+    const refusedTo = async (res: Response, to = '/?denied=') => (res.status === 307 && pathOf(res) === '/' && (res.headers.get('location') ?? '').includes(to.slice(1))) || (res.status === 200 && (await res.text()).includes(`NEXT_REDIRECT;replace;${to}`));
     const ownerLogin = await call('/owner/login');
     const ownerHtml = await ownerLogin.text();
     check('/owner/login is public, renders the owner form, has no scanner and is noindex', ownerLogin.status === 200 && ownerHtml.includes('Owner ID') && !/Scan ID card/.test(ownerHtml) && /noindex/.test(ownerHtml), ownerLogin.status);
@@ -999,6 +1296,52 @@ async function main() {
     check('lookup: a VN manager ID is found on /login', lookupManager.json.found === true && lookupManager.json.employee_code === 'VN1004', lookupManager.json);
     const lookupManagerOwner = await postJson('/api/auth/employee-lookup', { employee_code: 'VN1004', portal: 'owner' });
     check('lookup: a manager on the owner portal gets the unknown-ID answer', JSON.stringify(lookupManagerOwner.json) === JSON.stringify(lookupUnknown.json), lookupManagerOwner.json);
+
+    // ---- 014: the public ID card ----
+    {
+      const t = await cardTokens(createClient(API_URL, SERVICE_ROLE_KEY, opts));
+      const th = t.get('IN1026')!;
+      const page = await call(`/id/${th.id_card_token}`);
+      const html = await page.text();
+      const scripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1]);
+      const bundle = (await Promise.all(scripts.map(async (src) => (await call(src.replace(/&amp;/g, '&'))).text()))).join('\n');
+      const APP_ROUTES = /\/owner\/login|\/login|\/catalogue/;
+      check('014 /id/<token> is public: 200, name, Verified, portrait, noindex, no-store', page.status === 200 && html.includes(th.full_name) && html.includes('Verified employee') && /<img[^>]+staff-avatars/.test(html) && /noindex, nofollow/.test(html) && /no-store/.test(page.headers.get('cache-control') ?? ''), { status: page.status, cache: page.headers.get('cache-control') });
+      check('014 the card page names no app: no sign-in, app route, manifest, install prompt or price key', !APP_ROUTES.test(html) && !/Sign in|Staff login|Open app|manifest\.webmanifest|beforeinstallprompt|href="\/(scan|orders|customers|admin|team|account)?"/i.test(html) && !/dp_price|mrp_price|price_delta/.test(html), html.match(APP_ROUTES)?.[0]);
+      check('014 the card page scripts name no app route', scripts.length > 0 && !APP_ROUTES.test(bundle), { hit: bundle.match(new RegExp(`.{0,80}(${APP_ROUTES.source}).{0,40}`))?.[0] });
+      check('014 no phone number while the switch is off, and no contact file', !!th.phone && !html.includes(th.phone) && !/tel:|wa\.me/.test(html) && (await call(`/id/${th.id_card_token}/vcard`)).status === 404);
+      const gone = t.get('IN1001')!;
+      const goneRes = await call(`/id/${gone.id_card_token}`);
+      const goneHtml = await goneRes.text();
+      check('014 a switched-off card shows the inactive notice and no personal detail', goneRes.status === 200 && goneHtml.includes('ID card inactive') && !goneHtml.includes(gone.full_name) && !goneHtml.includes('IN1001') && !/tel:|staff-avatars/.test(goneHtml), goneRes.status);
+      const ownerCard = await call(`/id/${t.get('EMP-001')!.id_card_token}`);
+      const bad = await call('/id/invalid-token');
+      const badHtml = await bad.text();
+      check('014 the owner token and an invalid token are 404, still naming no app', ownerCard.status === 404 && bad.status === 404 && !APP_ROUTES.test(badHtml) && !/href="\/(scan)?"/.test(badHtml), { owner: ownerCard.status, bad: bad.status });
+
+      const ip = { 'x-forwarded-for': `10.14.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` };
+      const ask = async (body: unknown) => (await (await call('/api/auth/employee-lookup', { method: 'POST', body: JSON.stringify(body), headers: ip })).json()) as Record<string, unknown>;
+      const found = await ask({ cardToken: th.id_card_token, portal: 'staff' });
+      check('014 lookup by card token greets an active person with department and portrait', found.found === true && found.employee_code === 'IN1026' && typeof found.avatarUrl === 'string' && !!found.department, found);
+      const miss = JSON.stringify(await ask({ employee_code: 'ZZ9999', portal: 'staff' }));
+      const refused = [await ask({ cardToken: t.get('EMP-001')!.id_card_token, portal: 'staff' }), await ask({ cardToken: t.get('EMP-001')!.id_card_token, portal: 'owner' }), await ask({ cardToken: gone.id_card_token, portal: 'staff' }), await ask({ cardToken: '0'.repeat(48), portal: 'staff' })];
+      check('014 lookup: owner, switched-off and unknown card tokens get the unknown-ID answer', refused.every((r) => JSON.stringify(r) === miss), refused);
+      const typed = await ask({ employee_code: 'IN1026', portal: 'staff' });
+      check('014 a typed ID still returns no portrait or department', typed.found === true && !('avatarUrl' in typed) && !('department' in typed), typed);
+
+      const guesses = await Promise.all(['IN1027', 'VN1004'].map(async (c) => (await call(`/id/${c}`)).status));
+      check('015 an employee code is not a card link: /id/IN1027 and /id/VN1004 are 404', guesses.every((x) => x === 404), guesses);
+      const service = createClient(API_URL, SERVICE_ROLE_KEY, opts);
+      const spare = (await service.from('profiles').select('id, id_card_token').eq('employee_code', 'EMP-007').single()).data!;
+      const lead = await signIn('VN1004', DEV_USERS.find((u) => u.code === 'VN1004')!.password);
+      const fresh = await lead.rpc('rotate_id_card_token', { p_id: spare.id });
+      const [oldPage, newPage] = [(await call(`/id/${spare.id_card_token}`)).status, (await call(`/id/${fresh.data}`)).status];
+      check('015 after renewing, the old card link is 404 and the new one is 200', !fresh.error && oldPage === 404 && newPage === 200, { oldPage, newPage, error: fresh.error });
+      const flood = { 'x-forwarded-for': `10.15.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` };
+      const hits: number[] = [];
+      for (let i = 0; i < 31; i++) hits.push((await call('/id/invalid-token', { headers: flood })).status);
+      check('015 the card page is limited to 30 a minute per address, then 429', hits.slice(0, 30).every((x) => x === 404) && hits[30] === 429, hits.slice(-3));
+    }
 
     // session cookie for the app (same encoding @supabase/ssr writes)
     const cookieName = `sb-${new URL(API_URL).hostname.split('.')[0]}-auth-token`;
@@ -1071,13 +1414,13 @@ async function main() {
     const loginOpt4 = await postJson('/api/webauthn/login/options', { employee_code: TMP_STAFF, portal: 'staff' });
     const goodAssertion = device.assert(loginOpt4.json.options, origin, rpId, { counter: 5 });
     const loginOk = await postJson('/api/webauthn/login/verify', { challengeId: loginOpt4.json.challengeId, response: goodAssertion, portal: 'staff' });
-    check('login/verify signs the user in and returns the permission home (warehouse: /scan)', loginOk.res.status === 200 && loginOk.json.ok === true && loginOk.json.redirect === '/scan', loginOk.json);
+    check('login/verify signs the user in and lands on Home (warehouse too)', loginOk.res.status === 200 && loginOk.json.ok === true && loginOk.json.redirect === '/', loginOk.json);
     const minted = sessionCookies(loginOk.res);
     check('the passkey sign-in set a real Supabase session cookie', minted.startsWith(cookieName), minted.slice(0, 60));
     const home = await call('/', { cookie: minted });
     const homeHtml = await home.text();
-    // The warehouse Home is the price-free branch ("Catalogue pieces", no hero); Scan is the bottom-bar / sidebar tab, not a second card on Home.
-    check('that session opens the staff home (warehouse, role from the database)', home.status === 200 && homeHtml.includes('Catalogue pieces') && /href="\/scan"/.test(homeHtml) && !homeHtml.includes('Explore collection'), home.status);
+    // The warehouse Home is the price-free branch ("Catalogue pieces", photo-only hero); Scan is the bottom-bar / sidebar tab, not a second card on Home.
+    check('that session opens the staff home (warehouse, role from the database)', home.status === 200 && homeHtml.includes('Catalogue pieces') && /href="\/scan"/.test(homeHtml) && !/₹/.test(homeHtml), home.status);
     check('the passkey session is a warehouse session: no price data on the pages it loads', !/dp_price|mrp_price|₹/.test(homeHtml) && (await (await call('/catalogue', { cookie: minted })).text()).search(/dp_price|mrp_price|₹/) === -1);
     const adminForStaff = await call('/admin/products', { cookie: minted });
     check('the passkey staff session cannot open admin pages', adminForStaff.status === 307, adminForStaff.status);
@@ -1094,7 +1437,7 @@ async function main() {
     check('staff passkey login with ?next=/p/<SKU> returns straight to that product', nextOk.res.status === 200 && nextOk.json.redirect === `/p/${sample}`, nextOk.json);
     const loginOptEvil = await postJson('/api/webauthn/login/options', { employee_code: TMP_STAFF, portal: 'staff' });
     const nextBad = await postJson('/api/webauthn/login/verify', { challengeId: loginOptEvil.json.challengeId, response: device.assert(loginOptEvil.json.options, origin, rpId, { counter: 7 }), portal: 'staff', next: '/owner/login' });
-    check('staff passkey login rejects /owner/* next and falls back to home', nextBad.res.status === 200 && nextBad.json.redirect === '/scan', nextBad.json);
+    check('staff passkey login rejects /owner/* next and falls back to Home', nextBad.res.status === 200 && nextBad.json.redirect === '/', nextBad.json);
 
     // ---- owner: discoverable (no ID typed) 1-tap on the admin portal ----
     const adminCookie = await cookieFor(TMP_OWNER, tmpPassword);
@@ -1146,7 +1489,7 @@ async function main() {
     }
     for (const route of ['/customers', '/customers/new', `/customers/${SEEDED.rajesh}`, '/admin/leads']) {
       const r = await call(route, { cookie: whCookie });
-      check(`warehouse cannot open ${route}`, r.status === 307, r.status);
+      check(`warehouse cannot open ${route}`, await refusedTo(r), r.status);
     }
     const salesLeads = await call('/admin/leads', { cookie: salesCookie });
     check('sales cannot open /admin/leads (owner only)', salesLeads.status === 307, salesLeads.status);
@@ -1290,7 +1633,7 @@ async function main() {
     }
     for (const route of ['/orders', `/orders/${anyId}`]) {
       const w = await call(route, { cookie: whCookie });
-      check(`warehouse is redirected away from ${route.replace(anyId, ':id')}`, w.status === 307, w.status);
+      check(`warehouse is redirected away from ${route.replace(anyId, ':id')}`, await refusedTo(w), w.status);
     }
     const whHome = await (await call('/', { cookie: whCookie })).text();
     check('warehouse never sees an Orders link anywhere in its shell', !/href="\/orders/.test(whHome) && !/href="\/customers/.test(whHome));
@@ -1601,7 +1944,7 @@ async function main() {
       check('manager without view_dp: product page has no dealer price and no price toggle', !DP_LEAK.test(mgrProduct) && !/aria-label="Price view"/.test(mgrProduct));
       const accCustomers = await call('/customers', { cookie: accCookie });
       const accOrders = await call('/orders', { cookie: accCookie });
-      check('accounts: /customers is refused, /orders opens', accCustomers.status === 307 && accOrders.status === 200, { customers: accCustomers.status, orders: accOrders.status });
+      check('accounts: /customers is refused, /orders opens', (await refusedTo(accCustomers)) && accOrders.status === 200, { customers: accCustomers.status, orders: accOrders.status });
       const accApi = await postJson('/api/customers/search', { q: 'menon' }, accCookie);
       check('accounts: customer API refused (403)', accApi.res.status === 403, accApi.res.status);
       const accHome = await (await call('/', { cookie: accCookie })).text();
@@ -1617,7 +1960,7 @@ async function main() {
       const mRegOk = await postJson('/api/webauthn/register/verify', { challengeId: mReg.json.challengeId, response: mgrDevice.register(mReg.json.options, origin), deviceName: 'Smoke manager' }, mgrCookie);
       const mOpt = await postJson('/api/webauthn/login/options', { employee_code: mgrUser.code, portal: 'staff' });
       const mLogin = await postJson('/api/webauthn/login/verify', { challengeId: mOpt.json.challengeId, response: mgrDevice.assert(mOpt.json.options, origin, rpId, { counter: 1 }), portal: 'staff' });
-      check('manager passkey sign-in on /login lands on /team', mRegOk.res.status === 200 && mLogin.res.status === 200 && mLogin.json.redirect === '/team', mLogin.json);
+      check('manager passkey sign-in on /login lands on Home', mRegOk.res.status === 200 && mLogin.res.status === 200 && mLogin.json.redirect === '/', mLogin.json);
       const mOwnerOpt = await postJson('/api/webauthn/login/options', { employee_code: mgrUser.code, portal: 'owner' });
       check('manager ID gets no passkey options on the owner door (same 404 as unknown)', mOwnerOpt.res.status === 404, mOwnerOpt.json);
       const mOwnerOpt2 = await postJson('/api/webauthn/login/options', { portal: 'owner' });
@@ -1685,7 +2028,7 @@ async function main() {
       for (const [who, ck] of [['IN1026', igCookie], ['IN1032', iwCookie]] as const) {
         for (const route of ['/customers', '/customers/new', '/orders', '/admin/employees', '/admin/products', '/admin/leads']) {
           const r = await call(route, { cookie: ck });
-          check(`${who}: ${route} is refused on the server`, r.status === 307 && pathOf(r) === '/', { status: r.status, to: r.headers.get('location') });
+          check(`${who}: ${route} is refused on the server`, await refusedTo(r), { status: r.status, to: r.headers.get('location') });
         }
         for (const [route, body] of [['/api/customers/search', { q: 'menon' }], ['/api/customers/lookup', { mobile: '9847012345' }], ['/api/gst/verify', { gstin: '32AABCH1234A1Z5' }]] as const) {
           check(`${who}: ${route} answers 403`, (await postJson(route, body, ck)).res.status === 403);
@@ -1696,7 +2039,7 @@ async function main() {
       const igHome = await (await call('/', { cookie: igCookie })).text();
       check('IN1026 shell: Team and Scan, no Customers, Orders or admin link, no owner door', /href="\/team"/.test(igHome) && /href="\/scan"/.test(igHome) && !/href="\/customers"|href="\/orders"|href="\/admin/.test(igHome) && !/owner\/login/.test(igHome));
       const vmHome = await (await call('/', { cookie: vmCookie })).text();
-      check('VN1004 shell: Team, Customers and Orders tabs, no admin link', /href="\/team"/.test(vmHome) && /href="\/customers"/.test(vmHome) && /href="\/orders"/.test(vmHome) && !/href="\/admin/.test(vmHome));
+      check('VN1004 shell: Team, Customers and Orders, product pages, no owner admin link', /href="\/team"/.test(vmHome) && /href="\/customers"/.test(vmHome) && /href="\/orders"/.test(vmHome) && /href="\/admin\/products"/.test(vmHome) && !/href="\/admin\/(employees|leads|claims|settings)"/.test(vmHome));
 
       // a switched-off flag blocks the page on the server: take view_catalogue from IN1032 and catalogue, scan, product and search close
       await svc.from('profiles').update({ permissions: { log_claims: true } }).eq('employee_code', 'IN1032');
@@ -1749,14 +2092,14 @@ async function main() {
       check('Home: New customer visit sits in the customer bar once, Scan and Orders come from the nav (no repeated quick links or top-bar scan)', (homeSales.match(/New customer visit</g) ?? []).length === 1 && /href="\/scan"/.test(homeSales) && /href="\/orders"/.test(homeSales) && !/aria-label="Scan a QR code"/.test(homeSales));
       check('Home with no customer: Explore collection opens /catalogue (the chooser)', /href="\/catalogue"[^>]*>Explore collection/.test(homeSales));
       const homeCust = await page('/', `${rajeshCk}; indfurn_brand=WONDERWOOD`);
-      check('Home with a Wonderwud customer: Wonderwud hero and theme, CTA into that pool, the customer pill stays', /Furniture with natural character/.test(homeCust) && themeOf(homeCust) === 'wonderwud' && /href="\/catalogue\?brand=WONDERWOOD"[^>]*>Explore collection/.test(homeCust) && /Menon Furniture Mart/.test(homeCust));
+      check('Home with a Wonderwud customer: Wonderwud hero on the app palette (brand themes are catalogue-only), CTA into that pool, the customer pill stays', /Furniture with natural character/.test(homeCust) && themeOf(homeCust) === 'default' && /href="\/catalogue\?brand=WONDERWOOD"[^>]*>Explore collection/.test(homeCust) && /Menon Furniture Mart/.test(homeCust));
       const homeVesla = await page('/', `${salesCookie}; indfurn_brand=WESTLA`);
-      check('Home hero for VESLA reads "Furniture for modern living" with the Vividly Modern tagline', /Furniture for modern living/.test(homeVesla) && /Vividly Modern/.test(homeVesla) && themeOf(homeVesla) === 'vesla');
+      check('Home hero for VESLA reads "Furniture for modern living" with the Vividly Modern tagline, on the app palette', /Furniture for modern living/.test(homeVesla) && /Vividly Modern/.test(homeVesla) && themeOf(homeVesla) === 'default');
       check('the account button carries initials and the name', /aria-label="Account, Local Sales"/.test(homeSales) && />LS</.test(homeSales));
       const catSales = await page('/catalogue?brand=BOTH', salesCookie);
       check('catalogue shows the D2C / B2B switch for someone with view_dp', /aria-label="Price view"/.test(catSales) && />D2C</.test(catSales) && />B2B</.test(catSales));
       const whHome = await page('/', whCookie);
-      check('warehouse Home: no hero, no price switch, no prices', !/Explore collection/.test(whHome) && !/aria-label="Price view"/.test(whHome) && !/₹/.test(whHome));
+      check('warehouse Home: no price switch, no prices', !/aria-label="Price view"/.test(whHome) && !/₹/.test(whHome));
 
       // hero banners: stored as a path in app_settings (read through RLS), signed on the server, hostile paths ignored
       const prevBanners = await a.from('app_settings').select('value').eq('key', 'hero_banners').maybeSingle();
@@ -1859,6 +2202,69 @@ async function main() {
       const reviewId = await actionIdOf('/claims/new', 'reviewClaim', edCookie);
       const edReview = await runAction('/claims/new', reviewId, [{ id: crypto.randomUUID(), status: 'RESOLVED', resolution_note: '' }], edCookie);
       check('reviewClaim posted from a page the editor may open is refused by the action itself (owner only)', !!reviewId && edReview?.ok === false && /not allowed/.test(edReview?.error ?? ''), edReview);
+
+      // 013 over HTTP: what marketing (EMP-007) and the Sales Manager (VN1004) may open and post
+      {
+        const login013 = (code: string) => cookieFor(code, DEV_USERS.find((u) => u.code === code)!.password);
+        const mkCk = await login013('EMP-007');
+        const vmCk = await login013('VN1004');
+        for (const route of ['/admin/products', `/admin/products/${zzId}`, '/admin/products/banners']) {
+          const r = await call(route, { cookie: mkCk });
+          const body = await r.text();
+          check(`013 marketing opens ${route} with no price, add, import or delete control`, r.status === 200 && !PRICE_LEAK.test(body) && !/href="\/admin\/products\/(new|import)"|Delete product|Dealer price \(DP\)/.test(body), { status: r.status, leak: body.match(PRICE_LEAK)?.[0] });
+        }
+        for (const route of ['/admin/products/new', '/admin/products/import', '/admin/employees', '/admin/settings', '/admin/qr-studio']) {
+          const r = await call(route, { cookie: mkCk });
+          check(`013 marketing is refused ${route}`, r.status === 307 && pathOf(r) === '/', { status: r.status, to: r.headers.get('location') });
+        }
+        for (const route of ['/admin/products', '/admin/products/new', '/admin/products/import', '/admin/products/banners']) {
+          const r = await call(route, { cookie: vmCk });
+          check(`013 VN1004 opens ${route}`, r.status === 200, r.status);
+        }
+        // 016: Staff photos & IDs over HTTP
+        {
+          const studio = '/admin/staff-media';
+          for (const code of ['EMP-007', 'VN1004', 'EMP-001']) {
+            const r = await call(studio, { cookie: await login013(code) });
+            const body = await r.text();
+            check(`016 ${code} opens ${studio}: staff listed, no owner account, no price`, r.status === 200 && body.includes('EMP-002') && body.includes('active staff have portrait photos') && !/EMP-001\\?"[^{}]*id_card_token/.test(body) && !PRICE_LEAK.test(body), { status: r.status, leak: body.match(PRICE_LEAK)?.[0] });
+          }
+          for (const code of ['IN1026', 'EMP-003', 'EMP-002', 'EMP-005']) {
+            const r = await call(studio, { cookie: await login013(code) });
+            check(`016 ${code} is refused ${studio}`, r.status === 307 && pathOf(r) === '/', { status: r.status, to: r.headers.get('location') });
+          }
+          check('016 marketing Home links Staff photos & IDs', /href="\/admin\/staff-media"/.test(await (await call('/', { cookie: mkCk })).text()));
+          const saveStaff = await actionIdOf(studio, 'saveStaffMedia', mkCk);
+          const person = (await svc.from('profiles').select('id, full_name, designation, organisation, phone, show_phone_on_card, avatar_path').eq('employee_code', 'EMP-002').single()).data!;
+          const input = { ...person, designation: person.designation ?? '', organisation: person.organisation ?? '', phone: person.phone ?? '' };
+          const fine = await runAction(studio, saveStaff, [input], mkCk);
+          const smuggled = await runAction(studio, saveStaff, [{ ...input, role: 'super_admin' }], mkCk);
+          const atOwner = await runAction(studio, saveStaff, [{ ...input, id: DEV_USERS[0].id, avatar_path: null }], mkCk);
+          check('016 studio action: saves card details; an extra role key and the owner are refused', fine?.ok === true && smuggled?.ok === false && atOwner?.ok === false, { saveStaff, fine, smuggled, atOwner });
+          await svc.from('profiles').update({ designation: person.designation, organisation: person.organisation, phone: person.phone }).eq('id', person.id);
+        }
+
+        const door = await postJson('/api/auth/employee-lookup', { employee_code: 'EMP-007', portal: 'staff' });
+        const ownerDoor = await postJson('/api/auth/employee-lookup', { employee_code: 'EMP-007', portal: 'owner' });
+        check('013 Digital Marketing is found on /login and not on /owner/login', door.json.found === true && ownerDoor.json.found === false, { door: door.json, ownerDoor: ownerDoor.json });
+        const home = await (await call('/', { cookie: mkCk })).text();
+        const catalogue = await (await call('/catalogue?brand=both', { cookie: mkCk })).text();
+        check('013 marketing Home and catalogue carry no price; Home links product photos and Home banners', !PRICE_LEAK.test(home) && !PRICE_LEAK.test(catalogue) && home.includes('Manage product photos') && /href="\/admin\/products\/banners"/.test(home) && !/href="\/(customers|orders)/.test(home), { home: home.match(PRICE_LEAK)?.[0], catalogue: catalogue.match(PRICE_LEAK)?.[0] });
+        const teamHtml = await (await call('/team', { cookie: vmCk })).text();
+        check('013 VN1004 /team lists the Digital Marketing person', teamHtml.includes('EMP-007'));
+
+        const page = `/admin/products/${zzId}`;
+        const mediaId = await actionIdOf(page, 'saveProductMedia', mkCk);
+        const zzNow = (await svc.from('products').select('description, specs, mrp_price, dp_price, product_variants(id, images, is_hero)').eq('id', zzId).single()).data!;
+        const media = { id: zzId, description: 'Described by marketing', specs: specsFromJson(zzNow.specs), variants: zzNow.product_variants.map((v) => ({ id: v.id, images: v.images, is_hero: v.is_hero })) };
+        const mediaSave = await runAction(page, mediaId, [media], mkCk);
+        const priceSmuggle = await runAction(page, mediaId, [{ ...media, mrp_price: 1 }], mkCk);
+        const full = await runAction(page, await actionIdOf(page, 'saveProduct', edCookie), [{ ...formInput, mrp_price: 7000 }], mkCk);
+        const del = await runAction(page, await actionIdOf(page, 'deleteProduct', edCookie), [zzId], mkCk);
+        const imp = await runAction(page, await actionIdOf('/admin/products/import', 'importProducts', edCookie), [[formInput]], mkCk);
+        const now = (await svc.from('products').select('description, mrp_price, dp_price').eq('id', zzId).maybeSingle()).data;
+        check('013 server actions: marketing saves media; price fields, saveProduct, delete and import are refused', mediaSave?.ok === true && priceSmuggle?.ok === false && full?.ok === false && del?.ok === false && imp?.ok !== true && now?.description === 'Described by marketing' && now.mrp_price === zzNow.mrp_price && now.dp_price === zzNow.dp_price, { mediaId, mediaSave, priceSmuggle, full, del, imp, now });
+      }
 
       // the product page: one spec table for sales and warehouse, Edit product only for the owner and editors
       const whProduct = await (await call(`/products/${zzId}`, { cookie: iwCookie })).text();
@@ -2009,7 +2415,7 @@ async function main() {
       );
       const offline = await call('/offline.html');
       const offlineText = await offline.text();
-      check('/offline.html: 200 static page with no prices and no owner reference', offline.status === 200 && /You are offline/.test(offlineText) && !PRICE_LEAK.test(offlineText) && !/owner/i.test(offlineText), offline.status);
+      check('/offline.html: 200 static page with no prices and no owner reference', offline.status === 200 && /You’re offline/.test(offlineText) && offlineText.includes('Try again') && !PRICE_LEAK.test(offlineText) && !/owner/i.test(offlineText), offline.status);
 
       // each door links its own app; the staff door and staff screens never name the owner app
       const loginHtml = await (await call('/login')).text();
@@ -2038,9 +2444,11 @@ async function main() {
 
       // the installed owner app reopened with a live session goes straight to the console; anyone else is sent to their own home
       const ownerReopen = await call('/owner/login', { cookie: adminCk });
-      check('owner app with a live owner session: /owner/login opens /admin/employees', [303, 307, 308].includes(ownerReopen.status) && pathOf(ownerReopen) === '/admin/employees', { status: ownerReopen.status, to: ownerReopen.headers.get('location') });
+      check('owner app with a live owner session: /owner/login opens Home', [303, 307, 308].includes(ownerReopen.status) && pathOf(ownerReopen) === '/', { status: ownerReopen.status, to: ownerReopen.headers.get('location') });
+      const ownerHome = await (await call('/', { cookie: adminCk })).text();
+      check('owner Home carries the Admin console (Staff, Products, Home banners one tap away)', /Admin console/.test(ownerHome) && ['/admin/employees', '/admin/products', '/admin/products/banners'].every((h) => ownerHome.includes(`href="${h}"`)));
       const salesOnOwnerDoor = await call('/owner/login', { cookie: salesCookie });
-      check('a signed-in salesperson on /owner/login is sent to their own home, never shown the owner form', [303, 307, 308].includes(salesOnOwnerDoor.status) && pathOf(salesOnOwnerDoor) === '/catalogue', { status: salesOnOwnerDoor.status, to: salesOnOwnerDoor.headers.get('location') });
+      check('a signed-in salesperson on /owner/login is sent to Home, never shown the owner form', [303, 307, 308].includes(salesOnOwnerDoor.status) && pathOf(salesOnOwnerDoor) === '/', { status: salesOnOwnerDoor.status, to: salesOnOwnerDoor.headers.get('location') });
 
       // warehouse (EMP-003, IN1026, IN1032): zero price data in every page, RSC payload, API and app file they can reach
       const whRoutes = ['/', '/catalogue', '/catalogue?brand=WESTLA', '/scan', '/claims', '/claims/new', `/products/${one.data!.id}`, `/p/${sample}`, '/api/search?q=chair', '/api/claims/eligible-orders', '/account', '/manifest.webmanifest', '/sw.js', '/offline.html'];
@@ -2059,6 +2467,8 @@ async function main() {
           }
         }
         check(`PWA pass, ${who} (warehouse): no mrp_price / dp_price / price_delta / ₹ in ${seen} HTML + RSC + JSON + app-file responses`, leaks.length === 0 && seen >= 24, leaks);
+        const home = await (await call('/', { cookie: ck })).text();
+        check(`${who} (warehouse) lands on a price-free Home with Scan QR, Log a claim and Browse catalogue one tap away`, !PRICE_LEAK.test(home) && ['Scan QR', 'Log a claim', 'Browse catalogue'].every((t) => home.includes(t)));
       }
     }
 
@@ -2108,7 +2518,7 @@ async function main() {
       }
 
       const accCustomers = await call('/customers', { cookie: accCk });
-      check('P2 /customers as accounts redirects to /?denied=manage_customers', accCustomers.status === 307 && to(accCustomers) === '/?denied=manage_customers' && (await html('/?denied=manage_customers', accCk)).includes('Customers and visits'), to(accCustomers));
+      check('P2 /customers as accounts redirects to /?denied=manage_customers', (await refusedTo(accCustomers, '/?denied=manage_customers')) && (await html('/?denied=manage_customers', accCk)).includes('Customers and visits'), to(accCustomers));
       check('P2 a hostile next falls back to /catalogue (the helper both visit actions use)', safeNextPath('//evil.com', '/catalogue') === '/catalogue' && safeNextPath('https://evil.com', '/catalogue') === '/catalogue' && safeNextPath(productPath, '/catalogue') === productPath);
 
       // strict MRP lock, whatever the cookies and the URL ask for
@@ -2136,22 +2546,16 @@ async function main() {
       check('P2 retail add to draft stores tier MRP and the MRP price, with a dealer cookie set', added.res.status === 200 && addedOrder?.pricing_tier === 'MRP' && Number(addedLine?.base_unit_price) === mrpBase, { status: added.res.status, addedOrder, addedLine });
       await svc.from('orders_quotes').update({ status: 'CANCELLED' }).eq('id', added.out.orderId ?? '');
 
-      // customer view
-      const foreign = `${salesCk}; ${b2bVisit}; indfurn_present=${encodePresentCookie(wh.id, '1234')}`;
-      const foreignRes = await call('/catalogue?brand=BOTH', { cookie: foreign });
-      const foreignHtml = await foreignRes.text();
-      check('P2 a customer-view cookie made by another account is ignored (B2B switch still there) and dropped', foreignHtml.includes('aria-label="Price view"') && !foreignHtml.includes('Staff exit') && foreignRes.headers.getSetCookie().some((c) => c.startsWith('indfurn_present=;')), foreignRes.headers.getSetCookie());
-      const presenting = `${salesCk}; ${b2bVisit}; indfurn_present=${encodePresentCookie(sales.id, '1234')}`;
-      const pList = await html('/catalogue?brand=BOTH', presenting);
-      const pProd = await html(productPath, presenting);
-      const pOrders = await call('/orders', { cookie: presenting });
-      const pCustomers = await call('/customers', { cookie: presenting });
-      const pAdd = await call('/api/orders/items', { method: 'POST', body: JSON.stringify({ product_id: one.data!.id, variant_id: variant.id, qty: 1 }), cookie: presenting });
+      // customer view is retired: no entry point, and a leftover cookie changes nothing and is dropped
+      const leftover = `${salesCk}; ${b2bVisit}; indfurn_present=old.cookie.value.sig`;
+      const leftoverRes = await call('/catalogue?brand=BOTH', { cookie: leftover });
+      const leftoverHtml = await leftoverRes.text();
+      const leftoverOrders = await call('/orders', { cookie: leftover });
       check(
-        'P2 customer view over a B2B visit: no dealer price or staff chrome; /orders and /customers go to /catalogue; adding to a draft is 403',
-        [pList, pProd].every((b) => noDp(b) && b.includes('Staff exit') && !b.includes('Add to draft') && !b.includes('aria-label="Price view"')) &&
-          !pProd.includes('Product code') && pOrders.status === 307 && pathOf(pOrders) === '/catalogue' && pCustomers.status === 307 && pathOf(pCustomers) === '/catalogue' && pAdd.status === 403,
-        { dp: [noDp(pList), noDp(pProd)], orders: pOrders.status, customers: pCustomers.status, add: pAdd.status, code: pProd.includes('Product code') },
+        'P2 customer view is gone: no "Customer view" control, a leftover indfurn_present cookie is dropped and /orders still opens',
+        leftoverHtml.includes('aria-label="Price view"') && !leftoverHtml.includes('Customer view') && !leftoverHtml.includes('Staff exit') &&
+          leftoverRes.headers.getSetCookie().some((c) => c.startsWith('indfurn_present=;')) && leftoverOrders.status === 200,
+        { cookies: leftoverRes.headers.getSetCookie(), orders: leftoverOrders.status },
       );
     }
 
@@ -2281,11 +2685,13 @@ async function main() {
       const visitCk = visitCookie(hand.customer_id, hand.visit_id);
       const two = (await svc.from('product_variants').select('id, product_id, products!inner(is_active)').eq('is_active', true).eq('products.is_active', true).limit(2)).data!;
       const first = await api('POST', '/api/orders/items', { product_id: two[0].product_id, variant_id: two[0].id, qty: 1 }, `${salesCk}; ${visitCk}`);
+      // The strip itself, not the name: next dev embeds server-side debug data (including rows this session just read) in the page.
+      const before = await (await call('/catalogue?brand=BOTH', { cookie: `${salesCk}; ${visitCk}` })).text();
       const handedOver = await act(`/customers/${hand.customer_id}`, 'handOverVisit', [vnUser.id], `${salesCk}; ${visitCk}`);
       const giver = await (await call('/catalogue?brand=BOTH', { cookie: `${salesCk}; ${visitCk}` })).text();
       const receiverHome = await (await call('/', { cookie: vnCk })).text();
       const whHome = await (await call('/', { cookie: whCk })).text();
-      check("P4 handover ends the giver's visit and shows on the receiver's Home only", handedOver?.ok === true && !giver.includes(handName) && receiverHome.includes('Handed to you') && receiverHome.includes(handName) && !whHome.includes('Handed to you'), { handedOver, giver: giver.includes(handName), receiver: receiverHome.includes(handName) });
+      check("P4 handover ends the giver's visit and shows on the receiver's Home only", handedOver?.ok === true && before.includes('End visit') && !giver.includes('End visit') && receiverHome.includes('Handed to you') && receiverHome.includes(handName) && !whHome.includes('Handed to you'), { handedOver, before: before.includes('End visit'), after: giver.includes('End visit'), receiver: receiverHome.includes(handName) });
 
       const vnVisit = `${vnCk}; ${visitCk}`;
       const second = await api('POST', '/api/orders/items', { product_id: two[1].product_id, variant_id: two[1].id, qty: 1 }, vnVisit);
@@ -2294,6 +2700,275 @@ async function main() {
       const edit = await api('PATCH', `/api/orders/${first.out.orderId}`, { op: 'update_item', item_id: lines[0]?.id, qty: 3 }, vnCk);
       check('P4 the receiver continues the same draft: a second line, an edit of the first, still created by the giver', second.res.status === 200 && second.out.orderId === first.out.orderId && lines.length === 2 && owner?.created_by === sales.id && edit.res.status === 200, { first: first.out, second: second.out, lines: lines.length, edit: edit.out });
       await svc.from('orders_quotes').update({ status: 'CANCELLED' }).eq('id', first.out.orderId);
+    }
+
+    // ---- Update 4: catalogue-only brand themes, phone caller card, repeat order ----
+    {
+      const salesCk = await cookieFor(sales.code, sales.password);
+      const whCk = await cookieFor(wh.code, wh.password);
+      const html = async (route: string, cookie: string) => (await call(route, { cookie })).text();
+
+      // brand palettes live on the catalogue and product screens only
+      const b2bPool = `${salesCk}; ${visitCookie(b2b.customer, await latestVisit(b2b.customer))}; indfurn_brand=WESTLA`;
+      const themed = /data-brand-theme="(vesla|wonderwud)"/;
+      const plain: string[] = [];
+      for (const route of ['/', '/orders', '/customers', '/claims', '/account']) if (themed.test(await html(route, b2bPool))) plain.push(route);
+      const vesla = await html('/catalogue?brand=WESTLA', b2bPool);
+      const wonder = await html('/catalogue?brand=WONDERWOOD', b2bPool);
+      check('U4 VESLA / Wonderwud palettes only on /catalogue: Home, orders, customers, claims and account stay on the app palette', plain.length === 0 && vesla.includes('data-brand-theme="vesla"') && wonder.includes('data-brand-theme="wonderwud"'), plain);
+      const doors = [await (await call('/login')).text(), await (await call('/owner/login')).text()];
+      check('U4 both sign-in doors carry no brand palette', doors.every((h) => !themed.test(h)));
+
+      // caller card data: open draft + recent documents, no money, never for warehouse
+      const look = await api('POST', '/api/customers/lookup', { mobile: '9000000502' }, salesCk);
+      const lookWh = await api('POST', '/api/customers/lookup', { mobile: '9000000502' }, whCk);
+      const raw = JSON.stringify(look.out);
+      check('U4 caller lookup returns the caller card (draft + recent) without any price or total', look.res.status === 200 && look.out.match?.id === retail.customer && Array.isArray(look.out.caller?.recent) && !DP.test(raw) && !/mrp_price|grand_total|subtotal|base_unit_price/.test(raw), raw.slice(0, 300));
+      check('U4 warehouse cannot use the caller lookup (403)', lookWh.res.status === 403, lookWh.res.status);
+
+      // repeatOrderToDraft keeps a retail customer on MRP, whatever cookie asks for dealer price
+      const actionIdOf = async (page: string, exportName: string, cookie: string) => {
+        await call(page, { cookie });
+        const manifest = path.join(process.cwd(), '.next', 'server', 'server-reference-manifest.json');
+        const text = fs.existsSync(manifest) ? decodeURIComponent(fs.readFileSync(manifest, 'utf8')) : '';
+        return new RegExp(`"id":"([0-9a-f]+)","exportedName":"${exportName}"`).exec(text.replace(/\\"/g, '"'))?.[1] ?? null;
+      };
+      const act = async (exportName: string, args: unknown[], cookie: string) => {
+        const id = await actionIdOf('/orders', exportName, cookie);
+        if (!id) return null;
+        const res = await fetch(`${APP}/orders`, {
+          method: 'POST',
+          redirect: 'manual',
+          headers: { 'next-action': id, 'content-type': 'text/plain;charset=UTF-8', accept: 'text/x-component', origin: new URL(APP).origin, cookie, 'x-forwarded-for': runIp },
+          body: JSON.stringify(args),
+        });
+        for (const line of (await res.text()).split('\n')) {
+          const row = /^[0-9a-f]+:(\{"ok":.*\})\s*$/.exec(line);
+          if (row) return JSON.parse(row[1]) as { ok?: boolean; error?: string; data?: { redirect?: string; added?: number } };
+        }
+        return null;
+      };
+      await svc.from('orders_quotes').update({ status: 'CANCELLED' }).eq('customer_id', retail.customer).eq('status', 'DRAFT');
+      const retailVisit = `${salesCk}; ${visitCookie(retail.customer, await latestVisit(retail.customer))}`;
+      const src = await api('POST', '/api/orders/items', { product_id: one.data!.id, variant_id: variant.id, qty: 2 }, retailVisit);
+      await svc.from('orders_quotes').update({ status: 'CANCELLED' }).eq('id', src.out.orderId ?? '');
+      const rep = await act('repeatOrderToDraft', [src.out.orderId], `${salesCk}; indfurn_price_mode=dealer`);
+      const newId = (rep?.data?.redirect ?? '').split('/').pop() ?? '';
+      const newOrder = (await svc.from('orders_quotes').select('pricing_tier, status, customer_id').eq('id', newId).maybeSingle()).data;
+      const newLine = (await svc.from('order_items').select('base_unit_price, requested_qty, discount_value').eq('order_id', newId).maybeSingle()).data;
+      check(
+        'U4 repeatOrderToDraft: a retail order repeats into a fresh MRP draft at today\'s MRP, same quantity, no copied discount',
+        rep?.ok === true && newId !== src.out.orderId && newOrder?.status === 'DRAFT' && newOrder?.pricing_tier === 'MRP' && newOrder?.customer_id === retail.customer && Number(newLine?.base_unit_price) === mrpBase && newLine?.requested_qty === 2 && Number(newLine?.discount_value) === 0,
+        { rep, newOrder, newLine },
+      );
+      const repWh = await act('repeatOrderToDraft', [src.out.orderId], whCk);
+      check('U4 warehouse cannot repeat an order', repWh?.ok === false, repWh);
+      const after = await api('POST', '/api/customers/lookup', { mobile: '9000000502' }, salesCk);
+      check('U4 the caller card then offers the new draft with its item count', after.out.caller?.openDraft?.id === newId && after.out.caller?.openDraft?.itemCount === 1, after.out.caller);
+      await svc.from('orders_quotes').update({ status: 'CANCELLED' }).eq('id', newId);
+    }
+
+    // ---- Update 5: the ten UX states (empty, loading, error, offline, slow, no results, denied, expired, validation, success) ----
+    {
+      // form-draft: same person restores, another person's drafts are purged, 2 h TTL, secrets never stored (pure, in-memory storage)
+      const mem = () => {
+        const m = new Map<string, string>();
+        return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), key: (i: number) => [...m.keys()][i] ?? null, get length() { return m.size; }, raw: m };
+      };
+      const st = mem();
+      const t0 = 1_800_000_000_000;
+      saveDraft(st, 'user-a', '/customers/new', { fullName: 'Asha Menon', mobile: '98470 12345', password: 'Secret123', pin: '4321', dp_price: 999, mrp_price: 1200, notes: 'needs a sofa' }, t0);
+      const back = loadDraft(st, 'user-a', '/customers/new', t0 + 60_000);
+      check('U5 form-draft: the same person gets their typed fields back', back?.fullName === 'Asha Menon' && back?.mobile === '98470 12345' && back?.notes === 'needs a sofa', back);
+      const rawText = [...st.raw.values()].join(' ');
+      check('U5 form-draft: passwords, PINs and prices are never written to storage', !/Secret123|4321|999|1200|password|dp_price|mrp_price/.test(rawText), rawText);
+      check('U5 form-draft: keyed indfurn_draft:<userId>:<route>', [...st.raw.keys()].every((k) => k === draftKey('user-a', '/customers/new') && k.startsWith(DRAFT_PREFIX)), [...st.raw.keys()]);
+      check('U5 form-draft: another person cannot read it by their own key', loadDraft(st, 'user-b', '/customers/new', t0 + 60_000) === null);
+      saveDraft(st, 'user-a', '/claims/new', { notes: 'scratch on the leg' }, t0);
+      const removed = purgeOtherUsers(st, 'user-b', t0 + 60_000);
+      check('U5 form-draft: a different person signing in purges every earlier draft', removed === 2 && st.length === 0 && !anyDraft(st), { removed, left: st.length });
+      saveDraft(st, 'user-a', '/customers/new', { fullName: 'Old' }, t0);
+      check('U5 form-draft: a draft older than 2 hours is dropped', loadDraft(st, 'user-a', '/customers/new', t0 + DRAFT_TTL_MS + 1) === null && st.length === 0);
+      saveDraft(st, 'user-a', '/x', { a: 'kept' }, t0);
+      saveDraft(st, 'user-a', '/y', { a: 'stale' }, t0 - DRAFT_TTL_MS - 5);
+      check('U5 form-draft: the same person keeps fresh drafts, loses only expired ones', purgeOtherUsers(st, 'user-a', t0 + 1000) === 1 && loadDraft(st, 'user-a', '/x', t0 + 1000)?.a === 'kept');
+      saveDraft(st, 'user-a', '/z', { a: '   ', list: [] }, t0);
+      check('U5 form-draft: an empty form leaves nothing behind', st.getItem(draftKey('user-a', '/z')) === null);
+      check('U5 lock note: ?expired=1 reads as an ended session, ?locked wins, unknown values are ignored', parseExitReason(undefined, '1') === 'expired' && parseExitReason('manual', '1') === 'manual' && parseExitReason('x', 'y') === null && LOCK_MESSAGE.expired.includes('Sign in'));
+
+      // forgiving search input
+      check(
+        'U5 search input: fancy dashes and spaces tidied, SKU / words alternates, +91 and 0 dropped from mobiles, GSTIN compacted',
+        tidySearch('  GN–CAF   alexa ') === 'GN-CAF alexa' && alternateSearch('GN CAF ALEXA') === 'GN-CAF-ALEXA' && alternateSearch('sofa-set') === 'sofa set' && alternateSearch('lounge chair with arms extra') === null &&
+          mobileDigits('+91 98470 12345') === '9847012345' && mobileDigits('098470-12345') === '9847012345' && mobileDigits('12345') === null && gstinCompact('32aabch 1234a1z5') === '32AABCH1234A1Z5',
+      );
+      check('U5 claim reference is short and stable', claimRef('3f9a21c0-1111-4000-8000-000000000000') === 'CLM-3F9A21C0');
+
+      // optional product QR stickers (locked PIs, claims): fields picked one by one, so extra keys on the input never print
+      const smuggled = { sku: 'gn-caf-alexa-gry', name: 'Alexa chair', brand: 'GENERAL', color: 'Grey', piecesPerSet: 4, mrp_price: 12999, dp_price: 9999, total: 51996, mobile: '9847012345' } as Parameters<typeof productLabelSticker>[0];
+      const st5 = productLabelSticker(smuggled);
+      const st5Text = JSON.stringify(st5);
+      check(
+        'U5 QR label: brand, name, colour, SKU and /p/<SKU> only; prices, totals and mobile never reach the sticker',
+        st5.qr === `${getQrBaseUrl()}/p/GN-CAF-ALEXA-GRY` && st5.title === 'GN-CAF-ALEXA-GRY' && st5.lines.includes('General') && st5.lines.includes('Colour: Grey') && st5.lines.includes('Set of 4 pcs') &&
+          !/12999|9999|51996|9847012345|₹|price/i.test(st5Text),
+        st5,
+      );
+      check('U5 QR label count stays between 1 and 100', clampLabelCount(0) === 1 && clampLabelCount(250) === 100 && clampLabelCount(Number.NaN) === 1 && clampLabelCount(3.4) === 3);
+
+      const salesCk = await cookieFor(sales.code, sales.password);
+      const whCk = await cookieFor(wh.code, wh.password);
+      const LEAK = /dp_price|mrp_price|price_delta|₹|\\?"(?:dp|mrp)\\?"\s*:/;
+
+      // warehouse: every new state stays price-free (HTML and RSC), including the /scan typed lookup and zero results
+      const whRoutes = ['/scan', '/catalogue?q=zzqx-nothing-here', '/catalogue?q=zzqx&cat=Nope', '/claims', '/claims/new', '/claims/new?sku=ZZQX-NONE', '/?denied=manage_customers', '/?denied=1'];
+      const whLeaks: string[] = [];
+      for (const route of whRoutes)
+        for (const rsc of [false, true]) {
+          const r = await call(route, { cookie: whCk, headers: rsc ? { RSC: '1' } : {} });
+          if (r.status >= 300 && r.status < 400) continue;
+          if (LEAK.test(await r.text())) whLeaks.push(`${route}${rsc ? ' (RSC)' : ''}`);
+        }
+      check(`U5 warehouse: no price in ${whRoutes.length * 2} empty / no-results / denied / scan-fallback responses`, whLeaks.length === 0, whLeaks);
+      const sku = ((await svc.from('product_variants').select('variant_sku').limit(1).single()).data?.variant_sku as string) ?? '';
+      const spaced = await call(`/api/search?q=${encodeURIComponent(sku.replace(/-/g, ' '))}`, { cookie: whCk });
+      const spacedText = await spaced.text();
+      check('U5 a SKU typed with spaces still finds the product, price-free for the warehouse', spaced.status === 200 && (JSON.parse(spacedText) as { hits: SearchHit[] }).hits.length > 0 && !LEAK.test(spacedText), { sku, body: spacedText.slice(0, 200) });
+      const scanHtml = await (await call('/scan', { cookie: whCk })).text();
+      check('U5 /scan always carries the typed code / name lookup (the camera-off fallback)', scanHtml.includes('Product code or name') && !LEAK.test(scanHtml));
+      const whClaimsHtml = await (await call('/claims', { cookie: whCk })).text();
+      check(
+        whClaimsHtml.includes('Print QR') ? 'U5 warehouse /claims with a "Print QR" action stays price-free' : 'U5 warehouse /claims stays price-free (no claim with a SKU to print yet)',
+        !LEAK.test(whClaimsHtml),
+      );
+      const whCustomers = await call('/customers?q=zzqx', { cookie: whCk });
+      check('U5 warehouse zero-results never reach customers: /customers is still refused', await refusedTo(whCustomers));
+
+      // sales: recovery actions on zero results, denied note names the switch
+      const catNone = await (await call('/catalogue?brand=BOTH&q=zzqx-nothing-here', { cookie: salesCk })).text();
+      check('U5 catalogue zero results: names the term, offers Clear search and Scan QR', catNone.includes('No products match') && catNone.includes('zzqx-nothing-here') && catNone.includes('Clear search') && catNone.includes('Scan QR'));
+      const rajesh = (await svc.from('customers').select('full_name, mobile_number').eq('id', SEEDED.rajesh).single()).data as { full_name: string; mobile_number: string };
+      const plus91 = `+91 ${rajesh.mobile_number.slice(0, 5)} ${rajesh.mobile_number.slice(5)}`;
+      const custPlus = await (await call(`/customers?q=${encodeURIComponent(plus91)}`, { cookie: salesCk })).text();
+      check('U5 customer search accepts +91 and spaces in a mobile', custPlus.includes(rajesh.full_name), plus91);
+      const custNone = await (await call('/customers?q=zzqx-nobody', { cookie: salesCk })).text();
+      check('U5 customer zero results: Quick capture (30 sec) and New customer', custNone.includes('No customer found for') && custNone.includes('Quick capture (30 sec)') && custNone.includes('New customer'));
+      const denied = await (await call('/?denied=manage_products', { cookie: salesCk })).text();
+      check('U5 denied note names the switch and who controls it', denied.includes('is switched off for your account') && denied.includes(PERMISSION_LABEL.manage_products.label) && denied.includes('Dismiss'));
+      const ordersHtml = await (await call('/orders', { cookie: salesCk })).text();
+      check('U5 /orders streams a shape-matched skeleton first (labelled for screen readers)', ordersHtml.includes('Loading orders'));
+
+      // CSP: the new skeleton / empty / error components add no un-nonced inline script
+      const cspBad: string[] = [];
+      for (const route of ['/catalogue?brand=BOTH&q=zzqx', '/customers?q=zzqx', '/scan', '/claims/new', '/orders']) {
+        const r = await call(route, { cookie: salesCk });
+        const inline = [...(await r.text()).matchAll(/<script\b([^>]*)>/g)].map((x) => x[1]).filter((a) => !/\ssrc=/.test(a));
+        if (!(r.headers.get('content-security-policy') ?? '').includes("'nonce-") || !inline.every((a) => /\snonce="[^"]+"/.test(a))) cspBad.push(route);
+      }
+      check('U5 every new state screen sends the nonce CSP and nonced inline scripts only', cspBad.length === 0, cspBad);
+      const offlinePage = await (await call('/offline.html')).text();
+      check('U5 offline page: checks the connection before reloading, no data, no owner reference', offlinePage.includes('Check the Wi-Fi') && offlinePage.includes('manifest.webmanifest?ping=') && !LEAK.test(offlinePage) && !/owner/i.test(offlinePage));
+      const sw = await (await call('/sw.js')).text();
+      check('U5 service worker still caches no pages or API (offline strip relies on what is already on screen)', sw.includes("request.mode === 'navigate'") && (sw.match(/cache\.put\(/g) ?? []).length === 1);
+    }
+
+    // ---- Phase 5: account limiter, temporary passwords, CSP, idle lock (manual vs idle) ----
+    {
+      const actionIdOf = async (page: string, exportName: string, cookie?: string) => {
+        await call(page, { cookie });
+        const manifest = path.join(process.cwd(), '.next', 'server', 'server-reference-manifest.json');
+        const text = fs.existsSync(manifest) ? decodeURIComponent(fs.readFileSync(manifest, 'utf8')) : '';
+        return new RegExp(`"id":"([0-9a-f]+)","exportedName":"${exportName}"`).exec(text.replace(/\\"/g, '"'))?.[1] ?? null;
+      };
+
+      const code = `LOCK-${String(Date.now()).slice(-7)}`;
+      const firstPassword = 'Lock@Test2468';
+      const made = await svc.auth.admin.createUser({ email: email(code), password: firstPassword, email_confirm: true, user_metadata: { employee_code: code } });
+      const uid = made.data.user!.id;
+      await svc.from('profiles').insert({ id: uid, employee_code: code, full_name: 'Smoke Lockout', role: 'sales_staff', department: 'Sales', approval_status: 'APPROVED', is_active: true });
+
+      // /account password change: a wrong current password is refused and nothing changes
+      {
+        const ownCk = await cookieFor(code, firstPassword);
+        const ownId = await actionIdOf('/account', 'changeOwnPassword', ownCk);
+        const form = new FormData();
+        form.set('_1_current', 'not-my-password-1');
+        form.set('_1_password', 'Changed@Pass2468');
+        form.set('_1_confirm', 'Changed@Pass2468');
+        form.set('0', '[{},"$K1"]');
+        const res = await fetch(`${APP}/account`, { method: 'POST', redirect: 'manual', headers: { 'next-action': ownId ?? '', accept: 'text/x-component', origin: new URL(APP).origin, cookie: ownCk, 'x-forwarded-for': runIp }, body: form });
+        const body = await res.text();
+        const still = await mk(ANON_KEY).auth.signInWithPassword({ email: email(code), password: firstPassword });
+        check('/account refuses a password change when the current password is wrong', !!ownId && /Current password is incorrect/.test(body) && !still.error, { status: res.status, body: body.slice(0, 200) });
+        // the wrong guess counts towards the account limiter; the lockout checks below start from zero
+        await svc.rpc('auth_fail_clear', { p_key: `signin:${code}` });
+      }
+
+      // the real sign-in server action, encoded the way useActionState posts it, from a different forged address every time
+      const signInId = await actionIdOf('/login', 'signIn');
+      const signInAs = async (password: string) => {
+        const form = new FormData();
+        // React's reply encoding: the FormData argument referenced as $K1 has its fields named _1_<name>
+        form.set('_1_employee_code', code);
+        form.set('_1_password', password);
+        form.set('_1_portal', 'staff');
+        form.set('0', '[{},"$K1"]');
+        const forged = `${1 + Math.floor(Math.random() * 220)}.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.${1 + Math.floor(Math.random() * 250)}`;
+        const res = await fetch(`${APP}/login`, { method: 'POST', redirect: 'manual', headers: { 'next-action': signInId ?? '', accept: 'text/x-component', origin: new URL(APP).origin, 'x-forwarded-for': forged }, body: form });
+        const body = await res.text();
+        if (/Too many attempts/.test(body)) return 'locked';
+        if (/incorrect/.test(body)) return 'wrong';
+        return res.status === 303 || res.headers.get('x-action-redirect') ? 'in' : `other ${res.status} ${body.slice(0, 120)}`;
+      };
+      const outcomes: string[] = [];
+      for (let i = 0; i < 11; i++) outcomes.push(await signInAs(`bad-password-${i}`));
+      const twelfth = await signInAs(firstPassword);
+      check('P5 ten bad passwords from rotating addresses lock the account: the 11th says so', !!signInId && outcomes.slice(0, 10).every((o) => o === 'wrong') && outcomes[10] === 'locked', outcomes);
+      check('P5 while locked even the correct password is refused (12th attempt)', twelfth === 'locked', twelfth);
+
+      // owner resets the password: the lockout is lifted and the new one is temporary
+      const ownerCk = await cookieFor(admin.code, admin.password);
+      const newPassword = 'Fresh@Temp2468';
+      const resetId = await actionIdOf('/admin/employees', 'resetEmployeePassword', ownerCk);
+      const reset = await fetch(`${APP}/admin/employees`, { method: 'POST', redirect: 'manual', headers: { 'next-action': resetId ?? '', accept: 'text/x-component', 'content-type': 'text/plain;charset=UTF-8', origin: new URL(APP).origin, cookie: ownerCk }, body: JSON.stringify([uid, newPassword]) });
+      const resetBody = await reset.text();
+      const after = await signInAs(newPassword);
+      const flag = (await svc.from('profiles').select('must_change_password').eq('id', uid).single()).data?.must_change_password;
+      check('P5 an owner password reset lifts the lockout at once and marks the password temporary', /"ok":true/.test(resetBody) && after === 'in' && flag === true, { reset: reset.status, after, flag });
+
+      const tmpCk = await cookieFor(code, newPassword);
+      const gated = await call('/catalogue', { cookie: tmpCk });
+      const gatedApi = await call('/api/search?q=ch', { cookie: tmpCk });
+      const form = await call('/change-password', { cookie: tmpCk });
+      check('P5 a temporary password opens only /change-password: pages redirect, APIs answer 403', gated.status === 307 && pathOf(gated) === '/change-password' && gatedApi.status === 403 && /Set a new password first/.test(await gatedApi.text()) && form.status === 200 && (await form.text()).includes('Set your password'), { page: gated.status, to: gated.headers.get('location'), api: gatedApi.status });
+      const normal = await call('/catalogue?brand=BOTH', { cookie: await cookieFor(sales.code, sales.password) });
+      check('P5 seeded dev users are not forced to change anything', normal.status === 200, normal.status);
+
+      // CSP
+      const login = await call('/login');
+      const csp = login.headers.get('content-security-policy') ?? '';
+      const inline = [...(await login.text()).matchAll(/<script\b([^>]*)>/g)].map((m) => m[1]).filter((attrs) => !/\ssrc=/.test(attrs));
+      check('P5 /login sends a nonce Content-Security-Policy', ["frame-ancestors 'none'", "worker-src 'self'", "style-src 'self' 'unsafe-inline'", "object-src 'none'", "'nonce-"].every((part) => csp.includes(part)), csp);
+      check(`P5 every one of the ${inline.length} inline scripts on /login carries the nonce`, inline.length > 0 && inline.every((attrs) => /\snonce="[^"]+"/.test(attrs)), inline.filter((a) => !/nonce=/.test(a)).slice(0, 3));
+
+      // idle lock rules
+      check(
+        'P5 idle lock: 30 minutes, paused on /admin only; the owner goes to the owner door, everyone else back to where they were',
+        IDLE_MS === 30 * 60 * 1000 && isIdleExempt('/admin/products') && isIdleExempt('/admin') && !isIdleExempt('/administrator') && !isIdleExempt('/') &&
+          lockTarget('super_admin', '/orders') === '/owner/login?locked=idle' && lockTarget('sales_staff', '/orders?x=1') === '/login?locked=idle&next=%2Forders%3Fx%3D1' && lockTarget('sales_staff', '//evil.com') === '/login?locked=idle' &&
+          lockTarget('sales_staff', '/orders', 'manual') === '/login?locked=manual&next=%2Forders' && lockTarget('super_admin', '/', 'manual') === '/owner/login?locked=manual',
+      );
+      check('P5 ?locked= reasons: manual, idle, and the old 1 reads as idle; anything else shows nothing', parseLockReason('manual') === 'manual' && parseLockReason('idle') === 'idle' && parseLockReason('1') === 'idle' && parseLockReason('x') === null && parseLockReason(undefined) === null);
+      const lockedLogin = await (await call('/login?locked=idle')).text();
+      const lockedOwner = await (await call('/owner/login?locked=idle')).text();
+      const lockedOld = await (await call('/login?locked=1')).text();
+      const manualLogin = await (await call('/login?locked=manual')).text();
+      const manualOwner = await (await call('/owner/login?locked=manual')).text();
+      const plainLogin = await (await call('/login')).text();
+      check('P5 idle lock: both doors say "Locked after 30 minutes" (also for ?locked=1), and /login still never names the owner door', [lockedLogin, lockedOwner, lockedOld].every((h) => h.includes('Locked after 30 minutes')) && !/owner\/login/.test(lockedLogin));
+      check('P5 "Lock now": both doors say "Session locked." and not the 30-minute message; no message without ?locked', [manualLogin, manualOwner].every((h) => h.includes(LOCK_MESSAGE.manual) && !h.includes('Locked after 30 minutes')) && !plainLogin.includes('Session locked') && !plainLogin.includes('Locked after'));
+
+      await svc.auth.admin.deleteUser(uid);
     }
 
     for (const id of Object.values(tmpIds)) await svcAdmin.auth.admin.deleteUser(id);

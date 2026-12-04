@@ -3,12 +3,15 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, Loader2, Minus, Plus, ShoppingBag, UserPlus } from 'lucide-react';
+import { Check, ChevronDown, Minus, Plus, ShoppingBag, UserPlus } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { SETTLE } from '@/components/motion/presets';
 import type { DetailVariant } from '@/lib/catalogue-shared';
 import { discountError, formatRupees, lineFigures, type DiscountType } from '@/lib/money';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { fetchJson } from '@/lib/net';
+import { ErrorNotice, SuccessNotice } from '@/components/ui/notice';
+import { useBusyLabel } from '@/lib/use-slow-status';
 import { cn } from '@/lib/utils';
 
 export type NegotiationData =
@@ -43,10 +46,10 @@ export function NegotiationStrip({ data, variant, gstRate }: { data: Negotiation
           <p className="text-sm font-medium text-ink">Start a customer visit to quote this</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href={`/customers/new?next=${next}`} className={buttonVariants({ variant: 'default', size: 'sm' })}>
+          <Link href={`/customers/new?next=${next}`} className={buttonVariants({ variant: 'default' })}>
             <UserPlus /> New customer visit
           </Link>
-          <Link href={`/customers?find=1&next=${next}`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+          <Link href={`/customers?find=1&next=${next}`} className={buttonVariants({ variant: 'outline' })}>
             Returning customer
           </Link>
         </div>
@@ -80,7 +83,8 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
   useEffect(() => setDone(null), [qty, type, value]);
 
   const discount = value === '' ? 0 : Number(value);
-  const problem = Number.isFinite(discount) ? discountError(base, type, discount) : 'Enter a number.';
+  const problem = Number.isFinite(discount) ? discountError(base, type, discount) : 'Enter the discount as a number, like 5 or 250.';
+  const addLabel = useBusyLabel(busy, existing || done?.updated ? 'Updating draft…' : 'Adding to draft…', existing || done?.updated ? 'Update draft' : 'Add to draft');
   const fig = lineFigures({ base, qty, discountType: type, discountValue: Number.isFinite(discount) ? discount : 0, gstRate });
 
   async function add() {
@@ -91,18 +95,18 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch('/api/orders/items', {
+      const res = await fetchJson('/api/orders/items', { // a write: never retried on its own
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ product_id: data.productId, variant_id: variant.id, qty, discount_type: discount > 0 ? type : null, discount_value: discount }),
       });
       const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; orderId?: string; updated?: boolean };
-      if (!res.ok || !body.ok) return setError(body.error ?? 'Could not add that. Try again.');
+      if (!res.ok || !body.ok) return setError(body.error ?? 'The server did not add the item. Nothing changed in the draft. Try again.');
       setDone({ orderId: body.orderId!, updated: Boolean(body.updated) });
       setShowDiscount(false);
       router.refresh();
     } catch {
-      setError('No connection. Try again.');
+      setError('The connection dropped before the draft was saved. Reconnect, then try again: the draft keeps one line per colour, so nothing is added twice.');
     } finally {
       setBusy(false);
     }
@@ -110,78 +114,31 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
 
   const draftHref = done ? `/orders/${done.orderId}` : data.draftId ? `/orders/${data.draftId}` : null;
   const discountActive = discount > 0 && !problem;
+  const discountLabel = discountActive ? (type === 'PERCENT' ? `${discount}% off` : `${formatRupees(discount)} off`) : 'None';
 
+  // In the normal flow (never fixed or sticky): opening the discount pushes the button down instead of covering anything,
+  // and the page's own bottom padding keeps it clear of the bottom bar.
   return (
-    <section
-      aria-label="Add to draft"
-      className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 border-t border-line bg-surface/95 backdrop-blur-md lg:sticky lg:bottom-4 lg:z-20 lg:rounded-2xl lg:border lg:shadow-float"
-    >
-      <AnimatePresence initial={false}>
-      {showDiscount ? (
-        <m.div
-          key="discount"
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: 'auto', opacity: 1 }}
-          exit={{ height: 0, opacity: 0, transition: { duration: 0.2 } }}
-          transition={SETTLE}
-          className="overflow-hidden"
-        >
-        <div className="mx-auto flex max-w-5xl flex-col gap-3 border-b border-line px-4 py-3.5 sm:px-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-            <span>
-              Quote for <span className="font-semibold text-ink">{data.customerName}</span>
-            </span>
-            {draftHref ? (
-              <Link href={draftHref} className="font-semibold text-ink underline underline-offset-4">
-                Draft{data.itemCount ? `, ${data.itemCount} ${data.itemCount === 1 ? 'item' : 'items'}` : ''}
-              </Link>
-            ) : null}
-          </div>
+    <section aria-label="Add to draft" className="flex flex-col gap-4 rounded-[20px] border border-line bg-surface p-4 sm:p-5">
+      <div className="flex items-baseline justify-between gap-3 text-xs text-muted">
+        <p className="min-w-0 truncate">
+          Quote for <span className="font-semibold text-ink">{data.customerName}</span>
+          <span className="ml-1.5 rounded-full bg-tint px-2 py-0.5 text-[11px] font-semibold text-ink-2">{data.tier === 'DP' ? 'Dealer price' : 'MRP'}</span>
+        </p>
+        {draftHref ? (
+          <Link href={draftHref} className="hit-44 shrink-0 font-semibold text-ink underline underline-offset-4">
+            Draft{data.itemCount ? ` · ${data.itemCount} ${data.itemCount === 1 ? 'item' : 'items'}` : ''}
+          </Link>
+        ) : null}
+      </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <div role="group" aria-label="Discount type" className="inline-flex shrink-0 rounded-full border border-line-strong bg-paper p-0.5">
-                {(['PERCENT', 'FIXED'] as const).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    aria-pressed={type === t}
-                    aria-label={t === 'PERCENT' ? 'Percentage' : 'Flat rupees'}
-                    onClick={() => setType(t)}
-                    className={cn('h-10 w-11 rounded-full text-sm font-semibold transition-colors', type === t ? 'bg-primary text-on-primary' : 'text-muted hover:text-ink')}
-                  >
-                    {t === 'PERCENT' ? '%' : '₹'}
-                  </button>
-                ))}
-              </div>
-              <input
-                aria-label={type === 'PERCENT' ? 'Discount percent' : 'Discount in rupees'}
-                aria-invalid={Boolean(problem)}
-                name="discount"
-                autoComplete="off"
-                spellCheck={false}
-                inputMode="decimal"
-                placeholder="0"
-                value={value}
-                onChange={(e) => setValue(e.target.value.replace(/[^\d.]/g, '').slice(0, 10))}
-                className={cn('h-11 w-24 rounded-full border bg-paper px-3.5 text-base tabular-nums focus-visible:border-primary focus-visible:outline-none', problem ? 'border-danger' : 'border-field')}
-              />
-            </div>
-
-            <p className="text-xs text-muted tabular-nums" aria-live="polite">
-              Net <span className="font-semibold text-ink">{formatRupees(fig.netUnit)}</span> each
-              {fig.discountPerUnit > 0 ? ` (${formatRupees(fig.discountPerUnit)} off)` : ''}
-            </p>
-          </div>
-
-          {problem ? <p className="text-xs text-danger">{problem}</p> : null}
+      {/* 1. Unit price, quantity, line total */}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
+        <div className="min-w-0">
+          <p className="text-[11px] text-muted">Unit</p>
+          <p className="truncate text-sm font-semibold text-ink tabular-nums">{formatRupees(base)}</p>
         </div>
-        </m.div>
-      ) : null}
-      </AnimatePresence>
-
-      <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
-        <div role="group" aria-label="Quantity" className="inline-flex h-11 shrink-0 items-center rounded-full border border-line bg-surface text-ink">
+        <div role="group" aria-label="Quantity" className="inline-flex h-11 items-center rounded-full border border-field bg-paper text-ink">
           <button
             type="button"
             aria-label="One fewer"
@@ -213,48 +170,110 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
             <Plus className="size-3.5" />
           </button>
         </div>
-
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          <p key={fig.lineTotal} className="tick-in hidden text-sm font-bold text-ink tabular-nums min-[380px]:block sm:text-base" aria-live="polite">
+        <div className="min-w-0 text-right">
+          <p className="text-[11px] text-muted">Line total</p>
+          <p key={fig.lineTotal} className="tick-in truncate text-base font-bold text-ink tabular-nums" aria-live="polite">
             {formatRupees(fig.lineTotal)}
           </p>
-          <button
-            type="button"
-            aria-expanded={showDiscount}
-            onClick={() => setShowDiscount((v) => !v)}
-            className={cn(
-              'press h-11 shrink-0 rounded-full border px-3.5 text-xs font-medium tabular-nums',
-              showDiscount || discountActive
-                ? 'border-gold/40 bg-gold-soft/50 text-gold-ink'
-                : 'border-line bg-surface text-ink-2 hover:border-gold/40 hover:bg-tint hover:text-ink',
-            )}
-          >
-            {discountActive ? (type === 'PERCENT' ? `${discount}% off` : `₹${discount} off`) : 'Discount'}
-          </button>
         </div>
-
-        <Button onClick={add} disabled={busy || Boolean(problem)} size="default" className="shrink-0 px-4 sm:px-5">
-          {busy ? <Loader2 className="animate-spin" /> : done ? <Check /> : <ShoppingBag />}
-          <span>{existing || done?.updated ? 'Update draft' : 'Add to draft'}</span>
-        </Button>
       </div>
 
-      {done || error ? (
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 border-t border-line px-4 py-2 text-xs sm:px-6">
-          {done ? (
-            <p className="text-ink" role="status">
-              {done.updated ? 'Draft updated.' : 'Added to the draft.'}{' '}
-              <Link href={`/orders/${done.orderId}`} className="font-semibold text-primary underline underline-offset-4">
-                Open draft
-              </Link>
-            </p>
+      {/* 2. Discount, expandable, in flow */}
+      <div className="border-t border-line pt-1">
+        <button
+          type="button"
+          aria-expanded={showDiscount}
+          aria-controls="negotiation-discount"
+          onClick={() => setShowDiscount((v) => !v)}
+          className="press flex min-h-11 w-full items-center justify-between gap-3 text-sm"
+        >
+          <span className="font-medium text-ink-2">Discount</span>
+          <span className="flex items-center gap-1.5">
+            <span className={cn('tabular-nums', discountActive ? 'font-semibold text-gold-ink' : 'text-muted')}>{discountLabel}</span>
+            <ChevronDown className={cn('size-4 text-muted transition-transform duration-200', showDiscount && 'rotate-180')} aria-hidden />
+          </span>
+        </button>
+        <AnimatePresence initial={false}>
+          {showDiscount ? (
+            <m.div
+              key="discount"
+              id="negotiation-discount"
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0, transition: { duration: 0.2 } }}
+              transition={SETTLE}
+              className="overflow-hidden"
+            >
+              <div className="flex flex-col gap-2.5 pt-2 pb-1">
+                <div className="flex items-center gap-2">
+                  <div role="group" aria-label="Discount type" className="inline-flex shrink-0 rounded-full border border-field bg-paper p-0.5">
+                    {(['PERCENT', 'FIXED'] as const).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        aria-pressed={type === t}
+                        aria-label={t === 'PERCENT' ? 'Percentage' : 'Flat rupees'}
+                        onClick={() => setType(t)}
+                        className={cn('h-10 w-11 rounded-full text-sm font-semibold transition-colors', type === t ? 'bg-primary text-on-primary' : 'text-muted hover:text-ink')}
+                      >
+                        {t === 'PERCENT' ? '%' : '₹'}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    aria-label={type === 'PERCENT' ? 'Discount percent' : 'Discount in rupees'}
+                    aria-invalid={Boolean(problem)}
+                    aria-describedby={problem ? 'negotiation-discount-error' : undefined}
+                    name="discount"
+                    autoComplete="off"
+                    spellCheck={false}
+                    inputMode="decimal"
+                    placeholder="0"
+                    value={value}
+                    onChange={(e) => setValue(e.target.value.replace(/[^\d.]/g, '').slice(0, 10))}
+                    className={cn(
+                      'h-11 min-w-0 flex-1 rounded-full border bg-paper px-4 text-base tabular-nums focus-visible:border-primary focus-visible:outline-none',
+                      problem ? 'border-danger' : 'border-field',
+                    )}
+                  />
+                </div>
+                <p className="text-xs text-muted tabular-nums" aria-live="polite">
+                  Net <span className="font-semibold text-ink">{formatRupees(fig.netUnit)}</span> each
+                  {fig.discountPerUnit > 0 ? ` · ${formatRupees(fig.discountPerUnit)} off per unit` : ''}
+                </p>
+                {problem ? (
+                  <p id="negotiation-discount-error" className="text-xs font-medium text-danger">
+                    {problem}
+                  </p>
+                ) : null}
+              </div>
+            </m.div>
           ) : null}
-          {error ? (
-            <p role="alert" className="text-danger">
-              {error}
-            </p>
-          ) : null}
-        </div>
+        </AnimatePresence>
+      </div>
+
+      {/* 3. The one action, full width, below everything it depends on */}
+      <Button onClick={add} disabled={busy || Boolean(problem)} size="lg" className="w-full">
+        {done && !busy ? <Check /> : <ShoppingBag />}
+        <span>{addLabel}</span>
+      </Button>
+
+      {done ? (
+        <SuccessNotice
+          title={done.updated ? 'Draft updated' : 'Added to draft'}
+          actions={
+            <Link href={`/orders/${done.orderId}`} className={buttonVariants({ size: 'sm' })}>
+              View draft{data.itemCount ? ` (${data.itemCount} ${data.itemCount === 1 ? 'item' : 'items'})` : ''}
+            </Link>
+          }
+        >
+          Pick another colour or product to keep quoting {data.customerName}.
+        </SuccessNotice>
+      ) : null}
+      {error ? (
+        <ErrorNotice title="Not added to the draft" onRetry={problem ? undefined : () => void add()} retryLabel="Try again">
+          {error}
+        </ErrorNotice>
       ) : null}
     </section>
   );

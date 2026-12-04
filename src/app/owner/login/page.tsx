@@ -4,6 +4,8 @@ import { getHomeRouteForUser } from '@/lib/auth/permissions';
 import { getSessionProfile } from '@/lib/auth/session';
 import { safeNextPath } from '@/lib/utils';
 import { DoorFrame } from '@/components/door-frame';
+import { LockedNote } from '@/components/locked-note';
+import { parseExitReason } from '@/lib/idle';
 import { InstallAppButton } from '@/components/install-app-button';
 import { OwnerLoginForm } from './owner-login-form';
 
@@ -13,8 +15,8 @@ export const metadata: Metadata = { title: 'Sign in', robots: { index: false, fo
  * Owner-only door. Public on purpose (middleware matches /owner/login exactly) but unlisted: no page, layout, redirect or
  * error message in the app points here. The server refuses every non-owner account with the generic sign-in error.
  */
-export default async function OwnerLoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
-  const { next } = await searchParams;
+export default async function OwnerLoginPage({ searchParams }: { searchParams: Promise<{ next?: string; locked?: string; expired?: string }> }) {
+  const { next, locked, expired } = await searchParams;
   const profile = await getSessionProfile();
   if (profile) redirect(profile.role === 'super_admin' ? safeNextPath(next, getHomeRouteForUser(profile)) : getHomeRouteForUser(profile));
 
@@ -26,6 +28,7 @@ export default async function OwnerLoginPage({ searchParams }: { searchParams: P
           <p className="wordmark pl-[0.32em] text-[36px] leading-none md:text-[42px]">INDFURN</p>
           <p className="micro text-muted">Owner sign in</p>
         </div>
+        <LockedNote reason={parseExitReason(locked, expired)} />
         <div className="rounded-3xl border border-line/70 bg-surface p-6 shadow-float sm:p-7">
           <OwnerLoginForm next={next ? safeNextPath(next, '') : ''} />
         </div>

@@ -4,7 +4,10 @@ import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Controller, useFieldArray, useForm, useWatch, type FieldErrors } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
+import { DraftRestoredNote, useFormDraft } from '@/components/draft-keeper';
+import { focusFirstInvalid } from '@/lib/form-focus';
+import { useBusyLabel } from '@/lib/use-slow-status';
 import { ChipInput } from '@/components/chip-input';
 import { Button } from '@/components/ui/button';
 import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -72,6 +75,23 @@ export function ProductForm({
   const extraSpecs = useFieldArray({ control, name: 'specs.extra' });
   const [skuCode, brand] = useWatch({ control, name: ['sku_code', 'brand'] });
   const normalizedSku = (skuCode ?? '').trim().toUpperCase();
+  const saveLabel = useBusyLabel(saving, 'Saving product…', 'Save product');
+  const formRef = useRef<HTMLFormElement>(null);
+
+  // Text fields survive an idle lock for the same editor (2 h, this tab). Never prices, colours or photos.
+  const [dName, dSub, dCats, dTags, dDesc, dMaker] = useWatch({ control, name: ['name', 'sub_brand', 'categories', 'tags', 'description', 'manufacturer_info'] });
+  const draft = useFormDraft(
+    initial?.id ? `/admin/products/${initial.id}` : '/admin/products/new',
+    { sku_code: skuCode ?? '', name: dName ?? '', brand: brand ?? '', sub_brand: dSub ?? '', categories: dCats ?? [], tags: dTags ?? [], description: dDesc ?? '', manufacturer_info: dMaker ?? '' },
+    (d) => {
+      const text = ['sku_code', 'name', 'sub_brand', 'description', 'manufacturer_info'] as const;
+      for (const k of text) if (typeof d[k] === 'string') setValue(k, d[k] as string, { shouldDirty: true });
+      if (typeof d.brand === 'string' && (BRANDS as readonly string[]).includes(d.brand)) setValue('brand', d.brand as ProductInput['brand'], { shouldDirty: true });
+      if (Array.isArray(d.categories)) setValue('categories', d.categories as string[], { shouldDirty: true });
+      if (Array.isArray(d.tags)) setValue('tags', d.tags as string[], { shouldDirty: true });
+    },
+  );
+  const [draftNote, setDraftNote] = useState(true);
 
   const onSubmit = handleSubmit(
     (data) => {
@@ -81,12 +101,16 @@ export function ProductForm({
         const res = await saveProduct(data);
         if (!res.ok) return setServerError(res.error);
         uploadedThisSession.current = [];
+        draft.done();
         setSaved(true);
         if (!initial?.id) router.replace(`/admin/products/${res.data.id}?created=1`);
         else router.refresh();
       });
     },
-    (errs) => setServerError(firstError(errs as FieldErrors) ?? 'Check the highlighted fields.'),
+    (errs) => {
+      setServerError(firstError(errs as FieldErrors) ?? 'Check the highlighted fields.');
+      focusFirstInvalid(formRef.current);
+    },
   );
 
   function suggestVariantSku(index: number) {
@@ -106,7 +130,16 @@ export function ProductForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4 pb-28 lg:pb-20" noValidate>
+    <form ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-4 pb-28 lg:pb-20" noValidate>
+      {draft.restored && draftNote ? (
+        <DraftRestoredNote
+          onDiscard={() => {
+            draft.discard();
+            form.reset(initial ?? EMPTY);
+          }}
+          onDismiss={() => setDraftNote(false)}
+        />
+      ) : null}
       <Card>
         <CardHeader>
           <CardTitle>Product</CardTitle>
@@ -260,7 +293,7 @@ export function ProductForm({
       <div className="fixed inset-x-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 rounded-[22px] border border-line/80 bg-surface/90 shadow-float backdrop-blur-xl lg:inset-x-auto lg:right-6 lg:bottom-5 lg:left-[calc(16rem+1.5rem)]">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-2 px-3 py-2.5 lg:px-4">
           <Button type="submit" disabled={saving}>
-            {saving ? <Loader2 className="animate-spin" /> : null} Save product
+            {saveLabel}
           </Button>
           <Button variant="outline" onClick={cancel} disabled={saving}>
             Cancel
@@ -283,7 +316,7 @@ export function ProductForm({
             </Button>
           ) : null}
           <div className="w-full text-sm" aria-live="polite">
-            {serverError ? <span className="text-danger">{serverError}</span> : saved ? <span className="text-ok">Product saved.</span> : null}
+            {serverError ? <span className="text-danger">{serverError}</span> : saved ? <span role="status" className="text-ok">Product saved. Staff see the change in the catalogue straight away.</span> : null}
           </div>
         </div>
       </div>

@@ -37,6 +37,9 @@ alter type public.user_role add value if not exists 'manager';
 alter type public.user_role add value if not exists 'accounts_staff';
 alter type public.user_role add value if not exists 'production_staff';
 -- <<< 008:enum
+-- >>> 013:enum
+alter type public.user_role add value if not exists 'marketing_staff';
+-- <<< 013:enum
 
 -- ---------------------------------------------------------------------
 -- Generic triggers
@@ -103,7 +106,7 @@ create index if not exists profiles_manager_idx on public.profiles(manager_id);
 
 alter table public.profiles drop constraint if exists profiles_internal_has_code;
 alter table public.profiles add constraint profiles_internal_has_code check (
-  role::text not in ('super_admin','manager','sales_staff','warehouse_staff','accounts_staff','production_staff') or employee_code is not null
+  role::text not in ('super_admin','manager','sales_staff','warehouse_staff','accounts_staff','production_staff','marketing_staff') or employee_code is not null
 );
 -- <<< 008:columns
 
@@ -134,18 +137,18 @@ $$;
 -- Pure helpers (immutable, no table access). Mirrored in TypeScript by src/lib/auth/permissions.ts (smoke checks parity).
 create or replace function app.permission_keys() returns text[]
 language sql immutable set search_path = '' as $$
-  select array['view_catalogue','view_mrp','view_dp','manage_customers','create_orders','verify_stock','log_claims','manage_products','manage_team']
+  select array['view_catalogue','view_mrp','view_dp','manage_customers','create_orders','verify_stock','log_claims','manage_products','manage_team','manage_media']
 $$;
 
 create or replace function app.is_internal_role(p_role text) returns boolean
 language sql immutable set search_path = '' as $$
-  select coalesce(p_role in ('super_admin','manager','sales_staff','warehouse_staff','accounts_staff','production_staff'), false)
+  select coalesce(p_role in ('super_admin','manager','sales_staff','warehouse_staff','accounts_staff','production_staff','marketing_staff'), false)
 $$;
 
 -- Roles a manager may create and manage (never super_admin, manager or dealer roles).
 create or replace function app.is_team_role(p_role text) returns boolean
 language sql immutable set search_path = '' as $$
-  select coalesce(p_role in ('sales_staff','warehouse_staff','accounts_staff','production_staff'), false)
+  select coalesce(p_role in ('sales_staff','warehouse_staff','accounts_staff','production_staff','marketing_staff'), false)
 $$;
 
 -- Warehouse / production people never see a price, a customer or an order, whatever their flags say.
@@ -165,17 +168,20 @@ language sql immutable set search_path = '' as $$
       when 'accounts_staff'   then array['view_catalogue','view_mrp','view_dp','create_orders','verify_stock']
       when 'warehouse_staff'  then array['view_catalogue','log_claims']
       when 'production_staff' then array['view_catalogue','log_claims']
+      when 'marketing_staff'  then array['view_catalogue','manage_media']
       else array[]::text[] end))
   from unnest(app.permission_keys()) as k
 $$;
 
--- Applies every ceiling to a set of flags. Always returns all nine keys as booleans.
+-- Applies every ceiling to a set of flags. Always returns all ten keys as booleans.
 create or replace function app.effective_permissions(p_role text, p_department text, p_permissions jsonb) returns jsonb
 language plpgsql immutable set search_path = '' as $$
 declare
   f jsonb := coalesce(p_permissions, '{}'::jsonb);
   blocked boolean := app.is_price_blocked(p_role, p_department);
   v_mrp boolean; v_dp boolean;
+  -- Digital Marketing: never dealer price, customers, orders or product pricing; MRP and claims only if switched on.
+  mkt boolean := coalesce(p_role = 'marketing_staff', false);
 begin
   if p_role = 'super_admin' then
     return app.default_permissions('super_admin');
@@ -184,17 +190,19 @@ begin
     return app.default_permissions(null);
   end if;
   v_mrp := f->'view_mrp' = 'true'::jsonb and not blocked;
-  v_dp  := f->'view_dp'  = 'true'::jsonb and v_mrp;
+  v_dp  := f->'view_dp'  = 'true'::jsonb and v_mrp and not mkt;
   return jsonb_build_object(
     'view_catalogue',   coalesce(f->'view_catalogue' = 'true'::jsonb, false),
     'view_mrp',         coalesce(v_mrp, false),
     'view_dp',          coalesce(v_dp, false),
-    'manage_customers', coalesce(f->'manage_customers' = 'true'::jsonb and not blocked, false),
-    'create_orders',    coalesce(f->'create_orders' = 'true'::jsonb and v_mrp, false),
-    'verify_stock',     coalesce(f->'verify_stock' = 'true'::jsonb and v_mrp, false),
+    'manage_customers', coalesce(f->'manage_customers' = 'true'::jsonb and not blocked and not mkt, false),
+    'create_orders',    coalesce(f->'create_orders' = 'true'::jsonb and v_mrp and not mkt, false),
+    'verify_stock',     coalesce(f->'verify_stock' = 'true'::jsonb and v_mrp and not mkt, false),
     'log_claims',       coalesce(f->'log_claims' = 'true'::jsonb, false),
     'manage_products',  coalesce(f->'manage_products' = 'true'::jsonb and v_dp, false),
-    'manage_team',      coalesce(f->'manage_team' = 'true'::jsonb and p_role = 'manager', false)
+    'manage_team',      coalesce(f->'manage_team' = 'true'::jsonb and p_role = 'manager', false),
+    -- 013: product photos and Home banners only. Needs the catalogue, never a price; never warehouse / production.
+    'manage_media',     coalesce(f->'manage_media' = 'true'::jsonb and f->'view_catalogue' = 'true'::jsonb and not blocked, false)
   );
 end $$;
 
@@ -2172,3 +2180,572 @@ begin
   return new;
 end $$;
 -- <<< 011:schema
+
+-- >>> 013:schema
+-- Role marketing_staff ("Digital Marketing") and the tenth flag, manage_media. 008 carries the same definitions; repeated
+-- here so an existing project only needs 013. The new enum value is only ever compared as text in this file.
+alter table public.profiles drop constraint if exists profiles_internal_has_code;
+alter table public.profiles add constraint profiles_internal_has_code check (
+  role::text not in ('super_admin','manager','sales_staff','warehouse_staff','accounts_staff','production_staff','marketing_staff') or employee_code is not null
+);
+
+create or replace function app.permission_keys() returns text[]
+language sql immutable set search_path = '' as $$
+  select array['view_catalogue','view_mrp','view_dp','manage_customers','create_orders','verify_stock','log_claims','manage_products','manage_team','manage_media']
+$$;
+
+create or replace function app.is_internal_role(p_role text) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(p_role in ('super_admin','manager','sales_staff','warehouse_staff','accounts_staff','production_staff','marketing_staff'), false)
+$$;
+
+create or replace function app.is_team_role(p_role text) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(p_role in ('sales_staff','warehouse_staff','accounts_staff','production_staff','marketing_staff'), false)
+$$;
+
+create or replace function app.default_permissions(p_role text) returns jsonb
+language sql immutable set search_path = '' as $$
+  select jsonb_object_agg(k, k = any(case coalesce(p_role, '')
+      when 'super_admin'      then app.permission_keys()
+      when 'manager'          then array['view_catalogue','view_mrp','view_dp','manage_customers','create_orders','verify_stock','log_claims','manage_team']
+      when 'sales_staff'      then array['view_catalogue','view_mrp','view_dp','manage_customers','create_orders','verify_stock','log_claims']
+      when 'accounts_staff'   then array['view_catalogue','view_mrp','view_dp','create_orders','verify_stock']
+      when 'warehouse_staff'  then array['view_catalogue','log_claims']
+      when 'production_staff' then array['view_catalogue','log_claims']
+      when 'marketing_staff'  then array['view_catalogue','manage_media']
+      else array[]::text[] end))
+  from unnest(app.permission_keys()) as k
+$$;
+
+create or replace function app.effective_permissions(p_role text, p_department text, p_permissions jsonb) returns jsonb
+language plpgsql immutable set search_path = '' as $$
+declare
+  f jsonb := coalesce(p_permissions, '{}'::jsonb);
+  blocked boolean := app.is_price_blocked(p_role, p_department);
+  v_mrp boolean; v_dp boolean;
+  -- Digital Marketing: never dealer price, customers, orders or product pricing; MRP and claims only if switched on.
+  mkt boolean := coalesce(p_role = 'marketing_staff', false);
+begin
+  if p_role = 'super_admin' then
+    return app.default_permissions('super_admin');
+  end if;
+  if not app.is_internal_role(p_role) then
+    return app.default_permissions(null);
+  end if;
+  v_mrp := f->'view_mrp' = 'true'::jsonb and not blocked;
+  v_dp  := f->'view_dp'  = 'true'::jsonb and v_mrp and not mkt;
+  return jsonb_build_object(
+    'view_catalogue',   coalesce(f->'view_catalogue' = 'true'::jsonb, false),
+    'view_mrp',         coalesce(v_mrp, false),
+    'view_dp',          coalesce(v_dp, false),
+    'manage_customers', coalesce(f->'manage_customers' = 'true'::jsonb and not blocked and not mkt, false),
+    'create_orders',    coalesce(f->'create_orders' = 'true'::jsonb and v_mrp and not mkt, false),
+    'verify_stock',     coalesce(f->'verify_stock' = 'true'::jsonb and v_mrp and not mkt, false),
+    'log_claims',       coalesce(f->'log_claims' = 'true'::jsonb, false),
+    'manage_products',  coalesce(f->'manage_products' = 'true'::jsonb and v_dp, false),
+    'manage_team',      coalesce(f->'manage_team' = 'true'::jsonb and p_role = 'manager', false),
+    -- 013: product photos and Home banners only. Needs the catalogue, never a price; never warehouse / production.
+    'manage_media',     coalesce(f->'manage_media' = 'true'::jsonb and f->'view_catalogue' = 'true'::jsonb and not blocked, false)
+  );
+end $$;
+
+-- Media rights: manage_media, or manage_products (which includes them). Used by RLS, storage and the media RPCs.
+create or replace function app.can_manage_media() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select app.has_permission('manage_media') or app.has_permission('manage_products')
+$$;
+
+-- Profile write guard (011 body + the manage_media grant rule)
+create or replace function app.guard_profile_write() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid    uuid := auth.uid();
+  v_caller text;
+  v_key    text;
+  v_prev   jsonb;
+  v_mgr    text;
+begin
+  if coalesce(auth.role(), '') <> 'service_role' then
+    if tg_op = 'INSERT' then
+      new.must_change_password := false;
+    elsif new.must_change_password is distinct from old.must_change_password then
+      raise exception 'must_change_password can only be changed by the server' using errcode = '42501';
+    end if;
+  end if;
+
+  if new.permissions is null then
+    new.permissions := '{}'::jsonb;
+  end if;
+  if jsonb_typeof(new.permissions) <> 'object' then
+    raise exception 'permissions must be a JSON object' using errcode = '22023';
+  end if;
+  for v_key in select jsonb_object_keys(new.permissions) loop
+    if not (v_key = any(app.permission_keys())) then
+      raise exception 'Unknown permission "%"', v_key using errcode = '22023';
+    end if;
+    if jsonb_typeof(new.permissions -> v_key) <> 'boolean' then
+      raise exception 'Permission "%" must be true or false', v_key using errcode = '22023';
+    end if;
+  end loop;
+
+  if tg_op = 'INSERT' then
+    if new.permissions = '{}'::jsonb then
+      new.permissions := app.default_permissions(new.role::text);
+    end if;
+  elsif new.role is distinct from old.role and new.permissions = old.permissions then
+    new.permissions := app.default_permissions(new.role::text);
+  end if;
+
+  if new.manager_id is not null and (tg_op = 'INSERT' or new.manager_id is distinct from old.manager_id) then
+    if new.manager_id = new.id then
+      raise exception 'A person cannot be their own manager' using errcode = '22023';
+    end if;
+    select p.role::text into v_mgr from public.profiles p where p.id = new.manager_id;
+    if v_mgr is null or v_mgr not in ('manager','super_admin') then
+      raise exception 'manager_id must point at a manager or the owner' using errcode = '22023';
+    end if;
+  end if;
+  if new.role::text = 'super_admin' and new.manager_id is not null then
+    raise exception 'The owner account has no manager' using errcode = '22023';
+  end if;
+
+  if v_uid is not null and coalesce(auth.role(), '') <> 'service_role' then
+    v_caller := app.role()::text;
+    if v_caller = 'super_admin' then
+      null; -- the owner may set anything; the ceilings below still apply
+    elsif v_caller = 'manager' then
+      if not app.is_team_role(new.role::text) then
+        raise exception 'Managers can only add sales, warehouse, accounts or production staff' using errcode = '42501';
+      end if;
+      if new.manager_id is distinct from v_uid then
+        raise exception 'Managers can only manage people in their own team' using errcode = '42501';
+      end if;
+      if tg_op = 'UPDATE' and (old.manager_id is distinct from v_uid or not app.is_team_role(old.role::text)) then
+        raise exception 'Managers can only manage people in their own team' using errcode = '42501';
+      end if;
+      if new.dealer_org_id is not null then
+        raise exception 'Managers cannot attach dealer organisations' using errcode = '42501';
+      end if;
+      v_prev := case when tg_op = 'UPDATE' then app.effective_permissions(old.role::text, old.department, old.permissions) else '{}'::jsonb end;
+      foreach v_key in array app.permission_keys() loop
+        if new.permissions -> v_key = 'true'::jsonb
+           and coalesce(v_prev -> v_key, 'false'::jsonb) <> 'true'::jsonb
+           and not app.has_permission(v_key)
+           -- 013: manage_products includes media rights, so its holder may hand out manage_media
+           and not (v_key = 'manage_media' and app.has_permission('manage_products')) then
+          raise exception 'You cannot grant "%" because you do not have it yourself', v_key using errcode = '42501';
+        end if;
+      end loop;
+    else
+      raise exception 'Only the owner or a manager can change staff accounts' using errcode = '42501';
+    end if;
+  end if;
+
+  new.permissions := app.effective_permissions(new.role::text, new.department, new.permissions);
+  return new;
+end $$;
+
+-- Existing rows gain the new key (false). Rows already complete are left alone.
+update public.profiles set permissions = permissions
+ where permissions is distinct from app.effective_permissions(role::text, department, permissions);
+
+-- ---------------------------------------------------------------------
+-- Media RPCs. A media-only person has NO write policy on products / product_variants (those stay manage_products), so
+-- these security definer functions are their only way in, and they touch description, specs, images and is_hero only.
+-- ---------------------------------------------------------------------
+create or replace function public.update_product_media(p_product_id uuid, p_description text, p_specs jsonb)
+returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not app.can_manage_media() then
+    raise exception 'You are not allowed to edit product media' using errcode = '42501';
+  end if;
+  if length(coalesce(p_description, '')) > 4000 then
+    raise exception 'Description is too long' using errcode = '22023';
+  end if;
+  if p_specs is null or jsonb_typeof(p_specs) <> 'object' then
+    raise exception 'Specifications must be an object' using errcode = '22023';
+  end if;
+  if (select count(*) from jsonb_object_keys(p_specs)) > 26
+     or exists (select 1 from jsonb_each(p_specs) e
+                 where jsonb_typeof(e.value) <> 'string' or length(e.key) > 60 or length(e.value #>> '{}') > 300
+                    or e.key like '%₹%' or (e.value #>> '{}') like '%₹%') then
+    raise exception 'Specifications must be short text values without prices' using errcode = '22023';
+  end if;
+  update public.products set description = nullif(btrim(p_description), ''), specs = p_specs where id = p_product_id;
+  if not found then
+    raise exception 'Product not found' using errcode = 'P0002';
+  end if;
+end $$;
+
+-- Sets one colour's photos (first = main angle) and optionally makes it the main colour. New paths must sit in this
+-- colour's own folder. Returns the photos that no colour references any more, for the caller to delete from storage.
+create or replace function public.update_variant_media(p_variant_id uuid, p_images text[], p_is_hero boolean default false)
+returns text[]
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_product uuid;
+  v_old     text[];
+  v_prefix  text;
+  v_images  text[] := coalesce(p_images, '{}'::text[]);
+begin
+  if not app.can_manage_media() then
+    raise exception 'You are not allowed to edit product media' using errcode = '42501';
+  end if;
+  select v.product_id, v.images, 'products/' || p.sku_code || '/' || v.variant_sku || '/'
+    into v_product, v_old, v_prefix
+    from public.product_variants v join public.products p on p.id = v.product_id
+   where v.id = p_variant_id;
+  if v_product is null then
+    raise exception 'Colour not found' using errcode = 'P0002';
+  end if;
+  -- one main-colour switch at a time per product (unique partial index)
+  perform 1 from public.products where id = v_product for update;
+  if cardinality(v_images) > 10
+     or cardinality(v_images) <> (select count(distinct i) from unnest(v_images) i)
+     or exists (select 1 from unnest(v_images) i
+                 where i is null or length(i) > 300
+                    or (not (i = any (v_old)) and (not starts_with(i, v_prefix) or position('..' in i) > 0))) then
+    raise exception 'Photos must be this colour''s own uploads, at most 10' using errcode = '22023';
+  end if;
+  if coalesce(p_is_hero, false) then
+    update public.product_variants set is_hero = false where product_id = v_product and is_hero and id <> p_variant_id;
+  end if;
+  update public.product_variants set images = v_images, is_hero = is_hero or coalesce(p_is_hero, false) where id = p_variant_id;
+  return array(select o from unnest(v_old) o
+                where not exists (select 1 from public.product_variants x where o = any (x.images)));
+end $$;
+
+-- Which of these uploads does no colour use (hidden ones included)? Lets an abandoned edit be cleaned up safely.
+create or replace function public.unreferenced_product_images(p_paths text[])
+returns text[]
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not app.can_manage_media() then
+    raise exception 'You are not allowed to edit product media' using errcode = '42501';
+  end if;
+  return array(select u from unnest(coalesce(p_paths, '{}'::text[])) u
+                where not exists (select 1 from public.product_variants x where u = any (x.images)));
+end $$;
+-- <<< 013:schema
+
+-- >>> 014:schema
+alter table public.profiles add column if not exists id_card_token text not null default encode(extensions.gen_random_bytes(24), 'hex');
+alter table public.profiles add column if not exists avatar_path text;
+alter table public.profiles add column if not exists show_phone_on_card boolean not null default false;
+create unique index if not exists profiles_id_card_token_key on public.profiles (id_card_token);
+alter table public.profiles drop constraint if exists profiles_id_card_token_format;
+alter table public.profiles add constraint profiles_id_card_token_format check (id_card_token ~ '^([0-9a-f]{24}){1,2}$');  -- 015 tightens this to 48
+
+-- The token is chosen by the database only (a signed-in caller can neither pick nor change it), and a portrait must sit in
+-- that person's own folder, so a card can never be pointed at another object.
+create or replace function app.guard_card_fields() returns trigger
+language plpgsql security invoker set search_path = '' as $$
+begin
+  -- Direct writes by a signed-in caller. rotate_id_card_token (015) runs as its definer and may replace the token.
+  if current_user in ('authenticated', 'anon') then
+    if tg_op = 'INSERT' then
+      new.id_card_token := encode(extensions.gen_random_bytes(24), 'hex');
+    elsif new.id_card_token is distinct from old.id_card_token then
+      raise exception 'The ID card link cannot be changed' using errcode = '42501';
+    end if;
+  end if;
+  if new.avatar_path is not null and (tg_op = 'INSERT' or new.avatar_path is distinct from old.avatar_path)
+     and new.avatar_path !~ ('^' || new.id::text || '/[A-Za-z0-9_-]+[.](webp|jpg|jpeg|png)$') then
+    raise exception 'A staff photo must be stored in that person''s own folder' using errcode = '22023';
+  end if;
+  return new;
+end $$;
+drop trigger if exists profiles_guard_card_fields on public.profiles;
+create trigger profiles_guard_card_fields before insert or update on public.profiles
+  for each row execute function app.guard_card_fields();
+-- <<< 014:schema
+
+-- >>> 015:schema
+-- 192-bit card links. Shorter tokens (an early 014) are replaced, which retires those cards' QR codes.
+update public.profiles set id_card_token = encode(extensions.gen_random_bytes(24), 'hex') where length(id_card_token) < 48;
+alter table public.profiles alter column id_card_token set default encode(extensions.gen_random_bytes(24), 'hex');
+alter table public.profiles drop constraint if exists profiles_id_card_token_format;
+alter table public.profiles add constraint profiles_id_card_token_format check (id_card_token ~ '^[0-9a-f]{48}$');
+
+-- Profile write guard (013 body + the own-card-details exception)
+create or replace function app.guard_profile_write() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid    uuid := auth.uid();
+  v_caller text;
+  v_key    text;
+  v_prev   jsonb;
+  v_mgr    text;
+begin
+  -- 015: a person's own card details. There is no self-update RLS policy, so only update_own_card reaches this, and
+  -- anything beyond these columns still goes through every rule below.
+  if tg_op = 'UPDATE' and old.id = v_uid
+     and (to_jsonb(new) - array['phone','show_phone_on_card','avatar_path','updated_at'])
+       = (to_jsonb(old) - array['phone','show_phone_on_card','avatar_path','updated_at']) then
+    return new;
+  end if;
+
+  if coalesce(auth.role(), '') <> 'service_role' then
+    if tg_op = 'INSERT' then
+      new.must_change_password := false;
+    elsif new.must_change_password is distinct from old.must_change_password then
+      raise exception 'must_change_password can only be changed by the server' using errcode = '42501';
+    end if;
+  end if;
+
+  if new.permissions is null then
+    new.permissions := '{}'::jsonb;
+  end if;
+  if jsonb_typeof(new.permissions) <> 'object' then
+    raise exception 'permissions must be a JSON object' using errcode = '22023';
+  end if;
+  for v_key in select jsonb_object_keys(new.permissions) loop
+    if not (v_key = any(app.permission_keys())) then
+      raise exception 'Unknown permission "%"', v_key using errcode = '22023';
+    end if;
+    if jsonb_typeof(new.permissions -> v_key) <> 'boolean' then
+      raise exception 'Permission "%" must be true or false', v_key using errcode = '22023';
+    end if;
+  end loop;
+
+  if tg_op = 'INSERT' then
+    if new.permissions = '{}'::jsonb then
+      new.permissions := app.default_permissions(new.role::text);
+    end if;
+  elsif new.role is distinct from old.role and new.permissions = old.permissions then
+    new.permissions := app.default_permissions(new.role::text);
+  end if;
+
+  if new.manager_id is not null and (tg_op = 'INSERT' or new.manager_id is distinct from old.manager_id) then
+    if new.manager_id = new.id then
+      raise exception 'A person cannot be their own manager' using errcode = '22023';
+    end if;
+    select p.role::text into v_mgr from public.profiles p where p.id = new.manager_id;
+    if v_mgr is null or v_mgr not in ('manager','super_admin') then
+      raise exception 'manager_id must point at a manager or the owner' using errcode = '22023';
+    end if;
+  end if;
+  if new.role::text = 'super_admin' and new.manager_id is not null then
+    raise exception 'The owner account has no manager' using errcode = '22023';
+  end if;
+
+  if v_uid is not null and coalesce(auth.role(), '') <> 'service_role' then
+    v_caller := app.role()::text;
+    if v_caller = 'super_admin' then
+      null; -- the owner may set anything; the ceilings below still apply
+    elsif v_caller = 'manager' then
+      if not app.is_team_role(new.role::text) then
+        raise exception 'Managers can only add sales, warehouse, accounts or production staff' using errcode = '42501';
+      end if;
+      if new.manager_id is distinct from v_uid then
+        raise exception 'Managers can only manage people in their own team' using errcode = '42501';
+      end if;
+      if tg_op = 'UPDATE' and (old.manager_id is distinct from v_uid or not app.is_team_role(old.role::text)) then
+        raise exception 'Managers can only manage people in their own team' using errcode = '42501';
+      end if;
+      if new.dealer_org_id is not null then
+        raise exception 'Managers cannot attach dealer organisations' using errcode = '42501';
+      end if;
+      v_prev := case when tg_op = 'UPDATE' then app.effective_permissions(old.role::text, old.department, old.permissions) else '{}'::jsonb end;
+      foreach v_key in array app.permission_keys() loop
+        if new.permissions -> v_key = 'true'::jsonb
+           and coalesce(v_prev -> v_key, 'false'::jsonb) <> 'true'::jsonb
+           and not app.has_permission(v_key)
+           -- 013: manage_products includes media rights, so its holder may hand out manage_media
+           and not (v_key = 'manage_media' and app.has_permission('manage_products')) then
+          raise exception 'You cannot grant "%" because you do not have it yourself', v_key using errcode = '42501';
+        end if;
+      end loop;
+    else
+      raise exception 'Only the owner or a manager can change staff accounts' using errcode = '42501';
+    end if;
+  end if;
+
+  new.permissions := app.effective_permissions(new.role::text, new.department, new.permissions);
+  return new;
+end $$;
+-- <<< 015:schema
+
+-- >>> 016:schema
+-- Profile write guard (015 body + the staff media exception)
+create or replace function app.guard_profile_write() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid    uuid := auth.uid();
+  v_caller text;
+  v_key    text;
+  v_prev   jsonb;
+  v_mgr    text;
+begin
+  -- 015: a person's own card details. There is no self-update RLS policy, so only update_own_card reaches this, and
+  -- anything beyond these columns still goes through every rule below.
+  if tg_op = 'UPDATE' and old.id = v_uid
+     and (to_jsonb(new) - array['phone','show_phone_on_card','avatar_path','updated_at'])
+       = (to_jsonb(old) - array['phone','show_phone_on_card','avatar_path','updated_at']) then
+    return new;
+  end if;
+
+  -- 016: Staff photos & IDs. update_staff_media_profile names its one target for the length of its own write; even then
+  -- only the six display columns may differ, and never on the owner. Anything else falls through to the rules below.
+  if tg_op = 'UPDATE' and coalesce(current_setting('app.staff_media_target', true), '') = old.id::text
+     and old.role::text <> 'super_admin'
+     and (to_jsonb(new) - array['full_name','designation','organisation','phone','show_phone_on_card','avatar_path','updated_at'])
+       = (to_jsonb(old) - array['full_name','designation','organisation','phone','show_phone_on_card','avatar_path','updated_at'])
+     and app.can_manage_media() then
+    return new;
+  end if;
+
+  if coalesce(auth.role(), '') <> 'service_role' then
+    if tg_op = 'INSERT' then
+      new.must_change_password := false;
+    elsif new.must_change_password is distinct from old.must_change_password then
+      raise exception 'must_change_password can only be changed by the server' using errcode = '42501';
+    end if;
+  end if;
+
+  if new.permissions is null then
+    new.permissions := '{}'::jsonb;
+  end if;
+  if jsonb_typeof(new.permissions) <> 'object' then
+    raise exception 'permissions must be a JSON object' using errcode = '22023';
+  end if;
+  for v_key in select jsonb_object_keys(new.permissions) loop
+    if not (v_key = any(app.permission_keys())) then
+      raise exception 'Unknown permission "%"', v_key using errcode = '22023';
+    end if;
+    if jsonb_typeof(new.permissions -> v_key) <> 'boolean' then
+      raise exception 'Permission "%" must be true or false', v_key using errcode = '22023';
+    end if;
+  end loop;
+
+  if tg_op = 'INSERT' then
+    if new.permissions = '{}'::jsonb then
+      new.permissions := app.default_permissions(new.role::text);
+    end if;
+  elsif new.role is distinct from old.role and new.permissions = old.permissions then
+    new.permissions := app.default_permissions(new.role::text);
+  end if;
+
+  if new.manager_id is not null and (tg_op = 'INSERT' or new.manager_id is distinct from old.manager_id) then
+    if new.manager_id = new.id then
+      raise exception 'A person cannot be their own manager' using errcode = '22023';
+    end if;
+    select p.role::text into v_mgr from public.profiles p where p.id = new.manager_id;
+    if v_mgr is null or v_mgr not in ('manager','super_admin') then
+      raise exception 'manager_id must point at a manager or the owner' using errcode = '22023';
+    end if;
+  end if;
+  if new.role::text = 'super_admin' and new.manager_id is not null then
+    raise exception 'The owner account has no manager' using errcode = '22023';
+  end if;
+
+  if v_uid is not null and coalesce(auth.role(), '') <> 'service_role' then
+    v_caller := app.role()::text;
+    if v_caller = 'super_admin' then
+      null; -- the owner may set anything; the ceilings below still apply
+    elsif v_caller = 'manager' then
+      if not app.is_team_role(new.role::text) then
+        raise exception 'Managers can only add sales, warehouse, accounts or production staff' using errcode = '42501';
+      end if;
+      if new.manager_id is distinct from v_uid then
+        raise exception 'Managers can only manage people in their own team' using errcode = '42501';
+      end if;
+      if tg_op = 'UPDATE' and (old.manager_id is distinct from v_uid or not app.is_team_role(old.role::text)) then
+        raise exception 'Managers can only manage people in their own team' using errcode = '42501';
+      end if;
+      if new.dealer_org_id is not null then
+        raise exception 'Managers cannot attach dealer organisations' using errcode = '42501';
+      end if;
+      v_prev := case when tg_op = 'UPDATE' then app.effective_permissions(old.role::text, old.department, old.permissions) else '{}'::jsonb end;
+      foreach v_key in array app.permission_keys() loop
+        if new.permissions -> v_key = 'true'::jsonb
+           and coalesce(v_prev -> v_key, 'false'::jsonb) <> 'true'::jsonb
+           and not app.has_permission(v_key)
+           -- 013: manage_products includes media rights, so its holder may hand out manage_media
+           and not (v_key = 'manage_media' and app.has_permission('manage_products')) then
+          raise exception 'You cannot grant "%" because you do not have it yourself', v_key using errcode = '42501';
+        end if;
+      end loop;
+    else
+      raise exception 'Only the owner or a manager can change staff accounts' using errcode = '42501';
+    end if;
+  end if;
+
+  new.permissions := app.effective_permissions(new.role::text, new.department, new.permissions);
+  return new;
+end $$;
+
+-- Directory for the Staff photos & IDs studio: every internal person except the owner, card fields only.
+create or replace function public.list_staff_for_media()
+returns table (id uuid, employee_code text, full_name text, designation text, department text, organisation text, role text,
+               is_active boolean, phone text, show_phone_on_card boolean, avatar_path text, id_card_token text)
+language plpgsql stable security definer set search_path = '' as $$
+#variable_conflict use_column
+begin
+  if auth.uid() is null or not (app.can_manage_media() or coalesce(app.role()::text = 'super_admin', false))
+     or exists (select 1 from public.profiles me where me.id = auth.uid() and me.must_change_password) then
+    raise exception 'You cannot open staff photos' using errcode = '42501';
+  end if;
+  return query
+    select p.id, p.employee_code, p.full_name, p.designation, p.department, p.organisation, p.role::text,
+           p.is_active, p.phone, p.show_phone_on_card, p.avatar_path, p.id_card_token
+      from public.profiles p
+     where p.role::text <> 'super_admin' and app.is_internal_role(p.role::text)
+     order by p.employee_code;
+end $$;
+
+-- The ONLY way media people change somebody else's row: six display columns of one non-owner. Returns the previous
+-- photo path so the caller can delete that file.
+create or replace function public.update_staff_media_profile(
+  p_target_id uuid, p_full_name text, p_designation text, p_organisation text, p_phone text,
+  p_show_phone_on_card boolean, p_avatar_path text)
+returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_old   public.profiles%rowtype;
+  v_name  text := btrim(coalesce(p_full_name, ''));
+  v_desig text := nullif(btrim(coalesce(p_designation, '')), '');
+  v_org   text := nullif(btrim(coalesce(p_organisation, '')), '');
+  v_phone text := nullif(btrim(coalesce(p_phone, '')), '');
+begin
+  if auth.uid() is null or not (app.can_manage_media() or coalesce(app.role()::text = 'super_admin', false))
+     or exists (select 1 from public.profiles me where me.id = auth.uid() and me.must_change_password) then
+    raise exception 'You cannot change staff photos' using errcode = '42501';
+  end if;
+  select * into v_old from public.profiles p where p.id = p_target_id for update;
+  if not found or v_old.role::text = 'super_admin' or not app.is_internal_role(v_old.role::text) then
+    raise exception 'That person cannot be changed here' using errcode = '42501';
+  end if;
+  if length(v_name) < 2 or length(v_name) > 100 then
+    raise exception 'Enter the full name' using errcode = '22023';
+  end if;
+  if length(coalesce(v_desig, '')) > 60 then
+    raise exception 'Designation is too long' using errcode = '22023';
+  end if;
+  -- an older value already on the row may stay as it is; a new one must be valid
+  if v_org is distinct from v_old.organisation and v_org is not null and v_org not in ('Indfurn', 'Vinmore') then
+    raise exception 'Organisation must be Indfurn or Vinmore' using errcode = '22023';
+  end if;
+  if v_phone is distinct from v_old.phone and v_phone is not null and v_phone !~ '^[6-9][0-9]{9}$' then
+    raise exception 'Enter a 10-digit mobile number' using errcode = '22023';
+  end if;
+  if p_avatar_path is not null and p_avatar_path is distinct from v_old.avatar_path
+     and p_avatar_path !~ ('^' || p_target_id::text || '/[A-Za-z0-9_-]+[.](webp|jpg|jpeg|png)$') then
+    raise exception 'A staff photo must be stored in that person''s own folder' using errcode = '22023';
+  end if;
+
+  perform set_config('app.staff_media_target', p_target_id::text, true);
+  update public.profiles p set
+    full_name          = v_name,
+    designation        = v_desig,
+    organisation       = v_org,
+    phone              = v_phone,
+    show_phone_on_card = coalesce(p_show_phone_on_card, false),
+    avatar_path        = p_avatar_path
+   where p.id = p_target_id;
+  perform set_config('app.staff_media_target', '', true);
+  return v_old.avatar_path;
+end $$;
+-- <<< 016:schema

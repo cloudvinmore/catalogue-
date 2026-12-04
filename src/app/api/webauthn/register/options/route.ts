@@ -11,6 +11,7 @@ const noStore = { 'Cache-Control': 'no-store' };
 export async function POST(req: Request) {
   const profile = await getSessionProfile();
   if (!profile) return NextResponse.json({ error: 'Sign in first.' }, { status: 401, headers: noStore });
+  if (profile.mustChangePassword) return NextResponse.json({ error: 'Set a new password first.' }, { status: 403, headers: noStore });
   if (!rateLimit(`pk-reg:${clientIp(req.headers)}:${profile.id}`, 15, 10 * 60_000).ok) {
     return NextResponse.json({ error: 'Too many attempts. Wait a few minutes.' }, { status: 429, headers: noStore });
   }

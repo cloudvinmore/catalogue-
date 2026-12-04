@@ -5,7 +5,9 @@
  *   pass 1  the four department managers (their UUIDs are needed first)
  *   pass 2  everyone else, with manager_id pointing at their department manager
  * Re-running updates names, roles, flags and reporting lines but never touches an existing person's password.
- * New people get a one-time temporary password, written to `.local-supabase/staff-initial-passwords.csv` (git-ignored).
+ * New people get a one-time temporary password, written to `.local-supabase/staff-initial-passwords.csv` (git-ignored), and
+ * must change it at first sign-in. Against the LOCAL Supabase (dev:local) everyone new gets the shared dev password pass@123
+ * instead (or --password <value>) and no forced change, so testers can sign in straight away.
  * Works against whatever Supabase .env.local points at (`npm run dev:local` writes it). It needs the service role key,
  * so a non-local Supabase asks for --yes. The spreadsheet holds real employee data: keep it in `staff-data/` (git-ignored).
  */
@@ -17,7 +19,8 @@ import { createClient } from '@supabase/supabase-js';
 import * as XLSX from 'xlsx';
 import { employeeEmail } from '../src/lib/auth/employee';
 import { DEPARTMENTS, PERMISSIONS, defaultPermissions, effectivePermissions, sameDepartment, type Permission, type PermissionSet } from '../src/lib/auth/permissions';
-import { BLOOD_GROUPS, normalizeBloodGroup, normalizePhone } from '../src/lib/validation/employee';
+import { BLOOD_GROUPS, normalizeBloodGroup, normalizePhone, password as staffPasswordSchema } from '../src/lib/validation/employee';
+import { DEV_STAFF_PASSWORD } from './local-supabase/config';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Parsing and normalising (pure: no network, exported for `npm run local:smoke`)
@@ -190,7 +193,8 @@ export const DEPT_RULES: readonly DeptRule[] = [
   {
     department: 'Sales & Marketing',
     manager: 'VN1004',
-    managerFlags: ['manage_team', 'view_catalogue', 'view_mrp', 'view_dp', 'manage_customers', 'create_orders', 'verify_stock', 'log_claims'],
+    // The Sales Manager adds products and sets prices, and hands photo / banner work to marketing.
+    managerFlags: ['manage_team', 'view_catalogue', 'view_mrp', 'view_dp', 'manage_customers', 'create_orders', 'verify_stock', 'log_claims', 'manage_products', 'manage_media'],
     teamRole: 'sales_staff',
     activeTeam: ['IN1027', 'IN1022', 'IN1008', 'IN1029', 'IN1007', 'VN1013', 'IN1031', 'VN1011', 'IN1025'],
   },
@@ -308,6 +312,8 @@ export async function runImport(opts: {
   supabaseUrl: string;
   serviceKey: string;
   fixedPassword?: string;
+  /** Default true: new people change their password at first sign-in. Only a local dev import turns it off. */
+  mustChangePassword?: boolean;
   log: (m: string) => void;
 }): Promise<ImportOutcome> {
   const db = createClient(opts.supabaseUrl, opts.serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -341,6 +347,19 @@ export async function runImport(opts: {
         ids.set(code, existing.id);
         return;
       }
+      // Someone the owner or manager moved to Digital Marketing stays there: the sheet has no column for it, and putting
+      // them back into the department's team role would hand them dealer price again.
+      if (existing.role === 'marketing_staff' && !p.isManager) {
+        const rest = { ...details(p, managerId), role: undefined }; // undefined is not sent
+        const kept = await db.from('profiles').update(rest).eq('id', existing.id);
+        if (kept.error) throw new Error(`${code}: ${kept.error.message}`);
+        const ban = await db.auth.admin.updateUserById(existing.id, { ban_duration: p.active ? 'none' : BAN_FOREVER });
+        if (ban.error) throw new Error(`${code}: ${ban.error.message}`);
+        ids.set(code, existing.id);
+        out.updated.push(code);
+        opts.log(`  update  ${code}  marketing_staff (role and features kept)${p.active ? '' : ' (inactive)'}`);
+        return;
+      }
       // Two writes on purpose: a role change alone makes the trigger reset the flags to the new role's defaults, the second write then sets ours.
       const first = await db.from('profiles').update(details(p, managerId)).eq('id', existing.id);
       if (first.error) throw new Error(`${code}: ${first.error.message}`);
@@ -358,7 +377,7 @@ export async function runImport(opts: {
     const created = await db.auth.admin.createUser({ email: employeeEmail(code), password, email_confirm: true, user_metadata: { employee_code: code } });
     if (created.error || !created.data.user) throw new Error(`${code}: ${created.error?.message ?? 'could not create the login'}`);
     const id = created.data.user.id;
-    const inserted = await db.from('profiles').insert({ id, employee_code: code, ...details(p, managerId), permissions: p.flags });
+    const inserted = await db.from('profiles').insert({ id, employee_code: code, ...details(p, managerId), permissions: p.flags, must_change_password: opts.mustChangePassword ?? true });
     if (inserted.error) {
       await db.auth.admin.deleteUser(id);
       throw new Error(`${code}: ${inserted.error.message}`);
@@ -438,12 +457,27 @@ async function main() {
   const local = /^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(url);
   if (!local && !args.includes('--yes')) throw new Error(`${url} is not a local Supabase. Re-run with --yes to import there.`);
 
+  // Local: one shared dev password, no forced change. Anywhere else: random one-time passwords (or --password) that must be changed.
+  const given = arg('--password');
+  if (given !== undefined) {
+    const ok = staffPasswordSchema.safeParse(given);
+    if (!ok.success) throw new Error(`--password: ${ok.error.issues[0]?.message ?? 'not accepted'} (8+ characters with a letter and a number, e.g. ${DEV_STAFF_PASSWORD}).`);
+  }
+  const fixedPassword = given ?? (local ? DEV_STAFF_PASSWORD : undefined);
   console.log(`\nImporting into ${url}`);
-  const result = await runImport({ people: plan.people, supabaseUrl: url, serviceKey: key, fixedPassword: arg('--password'), log: (m) => console.log(m) });
+  console.log(
+    local
+      ? `New people (local dev) get the password ${fixedPassword}, with no forced change at first sign-in.`
+      : fixedPassword
+        ? 'New people get the --password value and must change it at first sign-in.'
+        : 'New people get a random one-time password each and must change it at first sign-in.',
+  );
+  const result = await runImport({ people: plan.people, supabaseUrl: url, serviceKey: key, fixedPassword, mustChangePassword: !local, log: (m) => console.log(m) });
   const csv = path.resolve('.local-supabase', 'staff-initial-passwords.csv');
   if (result.credentials.length) writeCredentials(csv, result.credentials);
   console.log(`\nDone: ${result.created.length} created, ${result.updated.length} updated${result.skipped.length ? `, ${result.skipped.length} skipped` : ''}.`);
-  if (result.credentials.length) console.log(`One-time passwords for the ${result.credentials.length} new people: ${csv}\nHand each person theirs in person and ask them to change it.`);
+  if (result.credentials.length && local) console.log(`The ${result.credentials.length} new people sign in on /login with their Staff ID and ${fixedPassword} (list: ${csv}).`);
+  else if (result.credentials.length) console.log(`One-time passwords for the ${result.credentials.length} new people: ${csv}\nHand each person theirs in person and ask them to change it.`);
   else console.log('Nobody new, so no passwords were generated. Existing passwords are untouched.');
 }
 

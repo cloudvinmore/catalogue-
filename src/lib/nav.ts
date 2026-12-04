@@ -1,8 +1,8 @@
 import { can } from '@/lib/auth/roles';
-import { canAccess, canManageTeam, type Permission } from '@/lib/auth/permissions';
+import { MEDIA_ACCESS, canAccess, canManageTeam, type Permission } from '@/lib/auth/permissions';
 import type { SessionProfile } from '@/lib/types';
 
-export type IconKey = 'home' | 'catalogue' | 'scan' | 'claims' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders';
+export type IconKey = 'home' | 'catalogue' | 'scan' | 'claims' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders' | 'idcard';
 
 export type NavItem = {
   href: string;
@@ -21,6 +21,7 @@ type NavProfile = Pick<SessionProfile, 'role' | 'permissions'>;
 const CUSTOMERS: NavItem = { href: '/customers', label: 'Customers', icon: 'customers', prefixes: ['/customers'] };
 const ORDERS: NavItem = { href: '/orders', label: 'Orders', icon: 'orders', prefixes: ['/orders'] };
 const CLAIMS: NavItem = { href: '/claims', label: 'Claims', icon: 'claims', prefixes: ['/claims'] };
+const STAFF_MEDIA: NavItem = { href: '/admin/staff-media', label: 'Staff photos & IDs', icon: 'idcard', prefixes: ['/admin/staff-media'] };
 const TEAM: NavItem = { href: '/team', label: 'Team', icon: 'staff', prefixes: ['/team'] };
 /** A catalogue editor's way into the product pages (bottom bar); the owner reaches them through the Admin tab. */
 const PRODUCTS_EDITOR: NavItem = { href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products', '/admin/qr-studio'] };
@@ -43,7 +44,7 @@ export function primaryNav(profile: NavProfile): NavItem[] {
     can(profile, 'team') ? TEAM : null,
     can(profile, 'customers') ? CUSTOMERS : null,
     can(profile, 'orders') ? ORDERS : null,
-    can(profile, 'manageProducts') ? PRODUCTS_EDITOR : null,
+    can(profile, 'manageMedia') ? PRODUCTS_EDITOR : null,
     can(profile, 'claims') ? CLAIMS : null,
   ];
   items.push(...extra.filter((i): i is NavItem => !!i).slice(0, 5 - items.length));
@@ -66,15 +67,15 @@ export function sideExtraNav(profile: NavProfile): NavItem[] {
 
 /**
  * Management pages, listed in the desktop sidebar. The owner gets all of them; a catalogue editor (manage_products) only
- * Products (with bulk import and Home banners inside) and QR stickers, never an owner page.
+ * Products (with bulk import and Home banners inside) and QR stickers; marketing (manage_media) only Products. Both get Staff photos & IDs. Never an owner page.
  */
 export function manageNav(profile: NavProfile): NavItem[] {
   if (profile.role !== 'super_admin') {
-    if (!can(profile, 'manageProducts')) return [];
-    return [
-      { href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products'] },
-      { href: '/admin/qr-studio', label: 'QR stickers', icon: 'qr', prefixes: ['/admin/qr-studio'] },
-    ];
+    if (!can(profile, 'manageMedia')) return [];
+    const items: NavItem[] = [{ href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products'] }];
+    items.push(STAFF_MEDIA);
+    if (can(profile, 'qrStudio')) items.push({ href: '/admin/qr-studio', label: 'QR stickers', icon: 'qr', prefixes: ['/admin/qr-studio'] });
+    return items;
   }
   return [
     { href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products'], exclude: ['/admin/products/import'] },
@@ -83,6 +84,7 @@ export function manageNav(profile: NavProfile): NavItem[] {
     { href: '/admin/claims', label: 'Claims', icon: 'claims', prefixes: ['/admin/claims', '/claims'] },
     { href: '/admin/qr-studio', label: 'QR stickers', icon: 'qr', prefixes: ['/admin/qr-studio'] },
     { href: '/admin/employees', label: 'Staff', icon: 'staff', prefixes: ['/admin/employees'] },
+    STAFF_MEDIA,
     { href: '/admin/settings', label: 'Settings', icon: 'settings', prefixes: ['/admin/settings'] },
   ];
 }
@@ -120,8 +122,11 @@ export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Per
   { prefix: '/customers', need: 'manage_customers' },
   { prefix: '/orders', need: ['create_orders', 'verify_stock'] },
   { prefix: '/claims', need: 'log_claims' },
-  { prefix: '/admin/products', need: 'manage_products' },
+  { prefix: '/admin/products/new', need: 'manage_products' },
+  { prefix: '/admin/products/import', need: 'manage_products' },
+  { prefix: '/admin/products', need: MEDIA_ACCESS },
   { prefix: '/admin/qr-studio', need: 'manage_products' },
+  { prefix: '/admin/staff-media', need: MEDIA_ACCESS },
   { prefix: '/admin', need: 'owner' },
   { prefix: '/team', need: 'team' },
 ];

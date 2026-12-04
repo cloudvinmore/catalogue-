@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { ArrowLeft, ImagePlus, Loader2, Star, Trash2 } from 'lucide-react';
+import { SLOW_NOTE, useSlowStatus } from '@/lib/use-slow-status';
 import { compressToWebp } from '@/lib/images/compress';
 import { getBrowserClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -33,6 +34,7 @@ export function VariantImages({
   const inputRef = useRef<HTMLInputElement>(null);
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const slow = useSlowStatus(!!busy);
   const [error, setError] = useState<string | null>(null);
 
   const ready = /^[A-Z0-9][A-Z0-9._-]+$/.test(skuCode) && /^[A-Z0-9][A-Z0-9._-]+$/.test(variantSku);
@@ -45,7 +47,7 @@ export function VariantImages({
     for (const file of Array.from(files)) {
       i++;
       if (!file.type.startsWith('image/')) continue;
-      setBusy(`Compressing ${i} of ${files.length}…`);
+      setBusy(`Preparing photo ${i} of ${files.length}…`);
       try {
         const blob = await compressToWebp(file, { watermark: watermarkText });
         const path = `products/${skuCode}/${variantSku}/${crypto.randomUUID()}.webp`;
@@ -60,7 +62,12 @@ export function VariantImages({
         onUploaded(path);
         setPreviews((p) => ({ ...p, [path]: URL.createObjectURL(blob) }));
       } catch (e) {
-        setError(`${file.name}: ${e instanceof Error ? e.message : 'upload failed'}`);
+        void e;
+        setError(
+          navigator.onLine
+            ? `${file.name} did not upload: the server did not accept it (photos up to 1 MB after compression). Try that photo again.`
+            : `${file.name} did not upload because the connection dropped. Reconnect, then add it again.`,
+        );
       }
     }
     if (added.length) onChange([...paths, ...added]);
@@ -120,7 +127,12 @@ export function VariantImages({
         />
       </div>
       {!ready ? <p className="text-xs text-muted">Enter the product SKU and colour SKU before adding photos.</p> : null}
-      {busy ? <p className="text-xs text-muted">{busy}</p> : null}
+      {busy ? (
+        <p role="status" className="text-xs text-muted tabular-nums">
+          {busy}
+          {slow ? ` ${SLOW_NOTE}` : ''}
+        </p>
+      ) : null}
       {error ? <p className="text-xs text-danger">{error}</p> : null}
     </div>
   );

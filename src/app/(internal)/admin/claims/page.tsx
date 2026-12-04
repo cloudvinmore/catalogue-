@@ -5,6 +5,9 @@ import { requireRole } from '@/lib/auth/session';
 import { signPrivatePaths } from '@/lib/products';
 import { CLAIM_BUCKET, CLAIM_STATUSES, CLAIM_STATUS_LABEL, CLAIM_VIDEO_BUCKET, type ClaimStatus, type ClaimType } from '@/lib/validation/claim';
 import { cn } from '@/lib/utils';
+import { ShieldCheck } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
+import { buttonVariants } from '@/components/ui/button';
 import { ClaimReviewCard, type AdminClaim } from './claim-review-card';
 
 export const metadata: Metadata = { title: 'Claims' };
@@ -111,9 +114,19 @@ export default async function AdminClaimsPage({ searchParams }: { searchParams: 
         </ul>
       </nav>
       {claims.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-line bg-surface p-6 text-center text-sm text-muted">
-          No {status ? CLAIM_STATUS_LABEL[status].toLowerCase() : ''} claims.
-        </p>
+        <EmptyState
+          icon={<ShieldCheck />}
+          title={status ? `No ${CLAIM_STATUS_LABEL[status].toLowerCase()} claims` : 'No claims logged yet'}
+          actions={
+            status ? (
+              <Link href="/admin/claims" className={buttonVariants({ variant: 'outline' })}>
+                Show all claims
+              </Link>
+            ) : null
+          }
+        >
+          {status ? 'Nothing is waiting in this status right now.' : 'Claims staff log against delivered orders arrive here for review.'}
+        </EmptyState>
       ) : (
         <ul className="flex flex-col gap-3">
           {claims.map((c) => (

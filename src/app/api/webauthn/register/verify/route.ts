@@ -20,6 +20,7 @@ const Body = z.object({
 export async function POST(req: Request) {
   const profile = await getSessionProfile();
   if (!profile) return fail('Sign in first.', 401);
+  if (profile.mustChangePassword) return fail('Set a new password first.', 403);
   if (!rateLimit(`pk-regv:${clientIp(req.headers)}:${profile.id}`, 15, 10 * 60_000).ok) return fail('Too many attempts. Wait a few minutes.', 429);
 
   const parsed = Body.safeParse(await req.json().catch(() => null));

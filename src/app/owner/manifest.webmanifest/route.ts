@@ -14,8 +14,8 @@ const OWNER_MANIFEST = {
   start_url: '/owner/login',
   scope: '/',
   display: 'standalone',
-  background_color: '#131210',
-  theme_color: '#131210',
+  background_color: '#0D0E10',
+  theme_color: '#0D0E10',
   lang: 'en-IN',
   dir: 'ltr',
   icons: [

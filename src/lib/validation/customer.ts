@@ -7,37 +7,37 @@ import { normalizePhone } from '@/lib/validation/employee';
 export const requiredMobile = z
   .string()
   .transform((v) => normalizePhone(v.trim()))
-  .pipe(z.string().regex(/^[6-9][0-9]{9}$/, 'Enter a 10-digit mobile number'));
+  .pipe(z.string().regex(/^[6-9][0-9]{9}$/, 'Enter a 10-digit Indian mobile starting with 6–9 (spaces and +91 are fine)'));
 
 export const optionalMobile = z
   .string()
   .default('')
   .transform((v) => normalizePhone(v.trim()))
-  .pipe(z.string().regex(/^([6-9][0-9]{9})?$/, 'Enter a 10-digit mobile number'));
+  .pipe(z.string().regex(/^([6-9][0-9]{9})?$/, 'Enter a 10-digit Indian mobile starting with 6–9 (spaces and +91 are fine)'));
 
 export const gstinField = z
   .string()
   .trim()
   .toUpperCase()
-  .refine((v) => GSTIN_RE.test(v), 'A GSTIN has 15 characters, like 32AABCH1234A1Z5');
+  .refine((v) => GSTIN_RE.test(v), 'GSTIN must be 15 characters (e.g. 32ABCDE1234F1Z5): 2-digit state code, PAN, then 3 more');
 
 export const optionalGstin = z
   .string()
   .default('')
   .transform((v) => v.trim().toUpperCase())
-  .refine((v) => v === '' || GSTIN_RE.test(v), 'A GSTIN has 15 characters, like 32AABCH1234A1Z5');
+  .refine((v) => v === '' || GSTIN_RE.test(v), 'GSTIN must be 15 characters (e.g. 32ABCDE1234F1Z5): 2-digit state code, PAN, then 3 more');
 
 const cardPath = z.string().max(200).default('');
 
 /** The onboarding form, in the order staff fill it. No email field, by design. */
 export const onboardingSchema = z
   .object({
-    full_name: z.string().trim().min(2, 'Enter the name').max(100),
+    full_name: z.string().trim().min(2, 'Enter the customer’s name (at least 2 letters)').max(100),
     mobile_number: requiredMobile,
     whatsapp_same: z.boolean().default(true),
     whatsapp_number: optionalMobile,
     business_name: z.string().trim().max(150).default(''),
-    segment: z.enum(SEGMENTS, { error: 'Choose a customer type' }),
+    segment: z.enum(SEGMENTS, { error: 'Choose a customer type: B2B, retail or architect' }),
     gstin: optionalGstin,
     billing_address: z.string().trim().max(500).default(''),
     shipping_same: z.boolean().default(true),
@@ -48,14 +48,14 @@ export const onboardingSchema = z
     brand: z.enum(SESSION_BRANDS, { error: 'Choose which brand to show' }),
     channel: z.enum(VISIT_CHANNELS).default('SHOWROOM'),
   })
-  .refine((v) => v.whatsapp_same || v.whatsapp_number !== '', { path: ['whatsapp_number'], message: 'Enter the WhatsApp number' });
+  .refine((v) => v.whatsapp_same || v.whatsapp_number !== '', { path: ['whatsapp_number'], message: 'Enter the WhatsApp number, or tick “same as mobile”' });
 export type OnboardingInput = z.input<typeof onboardingSchema>;
 
 /** The 30-second capture (expo stand, phone call): just enough to find them again; the profile is completed later. */
 export const quickCustomerSchema = z.object({
-  full_name: z.string().trim().min(2, 'Enter the name').max(80),
+  full_name: z.string().trim().min(2, 'Enter the customer’s name (at least 2 letters)').max(80),
   mobile_number: requiredMobile,
-  segment: z.enum(SEGMENTS, { error: 'Choose a customer type' }),
+  segment: z.enum(SEGMENTS, { error: 'Choose a customer type: B2B, retail or architect' }),
   business_name: z.string().trim().max(150).default(''),
   brand: z.enum(SESSION_BRANDS).default('BOTH'),
   note: z.string().trim().max(200, 'Keep the note under 200 characters').default(''),

@@ -2,18 +2,18 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Fingerprint, LogOut } from 'lucide-react';
+import { Fingerprint, Lock, LogOut } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { SETTLE } from '@/components/motion/presets';
 import { signOut } from '@/app/login/actions';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { initialsOf } from '@/lib/utils';
+import { LockNowButton } from '@/components/locked-note';
+import { Avatar } from '@/components/avatar';
 
 /** Phones and tablets: initials of the signed-in person, their name and department, Appearance, Face ID and Sign out. From 1024px the sidebar footer has these. */
-export function AccountMenu({ fullName, role, department }: { fullName: string; role: string; department: string | null }) {
+export function AccountMenu({ fullName, role, department, avatarUrl }: { fullName: string; role: string; department: string | null; avatarUrl: string | null }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const initials = initialsOf(fullName);
 
   useEffect(() => {
     if (!open) return;
@@ -38,9 +38,9 @@ export function AccountMenu({ fullName, role, department }: { fullName: string; 
         aria-label={`Account, ${fullName}`}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="press flex size-11 items-center justify-center rounded-full bg-primary text-xs font-semibold tracking-wide text-on-primary hover:bg-primary-hover"
+        className="press flex size-11 items-center justify-center rounded-full"
       >
-        {initials}
+        <Avatar name={fullName} src={avatarUrl} className="size-11" />
       </button>
       <AnimatePresence>
       {open ? (
@@ -60,6 +60,9 @@ export function AccountMenu({ fullName, role, department }: { fullName: string; 
           <Link href="/account" onClick={() => setOpen(false)} className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-sm font-medium text-ink hover:bg-tint/60">
             <Fingerprint className="size-4 text-muted" /> Account, Face ID and fingerprint
           </Link>
+          <LockNowButton className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-sm font-medium text-ink hover:bg-tint/60">
+            <Lock className="size-4 text-muted" aria-hidden /> Lock now
+          </LockNowButton>
           <form action={signOut}>
             <button type="submit" className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-sm font-medium text-ink hover:bg-tint/60">
               <LogOut className="size-4 text-muted" /> Sign out

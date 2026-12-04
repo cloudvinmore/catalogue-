@@ -6,11 +6,12 @@
  * Nothing under src/ knows about any of this: it only reads NEXT_PUBLIC_SUPABASE_URL & friends.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { ANON_KEY, API_URL, DEV_USERS, ENV_MARKER, ROOT, SERVICE_ROLE_KEY, TEST_ID_CARD_PNG, envFileBody } from './config';
+import { ANON_KEY, API_URL, ENV_MARKER, ROOT, SERVICE_ROLE_KEY, TEST_ID_CARD_PNG, devCredentialsBlock, envFileBody } from './config';
 import { ensureRealProducts } from './ensure-data';
 import { isOurServerRunning, startLocalSupabase, type LocalSupabase } from './server';
 
@@ -41,10 +42,22 @@ function lanAddresses(): string[] {
   return out.map((x) => x.ip);
 }
 
+/** A public address someone put in .env.local (a tunnel or LAN address). The localhost default does not count. */
+function savedAppUrl(): string | undefined {
+  if (!fs.existsSync(ENV_FILE)) return undefined;
+  return [...fs.readFileSync(ENV_FILE, 'utf8').matchAll(/^[ \t]*NEXT_PUBLIC_APP_URL[ \t]*=[ \t]*["']?([^"'\s#]+)/gm)]
+    .map((m) => m[1].replace(/\/+$/, ''))
+    .filter((u) => !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(u))
+    .pop(); // the last one wins, as when a line is added below the old one
+}
+
 function writeEnvFile(appUrl: string) {
-  const body = envFileBody(appUrl);
-  if (fs.existsSync(ENV_FILE)) {
-    const current = fs.readFileSync(ENV_FILE, 'utf8');
+  const existing = fs.existsSync(ENV_FILE) ? fs.readFileSync(ENV_FILE, 'utf8') : '';
+  // Kept between runs, so visits survive a restart; generated the first time.
+  const secret = /^VISIT_COOKIE_SECRET=(.{32,})$/m.exec(existing)?.[1].trim() ?? randomBytes(32).toString('base64url');
+  const body = `${envFileBody(appUrl)}VISIT_COOKIE_SECRET=${secret}\n`;
+  if (existing) {
+    const current = existing;
     if (current === body) return;
     if (!current.includes(ENV_MARKER)) {
       let backup = path.join(ROOT, '.env.local.backup');
@@ -59,23 +72,18 @@ function writeEnvFile(appUrl: string) {
 function cheatSheet(appUrl: string, port: number) {
   const lan = lanAddresses().map((ip) => ` Phone (same Wi-Fi) http://${ip}:${port}/login`).join('\n');
   const line = '-'.repeat(66);
-  const row = (u: (typeof DEV_USERS)[number]) => `   ${u.label.padEnd(26)} ${u.code.padEnd(8)}  ${u.password}`;
-  const rows = DEV_USERS.filter((u) => u.role !== 'super_admin').map(row).join('\n');
-  const owners = DEV_USERS.filter((u) => u.role === 'super_admin').map(row).join('\n');
   console.log(`
 ${line}
  INDFURN local dev is ready
 ${line}
  App                ${appUrl}
+ QR Base URL: ${appUrl}
 ${lan || ' Phone (same Wi-Fi) no network address found: connect this laptop to Wi-Fi'}
  Phone (tunnel)     cloudflared tunnel --url http://localhost:${port}   (open the printed https URL)
  Local Supabase     ${API_URL}   (Auth + REST + Storage; data in .local-supabase/)
 
- Staff and managers: ${appUrl}/login  (Employee ID, then password)
-   ${'Role'.padEnd(26)} ${'ID'.padEnd(8)}  Password
-${rows}
- Owner (unlisted door, refused on /login): ${appUrl}/owner/login
-${owners}
+ Sign in (local dev only; the owner ID is refused on /login)
+${devCredentialsBlock(appUrl)}
 
  ID card QR test    ${path.relative(ROOT, TEST_ID_CARD_PNG)}
                     (scan it on /login: phone camera, or "Scan from photo")
@@ -105,8 +113,8 @@ async function main() {
   }
 
   const appPort = await pickAppPort();
-  // A custom NEXT_PUBLIC_APP_URL (LAN IP or a tunnel address) is kept; it only affects links printed on QR stickers.
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim() || `http://localhost:${appPort}`;
+  // A custom NEXT_PUBLIC_APP_URL (shell or .env.local) is kept across restarts: it is what QR codes are printed with.
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, '') || savedAppUrl() || `http://localhost:${appPort}`;
   writeEnvFile(appUrl);
 
   let sb: LocalSupabase | null = null;

@@ -1,17 +1,20 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Plus } from 'lucide-react';
+import { Plus, ShieldCheck } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
+import { SuccessNotice } from '@/components/ui/notice';
 import { ClaimStatusBadge } from '@/components/claim-status-badge';
 import { ClaimVideo } from '@/components/claim-video';
-import { Alert } from '@/components/ui/card';
+import { ProductQrPrint } from '@/components/product-qr-print';
 import { buttonVariants } from '@/components/ui/button';
 import { requirePermission } from '@/lib/auth/session';
 import { loadClaimLinkMeta } from '@/lib/claims';
+import { labelFor, loadProductLabels } from '@/lib/qr/label-info';
 import { canOpen } from '@/lib/nav';
 import { signPrivatePaths } from '@/lib/products';
 import { createClient } from '@/lib/supabase/server';
 import { cn } from '@/lib/utils';
-import { CLAIM_BUCKET, CLAIM_TYPE_LABEL, CLAIM_VIDEO_BUCKET, type ClaimStatus, type ClaimType } from '@/lib/validation/claim';
+import { CLAIM_BUCKET, CLAIM_TYPE_LABEL, CLAIM_VIDEO_BUCKET, claimRef, type ClaimStatus, type ClaimType } from '@/lib/validation/claim';
 
 export const metadata: Metadata = { title: 'My claims' };
 
@@ -48,11 +51,15 @@ export default async function MyClaimsPage({ searchParams }: { searchParams: Pro
     .order('created_at', { ascending: false })
     .limit(100);
   const rows = (data ?? []) as Row[];
+  // ?logged=<claim id> after submitting (own claims only: the list above is filtered to logged_by = me). `1` from older links.
+  const justLogged = sp.logged && sp.logged !== '1' ? rows.find((r) => r.id === sp.logged) ?? null : null;
 
-  const [meta, photoUrls, videoUrls] = await Promise.all([
+  // Price-free sticker facts (brand, name, colour) for the optional "Print QR" on each claim; warehouse reads the same views.
+  const [meta, photoUrls, videoUrls, labelInfo] = await Promise.all([
     loadClaimLinkMeta(rows),
     signPrivatePaths(CLAIM_BUCKET, rows.flatMap((r) => r.photos), 60 * 60),
     signPrivatePaths(CLAIM_VIDEO_BUCKET, rows.map((r) => r.video_path).filter((p): p is string => Boolean(p)), 60 * 60),
+    loadProductLabels(rows.map((r) => r.sku_scanned)),
   ]);
 
   return (
@@ -60,29 +67,57 @@ export default async function MyClaimsPage({ searchParams }: { searchParams: Pro
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title">My claims</h1>
-          <p className="mt-1 text-sm text-muted">Return and damage claims you have logged against delivered orders.</p>
+          <p className="mt-1.5 text-sm text-pretty text-muted">Return and damage claims you have logged against delivered orders.</p>
         </div>
-        <Link href="/claims/new" className={cn(buttonVariants(), 'shrink-0')}>
-          <Plus className="size-4" aria-hidden /> Log claim
-        </Link>
+        {/* The empty state carries "Log first claim", so the header leaves its button out then. */}
+        {rows.length ? (
+          <Link href="/claims/new" className={cn(buttonVariants(), 'shrink-0')}>
+            <Plus className="size-4" aria-hidden /> Log claim
+          </Link>
+        ) : null}
       </div>
 
-      {sp.logged === '1' ? (
-        <Alert tone="ok">Claim submitted and linked to the delivered order.</Alert>
+      {sp.logged ? (
+        <SuccessNotice
+          title="Claim submitted"
+          actions={
+            <>
+              {justLogged?.order_id && canOpenOrders ? (
+                <Link href={`/orders/${justLogged.order_id}`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                  View on order
+                </Link>
+              ) : null}
+              <Link href="/claims/new" className={buttonVariants({ size: 'sm' })}>
+                Log another claim
+              </Link>
+            </>
+          }
+        >
+          {justLogged ? (
+            <>
+              Reference <span className="font-semibold tabular-nums text-ink">{claimRef(justLogged.id)}</span>
+              {justLogged.order_id && meta.orders.get(justLogged.order_id) ? <>, linked to {meta.orders.get(justLogged.order_id)}</> : null}. The office reviews it next.
+            </>
+          ) : (
+            'Linked to the delivered order. The office reviews it next.'
+          )}
+        </SuccessNotice>
       ) : null}
 
       {rows.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line bg-surface p-8 text-center">
-          <p className="font-display text-lg font-semibold text-ink">No claims logged yet</p>
-          <p className="mt-1 text-sm text-muted">Claims can be logged for any delivered PI order item.</p>
-          <div className="mt-4">
+        <EmptyState
+          icon={<ShieldCheck />}
+          title="No claims logged yet"
+          actions={
             <Link href="/claims/new" className={buttonVariants()}>
-              Log first claim
+              <Plus aria-hidden /> Log first claim
             </Link>
-          </div>
-        </div>
+          }
+        >
+          When a delivered item comes back damaged or wrong, log it here with photos. Only delivered PI orders can be claimed.
+        </EmptyState>
       ) : (
-        <ul className="flex flex-col gap-3">
+        <ul className="divide-y divide-line overflow-hidden rounded-[20px] border border-line bg-surface">
           {rows.map((r) => {
             const docNumber = r.order_id ? meta.orders.get(r.order_id) ?? null : null;
             const customerName = r.customer_id ? meta.customers.get(r.customer_id) ?? null : null;
@@ -91,11 +126,11 @@ export default async function MyClaimsPage({ searchParams }: { searchParams: Pro
             const video = r.video_path ? videoUrls[r.video_path] ?? null : null;
 
             return (
-              <li key={r.id} className="rounded-2xl border border-line bg-surface p-4 sm:p-5">
+              <li key={r.id} className="p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-ink">{CLAIM_TYPE_LABEL[r.claim_type].label}</span>
+                      <span className="text-[15px] font-bold text-ink">{CLAIM_TYPE_LABEL[r.claim_type].label}</span>
                       <ClaimStatusBadge status={r.status} />
                     </div>
                     <p className="mt-1 text-sm text-ink-2">
@@ -129,7 +164,17 @@ export default async function MyClaimsPage({ searchParams }: { searchParams: Pro
                       </p>
                     ) : null}
                   </div>
-                  <time className="text-xs text-muted tabular-nums">{fmt.format(new Date(r.created_at))}</time>
+                  <div className="flex flex-col items-end gap-0.5">
+                    <time className="text-xs text-muted tabular-nums">{fmt.format(new Date(r.created_at))}</time>
+                    {r.sku_scanned ? (
+                      <ProductQrPrint
+                        items={[{ key: r.id, label: labelFor(r.sku_scanned, labelInfo, { name: productName }) }]}
+                        fileStem={r.sku_scanned}
+                        trigger="Print QR"
+                        compact
+                      />
+                    ) : null}
+                  </div>
                 </div>
 
                 {photos.length ? (
@@ -145,7 +190,7 @@ export default async function MyClaimsPage({ searchParams }: { searchParams: Pro
                 {video ? <ClaimVideo src={video} className="mt-3" /> : null}
                 {r.notes ? <p className="mt-3 text-sm text-ink-2 whitespace-pre-line">{r.notes}</p> : null}
                 {r.resolution_note ? (
-                  <p className="mt-2 rounded-xl border border-line bg-tint/50 px-3 py-2 text-xs text-ink-2">
+                  <p className="mt-2 rounded-xl bg-tint px-3 py-2 text-xs text-ink-2">
                     <span className="font-semibold text-ink">Resolution note:</span> {r.resolution_note}
                   </p>
                 ) : null}

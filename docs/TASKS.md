@@ -174,12 +174,38 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] Run `009` on the real Supabase (SQL editor, one run, after 008); check the `claim-videos` bucket shows the 15 MB limit and the three video types
 - [ ] Not done: video compression or trimming in the browser (clips upload as recorded, so long iPhone 4K clips hit the 15 MB limit fast); iPhone HEVC `.mov` may not play in desktop Chrome (the review card links to the file)
 
+## Update 5 — the ten UX states (system status on every daily screen)
+- [x] Shared pieces: `EmptyState` (`ui/empty-state.tsx`), skeletons (`ui/skeleton.tsx`: `Skeleton`, `LoadingRegion`, `SkeletonRows`, `SkeletonListPanel`, `SkeletonChips`), `SuccessNotice` / `ErrorNotice` (`ui/notice.tsx`), `useSlowStatus` / `useBusyLabel` / `uploadPhaseLabel` (`src/lib/use-slow-status.ts`, 3 s "Taking longer than usual on this network… still working"), `focusFirstInvalid` / `issuesByField` (`src/lib/form-focus.ts`), `src/lib/search-normalize.ts`
+- [x] Empty states, CTAs gated by `canOpen`: catalogue, customers (incl. `?incomplete=1`), orders (active customer and all; Open catalogue / Start a visit only when allowed), claims, claim search, team, admin products, admin leads, admin claims
+- [x] Loading: shape-matched `loading.tsx` for Home (scoped by the `(home)` route group so other refusals stay 307), catalogue, product, customers, customer, orders, order, claims, new claim; skeleton rows replace spinners in global search, phone-order sheet, claim search, `/scan` lookup. Smoke's refusal checks accept the in-stream redirect (`refusedTo`)
+- [x] Errors: `(internal)/error.tsx` + `global-error.tsx` (`ErrorPanel`: offline / server / screen cause, Try again + Back to Home, digest only, never the message); inline `ErrorNotice` with Retry for searches, GST check, PDF build, payment link; order steps name what failed
+- [x] Offline: `OfflineStrip` in the shell (what still works, Check connection ping), `offline.html` checks before reloading (`indfurn-offline-v2`); `sw.js` still caches no pages / API
+- [x] Slow network: step labels + 3 s note on claim submit, photo / video / visiting card / product photo / banner uploads (Preparing photo 2 of 4 → Uploading → Saving), GST check, PDF build, payment link, add to draft, repeat order, saves
+- [x] No results: tidy dashes / spaces / `#`, SKU ↔ words retry (`alternateSearch`) in catalogue and search API, `+91` / leading 0 and spaced GSTIN in customer search; recovery: Clear search + Scan QR + category chips, Quick capture (30 sec) / New customer, claim search Reset date filter + Scan product QR (no cross-customer hints)
+- [x] Denied: Home names the switch and who controls it, Go to my start screen + Dismiss; `/scan` camera denied / insecure / none opens a typed code-or-name lookup (price-free `/api/search`) and explains how to re-enable the camera
+- [x] Session expired / idle lock: `src/lib/form-draft.ts` (`indfurn_draft:<userId>:<route>`, sessionStorage, 2 h TTL, password / PIN / token / price keys dropped), `DraftKeeper` purges other people's drafts on first render, flushes on lock and on a 401 (`fetchJson` → `/login?expired=1`), doors say the draft was kept; restored with "Restored your unsaved draft" + Discard on onboarding / quick capture, complete profile, claim reason + notes, product form text
+- [x] Validation: `Field` wires `<id>-error`, `aria-invalid`, `aria-describedby`; per-field messages + focus first invalid on onboarding, complete profile, claim form, change password, product form; sign-in errors under their field; discount error under the input; clearer mobile / GSTIN / discount wording
+- [x] Success: Added to draft + View draft (N items), Visit started / lead saved flash, order steps flash the next step, Claim submitted with `CLM-` reference + View on order + Log another claim, Profile completed, Password updated, banner saved
+
+## Update 6 — optional product QR on locked PIs and claims
+- [x] Shared price-free label: `src/lib/qr/product-labels.ts` (`productLabelSticker`: brand, name, colour, SKU, `<APP_URL>/p/<SKU>`, built field by field) used by the QR studio, the product QR card, orders and claims; facts read from `products_public` / `product_variants_public` only (`src/lib/qr/label-info.ts`, `assertPriceFree`)
+- [x] Locked PI (`PI_LOCKED` / `ADVANCE_PAID` / `FULLY_PAID`): optional **Print product QR** sheet in the Document card (tick lines, 1 per item | Match order qty with 1 to 100 steppers, A4 grid / Thermal 50×25 / 50×50); the PI PDF is untouched
+- [x] Claims: **Print QR** on each claim with a SKU in `/claims` (warehouse included) and in the order's claims panel. PDFs built in the browser (jsPDF + qrcode, no CDN)
+
+## Update 7 — hero videos, minimal hero overlay, everyone lands on Home
+- [x] Migration 012: private `hero-videos` bucket (MP4 / WebM, 25 MB, internal read, `manage_products` write under `banners/`); `product-images` unchanged (photos stay image-only). Local proxy body limit 26 MB. CSP `media-src` already allows `'self' blob: data:` + the Supabase origin
+- [x] `HeroSlideMeta` gains `kind?: 'image' | 'video'` and `posterPath?` (old slides read as images); `heroSlideSchema` is a strict image | video union
+- [x] Banner manager accepts `image/*,video/mp4,video/webm`: reads size + a 0.5 s WebP poster in the browser (`src/lib/images/video-poster.ts`), 25 MB check with an export tip, uploads clip + poster, "Video" badge, preview, reorder, delete (both files removed)
+- [x] `HomeHero`: `<video muted playsInline>` with poster; only the slide on screen plays, paused when scrolled away / tab hidden, poster image under reduced motion; a video advances on `ended` (single video loops), progress bar follows the clip, a broken clip falls back to its poster and the timer
+- [x] Overlay: phones show only a glass "Explore collection" pill + dots (no badge, headline or scrim on the media); tablets keep the media clear with a slim bar (title + Explore + prev / next); desktop shows a short headline, no paragraph
+- [x] Sign-in lands everyone on Home (`getHomeRouteForUser` = `/`; safe `?next=` still wins, e.g. a scanned `/p/<SKU>`). The old role screens live on as `getStartScreenForUser` (Home denied note). Owner Home has an Admin console card; warehouse Home shows the price-free hero + Scan QR / Log a claim / Browse catalogue
+
 ## Milestone 6 — PWA offline, QA & deploy
 - [x] Two installable apps: staff manifest (`/manifest.webmanifest`, start `/`) and owner manifest (`/owner/manifest.webmanifest`, start `/owner/login`, noindex, no-store) linked only from `/owner/login`; staff + owner icon sets (`npm run icons`); owner app reopened with a live session lands on `/admin/employees`
 - [x] Static-only service worker (`public/sw.js`): `/_next/static`, icons and an offline page; pages, RSC and API never cached; dev mode caches nothing; registered only in a secure context
 - [x] `InstallAppButton`: native install on Chrome / Edge / Android, two-step Add to Home Screen guide on iOS; on `/login`, `/account` (not for the owner) and `/owner/login`
 - [ ] Offline product JSON / thumbnails (the old Serwist plan): deliberately NOT done; caching priced data on shared tablets needs a per-user design first
-- [ ] Online/offline badge
+- [x] Online/offline badge (Launch plan Phase 5)
 - [ ] Mobile/tablet expo stress test (375px, 768px, flaky network)
 - [ ] Vercel production deploy + env vars
 - [ ] Docker image build + VPS (UFW, SSH keys, Caddy HTTPS)
@@ -247,3 +273,66 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] Owner decision (Phase 3): the plan's minimum heights (240px phone, 420px desktop) override the banner's shape on a 375px phone (about 1.42:1) and at 1280px (about 1.3:1), so 16:9 art is cropped there.
 - [x] 2026-12-02 (Launch plan Phase 4): visit channels (visit history, expo leads + .xlsx), "Who's calling?" phone-order start, 30-second quick capture + "Complete profile" (Incomplete filter and Profile column), visit handover with "Handed to you" on Home, live "Payment received". `typecheck`, `lint`, `build`, `local:reset`, `local:smoke` 569 pass, 0 fail. Browser pass on dev:local: 375 (phone order, new caller, quick capture, complete profile, handover), 768 (receiver continues the visit), 1024 (payment found by polling).
 - [ ] Not verified (Phase 4): real devices; GSTIN check and visiting-card upload inside "Complete profile" and the duplicate-GSTIN message (not clicked); the .xlsx opened in Excel; real Razorpay.
+- [x] 2026-12-02 (Launch plan Phase 5, code): trusted client IP and per-account sign-in limiter with reset rescue, temporary passwords (`/change-password`), nonce CSP, tunnel / proxy / cookie-secret hardening, 30-minute idle lock, fail-closed customer-view expiry, offline badge and safe retry, `docs/LAUNCH_RUNBOOK.md`.
+- [ ] Phase 5 verification: `typecheck`, `lint`, `build`, `local:reset` passed; last complete `local:smoke` was 578 pass, 1 fail (a dev-mode-only handover assertion, since rewritten). Still to run: a full green smoke, the browser CSP pass at 375 / 768 / 1024 / 1280, and the production-mode (`npm run start`) CSP check.
+
+- [x] 2026-12-03 (Update 4, phone testing): Gallery Alabaster / Obsidian Carbon app palette (all six palettes AA-checked), VESLA / Wonderwud palettes on catalogue and product screens only (Home included in the neutral set), customer view and its PIN removed, in-flow quote card on the product page (no overlap at 375 with Discount open or closed), Walk-in | Phone call on Home + caller card (continue draft, start phone order, view / repeat recent orders via `repeatOrderToDraft`, call, WhatsApp), `?locked=manual` vs `?locked=idle`, `PasswordInput` eye toggle everywhere + change password on `/account`, editorial cards and hairline lists. `typecheck`, `lint`, `build` pass. `local:smoke` 583 pass, 3 fail: the known local-DB "embedded !inner" failure, and two Home theme checks that still expected the brand palette on Home (updated afterwards and confirmed against the running app, not re-run in a full pass). Browser pass on dev:local: 375 light/dark (login, Home phone mode, product quote card measured for overlap), 768 light/dark (VESLA catalogue, Home after catalogue, orders); no CSP violations.
+- [ ] Not verified (Update 4): real phones; the caller card's Recent orders list with real data (smoke fixtures are cancelled, so it was empty in the browser; covered by smoke); Wonderwud catalogue in a browser (smoke only); `/account` change password in a browser (typecheck only); owner door with `?locked=manual` in a browser (smoke only).
+
+- [x] 2026-12-03: Digital Marketing role (`marketing_staff`) and `manage_media` split from `manage_products` (migration 013), media-only product editor, Home shortcuts, Sales Manager defaults.
+- [ ] Not verified (013): the new screens in a browser or on a device; migration on Supabase Cloud.
+
+## Phase 2 (after Dec 10)
+- [ ] #3 Compare tray
+- [ ] #6 Follow-up reminders
+- [ ] #8 Owner pulse
+- [ ] #10 Shortlist lookbook
+- [ ] #11 Ask warehouse
+- [ ] #12 Dispatch board
+- [ ] #13 Claim resolution loop
+- [ ] #14 Architect projects
+- [ ] #15 Scale and finish storytelling
+- [ ] #16 Price-change flag
+- [ ] #17 Dealer-price view audit
+- [ ] PDF thumbnails (decided: PDFs stay text and table only for launch)
+- [ ] Offline catalogue thumbnails (needs a per-user cache design)
+
+## Not verified (launch)
+- [ ] Real iPhone / iPad / Android: PWA install, passkeys, idle lock with a sleeping screen, camera, offline badge
+- [ ] Real Supabase Cloud: migrations 001-011, storage, auth password rules
+- [ ] Real Razorpay and real GST provider
+- [ ] Behind the real proxy: client IP, `TRUSTED_PROXY_HOPS`, Secure cookies
+- [ ] Expo leads Channel / Profile columns and the .xlsx; GSTIN check, card upload and duplicate-GSTIN message in "Complete profile"
+- [ ] The idle lock is per tab: closing the browser or app and reopening it later starts a fresh 30 minutes
+
+## Public staff ID card (Migration 014)
+- [x] Card token, portrait bucket, phone opt-in, `get_public_staff_card`
+- [x] Stealth `/id/<token>` page and vCard; QR holds the card link; `/login` reads it
+- [x] Photo upload and phone switch in Staff and Team; portrait on printed card
+- [x] Dev demo portraits
+- [ ] Not verified: phone camera / Google Lens scan, printed card layout, photo upload in a browser, migration 014 on cloud Supabase
+
+## Manager-first staff console and password hygiene
+- [x] By Team / All Staff views, role / department / status filters, search by phone
+- [x] Add Manager and Add Staff; shorter team form
+- [x] Account password form with inline checks; forgot-password note on /login
+- [x] 2026-12-04: checked in a browser at 375px, 768px and 1280px (Playwright visual audit)
+
+## Own photo, QR address and card link security (Migration 015)
+- [x] Photo and mobile on /account; portraits in the top bar, sidebar, account and Home
+- [x] One QR base URL; dev:local keeps a custom address
+- [x] 192-bit links, 30/min limit, Regenerate QR
+- [ ] Not verified: photo upload in a browser, phone camera scan over the tunnel, migration 015 on cloud Supabase
+
+## Staff photos & ID cards studio (Migration 016)
+- [x] 2026-12-03: migration 016 (two RPCs, media storage policies), mirrored into 001/002
+- [x] `/admin/staff-media`: coverage count, search, photo and department filters, edit sheet, card preview and PDF
+- [x] Nav, admin tabs, Home shortcuts; smoke checks
+- [ ] Not verified: real photo upload from a phone camera roll, printed card, migration 016 on cloud Supabase
+
+## Visual polish and Playwright audit (2026-12-04)
+- [x] 135 screens across owner, VN1004, Digital Marketing, IN1026 and signed-out, at 375 (light, dark), 768 and 1280 (light, dark)
+- [x] Fixes: /account overflow and profile header, hero pill contrast, 44px targets (top-bar mark, hero dots, switches, row checkboxes, product links), catalogue title, orders rows at 768px, sidebar Lock now wrap, duplicate claims CTA, page-title spacing, sentence case
+- [x] `/id/<token>` rebuilt as a credential (header seal, ringed portrait, hairline details, checked date); still no app links
+- [x] `Expand` (motion) for manager cards and staff rows on /admin/employees and /team
+- [ ] Not verified: real phones (Safari / Chrome), video hero slides over the new pill

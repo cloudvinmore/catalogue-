@@ -1,42 +1,189 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { QrScanner } from '@/components/qr-scanner';
-import { Alert } from '@/components/ui/card';
+import { CameraOff, ImageOff, Keyboard, SearchX } from 'lucide-react';
+import { QrScanner, type ErrorKind } from '@/components/qr-scanner';
+import { QrRejectNotice } from '@/components/qr-reject-notice';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/form';
+import { ErrorNotice } from '@/components/ui/notice';
+import { SkeletonRows } from '@/components/ui/skeleton';
+import { formatBrandLabel, type SearchHit } from '@/lib/catalogue-shared';
+import { fetchJson } from '@/lib/net';
 import { parseProductQr } from '@/lib/qr/payload';
+import { tidySearch } from '@/lib/search-normalize';
 
-/** `then="claim"`: the scanned SKU goes back to the claim form instead of opening the product page. */
+/** A typed SKU-like code (letters / digits / hyphens, one word). */
+const looksLikeSku = (v: string) => /^[A-Z0-9]+(-[A-Z0-9]+)+$/i.test(v);
+
+/**
+ * `then="claim"`: the scanned SKU goes back to the claim form instead of opening the product page.
+ * When the camera cannot run (permission off, plain-http network link, no camera) a typed lookup opens straight away:
+ * product code or name, through the same price-free search the top bar uses (no prices, any role with the catalogue).
+ */
 export function ScanView({ then = null }: { then?: 'claim' | null }) {
   const router = useRouter();
-  const [error, setError] = useState<string | null>(null);
-  const [manual, setManual] = useState('');
+  const [rejected, setRejected] = useState(false); // last scan was not an INDFURN code: camera off, notice shown
+  const [camera, setCamera] = useState<'starting' | 'scanning' | ErrorKind>('starting');
+  const cameraDown = camera !== 'starting' && camera !== 'scanning';
 
-  function open(text: string) {
-    const sku = parseProductQr(text);
-    if (!sku) return setError('That QR code is not an INDFURN product sticker.');
-    setError(null);
-    router.push(then === 'claim' ? `/claims/new?sku=${encodeURIComponent(sku)}` : `/p/${encodeURIComponent(sku)}`);
+  const [q, setQ] = useState('');
+  const [hits, setHits] = useState<SearchHit[]>([]);
+  const [searched, setSearched] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const term = tidySearch(q);
+  const skuHref = (sku: string) => (then === 'claim' ? `/claims/new?sku=${encodeURIComponent(sku)}` : `/p/${encodeURIComponent(sku)}`);
+
+  /** Our sticker host plus the one this page is served from (LAN IP, tunnel). Any other website is not ours. */
+  const parse = (text: string) => parseProductQr(text, typeof window === 'undefined' ? [] : [window.location.host]);
+
+  function onScanned(text: string) {
+    const sku = parse(text);
+    // Unknown code (UPI, website, Wi-Fi, free text): never search for it or copy it into the box; stop the camera and say so.
+    if (!sku) return setRejected(true);
+    router.push(skuHref(sku));
+  }
+
+  // When the camera fails, put the cursor in the typed lookup so the job carries on in seconds.
+  useEffect(() => {
+    if (cameraDown) inputRef.current?.focus({ preventScroll: true });
+  }, [cameraDown]);
+
+  useEffect(() => {
+    if (term.length < 2) {
+      setHits([]);
+      setSearched('');
+      return;
+    }
+    const ctrl = new AbortController();
+    const t = setTimeout(async () => {
+      setBusy(true);
+      try {
+        const res = await fetchJson(`/api/search?q=${encodeURIComponent(term)}`, { signal: ctrl.signal });
+        if (!res.ok) throw new Error();
+        setHits(((await res.json()) as { hits: SearchHit[] }).hits);
+        setSearched(term);
+        setFailed(false);
+      } catch {
+        if (!ctrl.signal.aborted) setFailed(true);
+      } finally {
+        if (!ctrl.signal.aborted) setBusy(false);
+      }
+    }, 220);
+    return () => {
+      clearTimeout(t);
+      ctrl.abort();
+    };
+  }, [term, retry]);
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!term) return;
+    const parsed = parse(term);
+    // A whole code typed in: open it directly. A name: open the single match, else let the list below do the work.
+    if (parsed && looksLikeSku(parsed)) return router.push(skuHref(parsed));
+    if (hits.length === 1) router.push(hits[0].matchedVariant ? skuHref(hits[0].matchedVariant) : then === 'claim' ? skuHref(hits[0].sku_code) : `/products/${hits[0].id}`);
   }
 
   return (
     <>
-      <QrScanner onResult={open} continuous />
-      {error ? <Alert tone="error">{error}</Alert> : null}
-      <form
-        className="flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          open(manual);
-        }}
-      >
-        <Input value={manual} onChange={(e) => setManual(e.target.value)} placeholder="Or type a code, like GN-CAF-ALEXA-GRY" className="uppercase" aria-label="SKU" />
-        <Button type="submit" variant="dark">
-          Open
-        </Button>
-      </form>
+      {rejected ? (
+        <QrRejectNotice
+          title="Not an INDFURN QR code"
+          onScanAgain={() => {
+            setCamera('starting');
+            setRejected(false);
+          }}
+        >
+          This QR code does not belong to INDFURN. Scan an INDFURN product display or box sticker, or search by product name/SKU below.
+        </QrRejectNotice>
+      ) : (
+        <QrScanner onResult={onScanned} continuous onCameraState={setCamera} />
+      )}
+
+      <section aria-labelledby="scan-manual-h" className={cameraDown ? 'flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4' : 'flex flex-col gap-3'}>
+        {cameraDown ? (
+          <div className="flex items-start gap-3">
+            <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-tint text-muted">
+              <CameraOff className="size-[18px]" strokeWidth={1.6} />
+            </span>
+            <div>
+              <h2 id="scan-manual-h" className="text-[15px] font-semibold text-ink">
+                Find the product by code or name
+              </h2>
+              <p className="text-[13px] text-muted">The camera is off, so type the code printed under the sticker, or part of the product name.</p>
+            </div>
+          </div>
+        ) : (
+          <h2 id="scan-manual-h" className="sr-only">
+            Type a product code or name
+          </h2>
+        )}
+        <form className="flex gap-2" onSubmit={submit} role="search">
+          <div className="relative min-w-0 flex-1">
+            <Keyboard className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" aria-hidden />
+            <Input
+              ref={inputRef}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Product code or name"
+              aria-label="Product code or name"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              enterKeyHint="go"
+              className="pl-10"
+            />
+          </div>
+          <Button type="submit" variant="dark">
+            Open
+          </Button>
+        </form>
+
+        {term.length >= 2 ? (
+          <div className="overflow-hidden rounded-2xl border border-line bg-surface" aria-live="polite">
+            {busy && !hits.length ? (
+              <SkeletonRows count={3} label="Finding products" />
+            ) : failed ? (
+              <ErrorNotice title="Search could not reach the server" onRetry={() => setRetry((n) => n + 1)} className="rounded-none border-0">
+                Check the Wi-Fi, then tap Retry.
+              </ErrorNotice>
+            ) : searched === term && !hits.length ? (
+              <EmptyState compact icon={<SearchX />} title={`No products match “${term}”.`}>
+                Check the code under the sticker (letters, numbers and hyphens), or try a word from the name.
+              </EmptyState>
+            ) : (
+              <ul className="divide-y divide-line">
+                {hits.map((h) => (
+                  <li key={h.id}>
+                    <Link
+                      href={h.matchedVariant ? skuHref(h.matchedVariant) : then === 'claim' ? skuHref(h.sku_code) : `/products/${h.id}`}
+                      className="flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-tint/50"
+                    >
+                      <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-tint">
+                        {h.thumbUrl ? <img src={h.thumbUrl} alt="" className="size-full object-cover" /> : <ImageOff className="size-4 text-muted" aria-hidden />}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-ink">{h.name}</span>
+                        <span className="block text-xs text-muted tabular-nums">
+                          {h.matchedVariant ?? h.sku_code} · {formatBrandLabel(h.brand)}
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : null}
+      </section>
     </>
   );
 }

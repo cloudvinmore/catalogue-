@@ -13,7 +13,7 @@ export default async function ScanPage({ searchParams }: { searchParams: Promise
     <div className="mx-auto flex max-w-md flex-col gap-5">
       <div>
         <h1 className="page-title">{forClaim ? 'Scan the damaged item' : 'Scan a product'}</h1>
-        <p className="text-muted">{forClaim ? 'Point the camera at its sticker. The claim form opens with that product.' : 'Point the camera at a product or box sticker.'}</p>
+        <p className="mt-1.5 text-pretty text-muted">{forClaim ? 'Point the camera at its sticker. The claim form opens with that product.' : 'Point the camera at a product or box sticker.'}</p>
       </div>
       <ScanView then={forClaim ? 'claim' : null} />
     </div>

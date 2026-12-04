@@ -6,15 +6,15 @@ import { CheckCircle2, Download, Loader2, Printer, QrCode } from 'lucide-react';
 import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/form';
+import { productLabelSticker, productQrLink } from '@/lib/qr/product-labels';
 import { buildStickerPdf, downloadBlob } from '@/lib/qr/stickers';
-import { formatBrandLabel } from '@/lib/catalogue-shared';
 import type { Brand } from '@/lib/types';
 
 type VariantChoice = { id: string; variant_sku: string; color_name: string; color_hex: string | null };
 
 /**
  * Inline scannable QR preview on `/admin/products/[id]` (and immediately after creating a product).
- * Encodes `<APP_URL>/p/<SKU>` with 1-tap PNG download and 1-tap 50×50 mm thermal label PDF export.
+ * Encodes `<QR base URL>/p/<SKU>` with 1-tap PNG download and 1-tap 50×50 mm thermal label PDF export.
  */
 export function ProductQrCard({
   productName,
@@ -23,7 +23,6 @@ export function ProductQrCard({
   subBrand,
   piecesPerSet,
   variants,
-  appUrl,
   justCreated = false,
 }: {
   productName: string;
@@ -32,7 +31,6 @@ export function ProductQrCard({
   subBrand: string | null;
   piecesPerSet: number;
   variants: VariantChoice[];
-  appUrl: string;
   justCreated?: boolean;
 }) {
   const [selectedSku, setSelectedSku] = useState(skuCode);
@@ -46,7 +44,7 @@ export function ProductQrCard({
 
   const activeVariant = useMemo(() => variants.find((v) => v.variant_sku === selectedSku) ?? null, [variants, selectedSku]);
   const activeSku = activeVariant?.variant_sku ?? skuCode;
-  const qrUrl = `${appUrl.replace(/\/+$/, '')}/p/${encodeURIComponent(activeSku.toUpperCase())}`;
+  const qrUrl = productQrLink(activeSku);
 
   useEffect(() => {
     let live = true;
@@ -83,13 +81,8 @@ export function ProductQrCard({
     setError(null);
     setBusy('pdf');
     try {
-      const lines = [
-        `${formatBrandLabel(brand)}${subBrand ? ` · ${subBrand}` : ''}`,
-        productName,
-        activeVariant ? `Colour: ${activeVariant.color_name}` : '',
-        piecesPerSet > 1 ? `Set of ${piecesPerSet} pcs` : '',
-      ];
-      const blob = await buildStickerPdf([{ qr: qrUrl, title: activeSku, lines }], 'T50x50');
+      const sticker = productLabelSticker({ sku: activeSku, name: productName, brand, subBrand, color: activeVariant?.color_name, piecesPerSet });
+      const blob = await buildStickerPdf([sticker], 'T50x50');
       downloadBlob(blob, `indfurn-label-${activeSku.toLowerCase()}.pdf`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not create label PDF.');
@@ -128,9 +121,7 @@ export function ProductQrCard({
           <div className="flex min-w-0 flex-1 flex-col gap-3">
             <div>
               <p className="tabular-nums tracking-[0.03em] text-sm font-semibold">{activeSku}</p>
-              <p className="mt-0.5 truncate text-xs text-muted" title={qrUrl}>
-                {qrUrl}
-              </p>
+              <p className="mt-0.5 text-xs text-muted">Scans open the product inside the app</p>
             </div>
 
             {variants.length > 0 ? (

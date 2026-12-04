@@ -15,10 +15,10 @@ seed on startup, and runs Next.js on <http://localhost:3000>. It prints a login 
 
 | Role | Employee ID | Password |
 |---|---|---|
-| Super Admin | `EMP-001` | `Admin@12345` |
-| Sales Staff | `EMP-002` | `Sales@12345` |
-| Warehouse Staff | `EMP-003` | `Store@12345` |
-| Warehouse Manager (ID card test) | `IN1026` (Thouheed Sha) | `Store@12345` |
+| Super Admin | `EMP-001` | `admin@123` |
+| Sales Staff | `EMP-002` | `pass@123` |
+| Warehouse Staff | `EMP-003` | `pass@123` |
+| Warehouse Manager (ID card test) | `IN1026` (Thouheed Sha) | `pass@123` |
 
 `dev:local` also writes `.local-supabase/test-id-card-IN1026.png`, the full company ID card QR for IN1026. On `/login` choose
 "Scan employee ID card", then point the phone camera at the PNG on another screen or use "Scan from photo". It greets "Thouheed", then asks for the password.

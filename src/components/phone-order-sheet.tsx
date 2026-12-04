@@ -1,18 +1,28 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
+import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Loader2, Phone } from 'lucide-react';
+import { ChevronRight, MessageCircle, Phone, Repeat2, SearchX, UserPlus, Zap } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
+import { showFlash } from '@/components/flash';
+import { ErrorNotice } from '@/components/ui/notice';
+import { SkeletonRows } from '@/components/ui/skeleton';
+import { useBusyLabel } from '@/lib/use-slow-status';
 import { startCustomerSession } from '@/app/(internal)/customers/actions';
+import { repeatOrderToDraft } from '@/app/(internal)/orders/actions';
 import { SegmentBadge } from '@/components/customer-badges';
+import { OrderStatusBadge } from '@/components/order-status-badge';
 import { Sheet } from '@/components/sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/form';
-import { PREFILL_MOBILE_KEY, type CustomerMatch, type Segment } from '@/lib/customer-shared';
+import { PREFILL_MOBILE_KEY, whatsappHref, type CallerSummary, type CustomerMatch, type Segment } from '@/lib/customer-shared';
 import { GSTIN_RE } from '@/lib/gst/types';
+import { fetchJson } from '@/lib/net';
+import { cn } from '@/lib/utils';
 
-type Row = { id: string; name: string; business: string | null; segment: Segment; lastVisitedAt: string; openDraftId: string | null };
-type SearchRow = { id: string; name: string; business: string | null; segment: Segment; last_visited_at: string; openDraftId: string | null };
+type Row = { id: string; name: string; business: string | null; mobile: string; segment: Segment; lastVisitedAt: string; caller: CallerSummary | null };
+type SearchRow = { id: string; name: string; business: string | null; mobile: string; segment: Segment; last_visited_at: string; caller: CallerSummary | null };
 
 const fmtDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 
@@ -26,20 +36,32 @@ function read(query: string): { kind: 'mobile' | 'gstin' | 'name' | 'none'; valu
   return text.length >= 2 ? { kind: 'name', value: text.slice(0, 60) } : { kind: 'none', value: '' };
 }
 
+export type CallerRights = {
+  /** canOpen(profile, '/orders'): Continue draft and View appear only with it. */
+  canOpenOrders: boolean;
+  /** create_orders: Repeat appears only with it. */
+  canCreateOrders: boolean;
+};
+
 /**
- * "Who's calling?": find the customer by mobile, GSTIN or name and start a phone-call visit in one tap. Everything typed
- * travels in POST bodies, never in a URL. `icon` is the top-bar button, `button` the one in the Home customer bar.
+ * "Who's calling?": find the caller by mobile, GSTIN or name, then act from one card: continue their open draft, start a
+ * phone order, view or repeat a recent document, call or WhatsApp them back. Everything typed travels in POST bodies,
+ * never in a URL; the lookup routes are manage_customers only and send no money (status and item counts only).
+ * Used inside the top-bar sheet and inline in the Home bar's "Phone call" mode.
  */
-export function PhoneOrderSheet({ variant, canOpenOrders }: { variant: 'icon' | 'button'; canOpenOrders: boolean }) {
+export function CallerPanel({ rights, onDone, autoFocus = false }: { rights: CallerRights; onDone?: () => void; autoFocus?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [rows, setRows] = useState<Row[]>([]);
+  const [picked, setPicked] = useState<string | null>(null);
   const [looking, setLooking] = useState(false);
   const [searched, setSearched] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [retry, setRetry] = useState(0);
+  const [doing, setDoing] = useState<'visit' | 'draft' | 'repeat'>('visit');
+  const openingLabel = useBusyLabel(pending, doing === 'repeat' ? 'Copying the order into a draft…' : doing === 'draft' ? 'Opening their draft…' : 'Starting the phone order…', '');
   const sequence = useRef(0);
   const typed = read(query);
   const key = `${typed.kind}|${typed.value}`;
@@ -57,55 +79,66 @@ export function PhoneOrderSheet({ variant, canOpenOrders }: { variant: 'icon' | 
     const t = setTimeout(async () => {
       try {
         const lookup = kind !== 'name';
-        const res = await fetch(lookup ? '/api/customers/lookup' : '/api/customers/search', {
+        const res = await fetchJson(lookup ? '/api/customers/lookup' : '/api/customers/search', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-idempotent': '1' },
           body: JSON.stringify(lookup ? { [kind]: value } : { q: value }),
         });
         if (!res.ok) throw new Error();
-        const body = (await res.json()) as { match?: CustomerMatch | null; results?: SearchRow[] };
+        const body = (await res.json()) as { match?: CustomerMatch | null; caller?: CallerSummary | null; results?: SearchRow[] };
         if (mine !== sequence.current) return;
         const m = body.match;
-        setRows(
-          m
-            ? [{ id: m.id, name: m.full_name, business: m.business_name, segment: m.segment, lastVisitedAt: m.last_visited_at, openDraftId: m.openDraftId }]
-            : (body.results ?? []).slice(0, 6).map((r) => ({ id: r.id, name: r.name, business: r.business, segment: r.segment, lastVisitedAt: r.last_visited_at, openDraftId: r.openDraftId })),
-        );
+        const next: Row[] = m
+          ? [{ id: m.id, name: m.full_name, business: m.business_name, mobile: m.mobile_number, segment: m.segment, lastVisitedAt: m.last_visited_at, caller: body.caller ?? null }]
+          : (body.results ?? []).slice(0, 6).map((r) => ({ id: r.id, name: r.name, business: r.business, mobile: r.mobile, segment: r.segment, lastVisitedAt: r.last_visited_at, caller: r.caller }));
+        setRows(next);
+        setPicked(next.length === 1 ? next[0].id : null);
         setSearched(key);
         setError(null);
       } catch {
-        if (mine === sequence.current) setError('Could not search. Check the connection and try again.');
+        if (mine === sequence.current) setError(navigator.onLine ? 'The server did not answer the search.' : 'The connection dropped while searching.');
       } finally {
         if (mine === sequence.current) setLooking(false);
       }
     }, 250);
     return () => clearTimeout(t);
-  }, [key]);
+  }, [key, retry]);
 
-  // The Home bar has its own "Phone order" button, so the top bar does not repeat it there.
-  if (variant === 'icon' && pathname === '/') return null;
-
-  function close() {
-    setOpen(false);
+  function go(href: string) {
     setQuery('');
-    setError(null);
+    onDone?.();
+    router.push(href);
   }
 
   function visit(id: string, draftId?: string) {
+    setDoing(draftId ? 'draft' : 'visit');
     const here = /^\/(products|p)\//.test(pathname) ? pathname : '/catalogue';
     setError(null);
     start(async () => {
       const res = await startCustomerSession(id, undefined, { channel: 'PHONE', next: draftId ? `/orders/${draftId}` : here });
       if (!res.ok) return setError(res.error);
-      close();
-      router.push(res.data.redirect);
+      go(res.data.redirect);
     });
   }
 
-  function newCaller() {
-    sessionStorage.setItem(PREFILL_MOBILE_KEY, typed.value);
-    const target = '/customers/new?quick=1&channel=PHONE';
-    close();
+  function repeat(orderId: string) {
+    setDoing('repeat');
+    setError(null);
+    start(async () => {
+      const res = await repeatOrderToDraft(orderId);
+      if (!res.ok) return setError(res.error);
+      showFlash(res.data.skipped ? `Copied ${res.data.added} items at today's prices. ${res.data.skipped} could not be ordered today.` : `Copied ${res.data.added} items at today's prices.`);
+      go(res.data.redirect);
+    });
+  }
+
+  /** Quick capture (default) or the full form, carrying a typed mobile through sessionStorage (never the URL). */
+  function newCaller(full = false) {
+    if (typed.kind === 'mobile') sessionStorage.setItem(PREFILL_MOBILE_KEY, typed.value);
+    else sessionStorage.removeItem(PREFILL_MOBILE_KEY);
+    const target = full ? '/customers/new?channel=PHONE' : '/customers/new?quick=1&channel=PHONE';
+    setQuery('');
+    onDone?.();
     if (pathname === '/customers/new') window.location.assign(target); // a fresh form reads the number
     else router.push(target);
   }
@@ -113,78 +146,209 @@ export function PhoneOrderSheet({ variant, canOpenOrders }: { variant: 'icon' | 
   const noMatch = searched === key && !looking && rows.length === 0;
 
   return (
-    <>
-      {variant === 'icon' ? (
-        <button type="button" aria-label="Who's calling?" aria-haspopup="dialog" onClick={() => setOpen(true)} className="press flex size-11 items-center justify-center rounded-full text-ink hover:bg-tint">
-          <Phone className="size-[18px]" strokeWidth={1.7} aria-hidden />
-        </button>
-      ) : (
-        <Button variant="outline" aria-haspopup="dialog" onClick={() => setOpen(true)} className="shrink-0 px-5">
-          <Phone className="size-4" aria-hidden /> Phone order
-        </Button>
-      )}
+    <div className="flex flex-col gap-3">
+      <Input
+        type="search"
+        name="caller"
+        autoComplete="off"
+        spellCheck={false}
+        enterKeyHint="search"
+        inputMode="search"
+        autoFocus={autoFocus}
+        aria-label="Caller's mobile, GSTIN or name"
+        placeholder="Caller's mobile, GSTIN or name"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        className="h-12 text-base [&::-webkit-search-cancel-button]:appearance-none"
+      />
 
-      <Sheet open={open} onClose={close} title="Who's calling?">
-        <Input
-          type="search"
-          name="caller"
-          autoComplete="off"
-          spellCheck={false}
-          enterKeyHint="search"
-          aria-label="Mobile, GSTIN or name"
-          placeholder="Mobile, GSTIN or name"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="h-12 text-base"
-        />
-
-        <div aria-live="polite" aria-busy={looking} className="flex flex-col gap-2">
-          {looking ? (
-            <p className="flex items-center gap-2 text-sm text-muted">
-              <Loader2 className="size-4 animate-spin" aria-hidden /> Looking…
-            </p>
-          ) : null}
-          {error ? (
+      <div aria-live="polite" aria-busy={looking || pending} className="flex flex-col gap-2">
+        {pending ? (
+          <p role="status" className="text-sm font-medium text-ink-2">
+            {openingLabel}
+          </p>
+        ) : looking && !rows.length ? (
+          <SkeletonRows count={3} thumb={false} label="Looking for the caller" className="rounded-2xl border border-line bg-surface" />
+        ) : null}
+        {error ? (
+          searched === key || looking ? (
+            <ErrorNotice title={error} onRetry={() => setRetry((n) => n + 1)}>
+              Check the Wi-Fi, then tap Retry. Nothing was saved or changed.
+            </ErrorNotice>
+          ) : (
             <p role="alert" className="text-sm text-danger">
               {error}
             </p>
-          ) : null}
+          )
+        ) : null}
 
-          {rows.length ? (
-            <ul className="flex flex-col gap-2">
-              {rows.map((r) => (
-                <li key={r.id} className="overflow-hidden rounded-2xl border border-line">
-                  <button type="button" disabled={pending} onClick={() => visit(r.id)} className="flex min-h-16 w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-tint disabled:opacity-60">
+        {rows.length ? (
+          <ul className="flex flex-col gap-2">
+            {rows.map((r) =>
+              picked === r.id ? (
+                <li key={r.id}>
+                  <CallerCard row={r} rights={rights} pending={pending} onStart={() => visit(r.id)} onContinue={(draftId) => visit(r.id, draftId)} onLeave={() => { setQuery(''); onDone?.(); }} onRepeat={repeat} />
+                </li>
+              ) : (
+                <li key={r.id}>
+                  <button
+                    type="button"
+                    onClick={() => setPicked(r.id)}
+                    className="press flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-2.5 text-left transition-colors hover:bg-tint"
+                  >
                     <span className="min-w-0">
-                      <span className="block truncate font-semibold text-ink">{r.business || r.name}</span>
+                      <span className="block truncate text-sm font-semibold text-ink">{r.business || r.name}</span>
                       <span className="block truncate text-xs text-muted">
-                        {r.business ? `${r.name}, ` : ''}last visit {fmtDate.format(new Date(r.lastVisitedAt))}
+                        {r.business ? `${r.name} · ` : ''}last visit {fmtDate.format(new Date(r.lastVisitedAt))}
                       </span>
                     </span>
-                    <SegmentBadge segment={r.segment} short />
+                    <span className="flex shrink-0 items-center gap-2">
+                      <SegmentBadge segment={r.segment} short />
+                      <ChevronRight className="size-4 text-muted" aria-hidden />
+                    </span>
                   </button>
-                  {r.openDraftId && canOpenOrders ? (
+                </li>
+              ),
+            )}
+          </ul>
+        ) : null}
+
+        {noMatch ? (
+          <EmptyState
+            compact
+            icon={<SearchX />}
+            className="rounded-2xl border border-dashed border-line-strong"
+            title={`No customer found for “${query.trim()}”.`}
+            actions={
+              <>
+                <Button onClick={() => newCaller()}>
+                  <Zap aria-hidden /> Quick capture (30 sec)
+                </Button>
+                <Button variant="outline" onClick={() => newCaller(true)}>
+                  <UserPlus aria-hidden /> New customer
+                </Button>
+              </>
+            }
+          >
+            {typed.kind === 'mobile' ? 'Nobody is saved with this number. Their mobile carries over to the new form.' : typed.kind === 'gstin' ? 'No customer has this GSTIN.' : 'Try their 10-digit mobile: +91, spaces and dashes are fine.'}
+          </EmptyState>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** The matched caller: who they are, a way to call back, and the next step in one tap. */
+function CallerCard({
+  row,
+  rights,
+  pending,
+  onStart,
+  onContinue,
+  onLeave,
+  onRepeat,
+}: {
+  row: Row;
+  rights: CallerRights;
+  pending: boolean;
+  onStart: () => void;
+  onContinue: (draftId: string) => void;
+  /** A plain link was followed (View): close the sheet. */
+  onLeave: () => void;
+  onRepeat: (orderId: string) => void;
+}) {
+  const draft = rights.canOpenOrders ? row.caller?.openDraft ?? null : null;
+  const recent = rights.canOpenOrders ? row.caller?.recent ?? [] : [];
+  const iconBtn = 'press flex size-11 items-center justify-center rounded-full border border-line bg-paper text-ink transition-colors hover:bg-tint';
+  return (
+    <article aria-label={`Caller ${row.business || row.name}`} className="flex flex-col gap-4 rounded-[20px] border border-line bg-surface p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="truncate text-base font-semibold text-ink">{row.business || row.name}</p>
+            <SegmentBadge segment={row.segment} short />
+          </div>
+          <p className="mt-0.5 truncate text-xs text-muted tabular-nums">
+            {row.business ? `${row.name} · ` : ''}
+            {row.mobile} · last visit {fmtDate.format(new Date(row.lastVisitedAt))}
+          </p>
+        </div>
+        <div className="flex shrink-0 gap-1.5">
+          <a href={`tel:+91${row.mobile}`} aria-label={`Call ${row.name}`} className={iconBtn}>
+            <Phone className="size-4" strokeWidth={1.8} aria-hidden />
+          </a>
+          <a href={whatsappHref(row.mobile)} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${row.name}`} className={iconBtn}>
+            <MessageCircle className="size-4" strokeWidth={1.8} aria-hidden />
+          </a>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2 sm:flex-row">
+        {draft ? (
+          <Button disabled={pending} onClick={() => onContinue(draft.id)} className="flex-1">
+            Continue draft
+            <span className="tabular-nums opacity-80">
+              ({draft.itemCount} {draft.itemCount === 1 ? 'item' : 'items'})
+            </span>
+          </Button>
+        ) : null}
+        <Button variant={draft ? 'outline' : 'default'} disabled={pending} onClick={onStart} className="flex-1">
+          Start phone order
+        </Button>
+      </div>
+
+      {recent.length ? (
+        <div className="flex flex-col">
+          <p className="micro pb-1 text-muted">Recent orders</p>
+          <ul className="divide-y divide-line border-t border-line">
+            {recent.map((o) => (
+              <li key={o.id} className="flex items-center justify-between gap-2 py-2.5">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold text-ink tabular-nums">{o.doc_number ?? 'Draft'}</span>
+                    <OrderStatusBadge status={o.status} />
+                  </div>
+                  <p className="mt-0.5 text-xs text-muted tabular-nums">
+                    {o.item_count} {o.item_count === 1 ? 'item' : 'items'} · {fmtDate.format(new Date(o.created_at))}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Link href={`/orders/${o.id}`} onClick={onLeave} className="hit-44 rounded-full px-3 py-1.5 text-sm font-medium text-ink hover:bg-tint">
+                    View
+                  </Link>
+                  {rights.canCreateOrders ? (
                     <button
                       type="button"
                       disabled={pending}
-                      onClick={() => visit(r.id, r.openDraftId!)}
-                      className="flex min-h-11 w-full items-center border-t border-line px-4 text-sm font-semibold text-primary hover:bg-tint disabled:opacity-60"
+                      onClick={() => onRepeat(o.id)}
+                      aria-label={`Repeat ${o.doc_number ?? 'this order'} ${draft ? 'into the open draft' : 'into a new draft'}`}
+                      className={cn('hit-44 inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-sm font-medium text-ink hover:bg-tint disabled:opacity-50')}
                     >
-                      Open draft
+                      <Repeat2 className="size-3.5" aria-hidden /> Repeat
                     </button>
                   ) : null}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-
-          {noMatch ? (
-            <div className="flex flex-col gap-3 rounded-2xl border border-dashed border-line-strong p-4">
-              <p className="text-sm text-muted">{typed.kind === 'mobile' ? 'No customer has this mobile number.' : 'No customer matches. Try their mobile number.'}</p>
-              {typed.kind === 'mobile' && /^[6-9]/.test(typed.value) ? <Button onClick={newCaller}>New caller</Button> : null}
-            </div>
-          ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
+      ) : null}
+    </article>
+  );
+}
+
+/** Top-bar "Who's calling?" button and sheet. Not on Home: the Home bar has the same panel in its "Phone call" mode. */
+export function PhoneOrderSheet(rights: CallerRights) {
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+  if (pathname === '/') return null;
+  return (
+    <>
+      <button type="button" aria-label="Who's calling?" aria-haspopup="dialog" onClick={() => setOpen(true)} className="press flex size-11 items-center justify-center rounded-full text-ink hover:bg-tint">
+        <Phone className="size-[18px]" strokeWidth={1.7} aria-hidden />
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} title="Who's calling?">
+        {open ? <CallerPanel rights={rights} onDone={() => setOpen(false)} autoFocus /> : null}
       </Sheet>
     </>
   );

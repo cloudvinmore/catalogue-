@@ -2,15 +2,17 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
+import { MEDIA_ACCESS } from '@/lib/auth/permissions';
 import { authorizePermission } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 import { PRODUCT_IMAGES_BUCKET } from '@/lib/products';
-import { productSchema, toRpcProduct } from '@/lib/validation/product';
+import { productMediaSchema, productSchema, specsToJson, toRpcProduct } from '@/lib/validation/product';
 import type { ActionResult } from '@/lib/utils';
 
 /*
  * Product writes for the owner and catalogue editors (manage_products: needs dealer price, never warehouse / production).
  * Every write goes through the caller's session, so RLS (migration 009) and admin_upsert_products re-check the same flag.
+ * Marketing (manage_media) gets only saveProductMedia and discardUploads: the media RPCs of migration 013.
  */
 
 function friendlyDbError(message: string): string {
@@ -69,18 +71,43 @@ export async function deleteProduct(id: string): Promise<ActionResult> {
   return { ok: true };
 }
 
+/** Photos, main colour, description and specifications only. Prices, SKUs and status cannot be sent or changed. */
+export async function saveProductMedia(input: unknown): Promise<ActionResult> {
+  const auth = await authorizePermission(MEDIA_ACCESS);
+  if (!auth.ok) return auth;
+  const parsed = productMediaSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the highlighted fields.' };
+  const { id, description, specs, variants } = parsed.data;
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('update_product_media', { p_product_id: id, p_description: description, p_specs: specsToJson(specs) });
+  if (error) return { ok: false, error: error.message };
+
+  const orphans: string[] = [];
+  for (const v of variants) {
+    const res = await supabase.rpc('update_variant_media', { p_variant_id: v.id, p_images: v.images, p_is_hero: v.is_hero });
+    if (res.error) return { ok: false, error: res.error.message };
+    orphans.push(...((res.data as string[] | null) ?? []));
+  }
+  if (orphans.length) await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove(orphans);
+
+  revalidatePath('/admin/products');
+  revalidatePath(`/admin/products/${id}`);
+  return { ok: true };
+}
+
 /** Remove photos uploaded during an unsaved edit (called when the form is abandoned). */
 export async function discardUploads(paths: string[]): Promise<ActionResult> {
-  const auth = await authorizePermission('manage_products');
+  const auth = await authorizePermission(MEDIA_ACCESS);
   if (!auth.ok) return auth;
   const safe = z.array(z.string().regex(/^products\/[A-Z0-9._-]+\/[A-Z0-9._-]+\/[0-9a-f-]{36}\.webp$/)).max(50).safeParse(paths);
   if (!safe.success || safe.data.length === 0) return { ok: true };
 
   const supabase = await createClient();
-  // Never delete a path that a saved variant still references.
-  const { data } = await supabase.from('product_variants').select('images').overlaps('images', safe.data);
-  const referenced = new Set((data ?? []).flatMap((r) => (r.images as string[]) ?? []));
-  const removable = safe.data.filter((p) => !referenced.has(p));
+  // Never delete a path that a saved variant still references (hidden colours included, which media editors cannot read).
+  const { data, error } = await supabase.rpc('unreferenced_product_images', { p_paths: safe.data });
+  if (error) return { ok: false, error: error.message };
+  const removable = (data as string[] | null) ?? [];
   if (removable.length) await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove(removable);
   return { ok: true };
 }

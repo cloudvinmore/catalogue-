@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { FileDown, ImageOff, Loader2 } from 'lucide-react';
+import { ArrowRightFromLine, ImageOff, Loader2, SearchX } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
 import { Button } from '@/components/ui/button';
 import { SEGMENT_LABEL } from '@/lib/customer-shared';
@@ -57,15 +58,22 @@ export function LeadsView({ rows, truncated }: { rows: LeadRow[]; truncated: boo
           {truncated ? ', showing the 1,000 most recent. Narrow the filters to see the rest.' : ''}
         </p>
         <Button onClick={exportXlsx} disabled={busy || rows.length === 0}>
-          {busy ? <Loader2 className="animate-spin" /> : <FileDown />} Export to Excel
+          {busy ? <Loader2 className="animate-spin" /> : <ArrowRightFromLine />} Export to Excel
         </Button>
       </div>
 
       {rows.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-10 text-center">
-          <p className="font-semibold">No visitors match these filters.</p>
-          <p className="mt-1 text-sm text-muted">Clear a filter or widen the dates.</p>
-        </div>
+        <EmptyState
+          icon={<SearchX />}
+          title="No visitors match these filters"
+          actions={
+            <Link href="/admin/leads" className="press inline-flex h-11 items-center rounded-full bg-primary px-5 text-sm font-semibold text-on-primary hover:bg-primary-hover">
+              Clear filters
+            </Link>
+          }
+        >
+          Widen the dates or pick one segment at a time. Leads appear as soon as staff save a visit.
+        </EmptyState>
       ) : (
         <>
           {/* phones: one card per visitor */}

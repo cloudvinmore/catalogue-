@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Boxes, ClipboardList, Contact, Download, FileSpreadsheet, House, LayoutGrid, QrCode, ScanLine, Settings, ShieldCheck, TriangleAlert, Users } from 'lucide-react';
+import { IdCard, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, House, LayoutGrid, QrCode, ScanLine, Settings, ShieldCheck, TriangleAlert, Users } from 'lucide-react';
 import { m } from 'motion/react';
 import { GLIDE } from '@/components/motion/presets';
 import { isActive, type IconKey, type NavItem } from '@/lib/nav';
@@ -15,12 +15,13 @@ const ICONS: Record<IconKey, typeof House> = {
   claims: TriangleAlert,
   admin: ShieldCheck,
   products: Boxes,
-  import: FileSpreadsheet,
+  import: FileUp,
   qr: QrCode,
   staff: Users,
   settings: Settings,
+  idcard: IdCard,
   customers: Contact,
-  leads: Download,
+  leads: ArrowRightFromLine,
   orders: ClipboardList,
 };
 

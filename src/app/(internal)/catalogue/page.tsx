@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { X } from 'lucide-react';
+import { PackageOpen, ScanLine, SearchX, X } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
 import { brandSplitAllowed, getBrandView, getCategoryChips, getViewer, listCatalogue } from '@/lib/catalogue';
 import { canAccess } from '@/lib/auth/permissions';
 import { canOpen } from '@/lib/nav';
@@ -46,9 +47,9 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
   // Quick-reference mode: nobody is being presented to and no catalogue was picked or searched yet, so ask which one to browse.
   const split = brandSplitAllowed(viewer);
   const choosing = split && !viewer.customer && !sp.brand && !q && !cat;
-  const showPriceToggle = Boolean(!viewer.presenting && viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
-  const showVisitHint = Boolean(!viewer.presenting && !viewer.customer && canOpen(viewer.profile, '/customers/new'));
-  const heading = !split ? 'All products' : choosing || view === 'BOTH' ? 'collection' : BRAND_VIEW_LABEL[view];
+  const showPriceToggle = Boolean(viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
+  const showVisitHint = Boolean(!viewer.customer && canOpen(viewer.profile, '/customers/new'));
+  const heading = !split ? 'All products' : choosing ? 'Catalogue' : BRAND_VIEW_LABEL[view];
 
   const href = (patch: Partial<Search>) => {
     const next = new URLSearchParams();
@@ -71,7 +72,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
               {hasMore ? '+' : ''} {cards.length === 1 ? 'piece' : 'pieces'}
             </span>
             {showVisitHint ? (
-              <Link href="/customers/new" className="font-medium underline underline-offset-4 transition-colors hover:text-ink">
+              <Link href="/customers/new" className="hit-44 font-medium underline underline-offset-4 transition-colors hover:text-ink">
                 Start a customer visit
               </Link>
             ) : null}
@@ -123,24 +124,66 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
       ) : null}
 
       {cards.length === 0 ? (
-        <div className="rounded-[28px] bg-tint px-6 py-14 text-center">
-          <p className="font-display text-2xl font-bold tracking-[-0.03em]">{q || cat ? 'Nothing matches this search.' : 'No products here yet.'}</p>
-          <p className="mt-2 text-sm text-muted">
-            {q || cat ? (
+        q ? (
+          <EmptyState
+            icon={<SearchX />}
+            title={`No products match “${q}”${cat ? ` in ${cat}` : ''}.`}
+            actions={
               <>
-                Try another word, or{' '}
-                <Link className="underline underline-offset-4 hover:text-ink" href={href({ brand: 'BOTH', q: undefined, cat: undefined })}>
-                  show everything
+                <Link href={href({ q: undefined })} className={buttonVariants()}>
+                  Clear search
                 </Link>
-                .
+                {canOpen(viewer.profile, '/scan') ? (
+                  <Link href="/scan" className={buttonVariants({ variant: 'outline' })}>
+                    <ScanLine aria-hidden /> Scan QR
+                  </Link>
+                ) : null}
               </>
-            ) : (
-              'Products appear here as soon as the office adds them.'
-            )}
-          </p>
-        </div>
+            }
+          >
+            <p>Check the spelling, or try a SKU, colour or category.</p>
+            {categories.length ? (
+              <div className="mt-4 flex flex-wrap justify-center gap-2" aria-label="Popular categories">
+                {categories
+                  .filter((c) => c.category !== cat)
+                  .slice(0, 6)
+                  .map((c) => (
+                    <Link key={c.category} href={href({ q: undefined, cat: c.category })} className="press hit-44 inline-flex h-9 items-center rounded-full border border-line bg-surface px-3.5 text-xs font-medium text-ink transition-colors hover:border-primary">
+                      {c.category}
+                    </Link>
+                  ))}
+              </div>
+            ) : null}
+          </EmptyState>
+        ) : cat ? (
+          <EmptyState
+            icon={<SearchX />}
+            title={`Nothing in ${cat} for this collection.`}
+            actions={
+              <Link href={href({ brand: split ? 'BOTH' : undefined, cat: undefined })} className={buttonVariants()}>
+                Show everything
+              </Link>
+            }
+          >
+            The category has no active products in the brands shown here.
+          </EmptyState>
+        ) : (
+          <EmptyState
+            icon={<PackageOpen />}
+            title="No products here yet"
+            actions={
+              canOpen(viewer.profile, '/admin/products/new') ? (
+                <Link href="/admin/products/new" className={buttonVariants()}>
+                  Add a product
+                </Link>
+              ) : null
+            }
+          >
+            Products appear here as soon as the office adds them.
+          </EmptyState>
+        )
       ) : (
-        <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 xl:grid-cols-4">
+        <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 sm:gap-y-10 xl:grid-cols-4">
           {cards.map((c, i) => (
             <li key={c.id} className="stagger-in flex" style={{ '--i': i } as React.CSSProperties}>
               <ProductCard card={c} eager={i < 4} showBrand={view === 'BOTH'} />

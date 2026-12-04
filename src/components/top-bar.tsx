@@ -3,8 +3,8 @@ import Link from 'next/link';
 import { AccountMenu } from '@/components/account-menu';
 import { GlobalSearch } from '@/components/global-search';
 import { PresentationControls } from '@/components/presentation-controls';
-import { PresentEntry } from '@/components/present-entry';
 import { PhoneOrderSheet } from '@/components/phone-order-sheet';
+import { ConnectionBadge } from '@/components/connection-badge';
 import { canAccess } from '@/lib/auth/permissions';
 import { canOpen } from '@/lib/nav';
 import { TopBarMark } from '@/components/top-bar-mark';
@@ -25,7 +25,6 @@ export function TopBar({
   brand,
   draftCount = 0,
   ordersPlacement = null,
-  presenting = false,
 }: {
   profile: SessionProfile;
   categories: CategoryChip[];
@@ -36,18 +35,14 @@ export function TopBar({
   draftCount?: number;
   /** Where Orders already sits in the nav ('bar', 'side' or null); the customer strip only links it where the nav does not. */
   ordersPlacement?: 'bar' | 'side' | null | 'none';
-  /** Customer view: only the brand mark stays. */
-  presenting?: boolean;
 }) {
-  // Customer view is for the people who present: sales (they attend customers) and the owner. Never warehouse (no prices).
-  const canPresent = canAccess(profile, 'view_mrp') && (profile.role === 'super_admin' || canAccess(profile, 'manage_customers'));
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur-md transition-colors duration-300">
       <div className="brand-signature-bar hidden h-[2px] w-full bg-gradient-to-r from-primary via-gold to-primary/40" aria-hidden />
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-3 px-4 md:px-8 lg:px-10">
         <Suspense
           fallback={
-            <Link href="/" translate="no" className="font-display text-xl font-bold tracking-[-0.04em] lowercase text-ink lg:invisible" aria-label="INDFURN home">
+            <Link href="/" translate="no" className="inline-flex h-11 items-center font-display text-xl font-bold tracking-[-0.04em] lowercase text-ink lg:invisible" aria-label="INDFURN home">
               indfurn.
             </Link>
           }
@@ -55,19 +50,15 @@ export function TopBar({
           <TopBarMark view={brand} />
         </Suspense>
         <div className="flex items-center gap-1">
-          {presenting ? null : (
-            <>
-              {canAccess(profile, 'manage_customers') ? <PhoneOrderSheet variant="icon" canOpenOrders={canOpen(profile, '/orders')} /> : null}
-              {canPresent ? <PresentEntry /> : null}
-              {profile.permissions.view_catalogue ? <GlobalSearch categories={categories} /> : null}
-              <div className="lg:hidden">
-                <AccountMenu fullName={profile.full_name} role={ROLE_LABEL[profile.role]} department={profile.department} />
-              </div>
-            </>
-          )}
+          <ConnectionBadge />
+          {canAccess(profile, 'manage_customers') ? <PhoneOrderSheet canOpenOrders={canOpen(profile, '/orders')} canCreateOrders={canAccess(profile, 'create_orders')} /> : null}
+          {profile.permissions.view_catalogue ? <GlobalSearch categories={categories} /> : null}
+          <div className="lg:hidden">
+            <AccountMenu avatarUrl={profile.avatarUrl} fullName={profile.full_name} role={ROLE_LABEL[profile.role]} department={profile.department} />
+          </div>
         </div>
       </div>
-      {!presenting && priceMode && customer ? (
+      {priceMode && customer ? (
         <PresentationControls
           customer={customer}
           brand={brand}

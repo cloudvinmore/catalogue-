@@ -13,13 +13,14 @@ permission-driven RLS, `products_mrp` view). Its four `-- >>> 008:<name>` blocks
 claim photo uploads need `log_claims`, `search_products_fuzzy`). Blocks `009:claims`, `009:upsert`, `009:bucket` are mirrored into 001 and `009:access` into 002 (smoke checks them too).
 `010_delivered_order_claims.sql` (Delivery confirmation `orders_quotes.delivered_at`/`delivered_by` + `mark_order_delivered`, delivered-order linking on `damage_claims` + `guard_claim_order` trigger + updated `claims_select` / `claims_internal_insert`, and price-free `list_claimable_orders` RPC, replaced in 011). Blocks `010:claims` are mirrored into 001 and `010:access` into 002 (smoke checks them too).
 `011_launch_hardening_and_expo_flows.sql` (visit channel and handover, claim search and labels, dealer-price guards, sign-in limiter, `must_change_password`; see the section at the end).
+`012_hero_banner_videos.sql` (private `hero-videos` bucket for looping Home banner videos, MP4 / WebM up to 25 MB, read by every internal role, written by `manage_products` under `banners/`; no table change).
 New enum values are compared as text in 008 because Postgres refuses to use an enum value in the transaction that added it (the SQL editor runs a file as one transaction).
-All files are idempotent; run 001 → … → 011 in order (if you re-run any of 002–009 later, re-run 010 and then 011 afterward; 002 on its own needs 001 first, because it grants on the older function signatures). Keep this file in sync.
+All files are idempotent; run 001 → … → 016 in order (if you re-run any of 002–009 later, re-run 010, 011 and 013 afterward; after re-running 012 re-run 013; after 008, 013 or 015 re-run 016; 002 on its own needs 001 first, because it grants on the older function signatures). Keep this file in sync.
 
 ## Enums (schema `public`)
 | Enum | Values |
 |---|---|
-| user_role | super_admin, sales_staff, warehouse_staff, dealer_owner, dealer_staff, manager, accounts_staff, production_staff (last three: 008) |
+| user_role | super_admin, sales_staff, warehouse_staff, dealer_owner, dealer_staff, manager, accounts_staff, production_staff (008), marketing_staff = Digital Marketing (013) |
 | approval_status | APPROVED, PENDING, REJECTED |
 | brand_pool | WESTLA, WONDERWOOD, GENERAL |
 | brand_view | WESTLA, WONDERWOOD, BOTH |
@@ -39,7 +40,7 @@ All files are idempotent; run 001 → … → 011 in order (if you re-run any of
 ## Tables
 | # | Table | Columns (key constraints) |
 |---|---|---|
-| 1 | profiles | id (PK→auth.users, cascade), employee_code (unique, UPPER, required for internal roles), username (unique), full_name, phone, designation, department, organisation ('Indfurn'), doj (date), blood_group (`A|B|AB|O` + `+ve`/`-ve`), emergency_phone (`^[6-9]\d{9}$`), role, dealer_org_id→dealer_orgs, approval_status (APPROVED), assigned_salesman_id→profiles, can_share (false), is_active (true), created_at, updated_at, manager_id→profiles (set null, indexed; must be a manager or the owner; 008), permissions jsonb (`{}`; nine boolean flags, stored already clamped; 008). Checks: `profiles_internal_has_code` (every internal role incl. manager/accounts/production), `profiles_permissions_object`, `profiles_dp_needs_mrp`, `profiles_price_ceiling` |
+| 1 | profiles | id (PK→auth.users, cascade), employee_code (unique, UPPER, required for internal roles), username (unique), full_name, phone, designation, department, organisation ('Indfurn'), doj (date), blood_group (`A|B|AB|O` + `+ve`/`-ve`), emergency_phone (`^[6-9]\d{9}$`), role, dealer_org_id→dealer_orgs, approval_status (APPROVED), assigned_salesman_id→profiles, can_share (false), is_active (true), created_at, updated_at, manager_id→profiles (set null, indexed; must be a manager or the owner; 008), permissions jsonb (`{}`; ten boolean flags, stored already clamped; 008). Checks: `profiles_internal_has_code` (every internal role incl. manager/accounts/production), `profiles_permissions_object`, `profiles_dp_needs_mrp`, `profiles_price_ceiling` |
 | 2 | dealer_orgs *(P2)* | id, shop_name, gstin, assigned_brand brand_view (BOTH), default_markup_type (PERCENT), default_markup_value (0), created_at |
 | 3 | products | id, sku_code (unique, UPPER, 2–40), name, brand brand_pool, sub_brand, categories text[] (GIN), description, specs jsonb, manufacturer_info, dp_price numeric(10,2), mrp_price numeric(10,2), gst_rate (18.00, 0–28), pieces_per_set (1), tags text[] (GIN, lowercased), is_active, created_at, updated_at, search_text (lowercase SKU + name + sub-brand + categories + tags, trigger-maintained, trigram index). Trigram index on name |
 | 4 | product_variants | id, product_id→products (cascade), variant_sku (unique, UPPER), color_name, color_hex (#RRGGBB), price_delta (0), images text[] (storage paths in `product-images`), is_hero (max one per product, partial unique index), is_active, created_at, updated_at |
@@ -72,7 +73,7 @@ All files are idempotent; run 001 → … → 011 in order (if you re-run any of
 | app.role() → user_role | caller's role if active + APPROVED, else NULL (security definer) |
 | app.is_admin(), app.is_internal() | boolean wrappers used in policies as `(select app.x())`; is_internal covers all six internal roles (008) |
 | app.is_sales_or_admin() | 008: owner OR `can_manage_customers()` OR `can_work_orders()` (same answer as before for the three original roles); kept for the M4/M5 RPC checks, `next_doc_number`, app_settings read |
-| app.permission_keys() | the nine flags: view_catalogue, view_mrp, view_dp, manage_customers, create_orders, verify_stock, log_claims, manage_products, manage_team |
+| app.permission_keys() | the ten flags: manage_media (013) plus view_catalogue, view_mrp, view_dp, manage_customers, create_orders, verify_stock, log_claims, manage_products, manage_team |
 | app.default_permissions(role text) → jsonb | role defaults (all nine keys). owner: all; manager: all but manage_products; sales: all but manage_products/manage_team; accounts: catalogue, MRP, DP, orders, verify; warehouse/production: catalogue, claims |
 | app.is_price_blocked(role text, department text) | warehouse_staff, production_staff, or (not owner and department ~* `warehouse|production`) |
 | app.effective_permissions(role text, department text, flags jsonb) → jsonb | ceilings: view_dp ⇒ view_mrp; create_orders/verify_stock ⇒ view_mrp; manage_products ⇒ view_dp; price-blocked ⇒ no view_mrp/view_dp/manage_customers/create_orders/verify_stock/manage_products; manage_team only for managers; owner all; non-internal none. Mirrored by `effectivePermissions` in `src/lib/auth/permissions.ts` |
@@ -127,6 +128,7 @@ All files are idempotent; run 001 → … → 011 in order (if you re-run any of
 - `visiting-cards`: `manage_customers` read; insert only into `cards/<own uid>/...` (M4, `manage_customers` since 008); admin delete. Path `cards/<uploader uid>/<uuid>-front|back.webp`
 - `claim-photos`: `log_claims` insert (009; was any internal role) only under `claims/<own uid>/`; read own or admin; admin delete (staff cannot delete submitted evidence;
   abandoned uploads are removed server-side only when no claim references them)
+- `hero-videos` (012): 25 MB, `video/mp4`, `video/webm`; read every active internal role (`app.is_internal()`), insert / update / delete `manage_products` under `banners/` only. Path `banners/<view>-<stamp>.mp4|webm`; its poster is a normal banner WebP in `product-images` (same stem). `app_settings.hero_banners` slides may be `{ path, kind: 'video', posterPath, w, h, fx, fy }`
 - `claim-videos` (009): 15 MB, `video/mp4`, `video/webm`, `video/quicktime`; same rules as `claim-photos` (`log_claims`, own folder, read own or admin, admin delete). Path `claims/<uploader uid>/<uuid>.mp4|webm|mov`
 
 ## Phase B (control panels, roster importer): no schema change
@@ -171,3 +173,38 @@ Blocks `011:schema` (mirrored into 001) and `011:access` (mirrored into 002); sm
 - **Indexes:** `customer_visits_handover_idx`, `customer_visits_handed_from_idx`, `customers_incomplete_idx`, `customers_whatsapp_idx`, `customers_full_name_trgm`, `customers_business_name_trgm`, `orders_delivered_recent_idx`, `orders_doc_number_lower_idx`, `order_items_sku_upper_idx`, `auth_attempts_key_time_idx`.
 - **Policy note:** no new policy. `customers_sales_update` (008, `app.can_manage_customers()`) already allows completing a profile.
 - **Existing data:** rows are not rewritten. Before upgrading a live project, look for legacy DP orders on retail or architect customers: `select o.id from orders_quotes o join customers c on c.id = o.customer_id where o.pricing_tier = 'DP' and c.segment <> 'B2B_REGISTERED';`
+
+## Digital Marketing and media rights (migration 013)
+- Role `marketing_staff` (staff door, internal, a team role). Defaults: `view_catalogue`, `manage_media`. Ceiling: never `view_dp`, `manage_products`, `manage_customers`, `create_orders`, `verify_stock`, `manage_team`; `view_mrp` and `log_claims` only if switched on.
+- Flag `manage_media` ("Product images & banners"): needs `view_catalogue` only; never warehouse / production. `app.can_manage_media()` = `manage_media` or `manage_products`.
+- Opens: `product-images` (`products/`, `banners/`) and `hero-videos` (`banners/`) insert / update / delete; the `hero_banners` row of `app_settings`; three security definer RPCs:
+  - `update_product_media(product, description, specs)`: description and flat text specs (no ₹).
+  - `update_variant_media(variant, images[], is_hero) → text[]`: at most 10 photos, new ones under the colour's own folder; returns photos no colour uses any more.
+  - `unreferenced_product_images(paths[]) → text[]`: cleanup of abandoned uploads.
+- No write policy on `products` / `product_variants`: prices, SKUs, brand, status, create and delete stay `manage_products`.
+- Media-only editors read the price-free views, so products and colours hidden from the catalogue are not listed for them.
+- Blocks `013:enum`, `013:schema` are mirrored into 001 and `013:access` into 002 (smoke checks them). 008's blocks also name the new role and flag, so re-running 001 or 008 never strips them.
+
+
+## Migration 014: public staff ID card
+| `profiles` column | Notes |
+|---|---|
+| `id_card_token text not null unique` | 48 hex characters (192 bit) from `gen_random_bytes(24)`; backfilled and defaulted. Trigger `app.guard_card_fields` lets no signed-in caller choose or change it directly |
+| `avatar_path text` | `<profile id>/<file>` in `staff-avatars` (enforced by the same trigger) |
+| `show_phone_on_card boolean not null default false` | opt-in |
+
+- Bucket `staff-avatars`: private, 500 KB, WebP / JPEG / PNG. Read: internal staff. Write: `app.can_manage_avatar(folder)` = owner, or a `manage_team` manager for a direct report.
+- `public.get_public_staff_card(p_token)`: SECURITY DEFINER, empty `search_path`, granted to anon, authenticated, service_role (the only anon grant). Returns `status, employee_code, full_name, designation, department, organisation, avatar_path, public_phone`; no row for the owner, dealers or unknown tokens; `INACTIVE` with all else null for a switched-off or unapproved person.
+
+## Migration 015: own card details and 192-bit card links
+- Tokens shorter than 48 hex are replaced; default and check constraint require 48.
+- `public.update_own_card(p_change jsonb)`: SECURITY DEFINER, authenticated only. Writes `phone`, `show_phone_on_card` (always false for the owner) and `avatar_path` of `auth.uid()`; any other key is refused, as is a `must_change_password` account. `app.guard_profile_write` lets exactly these columns through for one's own row. There is still no self-update RLS policy.
+- `public.rotate_id_card_token(p_id)`: SECURITY DEFINER; owner or direct manager (`app.can_manage_avatar`). The old link stops at once.
+- Storage `staff-avatars`: everyone internal may insert / update / delete inside their own folder.
+
+## Migration 016: staff photos & ID cards studio
+- `public.list_staff_for_media()`: SECURITY DEFINER, authenticated. Needs `app.can_manage_media()` (`manage_media` or `manage_products`) or the owner. Every internal non-owner profile with `id, employee_code, full_name, designation, department, organisation, role, is_active, phone, show_phone_on_card, avatar_path, id_card_token` only.
+- `public.update_staff_media_profile(p_target_id, p_full_name, p_designation, p_organisation, p_phone, p_show_phone_on_card, p_avatar_path)`: same callers; refuses the owner and non-internal rows; writes only those six columns; a changed organisation must be Indfurn or Vinmore, a changed phone 10 digits, a photo path inside the person's folder. Returns the previous `avatar_path`.
+- `app.guard_profile_write`: new exception, active only while the RPC names its target in `app.staff_media_target`, and only if nothing but the six columns (and `updated_at`) differs. There is no new RLS policy on `profiles`.
+- Storage `staff-avatars`: media insert / update / delete through `app.can_media_avatar(folder)` (any non-owner internal folder).
+- Blocks `016:schema` / `016:access` are mirrored into 001 / 002 (smoke checks them).

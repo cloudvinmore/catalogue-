@@ -2,29 +2,23 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
+import { MEDIA_ACCESS } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
 import { BRAND_VIEWS, HERO_BANNERS_KEY, normalizeHeroBanners, type BrandView } from '@/lib/catalogue-shared';
-import { signImagePaths } from '@/lib/products';
+import { signHeroSlides } from '@/lib/catalogue';
 import { BannerManager, type BannerSlideItem } from './banner-manager';
 
 export const metadata: Metadata = { title: 'Home banners' };
 
-/** Owner and catalogue editors (manage_products). Reads only the hero_banners key, which RLS lets every internal role read. */
+/** Owner, catalogue editors and marketing (manage_media). Reads only the hero_banners key, which RLS lets every internal role read. */
 export default async function HomeBannersPage() {
-  await requirePermission('manage_products');
+  await requirePermission(MEDIA_ACCESS);
   const supabase = await createClient();
   const { data } = await supabase.from('app_settings').select('value').eq('key', HERO_BANNERS_KEY).maybeSingle();
 
   const normalized = normalizeHeroBanners(data?.value);
-  const allPaths = BRAND_VIEWS.flatMap((v) => normalized[v].map((s) => s.path));
-  const urls = allPaths.length ? await signImagePaths(allPaths) : {};
-
-  const initialSlides = Object.fromEntries(
-    BRAND_VIEWS.map((v) => [
-      v,
-      normalized[v].flatMap((slide): BannerSlideItem[] => (urls[slide.path] ? [{ ...slide, url: urls[slide.path] }] : [])),
-    ]),
-  ) as Record<BrandView, BannerSlideItem[]>;
+  const signed = await Promise.all(BRAND_VIEWS.map((v) => signHeroSlides(normalized[v])));
+  const initialSlides = Object.fromEntries(BRAND_VIEWS.map((v, i) => [v, signed[i] as BannerSlideItem[]])) as Record<BrandView, BannerSlideItem[]>;
 
   return (
     <div className="flex flex-col gap-4 pb-24 lg:pb-10">

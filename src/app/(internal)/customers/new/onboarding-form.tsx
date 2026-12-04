@@ -4,6 +4,11 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CheckCircle2, ChevronRight, Loader2, Repeat2, ShieldCheck, X } from 'lucide-react';
+import { DraftRestoredNote, useFormDraft } from '@/components/draft-keeper';
+import { showFlash } from '@/components/flash';
+import { ErrorNotice } from '@/components/ui/notice';
+import { focusFirstInvalid, issuesByField } from '@/lib/form-focus';
+import { useBusyLabel } from '@/lib/use-slow-status';
 import { GstHealthCard } from '@/components/gst-health-card';
 import { ReturningVisitorCard } from '@/components/returning-visitor-card';
 import { useVisitingCards, VisitingCardFields } from '@/components/visiting-cards';
@@ -75,11 +80,51 @@ export function OnboardingForm({
   const [existingId, setExistingId] = useState<string | null>(null);
 
   const cards = useVisitingCards(userId, setError);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const formRef = useRef<HTMLDivElement>(null);
+  /** Clear one field's message the moment it is edited. */
+  const fix = (k: string) => setFieldErrors((f) => (f[k] ? { ...f, [k]: '' } : f));
+  const gstLabel = useBusyLabel(gstBusy, 'Checking GST filing history…', 'Fetch and check GST health');
+
+  // Typed text survives an idle lock or an ended session for the same person (2 h, this tab only). Never card photos.
+  const draft = useFormDraft(
+    quick ? '/customers/new?quick' : '/customers/new',
+    { fullName, mobile, waSame, whatsapp, business, segment, gstin, billing, shipSame, shipping, note, brand },
+    (d) => {
+      if (typeof d.fullName === 'string') setFullName(d.fullName);
+      if (typeof d.mobile === 'string') setMobile(d.mobile);
+      if (typeof d.waSame === 'boolean') setWaSame(d.waSame);
+      if (typeof d.whatsapp === 'string') setWhatsapp(d.whatsapp);
+      if (typeof d.business === 'string') setBusiness(d.business);
+      if (typeof d.segment === 'string' && (SEGMENTS as readonly string[]).includes(d.segment)) setSegment(d.segment as Segment);
+      if (typeof d.gstin === 'string') setGstin(d.gstin);
+      if (typeof d.billing === 'string') setBilling(d.billing);
+      if (typeof d.shipSame === 'boolean') setShipSame(d.shipSame);
+      if (typeof d.shipping === 'string') setShipping(d.shipping);
+      if (typeof d.note === 'string') setNote(d.note);
+      if (typeof d.brand === 'string' && (SESSION_BRANDS as readonly string[]).includes(d.brand)) setBrand(d.brand as SessionBrand);
+    },
+  );
+  const [draftNote, setDraftNote] = useState(true);
+  function discardDraft() {
+    draft.discard();
+    setFullName('');
+    setMobile('');
+    setWaSame(true);
+    setWhatsapp('');
+    setBusiness('');
+    setSegment('');
+    setGstin('');
+    setBilling('');
+    setShipSame(true);
+    setShipping('');
+    setNote('');
+    setBrand('');
+  }
   const b2b = segment ? isB2B(segment) : false;
 
   // A new caller's number arrives through sessionStorage (never the URL) and is read once.
   useEffect(() => {
-    if (!quick) return;
     const prefill = sessionStorage.getItem(PREFILL_MOBILE_KEY);
     if (!prefill) return;
     sessionStorage.removeItem(PREFILL_MOBILE_KEY);
@@ -153,7 +198,7 @@ export function OnboardingForm({
 
   async function checkGst(refresh = false) {
     setGstError(null);
-    if (!gstinReady) return setGstError('A GSTIN has 15 characters, like 32AABCH1234A1Z5');
+    if (!gstinReady) return setGstError('GSTIN must be 15 characters (e.g. 32ABCDE1234F1Z5)');
     setGstBusy(true);
     try {
       const res = await fetch('/api/gst/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gstin: gstin.trim().toUpperCase(), refresh }) });
@@ -177,10 +222,16 @@ export function OnboardingForm({
     setMatchError(null);
     startReturning(async () => {
       const res = await startCustomerSession(id, b2b ? brand || undefined : undefined, { next, channel });
-      if (res.ok) router.push(res.data.redirect);
+      if (res.ok) {
+        draft.done();
+        showFlash('Visit started');
+        router.push(res.data.redirect);
+      }
       else setMatchError(res.error);
     });
   }
+
+  const saveLabel = useBusyLabel(saving, quick ? 'Saving the lead…' : 'Saving customer and starting the visit…', 'Save and open catalogue');
 
   function save() {
     setError(null);
@@ -204,10 +255,22 @@ export function OnboardingForm({
       card_back_url: cards.back?.path ?? '',
       brand: brandChoice,
     });
-    if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? 'Check the form.');
+    if (!parsed.success) {
+      const byField = issuesByField(parsed.error.issues);
+      setFieldErrors(byField);
+      const count = Object.keys(byField).length;
+      setError(count > 1 ? `${count} fields need a fix before saving. Each one is marked below.` : null);
+      focusFirstInvalid(formRef.current);
+      return;
+    }
+    setFieldErrors({});
     startSave(async () => {
       const res = await createCustomerAndStartVisit(parsed.data, next);
-      if (res.ok) return router.push(res.data.redirect);
+      if (res.ok) {
+        draft.done();
+        showFlash(quick ? `Saved ${fullName.trim()}. Complete their profile later from Customers.` : `Visit started for ${fullName.trim()}`);
+        return router.push(res.data.redirect);
+      }
       setError(res.error);
       if (res.existingId) setExistingId(res.existingId);
     });
@@ -219,12 +282,15 @@ export function OnboardingForm({
         <ReturningVisitorCard match={match} onStart={() => startExisting(match.id)} starting={starting} error={matchError} next={next} />
       ) : null}
 
-      <div className="flex flex-col gap-5 rounded-3xl border border-line bg-surface p-5 sm:p-7">
-        <Field label="Name">
+      {draft.restored && draftNote ? <DraftRestoredNote onDiscard={discardDraft} onDismiss={() => setDraftNote(false)} /> : null}
+
+      <div ref={formRef} className="flex flex-col gap-5 rounded-3xl border border-line bg-surface p-5 sm:p-7">
+        <Field label="Name" error={fieldErrors.full_name || undefined}>
           <Input
             value={fullName}
             onChange={(e) => {
               setFullName(e.target.value);
+              fix('full_name');
               setTextSource('name');
               setDismissedQuery(null);
             }}
@@ -235,16 +301,26 @@ export function OnboardingForm({
           />
         </Field>
 
-        <Field label="Mobile number" hint="Spaces, hyphens and +91 are fine">
-          <Input value={mobile} onChange={(e) => setMobile(e.target.value)} inputMode="tel" autoComplete="off" placeholder="98470 12345" className="h-12 text-base tabular-nums" />
+        <Field label="Mobile number" hint="Spaces, hyphens and +91 are fine" error={fieldErrors.mobile_number || undefined}>
+          <Input
+            value={mobile}
+            onChange={(e) => {
+              setMobile(e.target.value);
+              fix('mobile_number');
+            }} inputMode="tel" autoComplete="off" placeholder="98470 12345" className="h-12 text-base tabular-nums" />
         </Field>
 
         {quick ? null : (
         <div className="flex flex-col gap-2.5">
           <Checkbox label="WhatsApp number is the same as mobile" checked={waSame} onChange={(e) => setWaSame(e.target.checked)} />
           {!waSame ? (
-            <Field label="WhatsApp number">
-              <Input value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} inputMode="tel" autoComplete="off" className="h-12 text-base tabular-nums" />
+            <Field label="WhatsApp number" error={fieldErrors.whatsapp_number || undefined}>
+              <Input
+                value={whatsapp}
+                onChange={(e) => {
+                  setWhatsapp(e.target.value);
+                  fix('whatsapp_number');
+                }} inputMode="tel" autoComplete="off" className="h-12 text-base tabular-nums" />
             </Field>
           ) : null}
         </div>
@@ -252,7 +328,7 @@ export function OnboardingForm({
         )}
 
         {quick && !b2b ? null : (
-        <Field label="Business or firm name" hint="Skip this for a walk-in retail buyer">
+        <Field label="Business or firm name" hint="Skip this for a walk-in retail buyer" error={fieldErrors.business_name || undefined}>
           <Input
             value={business}
             onChange={(e) => {
@@ -279,14 +355,24 @@ export function OnboardingForm({
 
         <fieldset className="flex flex-col gap-2.5">
           <legend className="mb-1 text-[13px] font-semibold text-ink-2">Customer type</legend>
-          <div role="radiogroup" aria-label="Customer type" className="grid gap-2.5 sm:grid-cols-2">
+          <div
+            role="radiogroup"
+            aria-label="Customer type"
+            aria-invalid={fieldErrors.segment ? true : undefined}
+            aria-describedby={fieldErrors.segment ? 'segment-error' : undefined}
+            tabIndex={fieldErrors.segment ? -1 : undefined}
+            className="grid gap-2.5 outline-none sm:grid-cols-2"
+          >
             {SEGMENTS.map((s) => (
               <button
                 key={s}
                 type="button"
                 role="radio"
                 aria-checked={segment === s}
-                onClick={() => setSegment(s)}
+                onClick={() => {
+                  setSegment(s);
+                  fix('segment');
+                }}
                 className={cn(
                   'rounded-2xl border p-3.5 text-left transition-colors',
                   segment === s ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40',
@@ -297,6 +383,11 @@ export function OnboardingForm({
               </button>
             ))}
           </div>
+          {fieldErrors.segment ? (
+            <p id="segment-error" className="text-xs font-medium text-danger">
+              {fieldErrors.segment}
+            </p>
+          ) : null}
         </fieldset>
 
         {!quick && segment === 'ARCHITECT_DESIGNER' && !showGstin ? (
@@ -307,12 +398,12 @@ export function OnboardingForm({
 
         {gstinVisible ? (
           <div className="flex flex-col gap-3.5 rounded-2xl border border-line bg-tint/35 p-4 sm:p-5">
-            <Field label="GSTIN" hint={segment === 'B2B_REGISTERED' ? 'Checks how regularly this dealer files GST returns' : undefined}>
-              <div className="flex gap-2">
+            <Field label="GSTIN" error={fieldErrors.gstin || undefined} hint={segment === 'B2B_REGISTERED' ? 'Checks how regularly this dealer files GST returns' : undefined}>
                 <Input
                   value={gstin}
                   onChange={(e) => {
-                    setGstin(e.target.value.toUpperCase());
+                    setGstin(e.target.value.toUpperCase().replace(/ /g, ''));
+                    fix('gstin');
                     setGst(null);
                     setGstError(null);
                   }}
@@ -323,12 +414,15 @@ export function OnboardingForm({
                   placeholder="32AABCH1234A1Z5"
                   className="h-12 flex-1 text-base tracking-[0.06em] uppercase tabular-nums"
                 />
-              </div>
             </Field>
             <Button onClick={() => void checkGst()} disabled={gstBusy || !gstinReady} variant="outline">
-              {gstBusy ? <Loader2 className="animate-spin" /> : <ShieldCheck />} Fetch and check GST health
+              <ShieldCheck /> {gstLabel}
             </Button>
-            {gstError ? <Alert tone="error">{gstError}</Alert> : null}
+            {gstError ? (
+              <ErrorNotice title="GST check did not finish" onRetry={gstinReady ? () => void checkGst() : undefined}>
+                {gstError}
+              </ErrorNotice>
+            ) : null}
             {gst ? <GstHealthCard profile={gst.profile} cached={gst.cached} fetchedAt={gst.fetchedAt} onRefresh={() => void checkGst(true)} refreshing={gstBusy} /> : null}
             {mockMode ? (
               <div className="rounded-xl border border-line bg-surface/80 p-3 text-xs text-muted">
@@ -358,13 +452,13 @@ export function OnboardingForm({
 
         {quick ? null : (
         <>
-        <Field label="Billing address">
+        <Field label="Billing address" error={fieldErrors.billing_address || undefined}>
           <Textarea value={billing} onChange={(e) => setBilling(e.target.value)} rows={3} />
         </Field>
         <div className="flex flex-col gap-2.5">
           <Checkbox label="Shipping address is the same as billing" checked={shipSame} onChange={(e) => setShipSame(e.target.checked)} />
           {!shipSame ? (
-            <Field label="Shipping address">
+            <Field label="Shipping address" error={fieldErrors.shipping_address || undefined}>
               <Textarea value={shipping} onChange={(e) => setShipping(e.target.value)} rows={3} />
             </Field>
           ) : null}
@@ -395,14 +489,24 @@ export function OnboardingForm({
         {b2b ? (
         <fieldset className="flex flex-col gap-2.5">
           <legend className="mb-1 text-[13px] font-semibold text-ink-2">Which brand are you showing?</legend>
-          <div role="radiogroup" aria-label="Brand to show" className="grid grid-cols-3 gap-2">
+          <div
+            role="radiogroup"
+            aria-label="Brand to show"
+            aria-invalid={fieldErrors.brand ? true : undefined}
+            aria-describedby={fieldErrors.brand ? 'brand-error' : undefined}
+            tabIndex={fieldErrors.brand ? -1 : undefined}
+            className="grid grid-cols-3 gap-2 outline-none"
+          >
             {SESSION_BRANDS.map((b) => (
               <button
                 key={b}
                 type="button"
                 role="radio"
                 aria-checked={brand === b}
-                onClick={() => setBrand(b)}
+                onClick={() => {
+                  setBrand(b);
+                  fix('brand');
+                }}
                 className={cn(
                   'min-h-14 rounded-2xl border px-2 py-3 text-center text-sm font-semibold transition-colors',
                   brand === b ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40',
@@ -413,11 +517,16 @@ export function OnboardingForm({
               </button>
             ))}
           </div>
+          {fieldErrors.brand ? (
+            <p id="brand-error" className="text-xs font-medium text-danger">
+              {fieldErrors.brand}
+            </p>
+          ) : null}
         </fieldset>
         ) : null}
 
         {quick ? (
-          <Field label="What were they looking at?">
+          <Field label="What were they looking at?" error={fieldErrors.note || undefined}>
             <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} autoComplete="off" className="h-12 text-base" />
           </Field>
         ) : null}
@@ -436,7 +545,7 @@ export function OnboardingForm({
 
       <div className="flex flex-col gap-2.5">
         <Button size="lg" onClick={save} disabled={saving || !!cards.busy}>
-          {saving ? <Loader2 className="animate-spin" /> : <CheckCircle2 />} Save and open catalogue
+          <CheckCircle2 /> {saveLabel}
         </Button>
         <Link href="/customers" className="inline-flex h-11 items-center justify-center self-center rounded-full px-5 text-sm font-medium text-muted underline-offset-4 transition-colors hover:text-ink hover:underline">
           Cancel

@@ -7,20 +7,15 @@ import { BRAND_VIEW_HERO, BRAND_VIEW_LABEL, clampBannerDelay, focalPosition, her
 import type { HeroSlide } from '@/lib/catalogue';
 import { cn } from '@/lib/utils';
 
-const VIEW_SUBTITLE: Record<BrandView, string> = {
-  WESTLA: 'Sculpted proportions and architectural finishes curated for modern interiors.',
-  WONDERWOOD: 'Warm timber grain and organic silhouettes crafted for enduring spaces.',
-  BOTH: 'Curated seating, tables, and signature silhouettes across our showroom range.',
-  GENERAL: 'Versatile commercial and hospitality pieces selected for everyday spaces.',
-};
-
 /**
- * Adaptive luxury showroom hero carousel.
+ * Home hero carousel: images and muted looping videos, mixed per view.
  * The frame takes its shape from the first slide (see `heroFrame`), through CSS variables, so nothing is measured in the browser.
- * - Phone (< 768px): full-width frame, copy over a bottom scrim, swipe.
- * - Tablet (768 to 1279px): full-width frame with a slim copy bar below it.
- * - Desktop (1280px+): 5/7 split with slide counter and prev/next buttons.
- * Auto-advances every `delayMs`, pausing cleanly on touch/drag, hover, hidden tab, or `prefers-reduced-motion`.
+ * - Phone (< 768px): the media is left clear. One glass "Explore collection" pill and the slide dots sit in the bottom corners.
+ * - Tablet (768 to 1279px): nothing on top of the media; a slim bar below holds the title, Explore and prev / next.
+ * - Desktop (1280px+): 5/7 split, a short headline and Explore on the left.
+ * Images advance every `delayMs`. A video plays to its end and then advances (a single video loops). Only the slide on screen
+ * plays, and nothing plays while the hero is scrolled away, the tab is hidden or the person asked for reduced motion (then the
+ * poster still shows). Touch, drag and hover pause auto-advance.
  */
 export function HomeHero({
   view,
@@ -44,8 +39,6 @@ export function HomeHero({
   } as React.CSSProperties;
   const safeDelay = clampBannerDelay(delayMs);
   const copy = BRAND_VIEW_HERO[view];
-  const isVesla = view === 'WESTLA';
-  const isWonderwud = view === 'WONDERWOOD';
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [interactionTick, setInteractionTick] = useState(0);
@@ -55,7 +48,12 @@ export function HomeHero({
   const [dragOffset, setDragOffset] = useState(0);
   const [hiddenTab, setHiddenTab] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [inView, setInView] = useState(true);
+  const [videoProgress, setVideoProgress] = useState(0);
+  const [brokenVideos, setBrokenVideos] = useState<Set<number>>(() => new Set());
 
+  const sectionRef = useRef<HTMLElement>(null);
+  const videoRefs = useRef<(HTMLVideoElement | null)[]>([]);
   const startXRef = useRef(0);
   const startYRef = useRef(0);
   const axisRef = useRef<'x' | 'y' | null>(null);
@@ -63,6 +61,8 @@ export function HomeHero({
 
   // Keep activeIndex valid if slides length shrinks (e.g., navigation or banner edit).
   const current = activeIndex >= total ? 0 : activeIndex;
+  const isVideo = (i: number) => slides[i]?.kind === 'video' && !brokenVideos.has(i);
+  const currentIsVideo = isVideo(current);
 
   useEffect(() => {
     const onVisibility = () => setHiddenTab(document.visibilityState === 'hidden');
@@ -79,25 +79,59 @@ export function HomeHero({
     return () => mq.removeEventListener('change', sync);
   }, []);
 
-  const paused = hovered || touching || hiddenTab || reducedMotion || total <= 1;
-
   useEffect(() => {
-    if (paused) return;
-    const t = window.setTimeout(() => {
-      setActiveIndex((prev) => (prev + 1) % total);
-    }, safeDelay);
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting && entry.intersectionRatio > 0.25), { threshold: [0, 0.25, 0.5] });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  const canPlay = inView && !hiddenTab && !reducedMotion;
+  const interacting = hovered || touching;
+  const paused = interacting || hiddenTab || reducedMotion || !inView || total <= 1;
+
+  // Only the slide on screen plays; every other video is paused (and rewound, so it starts cleanly when its turn comes).
+  useEffect(() => {
+    videoRefs.current.forEach((v, i) => {
+      if (!v) return;
+      if (i === current && canPlay) {
+        void v.play().catch(() => undefined); // autoplay refused (power saving): the poster stays, the timer below takes over
+      } else {
+        v.pause();
+        if (i !== current && v.currentTime > 0) v.currentTime = 0;
+      }
+    });
+  }, [current, canPlay, slides]);
+
+  // Images advance on a timer; a video advances when it ends (see onEnded). A video that will not play falls back to the timer.
+  useEffect(() => {
+    if (paused || currentIsVideo) return;
+    const t = window.setTimeout(() => setActiveIndex((prev) => (prev + 1) % total), safeDelay);
     return () => window.clearTimeout(t);
-  }, [current, interactionTick, paused, safeDelay, total]);
+  }, [current, interactionTick, paused, safeDelay, total, currentIsVideo]);
 
   const goTo = useCallback(
     (index: number) => {
       if (total <= 1) return;
       const wrapped = ((index % total) + total) % total;
       setActiveIndex(wrapped);
+      setVideoProgress(0);
       setInteractionTick((k) => k + 1);
     },
     [total],
   );
+
+  function onVideoEnded(i: number) {
+    if (i !== current || total <= 1) return;
+    const v = videoRefs.current[i];
+    if (interacting && v) {
+      v.currentTime = 0; // someone is looking: replay instead of moving on
+      void v.play().catch(() => undefined);
+      return;
+    }
+    goTo(current + 1);
+  }
 
   const onTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (total <= 1 || e.touches.length !== 1) return;
@@ -150,9 +184,11 @@ export function HomeHero({
   };
 
   const slideLabel = `${String(current + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
+  const alt = (i: number) => `${BRAND_VIEW_LABEL[view]} showcase slide ${i + 1}`;
 
   return (
     <section
+      ref={sectionRef}
       aria-labelledby="hero-h"
       aria-roledescription="carousel"
       onMouseEnter={() => setHovered(true)}
@@ -171,7 +207,7 @@ export function HomeHero({
         onTouchEnd={endTouch}
         onTouchCancel={endTouch}
         style={frameVars}
-        className="relative [aspect-ratio:var(--hero-ar-phone)] max-h-[68vh] min-h-[240px] w-full touch-pan-y overflow-hidden bg-tint select-none md:[aspect-ratio:var(--hero-ar-tablet)] md:max-h-[56vh] md:min-h-[280px] xl:order-2 xl:col-span-7 xl:[aspect-ratio:var(--hero-ar-desktop)] xl:max-h-[520px] xl:min-h-[420px] xl:self-stretch"
+        className="relative [aspect-ratio:var(--hero-ar-phone)] max-h-[68vh] min-h-[220px] w-full touch-pan-y overflow-hidden bg-tint select-none md:[aspect-ratio:var(--hero-ar-tablet)] md:max-h-[56vh] md:min-h-[280px] xl:order-2 xl:col-span-7 xl:[aspect-ratio:var(--hero-ar-desktop)] xl:max-h-[520px] xl:min-h-[420px] xl:self-stretch"
       >
         <div
           style={{ transform: `translate3d(calc(-${current * 100}% + ${dragOffset}px), 0, 0)` }}
@@ -182,35 +218,81 @@ export function HomeHero({
         >
           {slides.map((slide, i) => (
             <div key={`${slide.url}-${i}`} className="relative h-full w-full shrink-0 overflow-hidden">
-              <img
-                src={slide.url}
-                alt={`${BRAND_VIEW_LABEL[view]} showcase slide ${i + 1}`}
-                width={slide.w}
-                height={slide.h}
-                style={{ objectPosition: focalPosition(slide) }}
-                draggable={false}
-                loading={i === 0 ? 'eager' : 'lazy'}
-                decoding="async"
-                fetchPriority={i === 0 ? 'high' : 'auto'}
-                className={cn('size-full object-cover', !isCustom && 'xl:object-contain xl:p-3')}
-              />
+              {isVideo(i) && !(reducedMotion && slide.posterUrl) ? (
+                <video
+                  ref={(el) => {
+                    videoRefs.current[i] = el;
+                  }}
+                  src={slide.url}
+                  poster={slide.posterUrl ?? undefined}
+                  autoPlay={i === 0 && canPlay}
+                  muted
+                  loop={total <= 1}
+                  playsInline
+                  preload={i === current ? 'auto' : 'metadata'}
+                  aria-label={`${alt(i)} (video)`}
+                  disablePictureInPicture
+                  onTimeUpdate={(e) => {
+                    if (i !== current || total <= 1) return;
+                    const v = e.currentTarget;
+                    if (v.duration > 0) setVideoProgress(v.currentTime / v.duration);
+                  }}
+                  onEnded={() => onVideoEnded(i)}
+                  onError={() => setBrokenVideos((s) => new Set(s).add(i))}
+                  style={{ objectPosition: focalPosition(slide) }}
+                  className="h-full w-full object-cover"
+                />
+              ) : slide.kind === 'video' && !slide.posterUrl ? (
+                <div className="size-full bg-tint" role="img" aria-label={alt(i)} />
+              ) : (
+                <img
+                  src={slide.kind === 'video' ? (slide.posterUrl as string) : slide.url}
+                  alt={alt(i)}
+                  width={slide.w}
+                  height={slide.h}
+                  style={{ objectPosition: focalPosition(slide) }}
+                  draggable={false}
+                  loading={i === 0 ? 'eager' : 'lazy'}
+                  decoding="async"
+                  fetchPriority={i === 0 ? 'high' : 'auto'}
+                  className={cn('size-full object-cover', !isCustom && 'xl:object-contain xl:p-3')}
+                />
+              )}
             </div>
           ))}
         </div>
 
-        {/* Phone only: bottom scrim under the overlaid copy */}
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-scrim/88 via-scrim/38 to-transparent md:hidden"
-        />
-
-        {/* Hairline story progress bars across the bottom of the visual */}
-        {total > 1 ? (
-          <div
-            role="tablist"
-            aria-label="Hero slides"
-            className="absolute inset-x-4 bottom-0 z-20 flex items-center gap-1.5 sm:inset-x-6 sm:bottom-1"
+        {/* Phone only: one glass pill bottom-right, the dots bottom-left. No headline on the media, no scrim. */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-3 p-3 md:hidden">
+          {total > 1 ? (
+            <div className="pointer-events-auto flex items-center rounded-full border border-on-scrim/20 bg-scrim/50 px-1 backdrop-blur-md" role="group" aria-label="Hero slides">
+              {slides.map((_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  aria-label={`Show slide ${i + 1} of ${total}`}
+                  aria-current={i === current ? 'true' : undefined}
+                  onClick={() => goTo(i)}
+                  className="flex h-11 w-6 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-on-scrim"
+                >
+                  <span className={cn('block h-1.5 rounded-full transition-[width,background-color] duration-300 ease-[var(--ease-arch)]', i === current ? 'w-4 bg-on-scrim' : 'w-1.5 bg-on-scrim/60')} />
+                </button>
+              ))}
+            </div>
+          ) : (
+            <span />
+          )}
+          <Link
+            href={href}
+            className="press pointer-events-auto inline-flex h-11 items-center gap-1.5 rounded-full border border-on-scrim/20 bg-scrim/60 px-4 text-[13px] font-semibold text-on-scrim backdrop-blur-md hover:bg-scrim/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-scrim"
           >
+            Explore collection <ArrowRight className="size-3.5" aria-hidden />
+          </Link>
+        </div>
+
+        {/* Tablet and desktop: hairline progress bars along the bottom edge of the media */}
+        {total > 1 ? (
+          <div role="tablist" aria-label="Hero slides" className="absolute inset-x-6 bottom-1 z-20 hidden items-center gap-1.5 md:flex">
             {slides.map((_, i) => {
               const completed = i < current;
               const isCurrent = i === current;
@@ -224,9 +306,11 @@ export function HomeHero({
                   onClick={() => goTo(i)}
                   className="group flex h-8 flex-1 items-center focus-visible:outline-none"
                 >
-                  <span className="relative block h-[2.5px] w-full overflow-hidden rounded-full bg-on-scrim/30 transition-colors group-hover:bg-on-scrim/50 md:bg-ink/20 md:group-hover:bg-ink/35">
+                  <span className="relative block h-[2.5px] w-full overflow-hidden rounded-full bg-on-scrim/35 transition-colors group-hover:bg-on-scrim/55">
                     {completed ? (
                       <span className="block size-full rounded-full bg-gold" />
+                    ) : isCurrent && currentIsVideo ? (
+                      <span style={{ transform: `scaleX(${videoProgress})`, transformOrigin: 'left center' }} className="block size-full rounded-full bg-gold transition-transform duration-300 ease-linear" />
                     ) : isCurrent ? (
                       <span
                         key={`${current}-${interactionTick}-${safeDelay}`}
@@ -253,71 +337,52 @@ export function HomeHero({
         ) : null}
       </div>
 
-      {/* Copy: over the photo on phones, a slim bar under it on tablets, the left column on desktop */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col items-start gap-3 p-5 pb-8 sm:p-6 sm:pb-9 md:pointer-events-auto md:static md:flex-row md:items-center md:justify-between md:gap-6 md:border-t md:border-line md:bg-surface md:px-6 md:py-5 xl:order-1 xl:col-span-5 xl:flex-col xl:items-start xl:justify-start xl:gap-5 xl:border-t-0 xl:border-r xl:p-10">
-        <div className="flex min-w-0 flex-col items-start gap-2.5 md:gap-2 xl:gap-4">
-          <span
-            translate="no"
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold tracking-[0.02em]',
-              isWonderwud
-                ? 'border border-gold/25 bg-gold-soft text-gold-ink shadow-sm'
-                : isVesla
-                  ? 'border border-primary/25 bg-accent-soft text-primary shadow-sm'
-                  : 'bg-scrim/55 text-on-scrim backdrop-blur-sm md:border md:border-line md:bg-tint md:text-ink-2',
-            )}
-          >
-            {isWonderwud ? <span className="size-1.5 rounded-full bg-gold" aria-hidden /> : null}
-            {isVesla ? <span className="size-1.5 rounded-full bg-primary" aria-hidden /> : null}
+      {/* Copy: hidden on phones (the heading stays for screen readers); a slim bar on tablets; the left column on desktop */}
+      <div className="contents md:flex md:flex-row md:items-center md:justify-between md:gap-5 md:border-t md:border-line md:bg-surface md:px-6 md:py-4 xl:order-1 xl:col-span-5 xl:flex-col xl:items-start xl:justify-between xl:gap-6 xl:border-t-0 xl:border-r xl:p-10">
+        <div className="flex min-w-0 flex-col items-start gap-1 xl:gap-3">
+          <span translate="no" className="hidden text-xs font-semibold text-muted xl:block">
             {BRAND_VIEW_LABEL[view]}
-            {isWonderwud ? ' · Natural character' : copy.tagline ? ` · ${copy.tagline}` : ''}
+            {copy.tagline ? ` · ${copy.tagline}` : ''}
           </span>
-
-          <h1
-            id="hero-h"
-            className="reveal font-display text-2xl leading-[1.06] font-bold tracking-[-0.03em] text-balance text-on-scrim sm:text-3xl md:text-[28px] md:text-ink xl:text-[38px]"
-          >
+          <h1 id="hero-h" className="sr-only font-display font-bold tracking-[-0.02em] text-ink md:not-sr-only md:truncate md:text-lg xl:text-[34px] xl:leading-[1.08] xl:text-balance xl:whitespace-normal">
             {copy.headline}
           </h1>
-
-          <p className="hidden max-w-[36ch] text-sm leading-relaxed text-muted xl:block">{VIEW_SUBTITLE[view]}</p>
         </div>
 
-        <div className="flex shrink-0 items-center gap-4 xl:w-full xl:flex-1 xl:flex-col xl:items-start xl:justify-between">
+        <div className="hidden shrink-0 items-center gap-3 md:flex xl:w-full xl:flex-col xl:items-start xl:gap-5">
           <Link
             href={href}
-            className="press group pointer-events-auto inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-on-primary shadow-sm hover:bg-primary-hover hover:ring-1 hover:ring-gold/50"
+            className="press group inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-on-primary shadow-sm hover:bg-primary-hover"
           >
-            Explore collection <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-gold" aria-hidden />
+            Explore <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden />
           </Link>
 
-          {/* Slide counter + prev/next (tablet and desktop) */}
-          <div className="hidden items-center gap-3 md:flex xl:w-full xl:justify-between xl:border-t xl:border-line xl:pt-5">
-          <span aria-live="polite" className="text-xs font-semibold tracking-[0.12em] text-muted tabular-nums">
-            {slideLabel}
-          </span>
           {total > 1 ? (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                aria-label="Previous slide"
-                onClick={() => goTo(current - 1)}
-                className="press flex size-11 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:bg-tint"
-              >
-                <ArrowLeft className="size-4" strokeWidth={1.7} />
-              </button>
-              <button
-                type="button"
-                aria-label="Next slide"
-                onClick={() => goTo(current + 1)}
-                className="press flex size-11 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:bg-tint"
-              >
-                <ArrowRight className="size-4" strokeWidth={1.7} />
-              </button>
+            <div className="flex items-center gap-3 xl:w-full xl:justify-between xl:border-t xl:border-line xl:pt-5">
+              <span aria-live="polite" className="text-xs font-semibold tracking-[0.12em] text-muted tabular-nums">
+                {slideLabel}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="Previous slide"
+                  onClick={() => goTo(current - 1)}
+                  className="press flex size-11 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:bg-tint"
+                >
+                  <ArrowLeft className="size-4" strokeWidth={1.7} />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Next slide"
+                  onClick={() => goTo(current + 1)}
+                  className="press flex size-11 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:bg-tint"
+                >
+                  <ArrowRight className="size-4" strokeWidth={1.7} />
+                </button>
+              </div>
             </div>
           ) : null}
         </div>
-      </div>
       </div>
     </section>
   );

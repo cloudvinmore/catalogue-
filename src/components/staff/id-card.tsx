@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import type { StaffCard } from '@/lib/auth/employee';
-import { barcodeDataUrl, buildIdCardPdf, cardQrDataUrl } from '@/lib/qr/id-card';
+import { barcodeDataUrl, buildIdCardPdf, cardLink, cardQrDataUrl } from '@/lib/qr/id-card';
+import { monogram } from '@/lib/qr/monogram';
 import { downloadBlob } from '@/lib/qr/stickers';
 import type { EmployeeRow } from '@/lib/types';
 
-export const toCard = (e: Pick<EmployeeRow, 'full_name' | 'employee_code' | 'designation' | 'organisation' | 'department' | 'doj' | 'blood_group' | 'phone' | 'emergency_phone'>): StaffCard => ({
+export const toCard = (e: Pick<EmployeeRow, 'full_name' | 'employee_code' | 'designation' | 'organisation' | 'department' | 'doj' | 'blood_group' | 'phone' | 'emergency_phone' | 'id_card_token' | 'avatarUrl'>): StaffCard => ({
   full_name: e.full_name,
   employee_code: e.employee_code ?? '',
   designation: e.designation,
@@ -16,6 +17,8 @@ export const toCard = (e: Pick<EmployeeRow, 'full_name' | 'employee_code' | 'des
   blood_group: e.blood_group,
   phone: e.phone,
   emergency_phone: e.emergency_phone,
+  card_token: e.id_card_token,
+  photo_url: e.avatarUrl,
 });
 
 /** Builds the CR80 ID-card PDF (QR + Staff ID barcode) for the given people and downloads it. */
@@ -25,7 +28,7 @@ export async function printIdCards(people: Parameters<typeof toCard>[0][], filen
   downloadBlob(await buildIdCardPdf(cards), filename);
 }
 
-/** Shows the two codes that go on this person's card: the full-details QR and the Staff ID barcode. */
+/** What goes on this person's card: portrait, verification QR and Staff ID barcode. */
 export function CardPreview({ card }: { card: StaffCard }) {
   const [urls, setUrls] = useState<{ qr: string; bar: string } | null>(null);
   const key = JSON.stringify(card);
@@ -42,14 +45,32 @@ export function CardPreview({ card }: { card: StaffCard }) {
   return (
     <div className="flex flex-wrap items-center gap-5 rounded-xl border border-line bg-paper p-3">
       <figure className="flex flex-col items-center gap-1">
-        {urls ? <img src={urls.qr} alt={`Full details QR for ${card.full_name}`} className="size-32 rounded-md bg-surface" /> : <div className="size-32 rounded-md bg-surface" />}
-        <figcaption className="text-xs text-muted">Full details QR</figcaption>
+        {card.photo_url ? (
+          <img src={card.photo_url} alt={`Photo of ${card.full_name}`} width={102} height={128} className="h-32 w-[6.4rem] rounded-md object-cover" />
+        ) : (
+          <div aria-hidden className="flex h-32 w-[6.4rem] items-center justify-center rounded-md bg-tint font-display text-3xl font-bold text-ink-2">
+            {monogram(card.full_name)}
+          </div>
+        )}
+        <figcaption className="text-xs text-muted">{card.photo_url ? 'Photo' : 'No photo yet'}</figcaption>
+      </figure>
+      <figure className="flex flex-col items-center gap-1">
+        {urls ? <img src={urls.qr} alt={`Verification QR for ${card.full_name}`} className="size-32 rounded-md bg-surface" /> : <div className="size-32 rounded-md bg-surface" />}
+        <figcaption className="text-xs text-muted">
+          {urls && card.card_token ? (
+            <a href={cardLink(card.card_token)} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">
+              Open public card
+            </a>
+          ) : (
+            'QR code'
+          )}
+        </figcaption>
       </figure>
       <figure className="flex min-w-0 flex-col items-center gap-1">
         {urls ? <img src={urls.bar} alt={`Staff ID barcode for ${card.employee_code}`} className="h-20 max-w-full rounded-md bg-surface" /> : <div className="h-20 w-56 max-w-full rounded-md bg-surface" />}
         <figcaption className="text-xs text-muted">Staff ID barcode ({card.employee_code})</figcaption>
       </figure>
-      <p className="max-w-xs text-sm text-muted">Both only help find the account. Signing in still needs the password or Face ID / fingerprint.</p>
+      <p className="max-w-xs text-sm text-muted">A phone camera opens the public card from the QR. Signing in still needs the password or Face ID / fingerprint.</p>
     </div>
   );
 }

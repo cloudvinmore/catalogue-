@@ -1,0 +1,90 @@
+'use client';
+
+import { useRef, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { Camera, Loader2, RefreshCw } from 'lucide-react';
+import { ConfirmButton } from '@/components/confirm-button';
+import { Button } from '@/components/ui/button';
+import { Alert } from '@/components/ui/card';
+import { Switch } from '@/components/ui/switch';
+import { uploadStaffPhoto } from '@/lib/images/staff-photo';
+import type { EmployeeRow } from '@/lib/types';
+import type { ActionResult } from '@/lib/utils';
+
+type Change = { avatar_path?: string | null; show_phone_on_card?: boolean };
+
+
+/** Photo, phone choice and card link for one person's public ID card. `save` and `renew` are the console's own server actions. */
+export function CardSettings({ person, save, renew }: { person: EmployeeRow; save: (change: Change) => Promise<ActionResult>; renew: () => Promise<ActionResult> }) {
+  const router = useRouter();
+  const input = useRef<HTMLInputElement>(null);
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  const run = (fn: () => Promise<ActionResult>) =>
+    start(async () => {
+      setError(null);
+      try {
+        const res = await fn();
+        if (!res.ok) setError(res.error);
+      } catch {
+        setError('That did not save. Check the connection and try again.');
+      }
+      router.refresh();
+    });
+
+  const upload = (file: File) =>
+    run(async () => {
+      const path = await uploadStaffPhoto(person.id, file);
+      if (!path) return { ok: false, error: 'The photo did not upload. Try a different picture.' };
+      return save({ avatar_path: path });
+    });
+
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm font-medium">Public ID card</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          ref={input}
+          type="file"
+          accept="image/*"
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) upload(file);
+          }}
+        />
+        <Button variant="outline" disabled={pending} onClick={() => input.current?.click()}>
+          {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Camera aria-hidden />} {person.avatar_path ? 'Replace photo' : 'Add photo'}
+        </Button>
+        {person.avatar_path ? (
+          <ConfirmButton variant="ghost" disabled={pending} confirmLabel="Tap again to remove" onConfirm={() => run(() => save({ avatar_path: null }))}>
+            Remove photo
+          </ConfirmButton>
+        ) : null}
+      </div>
+      <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
+        <span>
+          Show work phone on public ID card
+          <span className="block text-xs text-muted">{person.phone ? `Anyone who scans the card can see ${person.phone}.` : 'No mobile number saved yet.'}</span>
+        </span>
+        <Switch
+          checked={person.show_phone_on_card}
+          disabled={pending}
+          aria-label={`Show work phone on ${person.full_name}’s public ID card`}
+          onCheckedChange={(on) => run(() => save({ show_phone_on_card: on }))}
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <ConfirmButton variant="outline" disabled={pending} confirmLabel="Tap again to replace" onConfirm={() => run(renew)}>
+          <RefreshCw aria-hidden /> Regenerate QR
+        </ConfirmButton>
+        <span className="text-xs text-muted">The printed card’s QR stops working. Print a new card.</span>
+      </div>
+      {error ? <Alert tone="error">{error}</Alert> : null}
+    </div>
+  );
+}

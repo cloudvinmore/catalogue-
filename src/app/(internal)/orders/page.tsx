@@ -1,19 +1,29 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight, ClipboardList, MessageCircle, Phone, Search } from 'lucide-react';
+import { ArrowRight, ClipboardList, MessageCircle, Phone, Search, SearchX } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
+import { canOpen } from '@/lib/nav';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
 import { OrderStatusBadge } from '@/components/order-status-badge';
-import { Button, buttonVariants } from '@/components/ui/button';
-import { Input, Select } from '@/components/ui/form';
+import { buttonVariants } from '@/components/ui/button';
+import { Input } from '@/components/ui/form';
+import { PillLinks } from '@/components/pill-links';
 import { canAccess } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
 import { getActiveCustomer } from '@/lib/customer-session';
 import { getCustomerDetail } from '@/lib/customers';
 import { formatRupees } from '@/lib/money';
 import { listOrders, ORDER_GROUPS } from '@/lib/orders';
-import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Orders' };
+
+/** `?doc=` values (orders_quotes.doc_type) and their pill labels; '' = every document. */
+const DOC_TYPES = [
+  ['', 'All'],
+  ['DRAFT', 'Draft'],
+  ['QUOTATION', 'Quotation'],
+  ['PI', 'Proforma invoice'],
+] as const;
 
 type Search = { group?: string; doc?: string; q?: string; all?: string };
 
@@ -27,10 +37,11 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const isolated = Boolean(activeCustomer && !showAll);
 
   const group = sp.group && ORDER_GROUPS[sp.group] ? sp.group : '';
+  const doc = sp.doc && DOC_TYPES.some(([k]) => k === sp.doc) ? sp.doc : '';
   const [rows, activeDetail] = await Promise.all([
     listOrders({
       group,
-      docType: sp.doc,
+      docType: doc || undefined,
       q: sp.q,
       ...(isolated && activeCustomer ? { customerId: activeCustomer.customerId } : {}),
     }),
@@ -39,10 +50,11 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       : Promise.resolve(null),
   ]);
 
-  const href = (g: string, override?: { all?: string }) => {
+  const href = (g: string, override?: { all?: string; doc?: string }) => {
     const p = new URLSearchParams();
     if (g) p.set('group', g);
-    if (sp.doc) p.set('doc', sp.doc);
+    const d = override && 'doc' in override ? override.doc : doc;
+    if (d) p.set('doc', d);
     if (sp.q) p.set('q', sp.q);
     const allVal = override ? override.all : showAll ? '1' : undefined;
     if (allVal) p.set('all', allVal);
@@ -52,7 +64,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
 
   const activeName = activeCustomer ? activeCustomer.business_name || activeCustomer.full_name : '';
   const cust = activeDetail?.customer ?? null;
-  const emptyCustomerOrders = Boolean(isolated && activeCustomer && rows.length === 0 && !group && !sp.doc && !sp.q);
+  const emptyCustomerOrders = Boolean(isolated && activeCustomer && rows.length === 0 && !group && !doc && !sp.q);
 
   return (
     <div className="flex flex-col gap-6 pb-24 lg:pb-10">
@@ -117,9 +129,11 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               Open the catalogue to present furniture and add items straight into {activeName}&apos;s draft.
             </p>
             <div className="mt-2 flex flex-wrap items-center justify-center gap-2.5">
-              <Link href="/catalogue" className={buttonVariants()}>
-                Open catalogue <ArrowRight className="size-4" aria-hidden />
-              </Link>
+              {canOpen(profile, '/catalogue') ? (
+                <Link href="/catalogue" className={buttonVariants()}>
+                  Open catalogue <ArrowRight className="size-4" aria-hidden />
+                </Link>
+              ) : null}
               <Link href={href('', { all: '1' })} className={buttonVariants({ variant: 'ghost' })}>
                 Show all orders
               </Link>
@@ -154,51 +168,39 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
             </section>
           ) : null}
 
-          <nav aria-label="Order status" className="-mx-4 overflow-x-auto px-4 py-0.5 no-scrollbar md:mx-0 md:px-0">
-            <div className="flex w-max items-center gap-2">
-              {[['', 'All'], ...Object.entries(ORDER_GROUPS).map(([k, v]) => [k, v.label])].map(([k, label]) => (
-                <Link
-                  key={k || 'all'}
-                  href={href(k)}
-                  aria-current={group === k ? 'page' : undefined}
-                  className={cn(
-                    'press hit-44 inline-flex h-10 items-center rounded-full border px-4 text-xs whitespace-nowrap',
-                    group === k
-                      ? 'border-primary bg-primary font-semibold text-on-primary'
-                      : 'border-line bg-surface font-medium text-ink-2 hover:bg-tint hover:text-ink',
-                  )}
-                >
-                  {label}
-                </Link>
-              ))}
-            </div>
-          </nav>
-
-          <form method="get" className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-            {group ? <input type="hidden" name="group" value={group} /> : null}
-            {showAll ? <input type="hidden" name="all" value="1" /> : null}
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" aria-hidden />
-              <Input
-                name="q"
-                defaultValue={sp.q}
-                placeholder={isolated ? 'Search QT / PI number…' : 'Customer name, business or mobile…'}
-                aria-label={isolated ? 'Search by document number' : 'Search by customer'}
-                className="rounded-full pl-11"
+          {/* One filter bar: document type (segmented) and search on one line from tablet up, status chips under it. All of it is plain links + GET, so the URL keeps group / doc / q / all. */}
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+              <PillLinks
+                variant="segmented"
+                label="Document type"
+                layoutId="orders-doc-pill"
+                current={doc}
+                items={DOC_TYPES.map(([k, label]) => ({ key: k, label, href: href(group, { doc: k }) }))}
               />
+              <form method="get" role="search" className="relative min-w-0 md:w-80 lg:w-96">
+                {group ? <input type="hidden" name="group" value={group} /> : null}
+                {doc ? <input type="hidden" name="doc" value={doc} /> : null}
+                {showAll ? <input type="hidden" name="all" value="1" /> : null}
+                <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" aria-hidden />
+                <Input
+                  type="search"
+                  name="q"
+                  defaultValue={sp.q}
+                  enterKeyHint="search"
+                  placeholder={isolated ? 'Search QT / PI number…' : 'Customer, business or mobile…'}
+                  aria-label={isolated ? 'Search by document number' : 'Search by customer'}
+                  className="h-12 rounded-full pl-11"
+                />
+              </form>
             </div>
-            <div className="flex items-center gap-2">
-              <Select name="doc" defaultValue={sp.doc ?? ''} aria-label="Document type" className="flex-1 rounded-full sm:w-auto sm:min-w-44">
-                <option value="">All documents</option>
-                <option value="DRAFT">Drafts</option>
-                <option value="QUOTATION">Quotations</option>
-                <option value="PI">Proforma invoices</option>
-              </Select>
-              <Button type="submit" variant="outline" className="shrink-0">
-                Filter
-              </Button>
-            </div>
-          </form>
+            <PillLinks
+              label="Order status"
+              layoutId="orders-status-pill"
+              current={group}
+              items={[['', 'All statuses'], ...Object.entries(ORDER_GROUPS).map(([k, v]) => [k, v.label])].map(([k, label]) => ({ key: k, label, href: href(k) }))}
+            />
+          </div>
 
           {rows.length === 0 ? (
             isolated && activeCustomer ? (
@@ -213,29 +215,51 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                 </div>
               </div>
             ) : (
-              <div className="flex flex-col items-center gap-2 rounded-3xl border border-line bg-surface px-6 py-14 text-center">
-                <ClipboardList className="size-6 text-muted" strokeWidth={1.5} aria-hidden />
-                <p className="mt-1 font-display text-2xl font-bold tracking-[-0.02em]">{group || sp.q || sp.doc ? 'No orders match.' : 'No orders yet.'}</p>
-                <p className="text-sm text-muted">Start a customer visit, then use Add to draft on any product.</p>
-              </div>
+              group || sp.q || doc ? (
+                <EmptyState
+                  icon={<SearchX />}
+                  title={sp.q ? `No orders match “${sp.q}”.` : 'No orders with these filters'}
+                  actions={
+                    <Link href="/orders" className={buttonVariants()}>
+                      Clear filters
+                    </Link>
+                  }
+                >
+                  Search by PI or quotation number, or the customer&apos;s name. Try one filter at a time.
+                </EmptyState>
+              ) : (
+                <EmptyState
+                  icon={<ClipboardList />}
+                  title="No quotations or PIs yet"
+                  actions={
+                    canOpen(profile, '/customers/new') ? (
+                      <Link href="/customers/new" className={buttonVariants()}>
+                        Start a customer visit
+                      </Link>
+                    ) : null
+                  }
+                >
+                  {canOpen(profile, '/customers/new') ? 'Start a visit, then use Add to draft on any product. Drafts and PIs appear here.' : 'Drafts and PIs appear here as soon as the sales team creates them.'}
+                </EmptyState>
+              )
             )
           ) : (
-            <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+            <ul className="divide-y divide-line overflow-hidden rounded-[20px] border border-line bg-surface">
               {rows.map((r) => (
                 <li key={r.id}>
-                  <Link href={`/orders/${r.id}`} className="flex flex-col gap-2 px-5 py-4 transition-colors hover:bg-tint/50 md:grid md:grid-cols-[10rem_minmax(0,1fr)_auto_8rem] md:items-center md:gap-4">
+                  <Link href={`/orders/${r.id}`} className="flex flex-col gap-2 px-4 py-4 transition-colors hover:bg-tint/60 sm:px-5 md:grid md:grid-cols-[8.5rem_minmax(0,1fr)_auto_7rem] md:items-center md:gap-4 xl:grid-cols-[10rem_minmax(0,1fr)_auto_8rem]">
                     <div className="flex items-baseline justify-between gap-3 md:block">
-                      <p className="font-semibold tracking-[0.02em] text-ink tabular-nums">{r.docNumber ?? 'Draft'}</p>
+                      <p className="text-[15px] font-bold tracking-[0.01em] text-ink tabular-nums">{r.docNumber ?? 'Draft'}</p>
                       <p className="font-semibold text-ink tabular-nums md:hidden">{formatRupees(r.grandTotal)}</p>
                     </div>
                     <div className="min-w-0">
-                      <p className="truncate font-medium text-ink">{r.customerBusiness || r.customerName}</p>
+                      <p className="truncate text-[15px] font-semibold text-ink">{r.customerBusiness || r.customerName}</p>
                       <p className="mt-0.5 truncate text-sm text-muted tabular-nums">
                         {r.customerBusiness ? `${r.customerName}, ` : ''}
                         {r.itemCount} {r.itemCount === 1 ? 'item' : 'items'}, updated {when(r.updatedAt)}
                       </p>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5 md:flex-col md:items-end lg:flex-row lg:items-center lg:justify-end">
                       <OrderStatusBadge status={r.status} />
                       {r.deliveredAt ? (
                         <span className="inline-flex items-center rounded-full border border-ok/30 bg-ok/[0.08] px-2.5 py-0.5 text-xs font-medium text-ok whitespace-nowrap">

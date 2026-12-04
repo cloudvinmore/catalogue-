@@ -288,7 +288,7 @@ grant execute on function public.my_permissions() to authenticated, service_role
 -- profiles: internal staff see internal staff; the owner writes anything; a manager inserts / updates ONLY their own team
 drop policy if exists profiles_select_internal on public.profiles;
 create policy profiles_select_internal on public.profiles for select to authenticated
-  using ((select app.is_internal()) and role::text in ('super_admin','manager','sales_staff','warehouse_staff','accounts_staff','production_staff'));
+  using ((select app.is_internal()) and role::text in ('super_admin','manager','sales_staff','warehouse_staff','accounts_staff','production_staff','marketing_staff'));
 
 drop policy if exists profiles_insert_admin on public.profiles;
 create policy profiles_insert_admin on public.profiles for insert to authenticated
@@ -584,3 +584,215 @@ grant execute on function public.auth_fail_clear(text) to service_role;
 revoke all on all functions in schema app from public, anon;
 grant execute on all functions in schema app to authenticated, service_role;
 -- <<< 011:access
+
+-- >>> 013:access
+-- profiles: internal staff (Digital Marketing included) see internal staff
+drop policy if exists profiles_select_internal on public.profiles;
+create policy profiles_select_internal on public.profiles for select to authenticated
+  using ((select app.is_internal()) and role::text in ('super_admin','manager','sales_staff','warehouse_staff','accounts_staff','production_staff','marketing_staff'));
+
+revoke all on function public.update_product_media(uuid, text, jsonb) from public, anon;
+grant execute on function public.update_product_media(uuid, text, jsonb) to authenticated, service_role;
+revoke all on function public.update_variant_media(uuid, text[], boolean) from public, anon;
+grant execute on function public.update_variant_media(uuid, text[], boolean) to authenticated, service_role;
+revoke all on function public.unreferenced_product_images(text[]) from public, anon;
+grant execute on function public.unreferenced_product_images(text[]) to authenticated, service_role;
+
+-- product-images (products/, banners/) and hero-videos (banners/): media rights, which manage_products includes.
+drop policy if exists "product images: editor insert" on storage.objects;
+create policy "product images: editor insert" on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'product-images' and (select app.can_manage_media())
+    and (storage.foldername(name))[1] in ('products', 'banners')
+  );
+drop policy if exists "product images: editor update" on storage.objects;
+create policy "product images: editor update" on storage.objects for update to authenticated
+  using (bucket_id = 'product-images' and (select app.can_manage_media()))
+  with check (
+    bucket_id = 'product-images' and (select app.can_manage_media())
+    and (storage.foldername(name))[1] in ('products', 'banners')
+  );
+drop policy if exists "product images: editor delete" on storage.objects;
+create policy "product images: editor delete" on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'product-images' and (select app.can_manage_media())
+    and (storage.foldername(name))[1] in ('products', 'banners')
+  );
+drop policy if exists "hero videos: editor insert" on storage.objects;
+create policy "hero videos: editor insert" on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'hero-videos' and (select app.can_manage_media())
+    and (storage.foldername(name))[1] = 'banners'
+  );
+drop policy if exists "hero videos: editor update" on storage.objects;
+create policy "hero videos: editor update" on storage.objects for update to authenticated
+  using (bucket_id = 'hero-videos' and (select app.can_manage_media()))
+  with check (
+    bucket_id = 'hero-videos' and (select app.can_manage_media())
+    and (storage.foldername(name))[1] = 'banners'
+  );
+drop policy if exists "hero videos: editor delete" on storage.objects;
+create policy "hero videos: editor delete" on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'hero-videos' and (select app.can_manage_media())
+    and (storage.foldername(name))[1] = 'banners'
+  );
+
+-- app_settings: media people write ONLY the hero_banners key, exactly as catalogue editors do.
+drop policy if exists settings_hero_banners_insert on public.app_settings;
+create policy settings_hero_banners_insert on public.app_settings for insert to authenticated
+  with check (key = 'hero_banners' and (select app.can_manage_media()));
+drop policy if exists settings_hero_banners_update on public.app_settings;
+create policy settings_hero_banners_update on public.app_settings for update to authenticated
+  using (key = 'hero_banners' and (select app.can_manage_media()))
+  with check (key = 'hero_banners' and (select app.can_manage_media()));
+
+revoke all on all functions in schema app from public, anon;
+grant execute on all functions in schema app to authenticated, service_role;
+-- <<< 013:access
+
+-- >>> 014:access
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values
+  ('staff-avatars', 'staff-avatars', false, 512000, array['image/webp','image/jpeg','image/png'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+-- Objects are <profile id>/<file>. Writing needs the owner, or a manage_team manager whose direct report that folder is.
+create or replace function app.can_manage_avatar(p_folder text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.profiles p
+     where p.id::text = p_folder
+       and (app.role()::text = 'super_admin'
+            or (p.manager_id = auth.uid() and app.has_permission('manage_team') and app.is_team_role(p.role::text)))
+  )
+$$;
+
+drop policy if exists "staff avatars: internal read" on storage.objects;
+create policy "staff avatars: internal read" on storage.objects for select to authenticated
+  using (bucket_id = 'staff-avatars' and (select app.is_internal()));
+drop policy if exists "staff avatars: leader insert" on storage.objects;
+create policy "staff avatars: leader insert" on storage.objects for insert to authenticated
+  with check (bucket_id = 'staff-avatars' and app.can_manage_avatar((storage.foldername(name))[1]));
+drop policy if exists "staff avatars: leader update" on storage.objects;
+create policy "staff avatars: leader update" on storage.objects for update to authenticated
+  using (bucket_id = 'staff-avatars' and app.can_manage_avatar((storage.foldername(name))[1]))
+  with check (bucket_id = 'staff-avatars' and app.can_manage_avatar((storage.foldername(name))[1]));
+drop policy if exists "staff avatars: leader delete" on storage.objects;
+create policy "staff avatars: leader delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'staff-avatars' and app.can_manage_avatar((storage.foldername(name))[1]));
+
+-- Public ID card check. Exact token only; the owner and unknown tokens give no row; a switched-off or unapproved person
+-- gives the status alone, so a card is revoked the moment the account is.
+create or replace function public.get_public_staff_card(p_token text)
+returns table (status text, employee_code text, full_name text, designation text, department text, organisation text, avatar_path text, public_phone text)
+language sql stable security definer set search_path = '' as $$
+  select case when l.live then 'ACTIVE' else 'INACTIVE' end,
+         case when l.live then p.employee_code end,
+         case when l.live then p.full_name end,
+         case when l.live then p.designation end,
+         case when l.live then p.department end,
+         case when l.live then p.organisation end,
+         case when l.live then p.avatar_path end,
+         case when l.live and p.show_phone_on_card then p.phone end
+    from public.profiles p
+   cross join lateral (select p.is_active and p.approval_status::text = 'APPROVED' as live) l
+   where p.id_card_token = p_token
+     and p.role::text in ('manager','sales_staff','warehouse_staff','accounts_staff','production_staff','marketing_staff')
+$$;
+revoke all on function public.get_public_staff_card(text) from public;
+grant execute on function public.get_public_staff_card(text) to anon, authenticated, service_role;
+
+revoke all on all functions in schema app from public, anon;
+grant execute on all functions in schema app to authenticated, service_role;
+-- <<< 014:access
+
+-- >>> 015:access
+-- Everyone may keep a photo in their own folder (the 014 leader policies still cover the owner and managers).
+drop policy if exists "staff avatars: own insert" on storage.objects;
+create policy "staff avatars: own insert" on storage.objects for insert to authenticated
+  with check (bucket_id = 'staff-avatars' and (storage.foldername(name))[1] = (select auth.uid())::text and (select app.is_internal()));
+drop policy if exists "staff avatars: own update" on storage.objects;
+create policy "staff avatars: own update" on storage.objects for update to authenticated
+  using (bucket_id = 'staff-avatars' and (storage.foldername(name))[1] = (select auth.uid())::text and (select app.is_internal()))
+  with check (bucket_id = 'staff-avatars' and (storage.foldername(name))[1] = (select auth.uid())::text and (select app.is_internal()));
+drop policy if exists "staff avatars: own delete" on storage.objects;
+create policy "staff avatars: own delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'staff-avatars' and (storage.foldername(name))[1] = (select auth.uid())::text and (select app.is_internal()));
+
+-- The ONLY way to change your own row: phone, phone opt-in and photo of auth.uid(). Any other key is refused.
+create or replace function public.update_own_card(p_change jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null or not app.is_internal()
+     or exists (select 1 from public.profiles where id = v_uid and must_change_password) then
+    raise exception 'Sign in again to change your details' using errcode = '42501';
+  end if;
+  if p_change is null or jsonb_typeof(p_change) <> 'object'
+     or (p_change - array['phone','show_phone_on_card','avatar_path']) <> '{}'::jsonb then
+    raise exception 'Only your phone, photo and card choice can be changed here' using errcode = '42501';
+  end if;
+  if p_change ? 'phone' and p_change->>'phone' is not null and p_change->>'phone' !~ '^[6-9][0-9]{9}$' then
+    raise exception 'Enter a 10-digit mobile number' using errcode = '22023';
+  end if;
+  if p_change ? 'show_phone_on_card' and jsonb_typeof(p_change->'show_phone_on_card') <> 'boolean' then
+    raise exception 'The card choice must be true or false' using errcode = '22023';
+  end if;
+  update public.profiles p set
+    phone              = case when p_change ? 'phone' then p_change->>'phone' else p.phone end,
+    avatar_path        = case when p_change ? 'avatar_path' then p_change->>'avatar_path' else p.avatar_path end,
+    -- the owner has no public card
+    show_phone_on_card = case when p.role::text = 'super_admin' then false
+                              when p_change ? 'show_phone_on_card' then (p_change->>'show_phone_on_card')::boolean
+                              else p.show_phone_on_card end
+   where p.id = v_uid;
+end $$;
+
+-- New card link: the old QR stops working at once, the account stays as it is. Owner, or the direct manager.
+create or replace function public.rotate_id_card_token(p_id uuid) returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_token text := encode(extensions.gen_random_bytes(24), 'hex');
+begin
+  if auth.uid() is null or not coalesce(app.can_manage_avatar(p_id::text), false) then
+    raise exception 'You cannot renew that card' using errcode = '42501';
+  end if;
+  update public.profiles set id_card_token = v_token where id = p_id;
+  return v_token;
+end $$;
+
+revoke all on function public.update_own_card(jsonb) from public, anon;
+revoke all on function public.rotate_id_card_token(uuid) from public, anon;
+grant execute on function public.update_own_card(jsonb) to authenticated;
+grant execute on function public.rotate_id_card_token(uuid) to authenticated;
+-- <<< 015:access
+
+-- >>> 016:access
+-- Media people may write portraits in any non-owner staff folder. The owner's folder stays with the owner (014 / 015).
+create or replace function app.can_media_avatar(p_folder text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select app.can_manage_media() and exists (
+    select 1 from public.profiles p
+     where p.id::text = p_folder and p.role::text <> 'super_admin' and app.is_internal_role(p.role::text)
+  )
+$$;
+
+drop policy if exists "staff avatars: media insert" on storage.objects;
+create policy "staff avatars: media insert" on storage.objects for insert to authenticated
+  with check (bucket_id = 'staff-avatars' and app.can_media_avatar((storage.foldername(name))[1]));
+drop policy if exists "staff avatars: media update" on storage.objects;
+create policy "staff avatars: media update" on storage.objects for update to authenticated
+  using (bucket_id = 'staff-avatars' and app.can_media_avatar((storage.foldername(name))[1]))
+  with check (bucket_id = 'staff-avatars' and app.can_media_avatar((storage.foldername(name))[1]));
+drop policy if exists "staff avatars: media delete" on storage.objects;
+create policy "staff avatars: media delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'staff-avatars' and app.can_media_avatar((storage.foldername(name))[1]));
+
+revoke all on function app.can_media_avatar(text) from public, anon;
+grant execute on function app.can_media_avatar(text) to authenticated, service_role;
+revoke all on function public.list_staff_for_media() from public, anon;
+revoke all on function public.update_staff_media_profile(uuid, text, text, text, text, boolean, text) from public, anon;
+grant execute on function public.list_staff_for_media() to authenticated;
+grant execute on function public.update_staff_media_profile(uuid, text, text, text, text, boolean, text) to authenticated;
+-- <<< 016:access

@@ -34,7 +34,7 @@ create index if not exists profiles_manager_idx on public.profiles(manager_id);
 
 alter table public.profiles drop constraint if exists profiles_internal_has_code;
 alter table public.profiles add constraint profiles_internal_has_code check (
-  role::text not in ('super_admin','manager','sales_staff','warehouse_staff','accounts_staff','production_staff') or employee_code is not null
+  role::text not in ('super_admin','manager','sales_staff','warehouse_staff','accounts_staff','production_staff','marketing_staff') or employee_code is not null
 );
 -- <<< 008:columns
 
@@ -42,18 +42,18 @@ alter table public.profiles add constraint profiles_internal_has_code check (
 -- Pure helpers (immutable, no table access). Mirrored in TypeScript by src/lib/auth/permissions.ts (smoke checks parity).
 create or replace function app.permission_keys() returns text[]
 language sql immutable set search_path = '' as $$
-  select array['view_catalogue','view_mrp','view_dp','manage_customers','create_orders','verify_stock','log_claims','manage_products','manage_team']
+  select array['view_catalogue','view_mrp','view_dp','manage_customers','create_orders','verify_stock','log_claims','manage_products','manage_team','manage_media']
 $$;
 
 create or replace function app.is_internal_role(p_role text) returns boolean
 language sql immutable set search_path = '' as $$
-  select coalesce(p_role in ('super_admin','manager','sales_staff','warehouse_staff','accounts_staff','production_staff'), false)
+  select coalesce(p_role in ('super_admin','manager','sales_staff','warehouse_staff','accounts_staff','production_staff','marketing_staff'), false)
 $$;
 
 -- Roles a manager may create and manage (never super_admin, manager or dealer roles).
 create or replace function app.is_team_role(p_role text) returns boolean
 language sql immutable set search_path = '' as $$
-  select coalesce(p_role in ('sales_staff','warehouse_staff','accounts_staff','production_staff'), false)
+  select coalesce(p_role in ('sales_staff','warehouse_staff','accounts_staff','production_staff','marketing_staff'), false)
 $$;
 
 -- Warehouse / production people never see a price, a customer or an order, whatever their flags say.
@@ -73,17 +73,20 @@ language sql immutable set search_path = '' as $$
       when 'accounts_staff'   then array['view_catalogue','view_mrp','view_dp','create_orders','verify_stock']
       when 'warehouse_staff'  then array['view_catalogue','log_claims']
       when 'production_staff' then array['view_catalogue','log_claims']
+      when 'marketing_staff'  then array['view_catalogue','manage_media']
       else array[]::text[] end))
   from unnest(app.permission_keys()) as k
 $$;
 
--- Applies every ceiling to a set of flags. Always returns all nine keys as booleans.
+-- Applies every ceiling to a set of flags. Always returns all ten keys as booleans.
 create or replace function app.effective_permissions(p_role text, p_department text, p_permissions jsonb) returns jsonb
 language plpgsql immutable set search_path = '' as $$
 declare
   f jsonb := coalesce(p_permissions, '{}'::jsonb);
   blocked boolean := app.is_price_blocked(p_role, p_department);
   v_mrp boolean; v_dp boolean;
+  -- Digital Marketing: never dealer price, customers, orders or product pricing; MRP and claims only if switched on.
+  mkt boolean := coalesce(p_role = 'marketing_staff', false);
 begin
   if p_role = 'super_admin' then
     return app.default_permissions('super_admin');
@@ -92,17 +95,19 @@ begin
     return app.default_permissions(null);
   end if;
   v_mrp := f->'view_mrp' = 'true'::jsonb and not blocked;
-  v_dp  := f->'view_dp'  = 'true'::jsonb and v_mrp;
+  v_dp  := f->'view_dp'  = 'true'::jsonb and v_mrp and not mkt;
   return jsonb_build_object(
     'view_catalogue',   coalesce(f->'view_catalogue' = 'true'::jsonb, false),
     'view_mrp',         coalesce(v_mrp, false),
     'view_dp',          coalesce(v_dp, false),
-    'manage_customers', coalesce(f->'manage_customers' = 'true'::jsonb and not blocked, false),
-    'create_orders',    coalesce(f->'create_orders' = 'true'::jsonb and v_mrp, false),
-    'verify_stock',     coalesce(f->'verify_stock' = 'true'::jsonb and v_mrp, false),
+    'manage_customers', coalesce(f->'manage_customers' = 'true'::jsonb and not blocked and not mkt, false),
+    'create_orders',    coalesce(f->'create_orders' = 'true'::jsonb and v_mrp and not mkt, false),
+    'verify_stock',     coalesce(f->'verify_stock' = 'true'::jsonb and v_mrp and not mkt, false),
     'log_claims',       coalesce(f->'log_claims' = 'true'::jsonb, false),
     'manage_products',  coalesce(f->'manage_products' = 'true'::jsonb and v_dp, false),
-    'manage_team',      coalesce(f->'manage_team' = 'true'::jsonb and p_role = 'manager', false)
+    'manage_team',      coalesce(f->'manage_team' = 'true'::jsonb and p_role = 'manager', false),
+    -- 013: product photos and Home banners only. Needs the catalogue, never a price; never warehouse / production.
+    'manage_media',     coalesce(f->'manage_media' = 'true'::jsonb and f->'view_catalogue' = 'true'::jsonb and not blocked, false)
   );
 end $$;
 
@@ -273,7 +278,7 @@ grant execute on function public.my_permissions() to authenticated, service_role
 -- profiles: internal staff see internal staff; the owner writes anything; a manager inserts / updates ONLY their own team
 drop policy if exists profiles_select_internal on public.profiles;
 create policy profiles_select_internal on public.profiles for select to authenticated
-  using ((select app.is_internal()) and role::text in ('super_admin','manager','sales_staff','warehouse_staff','accounts_staff','production_staff'));
+  using ((select app.is_internal()) and role::text in ('super_admin','manager','sales_staff','warehouse_staff','accounts_staff','production_staff','marketing_staff'));
 
 drop policy if exists profiles_insert_admin on public.profiles;
 create policy profiles_insert_admin on public.profiles for insert to authenticated

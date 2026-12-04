@@ -18,7 +18,7 @@ const OPTIONS: { mode: PriceMode; label: string; title: string }[] = [
  * Segmented control (D2C = MRP only, B2B = DP + MRP). The server re-renders with or without DP; DP is never sent "hidden".
  * The fill glides to the tapped side at once (optimistic) while the server re-renders the prices.
  */
-export function PriceModeToggle({ mode, lockReason = null, segment }: { mode: PriceMode; lockReason?: 'segment' | 'no_dp' | 'presenting' | null; segment?: Segment }) {
+export function PriceModeToggle({ mode, lockReason = null, segment }: { mode: PriceMode; lockReason?: 'segment' | 'no_dp' | null; segment?: Segment }) {
   const [pending, start] = useTransition();
   const [optimistic, setOptimistic] = useOptimistic(mode);
 

@@ -63,6 +63,16 @@ const FAR_FUTURE = 4_102_444_800; // 2100-01-01
 export const ANON_KEY = signJwt({ iss: 'supabase-local', role: 'anon', iat: 1_700_000_000, exp: FAR_FUTURE });
 export const SERVICE_ROLE_KEY = signJwt({ iss: 'supabase-local', role: 'service_role', iat: 1_700_000_000, exp: FAR_FUTURE });
 
+/**
+ * Local dev passwords (dev seeds only, never a real Supabase): the owner signs in with DEV_OWNER_PASSWORD, every other seeded
+ * person with DEV_STAFF_PASSWORD. Both pass the auth minimum (6) and the staff-form rule (8+, a letter and a number), and the
+ * seeds keep must_change_password = false so nobody is sent to /change-password.
+ */
+export const DEV_OWNER_PASSWORD = 'admin@123';
+export const DEV_STAFF_PASSWORD = 'pass@123';
+/** Earlier seed passwords: a local database that still holds one of these is moved to the new ones on the next start. */
+export const LEGACY_DEV_PASSWORDS = ['Admin@12345', 'Sales@12345', 'Store@12345', 'Manager@12345', 'Accounts@12345', 'Catalogue@12345', 'Cook@12345'] as const;
+
 /** Fixed ids so browser sessions stay valid across `local:reset`. */
 export type DevUser = {
   id: string;
@@ -70,7 +80,7 @@ export type DevUser = {
   name: string;
   designation: string;
   department: string;
-  role: 'super_admin' | 'manager' | 'sales_staff' | 'warehouse_staff' | 'accounts_staff' | 'production_staff';
+  role: 'super_admin' | 'manager' | 'sales_staff' | 'warehouse_staff' | 'accounts_staff' | 'production_staff' | 'marketing_staff';
   password: string;
   label: string;
   /** Employee code of the manager this person reports to (Phase A); the manager must come earlier in DEV_USERS. */
@@ -88,9 +98,9 @@ export type DevUser = {
 };
 
 export const DEV_USERS: readonly DevUser[] = [
-  { id: '00000000-0000-4000-8000-000000000001', code: 'EMP-001', name: 'Local Admin', designation: 'Managing Director', department: 'Management', role: 'super_admin', password: 'Admin@12345', label: 'Super Admin' },
-  { id: '00000000-0000-4000-8000-000000000002', code: 'EMP-002', name: 'Local Sales', designation: 'Sales Executive', department: 'Sales', role: 'sales_staff', password: 'Sales@12345', label: 'Sales Staff' },
-  { id: '00000000-0000-4000-8000-000000000003', code: 'EMP-003', name: 'Local Warehouse', designation: 'Warehouse Executive', department: 'Warehouse', role: 'warehouse_staff', password: 'Store@12345', label: 'Warehouse Staff' },
+  { id: '00000000-0000-4000-8000-000000000001', code: 'EMP-001', name: 'Local Admin', designation: 'Managing Director', department: 'Management', role: 'super_admin', password: DEV_OWNER_PASSWORD, label: 'Super Admin' },
+  { id: '00000000-0000-4000-8000-000000000002', code: 'EMP-002', name: 'Local Sales', designation: 'Sales Executive', department: 'Sales', role: 'sales_staff', password: DEV_STAFF_PASSWORD, label: 'Sales Staff' },
+  { id: '00000000-0000-4000-8000-000000000003', code: 'EMP-003', name: 'Local Warehouse', designation: 'Warehouse Executive', department: 'Warehouse', role: 'warehouse_staff', password: DEV_STAFF_PASSWORD, label: 'Warehouse Staff' },
   {
     // Phase B: IN1026 is the warehouse MANAGER, as on the real roster (no prices: the Warehouse department ceiling), and keeps the ID-card test card.
     id: '00000000-0000-4000-8000-000000000004',
@@ -99,7 +109,7 @@ export const DEV_USERS: readonly DevUser[] = [
     designation: 'Manager - Warehouse & Logistics',
     department: 'Warehouse & Logistics',
     role: 'manager',
-    password: 'Store@12345',
+    password: DEV_STAFF_PASSWORD,
     label: 'Warehouse manager (ID card)',
     organisation: 'Indfurn',
     doj: '2026-07-01',
@@ -110,7 +120,7 @@ export const DEV_USERS: readonly DevUser[] = [
   },
   // Phase A hierarchy: a sales manager WITHOUT dealer price (so escalation checks have something to refuse) and an accounts person on their team.
   // Codes stay out of the real roster's range (IN/VN) so `npm run import:staff` never collides with them.
-  { id: '00000000-0000-4000-8000-000000000005', code: 'EMP-004', name: 'Local Manager', designation: 'Sales Manager', department: 'Sales', role: 'manager', password: 'Manager@12345', label: 'Manager (no DP)' },
+  { id: '00000000-0000-4000-8000-000000000005', code: 'EMP-004', name: 'Local Manager', designation: 'Sales Manager', department: 'Sales', role: 'manager', password: DEV_STAFF_PASSWORD, label: 'Manager (no DP)' },
   {
     id: '00000000-0000-4000-8000-000000000006',
     code: 'EMP-005',
@@ -118,7 +128,7 @@ export const DEV_USERS: readonly DevUser[] = [
     designation: 'Accounts Executive',
     department: 'Accounts',
     role: 'accounts_staff',
-    password: 'Accounts@12345',
+    password: DEV_STAFF_PASSWORD,
     label: 'Accounts (team of EMP-004)',
     managerCode: 'EMP-004',
   },
@@ -131,7 +141,7 @@ export const DEV_USERS: readonly DevUser[] = [
     designation: 'Digital Marketing Executive',
     department: 'Sales & Marketing',
     role: 'sales_staff',
-    password: 'Catalogue@12345',
+    password: DEV_STAFF_PASSWORD,
     label: 'Catalogue editor (manage_products)',
     permissions: { view_catalogue: true, view_mrp: true, view_dp: true, manage_customers: false, create_orders: false, verify_stock: false, log_claims: true, manage_products: true, manage_team: false },
   },
@@ -144,9 +154,21 @@ export const DEV_USERS: readonly DevUser[] = [
     designation: 'Sales Manager',
     department: 'Sales & Marketing',
     role: 'manager',
-    password: 'Manager@12345',
+    password: DEV_STAFF_PASSWORD,
     label: 'Sales manager (full flags)',
-    permissions: { view_catalogue: true, view_mrp: true, view_dp: true, manage_customers: true, create_orders: true, verify_stock: true, log_claims: true, manage_team: true },
+    permissions: { view_catalogue: true, view_mrp: true, view_dp: true, manage_customers: true, create_orders: true, verify_stock: true, log_claims: true, manage_team: true, manage_products: true, manage_media: true },
+  },
+  // 013: Digital Marketing on VN1004's team, with the role's default flags: product photos and Home banners, no prices.
+  {
+    id: '00000000-0000-4000-8000-00000000000c',
+    code: 'EMP-007',
+    name: 'Local Digital Marketing',
+    designation: 'Digital Marketing Executive',
+    department: 'Sales & Marketing',
+    role: 'marketing_staff',
+    password: DEV_STAFF_PASSWORD,
+    label: 'Digital Marketing (photos and banners)',
+    managerCode: 'VN1004',
   },
   {
     id: '00000000-0000-4000-8000-000000000008',
@@ -155,7 +177,7 @@ export const DEV_USERS: readonly DevUser[] = [
     designation: 'Warehouse Assistant',
     department: 'Warehouse & Logistics',
     role: 'warehouse_staff',
-    password: 'Store@12345',
+    password: DEV_STAFF_PASSWORD,
     label: 'Warehouse (team of IN1026)',
     managerCode: 'IN1026',
   },
@@ -166,7 +188,7 @@ export const DEV_USERS: readonly DevUser[] = [
     designation: 'Assistant Sales Manager',
     department: 'Sales & Marketing',
     role: 'sales_staff',
-    password: 'Sales@12345',
+    password: DEV_STAFF_PASSWORD,
     label: 'Sales (team of VN1004)',
     managerCode: 'VN1004',
   },
@@ -177,7 +199,7 @@ export const DEV_USERS: readonly DevUser[] = [
     designation: 'Sr. Cook',
     department: 'Accounts & Admin',
     role: 'accounts_staff',
-    password: 'Cook@12345',
+    password: DEV_STAFF_PASSWORD,
     label: 'Inactive (blocked)',
     inactive: true,
     permissions: { view_catalogue: false, view_mrp: false, view_dp: false, manage_customers: false, create_orders: false, verify_stock: false, log_claims: false, manage_products: false, manage_team: false },
@@ -195,9 +217,39 @@ export const DEV_MANAGER_PERMISSIONS = {
   log_claims: true,
   manage_products: false,
   manage_team: true,
+  manage_media: false,
 } as const;
 
 export const TEST_ID_CARD_PNG = path.join(DATA_DIR, 'test-id-card-IN1026.png');
+
+/** The people a tester needs most, in this order, for the credentials block. */
+const KEY_STAFF: [code: string, role: string][] = [
+  ['EMP-002', 'Sales'],
+  ['VN1004', 'Sales manager'],
+  ['EMP-004', 'Sales manager (no DP)'],
+  ['EMP-003', 'Warehouse'],
+  ['IN1026', 'Warehouse manager'],
+  ['EMP-005', 'Accounts'],
+  ['EMP-006', 'Catalogue editor'],
+  ['EMP-007', 'Digital Marketing'],
+];
+
+/** Compact sign-in cheat sheet printed by `dev:local` and `local:reset`. */
+export function devCredentialsBlock(appUrl = 'http://localhost:3000'): string {
+  const owner = DEV_USERS.find((u) => u.role === 'super_admin')!;
+  const known = new Set(KEY_STAFF.map(([c]) => c));
+  const staff = KEY_STAFF.filter(([code]) => DEV_USERS.some((u) => u.code === code)).map(([code, role]) => `   ${role.padEnd(24)} ${code}`);
+  const others = DEV_USERS.filter((u) => u.role !== 'super_admin' && !u.inactive && !known.has(u.code)).map((u) => u.code);
+  return [
+    ` Owner portal   ${appUrl}/owner/login`,
+    `   ${'Owner'.padEnd(24)} ${owner.code.padEnd(8)} ${owner.password}`,
+    ` Staff portal   ${appUrl}/login        password for everyone below: ${DEV_STAFF_PASSWORD}`,
+    ...staff,
+    others.length ? `   ${'Also'.padEnd(24)} ${others.join(', ')}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
 
 export function envFileBody(appUrl: string): string {
   return [

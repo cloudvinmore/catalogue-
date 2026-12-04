@@ -1,0 +1,108 @@
+# Launch runbook (checklist)
+
+Work top to bottom. Tick each box on the real project, not on `dev:local`.
+
+## 1. Database (Supabase Cloud, SQL editor)
+
+- [ ] Back up first if the project already holds data (Database > Backups).
+- [ ] **Before 011**, on an existing project, run this and fix any rows it returns (a dealer-price order on a retail or architect customer):
+  ```sql
+  select o.id from orders_quotes o join customers c on c.id = o.customer_id
+  where o.pricing_tier = 'DP' and c.segment <> 'B2B_REGISTERED';
+  ```
+  The new guard covers `RETAIL` and `ARCHITECT_DESIGNER`; a `B2B_UNREGISTERED` row in the result is fine.
+- [ ] New project: paste `supabase/cloud_setup/01_extensions_enums_grants.sql`, then `02_schema.sql`, then `03_policies_rpcs_buckets_seed.sql`, **each as its own query** (regenerate with `npm run cloud:sql` after any migration change). Step 3 ends with one check row: every column should read as its name says. Same content as running `001` … `016` + `seed.sql` in order. Existing project at `007`: run `008` … `016`, each as one run.
+- [ ] Authentication > Sign In / Providers: switch **Allow new users to sign up** off (staff are created only by the owner, managers and the import, all through the service role).
+- [ ] `013_digital_marketing_role_and_media.sql`: role `marketing_staff`, flag `manage_media`, media-only RPCs and policies. Afterwards give the Sales Manager (VN1004) `manage_products` and `manage_media` (re-run the staff import, or use the switches), then add Digital Marketing staff from Team or Staff.
+- [ ] Hero banner videos (`012_hero_banner_videos.sql`): a separate private bucket `hero-videos` (MP4 / WebM, 25 MB) plus its four policies. `product-images` is not changed (product photos stay image-only, 1 MB). The bucket part on its own, if you only need that:
+  ```sql
+  insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values ('hero-videos', 'hero-videos', false, 26214400, array['video/mp4','video/webm'])
+  on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+  ```
+  Run the whole file anyway: without its policies nobody can upload or play the videos. Also check the project's global upload limit (Storage > Settings) is at least 25 MB.
+- [ ] If you ever re-run `002`–`009`, run `010`, `011` and `013` again afterwards (and `013` after `012`). `002` on its own needs `001` first.
+- [ ] Checks (each should return what the comment says):
+  ```sql
+  select count(*) from pg_proc where proname in ('search_claimable_orders','handover_customer_visit','claim_link_labels','auth_fail'); -- 4
+  select count(*) from pg_trigger where tgname in ('orders_guard_tier','order_items_guard_tier','profiles_guard_write');            -- 3
+  select id, public, file_size_limit from storage.buckets order by id;                                                              -- none public; claim-videos 15 MB, hero-videos 25 MB
+  select has_table_privilege('authenticated', 'public.auth_attempts', 'select');                                                    -- false
+  ```
+- [ ] Know that `profiles.must_change_password` can only be written by the server (service role). Editing it in the SQL editor is refused on purpose. To rescue someone, reset their password in the app.
+
+## 2. Environment variables (Vercel or the VPS `.env.production`)
+
+| Variable | Value |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | from the project |
+| `SUPABASE_SERVICE_ROLE_KEY` | server only, never `NEXT_PUBLIC_` |
+| `NEXT_PUBLIC_APP_URL` | the final https domain. Passkeys and QR stickers bind to it: set it before anyone enrols or prints |
+| `VISIT_COOKIE_SECRET` | 32+ random characters (`openssl rand -base64 48`). **The app errors on visits without it** |
+| `TRUSTED_PROXY_HOPS` | Vercel: 1. Caddy only: 1. CDN in front of Caddy: 2 |
+| `GST_MOCK_MODE` | `false` for real checks (needs `GST_API_KEY`, `GST_API_SECRET`) |
+| `PAYMENT_MOCK_MODE` | anything but `true` in production, plus `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` |
+| `CSP_REPORT_ONLY` | `true` on staging for a day, then unset |
+| `WEBAUTHN_ALLOWED_HOSTS`, `WEBAUTHN_ALLOW_TUNNELS` | leave unset in production |
+
+- [ ] `NEXT_PUBLIC_*`, `WEBAUTHN_ALLOWED_HOSTS` and `WEBAUTHN_ALLOW_TUNNELS` are read at **build** time: rebuild after changing them.
+- [ ] The proxy must overwrite `X-Forwarded-Host` / `-Proto` and append to `X-Forwarded-For` (Caddy's `reverse-proxy` does by default).
+- [ ] Razorpay webhook: `<APP_URL>/api/webhooks/razorpay` (`payment_link.paid`, `.expired`, `.cancelled`).
+- [ ] Next release: remove the old-key fallback in `src/lib/present-cookie.ts` (cookies signed before `VISIT_COOKIE_SECRET`).
+
+## 3. Files in `public/` (read before deploying)
+
+- [ ] Move out the two reference images that nothing uses: `Roxan - Modern Logo Branding ….jpg` and `Website for a psychologist 2026.jpg`. Anything in `public/` is downloadable by anyone.
+- [ ] **Do not just delete the four `Cadeira Chicago - CGS*.jpg` files.** They are the default Home hero. They are not in git, so a git deploy will not contain them and Home would show broken images. Either upload your own banner for **all four** brand pools (step 5) before anyone uses the app, or commit images you have the right to use and update `DEFAULT_PUBLIC_SLIDES` in `src/lib/catalogue-shared.ts`.
+- [ ] Confirm the owner has the right to use any photo that stays (they are also publicly downloadable).
+
+## 4. People and data
+
+- [ ] `npm run create-admin` against the production keys (the owner).
+- [ ] Import the real catalogue (bulk import in the app) and check a few products and prices.
+- [ ] `npm run import:staff -- --dry-run`, then `-- --yes`. New people get a one-time password in `.local-supabase/staff-initial-passwords.csv`.
+- [ ] Hand each password over in person; they must set their own at first sign-in. Then delete the CSV.
+- [ ] Warehouse and Production people: confirm no price switch is on.
+
+## 5. Owner settings
+
+- [ ] `/admin/settings`: company GSTIN, address, bank details, terms.
+- [ ] `/admin/products/banners`: 2400 × 1350 px banners for VESLA, Wonderwud, All brands and General; set each focal point.
+- [ ] `/admin/employees`: decide who gets "Manage products".
+
+## 6. Device pass (iPhone Safari, iPad, Android Chrome)
+
+- [ ] Install both apps (staff, owner).
+- [ ] Register Face ID / fingerprint, sign out, sign in with it.
+- [ ] Print one sticker and scan it.
+- [ ] Customer view: enter, hand over, try a tap and a long press, exit with the PIN.
+- [ ] Idle lock: leave a tablet 30 minutes (and once with the screen asleep).
+- [ ] Airplane mode: "Offline" shows; reconnect: "Back online".
+- [ ] Take a visiting-card photo and a claim video.
+- [ ] **Warehouse DevTools audit:** sign in as a warehouse person, open the Network tab, visit Home, catalogue, a product, scan, claims, claim search. No key or value for `price`, `dp`, `mrp` or `total` anywhere.
+- [ ] Console: no "Content Security Policy" messages on any screen.
+- [ ] One real payment link of ₹1, paid and seen as "Payment received".
+
+## 7. Expo day
+
+- [ ] Tablets charged, signed in, auto-lock of the device set longer than the demo.
+- [ ] Everyone has practised customer view and the exit PIN.
+- [ ] Bookmark `/customers/new?quick=1` on the stand tablets.
+- [ ] Mobile hotspot ready as a Wi-Fi backup.
+- [ ] Locked out after wrong passwords? The owner or the person's manager resets the password: that clears the lock at once.
+
+## Migration 014 (public staff ID card)
+1. Run `supabase/migrations/014_public_staff_card.sql` after 013. It creates the private `staff-avatars` bucket and gives every profile a card token. If 002 is ever re-run, run 014 again.
+2. Set `NEXT_PUBLIC_APP_URL` to the public HTTPS address BEFORE printing cards: the QR holds `<that address>/id/<token>`.
+3. Reprint staff ID cards (older cards still sign in at `/login`, but phone cameras show only their text).
+4. Upload real portraits in Staff or Team. Switch "Show work phone" on only for people who agree.
+
+## Migration 015 (own photo, longer card links)
+1. Run `supabase/migrations/015_own_card_and_token_strength.sql` after 014. If 013 or 014 is ever re-run, run 015 again.
+2. Cards printed before 015 have a short link that no longer opens: reprint them.
+3. Set `NEXT_PUBLIC_APP_URL` before building and before printing: every card and product QR holds that address.
+4. `/id/*` allows 30 requests a minute per address (per server instance).
+
+## Migration 016 (staff photos & ID cards studio)
+1. Run `supabase/migrations/016_staff_media_studio.sql` after 015. If 002, 008, 013 or 015 is ever re-run, run 016 again.
+2. Check as a Digital Marketing person: Home → Staff photos & IDs lists everyone except the owner; upload one portrait and open that person's public card.

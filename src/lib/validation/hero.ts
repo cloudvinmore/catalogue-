@@ -1,12 +1,20 @@
 import { z } from 'zod';
-import { HERO_BANNER_PATH_RE, HERO_LIMITS } from '@/lib/catalogue-shared';
+import { HERO_BANNER_PATH_RE, HERO_LIMITS, HERO_VIDEO_PATH_RE } from '@/lib/catalogue-shared';
 
 const focus = z.number().int().min(0).max(100);
 const side = z.number().int().min(HERO_LIMITS.minSide).max(HERO_LIMITS.maxSide);
+const ratioOk = (s: { w: number; h: number }) => s.w / s.h >= HERO_LIMITS.minRatio && s.w / s.h <= HERO_LIMITS.maxRatio;
 
-/** One uploaded banner slide, the same ranges `normalizeHeroBanners` keeps when reading. */
+/**
+ * One uploaded banner slide, the same ranges `normalizeHeroBanners` keeps when reading: an image (kind omitted or 'image'),
+ * or a video with its WebP poster. Unknown keys are refused.
+ */
 export const heroSlideSchema = z
-  .object({ path: z.string().regex(HERO_BANNER_PATH_RE), w: side, h: side, fx: focus, fy: focus })
-  .refine((s) => s.w / s.h >= HERO_LIMITS.minRatio && s.w / s.h <= HERO_LIMITS.maxRatio, 'Use a landscape image between 1:1 and 3:1.');
+  .union([
+    z.strictObject({ path: z.string().regex(HERO_BANNER_PATH_RE), kind: z.literal('image').optional(), w: side, h: side, fx: focus, fy: focus }),
+    z.strictObject({ path: z.string().regex(HERO_VIDEO_PATH_RE), kind: z.literal('video'), posterPath: z.string().regex(HERO_BANNER_PATH_RE), w: side, h: side, fx: focus, fy: focus }),
+  ])
+  .refine(ratioOk, 'Use a landscape image or video between 1:1 and 3:1.');
 
-export const heroFocusSchema = z.object({ path: z.string().regex(HERO_BANNER_PATH_RE), fx: focus, fy: focus });
+const slidePath = z.string().refine((p) => HERO_BANNER_PATH_RE.test(p) || HERO_VIDEO_PATH_RE.test(p));
+export const heroFocusSchema = z.object({ path: slidePath, fx: focus, fy: focus });

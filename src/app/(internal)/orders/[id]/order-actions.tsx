@@ -8,9 +8,36 @@ import { ConfirmButton } from '@/components/confirm-button';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/form';
 import { patchOrder } from '@/lib/orders-client';
+import { showFlash } from '@/components/flash';
+import { ErrorNotice } from '@/components/ui/notice';
 import { B2B_QUOTE_REMINDER, type OrderLine } from '@/lib/orders-shared';
 import type { GstType } from '@/lib/money';
 import { cn } from '@/lib/utils';
+
+/** What each finished step confirms, with the next thing to do. The page re-renders with the new status underneath. */
+const DONE: Record<string, string> = {
+  quote: 'Quotation issued. Download or share the PDF next.',
+  stock: 'Sent for stock check. The PI can be locked once stock is verified.',
+  confirm: 'Stock verified. Lock the PI next.',
+  lock: 'PI locked. Download the PDF or send a payment link next.',
+  deliver: 'Marked delivered. Return or damage claims can now be logged.',
+  cancel: 'Cancelled. It stays in the list for the record.',
+  reopen: 'Back to draft. Change the items, then send it again.',
+};
+
+/** What a failed step was, in words, for the error heading. */
+const FAILED: Record<string, string> = {
+  quote: 'Quotation was not issued',
+  stock: 'Stock check was not requested',
+  confirm: 'Stock was not confirmed',
+  lock: 'PI was not locked',
+  deliver: 'Not marked delivered',
+  cancel: 'Not cancelled',
+  revise: 'Revision was not created',
+  reopen: 'Not reopened',
+  gst: 'GST type was not changed',
+  notes: 'Notes were not saved',
+};
 
 /** One operation against the order; refreshes the server-rendered page when it succeeds. */
 function useOp(orderId: string) {
@@ -20,26 +47,26 @@ function useOp(orderId: string) {
   async function run(name: string, body: Record<string, unknown>, after?: (data: Record<string, unknown>) => void) {
     setBusy(name);
     setError(null);
+    setFailedOp(name);
     const r = await patchOrder(orderId, body);
     setBusy(null);
-    if (!r.ok) return setError(r.error);
+    if (!r.ok) return setError(r.error === 'No connection. Try again.' ? 'The connection dropped before the server answered. Reconnect, then check the status above before trying again.' : r.error);
+    if (DONE[name]) showFlash(DONE[name]);
     if (after) after(r.data);
     else router.refresh();
   }
-  return { run, busy, error, router };
+  const [failedOp, setFailedOp] = useState<string | null>(null);
+  return { run, busy, error, router, failedOp };
 }
 
-const ErrorLine = ({ error }: { error: string | null }) =>
-  error ? (
-    <p role="alert" className="text-sm text-danger">
-      {error}
-    </p>
-  ) : null;
+/** The server's reason (status rules, locks) plus the step name; no automatic retry, because these steps change the document. */
+const ErrorLine = ({ error, op }: { error: string | null; op?: string | null }) =>
+  error ? <ErrorNotice title={(op && FAILED[op]) || 'That step did not go through'}>{error}</ErrorNotice> : null;
 
 /* ---------------------------------------------------------------- GST split */
 
 export function GstToggle({ orderId, gstType, editable, gstin }: { orderId: string; gstType: GstType; editable: boolean; gstin: string | null }) {
-  const { run, busy, error } = useOp(orderId);
+  const { run, busy, error, failedOp } = useOp(orderId);
   const options: [GstType, string, string][] = [
     ['INTRA_STATE', 'Within Kerala', 'CGST + SGST'],
     ['INTER_STATE', 'Another state', 'IGST'],
@@ -78,7 +105,7 @@ export function GstToggle({ orderId, gstType, editable, gstin }: { orderId: stri
       <p className="text-xs leading-relaxed text-muted tabular-nums">
         {gstin ? `Chosen from the GSTIN (${gstin.slice(0, 2)}). Change it if the goods ship to another state.` : 'No GSTIN on file, so Kerala is assumed.'}
       </p>
-      <ErrorLine error={error} />
+      <ErrorLine error={error} op={failedOp} />
     </div>
   );
 }
@@ -86,7 +113,7 @@ export function GstToggle({ orderId, gstType, editable, gstin }: { orderId: stri
 /* ---------------------------------------------------------------- notes */
 
 export function NotesField({ orderId, notes }: { orderId: string; notes: string | null }) {
-  const { run, busy, error } = useOp(orderId);
+  const { run, busy, error, failedOp } = useOp(orderId);
   const [value, setValue] = useState(notes ?? '');
   const [saved, setSaved] = useState(false);
   return (
@@ -113,7 +140,7 @@ export function NotesField({ orderId, notes }: { orderId: string; notes: string 
       <p className="min-h-4 text-xs text-muted" role="status" aria-live="polite">
         {busy ? 'Saving…' : saved ? 'Saved' : ''}
       </p>
-      <ErrorLine error={error} />
+      <ErrorLine error={error} op={failedOp} />
     </div>
   );
 }
@@ -121,7 +148,7 @@ export function NotesField({ orderId, notes }: { orderId: string; notes: string 
 /* ---------------------------------------------------------------- draft: two output paths */
 
 export function DraftActions({ orderId, hasItems, isB2B }: { orderId: string; hasItems: boolean; isB2B: boolean }) {
-  const { run, busy, error } = useOp(orderId);
+  const { run, busy, error, failedOp } = useOp(orderId);
   const [remind, setRemind] = useState(false);
   return (
     <div className="flex flex-col gap-3.5">
@@ -163,7 +190,7 @@ export function DraftActions({ orderId, hasItems, isB2B }: { orderId: string; ha
         </section>
       </div>
       {!hasItems ? <p className="text-sm text-muted">Add at least one item to continue.</p> : null}
-      <ErrorLine error={error} />
+      <ErrorLine error={error} op={failedOp} />
       <div>
         <ConfirmButton variant="ghost" size="sm" confirmLabel="Tap again to cancel this draft" busy={busy === 'cancel'} onConfirm={() => run('cancel', { op: 'cancel' })}>
           Cancel draft
@@ -176,7 +203,7 @@ export function DraftActions({ orderId, hasItems, isB2B }: { orderId: string; ha
 /* ---------------------------------------------------------------- stock verification gate */
 
 export function StockCheckPanel({ orderId, items, stockNotes }: { orderId: string; items: OrderLine[]; stockNotes: string | null }) {
-  const { run, busy, error } = useOp(orderId);
+  const { run, busy, error, failedOp } = useOp(orderId);
   const [qty, setQty] = useState<Record<string, number>>(() => Object.fromEntries(items.map((i) => [i.id, i.verifiedQty ?? i.requestedQty])));
   const [notes, setNotes] = useState(stockNotes ?? '');
   const short = items.filter((i) => (qty[i.id] ?? 0) < i.requestedQty).length;
@@ -236,7 +263,7 @@ export function StockCheckPanel({ orderId, items, stockNotes }: { orderId: strin
           {short} {short === 1 ? 'item is' : 'items are'} short. The PI will use the quantities you confirm here.
         </p>
       ) : null}
-      <ErrorLine error={error} />
+      <ErrorLine error={error} op={failedOp} />
       <div className="flex flex-wrap items-center gap-2.5">
         <Button
           disabled={busy !== null || none}
@@ -259,7 +286,7 @@ export function StockCheckPanel({ orderId, items, stockNotes }: { orderId: strin
 }
 
 export function StockVerifiedPanel({ orderId, verifiedBy, verifiedAt, stockNotes }: { orderId: string; verifiedBy: string | null; verifiedAt: string | null; stockNotes: string | null }) {
-  const { run, busy, error } = useOp(orderId);
+  const { run, busy, error, failedOp } = useOp(orderId);
   return (
     <section className="flex flex-col gap-4 rounded-2xl border border-ok/25 bg-ok/[0.06] p-5 sm:p-6" aria-labelledby="verified-title">
       <div>
@@ -273,7 +300,7 @@ export function StockVerifiedPanel({ orderId, verifiedBy, verifiedAt, stockNotes
         {stockNotes ? <p className="mt-1.5 text-sm leading-relaxed text-ink-2">{stockNotes}</p> : null}
       </div>
       <p className="text-sm leading-relaxed text-ink-2">Locking assigns the PI number and freezes the items and totals. Changes after this need a new revision.</p>
-      <ErrorLine error={error} />
+      <ErrorLine error={error} op={failedOp} />
       <div className="flex flex-wrap gap-2.5">
         <ConfirmButton confirmLabel="Tap again to lock the PI" busy={busy === 'lock'} onConfirm={() => run('lock', { op: 'lock' })}>
           <Lock /> Lock and generate PI
@@ -289,7 +316,7 @@ export function StockVerifiedPanel({ orderId, verifiedBy, verifiedAt, stockNotes
 /* ---------------------------------------------------------------- sent / locked documents */
 
 export function DocActions({ orderId, canRevise, canCancel, kind }: { orderId: string; canRevise: boolean; canCancel: boolean; kind: 'QUOTATION' | 'PI' }) {
-  const { run, busy, error, router } = useOp(orderId);
+  const { run, busy, error, router, failedOp } = useOp(orderId);
   return (
     <div className="flex flex-col gap-2.5 border-t border-line pt-4">
       <div className="flex flex-wrap gap-2.5">
@@ -305,7 +332,7 @@ export function DocActions({ orderId, canRevise, canCancel, kind }: { orderId: s
         ) : null}
       </div>
       {canRevise ? <p className="text-xs leading-relaxed text-muted">{kind === 'PI' ? 'A revision copies the items into a new draft. This PI stays exactly as issued.' : 'This copies the items into a new draft, so you can change them or take it down the PI path.'}</p> : null}
-      <ErrorLine error={error} />
+      <ErrorLine error={error} op={failedOp} />
     </div>
   );
 }
@@ -327,7 +354,7 @@ export function DeliveryPanel({
   canMarkDelivered: boolean;
   canLogClaims: boolean;
 }) {
-  const { run, busy, error } = useOp(orderId);
+  const { run, busy, error, failedOp } = useOp(orderId);
 
   if (deliveredAt) {
     return (
@@ -364,7 +391,7 @@ export function DeliveryPanel({
           <Truck className="size-4" aria-hidden /> Mark as Delivered
         </ConfirmButton>
       </div>
-      <ErrorLine error={error} />
+      <ErrorLine error={error} op={failedOp} />
     </section>
   );
 }

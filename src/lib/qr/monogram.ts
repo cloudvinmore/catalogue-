@@ -1,0 +1,5 @@
+/** Initials shown where a person has no photo. Server and client safe. */
+export function monogram(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+}

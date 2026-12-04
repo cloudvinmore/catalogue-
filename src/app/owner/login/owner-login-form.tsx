@@ -4,14 +4,18 @@ import { useActionState, useEffect, useState } from 'react';
 import { Fingerprint, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/form';
+import { PasswordInput } from '@/components/ui/password-input';
 import { Alert } from '@/components/ui/card';
 import { normalizeEmployeeCode } from '@/lib/auth/employee';
 import { biometricsAvailable, biometricsBlockedReason, signInWithBiometrics } from '@/lib/webauthn/client';
 import { signIn, type SignInState } from '@/app/login/actions';
+import { upperCaseInput } from '@/lib/utils';
 
 /** Owner sign-in: ID + password, or one tap with Face ID / fingerprint. No card scanning and no links to other doors. */
 export function OwnerLoginForm({ next }: { next: string }) {
   const [state, formAction, signingIn] = useActionState<SignInState, FormData>(signIn, {});
+  const [typedAfter, setTypedAfter] = useState<SignInState | null>(null);
+  const passwordError = state.error && typedAfter !== state ? state.error : null;
   const [code, setCode] = useState('');
   const [bio, setBio] = useState(false);
   const [blocked, setBlocked] = useState<string | null>(null);
@@ -64,16 +68,29 @@ export function OwnerLoginForm({ next }: { next: string }) {
             autoCapitalize="characters"
             spellCheck={false}
             value={code}
-            onChange={(e) => setCode(e.target.value)}
+            onChange={(e) => setCode(upperCaseInput(e))}
             required
-            className="h-12 text-base tracking-[0.12em] uppercase tabular-nums"
+            className="h-12 text-base tracking-wide uppercase tabular-nums"
           />
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="password">Password</Label>
-          <Input id="password" name="password" type="password" autoComplete="current-password" required className="h-12 text-base" />
+          <PasswordInput
+            id="password"
+            name="password"
+            autoComplete="current-password"
+            required
+            onChange={() => setTypedAfter(state)}
+            aria-invalid={passwordError ? true : undefined}
+            aria-describedby={passwordError ? 'password-error' : undefined}
+            className="h-12 text-base"
+          />
+          {passwordError ? (
+            <p id="password-error" role="alert" className="text-xs font-medium text-danger">
+              {passwordError}
+            </p>
+          ) : null}
         </div>
-        {state.error ? <Alert tone="error">{state.error}</Alert> : null}
         <Button type="submit" size="lg" variant={bio ? 'outline' : 'default'} disabled={signingIn}>
           {signingIn ? <Loader2 className="animate-spin" /> : null} Sign in with password
         </Button>

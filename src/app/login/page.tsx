@@ -4,13 +4,15 @@ import { getHomeRouteForUser } from '@/lib/auth/permissions';
 import { getSessionProfile } from '@/lib/auth/session';
 import { safeNextPath } from '@/lib/utils';
 import { DoorFrame } from '@/components/door-frame';
+import { LockedNote } from '@/components/locked-note';
+import { parseExitReason } from '@/lib/idle';
 import { InstallAppButton } from '@/components/install-app-button';
 import { LoginForm } from './login-form';
 
 export const metadata: Metadata = { title: 'Staff sign in' };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
-  const { next } = await searchParams;
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; locked?: string; expired?: string }> }) {
+  const { next, locked, expired } = await searchParams;
   const profile = await getSessionProfile();
   if (profile) {
     const home = getHomeRouteForUser(profile);
@@ -27,9 +29,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <p className="wordmark pl-[0.32em] text-[36px] leading-none md:text-[42px]">INDFURN</p>
           <p className="micro text-muted">Showroom catalogue for staff</p>
         </div>
+        <LockedNote reason={parseExitReason(locked, expired)} />
         <div className="rounded-3xl border border-line/70 bg-surface p-6 shadow-float sm:p-7">
           <LoginForm next={next ? safeNextPath(next, '') : ''} />
         </div>
+        <p className="mt-4 text-center text-xs text-muted">Forgot password? Ask your manager or admin to reset it.</p>
       </div>
       <div className="relative flex flex-col items-center gap-4 px-6 pb-8">
         <InstallAppButton />

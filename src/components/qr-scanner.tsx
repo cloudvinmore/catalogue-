@@ -6,7 +6,7 @@ import type { Html5Qrcode } from 'html5-qrcode';
 import { Button } from '@/components/ui/button';
 
 type Phase = 'starting' | 'scanning' | 'error';
-type ErrorKind = 'insecure' | 'denied' | 'no-camera' | 'busy' | 'unknown';
+export type ErrorKind = 'insecure' | 'denied' | 'no-camera' | 'busy' | 'unknown';
 type Camera = { id: string; label: string };
 
 const CAMERA_KEY = 'indfurn.camera';
@@ -14,11 +14,11 @@ const CAMERA_KEY = 'indfurn.camera';
 const ERROR_COPY: Record<ErrorKind, { title: string; body: string }> = {
   insecure: {
     title: 'Camera needs a secure page',
-    body: 'Browsers only allow the camera on https:// or http://localhost. Open this app from localhost or a secure link, or scan from a photo.',
+    body: 'Browsers only allow the camera on a secure (https://) address, so it is blocked on this network link. Open the app from its secure link, scan from a photo, or type the code instead.',
   },
   denied: {
     title: 'Camera permission is off',
-    body: 'Allow the camera for this site (lock icon in the address bar), then tap Retry camera. You can also scan from a photo.',
+    body: 'Camera access lets you scan stickers and ID cards instantly. Turn it back on: tap the lock or settings icon next to the address, set Camera to Allow (on an installed app: phone Settings > the browser > Camera), then tap Retry camera.',
   },
   'no-camera': {
     title: 'No camera found',
@@ -83,8 +83,11 @@ export function QrScanner({
   continuous = false,
   mode = 'qr',
   className,
+  onCameraState,
 }: {
   onResult: (text: string) => void;
+  /** Told when the live camera starts or fails (and why), so the page can offer a typed lookup instead. */
+  onCameraState?: (state: 'scanning' | ErrorKind) => void;
   continuous?: boolean;
   /** 'qr' = QR stickers only (square box). 'id' = staff ID cards: QR plus 1D barcodes (Code 128/39/93, Codabar, EAN, ITF) in a wide box. */
   mode?: 'qr' | 'id';
@@ -115,6 +118,15 @@ export function QrScanner({
   const [currentCamera, setCurrentCamera] = useState<string | null>(null);
   const [photoMessage, setPhotoMessage] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
+
+  const stateRef = useRef(onCameraState);
+  useEffect(() => {
+    stateRef.current = onCameraState;
+  }, [onCameraState]);
+  useEffect(() => {
+    if (phase === 'scanning') stateRef.current?.('scanning');
+    else if (phase === 'error') stateRef.current?.(errorKind);
+  }, [phase, errorKind]);
 
   const enqueue = useCallback((job: () => Promise<void>) => {
     queue.current = queue.current.then(job, job);

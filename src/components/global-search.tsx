@@ -3,7 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, ImageOff, Loader2, ScanLine, Search, X } from 'lucide-react';
+import { ArrowRight, ImageOff, ScanLine, Search, SearchX, WifiOff, X } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
+import { SkeletonRows } from '@/components/ui/skeleton';
+import { fetchJson } from '@/lib/net';
 import { AnimatePresence, m } from 'motion/react';
 import { SETTLE } from '@/components/motion/presets';
 import { formatBrandLabel, type CategoryChip, type SearchHit } from '@/lib/catalogue-shared';
@@ -22,6 +25,7 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const term = q.trim();
   const active = term.length >= 2;
@@ -32,10 +36,11 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
     const t = setTimeout(async () => {
       setLoading(true);
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(term)}`, { signal: ctrl.signal });
+        const res = await fetchJson(`/api/search?q=${encodeURIComponent(term)}`, { signal: ctrl.signal });
         if (res.ok) setHits(((await res.json()) as { hits: SearchHit[] }).hits);
+        setFailed(!res.ok);
       } catch {
-        /* aborted or offline: keep previous results */
+        if (!ctrl.signal.aborted) setFailed(true); // offline: keep earlier results, say why nothing new came
       } finally {
         if (!ctrl.signal.aborted) setLoading(false);
       }
@@ -70,7 +75,9 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
   }
 
   const lower = term.toLowerCase();
-  const chipMatches = active ? categories.filter((c) => c.category.toLowerCase().includes(lower)).slice(0, 6) : categories.slice(0, 18);
+  const matchedChips = active ? categories.filter((c) => c.category.toLowerCase().includes(lower)).slice(0, 6) : categories.slice(0, 18);
+  // Zero results and no category named like the term: popular categories are the way forward.
+  const chipMatches = active && !loading && hits.length === 0 && matchedChips.length === 0 ? categories.slice(0, 6) : matchedChips;
 
   return (
     <div ref={rootRef} className="relative">
@@ -154,11 +161,37 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
               {active ? (
                 <div className="rounded-2xl border border-line bg-surface">
                   {loading && hits.length === 0 ? (
-                    <p className="flex items-center gap-2 px-4 py-3 text-sm text-muted">
-                      <Loader2 className="size-4 animate-spin" /> Searching…
-                    </p>
+                    <SkeletonRows count={3} label="Searching products" />
+                  ) : failed && hits.length === 0 ? (
+                    <EmptyState compact icon={<WifiOff />} title="Search could not reach the server">
+                      Check the Wi-Fi; results appear as soon as it answers.
+                    </EmptyState>
                   ) : hits.length === 0 ? (
-                    <p className="px-4 py-3 text-sm text-muted">No product matches “{term}”. Try a SKU, colour or category.</p>
+                    <EmptyState
+                      compact
+                      icon={<SearchX />}
+                      title={`No products match “${term}”.`}
+                      actions={
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setQ('');
+                              setHits([]);
+                              inputRef.current?.focus();
+                            }}
+                            className="press inline-flex h-11 items-center rounded-full bg-primary px-4 text-sm font-semibold text-on-primary hover:bg-primary-hover"
+                          >
+                            Clear search
+                          </button>
+                          <Link href="/scan" onClick={close} className="press inline-flex h-11 items-center gap-2 rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink hover:bg-tint">
+                            <ScanLine className="size-4" aria-hidden /> Scan QR
+                          </Link>
+                        </>
+                      }
+                    >
+                      Check the spelling, or try a SKU, colour or one of these categories.
+                    </EmptyState>
                   ) : (
                     <ul className="divide-y divide-line">
                       {hits.map((h) => (

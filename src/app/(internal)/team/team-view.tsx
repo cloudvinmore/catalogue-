@@ -4,19 +4,24 @@ import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ChevronDown, KeyRound, Loader2, Printer, UserPlus } from 'lucide-react';
+import { ChevronDown, KeyRound, Loader2, Printer, UserPlus, UsersRound } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
 import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Disclosure } from '@/components/ui/disclosure';
+import { Expand } from '@/components/motion/expand';
 import { Field, Input, Select } from '@/components/ui/form';
+import { PasswordInput } from '@/components/ui/password-input';
 import { Switch } from '@/components/ui/switch';
+import { CardSettings } from '@/components/staff/card-settings';
 import { CardPreview, printIdCards, toCard } from '@/components/staff/id-card';
 import { PermissionSwitches } from '@/components/staff/permission-switches';
-import { TEAM_ROLES, defaultPermissions, effectivePermissions, PERMISSIONS, type PermissionSet } from '@/lib/auth/permissions';
+import { TEAM_ROLES, canAddMarketing, defaultPermissions, effectivePermissions, suggestedRole, PERMISSIONS, type PermissionSet } from '@/lib/auth/permissions';
 import { BLOOD_GROUPS, teamMemberSchema, type TeamMemberInput } from '@/lib/validation/employee';
 import { ROLE_LABEL, type EmployeeRow } from '@/lib/types';
-import { cn } from '@/lib/utils';
-import { addTeamMember, resetMemberPassword, setMemberActive, setMemberPermissions } from './actions';
+import { cn, upperCaseInput } from '@/lib/utils';
+import { addTeamMember, resetMemberPassword, setMemberActive, renewMemberCard, setMemberCard, setMemberPermissions } from './actions';
 
 type Props = {
   team: EmployeeRow[];
@@ -28,20 +33,12 @@ type Props = {
   asOwner: boolean;
 };
 
-/** The role a manager most likely adds, from the department they run. */
-function suggestedRole(department: string | null): (typeof TEAM_ROLES)[number] {
-  const d = (department ?? '').toLowerCase();
-  if (d.includes('warehouse')) return 'warehouse_staff';
-  if (d.includes('production')) return 'production_staff';
-  if (d.includes('account')) return 'accounts_staff';
-  return 'sales_staff';
-}
-
 /** Role defaults, with the department ceilings applied and cut down to what the person handing them out holds. */
 function startingFlags(role: string, department: string | null, holder?: PermissionSet): PermissionSet {
   const eff = effectivePermissions(role, department, defaultPermissions(role));
   if (!holder) return eff;
-  return Object.fromEntries(PERMISSIONS.map((k) => [k, eff[k] && holder[k]])) as PermissionSet;
+  // Manage products includes media rights, so its holder may hand those out too.
+  return Object.fromEntries(PERMISSIONS.map((k) => [k, eff[k] && (holder[k] || (k === 'manage_media' && holder.manage_products))])) as PermissionSet;
 }
 
 export function TeamView({ team, leaderId, leaderDepartment, leaderOrganisation, holder, asOwner }: Props) {
@@ -53,7 +50,7 @@ export function TeamView({ team, leaderId, leaderDepartment, leaderOrganisation,
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <Button onClick={() => setShowAdd((s) => !s)} variant={showAdd ? 'outline' : 'default'}>
-          <UserPlus /> {showAdd ? 'Close form' : 'Add staff'}
+          <UserPlus /> {showAdd ? 'Close form' : 'Add team member'}
         </Button>
         <Button
           variant="outline"
@@ -92,9 +89,19 @@ export function TeamView({ team, leaderId, leaderDepartment, leaderOrganisation,
           ))}
         </ul>
       ) : (
-        <p className="rounded-xl border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-muted">
-          Nobody reports to you yet. Add your first person above.
-        </p>
+        <EmptyState
+          icon={<UsersRound />}
+          title={asOwner ? 'Nobody reports to this manager yet' : 'Nobody reports to you yet'}
+          actions={
+            showAdd ? null : (
+              <Button onClick={() => setShowAdd(true)}>
+                <UserPlus aria-hidden /> Add a person
+              </Button>
+            )
+          }
+        >
+          {showAdd ? 'Fill in the form above; they sign in with their staff ID and the password you set.' : 'Add the people you manage; you choose which features each one can use.'}
+        </EmptyState>
       )}
     </div>
   );
@@ -134,6 +141,7 @@ function AddMember({
       password: '',
     },
   });
+  const codeField = register('employee_code');
   const err = formState.errors;
   const role = watch('role') ?? firstRole;
   const [flags, setFlags] = useState<PermissionSet>(() => startingFlags(firstRole, department, holder));
@@ -161,50 +169,65 @@ function AddMember({
             }),
           )}
         >
-          <Field label="Employee ID" error={err.employee_code?.message}>
-            <Input {...register('employee_code')} placeholder="IN1026" className="uppercase" autoCapitalize="characters" />
-          </Field>
           <Field label="Full name" error={err.full_name?.message}>
             <Input {...register('full_name')} />
           </Field>
-          <Field label="Mobile" error={err.phone?.message} hint="Spaces and +91 are fine">
-            <Input {...register('phone')} inputMode="tel" autoComplete="off" />
-          </Field>
-          <Field label="Designation" error={err.designation?.message}>
-            <Input {...register('designation')} />
+          <Field label="Staff ID" error={err.employee_code?.message}>
+            <Input
+              {...codeField}
+              onChange={(e) => {
+                upperCaseInput(e); // before React Hook Form reads the value
+                void codeField.onChange(e);
+              }}
+              placeholder="IN1026"
+              autoCapitalize="characters"
+              autoComplete="off"
+              spellCheck={false}
+              className="uppercase tracking-wide"
+            />
           </Field>
           <Field label="Role" error={err.role?.message}>
             <Select {...register('role')}>
-              {TEAM_ROLES.map((r) => (
+              {TEAM_ROLES.filter((r) => r !== 'marketing_staff' || canAddMarketing(department, holder)).map((r) => (
                 <option key={r} value={r}>
                   {ROLE_LABEL[r]}
                 </option>
               ))}
             </Select>
           </Field>
-          <Field label="Starting password" error={err.password?.message} hint="8+ characters with a letter and a number">
-            <Input type="text" autoComplete="new-password" {...register('password')} />
+          <Field label="Phone (optional)" error={err.phone?.message}>
+            <Input {...register('phone')} inputMode="tel" autoComplete="off" />
           </Field>
-          <Field label="Date of joining" error={err.doj?.message}>
-            <Input type="date" {...register('doj')} />
+          <Field label="Initial password" error={err.password?.message} hint="8+ characters with a letter and a number">
+            <PasswordInput autoComplete="new-password" {...register('password')} />
           </Field>
-          <Field label="Blood group" error={err.blood_group?.message}>
-            <Select {...register('blood_group')}>
-              <option value="">Not set</option>
-              {BLOOD_GROUPS.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Emergency number" error={err.emergency_phone?.message} className="sm:col-span-2">
-            <Input {...register('emergency_phone')} inputMode="tel" autoComplete="off" />
-          </Field>
-          <div className="sm:col-span-2">
-            <p className="mb-2 text-sm font-medium">Features</p>
+          <p className="text-sm text-muted sm:col-span-2">In production, staff will be prompted to choose their own personal password on first sign-in.</p>
+          <Disclosure label="ID card details (optional)" forceOpen={Boolean(err.designation || err.doj || err.blood_group || err.emergency_phone)}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Designation" error={err.designation?.message}>
+                <Input {...register('designation')} />
+              </Field>
+              <Field label="Date of joining" error={err.doj?.message}>
+                <Input type="date" {...register('doj')} />
+              </Field>
+              <Field label="Blood group" error={err.blood_group?.message}>
+                <Select {...register('blood_group')}>
+                  <option value="">Not set</option>
+                  {BLOOD_GROUPS.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Emergency number" error={err.emergency_phone?.message}>
+                <Input {...register('emergency_phone')} inputMode="tel" autoComplete="off" />
+              </Field>
+            </div>
+          </Disclosure>
+          <Disclosure label="Customize permissions (defaults applied)">
             <PermissionSwitches role={role} department={department} stored={flags} holder={holder} onChange={setFlags} />
-          </div>
+          </Disclosure>
           <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
             <Button type="submit" disabled={pending}>
               {pending ? <Loader2 className="animate-spin" /> : null} Create account
@@ -256,7 +279,7 @@ function Member({ member: m, leaderId, holder, asOwner }: { member: EmployeeRow;
         />
       </div>
 
-      {open ? (
+      <Expand open={open}>
         <div className="mt-3 flex flex-col gap-4 rounded-lg border border-line bg-paper p-3">
           <p className="text-sm text-muted">
             {ROLE_LABEL[m.role]}
@@ -277,9 +300,9 @@ function Member({ member: m, leaderId, holder, asOwner }: { member: EmployeeRow;
             />
           </div>
 
-          <Field label="New password" hint="8+ characters with a letter and a number">
+          <Field label="New password" hint="8+ characters with a letter and a number. In production, staff will be prompted to choose their own personal password on first sign-in.">
             <div className="flex gap-2">
-              <Input type="text" autoComplete="new-password" value={newPassword} onChange={(ev) => setNewPassword(ev.target.value)} />
+              <PasswordInput autoComplete="new-password" value={newPassword} onChange={(ev) => setNewPassword(ev.target.value)} />
               <Button
                 variant="outline"
                 disabled={pending || !newPassword}
@@ -297,6 +320,7 @@ function Member({ member: m, leaderId, holder, asOwner }: { member: EmployeeRow;
             </div>
           </Field>
 
+          <CardSettings person={m} save={(change) => setMemberCard(m.id, change, owner)} renew={() => renewMemberCard(m.id, owner)} />
           <CardPreview card={toCard(m)} />
           <div>
             <Button variant="outline" size="sm" onClick={() => printIdCards([m], `indfurn-id-card-${m.employee_code}.pdf`)}>
@@ -309,7 +333,7 @@ function Member({ member: m, leaderId, holder, asOwner }: { member: EmployeeRow;
             {msg ? <Alert tone={msg.tone}>{msg.text}</Alert> : null}
           </div>
         </div>
-      ) : null}
+      </Expand>
     </li>
   );
 }

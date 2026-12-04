@@ -4,8 +4,10 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Loader2, Plus, Search, X } from 'lucide-react';
+import { m } from 'motion/react';
+import { GLIDE } from '@/components/motion/presets';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
-import { PhoneOrderSheet } from '@/components/phone-order-sheet';
+import { CallerPanel } from '@/components/phone-order-sheet';
 import { buttonVariants } from '@/components/ui/button';
 import { SEGMENT_SHORT, type HealthStatus, type Segment } from '@/lib/customer-shared';
 import { cn } from '@/lib/utils';
@@ -31,10 +33,14 @@ export type ActiveBarCustomer = {
   visitCount: number;
 };
 
+type Mode = 'walkin' | 'phone';
+
 /**
  * Customer bar on Home (the header strip steps aside here, so these actions appear once).
- * No customer: live returning-customer search + "New customer visit".
- * Active customer: summary with Open catalogue, Orders (only where the nav lacks it), Profile and End visit.
+ * No customer: one quick-start bar with a Walk-in | Phone call switch. Walk-in = returning-customer search (showroom visit)
+ * + "New customer visit"; Phone call = the caller panel (continue draft, start phone order, repeat, call back).
+ * Active customer: summary with Open catalogue, Orders (only where the nav lacks it), Profile and End visit, plus the
+ * caller panel behind "Phone call" for a call that comes in meanwhile. The top-bar phone button stays off Home.
  */
 export function HomeCustomerBar({
   active,
@@ -42,6 +48,7 @@ export function HomeCustomerBar({
   ordersPlacement = null,
   canOpenCustomers,
   canOpenOrders,
+  canCreateOrders,
 }: {
   active: ActiveBarCustomer | null;
   catalogueHref: string;
@@ -49,6 +56,7 @@ export function HomeCustomerBar({
   /** canOpen(profile, '/customers'): without it no link into the customer pages is rendered. */
   canOpenCustomers: boolean;
   canOpenOrders: boolean;
+  canCreateOrders: boolean;
 }) {
   const router = useRouter();
   const boxRef = useRef<HTMLDivElement>(null);
@@ -58,6 +66,9 @@ export function HomeCustomerBar({
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>('walkin');
+  const [callOpen, setCallOpen] = useState(false);
+  const rights = { canOpenOrders, canCreateOrders };
 
   const term = q.trim();
 
@@ -134,7 +145,15 @@ export function HomeCustomerBar({
                 Profile
               </Link>
             ) : null}
-            {canOpenCustomers ? <PhoneOrderSheet variant="button" canOpenOrders={canOpenOrders} /> : null}
+            <button
+              type="button"
+              aria-expanded={callOpen}
+              aria-controls="home-caller"
+              onClick={() => setCallOpen((v) => !v)}
+              className={cn(buttonVariants({ variant: 'outline' }), callOpen && 'border-primary')}
+            >
+              Phone call
+            </button>
             <button
               type="button"
               disabled={pending}
@@ -150,12 +169,51 @@ export function HomeCustomerBar({
             </button>
           </div>
         </div>
+        {callOpen ? (
+          <div id="home-caller" className="mt-4 border-t border-line pt-4">
+            <CallerPanel rights={rights} onDone={() => setCallOpen(false)} autoFocus />
+          </div>
+        ) : null}
       </section>
     );
   }
 
   return (
-    <section aria-label="Customer quick lookup" ref={boxRef} className="rounded-2xl border border-line bg-surface p-3 sm:p-4">
+    <section aria-label="Start with a customer" ref={boxRef} className="flex flex-col gap-3 rounded-[20px] border border-line bg-surface p-3 sm:p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div role="radiogroup" aria-label="Who is it?" className="inline-flex rounded-full border border-line bg-paper p-0.5">
+          {(
+            [
+              { id: 'walkin', label: 'Walk-in' },
+              { id: 'phone', label: 'Phone call' },
+            ] as const
+          ).map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              role="radio"
+              aria-checked={mode === o.id}
+              onClick={() => setMode(o.id)}
+              className={cn(
+                'relative isolate inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold transition-colors duration-200',
+                mode === o.id ? 'text-on-primary' : 'text-ink-2 hover:text-ink',
+              )}
+            >
+              {mode === o.id ? <m.span layoutId="home-mode-pill" transition={GLIDE} className="absolute inset-0 -z-10 rounded-full bg-primary" aria-hidden /> : null}
+              {o.label}
+            </button>
+          ))}
+        </div>
+        {mode === 'walkin' && canOpenCustomers ? (
+          <Link href="/customers/new" className={cn(buttonVariants({ size: 'sm' }), 'hit-44 shrink-0 sm:hidden')} aria-label="New customer visit">
+            <Plus className="size-4" /> New
+          </Link>
+        ) : null}
+      </div>
+
+      {mode === 'phone' ? (
+        <CallerPanel rights={rights} autoFocus />
+      ) : (
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" aria-hidden />
@@ -231,15 +289,15 @@ export function HomeCustomerBar({
           ) : null}
         </div>
 
-        {canOpenCustomers ? <PhoneOrderSheet variant="button" canOpenOrders={canOpenOrders} /> : null}
         {canOpenCustomers ? (
-          <Link href="/customers/new" className={cn(buttonVariants(), 'shrink-0 px-5')}>
+          <Link href="/customers/new" className={cn(buttonVariants(), 'hidden shrink-0 px-5 sm:inline-flex')}>
             <Plus className="size-4" /> New customer visit
           </Link>
         ) : null}
       </div>
+      )}
       {error ? (
-        <p role="alert" className="mt-2 text-xs text-danger">
+        <p role="alert" className="text-xs text-danger">
           {error}
         </p>
       ) : null}

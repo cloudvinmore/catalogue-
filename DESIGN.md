@@ -5,11 +5,11 @@ If the two disagree, fix whichever is wrong and keep them in step.
 
 ## 1. Atmosphere
 
-An architectural furniture gallery, not a SaaS dashboard. Calm stone surfaces, hairline structure, generous air, and the
+An architectural furniture gallery, not a SaaS dashboard. Calm alabaster and carbon surfaces, hairline structure, generous air, and the
 product photo as the loudest thing on every screen. Staff present to buyers on phones and tablets, so every screen has to
 read at arm's length and work with one thumb. Nothing glows, bounces or competes with the furniture.
 
-- One brand pool per screen, one palette per pool (`data-brand-theme`). Light and dark mode for each (`html.dark`).
+- One app palette everywhere; the VESLA / Wonderwud palettes only on catalogue and product screens (`data-brand-theme`). Light and dark mode for each (`html.dark`).
 - Light surfaces never use stark `#FFFFFF`; dark surfaces never use pure `#000000`.
 - Only semantic tokens in components (`bg-surface`, `text-muted`, `bg-primary`...). Never `bg-white`, `bg-black`, Tailwind greys or raw hex.
 
@@ -30,42 +30,56 @@ outlines (`field`) meet 3:1 on `surface`. `line` and `line-strong` are decorativ
 | `gold` / `gold-ink` / `gold-soft` | Active indicators, Wonderwud accents |
 | `ok` / `danger` / `accent` | Status only |
 
-### Default: Warm Limestone (light) / Obsidian Umber (dark)
-Used for All brands, General, and every neutral screen (orders, customers, admin).
+### Default: Gallery Alabaster (light) / Obsidian Carbon (dark)
+The app palette. Used on the sign-in doors, Home, customers, orders, claims, admin, team, account, and on the catalogue for
+All brands and General. Neutral grey with no yellow or brown cast, never stark white or pure black; one brushed champagne accent.
 
 | Role | Light | Dark |
 | --- | --- | --- |
-| paper | Warm Limestone `#EAE7E0` | Matte Obsidian Umber `#131210` |
-| surface | Soft Alabaster `#F4F2EC` | Smoked Walnut `#1C1A17` |
-| tint | Pebble Stone `#DFDCD3` | Deep Taupe `#26231F` |
-| ink / ink-2 / muted | `#1F1C18` / `#4A443C` / `#655F56` | `#EFECE6` / `#C8C2B8` / `#948D83` |
-| primary / on-primary | Deep Espresso Bronze `#3A332C` / `#F5F2EC` | Champagne Sand `#D5C6B0` / `#151310` |
-| gold | `#9A7442` | `#D4B483` |
+| paper | Gallery Alabaster `#F4F4F2` | Obsidian `#0D0E10` |
+| surface | `#FCFCFB` | Carbon `#15171A` |
+| tint / soft | `#ECECE8` / `#E4E4DF` | `#1D2024` / `#25292E` |
+| line / line-strong / field | `#E2E2DC` / `#C8C8C0` / `#8A8A82` | `#272B31` / `#3A4049` / `#5E6673` |
+| ink / ink-2 / muted | Architectural charcoal `#141413` / `#3A3A37` / `#63635E` | `#F2F2EF` / `#C8CBD0` / `#8E95A0` |
+| primary / primary-hover / on-primary | `#161615` / `#2C2C2A` / `#F7F7F5` | `#F0EFEA` / `#DFDDD6` / `#111214` |
+| gold / gold-ink / gold-soft | Brushed champagne `#A6895B` / `#785F37` / `#EFEBE2` | `#C9AD7D` / `#DEC496` / `#211E18` |
 
-### VESLA: Terracotta and Porcelain (*Vividly Modern*)
+`field` is `#8A8A82` rather than a lighter grey so input outlines keep 3:1 on both `paper` and `surface`.
 
-| Role | Light | Dark |
-| --- | --- | --- |
-| paper | Warm Matte Porcelain `#EFE9E0` | Smoked Terracotta Umber `#171210` |
-| surface | Porcelain `#F8F4EE` | Dark Clay `#221B17` |
-| tint | Porcelain Sand `#E5D9CD` | Clay Mat `#2E241E` |
-| ink / ink-2 / muted | `#231915` / `#524139` / `#6E5B52` | `#F3ECE5` / `#D0C2B7` / `#9C8B80` |
-| primary / on-primary | Couture Terracotta `#A34321` / `#FAF5F0` | Luminous Terracotta `#D97752` / `#1A120E` |
+### Brand palettes: catalogue and product screens only
+`data-brand-theme="vesla" | "wonderwud"` is applied ONLY on `/catalogue` (when that pool is chosen) and on `/products/*` and `/p/*`
+(the product's own brand). `isBrandThemedPath` in `src/lib/catalogue-shared.ts` is the one rule; `BrandThemeScope` and the top-bar mark
+both use it. Every other screen, Home included, renders `data-brand-theme="default"`.
 
-### Wonderwud: Linen, Deep Forest, Burnished Brass (*Furniture with natural character*)
+### VESLA: Refined Terracotta and Porcelain (*Vividly Modern*)
 
 | Role | Light | Dark |
 | --- | --- | --- |
-| paper | Raw Linen `#EAE6DC` | Deep Forest Umber `#0F1612` |
-| surface | Pressed Linen `#F5F2EA` | Botanical Pine `#17211B` |
-| tint | Woven Oat `#DFDBD0` | Moss Slate `#202D25` |
-| ink / ink-2 / muted | `#16211B` / `#3F4E45` / `#556259` | `#EFECE4` / `#C5CFC8` / `#8A9A90` |
-| primary / on-primary | Botanical Forest `#183929` / `#F5F2EA` | Luminous Sage `#7FA990` / `#0E1612` |
-| gold | Burnished Brass `#B57F3E` | Champagne Brass `#D9A862` |
+| paper / surface | `#F3EEE9` / Porcelain `#FAF7F4` | Smoked terracotta obsidian `#120F0E` / `#1B1715` |
+| tint / soft | `#ECE4DD` / `#E5D8CE` | `#241E1B` / `#2E2522` |
+| line / line-strong / field | `#E5DAD1` / `#CCBBAF` / `#988477` | `#2F2724` / `#463B36` / `#76675F` |
+| ink / ink-2 / muted | `#1F1714` / `#4D3D36` / `#69584F` | `#F3EDE8` / `#D3C7BF` / `#A39188` |
+| primary / primary-hover / on-primary | Clay terracotta `#9A4330` / `#823627` / `#FBF7F3` | `#DC8770` / `#E69A85` / `#1A100D` |
+| gold / gold-ink | `#A8764C` / `#7C5232` | `#D8A47B` / `#EBBF9B` |
+
+### Wonderwud: Refined Linen, Deep Forest, Brushed Brass (*Furniture with natural character*)
+
+| Role | Light | Dark |
+| --- | --- | --- |
+| paper / surface | Gallery linen `#F5F3EC` / `#FBFAF6` | Forest obsidian `#0E1311` / `#151C19` |
+| tint / soft | `#ECE9DF` / `#E2DFD2` | `#1C2521` / `#23302A` |
+| line / line-strong / field | `#E1DDD1` / `#C8C3B4` / `#8C877A` | `#26302B` / `#3A4741` / `#62726A` |
+| ink / ink-2 / muted | `#14201A` / `#384840` / `#53625A` | `#EEF0EA` / `#C6CFC9` / `#8E9C94` |
+| primary / primary-hover / on-primary | Botanical forest `#1E4D3B` / `#163B2D` / `#F7F5EF` | `#8FBAA2` / `#A2C8B3` / `#0D1411` |
+| gold / gold-ink | Brushed brass `#A88B54` / `#76602F` | `#CDB07A` / `#E0C797` |
+
+All six palettes were checked: `ink`, `ink-2`, `muted` and `gold-ink` reach 4.5:1 on `paper`, `surface`, `tint` and `soft`;
+`on-primary` 4.5:1 on `primary` and `primary-hover`; `primary` 4.5:1 on `paper` and `surface`; `field` 3:1 on both.
 
 ### Fixed tokens (never theme-dependent)
-- Brand identity dots: `brand-vesla` `#A34321`, `brand-wonderwud` `#183929`, `brand-general` `#6B6E62`.
-- `scrim` `#131210` and `on-scrim` `#F5F2EC`: captions over photos and the camera viewport, which stay dark in every theme.
+- Brand identity dots: `brand-vesla` `#9A4330`, `brand-wonderwud` `#1E4D3B`, `brand-general` `#6B6E62`.
+- `scrim` `#111214` and `on-scrim` `#F5F5F2`: captions over photos and the camera viewport, which stay dark in every theme.
+  Glass controls over photos or video (hero Explore pill) use at least `bg-scrim/60`: that keeps `on-scrim` text at 4.5:1 even over a white banner; blur adds no contrast.
 
 ## 3. Typography
 
@@ -115,7 +129,11 @@ Each action has one obvious home per viewport:
 
 - **Buttons**: pill-shaped, `primary` fill or `surface` outline, 44px tall (36px `sm` only inside dense rows), press scales to 0.98.
 - **Chips and brand switcher**: pill-shaped; the active one carries the `primary` fill on a gliding indicator.
-- **Cards**: image-first, 1:1 photo crop biased low on a `tint` mat, hairline edge, name and price under the photo.
+- **Product cards**: a 4:5 photo crop biased low on a `tint` mat with a faint inset photo edge (gold on hover), then the name (two lines max), the price (DP with MRP beside it for dealers) and finish dots. No arrow chip.
+- **Lists** (orders, customers, claims): one `surface` panel, 20px radius, rows split by `line` hairlines; bold doc number or customer name, muted metadata, a status pill. Never a stack of separately bordered boxes.
+- **Quote card** (product page): in the normal flow, never fixed or sticky. Unit, quantity stepper and line total in one row, Discount as an in-flow disclosure, then the full-width "Add to draft" button.
+- **Home quick start**: one bar with a Walk-in | Phone call segmented pill; Phone call shows the caller panel inline (continue draft, start phone order, repeat a recent order, call or WhatsApp).
+- **Password fields**: `PasswordInput` everywhere (eye / eye-off toggle on the right, 44px target, `aria-pressed`).
 - **Inputs**: 44px, 12px radius, `field` outline, `primary` focus ring at 14% opacity.
 - **Strips and sheets**: the quote bar, account menu and install sheet float on `surface` with `shadow-float`.
 
