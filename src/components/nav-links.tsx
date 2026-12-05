@@ -2,9 +2,11 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { IdCard, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, House, LayoutGrid, QrCode, ScanLine, Settings, ShieldCheck, TriangleAlert, Users } from 'lucide-react';
+import { IdCard, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, House, Images, Inbox, LayoutGrid, QrCode, ScanLine, Settings, Shield, ShieldCheck, TriangleAlert, Truck, Users } from 'lucide-react';
 import { m } from 'motion/react';
+import { CountBadge } from '@/components/count-badge';
 import { GLIDE } from '@/components/motion/presets';
+import { usePendingTotal } from '@/components/pending-count';
 import { isActive, type IconKey, type NavItem } from '@/lib/nav';
 import { cn } from '@/lib/utils';
 
@@ -23,7 +25,17 @@ const ICONS: Record<IconKey, typeof House> = {
   customers: Contact,
   leads: ArrowRightFromLine,
   orders: ClipboardList,
+  pending: Inbox,
+  banners: Images,
+  despatch: Truck,
+  gate: Shield,
 };
+
+/** The nav icon for a destination (the dock, the top-bar menu). */
+export function NavIcon({ icon, className, strokeWidth }: { icon: IconKey; className?: string; strokeWidth?: number }) {
+  const Icon = ICONS[icon];
+  return <Icon className={className} strokeWidth={strokeWidth} aria-hidden />;
+}
 
 function Badge({ n, className }: { n?: number; className?: string }) {
   if (!n) return null;
@@ -35,37 +47,47 @@ function Badge({ n, className }: { n?: number; className?: string }) {
 }
 
 /**
- * Floating glass dock for phones and tablets: inset from the screen edges, thin icons, crisp 11px labels, and a soft
- * palette-tinted capsule that glides behind the active tab (shared layoutId; the dock lives in the layout, so it survives
- * navigation). The gaps beside the dock let taps through to the page. Page bodies keep their bottom padding so the dock never
- * covers a primary action (layout `main` pb + `pb-24` on long pages).
+ * The floating glass dock, on every screen size (there is no sidebar). Phones and tablets: inset from the screen edges, five equal
+ * tabs. From 1024px: a centred, auto-width pill 20px above the bottom edge, like a desktop dock; hovering a tab lifts and enlarges
+ * its icon. A soft palette-tinted capsule glides behind the active tab (shared layoutId; the dock lives in the layout, so it
+ * survives navigation). The gaps beside the dock let clicks through to the page; `main` keeps bottom padding so the dock never
+ * covers a page action. Everything else (More / Manage pages, account, sign out) is in the top bar.
  */
 export function BottomNav({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
+  const waiting = usePendingTotal();
   return (
-    <nav aria-label="Main" className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:hidden">
+    <nav aria-label="Main" className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:pb-5">
       <ul
-        className="glass pointer-events-auto mx-auto grid h-16 max-w-lg rounded-gallery border border-line/70 p-1.5 shadow-float transition-colors duration-300"
+        className="glass pointer-events-auto grid h-16 w-full max-w-lg rounded-gallery border border-line/70 p-1.5 shadow-float transition-colors duration-300 lg:flex lg:h-[4.5rem] lg:w-auto lg:max-w-none lg:gap-1 lg:px-2"
         style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
       >
         {items.map((item) => {
           const Icon = ICONS[item.icon];
           const active = isActive(item, pathname);
           return (
-            <li key={item.href} className="min-w-0">
+            <li key={item.href} className="min-w-0 lg:w-[5.75rem]">
               <Link
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'press-sm relative isolate flex h-full flex-col items-center justify-center gap-1 rounded-[calc(var(--radius-gallery)-6px)] px-1 text-[11px] transition-colors',
+                  'press-sm group relative isolate flex h-full flex-col items-center justify-center gap-1 rounded-[calc(var(--radius-gallery)-6px)] px-1 text-[11px] transition-colors lg:text-xs',
                   active ? 'font-semibold text-ink' : 'font-medium text-ink-2 hover:text-ink',
                 )}
               >
                 {active ? <m.span layoutId="nav-bar-indicator" transition={GLIDE} className="absolute inset-0 -z-10 rounded-[calc(var(--radius-gallery)-6px)] bg-primary/[0.09] shadow-sheen" aria-hidden /> : null}
-                <span className="relative flex items-center justify-center">
+                {/* Desktop hover: the icon rises 4px and grows 12% (transform only; off under reduced motion). */}
+                <span className="relative flex items-center justify-center transition-transform duration-300 ease-[var(--ease-arch)] lg:group-hover:-translate-y-1 lg:group-hover:scale-[1.12] motion-reduce:transition-none motion-reduce:lg:group-hover:translate-y-0 motion-reduce:lg:group-hover:scale-100">
                   {/* Active: the palette colour on the icon, ink on the label (terracotta text would dip under 4.5:1 over dark content). */}
-                  <Icon className={cn('size-5', active && 'text-primary')} strokeWidth={active ? 2 : 1.6} />
-                  <Badge n={item.badge} className="absolute -top-1.5 -right-3 ring-2 ring-surface" />
+                  <Icon className={cn('size-5 lg:size-[22px]', active && 'text-primary')} strokeWidth={active ? 2 : 1.6} />
+                  {item.icon === 'pending' ? (
+                    <span className="absolute -top-1.5 -right-3 flex">
+                      <CountBadge n={waiting} className="ring-2 ring-surface" />
+                      {waiting ? <span className="sr-only"> waiting</span> : null}
+                    </span>
+                  ) : (
+                    <Badge n={item.badge} className="absolute -top-1.5 -right-3 ring-2 ring-surface" />
+                  )}
                 </span>
                 <span className="max-w-full truncate">{item.label}</span>
               </Link>
@@ -73,54 +95,6 @@ export function BottomNav({ items }: { items: NavItem[] }) {
           );
         })}
       </ul>
-    </nav>
-  );
-}
-
-function SideLink({ item, pathname }: { item: NavItem; pathname: string }) {
-  const Icon = ICONS[item.icon];
-  const active = isActive(item, pathname);
-  return (
-    <Link
-      href={item.href}
-      aria-current={active ? 'page' : undefined}
-      className={cn(
-        'group relative isolate flex min-h-11 items-center gap-3 rounded-full px-3.5 text-[14px] transition-colors duration-200',
-        active ? 'font-semibold text-ink' : 'font-medium text-muted hover:bg-tint/60 hover:text-ink',
-      )}
-    >
-      {active ? <m.span layoutId="nav-side-indicator" transition={GLIDE} className="absolute inset-0 -z-10 rounded-full bg-tint" aria-hidden /> : null}
-      <Icon className={cn('size-[18px]', active ? 'text-primary' : '')} strokeWidth={active ? 2 : 1.6} />
-      <span className="flex-1">{item.label}</span>
-      <Badge n={item.badge} />
-    </Link>
-  );
-}
-
-/** Desktop sidebar links: the same destinations as the bottom bar, plus the admin pages under a quiet group label. */
-export function SideNav({ main, manage }: { main: NavItem[]; manage: NavItem[] }) {
-  const pathname = usePathname();
-  return (
-    <nav aria-label="Main" className="flex flex-col gap-7">
-      <ul className="flex flex-col gap-0.5">
-        {main.map((item) => (
-          <li key={item.href}>
-            <SideLink item={item} pathname={pathname} />
-          </li>
-        ))}
-      </ul>
-      {manage.length ? (
-        <div>
-          <p className="micro mb-2 px-3.5 text-muted">Manage</p>
-          <ul className="flex flex-col gap-0.5">
-            {manage.map((item) => (
-              <li key={item.href}>
-                <SideLink item={item} pathname={pathname} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
     </nav>
   );
 }

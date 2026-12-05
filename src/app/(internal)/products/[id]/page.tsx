@@ -8,6 +8,7 @@ import { BrandThemeSync } from '@/components/brand-theme-sync';
 import { ProductPage } from '@/components/product-page';
 
 export const metadata: Metadata = { title: 'Product' };
+export const dynamic = 'force-dynamic';
 
 export default async function ProductRoute({
   params,

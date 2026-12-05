@@ -386,7 +386,7 @@ async function checks013({ warehouse, svc }: { warehouse: Client; svc: ReturnTyp
   const forcedAll = await svc.from('profiles').update({ permissions: Object.fromEntries(PERMISSIONS.map((k) => [k, true])) }).eq('id', mk7Id).select('permissions').single();
   const f = (forcedAll.data?.permissions ?? {}) as Record<string, boolean>;
   const ts = effectivePermissions('marketing_staff', 'Sales & Marketing', Object.fromEntries(PERMISSIONS.map((k) => [k, true])));
-  check('013 marketing_staff ceiling (SQL = TS): MRP and claims allowed; never DP, products, customers, orders, stock or team', f.view_mrp && f.log_claims && f.manage_media && !f.view_dp && !f.manage_products && !f.manage_customers && !f.create_orders && !f.verify_stock && !f.manage_team && PERMISSIONS.every((k) => f[k] === ts[k]), { sql: f, ts, error: forcedAll.error });
+  check('013 marketing_staff ceiling (SQL = TS): claims allowed; never MRP, DP, products, customers, orders, stock or team', !f.view_mrp && f.log_claims && f.manage_media && !f.view_dp && !f.manage_products && !f.manage_customers && !f.create_orders && !f.verify_stock && !f.manage_team && PERMISSIONS.every((k) => f[k] === ts[k]), { sql: f, ts, error: forcedAll.error });
   await svc.from('profiles').update({ permissions: flags }).eq('id', mk7Id);
   const team = await vm.from('profiles').select('role').eq('id', mk7Id).eq('manager_id', user('VN1004').id);
   const dp = await vm.from('profiles').update({ permissions: { ...flags, view_mrp: true, view_dp: true } }).eq('id', mk7Id).select('permissions');
@@ -762,6 +762,10 @@ async function main() {
     const m015 = read('015_own_card_and_token_strength.sql');
     const m016 = read('016_staff_media_studio.sql');
     const m017 = read('017_restrict_avatar_uploads.sql');
+    const m018 = read('018_pending_verification_and_photo_lock.sql');
+    const m019 = read('019_fix_pending_and_recent_products.sql');
+    const m020 = read('020_followups_and_daily_pulse.sql');
+    const m021 = read('021_accounts_despatch_gate.sql');
     const m001 = read('001_initial_schema.sql');
     const m002 = read('002_rls_policies.sql');
     const blockOf = (src: string, tag: string) => {
@@ -779,6 +783,10 @@ async function main() {
       ['015:schema', m015, m001], ['015:access', m015, m002],
       ['016:schema', m016, m001], ['016:access', m016, m002],
       ['017:schema', m017, m001], ['017:access', m017, m002],
+      ['018:schema', m018, m001], ['018:access', m018, m002],
+      ['019:schema', m019, m001],
+      ['020:schema', m020, m001], ['020:access', m020, m002],
+      ['021:enum', m021, m001], ['021:schema', m021, m001], ['021:access', m021, m002],
     ];
     for (const [tag, source, mirror] of mirrors) {
       const src = blockOf(source, tag);
@@ -815,7 +823,7 @@ async function main() {
     const flagSets: Record<string, boolean>[] = [allTrue, {}, { view_dp: true }, { view_mrp: true, create_orders: true, verify_stock: true }, { view_mrp: true, view_dp: true, manage_products: true, manage_team: true }, { view_catalogue: true, manage_media: true }];
     const mismatches: unknown[] = [];
     let cases = 0;
-    for (const role of ['super_admin', 'manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff', 'marketing_staff']) {
+    for (const role of ['super_admin', 'manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff', 'marketing_staff', 'security_staff']) {
       for (const department of ['Sales', 'Warehouse & Logistics', 'Production', null]) {
         await svc.from('profiles').update({ role, department }).eq('id', pid);
         for (const flags of flagSets) {
@@ -826,7 +834,7 @@ async function main() {
         }
       }
     }
-    check(`SQL clamp equals TS effectivePermissions for ${cases} role × department × flag cases`, mismatches.length === 0 && cases === 168, mismatches.slice(0, 3));
+    check(`SQL clamp equals TS effectivePermissions for ${cases} role × department × flag cases`, mismatches.length === 0 && cases === 192, mismatches.slice(0, 3));
     await svc.auth.admin.deleteUser(pid);
   }
 
@@ -967,8 +975,8 @@ async function main() {
     check('the department filter pills are the four departments in the brief', eq([...DEPARTMENTS], ['Sales & Marketing', 'Warehouse & Logistics', 'Production', 'Accounts & Admin']));
 
     // doors: the same role rule the sign-in action, lookup and passkey routes use
-    const ALL_ROLES = ['super_admin', 'manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff', 'marketing_staff', 'dealer_owner', 'dealer_staff'];
-    check('/login (staff door) refuses super_admin and dealers; /owner/login admits only super_admin', ALL_ROLES.filter((r) => roleAllowedInPortal('staff', r)).join() === 'manager,sales_staff,warehouse_staff,accounts_staff,production_staff,marketing_staff' && ALL_ROLES.filter((r) => roleAllowedInPortal('owner', r)).join() === 'super_admin');
+    const ALL_ROLES = ['super_admin', 'manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff', 'marketing_staff', 'security_staff', 'dealer_owner', 'dealer_staff'];
+    check('/login (staff door) refuses super_admin and dealers; /owner/login admits only super_admin', ALL_ROLES.filter((r) => roleAllowedInPortal('staff', r)).join() === 'manager,sales_staff,warehouse_staff,accounts_staff,production_staff,marketing_staff,security_staff' && ALL_ROLES.filter((r) => roleAllowedInPortal('owner', r)).join() === 'super_admin');
 
     // switches: what the owner / manager UI shows and allows
     const sw = permissionStates('warehouse_staff', 'Warehouse & Logistics', defaultPermissions('warehouse_staff'));
@@ -1422,8 +1430,8 @@ async function main() {
     check('the passkey sign-in set a real Supabase session cookie', minted.startsWith(cookieName), minted.slice(0, 60));
     const home = await call('/', { cookie: minted });
     const homeHtml = await home.text();
-    // The warehouse Home is the price-free branch ("Catalogue pieces", photo-only hero); Scan is the bottom-bar / sidebar tab, not a second card on Home.
-    check('that session opens the staff home (warehouse, role from the database)', home.status === 200 && homeHtml.includes('Catalogue pieces') && /href="\/scan"/.test(homeHtml) && !/₹/.test(homeHtml), home.status);
+    // The warehouse Home is the price-free branch ("Recently Added", photo-only hero); Scan is the bottom-bar / sidebar tab, not a second card on Home.
+    check('that session opens the staff home (warehouse, role from the database)', home.status === 200 && homeHtml.includes('Recently Added') && /href="\/scan"/.test(homeHtml) && !/₹/.test(homeHtml), home.status);
     check('the passkey session is a warehouse session: no price data on the pages it loads', !/dp_price|mrp_price|₹/.test(homeHtml) && (await (await call('/catalogue', { cookie: minted })).text()).search(/dp_price|mrp_price|₹/) === -1);
     const adminForStaff = await call('/admin/products', { cookie: minted });
     check('the passkey staff session cannot open admin pages', adminForStaff.status === 307, adminForStaff.status);

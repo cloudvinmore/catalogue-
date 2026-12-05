@@ -3,6 +3,8 @@ import { authorizePermission } from '@/lib/auth/session';
 import { searchProducts } from '@/lib/catalogue';
 import { rateLimit } from '@/lib/rate-limit';
 
+export const dynamic = 'force-dynamic';
+
 /**
  * Top-bar live search, and the claim form's product picker (`colours=1` adds each product's colours). Needs view_catalogue;
  * results never contain prices (price-free views + assertPriceFree).

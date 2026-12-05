@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { canEditOwnAvatar } from '@/lib/auth/permissions';
 import { requireSession } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 import { InstallAppButton } from '@/components/install-app-button';
@@ -24,7 +23,6 @@ export default async function AccountPage() {
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
       <h1 className="page-title">My account</h1>
       <ProfileCard
-        canEditAvatar={canEditOwnAvatar(profile)}
         me={{
           id: profile.id,
           name: profile.full_name,

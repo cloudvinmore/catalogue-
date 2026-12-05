@@ -98,7 +98,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                 <HealthBadge status={activeCustomer.gst_health_status} />
               </div>
             </div>
-            <EndCustomerVisitButton />
+            <EndCustomerVisitButton customerName={activeCustomer.business_name || activeCustomer.full_name} />
           </div>
 
           {recentVisits.length || seenProducts.length ? (
@@ -141,7 +141,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
               Open profile
             </Link>
             {ordersPlacement !== 'bar' ? (
-              <Link href="/orders" className={cn(buttonVariants({ variant: 'outline' }), ordersPlacement === 'side' && 'lg:hidden')}>
+              <Link href="/orders" className={buttonVariants({ variant: 'outline' })}>
                 Their orders
               </Link>
             ) : null}

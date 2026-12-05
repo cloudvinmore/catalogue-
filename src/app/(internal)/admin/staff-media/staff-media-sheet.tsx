@@ -14,10 +14,11 @@ import { saveStaffMedia } from './actions';
 import { Portrait } from './portrait';
 import type { MediaStaff } from './staff-media-view';
 
-export function StaffMediaSheet({ person, onClose, onSaved }: { person: MediaStaff | null; onClose: () => void; onSaved: () => void }) {
+/** `confirm`: the Pending queue, where the job is the missing photo and the button says so. */
+export function StaffMediaSheet({ person, onClose, onSaved, confirm = false }: { person: MediaStaff | null; onClose: () => void; onSaved: () => void; confirm?: boolean }) {
   return (
     <Sheet open={!!person} onClose={onClose} title={person?.full_name ?? 'Staff'} note={person?.employee_code} focusField={false} className="lg:w-[34rem]">
-      {person ? <Editor key={person.id} person={person} onSaved={onSaved} /> : null}
+      {person ? <Editor key={person.id} person={person} onSaved={onSaved} confirm={confirm} /> : null}
     </Sheet>
   );
 }
@@ -27,7 +28,7 @@ const cardOf = (p: MediaStaff) => ({ ...p, doj: null, blood_group: null, emergen
 
 type Errors = Partial<Record<'full_name' | 'designation' | 'phone', string>>;
 
-function Editor({ person, onSaved }: { person: MediaStaff; onSaved: () => void }) {
+function Editor({ person, onSaved, confirm }: { person: MediaStaff; onSaved: () => void; confirm: boolean }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState({
     full_name: person.full_name,
@@ -164,8 +165,8 @@ function Editor({ person, onSaved }: { person: MediaStaff; onSaved: () => void }
         </div>
 
         {error ? <Alert tone="error">{error}</Alert> : null}
-        <Button type="submit" disabled={saving || !dirty}>
-          {saving ? <Loader2 className="animate-spin" aria-hidden /> : null} {saving ? 'Saving…' : 'Save changes'}
+        <Button type="submit" disabled={saving || (confirm ? !photo : !dirty)}>
+          {saving ? <Loader2 className="animate-spin" aria-hidden /> : null} {saving ? 'Saving…' : confirm ? 'Confirm Photo' : 'Save changes'}
         </Button>
       </form>
 

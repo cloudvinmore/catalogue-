@@ -8,7 +8,7 @@ import { createClient } from '@/lib/supabase/server';
  * Read through the caller's session, so RLS applies.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const g = await guardSalesRoute(req, { bucket: 'order-status', limit: 60, needsJson: false });
+  const g = await guardSalesRoute(req, { bucket: 'order-status', limit: 60, needsJson: false, permissions: ['create_orders', 'verify_stock', 'verify_payments'] });
   if (!g.ok) return g.res;
   const { id } = await params;
   if (!UUID_RE.test(id)) return json({ ok: false, error: 'Order not found.' }, 400);

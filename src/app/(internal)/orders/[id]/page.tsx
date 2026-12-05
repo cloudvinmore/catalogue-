@@ -15,7 +15,7 @@ import { getActiveCustomer } from '@/lib/customer-session';
 import { isB2B } from '@/lib/customer-shared';
 import { formatRupees } from '@/lib/money';
 import { getOrderSettings, loadOrder, loadOrderClaims } from '@/lib/orders';
-import { isLockedStatus, nextSteps, usesVerifiedQty, type OrderClaimSummary, type OrderView } from '@/lib/orders-shared';
+import { isLockedStatus, nextSteps, usesVerifiedQty, DESPATCH_STATUS_LABEL, type OrderClaimSummary, type OrderView } from '@/lib/orders-shared';
 import { isPaymentMockMode } from '@/lib/payments/adapter';
 import { labelFor, loadProductLabels } from '@/lib/qr/label-info';
 import { cn } from '@/lib/utils';
@@ -29,7 +29,7 @@ import { SettleValue } from '@/components/motion/settle-value';
 export const metadata: Metadata = { title: 'Order' };
 
 export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
-  const profile = await requirePermission(['create_orders', 'verify_stock']); // warehouse is sent home before anything is read
+  const profile = await requirePermission(['create_orders', 'verify_stock', 'verify_payments']); // warehouse is sent home before anything is read
   const { id } = await params;
   if (!UUID_RE.test(id)) notFound();
   const [order, orderClaims, activeCustomer] = await Promise.all([loadOrder(id), loadOrderClaims(id), getActiveCustomer()]);
@@ -37,6 +37,9 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
   const steps = nextSteps(order.status, order.deliveredAt);
   const canLogClaims = canAccess(profile, 'log_claims');
+  const canCreate = canAccess(profile, 'create_orders');
+  const canVerifyStock = canAccess(profile, 'verify_stock');
+  const canVerifyPayments = canAccess(profile, 'verify_payments');
   const isOwner = profile.role === 'super_admin';
   const settings = order.docType === 'PI' && steps.hasPdf ? await getOrderSettings() : null;
   const missingCompany = settings ? [!settings.company.gstin && 'GSTIN', !settings.company.address && 'address', !settings.bank.accountNumber && 'bank details'].filter(Boolean).join(', ') : '';
@@ -109,16 +112,24 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12 lg:gap-8">
         <div className="flex min-w-0 flex-col gap-6 lg:col-span-7 xl:col-span-8">
           {order.status === 'DRAFT' ? (
-            <>
-              <EditableLines orderId={order.id} items={order.items} />
-              <DraftActions orderId={order.id} hasItems={order.items.length > 0} isB2B={b2b} />
-            </>
+            canCreate ? (
+              <>
+                <EditableLines orderId={order.id} items={order.items} />
+                <DraftActions orderId={order.id} hasItems={order.items.length > 0} isB2B={b2b} />
+              </>
+            ) : (
+              <ReadOnlyLines items={order.items} showRequested={false} />
+            )
           ) : order.status === 'PENDING_STOCK_CHECK' ? (
-            <StockCheckPanel orderId={order.id} items={order.items} stockNotes={order.stockNotes} />
+            canVerifyStock ? (
+              <StockCheckPanel orderId={order.id} items={order.items} stockNotes={order.stockNotes} />
+            ) : (
+              <ReadOnlyLines items={order.items} showRequested={false} />
+            )
           ) : (
             <>
               <ReadOnlyLines items={order.items} showRequested={usesVerifiedQty(order.status)} />
-              {order.status === 'STOCK_VERIFIED' ? (
+              {order.status === 'STOCK_VERIFIED' && canCreate ? (
                 <StockVerifiedPanel orderId={order.id} verifiedBy={order.verifiedBy} verifiedAt={order.verifiedAt} stockNotes={order.stockNotes} />
               ) : null}
               {steps.hasPdf && order.docNumber ? (
@@ -149,16 +160,32 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                       <p className="text-xs text-muted">Optional, for boxes and items. The PI PDF stays as it is.</p>
                     </div>
                   ) : null}
-                  <DocActions orderId={order.id} kind={kind} canRevise={steps.canRevise} canCancel={steps.canCancel} />
+                  <DocActions orderId={order.id} kind={kind} canRevise={canCreate && steps.canRevise} canCancel={canCreate && steps.canCancel} />
                 </section>
               ) : null}
               {order.status === 'CANCELLED' ? <p className="rounded-card border border-line bg-tint/50 p-5 text-sm text-muted">This order was cancelled. It stays here for the record.</p> : null}
+              {order.despatchPass ? (
+                <section className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-4 sm:p-5" aria-label="Warehouse despatch status">
+                  <div>
+                    <p className="micro text-muted">Warehouse despatch & gate pass</p>
+                    <p className="mt-1 text-sm font-semibold text-ink tabular-nums">
+                      {order.despatchPass.passNumber} · {DESPATCH_STATUS_LABEL[order.despatchPass.status]}
+                      {order.despatchPass.vehicleNumber ? ` · Vehicle ${order.despatchPass.vehicleNumber}` : ''}
+                    </p>
+                  </div>
+                  {canOpen(profile, '/despatch') ? (
+                    <Link href="/despatch" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                      Open Despatch
+                    </Link>
+                  ) : null}
+                </section>
+              ) : null}
               {isLockedStatus(order.status) ? (
                 <DeliveryPanel
                   orderId={order.id}
                   deliveredAt={order.deliveredAt}
                   deliveredBy={order.deliveredBy}
-                  canMarkDelivered={steps.canMarkDelivered}
+                  canMarkDelivered={canCreate && steps.canMarkDelivered}
                   canLogClaims={canLogClaims}
                 />
               ) : null}
@@ -183,6 +210,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                   links={order.links}
                   customer={{ name: c.name, whatsapp: c.whatsapp, mobile: c.mobile }}
                   mockMode={isPaymentMockMode()}
+                  canCollectPayments={canCreate}
+                  canVerifyPayments={canVerifyPayments}
                 />
               ) : null}
             </>

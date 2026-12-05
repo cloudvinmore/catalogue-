@@ -2,14 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Fingerprint, Lock, LogOut } from 'lucide-react';
+import { Fingerprint, Lock } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { SETTLE } from '@/components/motion/presets';
-import { signOut } from '@/app/login/actions';
 import { LockNowButton } from '@/components/locked-note';
 import { Avatar } from '@/components/avatar';
 
-/** Phones and tablets: initials of the signed-in person, their name and department, Face ID, Lock now and Sign out. From 1024px the sidebar footer has these. */
+/** Every screen size: the signed-in person's portrait, name and department, Account (Face ID) and Lock now. Sign out is its own top-bar button. */
 export function AccountMenu({ fullName, role, department, avatarUrl }: { fullName: string; role: string; department: string | null; avatarUrl: string | null }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -39,7 +38,7 @@ export function AccountMenu({ fullName, role, department, avatarUrl }: { fullNam
         onClick={() => setOpen((v) => !v)}
         className="press flex size-11 items-center justify-center rounded-full"
       >
-        <Avatar name={fullName} src={avatarUrl} className="size-11" />
+        <Avatar name={fullName} src={avatarUrl} className="size-9 sm:size-11" />
       </button>
       <AnimatePresence>
       {open ? (
@@ -61,11 +60,6 @@ export function AccountMenu({ fullName, role, department, avatarUrl }: { fullNam
           <LockNowButton className="flex min-h-11 w-full items-center gap-2.5 rounded-panel px-3 text-sm font-medium text-ink hover:bg-tint/60">
             <Lock className="size-4 text-muted" aria-hidden /> Lock now
           </LockNowButton>
-          <form action={signOut}>
-            <button type="submit" className="flex min-h-11 w-full items-center gap-2.5 rounded-panel px-3 text-sm font-medium text-ink hover:bg-tint/60">
-              <LogOut className="size-4 text-muted" /> Sign out
-            </button>
-          </form>
         </m.div>
       ) : null}
       </AnimatePresence>

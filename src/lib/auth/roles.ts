@@ -1,4 +1,4 @@
-import { MEDIA_ACCESS, canAccess, canManageTeam, canWorkOrders, type PermissionSet } from '@/lib/auth/permissions';
+import { MEDIA_ACCESS, canAccess, canManageStaffPhotos, canManageTeam, canWorkOrders, pendingTabs, type PermissionSet } from '@/lib/auth/permissions';
 import { INTERNAL_ROLES, type UserRole } from '@/lib/types';
 
 type Who = { role: UserRole; permissions: PermissionSet } | null | undefined;
@@ -19,10 +19,17 @@ export const CAPABILITIES = {
   resolveClaims: (p: Who) => p?.role === 'super_admin',
   leads: (p: Who) => p?.role === 'super_admin',
   team: (p: Who) => canManageTeam(p),
+  /** Staff ID photos & the studio: Graphics & Digital Marketing and the owner. */
+  staffPhotos: (p: Who) => canManageStaffPhotos(p),
+  /** Has at least one /pending queue. */
+  pending: (p: Who) => pendingTabs(p).length > 0,
   catalogue: (p: Who) => canAccess(p, 'view_catalogue'),
   viewPrices: (p: Who) => canAccess(p, 'view_mrp'),
   customers: (p: Who) => canAccess(p, 'manage_customers'),
   orders: (p: Who) => canWorkOrders(p),
+  verifyPayments: (p: Who) => canAccess(p, 'verify_payments'),
+  despatch: (p: Who) => canAccess(p, 'manage_despatch'),
+  gate: (p: Who) => canAccess(p, 'gate_security'),
   scan: (p: Who) => canAccess(p, 'view_catalogue'),
   claims: (p: Who) => canAccess(p, 'log_claims'),
 } as const satisfies Record<string, (p: Who) => boolean>;

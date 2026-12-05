@@ -8,6 +8,7 @@ import { AnimatePresence, m } from 'motion/react';
 import { SETTLE } from '@/components/motion/presets';
 import { IconSwap } from '@/components/motion/icon-swap';
 import { settle } from '@/components/motion/settle';
+import { flyToCart } from '@/components/motion/fly-to-cart';
 import type { DetailVariant } from '@/lib/catalogue-shared';
 import { discountError, formatRupees, lineFigures, type DiscountType } from '@/lib/money';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -35,6 +36,12 @@ export type NegotiationData =
  * Sales/owner only. Quantity, a manual per-unit discount (% or flat rupees) and "Add to draft".
  * The preview uses the same paise maths as the server; the server recomputes every figure and never accepts a price from here.
  */
+/** The add button's spring pop on a successful save (Web Animations, `scale` only; reduced motion skips it). */
+function pop(el: HTMLElement | null) {
+  if (!el || typeof el.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  el.animate([{ scale: '1' }, { scale: '1.045', offset: 0.35 }, { scale: '0.985', offset: 0.7 }, { scale: '1' }], { duration: 480, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+}
+
 export function NegotiationStrip({ data, variant, gstRate }: { data: NegotiationData; variant: DetailVariant | undefined; gstRate: number }) {
   if (data.state === 'no_visit_rights') {
     return <p className="rounded-card bg-tint p-4 text-sm leading-relaxed text-ink-2">Ask a sales colleague to start a visit to quote this.</p>;
@@ -81,6 +88,7 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ orderId: string; updated: boolean } | null>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
   const [justAdded, setJustAdded] = useState(false); // the button reads "Added" with a check for 1.6s after a save
   const qtyRef = useRef<HTMLInputElement>(null);
 
@@ -113,6 +121,8 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
       if (!res.ok || !body.ok) return setError(body.error ?? 'The server did not add the item. Nothing changed in the draft. Try again.');
       setDone({ orderId: body.orderId!, updated: Boolean(body.updated) });
       setJustAdded(true);
+      flyToCart(addRef.current);
+      pop(addRef.current);
       setShowDiscount(false);
       router.refresh();
     } catch {
@@ -270,10 +280,16 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
       </div>
 
       {/* 3. The one action, full width, below everything it depends on */}
-      <Button onClick={add} disabled={busy || Boolean(problem)} size="lg" className="w-full">
+      <Button
+        ref={addRef}
+        onClick={add}
+        disabled={busy || Boolean(problem)}
+        size="lg"
+        className={cn('w-full transition-[background-color,color,scale]', justAdded && 'bg-ok text-on-primary hover:bg-ok')}
+      >
         <IconSwap swapKey={done && !busy ? 'check' : 'bag'}>{done && !busy ? <Check /> : <ShoppingBag />}</IconSwap>
         <span key={justAdded ? 'added' : addLabel} className="fade-in">
-          {justAdded ? (done?.updated ? 'Updated' : 'Added') : addLabel}
+          {justAdded ? (done?.updated ? 'Quote updated' : 'Added to quote') : addLabel}
         </span>
       </Button>
 

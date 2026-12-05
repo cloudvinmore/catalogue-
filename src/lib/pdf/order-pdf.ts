@@ -1,13 +1,13 @@
 import 'server-only';
 import { jsPDF } from 'jspdf';
-import { formatRsPlain, orderTotals } from '@/lib/money';
+import { amountInWordsINR, formatRsPlain, orderTotals } from '@/lib/money';
 import type { OrderLine, OrderView } from '@/lib/orders-shared';
 import type { OrderSettings } from '@/lib/orders';
 
 /*
  * Branded A4 PDFs, drawn directly with jsPDF (built-in Helvetica: the rupee sign is written "Rs.").
- *   Quotation: header, customer, items (SKU, product/colour, qty, rate, discount, net), GST summary, total, disclaimer.
- *   Locked PI: header with GSTIN, bill-to + ship-to, itemised GST table, totals, advance block, bank + UPI, terms, signatory.
+ *   Quotation: header, customer, items (thumbnail, SKU, product/colour, qty, rate, discount, net), GST summary, total + words, disclaimer.
+ *   Locked PI: header with GSTIN, bill-to + ship-to, itemised GST table with thumbnails, totals + words, advance block, bank + UPI, terms, signatory.
  * The caller has already checked the role; this module only formats what loadOrder returned.
  */
 
@@ -20,13 +20,71 @@ const W = 210;
 const H = 297;
 const M = 14;
 const RIGHT = W - M;
+const THUMB = 11; // 11 mm crisp square thumbnail inside each item row
 
 const dateIN = (iso: string) => new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date(iso));
 
 type Col = { key: string; label: string; w: number; align: 'left' | 'right' | 'center' };
 
-export function buildOrderPdf(order: OrderView, settings: OrderSettings): { bytes: Uint8Array; filename: string } {
+/** Validate that a server-signed thumbnail URL belongs to our configured Supabase storage host before fetching. */
+function isTrustedStorageUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    const configured = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL) : null;
+    if (configured && u.origin !== configured.origin) return false;
+    return (u.protocol === 'https:' || u.protocol === 'http:') && u.pathname.includes('/storage/v1/');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Fetch and convert signed product thumbnails (stored as WebP in Supabase) to small square JPEGs that jsPDF can embed
+ * reliably. Never throws: missing, expired, slow, or malformed photos cleanly return null so PDF generation cannot fail.
+ */
+async function loadPdfThumbs(urls: (string | null | undefined)[]): Promise<Map<string, Uint8Array>> {
+  const unique = [...new Set(urls.filter((u): u is string => Boolean(u) && isTrustedStorageUrl(u!)))];
+  const out = new Map<string, Uint8Array>();
+  if (unique.length === 0) return out;
+  let sharpMod: (typeof import('sharp'))['default'] | null = null;
+  try {
+    sharpMod = (await import('sharp')).default;
+  } catch {
+    sharpMod = null;
+  }
+
+  await Promise.all(
+    unique.map(async (url) => {
+      try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(4000), cache: 'no-store' });
+        if (!res.ok) return;
+        const arr = new Uint8Array(await res.arrayBuffer());
+        if (arr.byteLength === 0 || arr.byteLength > 4 * 1024 * 1024) return;
+        if (sharpMod) {
+          const jpg = await sharpMod(Buffer.from(arr))
+            .rotate()
+            .resize(140, 140, { fit: 'cover', position: 'centre' })
+            .flatten({ background: '#FAF9F7' })
+            .jpeg({ quality: 84 })
+            .toBuffer();
+          out.set(url, new Uint8Array(jpg));
+          return;
+        }
+        // Fallback without sharp: accept JPEG magic bytes directly (jsPDF reliably embeds baseline JPEG).
+        if (arr[0] === 0xff && arr[1] === 0xd8) out.set(url, arr);
+      } catch {
+        /* fallback cleanly to no thumbnail */
+      }
+    }),
+  );
+  return out;
+}
+
+export async function buildOrderPdf(order: OrderView, settings: OrderSettings): Promise<{ bytes: Uint8Array; filename: string }> {
   const isPI = order.docType === 'PI';
+  const lines = order.items.filter((l) => l.qty > 0);
+  const thumbs = await loadPdfThumbs(lines.map((l) => l.imageUrl));
+
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
   doc.setProperties({ title: `${order.docNumber ?? 'Document'} · INDFURN`, creator: 'INDFURN Smart Catalogue' });
   let y = M;
@@ -121,11 +179,13 @@ export function buildOrderPdf(order: OrderView, settings: OrderSettings): { byte
     l.discountValue > 0 ? (l.discountType === 'PERCENT' ? `${l.discountValue}%` : `${formatRsPlain(l.discountValue)} / unit`) : '-';
 
   drawHead();
-  const lines = order.items.filter((l) => l.qty > 0);
   lines.forEach((l, idx) => {
-    const itemLines = doc.splitTextToSize(`${l.name}${l.color ? ` (${l.color})` : ''}`, cols[1].w - 3) as string[];
-    const rowH = Math.max(9, 4.2 * itemLines.length + 5);
-    ensure(rowH);
+    const thumbX = xs[1] + 1.5;
+    const textX = thumbX + THUMB + 2.5;
+    const textMaxW = Math.max(20, cols[1].w - (THUMB + 5.5));
+    const itemLines = doc.splitTextToSize(`${l.name}${l.color ? ` (${l.color})` : ''}`, textMaxW) as string[];
+    const rowH = Math.max(THUMB + 4, 4.2 * itemLines.length + 6.5);
+    ensure(rowH + 1.5);
     const gst = orderTotals([{ base: l.base, qty: l.qty, netUnit: l.netUnit, gstRate: l.gstRate }], 'INTRA_STATE').gstAmount;
     const cells: Record<string, string> = {
       n: String(idx + 1),
@@ -140,13 +200,34 @@ export function buildOrderPdf(order: OrderView, settings: OrderSettings): { byte
     cols.forEach((col, i) => {
       if (col.key === 'item') return;
       const x = col.align === 'right' ? xs[i] + col.w - 1.5 : xs[i] + 1.5;
-      text(cells[col.key], x, y + 5, { size: 8.5, align: col.align === 'right' ? 'right' : 'left' });
+      text(cells[col.key], x, y + 5.5, { size: 8.5, align: col.align === 'right' ? 'right' : 'left' });
     });
+
+    const thumbY = y + 2;
+    doc.setFillColor(...PAPER);
+    doc.rect(thumbX, thumbY, THUMB, THUMB, 'F');
+    const imgBytes = l.imageUrl ? thumbs.get(l.imageUrl) : undefined;
+    let drewThumb = false;
+    if (imgBytes) {
+      try {
+        doc.addImage(imgBytes, 'JPEG', thumbX, thumbY, THUMB, THUMB);
+        drewThumb = true;
+      } catch {
+        drewThumb = false;
+      }
+    }
+    if (!drewThumb) {
+      text('-', thumbX + THUMB / 2, thumbY + THUMB / 2 + 1, { size: 8, color: MUTED, align: 'center' });
+    }
+    doc.setDrawColor(...HAIR);
+    doc.setLineWidth(0.2);
+    doc.rect(thumbX, thumbY, THUMB, THUMB);
+
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
     doc.setTextColor(...INK);
-    doc.text(itemLines, xs[1] + 1.5, y + 5);
-    text(l.sku, xs[1] + 1.5, y + 5 + 4.2 * itemLines.length - 0.6, { size: 7, color: MUTED });
+    doc.text(itemLines, textX, y + 5.2);
+    text(l.sku, textX, y + 5.2 + 4.2 * itemLines.length - 0.6, { size: 7, color: MUTED });
     y += rowH + 1.5;
     rule(y - 1);
   });
@@ -180,6 +261,8 @@ export function buildOrderPdf(order: OrderView, settings: OrderSettings): { byte
   rule(y - 2.5, INK);
   y += 1.5;
   sumLine('Grand total', formatRsPlain(t.grandTotal), { bold: true, big: true });
+  const wordsCount = text(`Amount in words: ${amountInWordsINR(t.grandTotal)}`, RIGHT, y - 1, { size: 8, color: MUTED, align: 'right', maxW: RIGHT - M });
+  y += wordsCount * 3.8 + 1;
 
   if (isPI && order.advance.paid > 0) {
     y += 1;

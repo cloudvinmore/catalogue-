@@ -2,10 +2,11 @@
 @import 'tailwindcss' source('../');
 
 /*
-  INDFURN design system: architectural furniture gallery, light only. App-wide: Gallery Alabaster. Brand palettes
+  INDFURN design system: Italian architectural showroom, light only. App-wide: warm gallery alabaster. Brand palettes
   (`data-brand-theme="vesla" | "wonderwud"`) apply ONLY on the catalogue and product screens; every other screen is `default`.
-  There is no dark mode: the catalogue photos are pale gallery interiors and belong on light grounds. Never stark #FFFFFF or
-  harsh #000000. DESIGN.md explains the roles; every text pair below meets WCAG AA (checked for all three palettes).
+  There is no dark mode. Cards sit on near-white surfaces a clear step above a warm canvas, so they lift off the page like
+  paper on stone (pure #FFFFFF surface in the default palette; never harsh #000000). DESIGN.md explains the roles; every
+  text pair below meets WCAG AA (checked for all three palettes, incl. primary on tint and accent-soft).
 
   Semantic tokens:
     paper        page canvas
@@ -24,73 +25,73 @@
 */
 
 /* Registered as colours so a theme change fades instead of snapping (browsers without @property just switch). */
-@property --paper { syntax: '<color>'; inherits: true; initial-value: #f4f4f2; }
-@property --surface { syntax: '<color>'; inherits: true; initial-value: #fcfcfb; }
-@property --tint { syntax: '<color>'; inherits: true; initial-value: #ecece8; }
-@property --soft { syntax: '<color>'; inherits: true; initial-value: #e4e4df; }
-@property --line { syntax: '<color>'; inherits: true; initial-value: #e2e2dc; }
-@property --line-strong { syntax: '<color>'; inherits: true; initial-value: #c8c8c0; }
-@property --field { syntax: '<color>'; inherits: true; initial-value: #8a8a82; }
-@property --ink { syntax: '<color>'; inherits: true; initial-value: #141413; }
-@property --ink-2 { syntax: '<color>'; inherits: true; initial-value: #3a3a37; }
-@property --muted { syntax: '<color>'; inherits: true; initial-value: #63635e; }
-@property --primary { syntax: '<color>'; inherits: true; initial-value: #161615; }
-@property --primary-hover { syntax: '<color>'; inherits: true; initial-value: #2c2c2a; }
-@property --on-primary { syntax: '<color>'; inherits: true; initial-value: #f7f7f5; }
-@property --gold { syntax: '<color>'; inherits: true; initial-value: #a6895b; }
-@property --gold-ink { syntax: '<color>'; inherits: true; initial-value: #785f37; }
-@property --gold-soft { syntax: '<color>'; inherits: true; initial-value: #efebe2; }
-@property --accent-soft { syntax: '<color>'; inherits: true; initial-value: #e4e4df; }
-@property --shadow-tint { syntax: '<color>'; inherits: true; initial-value: #1a1a17; }
+@property --paper { syntax: '<color>'; inherits: true; initial-value: #f4f1eb; }
+@property --surface { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
+@property --tint { syntax: '<color>'; inherits: true; initial-value: #eae5dc; }
+@property --soft { syntax: '<color>'; inherits: true; initial-value: #e2dcd1; }
+@property --line { syntax: '<color>'; inherits: true; initial-value: #e4ded3; }
+@property --line-strong { syntax: '<color>'; inherits: true; initial-value: #c9c1b3; }
+@property --field { syntax: '<color>'; inherits: true; initial-value: #8a8274; }
+@property --ink { syntax: '<color>'; inherits: true; initial-value: #1a1714; }
+@property --ink-2 { syntax: '<color>'; inherits: true; initial-value: #3d3832; }
+@property --muted { syntax: '<color>'; inherits: true; initial-value: #625b52; }
+@property --primary { syntax: '<color>'; inherits: true; initial-value: #1c1917; }
+@property --primary-hover { syntax: '<color>'; inherits: true; initial-value: #36312b; }
+@property --on-primary { syntax: '<color>'; inherits: true; initial-value: #faf8f4; }
+@property --gold { syntax: '<color>'; inherits: true; initial-value: #b88746; }
+@property --gold-ink { syntax: '<color>'; inherits: true; initial-value: #765628; }
+@property --gold-soft { syntax: '<color>'; inherits: true; initial-value: #f1e8da; }
+@property --accent-soft { syntax: '<color>'; inherits: true; initial-value: #e2dcd1; }
+@property --shadow-tint { syntax: '<color>'; inherits: true; initial-value: #2a2118; }
 @property --highlight { syntax: '<color>'; inherits: true; initial-value: rgb(255 255 255 / 0.72); }
 
 /* Gallery Alabaster */
 :root,
 [data-brand-theme='default'] {
-  --paper: #f4f4f2;
-  --surface: #fcfcfb;
-  --tint: #ecece8;
-  --soft: #e4e4df;
-  --accent-soft: #e4e4df;
-  --line: #e2e2dc;
-  --line-strong: #c8c8c0;
-  --field: #8a8a82;
-  --ink: #141413;
-  --ink-2: #3a3a37;
-  --muted: #63635e;
-  --primary: #161615;
-  --primary-hover: #2c2c2a;
-  --on-primary: #f7f7f5;
-  --gold: #a6895b;
-  --gold-ink: #785f37;
-  --gold-soft: #efebe2;
+  --paper: #f4f1eb;
+  --surface: #ffffff;
+  --tint: #eae5dc;
+  --soft: #e2dcd1;
+  --accent-soft: #e2dcd1;
+  --line: #e4ded3;
+  --line-strong: #c9c1b3;
+  --field: #8a8274;
+  --ink: #1a1714;
+  --ink-2: #3d3832;
+  --muted: #625b52;
+  --primary: #1c1917;
+  --primary-hover: #36312b;
+  --on-primary: #faf8f4;
+  --gold: #b88746;
+  --gold-ink: #765628;
+  --gold-soft: #f1e8da;
   --ok: #2d5a43;
   --accent: #9e622b;
   --accent-strong: #7d4c1f;
   --danger: #9b3a33;
-  --shadow-tint: #1a1a17;
-  --highlight: rgb(255 255 255 / 0.72);
+  --shadow-tint: #2a2118;
+  --highlight: rgb(255 255 255 / 0.85);
 }
 
 /* VESLA, Terracotta and Porcelain (light) */
 [data-brand-theme='vesla'] {
-  --paper: #f3eee9;
-  --surface: #faf7f4;
-  --tint: #ece4dd;
-  --soft: #e5d8ce;
-  --accent-soft: #e5d8ce;
-  --line: #e5dad1;
-  --line-strong: #ccbbaf;
-  --field: #988477;
-  --ink: #1f1714;
-  --ink-2: #4d3d36;
-  --muted: #69584f;
-  --primary: #9a4330;
-  --primary-hover: #823627;
-  --on-primary: #fbf7f3;
-  --gold: #a8764c;
-  --gold-ink: #7c5232;
-  --gold-soft: #f3e7dc;
+  --paper: #f6efea;
+  --surface: #fffcfa;
+  --tint: #ede1d8;
+  --soft: #ebdcd1;
+  --accent-soft: #f7e0d6;
+  --line: #eaddd3;
+  --line-strong: #d3bfb1;
+  --field: #9a8273;
+  --ink: #23150f;
+  --ink-2: #4f3b32;
+  --muted: #6a544a;
+  --primary: #b03f1f;
+  --primary-hover: #9c371b;
+  --on-primary: #ffffff;
+  --gold: #b07a4a;
+  --gold-ink: #7a4f2e;
+  --gold-soft: #f6e7da;
   /* Warm umber shadows and a porcelain glaze edge. */
   --shadow-tint: #3a1d13;
   --highlight: rgb(255 251 247 / 0.8);
@@ -98,23 +99,23 @@
 
 /* Wonderwud, Linen, Deep Forest and Brushed Brass (light) */
 [data-brand-theme='wonderwud'] {
-  --paper: #f5f3ec;
-  --surface: #fbfaf6;
-  --tint: #ece9df;
-  --soft: #e2dfd2;
-  --accent-soft: #e2dfd2;
-  --line: #e1ddd1;
-  --line-strong: #c8c3b4;
-  --field: #8c877a;
-  --ink: #14201a;
-  --ink-2: #384840;
-  --muted: #53625a;
-  --primary: #1e4d3b;
-  --primary-hover: #163b2d;
-  --on-primary: #f7f5ef;
-  --gold: #a88b54;
-  --gold-ink: #76602f;
-  --gold-soft: #efe9d9;
+  --paper: #f0f2ec;
+  --surface: #fcfdfb;
+  --tint: #e3e7dc;
+  --soft: #dadfd1;
+  --accent-soft: #dadfd1;
+  --line: #dde1d5;
+  --line-strong: #c2c8b8;
+  --field: #858c7d;
+  --ink: #121d17;
+  --ink-2: #34433b;
+  --muted: #4d5c53;
+  --primary: #163c2b;
+  --primary-hover: #0f2d20;
+  --on-primary: #f7f8f3;
+  --gold: #c48a3a;
+  --gold-ink: #74501e;
+  --gold-soft: #f1e8d6;
   /* Forest umber shadows and a linen edge. */
   --shadow-tint: #13241b;
   --highlight: rgb(255 253 245 / 0.8);
@@ -147,8 +148,8 @@ html,
 
 :root {
   /* Brand identity dots. Fixed: they name a brand wherever it appears, whichever theme is active. */
-  --brand-vesla: #9a4330;
-  --brand-wonderwud: #1e4d3b;
+  --brand-vesla: #b03f1f;
+  --brand-wonderwud: #163c2b;
   --brand-general: #6b6e62;
   /* Fixed dark scrim for photo captions, the camera viewport and glass controls over media: always dark, in every palette. */
   --scrim: #111214;
@@ -200,7 +201,7 @@ html,
   --radius-panel: 20px;
   --radius-gallery: 28px;
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-cormorant), 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
   /* Palette-matched depth, mixed from --shadow-tint (never --ink): contact for resting surfaces, lift for raised cards,
      float for menus, sheets, the dock and the toast (float also carries the specular top edge). */
   --shadow-sm: 0 1px 1px color-mix(in srgb, var(--shadow-tint) 5%, transparent), 0 2px 6px -2px color-mix(in srgb, var(--shadow-tint) 9%, transparent);
@@ -221,17 +222,18 @@ html,
   text-transform: uppercase;
 }
 
-/* Page titles: architectural geometric sans-serif. */
+/* Page titles: the display serif, set large and light like a gallery wall caption. Lining figures (counts in titles). */
 @utility page-title {
   font-family: var(--font-display);
-  font-size: 34px;
-  line-height: 0.98;
-  font-weight: 700;
-  letter-spacing: -0.04em;
+  font-size: 42px;
+  line-height: 1;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  font-variant-numeric: lining-nums;
   text-wrap: balance;
-  animation: reveal-title 360ms var(--ease-arch) both;
+  animation: reveal-title 520ms var(--ease-arch) both;
   @media (width >= 48rem) {
-    font-size: 44px;
+    font-size: 58px;
   }
 }
 
@@ -240,10 +242,36 @@ html,
   animation: reveal-title 360ms var(--ease-arch) both;
 }
 
+/* Headline mask reveal (Home hero, once per slide): the line rises out of a clip from below, 640ms. */
+@utility mask-reveal {
+  animation: mask-reveal 640ms var(--ease-arch) both;
+}
+
 /* Grid entrance: each item rises 6px and fades in, 25ms apart, capped at 12 steps so a long grid is never kept waiting. */
 @utility stagger-in {
   animation: rise-in 320ms var(--ease-arch) both;
   animation-delay: calc(min(var(--i, 0), 12) * 25ms);
+}
+
+/*
+  Product tiles: a 24px rise, staggered over the first rows on load. Where the browser has scroll-driven animations, tiles below
+  the fold rise again as they enter the viewport (the second animation only sets its start, so it hands over to the first).
+  Animates `translate` and opacity, never `transform`, so the press scale and the hover lift on the tile keep working.
+*/
+@layer utilities {
+  .card-rise {
+    animation: rise-far 560ms var(--ease-arch) both;
+    animation-delay: calc(min(var(--i, 0), 8) * 45ms);
+  }
+  @supports (animation-timeline: view()) {
+    .card-rise {
+      animation:
+        rise-far 560ms var(--ease-arch) calc(min(var(--i, 0), 8) * 45ms) both,
+        rise-far linear both;
+      animation-timeline: auto, view();
+      animation-range: normal, entry 0% entry 70%;
+    }
+  }
 }
 
 /* Number feedback: a changed total (keyed on its value) settles in from 2px below. */
@@ -349,11 +377,30 @@ html,
   }
 }
 
-/* Geometric wordmark (INDFURN, VESLA). */
+/* The INDFURN wordmark: display serif in spaced capitals (callers add pl-[0.32em] to balance the trailing space). */
 @utility wordmark {
   font-family: var(--font-display);
-  font-weight: 700;
-  letter-spacing: -0.04em;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  font-variant-numeric: lining-nums;
+}
+
+/* The top bar with its Pending button holds six controls: on phones the brand mark gives up some size (see top-bar.tsx). */
+@media (max-width: 439px) {
+  .topbar-mark-compact a {
+    gap: 0.375rem;
+  }
+  .topbar-mark-compact a.wordmark {
+    padding-left: 0;
+    font-size: 0.9375rem;
+    letter-spacing: 0.14em;
+  }
+  .topbar-mark-compact a span:not([aria-hidden]) {
+    font-size: 1rem;
+  }
+  .topbar-mark-compact a span.uppercase {
+    letter-spacing: 0.1em;
+  }
 }
 
 /* Grows a short control's touch target to 44px tall without changing how it looks (a scrolling parent needs 2px+ of vertical padding). */
@@ -376,6 +423,11 @@ html,
 }
 
 @layer base {
+  /* Cormorant's default figures are old-style; headings set in it use lining figures (prices stay in the sans, tabular). */
+  .font-display {
+    font-variant-numeric: lining-nums;
+  }
+
   /* PasswordInput draws the only show / hide toggle: hide the browser's own reveal and clear buttons (Edge / legacy IE)
      and Safari's key-icon autofill button, so a field never shows two eyes. */
   input[type="password"]::-ms-reveal,
@@ -448,11 +500,70 @@ html,
   }
 }
 
+/*
+  Desktop mouse cursors (public/cursors/): the black arrow everywhere, the gloved hand over anything clickable. The operating
+  system draws them, so they follow the mouse with no lag; touch devices are untouched. Hotspots: arrow 6 3, hand 11 3.
+  `:where()` adds no specificity, and the components layer lets a Tailwind cursor utility (crosshair, not-allowed) still win.
+  The order matters: clickable, then text fields, then disabled.
+*/
+@layer components {
+  @media (hover: hover) and (pointer: fine) {
+    html,
+    body {
+      cursor: url('/cursors/arrow.svg') 6 3, auto;
+    }
+    :where(
+      a,
+      button,
+      [role='button'],
+      label[for],
+      select,
+      summary,
+      [data-cursor],
+      [tabindex]:not([tabindex='-1']),
+      input:is([type='checkbox'], [type='radio'], [type='button'], [type='submit'], [type='reset'], [type='range'], [type='file'], [type='color'], [type='image'])
+    ) {
+      cursor: url('/cursors/hand.svg') 11 3, pointer;
+    }
+    :where(
+      input:not([type='checkbox'], [type='radio'], [type='button'], [type='submit'], [type='reset'], [type='range'], [type='file'], [type='color'], [type='image']),
+      textarea,
+      [contenteditable='true']
+    ) {
+      cursor: text;
+    }
+    :where(:disabled, [aria-disabled='true']) {
+      cursor: not-allowed;
+    }
+  }
+}
+
+/* Tailwind's `cursor-pointer` utility would bring back the system hand: these rules are unlayered so that they win. */
+@media (hover: hover) and (pointer: fine) {
+  .cursor-pointer {
+    cursor: url('/cursors/hand.svg') 11 3, pointer;
+  }
+  .cursor-pointer:is(:disabled, [aria-disabled='true']) {
+    cursor: not-allowed;
+  }
+}
+
+@keyframes mask-reveal {
+  from {
+    clip-path: inset(-0.2em -0.1em 100% -0.1em);
+    transform: translateY(0.45em);
+  }
+  to {
+    clip-path: inset(-0.2em -0.1em -0.25em -0.1em);
+    transform: none;
+  }
+}
+
 @keyframes reveal-title {
   from {
     opacity: 0;
-    transform: translateY(8px);
-    filter: blur(4px);
+    transform: translateY(16px);
+    filter: blur(6px);
   }
 }
 
@@ -460,6 +571,13 @@ html,
   from {
     opacity: 0;
     transform: translateY(6px);
+  }
+}
+
+@keyframes rise-far {
+  from {
+    opacity: 0;
+    translate: 0 24px;
   }
 }
 
@@ -576,6 +694,7 @@ html,
 @media (prefers-reduced-motion: reduce) {
   .page-title,
   .reveal,
+  .mask-reveal,
   .stagger-in,
   .door-in {
     animation-name: fade-in !important;
@@ -583,6 +702,10 @@ html,
   }
   .tick-in {
     animation-name: fade-in !important;
+  }
+  .card-rise {
+    animation: fade-in 220ms var(--ease-arch) both !important;
+    animation-timeline: auto !important;
   }
   .credential-sweep {
     display: none;

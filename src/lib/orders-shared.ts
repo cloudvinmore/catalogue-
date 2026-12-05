@@ -46,6 +46,17 @@ export type OrderLine = {
   lineTotal: number;
 };
 
+export type PaymentVerificationStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
+
+export type DespatchPassStatus = 'READY_FOR_PACKING' | 'PACKING' | 'LOADED_GATE_PASS_ISSUED' | 'EXITED_GATE';
+
+export const DESPATCH_STATUS_LABEL: Record<DespatchPassStatus, string> = {
+  READY_FOR_PACKING: 'Ready to load',
+  PACKING: 'Packing',
+  LOADED_GATE_PASS_ISSUED: 'Gate pass issued',
+  EXITED_GATE: 'Exited gate',
+};
+
 export type PaymentRow = {
   id: string;
   mode: 'PAYMENT_LINK' | 'CASH' | 'BANK_TRANSFER';
@@ -54,6 +65,58 @@ export type PaymentRow = {
   utr: string | null;
   method: string | null;
   at: string;
+  verifiedStatus: PaymentVerificationStatus;
+  verifiedByName: string | null;
+  verifiedAt: string | null;
+  verificationNote: string | null;
+};
+
+export type OrderDespatchSummary = {
+  passId: string;
+  passNumber: string;
+  status: DespatchPassStatus;
+  vehicleNumber: string | null;
+  issuedAt: string | null;
+  exitedAt: string | null;
+};
+
+export type PendingPaymentItem = {
+  paymentId: string;
+  orderId: string;
+  docNumber: string;
+  orderStatus: OrderStatus;
+  customerName: string;
+  customerBusiness: string | null;
+  mode: PaymentRow['mode'];
+  amount: number;
+  reference: string | null;
+  utr: string | null;
+  method: string | null;
+  recordedByName: string | null;
+  recordedAt: string;
+  verifiedStatus: PaymentVerificationStatus;
+  verifiedByName: string | null;
+  verifiedAt: string | null;
+  verificationNote: string | null;
+};
+
+export type VerifiedPiExportRow = {
+  piNumber: string;
+  piStatus: OrderStatus;
+  lockedAt: string | null;
+  customerName: string;
+  customerBusiness: string | null;
+  customerGstin: string | null;
+  grandTotal: number;
+  verifiedAmount: number;
+  advancePaid: number;
+  balancePayable: number;
+  latestMode: string;
+  latestReference: string;
+  verifiedAt: string | null;
+  verifiedBy: string | null;
+  despatchPassNumber: string | null;
+  despatchStatus: string | null;
 };
 
 export type LinkRow = {
@@ -115,6 +178,7 @@ export type OrderView = {
   advance: { rate: number; paid: number; discount: number; balance: number; mode: PaymentRow['mode'] | null };
   payments: PaymentRow[];
   links: LinkRow[];
+  despatchPass: OrderDespatchSummary | null;
 };
 
 export type OrderListRow = {

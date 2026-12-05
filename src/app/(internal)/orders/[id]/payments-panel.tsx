@@ -14,6 +14,7 @@ import { advanceFigures, formatINR, formatRupees, maxAdditionalAdvance, presetAd
 import { callApi, patchOrder } from '@/lib/orders-client';
 import type { LinkRow, OrderStatus, PaymentRow } from '@/lib/orders-shared';
 import { cn } from '@/lib/utils';
+import { PaymentVerifyButtons, VerificationStatusBadge } from '../payments-verify-panel';
 
 type Props = {
   orderId: string;
@@ -25,6 +26,8 @@ type Props = {
   links: LinkRow[];
   customer: { name: string; whatsapp: string | null; mobile: string };
   mockMode: boolean;
+  canCollectPayments?: boolean;
+  canVerifyPayments?: boolean;
 };
 
 const MODE_LABEL: Record<PaymentRow['mode'], string> = { PAYMENT_LINK: 'Payment link', CASH: 'Cash', BANK_TRANSFER: 'Bank transfer' };
@@ -165,7 +168,7 @@ export function PaymentsPanel(p: Props) {
         </p>
       ) : null}
 
-      {open ? (
+      {open && p.canCollectPayments !== false ? (
         <>
           {active ? <ActiveLink link={active} docNumber={p.docNumber} customer={p.customer} mockMode={p.mockMode} /> : null}
 
@@ -341,7 +344,7 @@ export function PaymentsPanel(p: Props) {
           <h3 className="micro mb-2.5 text-muted">Received</h3>
           <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface text-sm">
             {p.payments.map((x) => (
-              <li key={x.id} className="flex items-start justify-between gap-3 px-4 py-3">
+              <li key={x.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                   <p className="font-medium text-ink">
                     {MODE_LABEL[x.mode]}
@@ -351,6 +354,13 @@ export function PaymentsPanel(p: Props) {
                     {when(x.at)}
                     {x.utr ? `, UTR ${x.utr}` : x.reference ? `, ${x.reference}` : ''}
                   </p>
+                  <VerificationStatusBadge
+                    status={x.verifiedStatus}
+                    verifiedByName={x.verifiedByName}
+                    verifiedAt={x.verifiedAt}
+                    note={x.verificationNote}
+                  />
+                  {p.canVerifyPayments ? <PaymentVerifyButtons paymentId={x.id} status={x.verifiedStatus} /> : null}
                 </div>
                 <p className="shrink-0 font-semibold text-ink tabular-nums">{formatRupees(x.amount)}</p>
               </li>

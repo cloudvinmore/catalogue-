@@ -7,9 +7,8 @@ import { useBrandThemeOverride } from '@/components/brand-theme-sync';
 
 
 /**
- * Geometric brand mark for the top bar: displays wide-tracked `VESLA` with a Terracotta dot
- * and `VIVIDLY MODERN` micro-caption when active, `Wonderwud` with its Forest dot when active,
- * and `indfurn.` elsewhere.
+ * Brand mark for the top bar, in the display serif: spaced-caps `VESLA` with a terracotta dot and its caption, `Wonderwud`
+ * with its brass dot, and the `INDFURN` wordmark elsewhere (every screen size: there is no sidebar logo).
  */
 export function TopBarMark({ view }: { view: string }) {
   const pathname = usePathname();
@@ -26,7 +25,7 @@ export function TopBarMark({ view }: { view: string }) {
     return (
       <Link href="/catalogue?brand=WESTLA" translate="no" className="inline-flex h-11 items-center gap-2.5 text-ink" aria-label="VESLA collection">
         <span className="size-2 shrink-0 rounded-full bg-primary" aria-hidden />
-        <span className="font-display text-base font-semibold tracking-[0.22em] uppercase sm:text-[17px]">VESLA</span>
+        <span className="font-display text-[19px] font-semibold tracking-[0.24em] uppercase sm:text-xl">VESLA</span>
         <span className="hidden border-l border-line pl-2.5 text-[10px] font-semibold tracking-[0.18em] text-ink-2 uppercase sm:inline">
           Vividly Modern
         </span>
@@ -37,7 +36,7 @@ export function TopBarMark({ view }: { view: string }) {
     return (
       <Link href="/catalogue?brand=WONDERWOOD" translate="no" className="inline-flex h-11 items-center gap-2.5 text-ink" aria-label="Wonderwud collection">
         <span className="size-2 shrink-0 rounded-full bg-gold" aria-hidden />
-        <span className="font-display text-xl font-bold tracking-[-0.03em]">Wonderwud</span>
+        <span className="font-display text-[23px] font-semibold tracking-[-0.01em]">Wonderwud</span>
         <span className="hidden border-l border-line pl-2.5 text-[10px] font-semibold tracking-[0.18em] text-ink-2 uppercase sm:inline">
           Natural character
         </span>
@@ -45,8 +44,8 @@ export function TopBarMark({ view }: { view: string }) {
     );
   }
   return (
-    <Link href="/" translate="no" className="inline-flex h-11 items-center font-display text-xl font-bold tracking-[-0.04em] lowercase text-ink lg:invisible" aria-label="INDFURN home">
-      indfurn.
+    <Link href="/" translate="no" className="wordmark inline-flex h-11 items-center pl-[0.24em] text-[19px] text-ink" aria-label="INDFURN home">
+      INDFURN
     </Link>
   );
 }

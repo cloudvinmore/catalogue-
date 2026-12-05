@@ -1,31 +1,24 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { useTransition } from 'react';
-import { Loader2 } from 'lucide-react';
+import { useState } from 'react';
+import { EndVisitSheet } from '@/components/end-visit-sheet';
 import { Button } from '@/components/ui/button';
-import { endCustomerSession } from '@/app/(internal)/customers/actions';
 
-/** Ends the active customer visit and refreshes the current page so the directory or full order list becomes accessible. */
-export function EndCustomerVisitButton({ label = 'End visit' }: { label?: string }) {
-  const router = useRouter();
-  const [pending, start] = useTransition();
+/** Ends the active customer visit (with an optional 1-tap follow-up schedule) and refreshes the current page. */
+export function EndCustomerVisitButton({ label = 'End visit', customerName }: { label?: string; customerName?: string | null }) {
+  const [open, setOpen] = useState(false);
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="default"
-      disabled={pending}
-      onClick={() =>
-        start(async () => {
-          await endCustomerSession();
-          router.refresh();
-        })
-      }
-      className="text-muted hover:text-danger"
-    >
-      {pending ? <Loader2 className="animate-spin" /> : null}
-      {label}
-    </Button>
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="default"
+        onClick={() => setOpen(true)}
+        className="text-muted hover:text-danger"
+      >
+        {label}
+      </Button>
+      <EndVisitSheet open={open} onClose={() => setOpen(false)} customerName={customerName} />
+    </>
   );
 }

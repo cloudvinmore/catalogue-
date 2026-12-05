@@ -1,16 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useTransition } from 'react';
-import { Loader2 } from 'lucide-react';
+import { useState } from 'react';
 import { SEGMENT_SHORT, type ActiveCustomer } from '@/lib/customer-shared';
-import { endCustomerSession } from '@/app/(internal)/customers/actions';
+import { EndVisitSheet } from '@/components/end-visit-sheet';
 import { HandoverSheet } from '@/components/handover-sheet';
-import { cn } from '@/lib/utils';
+import { CartCount } from '@/components/cart-count';
 
 /**
- * Slim active-customer strip: `<Customer> · <Segment>` (opens their profile), Orders where the nav does not already have it, and
+ * Slim active-customer strip: `<Customer> · <Segment>` (opens their profile) with the draft counter (where the add-to-quote orb
+ * lands), Orders where the nav does not already have it, and
  * End visit. Renders nothing when no visit is active.
  */
 export function ActiveCustomerPill({
@@ -30,8 +29,7 @@ export function ActiveCustomerPill({
   canOpenOrders: boolean;
   canHandOver: boolean;
 }) {
-  const router = useRouter();
-  const [pending, start] = useTransition();
+  const [endOpen, setEndOpen] = useState(false);
 
   if (!customer) return null;
   const who = (
@@ -39,21 +37,16 @@ export function ActiveCustomerPill({
       <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
       <span className="truncate font-semibold">
         {customer.business_name || customer.full_name} · {SEGMENT_SHORT[customer.segment]}
-        {draftCount > 0 ? (
-          <span className="font-normal text-ink-2 tabular-nums">
-            {' '}
-            · {draftCount} {draftCount === 1 ? 'item' : 'items'}
-          </span>
-        ) : null}
       </span>
+      <CartCount count={draftCount} />
     </>
   );
-  // 'bar': the bottom bar and sidebar both have Orders. 'side': only the sidebar (1024px+). null: nowhere. 'none': no orders flag.
+  // 'bar': the dock has Orders. 'side': only the top-bar menu (behind a tap, so the strip still links it). null: nowhere. 'none': no orders flag.
   const showOrders = canOpenOrders && (ordersPlacement === null || ordersPlacement === 'side');
 
   return (
     <div className="border-b border-line bg-tint">
-      <div className="mx-auto flex h-11 w-full max-w-6xl items-center justify-between gap-3 px-4 text-xs md:px-8 lg:px-10">
+      <div className="mx-auto flex h-11 w-full max-w-[1440px] items-center justify-between gap-3 px-4 text-xs md:px-8 lg:px-12">
         {canOpenCustomers ? (
           <Link href={`/customers/${customer.customerId}`} className="flex h-full min-w-0 flex-1 items-center gap-2 text-ink hover:underline" title="Open customer profile">
             {who}
@@ -64,7 +57,7 @@ export function ActiveCustomerPill({
 
         <div className="flex h-full shrink-0 items-center gap-1 text-xs font-medium">
           {showOrders ? (
-            <Link href="/orders" className={cn('flex h-full items-center px-2 text-ink-2 transition-colors hover:text-ink', ordersPlacement === 'side' && 'lg:hidden')}>
+            <Link href="/orders" className="flex h-full items-center px-2 text-ink-2 transition-colors hover:text-ink">
               Orders
             </Link>
           ) : null}
@@ -73,18 +66,12 @@ export function ActiveCustomerPill({
           ) : null}
           <button
             type="button"
-            disabled={pending}
-            onClick={() =>
-              start(async () => {
-                await endCustomerSession();
-                router.refresh();
-              })
-            }
-            className="inline-flex h-full items-center gap-1 px-2 text-muted transition-colors hover:text-danger disabled:opacity-50"
+            onClick={() => setEndOpen(true)}
+            className="inline-flex h-full items-center gap-1 px-2 text-muted transition-colors hover:text-danger"
           >
-            {pending ? <Loader2 className="size-3 animate-spin" /> : null}
             End visit
           </button>
+          <EndVisitSheet open={endOpen} onClose={() => setEndOpen(false)} customerName={customer.business_name || customer.full_name} />
         </div>
       </div>
     </div>

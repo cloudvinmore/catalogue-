@@ -3,8 +3,8 @@ import { createClient } from '@/lib/supabase/server';
 import { viaLocalProxy } from '@/lib/supabase/local-proxy';
 import { signMediaPaths } from '@/lib/storage-urls';
 import type { Brand, ProductRow, VariantRow } from '@/lib/types';
-import { BRANDS } from '@/lib/types';
 import { tidySearch } from '@/lib/search-normalize';
+import type { PublishStatus } from '@/lib/publish';
 
 export const PRODUCT_IMAGES_BUCKET = 'product-images' as const;
 
@@ -16,19 +16,13 @@ export function sanitizeSearch(q: string | undefined): string {
 }
 
 /** Admin/sales only: base tables include prices. RLS returns nothing to other roles. */
-export async function listAdminProducts({ q, brand }: { q?: string; brand?: string }) {
+export async function listAdminProducts() {
   const supabase = await createClient();
-  let query = supabase
+  const { data, error } = await supabase
     .from('products')
     .select('*, product_variants(*)')
     .order('updated_at', { ascending: false })
     .limit(500);
-
-  const term = sanitizeSearch(q);
-  if (term) query = query.or(`name.ilike.%${term}%,sku_code.ilike.%${term.toUpperCase()}%`);
-  if (brand && (BRANDS as readonly string[]).includes(brand)) query = query.eq('brand', brand as Brand);
-
-  const { data, error } = await query;
   if (error) throw new Error(error.message);
   return (data ?? []) as AdminProduct[];
 }
@@ -67,6 +61,25 @@ export async function signPrivatePaths(bucket: string, paths: string[], expiresI
   return out;
 }
 
+/** One row of list_products_for_media (018): price-free, waiting and hidden products included. */
+export type MediaListItem = {
+  id: string;
+  sku_code: string;
+  name: string;
+  brand: Brand;
+  categories: string[];
+  publish_status: PublishStatus;
+  is_active: boolean;
+  review_note: string | null;
+  submitted_by: string | null;
+  submitted_by_name: string | null;
+  colours: number;
+  photos: number;
+  hero_path: string | null;
+  updated_at: string;
+};
+
+/** get_product_for_media (018): one product and its colours without a single price. */
 export type MediaProduct = {
   id: string;
   sku_code: string;
@@ -76,56 +89,51 @@ export type MediaProduct = {
   categories: string[];
   description: string | null;
   specs: Record<string, unknown> | null;
+  publish_status: PublishStatus;
   is_active: boolean;
-  product_variants: Pick<VariantRow, 'id' | 'variant_sku' | 'color_name' | 'color_hex' | 'images' | 'is_hero' | 'is_active'>[];
-  /** Present only when the viewer holds view_mrp / view_dp. Never pass these to a client component. */
-  mrp_price?: number;
-  dp_price?: number;
+  review_note: string | null;
+  submitted_by: string | null;
+  variants: Pick<VariantRow, 'id' | 'variant_sku' | 'color_name' | 'color_hex' | 'images' | 'is_hero' | 'is_active'>[];
 };
 
 /**
- * Product list / one product for media-only editors: the price-free views, so only products shown in the catalogue.
- * Prices are added from the matching source only for the flags the viewer holds (zero-price and DP rules).
+ * Products for people who do media work (manage_media; manage_products and the owner included). The database function checks
+ * that and returns no price column at all, so nothing here can leak one.
  */
-export async function listMediaProducts(access: { view_mrp: boolean; view_dp: boolean }, { q, brand, id }: { q?: string; brand?: string; id?: string } = {}): Promise<MediaProduct[]> {
+export async function listProductsForMedia({ pendingOnly = false }: { pendingOnly?: boolean } = {}): Promise<MediaListItem[]> {
   const supabase = await createClient();
-  let query = supabase
-    .from('products_public')
-    .select('id, sku_code, name, brand, sub_brand, categories, description, specs, is_active')
-    .order('updated_at', { ascending: false })
-    .limit(500);
-  const term = sanitizeSearch(q);
-  if (term) query = query.or(`name.ilike.%${term}%,sku_code.ilike.%${term.toUpperCase()}%`);
-  if (brand && (BRANDS as readonly string[]).includes(brand)) query = query.eq('brand', brand as Brand);
-  if (id) query = query.eq('id', id);
-  const { data, error } = await query;
+  const { data, error } = await supabase.rpc('list_products_for_media', { p_pending_only: pendingOnly });
   if (error) throw new Error(error.message);
-  const products = (data ?? []) as Omit<MediaProduct, 'product_variants'>[];
-  if (!products.length) return [];
+  return (data ?? []) as MediaListItem[];
+}
 
-  let variantQuery = supabase.from('product_variants_public').select('id, product_id, variant_sku, color_name, color_hex, images, is_hero, is_active').order('variant_sku').limit(10000);
-  if (id) variantQuery = variantQuery.eq('product_id', id);
-  const variants = await variantQuery;
-  if (variants.error) throw new Error(variants.error.message);
-  const byProduct = new Map<string, MediaProduct['product_variants']>();
-  for (const { product_id, ...v } of (variants.data ?? []) as (MediaProduct['product_variants'][number] & { product_id: string })[]) {
-    byProduct.set(product_id, [...(byProduct.get(product_id) ?? []), v]);
+export type PublicVariant = Pick<VariantRow, 'id' | 'variant_sku' | 'color_name' | 'color_hex' | 'images'> & { product_id: string };
+
+/**
+ * Every colour on sale of every live product, from the price-free view. PostgREST answers at most 1000 rows at a time, so a
+ * large catalogue is read in pages.
+ */
+export async function listPublicVariants(): Promise<PublicVariant[]> {
+  const supabase = await createClient();
+  const all: PublicVariant[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase
+      .from('product_variants_public')
+      .select('id, product_id, variant_sku, color_name, color_hex, images')
+      .order('variant_sku')
+      .order('id')
+      .range(from, from + 999);
+    if (error) throw new Error(error.message);
+    all.push(...((data ?? []) as PublicVariant[]));
+    if ((data?.length ?? 0) < 1000) return all;
   }
+}
 
-  const ids = products.map((p) => p.id);
-  const [mrp, dp] = await Promise.all([
-    access.view_mrp ? supabase.from('products_mrp').select('id, mrp_price').in('id', ids) : null,
-    access.view_dp ? supabase.from('products').select('id, dp_price').in('id', ids) : null,
-  ]);
-  const mrpById = new Map((mrp?.data ?? []).map((r) => [r.id as string, Number(r.mrp_price)]));
-  const dpById = new Map((dp?.data ?? []).map((r) => [r.id as string, Number(r.dp_price)]));
-
-  return products.map((p) => ({
-    ...p,
-    product_variants: (byProduct.get(p.id) ?? []).sort((a, b) => Number(b.is_hero) - Number(a.is_hero) || a.variant_sku.localeCompare(b.variant_sku)),
-    ...(mrpById.has(p.id) ? { mrp_price: mrpById.get(p.id) } : {}),
-    ...(dpById.has(p.id) ? { dp_price: dpById.get(p.id) } : {}),
-  }));
+export async function getProductForMedia(id: string): Promise<MediaProduct | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('get_product_for_media', { p_product_id: id });
+  if (error) throw new Error(error.message);
+  return (data as MediaProduct | null) ?? null;
 }
 
 export function heroImagePath(variants: Pick<VariantRow, 'is_hero' | 'images'>[]): string | null {

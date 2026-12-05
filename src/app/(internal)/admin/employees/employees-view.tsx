@@ -33,7 +33,7 @@ type DeptFilter = 'All' | (typeof DEPARTMENTS)[number];
 const VIEWS: ViewMode[] = ['By team', 'All staff'];
 const STATUSES: StatusFilter[] = ['All', 'Active', 'Inactive'];
 const DEPT_FILTERS: DeptFilter[] = ['All', ...DEPARTMENTS];
-const ROLE_FILTERS = ['All', 'Managers', 'Sales', 'Digital Marketing', 'Accounts', 'Warehouse', 'Production'] as const;
+const ROLE_FILTERS = ['All', 'Managers', 'Sales', 'Digital Marketing', 'Accounts', 'Warehouse', 'Production', 'Security'] as const;
 type RoleFilter = (typeof ROLE_FILTERS)[number];
 const FILTER_ROLE: Record<Exclude<RoleFilter, 'All'>, InternalRole> = {
   Managers: 'manager',
@@ -42,6 +42,7 @@ const FILTER_ROLE: Record<Exclude<RoleFilter, 'All'>, InternalRole> = {
   Accounts: 'accounts_staff',
   Warehouse: 'warehouse_staff',
   Production: 'production_staff',
+  Security: 'security_staff',
 };
 const FIRST_SIGN_IN_NOTE = 'In production, staff will be prompted to choose their own personal password on first sign-in.';
 
@@ -693,7 +694,7 @@ function EmployeeItem({
             </div>
           </div>
 
-          <CardSettings person={e} save={(change) => setEmployeeCard(e.id, change)} renew={() => renewEmployeeCard(e.id)} />
+          <CardSettings photo person={e} save={(change) => setEmployeeCard(e.id, change)} renew={() => renewEmployeeCard(e.id)} />
           <CardPreview card={toCard(e)} />
           <div>
             <Button variant="outline" size="sm" onClick={() => printIdCards([e], `indfurn-id-card-${e.employee_code}.pdf`)}>

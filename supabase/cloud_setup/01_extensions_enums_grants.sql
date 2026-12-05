@@ -33,6 +33,7 @@ alter type public.user_role add value if not exists 'manager';
 alter type public.user_role add value if not exists 'accounts_staff';
 alter type public.user_role add value if not exists 'production_staff';
 alter type public.user_role add value if not exists 'marketing_staff';
+alter type public.user_role add value if not exists 'security_staff';
 
 -- Table grants the app was built and tested with (classic Supabase defaults, minus anon).
 -- New projects created with "automatically expose new tables" switched off have none of these, and every query would

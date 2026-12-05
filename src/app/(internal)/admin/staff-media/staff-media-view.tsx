@@ -2,15 +2,17 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Search, UserSearch } from 'lucide-react';
+import { Search, UserPlus, UserSearch } from 'lucide-react';
 import { Pills } from '@/components/filter-pills';
 import { showFlash } from '@/components/flash';
+import { refreshPendingCounts } from '@/components/pending-count';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/form';
 import { StatusDot } from '@/components/ledger';
 import { DEPARTMENTS, sameDepartment } from '@/lib/auth/permissions';
 import { upperCaseInput } from '@/lib/utils';
+import { NewRequestSheet, type ManagerOption } from './new-request-sheet';
 import { PortraitFrame } from './portrait';
 import { StaffMediaSheet } from './staff-media-sheet';
 
@@ -39,8 +41,9 @@ type DeptFilter = (typeof DEPT_FILTERS)[number];
 const hasPhoto = (p: MediaStaff, filter: PhotoFilter) => filter === 'All' || (filter === 'Has photo') === !!p.avatar_path;
 const inDept = (p: MediaStaff, dept: DeptFilter) => dept === 'All' || sameDepartment(p.department, dept);
 
-export function StaffMediaView({ staff }: { staff: MediaStaff[] }) {
+export function StaffMediaView({ staff, managers }: { staff: MediaStaff[]; managers: ManagerOption[] }) {
   const router = useRouter();
+  const [adding, setAdding] = useState(false);
   const [q, setQ] = useState('');
   const [photo, setPhoto] = useState<PhotoFilter>('All');
   const [dept, setDept] = useState<DeptFilter>('All');
@@ -75,7 +78,12 @@ export function StaffMediaView({ staff }: { staff: MediaStaff[] }) {
   return (
     <div className="flex flex-col gap-5 pb-24 lg:pb-10">
       <header className="flex flex-col gap-3">
-        <h1 className="page-title">Staff photos &amp; IDs</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="page-title">Staff photos &amp; IDs</h1>
+          <Button onClick={() => setAdding(true)} aria-haspopup="dialog">
+            <UserPlus aria-hidden /> New staff request
+          </Button>
+        </div>
         <div className="max-w-md">
           <p className="text-sm text-ink-2">
             <span className="font-semibold tabular-nums text-ink">
@@ -157,12 +165,25 @@ export function StaffMediaView({ staff }: { staff: MediaStaff[] }) {
         />
       )}
 
+      <NewRequestSheet
+        open={adding}
+        managers={managers}
+        onClose={() => setAdding(false)}
+        onSent={() => {
+          setAdding(false);
+          showFlash('Sent to the manager for approval');
+          refreshPendingCounts();
+          router.refresh();
+        }}
+      />
+
       <StaffMediaSheet
         person={person}
         onClose={() => setEditing(null)}
         onSaved={() => {
           setEditing(null);
           showFlash('Saved');
+          refreshPendingCounts();
           router.refresh();
         }}
       />

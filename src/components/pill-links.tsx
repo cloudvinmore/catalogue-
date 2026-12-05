@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { m } from 'motion/react';
+import { CountBadge } from '@/components/count-badge';
 import { GLIDE } from '@/components/motion/presets';
 import { cn } from '@/lib/utils';
 
-export type PillLink = { key: string; label: string; href: string };
+export type PillLink = { key: string; label: string; href: string; /** Waiting items, shown as a badge after the label. */ count?: number };
 
 /**
  * A row of filter links that look like pills (the BrandSwitcher language). The active fill glides to the tapped pill at once,
@@ -65,6 +66,7 @@ export function PillLinks({
               >
                 {on ? <m.span layoutId={layoutId} transition={GLIDE} className="absolute inset-0 -z-10 rounded-full bg-primary" aria-hidden /> : null}
                 {it.label}
+                {it.count ? <CountBadge n={it.count} className="ml-1.5" /> : null}
               </Link>
             );
           })}

@@ -367,3 +367,46 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Shared `Credential`: `/id/<token>` as a frosted light credential with brass hairline, CSS backdrop and one 900ms light sweep (off under reduced motion); `/account` previews the same card (photo button only for people allowed to change it; reads its own `organisation`)
 - [x] unslop-ui, web-design-guidelines and Impeccable detector passes on the changed files; typecheck, lint, build
 - [ ] Not verified: live look at 375 / 768 / 1280 on `npm run dev`; warehouse sign-in on the real catalogue (code path unchanged: `card.price` absent, no new price fields)
+
+## UI showroom overhaul: no sidebar, cursor, photographic chooser, serif (2026-12-04)
+- [x] Sidebar removed: `max-w-[1440px]` canvas, floating glass dock on every size (centred pill with hover lift from `lg`), top-bar Manage / More menu (`ShellMenu`), Account and Sign out always in the top bar, admin tab strip at all sizes
+- [x] Custom cursor (`CustomCursor`): mouse only, off under reduced motion and on `/id/*`; dot + spring ring in the hovered palette; lens on links / buttons; View / Explore / Zoom pills; system cursor in text fields and dialogs
+- [x] Native cursors (2026-12-05): the JS cursor is gone; `public/cursors/arrow.svg` and `hand.svg` set from CSS on mouse devices only (drawn by the OS, no lag); `/cursors/` skips middleware so the sign-in doors get them
+- [ ] Not verified: how sharp the two cursors look on the real display (Windows scaling), and in Safari / Firefox
+- [x] Photographic catalogue chooser: tall VESLA / Wonderwud portals (banner or first product photo, palette fallback), scrim, serif name, piece count, Explore pill, accent glow and slow zoom; All brands / General collection cards with thumbnails (photo URLs and counts only)
+- [x] Add to quote: orb flies to the draft counter (`flyToCart` + `CartCount`), counter glows and springs, button pops to `ok` "Added to quote"
+- [x] Product cards lift, zoom 106% and bloom; `card-rise` 24px entrance (scroll-driven below the fold); gallery spring slide on colour change and mouse loupe zoom; hero headline `mask-reveal` per slide
+- [x] Cormorant Garamond display serif; new default / VESLA / Wonderwud palettes, AA re-checked (VESLA primary `#B03F1F` instead of `#B84221`); manifests, offline page (`indfurn-offline-v4`) and theme colour `#F4F1EB`
+- [x] typecheck, lint, build; `/id/[token]` build output has no app routes or cursor; no new price fields
+- [ ] PWA icons and `public/icon.svg` still use the old ground colour (`npm run icons` after a decision)
+- [ ] Not verified: live look on `npm run dev` at 375 / 768 / 1024 / 1280, the cursor and orb in a real browser, scroll-driven `card-rise` in Safari / Firefox (they get the load stagger only), warehouse sign-in on the real catalogue
+
+## Pending verification and staff photo lock (Migration 018, 2026-12-05)
+- [x] Staff ID photos: only Graphics and the owner write them (storage policies, trigger, RPCs); upload removed from My account and My team
+- [x] Product status flow: send for photos, Graphics draft, manager Verify & Publish / Send Back, catalogue shows published rows only; Digital Marketing never holds MRP
+- [x] Staff requests: Graphics submits with photo, manager or owner approves (login created then) or rejects
+- [x] `/pending` with role-shaped tabs, live badge, Graphics dock (Home, Pending, Products, Banners, Staff IDs), top-bar Pending button, Home banner and Graphics cards
+- [ ] Paste `018_pending_verification_and_photo_lock.sql` in the Cloud SQL Editor before running or deploying this code
+- [ ] Not verified: SQL against a database, signed-in screens at 375 / 1280 (see the 018 checks in LAUNCH_RUNBOOK.md); `local:smoke` upload checks for 014-017 still describe the old photo rules
+
+## Product search and filters (2026-12-05)
+- [x] `/admin/products`: instant search (name, product and colour SKU, colour name, category), brand and status pills, category select, 40 rows at a time, filters kept in the address; media-only rows come from price-free reads
+- [x] `/admin/qr-studio`: search (adds category and colour name) and brand pills with counts; colour list read in pages past 1000 rows
+- [x] `/pending`: search box on lists of 4 or more
+- [ ] Not verified: signed-in use on `npm run dev` with the real 198 products at 375 / 1280, as the owner and as Graphics
+
+## Pending queue fix after Cloud testing (2026-12-05)
+- [x] Cause: the sent product saved correctly (PENDING_MEDIA), but no Cloud account counted as Graphics and the sender had no list or count for it
+- [x] Needs Photos also for catalogue editors below manager; Waiting on Graphics tab for managers and the owner; counts include followed items; no SQL change
+- [x] Count badge on the dock, top bar, Home and Pending tabs; Confirm & Publish on both photo screens
+- [ ] Owner decides who is Digital Marketing (VN1011 is Sales with prices and product rights today); until then staff photos and new-staff requests reach only the owner
+- [ ] Not verified: signed-in screens and the four flows by hand
+
+## Published-but-hidden fix and new stock on Home (Migration 019, 2026-12-05)
+- [x] Cause: the full product form kept a waiting product's "off" switch after publishing, so a later save hid it (Cloud: WL-OC-220 published, switched off). Form fixed; trigger turns a product on when it is published; one-time repair
+- [x] Pending product page: price-free editor for anyone below manager doing photos; "Save & Publish to Catalogue", then "Live in Catalogue!" with a link
+- [x] Staff photo queue: organisation shown, "Upload ID Photo" button
+- [x] Home "Recently Added & Updated" strip; catalogue "Recently Updated" (default) and "A to Z"; search suggestions newest first; searches no longer limited to the remembered brand
+- [ ] Paste `019_fix_pending_and_recent_products.sql` in the Cloud SQL Editor
+- [ ] Owner sets VN1011's role to Digital Marketing (no Cloud account has it)
+- [ ] Not verified: signed-in screens, and the 019 SQL against a database

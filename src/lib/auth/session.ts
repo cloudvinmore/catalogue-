@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { isInternalRole } from '@/lib/auth/roles';
-import { canAccess, effectivePermissions, type Permission } from '@/lib/auth/permissions';
+import { canAccess, canManageStaffPhotos, effectivePermissions, type Permission } from '@/lib/auth/permissions';
 import type { SessionProfile, UserRole } from '@/lib/types';
 
 /** `sub` of an access token, unverified. */
@@ -91,7 +91,23 @@ export async function requirePermission(permission: Permission | readonly Permis
   return profile;
 }
 
+/** Staff ID photos and the studio: Graphics & Digital Marketing, or the owner (SQL: app.is_graphics / app.is_admin). */
+export async function requireStaffPhotos(): Promise<SessionProfile> {
+  const profile = await requireSession();
+  if (!canManageStaffPhotos(profile)) redirect('/?denied=1');
+  return profile;
+}
+
 type AuthResult = { ok: true; profile: SessionProfile } | { ok: false; error: string };
+
+/** `requireStaffPhotos` for server actions and route handlers. */
+export async function authorizeStaffPhotos(): Promise<AuthResult> {
+  const profile = await getSessionProfile();
+  if (!profile || !isInternalRole(profile.role)) return { ok: false, error: 'Your session has ended. Sign in again.' };
+  if (profile.mustChangePassword) return { ok: false, error: CHANGE_FIRST };
+  if (!canManageStaffPhotos(profile)) return { ok: false, error: 'ID photos are managed by the Graphics & Digital Marketing team.' };
+  return { ok: true, profile };
+}
 
 /** For server actions / route handlers: never redirects, returns a typed failure instead. */
 export async function authorize(roles: readonly UserRole[]): Promise<AuthResult> {

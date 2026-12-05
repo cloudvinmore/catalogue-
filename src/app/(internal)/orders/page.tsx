@@ -15,7 +15,8 @@ import { getCustomerDetail } from '@/lib/customers';
 import { formatRupees } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import { groupByMonth, LedgerPanel, ledgerRow, StatusDot } from '@/components/ledger';
-import { listOrders, ORDER_GROUPS } from '@/lib/orders';
+import { countPendingPaymentVerifications, listOrders, listPaymentsToVerify, ORDER_GROUPS } from '@/lib/orders';
+import { ExportVerifiedPisButton, PaymentsToVerifyView } from './payments-verify-panel';
 
 export const metadata: Metadata = { title: 'Orders' };
 
@@ -27,29 +28,37 @@ const DOC_TYPES = [
   ['PI', 'Proforma invoice'],
 ] as const;
 
-type Search = { group?: string; doc?: string; q?: string; all?: string };
+type Search = { group?: string; doc?: string; q?: string; all?: string; vstatus?: string };
 
 const when = (iso: string) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }).format(new Date(iso));
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<Search> }) {
-  const profile = await requirePermission(['create_orders', 'verify_stock']); // warehouse is sent home
+  const profile = await requirePermission(['create_orders', 'verify_stock', 'verify_payments']); // warehouse is sent home
   const sp = await searchParams;
   const activeCustomer = await getActiveCustomer();
   const showAll = sp.all === '1';
+  const canCreateOrders = canAccess(profile, 'create_orders');
+  const canVerifyPayments = canAccess(profile, 'verify_payments');
   const isolated = Boolean(activeCustomer && !showAll);
 
-  const group = sp.group && ORDER_GROUPS[sp.group] ? sp.group : '';
+  const isVerifyTab = canVerifyPayments && sp.group === 'verify';
+  const vstatus = sp.vstatus === 'VERIFIED' || sp.vstatus === 'REJECTED' || sp.vstatus === 'ALL' ? sp.vstatus : 'PENDING';
+  const group = isVerifyTab ? 'verify' : sp.group && ORDER_GROUPS[sp.group] ? sp.group : '';
   const doc = sp.doc && DOC_TYPES.some(([k]) => k === sp.doc) ? sp.doc : '';
-  const [rows, activeDetail] = await Promise.all([
-    listOrders({
-      group,
-      docType: doc || undefined,
-      q: sp.q,
-      ...(isolated && activeCustomer ? { customerId: activeCustomer.customerId } : {}),
-    }),
+  const [rows, activeDetail, pendingVerifyCount, verifyItems] = await Promise.all([
+    isVerifyTab
+      ? Promise.resolve([])
+      : listOrders({
+          group,
+          docType: doc || undefined,
+          q: sp.q,
+          ...(isolated && activeCustomer ? { customerId: activeCustomer.customerId } : {}),
+        }),
     isolated && activeCustomer && canAccess(profile, 'manage_customers')
       ? getCustomerDetail(activeCustomer.customerId)
       : Promise.resolve(null),
+    canVerifyPayments ? countPendingPaymentVerifications() : Promise.resolve(0),
+    isVerifyTab ? listPaymentsToVerify(vstatus) : Promise.resolve([]),
   ]);
 
   const href = (g: string, override?: { all?: string; doc?: string }) => {
@@ -80,20 +89,23 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
           ) : null}
         </div>
         {/* The empty state below carries its own "Open catalogue" and "Show all orders", so the header leaves them out then. */}
-        {emptyCustomerOrders ? null : (
+        {emptyCustomerOrders && !isVerifyTab ? null : (
         <div className="flex flex-wrap items-center gap-2">
-          {isolated ? (
+          {canVerifyPayments ? <ExportVerifiedPisButton /> : null}
+          {isolated && !isVerifyTab ? (
             <Link href={href(group, { all: '1' })} className={buttonVariants({ variant: 'ghost' })}>
               Show all orders
             </Link>
-          ) : activeCustomer ? (
+          ) : activeCustomer && !isVerifyTab ? (
             <Link href={href(group, { all: undefined })} className={buttonVariants({ variant: 'ghost' })}>
               Filter to {activeName}
             </Link>
           ) : null}
-          <Link href="/catalogue" className={buttonVariants({ variant: 'outline' })}>
-            Add products
-          </Link>
+          {canCreateOrders ? (
+            <Link href="/catalogue" className={buttonVariants({ variant: 'outline' })}>
+              Add products
+            </Link>
+          ) : null}
         </div>
         )}
       </div>
@@ -172,39 +184,55 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
 
           {/* One filter bar: document type (segmented) and search on one line from tablet up, status chips under it. All of it is plain links + GET, so the URL keeps group / doc / q / all. */}
           <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-              <PillLinks
-                variant="segmented"
-                label="Document type"
-                layoutId="orders-doc-pill"
-                current={doc}
-                items={DOC_TYPES.map(([k, label]) => ({ key: k, label, href: href(group, { doc: k }) }))}
-              />
-              <form method="get" role="search" className="relative min-w-0 md:w-80 lg:w-96">
-                {group ? <input type="hidden" name="group" value={group} /> : null}
-                {doc ? <input type="hidden" name="doc" value={doc} /> : null}
-                {showAll ? <input type="hidden" name="all" value="1" /> : null}
-                <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" aria-hidden />
-                <Input
-                  type="search"
-                  name="q"
-                  defaultValue={sp.q}
-                  enterKeyHint="search"
-                  placeholder={isolated ? 'Search QT / PI number…' : 'Customer, business or mobile…'}
-                  aria-label={isolated ? 'Search by document number' : 'Search by customer'}
-                  className="h-12 rounded-full pl-11"
+            {!isVerifyTab ? (
+              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                <PillLinks
+                  variant="segmented"
+                  label="Document type"
+                  layoutId="orders-doc-pill"
+                  current={doc}
+                  items={DOC_TYPES.map(([k, label]) => ({ key: k, label, href: href(group, { doc: k }) }))}
                 />
-              </form>
-            </div>
+                <form method="get" role="search" className="relative min-w-0 md:w-80 lg:w-96">
+                  {group ? <input type="hidden" name="group" value={group} /> : null}
+                  {doc ? <input type="hidden" name="doc" value={doc} /> : null}
+                  {showAll ? <input type="hidden" name="all" value="1" /> : null}
+                  <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" aria-hidden />
+                  <Input
+                    type="search"
+                    name="q"
+                    defaultValue={sp.q}
+                    enterKeyHint="search"
+                    placeholder={isolated ? 'Search QT / PI number…' : 'Customer, business or mobile…'}
+                    aria-label={isolated ? 'Search by document number' : 'Search by customer'}
+                    className="h-12 rounded-full pl-11"
+                  />
+                </form>
+              </div>
+            ) : null}
             <PillLinks
               label="Order status"
               layoutId="orders-status-pill"
               current={group}
-              items={[['', 'All statuses'], ...Object.entries(ORDER_GROUPS).map(([k, v]) => [k, v.label])].map(([k, label]) => ({ key: k, label, href: href(k) }))}
+              items={[
+                { key: '', label: 'All statuses', href: href('') },
+                ...(canVerifyPayments
+                  ? [
+                      {
+                        key: 'verify',
+                        label: pendingVerifyCount > 0 ? `Payments to Verify (${pendingVerifyCount})` : 'Payments to Verify',
+                        href: '/orders?group=verify',
+                      },
+                    ]
+                  : []),
+                ...Object.entries(ORDER_GROUPS).map(([k, v]) => ({ key: k, label: v.label, href: href(k) })),
+              ]}
             />
           </div>
 
-          {rows.length === 0 ? (
+          {isVerifyTab ? (
+            <PaymentsToVerifyView items={verifyItems} vstatus={vstatus} />
+          ) : rows.length === 0 ? (
             isolated && activeCustomer ? (
               <div className="flex flex-col items-center gap-3 rounded-panel border border-line bg-surface px-6 py-12 text-center">
                 <ClipboardList className="size-6 text-muted" strokeWidth={1.5} aria-hidden />

@@ -1,0 +1,165 @@
+'use client';
+
+import { useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { ConfirmButton } from '@/components/confirm-button';
+import { showFlash } from '@/components/flash';
+import { refreshPendingCounts } from '@/components/pending-count';
+import { Button } from '@/components/ui/button';
+import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Field, Input, Select, Textarea } from '@/components/ui/form';
+import { GST_RATES, productPricingSchema, sendBackSchema } from '@/lib/validation/product';
+import { deleteProduct, priceAndPublishProduct, sendBackProduct } from '../../../admin/products/actions';
+
+const OFFLINE = 'That did not save. Check the connection and try again.';
+
+/** A manager sets MRP, DP and GST and publishes, or sends the draft back to Graphics with a note. */
+export function PricingReview({ productId, gstRate, hasPhoto }: { productId: string; gstRate: number; hasPhoto: boolean }) {
+  const router = useRouter();
+  const [busy, start] = useTransition();
+  const [mrp, setMrp] = useState('');
+  const [dp, setDp] = useState('');
+  const [gst, setGst] = useState(String(gstRate));
+  const [returning, setReturning] = useState(false);
+  const [note, setNote] = useState('');
+  const [errors, setErrors] = useState<{ mrp_price?: string; dp_price?: string; note?: string; form?: string }>({});
+
+  function publish(e: React.FormEvent) {
+    e.preventDefault();
+    const parsed = productPricingSchema.safeParse({ id: productId, mrp_price: Number(mrp), dp_price: Number(dp), gst_rate: Number(gst) });
+    if (!parsed.success) {
+      const next: typeof errors = {};
+      for (const issue of parsed.error.issues) {
+        const key = issue.path[0] === 'mrp_price' || issue.path[0] === 'dp_price' ? issue.path[0] : 'form';
+        next[key] ??= issue.message;
+      }
+      return setErrors(next);
+    }
+    setErrors({});
+    start(async () => {
+      try {
+        const res = await priceAndPublishProduct(parsed.data);
+        if (!res.ok) return setErrors({ form: res.error });
+        showFlash(res.data.status === 'PUBLISHED' ? 'Published to the catalogue' : 'Price saved. Sent to Graphics for photos.');
+        refreshPendingCounts();
+        router.push('/pending');
+      } catch {
+        setErrors({ form: OFFLINE });
+      }
+    });
+  }
+
+  function sendBack() {
+    const parsed = sendBackSchema.safeParse({ id: productId, note });
+    if (!parsed.success) return setErrors({ note: parsed.error.issues[0]?.message });
+    setErrors({});
+    start(async () => {
+      try {
+        const res = await sendBackProduct(parsed.data);
+        if (!res.ok) return setErrors({ form: res.error });
+        showFlash('Sent back to Graphics');
+        refreshPendingCounts();
+        router.push('/pending');
+      } catch {
+        setErrors({ form: OFFLINE });
+      }
+    });
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Price</CardTitle>
+        <p className="text-sm text-muted">Without GST, in rupees. Colour price differences can be set later in the product editor.</p>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <form onSubmit={publish} className="flex flex-col gap-4" noValidate>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="MRP (₹)" htmlFor="mrp_price" error={errors.mrp_price}>
+              <Input id="mrp_price" type="number" inputMode="decimal" min="1" step="0.01" autoComplete="off" value={mrp} onChange={(e) => setMrp(e.target.value)} />
+            </Field>
+            <Field label="Dealer price (₹)" htmlFor="dp_price" error={errors.dp_price}>
+              <Input id="dp_price" type="number" inputMode="decimal" min="1" step="0.01" autoComplete="off" value={dp} onChange={(e) => setDp(e.target.value)} />
+            </Field>
+            <Field label="GST rate" htmlFor="gst_rate">
+              <Select id="gst_rate" value={gst} onChange={(e) => setGst(e.target.value)}>
+                {GST_RATES.map((r) => (
+                  <option key={r} value={r}>
+                    {r}%
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+          {!hasPhoto ? <Alert>There is no photo yet. Saving the price sends this to Graphics, and it goes live when they add one.</Alert> : null}
+          {errors.form ? <Alert tone="error">{errors.form}</Alert> : null}
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" size="lg" disabled={busy}>
+              {hasPhoto ? 'Verify & Publish' : 'Save price and send for photos'}
+            </Button>
+            {!returning ? (
+              <Button variant="outline" size="lg" onClick={() => setReturning(true)} disabled={busy}>
+                Send Back
+              </Button>
+            ) : null}
+          </div>
+        </form>
+
+        {returning ? (
+          <div className="flex flex-col gap-3 border-t border-line pt-4">
+            <Field label="What needs changing?" htmlFor="note" error={errors.note} hint="Graphics sees this note.">
+              <Textarea id="note" rows={3} maxLength={500} value={note} autoFocus onChange={(e) => setNote(e.target.value)} />
+            </Field>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={sendBack} disabled={busy}>
+                Send back to Graphics
+              </Button>
+              <Button variant="ghost" onClick={() => setReturning(false)} disabled={busy}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="border-t border-line pt-3">
+          <DeleteDraft productId={productId} />
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** For a draft made by mistake: removes it with its colours and photos (manage_products only, like any product delete). */
+export function DeleteDraft({ productId }: { productId: string }) {
+  const router = useRouter();
+  const [busy, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <ConfirmButton
+        variant="ghost"
+        size="sm"
+        className="text-danger"
+        busy={busy}
+        confirmLabel="Tap again to delete for good"
+        onConfirm={() =>
+          start(async () => {
+            try {
+              const res = await deleteProduct(productId);
+              if (!res.ok) return setError(res.error);
+              showFlash('Draft deleted');
+              refreshPendingCounts();
+              router.push('/pending');
+            } catch {
+              setError(OFFLINE);
+            }
+          })
+        }
+      >
+        Delete this draft
+      </ConfirmButton>
+      {error ? <Alert tone="error">{error}</Alert> : null}
+    </div>
+  );
+}

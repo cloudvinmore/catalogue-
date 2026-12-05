@@ -136,3 +136,30 @@ export const settingsSchema = z.object({
   pi_terms: z.string().trim().max(3000),
 });
 export type SettingsInput = z.input<typeof settingsSchema>;
+
+/** Graphics submitting a new person (submit_staff_request, 018): no account exists until their manager approves. */
+export const staffRequestSchema = z
+  .strictObject({
+    id: z.string().uuid(),
+    employee_code: employeeSchema.shape.employee_code,
+    full_name: employeeSchema.shape.full_name,
+    designation: z.string().trim().max(60).default(''),
+    organisation: z.enum(ORGANISATIONS, { error: 'Choose the organisation' }),
+    target_manager_id: z.string().uuid('Choose a reporting manager'),
+    target_role: z.enum(TEAM_ROLES, { error: 'Choose a role' }),
+    phone: mobile,
+    show_phone_on_card: z.boolean(),
+    avatar_path: z.string().max(80),
+  })
+  .refine((r) => r.avatar_path === `requests/${r.id}.webp`, { path: ['avatar_path'], message: 'Add the ID photo' });
+export type StaffRequestInput = z.input<typeof staffRequestSchema>;
+
+/** The manager's side: role, switches and the starting password. Everything else comes from the stored request. */
+export const approveStaffRequestSchema = z.strictObject({
+  id: z.string().uuid(),
+  role: z.enum(TEAM_ROLES, { error: 'Choose a role' }),
+  password,
+  permissions: permissionsSchema,
+});
+
+export const rejectStaffRequestSchema = z.strictObject({ id: z.string().uuid(), note: z.string().trim().max(500, 'At most 500 characters').default('') });

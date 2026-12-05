@@ -5,8 +5,10 @@ import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 
 const OWNER_LINKS = [
+  { href: '/pending', label: 'Pending', exact: false },
   { href: '/admin/products', label: 'Products', exact: false },
   { href: '/admin/products/import', label: 'Bulk import', exact: true },
+  { href: '/admin/products/banners', label: 'Home banners', exact: false },
   { href: '/admin/qr-studio', label: 'QR stickers', exact: false },
   { href: '/admin/leads', label: 'Expo leads', exact: false },
   { href: '/admin/claims', label: 'Claims', exact: false },
@@ -15,24 +17,28 @@ const OWNER_LINKS = [
   { href: '/admin/settings', label: 'Settings', exact: false },
 ];
 
-/** A catalogue editor sees only the pages they may open (bulk import and Home banners are reached from Products). */
+/** A catalogue editor or Graphics sees only the pages they may open (bulk import is reached from Products). */
 const EDITOR_LINKS = [
+  { href: '/pending', label: 'Pending', exact: false },
   { href: '/admin/products', label: 'Products', exact: false },
+  { href: '/admin/products/banners', label: 'Home banners', exact: false },
   { href: '/admin/qr-studio', label: 'QR stickers', exact: false },
   { href: '/admin/staff-media', label: 'Staff photos & IDs', exact: false },
 ];
 
-/** Phone/tablet tab strip between admin pages. On desktop the sidebar lists the same pages. */
-export function AdminNav({ owner, qr }: { owner: boolean; qr: boolean }) {
+/** Tab strip between admin pages, on every screen size (the top bar's Manage menu lists the same pages). */
+export function AdminNav({ owner, qr, staffPhotos, pending }: { owner: boolean; qr: boolean; staffPhotos: boolean; pending: boolean }) {
   const pathname = usePathname();
-  const links = owner ? OWNER_LINKS : EDITOR_LINKS.filter((l) => qr || l.href !== '/admin/qr-studio');
+  const links = (owner ? OWNER_LINKS : EDITOR_LINKS).filter(
+    (l) => (qr || l.href !== '/admin/qr-studio') && (staffPhotos || l.href !== '/admin/staff-media') && (pending || l.href !== '/pending'),
+  );
+  // "Products" gives way to the tabs that live under its path.
+  const inOwnTab = pathname.startsWith('/admin/products/banners') || (owner && pathname.startsWith('/admin/products/import'));
   const active = (href: string, exact: boolean) =>
-    exact
-      ? pathname === href
-      : pathname === href || (pathname.startsWith(href + '/') && !(owner && pathname.startsWith('/admin/products/import')));
+    exact ? pathname === href : href === '/admin/products' && inOwnTab ? false : pathname === href || pathname.startsWith(href + '/');
 
   return (
-    <nav aria-label="Admin" className="-mx-4 overflow-x-auto px-4 py-0.5 [scrollbar-width:none] lg:hidden">
+    <nav aria-label="Admin" className="-mx-4 overflow-x-auto px-4 py-0.5 [scrollbar-width:none] md:mx-0 md:px-0">
       <ul className="flex min-w-max gap-2">
         {links.map((l) => (
           <li key={l.href}>

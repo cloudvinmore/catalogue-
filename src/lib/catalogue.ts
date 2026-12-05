@@ -21,9 +21,12 @@ import {
   brandsForView,
   normalizeHeroBanners,
   parseBrandView,
+  recencyLabel,
   type BrandView,
   type CatalogueCard,
+  type CatalogueSort,
   type CategoryChip,
+  type CompareProduct,
   type DetailVariant,
   type Price,
   type PriceMode,
@@ -96,7 +99,7 @@ export async function getBrandView(param?: string): Promise<BrandView> {
   return parseBrandView(param) ?? parseBrandView((await cookies()).get(BRAND_COOKIE)?.value) ?? DEFAULT_BRAND_VIEW;
 }
 
-const CARD_COLS = 'id, sku_code, name, brand, sub_brand';
+const CARD_COLS = 'id, sku_code, name, brand, sub_brand, created_at, updated_at';
 const DETAIL_COLS = 'id, sku_code, name, brand, sub_brand, categories, description, specs, manufacturer_info, pieces_per_set, is_active';
 
 /** What this viewer's product payloads may carry right now (dealer mode only when view_dp allowed it in getViewer). */
@@ -145,7 +148,8 @@ export const getCategoryChips = cache(async (view?: BrandView): Promise<Category
   return ((data ?? []) as { category: string; products: number }[]).map((r) => ({ category: r.category, products: Number(r.products) }));
 });
 
-export type CatalogueQuery = { view: BrandView; q?: string; category?: string; limit: number };
+/** `sort` defaults to newest first (added or changed most recently), so new stock is seen; 'name' is A to Z. */
+export type CatalogueQuery = { view: BrandView; q?: string; category?: string; limit: number; sort?: CatalogueSort };
 
 export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Promise<{ cards: CatalogueCard[]; hasMore: boolean }> {
   const supabase = await createClient();
@@ -154,8 +158,12 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
 
   const run = async (term: string) => {
     const matches = term ? await variantMatches(supabase, term) : [];
-    let q = supabase.from(source).select(cols).in('brand', brandsForView(query.view)).order('name').limit(query.limit + 1);
+    let q = supabase.from(source).select(cols).in('brand', brandsForView(query.view)).limit(query.limit + 1);
+    if (query.sort !== 'name') q = q.order('updated_at', { ascending: false }).order('created_at', { ascending: false });
+    q = q.order('name').order('id'); // a bulk import shares one timestamp: keep "Show more" stable
     if (source !== 'products_public') q = q.eq('is_active', true);
+    // The views already hold only published rows (018); the base table also holds products still waiting on /pending.
+    if (source === 'products') q = q.eq('publish_status', 'PUBLISHED');
     if (query.category) q = q.contains('categories', [query.category]);
     if (term) q = q.or(searchFilter(term, matches.map((m) => m.product_id)));
     const { data, error } = await q;
@@ -199,10 +207,80 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
       swatches: (byProduct.get(r.id) ?? []).map((v) => ({ name: v.color_name, hex: v.color_hex })),
     };
     if (viewer.priced && viewer.priceMode) card.price = toPrice(r, viewer.priceMode);
+    const recency = recencyLabel(r.created_at as string, r.updated_at as string);
+    if (recency) card.recency = recency;
     return card;
   });
 
   return { cards: guardPricePayload(cards, payloadAccess(viewer), 'catalogue'), hasMore };
+}
+
+/**
+ * Side-by-side comparison payload for 1..3 products. Uses the exact same permission-aware relation projection as
+ * `listCatalogue` and passes output through `guardPricePayload` (ZERO price keys for Warehouse / Production / Graphics;
+ * MRP-only when `viewer.priceMode === 'mrp'`).
+ */
+export async function getCompareProducts(viewer: Viewer, rawIds: string[]): Promise<CompareProduct[]> {
+  const ids = [...new Set(rawIds.filter((id) => /^[0-9a-f-]{36}$/i.test(id)))].slice(0, 3);
+  if (ids.length === 0) return [];
+
+  const supabase = await createClient();
+  const source = pricedSource(viewer);
+  const priced = viewer.priced && viewer.priceMode;
+  const cols = priced
+    ? `id, sku_code, name, brand, sub_brand, categories, specs, pieces_per_set, gst_rate, ${priceCols(viewer.priceMode!)}`
+    : 'id, sku_code, name, brand, sub_brand, categories, specs, pieces_per_set';
+
+  let q = supabase.from(source).select(cols).in('id', ids);
+  if (source !== 'products_public') q = q.eq('is_active', true);
+  if (source === 'products') q = q.eq('publish_status', 'PUBLISHED');
+
+  const [{ data: productRows }, { data: variantRows }] = await Promise.all([
+    q,
+    supabase
+      .from('product_variants_public')
+      .select('product_id, color_name, color_hex, images, is_hero')
+      .in('product_id', ids)
+      .order('is_hero', { ascending: false })
+      .order('variant_sku'),
+  ]);
+
+  const byId = new Map(((productRows ?? []) as unknown as (Record<string, unknown> & { id: string })[]).map((r) => [r.id, r]));
+  const variantsByProduct = new Map<string, { color_name: string; color_hex: string | null; images: string[]; is_hero: boolean }[]>();
+  for (const v of (variantRows ?? []) as { product_id: string; color_name: string; color_hex: string | null; images: string[]; is_hero: boolean }[]) {
+    const list = variantsByProduct.get(v.product_id) ?? [];
+    list.push(v);
+    variantsByProduct.set(v.product_id, list);
+  }
+  const heroPath = (id: string) => {
+    const vs = variantsByProduct.get(id) ?? [];
+    return (vs.find((v) => v.is_hero && v.images.length) ?? vs.find((v) => v.images.length))?.images[0] ?? null;
+  };
+  const orderedRows = ids.map((id) => byId.get(id)).filter((r): r is Record<string, unknown> & { id: string } => Boolean(r));
+  const urls = await signImagePaths(orderedRows.map((r) => heroPath(r.id)).filter((p): p is string => Boolean(p)));
+
+  const items: CompareProduct[] = orderedRows.map((r) => {
+    const hero = heroPath(r.id);
+    const item: CompareProduct = {
+      id: r.id,
+      sku_code: r.sku_code as string,
+      name: r.name as string,
+      brand: r.brand as Brand,
+      sub_brand: (r.sub_brand as string | null) ?? null,
+      categories: (r.categories as string[]) ?? [],
+      pieces_per_set: Number(r.pieces_per_set ?? 1),
+      heroUrl: hero ? (urls[hero] ?? null) : null,
+      swatches: (variantsByProduct.get(r.id) ?? []).map((v) => ({ name: v.color_name, hex: v.color_hex })),
+      specs: Object.fromEntries(Object.entries((r.specs as Record<string, unknown>) ?? {}).map(([k, v]) => [k, String(v ?? '')]).filter(([, v]) => v)),
+    };
+    if (priced && viewer.priceMode) {
+      item.price = toPrice(r, viewer.priceMode);
+      if (r.gst_rate != null) item.gst_rate = Number(r.gst_rate);
+    }
+    return item;
+  });
+
+  return guardPricePayload(items, payloadAccess(viewer), 'catalogue');
 }
 
 /** Resolve a sticker/URL SKU (product SKU or colour SKU) to a product id the viewer may see. */
@@ -215,7 +293,9 @@ export async function resolveSku(viewer: Viewer, sku: string): Promise<{ product
 
   const { data: v } = await supabase.from(variantSource).select('product_id, variant_sku').eq('variant_sku', sku).maybeSingle();
   if (v) return { productId: v.product_id, variantSku: v.variant_sku };
-  const { data: p } = await supabase.from(productSource).select('id').eq('sku_code', sku).maybeSingle();
+  let find = supabase.from(productSource).select('id').eq('sku_code', sku);
+  if (productSource === 'products') find = find.eq('publish_status', 'PUBLISHED');
+  const { data: p } = await find.maybeSingle();
   return p ? { productId: p.id, variantSku: null } : null;
 }
 
@@ -224,9 +304,11 @@ export async function getProductDetail(viewer: Viewer, productId: string): Promi
   const priced = viewer.priced && viewer.priceMode;
   const isAdmin = viewer.profile.role === 'super_admin';
 
-  const productQuery = priced
+  let productQuery = priced
     ? supabase.from(pricedSource(viewer)).select(`${DETAIL_COLS}, gst_rate, ${priceCols(viewer.priceMode!)}`).eq('id', productId)
     : supabase.from('products_public').select(DETAIL_COLS).eq('id', productId);
+  // A product still waiting for photos or a price is not a catalogue page for anyone, the owner included.
+  if (priced && pricedSource(viewer) === 'products') productQuery = productQuery.eq('publish_status', 'PUBLISHED');
   const variantQuery = priced
     ? supabase.from('product_variants').select('id, variant_sku, color_name, color_hex, is_hero, images, is_active, price_delta').eq('product_id', productId)
     : supabase.from('product_variants_public').select('id, variant_sku, color_name, color_hex, is_hero, images, is_active').eq('product_id', productId);
@@ -289,6 +371,8 @@ export async function searchProducts(term: string, limit = 8, opts: { colours?: 
       .from('products_public')
       .select('id, sku_code, name, brand')
       .or(searchFilter(word, found.map((m) => m.product_id)))
+      // Newest first: only `limit` suggestions come back, and a just-published product must be among them.
+      .order('updated_at', { ascending: false })
       .order('name')
       .limit(limit);
     return { matches: found, rows: (data ?? []) as HitRow[] };

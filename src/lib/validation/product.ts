@@ -15,7 +15,9 @@ const sku = (max: number) =>
     .regex(SKU_PATTERN, 'Use letters, numbers, dash, dot or underscore only');
 
 const optionalText = (max: number) => z.string().trim().max(max, `At most ${max} characters`);
-const money = z.number({ error: 'Enter an amount' }).finite().min(0, 'Cannot be negative').max(99_99_999, 'Too large');
+// A priced product always has real prices (018): only a Graphics draft carries 0, and it never comes through these schemas.
+const money = z.number({ error: 'Enter an amount' }).finite().gt(0, 'Enter a price above ₹0').max(99_99_999, 'Too large');
+const gstRate = z.number().refine((v) => (GST_RATES as readonly number[]).includes(v), 'Choose a GST rate');
 
 /**
  * Structured specs (Frame material, Leg / base type, Dimensions, Finish / upholstery, Weight, Warranty) plus up to 20 custom
@@ -88,9 +90,11 @@ export const productSchema = z
     manufacturer_info: optionalText(1000).default(''),
     dp_price: money,
     mrp_price: money,
-    gst_rate: z.number().refine((v) => (GST_RATES as readonly number[]).includes(v), 'Choose a GST rate').default(18),
+    gst_rate: gstRate.default(18),
     pieces_per_set: z.number().int('Whole number').min(1, 'At least 1').max(500).default(1),
     is_active: z.boolean().default(true),
+    /** Left out: keep the stored status (new products: published). PENDING_MEDIA: hidden until Graphics adds photos. */
+    publish_status: z.enum(['PUBLISHED', 'PENDING_MEDIA']).optional(),
     variants: z.array(variantSchema).min(1, 'Add at least one colour'),
   })
   .superRefine((p, ctx) => {
@@ -109,9 +113,16 @@ export const productSchema = z
 
 export type ProductInput = z.input<typeof productSchema>;
 
+const details = {
+  name: z.string().trim().min(1, 'Name is required').max(200),
+  brand: z.enum(BRANDS, { error: 'Choose a brand' }),
+  categories: z.array(z.string().trim().min(1).max(60)).min(1, 'Add at least one category').max(12),
+};
+
 /** What a media-only editor may save. Strict: a price, SKU or status key is refused, not ignored. */
 export const productMediaSchema = z.strictObject({
   id: z.string().uuid(),
+  ...details,
   description: optionalText(4000).default(''),
   specs: specsSchema.default(emptySpecs),
   variants: z
@@ -121,6 +132,44 @@ export const productMediaSchema = z.strictObject({
 });
 export type ProductMediaInput = z.input<typeof productMediaSchema>;
 export type ProductData = z.output<typeof productSchema>;
+
+/** A Graphics draft (create_product_draft): photos and details, no price of any kind. Strict for the same reason. */
+export const productDraftSchema = z
+  .strictObject({
+    sku_code: sku(40),
+    ...details,
+    description: optionalText(4000).default(''),
+    specs: specsSchema.default(emptySpecs),
+    variants: z
+      .array(
+        z.strictObject({
+          variant_sku: sku(50),
+          color_name: z.string().trim().min(1, 'Colour name is required').max(60),
+          color_hex: z.string().trim().regex(/^(#[0-9A-Fa-f]{6})?$/, 'Use #RRGGBB').default(''),
+          images: z.array(z.string().min(1).max(300)).max(10, 'At most 10 photos per colour').default([]),
+          is_hero: z.boolean().default(false),
+        }),
+      )
+      .min(1, 'Add at least one colour')
+      .max(30),
+  })
+  .superRefine((p, ctx) => {
+    const seen = new Set<string>();
+    p.variants.forEach((v, i) => {
+      if (seen.has(v.variant_sku)) ctx.addIssue({ code: 'custom', path: ['variants', i, 'variant_sku'], message: 'Duplicate colour SKU' });
+      seen.add(v.variant_sku);
+    });
+    if (!p.variants.some((v) => v.images.length)) ctx.addIssue({ code: 'custom', path: ['variants'], message: 'Add at least one photo' });
+  });
+export type ProductDraftInput = z.input<typeof productDraftSchema>;
+
+/** A manager pricing a Graphics draft. */
+export const productPricingSchema = z
+  .strictObject({ id: z.string().uuid(), dp_price: money, mrp_price: money, gst_rate: gstRate })
+  .refine((p) => p.mrp_price >= p.dp_price, { path: ['mrp_price'], message: 'MRP should not be below DP' });
+export type ProductPricingInput = z.input<typeof productPricingSchema>;
+
+export const sendBackSchema = z.strictObject({ id: z.string().uuid(), note: z.string().trim().min(1, 'Say what needs changing').max(500, 'At most 500 characters') });
 
 /** Flatten form specs into the stored JSONB object: structured keys (frame_material, leg_base, ...) plus custom details by name. */
 export function specsToJson(specs: ProductData['specs']): Record<string, string> {
@@ -166,6 +215,7 @@ export function toRpcProduct(p: ProductData) {
     gst_rate: p.gst_rate,
     pieces_per_set: p.pieces_per_set,
     is_active: p.is_active,
+    publish_status: p.publish_status, // undefined is dropped from the JSON, so the stored status stays
     variants: p.variants.map((v) => ({
       id: v.id,
       variant_sku: v.variant_sku,

@@ -2,107 +2,141 @@
 
 import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Trash2 } from 'lucide-react';
+import { showFlash } from '@/components/flash';
+import { refreshPendingCounts } from '@/components/pending-count';
 import { Button } from '@/components/ui/button';
 import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Checkbox, Field, Input, Textarea } from '@/components/ui/form';
+import { Checkbox } from '@/components/ui/form';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
-import { SPEC_FIELDS } from '@/lib/specs';
-import type { ProductMediaInput } from '@/lib/validation/product';
-import type { Brand } from '@/lib/types';
+import type { ActionResult } from '@/lib/utils';
 import { useBusyLabel } from '@/lib/use-slow-status';
-import { discardUploads, saveProductMedia } from './actions';
+import { confirmProductMedia, discardUploads, resubmitProductDraft, saveProductMedia } from './actions';
+import { DetailsFields, type Details } from './details-fields';
 import { VariantImages } from './variant-images';
 
-export type MediaVariant = { id: string; variant_sku: string; color_name: string; color_hex: string | null; images: string[]; is_hero: boolean };
+export type MediaVariant = { id: string; variant_sku: string; color_name: string; color_hex: string | null; images: string[]; is_hero: boolean; is_active?: boolean };
+
+/** `confirm`: a manager has priced it, photos put it live. `resubmit`: it was sent back. `edit`: anything else. */
+export type MediaMode = 'edit' | 'confirm' | 'resubmit';
+
+const NEXT_STEP: Record<Exclude<MediaMode, 'edit'>, { label: string; run: (id: string) => Promise<ActionResult>; done: string }> = {
+  confirm: { label: 'Save & Publish to Catalogue', run: confirmProductMedia, done: 'Live in Catalogue!' },
+  resubmit: { label: 'Resubmit for pricing', run: resubmitProductDraft, done: 'Sent to pricing again' },
+};
 
 /**
- * The media-only editor (manage_media without manage_products): photos, main colour, description and specifications.
- * It never receives a price, and saves through the media RPCs, which can change nothing else.
+ * The price-free editor (Graphics, and anyone opening a product that is waiting for photos): photos, main colour, name, brand,
+ * categories, description and specifications. It never receives a price, and saves through database functions that can change
+ * nothing else.
  */
 export function MediaForm({
   productId,
   skuCode,
-  brand,
-  description,
-  specs,
+  initial,
   variants,
   signedUrls,
+  categorySuggestions,
+  mode = 'edit',
+  backHref = '/admin/products',
 }: {
   productId: string;
   skuCode: string;
-  brand: Brand;
-  description: string;
-  specs: NonNullable<ProductMediaInput['specs']>;
+  initial: Details;
   variants: MediaVariant[];
   signedUrls: Record<string, string>;
+  categorySuggestions: string[];
+  mode?: MediaMode;
+  backHref?: string;
 }) {
   const router = useRouter();
   const [saving, startSave] = useTransition();
-  const [text, setText] = useState(description);
-  const [spec, setSpec] = useState(() => ({ ...specs, extra: specs.extra ?? [] }));
+  const [details, setDetails] = useState<Details>(initial);
   const [images, setImages] = useState(() => Object.fromEntries(variants.map((v) => [v.id, v.images])));
   const [hero, setHero] = useState(() => variants.find((v) => v.is_hero)?.id ?? '');
   const [watermark, setWatermark] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const uploaded = useRef<string[]>([]);
-  const saveLabel = useBusyLabel(saving, 'Saving…', 'Save photos and details');
+  const saveLabel = useBusyLabel(saving, 'Saving…', mode === 'edit' ? 'Save photos and details' : 'Save for later');
+  const next = mode === 'edit' ? null : NEXT_STEP[mode];
+  const hasPhoto = variants.some((v) => (v.is_active ?? true) && (images[v.id]?.length ?? 0) > 0);
 
   const touched = () => setSaved(false);
-  const setExtra = (extra: NonNullable<typeof spec.extra>) => {
-    touched();
-    setSpec((s) => ({ ...s, extra }));
-  };
 
-  function save(e: React.FormEvent) {
-    e.preventDefault();
+  /** Saves first; with `then`, the product moves on only after everything on this screen is stored. */
+  function save(then: typeof next) {
     setError(null);
     setSaved(false);
     startSave(async () => {
-      const res = await saveProductMedia({
-        id: productId,
-        description: text,
-        specs: spec,
-        variants: variants.map((v) => ({ id: v.id, images: images[v.id] ?? [], is_hero: v.id === hero })),
-      });
-      if (!res.ok) return setError(res.error);
-      uploaded.current = [];
-      setSaved(true);
-      router.refresh();
+      try {
+        const res = await saveProductMedia({
+          id: productId,
+          ...details,
+          variants: variants.map((v) => ({ id: v.id, images: images[v.id] ?? [], is_hero: v.id === hero })),
+        });
+        if (!res.ok) return setError(res.error);
+        uploaded.current = [];
+        if (then) {
+          const moved = await then.run(productId);
+          if (!moved.ok) return setError(moved.error);
+          showFlash(then.done);
+          refreshPendingCounts();
+          // Published: this page now renders the "Live in Catalogue!" panel with the link to the product.
+          if (mode === 'confirm') {
+            router.refresh();
+            window.scrollTo({ top: 0 });
+          } else {
+            router.push('/pending');
+          }
+          return;
+        }
+        setSaved(true);
+        router.refresh();
+      } catch {
+        setError('That did not save. Check the connection and try again.');
+      }
     });
   }
 
   async function cancel() {
     if (uploaded.current.length) await discardUploads(uploaded.current);
-    router.push('/admin/products');
+    router.push(backHref);
   }
 
   return (
-    <form onSubmit={save} className="flex flex-col gap-4 pb-28 lg:pb-20" noValidate>
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        save(next);
+      }}
+      className="flex flex-col gap-4 pb-28 lg:pb-20"
+      noValidate
+    >
       <Card>
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle>Colours and photos</CardTitle>
           <Checkbox label="Stamp brand and SKU on new photos" checked={watermark} onChange={(e) => setWatermark(e.target.checked)} />
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
+          {variants.length === 0 ? <Alert>This product has no colours yet. Ask the manager to add one.</Alert> : null}
           {variants.map((v) => (
-            <fieldset key={v.id} className="rounded-card border border-line p-3">
-              <legend className="flex items-center gap-2 px-1 text-sm font-semibold">
-                <span className="size-3.5 rounded-full border border-line" style={{ background: v.color_hex || 'var(--tint)' }} />
+            <fieldset key={v.id} className="min-w-0 rounded-card border border-line p-3">
+              <legend className="flex max-w-full items-center gap-2 px-1 text-sm font-semibold">
+                <span className="size-3.5 shrink-0 rounded-full border border-line" style={{ background: v.color_hex || 'var(--tint)' }} />
                 {v.color_name}
-                <span className="font-normal text-muted">{v.variant_sku}</span>
+                <span className="truncate font-normal text-muted">{v.variant_sku}</span>
+                {v.is_active === false ? <span className="rounded-full bg-tint px-2 py-0.5 text-xs font-medium text-muted">Hidden colour</span> : null}
               </legend>
               <VariantImages
                 paths={images[v.id] ?? []}
-                onChange={(next) => {
+                onChange={(list) => {
                   touched();
-                  setImages((all) => ({ ...all, [v.id]: next }));
+                  setImages((all) => ({ ...all, [v.id]: list }));
                 }}
                 signedUrls={signedUrls}
                 skuCode={skuCode}
                 variantSku={v.variant_sku}
-                watermarkText={watermark ? `${formatBrandLabel(brand)} · ${skuCode}` : null}
+                watermarkText={watermark ? `${formatBrandLabel(details.brand)} · ${skuCode}` : null}
                 onUploaded={(p) => uploaded.current.push(p)}
               />
               <label className="mt-3 inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm">
@@ -123,76 +157,40 @@ export function MediaForm({
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Description and specifications</CardTitle>
-          <p className="text-sm text-muted">Shown on the product page to all staff, the warehouse included, so never put a price here.</p>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          <Field label="Description" htmlFor="description" className="sm:col-span-2">
-            <Textarea
-              id="description"
-              rows={4}
-              maxLength={4000}
-              value={text}
-              onChange={(e) => {
-                touched();
-                setText(e.target.value);
-              }}
-            />
-          </Field>
-          {SPEC_FIELDS.map((f) => (
-            <Field key={f.key} label={f.label} htmlFor={`spec-${f.key}`}>
-              <Input
-                id={`spec-${f.key}`}
-                placeholder={f.placeholder}
-                maxLength={f.max}
-                value={spec[f.key] ?? ''}
-                onChange={(e) => {
-                  touched();
-                  setSpec((s) => ({ ...s, [f.key]: e.target.value }));
-                }}
-              />
-            </Field>
-          ))}
-          <div className="flex flex-col gap-3 sm:col-span-2">
-            <p className="text-sm font-medium">
-              More details <span className="font-normal text-muted">(optional, e.g. seat height, load capacity)</span>
-            </p>
-            {(spec.extra ?? []).map((d, i) => (
-              <div key={i} className="flex items-end gap-2">
-                <Field label="Detail" htmlFor={`extra-key-${i}`} className="min-w-0 flex-1">
-                  <Input id={`extra-key-${i}`} maxLength={60} value={d.key} onChange={(e) => setExtra((spec.extra ?? []).map((x, n) => (n === i ? { ...x, key: e.target.value } : x)))} />
-                </Field>
-                <Field label="Value" htmlFor={`extra-value-${i}`} className="min-w-0 flex-1">
-                  <Input id={`extra-value-${i}`} maxLength={300} value={d.value} onChange={(e) => setExtra((spec.extra ?? []).map((x, n) => (n === i ? { ...x, value: e.target.value } : x)))} />
-                </Field>
-                <Button variant="ghost" size="icon" aria-label={`Remove detail ${i + 1}`} onClick={() => setExtra((spec.extra ?? []).filter((_, n) => n !== i))}>
-                  <Trash2 />
-                </Button>
-              </div>
-            ))}
-            {(spec.extra ?? []).length < 20 ? (
-              <Button variant="outline" size="sm" className="self-start" onClick={() => setExtra([...(spec.extra ?? []), { key: '', value: '' }])}>
-                <Plus /> Add detail
-              </Button>
-            ) : null}
-          </div>
-        </CardContent>
-      </Card>
+      <DetailsFields
+        value={details}
+        categorySuggestions={categorySuggestions}
+        onChange={(patch) => {
+          touched();
+          setDetails((d) => ({ ...d, ...patch }));
+        }}
+      />
 
       {error ? <Alert tone="error">{error}</Alert> : null}
 
-      <div className="fixed inset-x-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 rounded-panel border border-line/80 bg-surface/90 shadow-float backdrop-blur-xl lg:inset-x-auto lg:right-6 lg:bottom-5 lg:left-[calc(16rem+1.5rem)]">
+      <div className="fixed inset-x-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 rounded-panel border border-line/80 bg-surface/90 shadow-float backdrop-blur-xl lg:inset-x-auto lg:right-6 lg:bottom-28 lg:left-6">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-2 px-3 py-2.5 lg:px-4">
-          <Button type="submit" disabled={saving}>
-            {saveLabel}
+          <Button type="submit" disabled={saving || (!!next && !hasPhoto)}>
+            {next ? next.label : saveLabel}
           </Button>
-          <Button variant="outline" onClick={cancel} disabled={saving}>
+          {next ? (
+            <Button variant="outline" onClick={() => save(null)} disabled={saving}>
+              {saveLabel}
+            </Button>
+          ) : null}
+          <Button variant="ghost" onClick={cancel} disabled={saving}>
             Cancel
           </Button>
-          <div className="w-full text-sm" aria-live="polite">
-            {error ? <span className="text-danger">Not saved. See the note above.</span> : saved ? <span role="status" className="text-ok">Saved. Staff see the change in the catalogue straight away.</span> : null}
+          <div className="w-full text-sm empty:hidden" aria-live="polite">
+            {error ? (
+              <span className="text-danger">Not saved. See the note above.</span>
+            ) : saved ? (
+              <span role="status" className="text-ok">
+                Saved.
+              </span>
+            ) : next && !hasPhoto ? (
+              <span className="text-muted">Add at least one photo first.</span>
+            ) : null}
           </div>
         </div>
       </div>

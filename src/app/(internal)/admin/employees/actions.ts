@@ -60,7 +60,7 @@ export async function createEmployee(input: unknown): Promise<ActionResult> {
     return { ok: false, error: profileError.message };
   }
 
-  revalidatePath('/admin/employees');
+  revalidatePath('/', 'layout');
   return { ok: true };
 }
 
@@ -154,7 +154,7 @@ export async function setEmployeeActive(id: string, active: boolean): Promise<Ac
   const { error: banError } = await createAdminClient().auth.admin.updateUserById(id, { ban_duration: active ? 'none' : BAN_FOREVER });
   if (banError) return { ok: false, error: banError.message };
 
-  revalidatePath('/admin/employees');
+  revalidatePath('/', 'layout');
   return { ok: true };
 }
 

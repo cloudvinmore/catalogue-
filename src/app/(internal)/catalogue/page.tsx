@@ -3,20 +3,22 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { PackageOpen, ScanLine, SearchX, X } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
-import { brandSplitAllowed, getBrandView, getCategoryChips, getViewer, listCatalogue } from '@/lib/catalogue';
+import { brandSplitAllowed, getBrandView, getCategoryChips, getHeroBannerUrl, getViewer, listCatalogue, type Viewer } from '@/lib/catalogue';
 import { canAccess } from '@/lib/auth/permissions';
 import { canOpen } from '@/lib/nav';
-import { BRAND_VIEW_LABEL, themeForView, type BrandView } from '@/lib/catalogue-shared';
+import { BRAND_VIEW_LABEL, themeForView, type BrandView, type CatalogueSort } from '@/lib/catalogue-shared';
 import { BrandSwitcher } from '@/components/brand-switcher';
 import { BrandThemeSync } from '@/components/brand-theme-sync';
-import { CatalogueChooser } from '@/components/catalogue-chooser';
+import { CatalogueChooser, type ChooserPreview } from '@/components/catalogue-chooser';
 import { CategoryChipRow } from '@/components/category-chips';
+import { PillLinks } from '@/components/pill-links';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
 import { ProductCard } from '@/components/product-card';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Catalogue' };
+export const dynamic = 'force-dynamic';
 
 const PAGE = 36;
 
@@ -28,7 +30,27 @@ const VIEWS: { view: BrandView; dot?: string }[] = [
   { view: 'GENERAL', dot: 'bg-brand-general' },
 ];
 
-type Search = { brand?: string; q?: string; cat?: string; show?: string };
+type Search = { brand?: string; q?: string; cat?: string; show?: string; sort?: string };
+
+const CHOOSER_VIEWS = ['WESTLA', 'WONDERWOOD', 'BOTH', 'GENERAL'] as const satisfies readonly BrandView[];
+
+/**
+ * Photos and counts for the chooser: the owner's hero banner for VESLA / Wonderwud when one is set, else the collection's first
+ * product photo; three product photos per tile; piece counts from the category RPC. Only image URLs and counts leave this
+ * function (listCatalogue already runs the price guard; no price is passed on).
+ */
+async function chooserPreviews(viewer: Viewer): Promise<Record<(typeof CHOOSER_VIEWS)[number], ChooserPreview>> {
+  const [banners, lists, chips] = await Promise.all([
+    Promise.all([getHeroBannerUrl('WESTLA'), getHeroBannerUrl('WONDERWOOD')]),
+    Promise.all(CHOOSER_VIEWS.map((v) => listCatalogue(viewer, { view: v, limit: 4 }))),
+    Promise.all(CHOOSER_VIEWS.map((v) => getCategoryChips(v))),
+  ]);
+  const entries = CHOOSER_VIEWS.map((v, i) => {
+    const photos = lists[i].cards.map((c) => c.heroUrl).filter((u): u is string => Boolean(u));
+    return [v, { image: (i < 2 ? banners[i] : null) ?? photos[0] ?? null, thumbs: photos.slice(0, 3), count: chips[i].reduce((n, c) => n + c.products, 0) }] as const;
+  });
+  return Object.fromEntries(entries) as Record<(typeof CHOOSER_VIEWS)[number], ChooserPreview>;
+}
 
 export default async function CataloguePage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
@@ -39,31 +61,35 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
   const limit = Math.min(Math.max(Number(sp.show) || PAGE, PAGE), 600);
   const q = sp.q?.trim().slice(0, 60) || undefined;
   const cat = sp.cat?.trim().slice(0, 60) || undefined;
-  const [{ cards, hasMore }, categories] = await Promise.all([
-    listCatalogue(viewer, { view, q, category: cat, limit }),
-    getCategoryChips(view),
-  ]);
-
+  const sort: CatalogueSort = sp.sort === 'name' ? 'name' : 'newest';
   // Quick-reference mode: nobody is being presented to and no catalogue was picked or searched yet, so ask which one to browse.
   const split = brandSplitAllowed(viewer);
-  const choosing = split && !viewer.customer && !sp.brand && !q && !cat;
+  const choosing = split && !viewer.customer && !sp.brand && !sp.sort && !q && !cat;
+  // A search, the list under the chooser or "View all" must not hide new stock behind a remembered brand: all brands
+  // unless one is in the address.
+  const listView: BrandView = !sp.brand && (q || choosing || (sp.sort && !viewer.customer)) ? 'BOTH' : view;
+  const [{ cards, hasMore }, categories] = await Promise.all([
+    listCatalogue(viewer, { view: listView, q, category: cat, limit, sort }),
+    getCategoryChips(listView),
+  ]);
+  const previews = choosing ? await chooserPreviews(viewer) : null;
   const showPriceToggle = Boolean(viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
   const showVisitHint = Boolean(!viewer.customer && canOpen(viewer.profile, '/customers/new'));
-  const heading = !split ? 'All products' : choosing ? 'Catalogue' : BRAND_VIEW_LABEL[view];
+  const heading = !split ? 'All products' : choosing ? 'Catalogue' : BRAND_VIEW_LABEL[listView];
 
   const href = (patch: Partial<Search>) => {
     const next = new URLSearchParams();
-    const merged = { brand: view as string, q, cat, ...patch };
+    const merged = { brand: listView as string, q, cat, sort: sort === 'name' ? sort : undefined, ...patch };
     for (const [k, v] of Object.entries(merged)) if (v) next.set(k, String(v));
     return `/catalogue?${next.toString()}`;
   };
 
   return (
     <div className="flex flex-col gap-6">
-      <BrandThemeSync theme={themeForView(view)} override />
+      <BrandThemeSync theme={themeForView(listView)} override />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 translate="no" className={cn('page-title', view === 'WESTLA' && 'tracking-[0.04em] uppercase')}>
+          <h1 translate="no" className={cn('page-title', listView === 'WESTLA' && 'tracking-[0.04em] uppercase')}>
             {heading}
           </h1>
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
@@ -84,18 +110,18 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
       </div>
 
       {!split ? null : choosing ? (
-        <CatalogueChooser current={view} />
+        <CatalogueChooser current={view} previews={previews} />
       ) : (
         <div className="flex flex-col gap-2">
-          <BrandSwitcher current={view} items={VIEWS.map((v) => ({ view: v.view, label: BRAND_VIEW_LABEL[v.view], href: href({ brand: v.view }), dot: v.dot }))} />
-          {view === 'WESTLA' || view === 'WONDERWOOD' ? (
+          <BrandSwitcher current={listView} items={VIEWS.map((v) => ({ view: v.view, label: BRAND_VIEW_LABEL[v.view], href: href({ brand: v.view }), dot: v.dot }))} />
+          {listView === 'WESTLA' || listView === 'WONDERWOOD' ? (
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-              {view === 'WESTLA' ? (
+              {listView === 'WESTLA' ? (
                 <span translate="no" className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.12em] text-primary uppercase">
                   <span className="size-1.5 rounded-full bg-primary" aria-hidden /> Vividly Modern
                 </span>
               ) : null}
-              {view === 'WONDERWOOD' ? (
+              {listView === 'WONDERWOOD' ? (
                 <span translate="no" className="inline-flex items-center gap-1.5 rounded-full border border-gold/25 bg-gold-soft px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.12em] text-gold-ink uppercase">
                   <span className="size-1.5 rounded-full bg-gold" aria-hidden /> Natural character
                 </span>
@@ -107,6 +133,17 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
       )}
 
       {categories.length ? <CategoryChipRow categories={categories} active={cat} brand={split && sp.brand ? view : undefined} /> : null}
+
+      <PillLinks
+        variant="segmented"
+        label="Order of products"
+        layoutId="catalogue-sort"
+        current={sort}
+        items={[
+          { key: 'newest', label: 'Recently Updated', href: href({ sort: 'newest' }) },
+          { key: 'name', label: 'A to Z', href: href({ sort: 'name' }) },
+        ]}
+      />
 
       {q || cat ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -185,8 +222,8 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
       ) : (
         <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 sm:gap-y-10 xl:grid-cols-4">
           {cards.map((c, i) => (
-            <li key={c.id} className="stagger-in flex" style={{ '--i': i } as React.CSSProperties}>
-              <ProductCard card={c} eager={i < 4} showBrand={view === 'BOTH'} />
+            <li key={c.id} className="card-rise flex" style={{ '--i': i } as React.CSSProperties}>
+              <ProductCard card={c} eager={i < 4} showBrand={listView === 'BOTH'} />
             </li>
           ))}
         </ul>

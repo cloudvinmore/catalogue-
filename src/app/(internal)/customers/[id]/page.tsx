@@ -5,19 +5,21 @@ import { ArrowLeft, MessageCircle, Phone } from 'lucide-react';
 import { EndCustomerVisitButton } from '@/components/attending-actions';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
 import { ClaimStatusBadge } from '@/components/claim-status-badge';
+import { CustomerFollowupsPanel } from '@/components/followup-scheduler';
 import { buttonVariants } from '@/components/ui/button';
 import { canWorkOrders } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
 import { navPlacement } from '@/lib/nav';
 import { getActiveCustomer } from '@/lib/customer-session';
 import { getCustomerDetail } from '@/lib/customers';
+import { listCustomerFollowups } from '@/lib/followups';
 import { isGstMockMode } from '@/lib/gst/adapter';
 import { peekGstProfile } from '@/lib/gst/adapter';
 import { CHANNEL_LABEL, SESSION_BRAND_LABEL, type Segment, type SessionBrand } from '@/lib/customer-shared';
 import { HandoverSheet } from '@/components/handover-sheet';
 import { listSalesExecutives } from '@/lib/customers';
 import { CompleteProfileForm } from './complete-profile-form';
-import { cn, safeNextPath } from '@/lib/utils';
+import { safeNextPath } from '@/lib/utils';
 import { CustomerGst, StartVisitButton } from './detail-actions';
 
 export const metadata: Metadata = { title: 'Customer' };
@@ -33,7 +35,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const next = safeNextPath(sp.next, '') || undefined;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const [detail, activeCustomer] = await Promise.all([getCustomerDetail(id), getActiveCustomer()]);
+  const [detail, activeCustomer, followups] = await Promise.all([getCustomerDetail(id), getActiveCustomer(), listCustomerFollowups(id)]);
   if (!detail) notFound();
   const { customer: c, visits, claims, drafts, cardFront, cardBack } = detail;
   // Service-role read of the cache, only after requirePermission above (RLS makes gst_cache admin-only for sessions).
@@ -87,12 +89,12 @@ export default async function CustomerPage({ params, searchParams }: { params: P
               Open catalogue
             </Link>
             {ordersPlacement !== 'bar' ? (
-              <Link href="/orders" className={cn(buttonVariants({ variant: 'outline' }), ordersPlacement === 'side' && 'lg:hidden')}>
+              <Link href="/orders" className={buttonVariants({ variant: 'outline' })}>
                 Their orders
               </Link>
             ) : null}
             <HandoverSheet customerName={c.business_name || c.full_name} className={buttonVariants({ variant: 'outline' })} />
-            <EndCustomerVisitButton />
+            <EndCustomerVisitButton customerName={c.business_name || c.full_name} />
           </div>
         </section>
       ) : (
@@ -158,6 +160,13 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           <p className="mt-1 text-muted">Start a visit from the form, or open this customer from the GST check to run it.</p>
         </section>
       ) : null}
+
+      <CustomerFollowupsPanel
+        customerId={c.id}
+        visitId={isAttendingThis ? activeCustomer?.visitId : null}
+        items={followups}
+        viewerId={profile.id}
+      />
 
       {cardFront || cardBack ? (
         <section className="rounded-card border border-line bg-surface p-5 sm:p-6">

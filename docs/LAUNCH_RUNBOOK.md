@@ -11,7 +11,7 @@ Work top to bottom. Tick each box on the real project, not on `dev:local`.
   where o.pricing_tier = 'DP' and c.segment <> 'B2B_REGISTERED';
   ```
   The new guard covers `RETAIL` and `ARCHITECT_DESIGNER`; a `B2B_UNREGISTERED` row in the result is fine.
-- [ ] New project: paste `supabase/cloud_setup/01_extensions_enums_grants.sql`, then `02_schema.sql`, then `03_policies_rpcs_buckets_seed.sql`, **each as its own query** (regenerate with `npm run cloud:sql` after any migration change). Step 3 ends with one check row: every column should read as its name says. Same content as running `001` … `017` + `seed.sql` in order. Existing project at `007`: run `008` … `017`, each as one run.
+- [ ] New project: paste `supabase/cloud_setup/01_extensions_enums_grants.sql`, then `02_schema.sql`, then `03_policies_rpcs_buckets_seed.sql`, **each as its own query** (regenerate with `npm run cloud:sql` after any migration change). Step 3 ends with one check row: every column should read as its name says. Same content as running `001` … `020` + `seed.sql` in order. Existing project at `007`: run `008` … `020`, each as one run.
 - [ ] Authentication > Sign In / Providers: switch **Allow new users to sign up** off (staff are created only by the owner, managers and the import, all through the service role).
 - [ ] `013_digital_marketing_role_and_media.sql`: role `marketing_staff`, flag `manage_media`, media-only RPCs and policies. Afterwards give the Sales Manager (VN1004) `manage_products` and `manage_media` (re-run the staff import, or use the switches), then add Digital Marketing staff from Team or Staff.
 - [ ] Hero banner videos (`012_hero_banner_videos.sql`): a separate private bucket `hero-videos` (MP4 / WebM, 25 MB) plus its four policies. `product-images` is not changed (product photos stay image-only, 1 MB). The bucket part on its own, if you only need that:
@@ -21,7 +21,7 @@ Work top to bottom. Tick each box on the real project, not on `dev:local`.
   on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
   ```
   Run the whole file anyway: without its policies nobody can upload or play the videos. Also check the project's global upload limit (Storage > Settings) is at least 25 MB.
-- [ ] If you ever re-run `002`–`009`, run `010`, `011` and `013` again afterwards (and `013` after `012`). `002` on its own needs `001` first.
+- [ ] If you ever re-run `002`–`009`, run `010`, `011` and `013` again afterwards (and `013` after `012`). `002` on its own needs `001` first. After re-running any of `002`, `003`, `008`, `009` or `013`–`017`, run `018` again, and run `020` again after any `002`/`008` re-run.
 - [ ] Checks (each should return what the comment says):
   ```sql
   select count(*) from pg_proc where proname in ('search_claimable_orders','handover_customer_visit','claim_link_labels','auth_fail'); -- 4
@@ -109,5 +109,34 @@ Work top to bottom. Tick each box on the real project, not on `dev:local`.
 
 ## Migration 017 (profile photo uploads)
 1. Run `supabase/migrations/017_restrict_avatar_uploads.sql` after 016, as one query. If 002, 014, 015 or 016 is ever re-run, run 017 again.
-2. Check as a sales person without media rights: My account shows the photo with no upload buttons. As their manager: My team can still change it.
+2. Superseded by 018: nobody but Graphics and the owner changes photos.
 
+## Migration 018 (pending verification, staff photo lock)
+1. Back up, then paste `supabase/migrations/018_pending_verification_and_photo_lock.sql` as one query, **before** deploying the app that goes with it (the new app reads `publish_status`). It ends with one check row; `marketing_with_mrp_expect_0` must be 0.
+2. The same run moves any product with a 0 price to "waiting for pricing" and hides it (`products_waiting_for_pricing` in the check row). Price those on Pending.
+3. Decide who is Graphics: a Digital Marketing person, or anyone with "Product images & banners" and without "Manage products" (never a manager). Managers and catalogue editors no longer open Staff photos & IDs.
+4. Checks on a phone (375 px):
+   - [ ] Digital Marketing: dock shows Home, Pending, Products, Banners, Staff IDs; no price anywhere (Network tab included).
+   - [ ] My account shows the ID photo with no upload; My team has no photo upload.
+   - [ ] Manager adds a product without photos → Graphics sees it on Pending, adds a photo, Confirm → it is in the catalogue.
+   - [ ] Graphics sends a draft → manager prices it, Verify & Publish → in the catalogue. Send Back shows the note to Graphics.
+   - [ ] Graphics sends a new staff request → the chosen manager approves with a password → the person signs in and must change it; the photo is on their card.
+   - [ ] Warehouse manager: Pending shows only "Staff to Verify".
+
+## Migration 019 & Migration 020 (pending repair, customer follow-ups, daily pulse)
+1. Apply `supabase/migrations/019_fix_pending_and_recent_products.sql` (if not already applied) and then `supabase/migrations/020_followups_and_daily_pulse.sql` as single queries in the Supabase Cloud SQL Editor.
+2. Verify the summary row returned by 020: `followups_rls_expect_1 = 1`, `followups_policies_expect_4 = 4`, `pulse_fn_expect_1 = 1`.
+3. Checks on Cloud after deploying:
+   - [ ] Quotation & PI PDFs render square line-item thumbnails and Amount in Words cleanly (and still generate cleanly for products without photos).
+   - [ ] `/catalogue/compare` compares 2–3 products cleanly (`Compare (2/3)` tray, aligned specs, MRP-only for Retail/Architect, **zero price row** for Warehouse/Production/Digital Marketing).
+   - [ ] `manage_customers` staff can schedule follow-ups (`Tomorrow`, `In 3 days`, `In 7 days`, `Custom date`) from `/customers/[id]` and when ending a visit; Home shows **Today's Follow-ups** with `Call`, `WhatsApp`, and `Done ✓`.
+   - [ ] Owner (`super_admin`) sees company-wide **Daily pulse**; Managers see own team only; Warehouse / Production / Digital Marketing receive zero rupee figures in Home or `get_daily_pulse()`.
+   - [ ] Bulk multi-angle photo uploader accepts multiple files / drag-and-drop with per-file WebP progress, `◀`/`▶` reorder, and 1-tap `Set as Main Photo`.
+
+## Migration 021 (Accounts verification → Warehouse Despatch & Gate Pass QR → Security Gate Portal)
+1. Apply `supabase/migrations/021_accounts_despatch_gate.sql` as one query in the Supabase Cloud SQL Editor.
+2. Verify the summary row returned by 021: `gate_bucket_expect_1 = 1`, `new_tables_rls_expect_2 = 2`, `new_rpcs_expect_5 = 5`.
+3. Checks on Cloud after deploying:
+   - [ ] **Accounts (`/orders` & `/orders/[id]`):** Offline advances start `Pending verification`; **Verify Payment ✓** marks `Payment Verified · Sent to Warehouse` and creates `GP-YYYY-NNNN` for Warehouse; **Export Verified PIs (.xlsx)** downloads cleanly.
+   - [ ] **Warehouse (`/despatch`):** Shows `Ready to Load`, `Gate Pass Issued`, `Exited Gate`, and read-only `Vehicle Photo Log`; price-free Loading Sheet + `Issue Gate Pass QR` (`INDFURN-GP:<token>`) + `Print Gate Pass Slip` PDF; **ZERO prices/totals anywhere in HTML, RSC, or QR**.
+   - [ ] **Security (`/admin/employees` & `/gate`):** Owner assigns `security_staff` to gate guards (`IN1039` / `IN1040`); `security_staff` lands directly on `/gate` and sees ONLY `/gate` and `/account`; camera captures `< 150 KB` WebP number plate photos into `gate-photos`; `Scan Despatch QR` verifies `INDFURN-GP:<token>` + outgoing plate photo and **`Confirm Gate Exit ✓`** moves the pass to `Exited Gate` and stamps PI `delivered_at`.

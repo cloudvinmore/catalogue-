@@ -1,7 +1,8 @@
+import type { PublishStatus } from '@/lib/publish';
 import type { PermissionSet } from '@/lib/auth/permissions';
 
 /** Owner → Managers → feature-controlled staff. Order = the order roles are offered in pickers. */
-export const INTERNAL_ROLES = ['super_admin', 'manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff', 'marketing_staff'] as const;
+export const INTERNAL_ROLES = ['super_admin', 'manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff', 'marketing_staff', 'security_staff'] as const;
 export const DEALER_ROLES = ['dealer_owner', 'dealer_staff'] as const;
 export type InternalRole = (typeof INTERNAL_ROLES)[number];
 export type UserRole = InternalRole | (typeof DEALER_ROLES)[number];
@@ -18,6 +19,7 @@ export const ROLE_LABEL: Record<UserRole, string> = {
   accounts_staff: 'Accounts',
   production_staff: 'Production',
   marketing_staff: 'Digital Marketing',
+  security_staff: 'Security',
   dealer_owner: 'Dealer owner',
   dealer_staff: 'Dealer staff',
 };
@@ -77,6 +79,10 @@ export interface ProductRow {
   pieces_per_set: number;
   tags: string[];
   is_active: boolean;
+  /** 018: only PUBLISHED products reach the catalogue. */
+  publish_status: PublishStatus;
+  submitted_by: string | null;
+  review_note: string | null;
   created_at: string;
   updated_at: string;
 }

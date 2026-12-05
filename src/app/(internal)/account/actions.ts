@@ -1,8 +1,5 @@
 'use server';
 
-import { removeMedia } from '@/lib/storage-urls';
-import { canEditOwnAvatar } from '@/lib/auth/permissions';
-import { PHOTO_LOCKED } from '@/lib/staff-card-write';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { authorize } from '@/lib/auth/session';
@@ -33,34 +30,22 @@ export async function removePasskey(id: string): Promise<{ ok: boolean; error?: 
 const ownCardSchema = z.strictObject({
   phone: mobile.optional(),
   show_phone_on_card: z.boolean().optional(),
-  avatar_path: z.string().max(200).nullable().optional(),
 });
 
 /**
- * Your OWN phone, card choice and (for those allowed, see canEditOwnAvatar) photo. update_own_card (015) writes only those
- * columns of auth.uid(); there is no way to change a role, flag or the card link from here.
+ * Your OWN phone and card choice. update_own_card (018) writes only those two columns of auth.uid(). Your ID photo is not
+ * yours to change: Graphics & Digital Marketing manage it, and a key such as avatar_path is refused here and in Postgres.
  */
 export async function updateOwnCard(input: unknown): Promise<ActionResult> {
   const auth = await authorize(INTERNAL_ROLES);
   if (!auth.ok) return auth;
   const parsed = ownCardSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'That change is not valid.' };
-  const own = auth.profile.id;
-  const { phone, avatar_path } = parsed.data;
-  // Before Storage or the database is touched. 017 enforces the same rule in Postgres.
-  if (avatar_path !== undefined && !canEditOwnAvatar(auth.profile)) return { ok: false, error: PHOTO_LOCKED };
-  if (avatar_path && !avatar_path.startsWith(`${own}/`)) return { ok: false, error: 'That photo is not valid.' };
-
+  const { phone } = parsed.data;
   const supabase = await createClient();
-  const { data: before } = await supabase.from('profiles').select('avatar_path').eq('id', own).maybeSingle();
   const change = { ...parsed.data, ...(phone === undefined ? {} : { phone: phone || null }) };
   const { error } = await supabase.rpc('update_own_card', { p_change: change });
-  if (error) {
-    if (avatar_path) await removeMedia(supabase, 'staff-avatars', [avatar_path]);
-    return { ok: false, error: 'Your details were not saved.' };
-  }
-  const old = before?.avatar_path;
-  if (avatar_path !== undefined && old && old !== avatar_path) await removeMedia(supabase, 'staff-avatars', [old]);
+  if (error) return { ok: false, error: 'Your details were not saved.' };
   revalidatePath('/', 'layout');
   return { ok: true };
 }

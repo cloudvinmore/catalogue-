@@ -345,8 +345,11 @@ export function HomeHero({
             {BRAND_VIEW_LABEL[view]}
             {copy.tagline ? ` · ${copy.tagline}` : ''}
           </span>
-          <h1 id="hero-h" className="sr-only font-display font-bold tracking-[-0.02em] text-ink md:not-sr-only md:truncate md:text-lg xl:text-[34px] xl:leading-[1.08] xl:text-balance xl:whitespace-normal">
-            {copy.headline}
+          <h1 id="hero-h" className="sr-only font-display font-semibold tracking-[-0.015em] text-ink md:not-sr-only md:truncate md:text-[22px] xl:text-[44px] xl:leading-[1.02] xl:font-medium xl:text-balance xl:whitespace-normal">
+            {/* Re-keyed per slide: the line rises out of a mask each time the photo changes. */}
+            <span key={current} className="mask-reveal block md:truncate xl:whitespace-normal">
+              {copy.headline}
+            </span>
           </h1>
         </div>
 

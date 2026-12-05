@@ -821,3 +821,272 @@ drop policy if exists "staff avatars: editor delete" on storage.objects;
 create policy "staff avatars: editor delete" on storage.objects for delete to authenticated
   using (bucket_id = 'staff-avatars' and app.can_edit_avatar((storage.foldername(name))[1]));
 -- <<< 017:access
+
+-- >>> 018:access
+-- staff_requests: read your own submissions, the ones naming you, or (owner) all. Writes only through the functions above.
+alter table public.staff_requests enable row level security;
+revoke all on public.staff_requests from public, anon, authenticated;
+grant select on public.staff_requests to authenticated;
+grant all on public.staff_requests to service_role;
+drop policy if exists staff_requests_select on public.staff_requests;
+create policy staff_requests_select on public.staff_requests for select to authenticated
+  using (
+    (select app.is_admin())
+    or ((select app.is_internal()) and submitted_by = (select auth.uid()))
+    or ((select app.is_manager()) and target_manager_id = (select auth.uid()))
+  );
+
+-- Catalogue isolation: only published, active products leave these views.
+create or replace view public.products_public with (security_invoker = false) as
+  select p.id, p.sku_code, p.name, p.brand, p.sub_brand, p.categories, p.description,
+         p.specs, p.manufacturer_info, p.pieces_per_set, p.tags, p.is_active,
+         p.created_at, p.updated_at, p.search_text
+    from public.products p
+   where (select auth.uid()) is not null
+     and p.is_active = true
+     and p.publish_status = 'PUBLISHED'
+     and (select app.is_internal());
+
+create or replace view public.product_variants_public with (security_invoker = false) as
+  select v.id, v.product_id, v.variant_sku, v.color_name, v.color_hex, v.images,
+         v.is_hero, v.is_active
+    from public.product_variants v
+    join public.products p on p.id = v.product_id
+   where (select auth.uid()) is not null
+     and v.is_active = true
+     and p.is_active = true
+     and p.publish_status = 'PUBLISHED'
+     and (select app.is_internal());
+
+create or replace view public.products_dealer with (security_invoker = false) as
+  select p.id, p.sku_code, p.name, p.brand, p.sub_brand, p.categories, p.description,
+         p.specs, p.manufacturer_info, p.pieces_per_set, p.tags,
+         case when me.role = 'dealer_owner' then p.dp_price end as dp_price,
+         round(case o.default_markup_type
+                 when 'PERCENT' then p.dp_price * (1 + coalesce(r.custom_markup_override, o.default_markup_value) / 100)
+                 else p.dp_price + coalesce(r.custom_markup_override, o.default_markup_value)
+               end, 2) as marked_up_price
+    from public.products p
+    join public.profiles me on me.id = (select auth.uid())
+    join public.dealer_orgs o on o.id = me.dealer_org_id
+    left join public.dealer_catalogue_rules r on r.dealer_org_id = o.id and r.product_id = p.id
+   where (select auth.uid()) is not null
+     and me.role in ('dealer_owner','dealer_staff')
+     and me.is_active and me.approval_status = 'APPROVED'
+     and p.is_active = true
+     and p.publish_status = 'PUBLISHED'
+     and coalesce(r.is_visible, true)
+     and (p.brand = 'GENERAL' or o.assigned_brand = 'BOTH' or p.brand::text = o.assigned_brand::text);
+
+create or replace view public.products_mrp with (security_invoker = false) as
+  select p.id, p.sku_code, p.name, p.brand, p.sub_brand, p.categories, p.description, p.specs, p.manufacturer_info,
+         p.mrp_price, p.gst_rate, p.pieces_per_set, p.tags, p.is_active, p.created_at, p.updated_at, p.search_text
+    from public.products p
+   where (select auth.uid()) is not null
+     and (select app.has_permission('view_mrp'))
+     and p.is_active = true
+     and p.publish_status = 'PUBLISHED';
+
+revoke all on public.products_public, public.product_variants_public, public.products_dealer, public.products_mrp from public, anon;
+grant select on public.products_public, public.product_variants_public, public.products_dealer, public.products_mrp to authenticated;
+
+-- staff-avatars writes: one rule (app.can_edit_avatar). Every older write policy goes.
+drop policy if exists "staff avatars: leader insert" on storage.objects;
+drop policy if exists "staff avatars: leader update" on storage.objects;
+drop policy if exists "staff avatars: leader delete" on storage.objects;
+drop policy if exists "staff avatars: own insert" on storage.objects;
+drop policy if exists "staff avatars: own update" on storage.objects;
+drop policy if exists "staff avatars: own delete" on storage.objects;
+drop policy if exists "staff avatars: media insert" on storage.objects;
+drop policy if exists "staff avatars: media update" on storage.objects;
+drop policy if exists "staff avatars: media delete" on storage.objects;
+drop policy if exists "staff avatars: editor insert" on storage.objects;
+create policy "staff avatars: editor insert" on storage.objects for insert to authenticated
+  with check (bucket_id = 'staff-avatars' and app.can_edit_avatar((storage.foldername(name))[1]));
+drop policy if exists "staff avatars: editor update" on storage.objects;
+create policy "staff avatars: editor update" on storage.objects for update to authenticated
+  using (bucket_id = 'staff-avatars' and app.can_edit_avatar((storage.foldername(name))[1]))
+  with check (bucket_id = 'staff-avatars' and app.can_edit_avatar((storage.foldername(name))[1]));
+drop policy if exists "staff avatars: editor delete" on storage.objects;
+create policy "staff avatars: editor delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'staff-avatars' and app.can_edit_avatar((storage.foldername(name))[1]));
+
+revoke all on function public.update_own_card(jsonb) from public, anon;
+revoke all on function public.list_staff_for_media() from public, anon;
+revoke all on function public.update_staff_media_profile(uuid, text, text, text, text, boolean, text) from public, anon;
+revoke all on function public.admin_upsert_products(jsonb, boolean) from public, anon;
+revoke all on function public.create_product_draft(jsonb) from public, anon;
+revoke all on function public.update_product_details(uuid, jsonb) from public, anon;
+revoke all on function public.list_products_for_media(boolean) from public, anon;
+revoke all on function public.get_product_for_media(uuid) from public, anon;
+revoke all on function public.confirm_product_media(uuid) from public, anon;
+revoke all on function public.resubmit_product_draft(uuid) from public, anon;
+revoke all on function public.list_active_managers() from public, anon;
+revoke all on function public.submit_staff_request(jsonb) from public, anon;
+revoke all on function public.reject_staff_request(uuid, text) from public, anon;
+revoke all on function public.complete_staff_request(uuid, uuid) from public, anon;
+revoke all on function public.get_pending_verification_counts() from public, anon;
+grant execute on function public.update_own_card(jsonb) to authenticated;
+grant execute on function public.list_staff_for_media() to authenticated;
+grant execute on function public.update_staff_media_profile(uuid, text, text, text, text, boolean, text) to authenticated;
+grant execute on function public.admin_upsert_products(jsonb, boolean) to authenticated, service_role;
+grant execute on function public.create_product_draft(jsonb) to authenticated;
+grant execute on function public.update_product_details(uuid, jsonb) to authenticated;
+grant execute on function public.list_products_for_media(boolean) to authenticated;
+grant execute on function public.get_product_for_media(uuid) to authenticated;
+grant execute on function public.confirm_product_media(uuid) to authenticated;
+grant execute on function public.resubmit_product_draft(uuid) to authenticated;
+grant execute on function public.list_active_managers() to authenticated;
+grant execute on function public.submit_staff_request(jsonb) to authenticated;
+grant execute on function public.reject_staff_request(uuid, text) to authenticated;
+grant execute on function public.complete_staff_request(uuid, uuid) to authenticated;
+grant execute on function public.get_pending_verification_counts() to authenticated;
+
+revoke all on all functions in schema app from public, anon;
+grant execute on all functions in schema app to authenticated, service_role;
+-- <<< 018:access
+
+-- >>> 020:access
+alter table public.customer_followups enable row level security;
+revoke all on public.customer_followups from public, anon;
+grant select, insert, update, delete on public.customer_followups to authenticated, service_role;
+
+drop policy if exists followups_select on public.customer_followups;
+create policy followups_select on public.customer_followups for select to authenticated
+  using ((select app.can_access_followup(assigned_to)));
+
+drop policy if exists followups_insert on public.customer_followups;
+create policy followups_insert on public.customer_followups for insert to authenticated
+  with check ((select app.can_access_followup(assigned_to)) and (created_by is null or created_by = (select auth.uid())));
+
+drop policy if exists followups_update on public.customer_followups;
+create policy followups_update on public.customer_followups for update to authenticated
+  using ((select app.can_access_followup(assigned_to)))
+  with check ((select app.can_access_followup(assigned_to)));
+
+drop policy if exists followups_delete on public.customer_followups;
+create policy followups_delete on public.customer_followups for delete to authenticated
+  using ((select app.is_admin()));
+
+revoke all on function public.get_daily_pulse() from public, anon;
+grant execute on function public.get_daily_pulse() to authenticated;
+
+revoke all on all functions in schema app from public, anon;
+grant execute on all functions in schema app to authenticated, service_role;
+-- <<< 020:access
+
+-- >>> 021:access
+alter table public.despatch_passes enable row level security;
+revoke all on public.despatch_passes from public, anon, authenticated;
+grant all on public.despatch_passes to service_role;
+
+alter table public.gate_vehicle_logs enable row level security;
+revoke all on public.gate_vehicle_logs from public, anon;
+grant select, insert, update, delete on public.gate_vehicle_logs to authenticated, service_role;
+
+drop policy if exists gate_logs_select on public.gate_vehicle_logs;
+create policy gate_logs_select on public.gate_vehicle_logs for select to authenticated
+  using (
+    (select app.is_admin())
+    or (select app.has_permission('gate_security'))
+    or (select app.has_permission('manage_despatch'))
+  );
+
+drop policy if exists gate_logs_insert on public.gate_vehicle_logs;
+create policy gate_logs_insert on public.gate_vehicle_logs for insert to authenticated
+  with check (
+    ((select app.is_admin()) or (select app.has_permission('gate_security')))
+    and logged_by = (select auth.uid())
+  );
+
+drop policy if exists gate_logs_admin_update on public.gate_vehicle_logs;
+create policy gate_logs_admin_update on public.gate_vehicle_logs for update to authenticated
+  using ((select app.is_admin())) with check ((select app.is_admin()));
+
+drop policy if exists gate_logs_admin_delete on public.gate_vehicle_logs;
+create policy gate_logs_admin_delete on public.gate_vehicle_logs for delete to authenticated
+  using ((select app.is_admin()));
+
+drop policy if exists "gate photos: read" on storage.objects;
+create policy "gate photos: read" on storage.objects for select to authenticated
+  using (
+    bucket_id = 'gate-photos'
+    and (
+      (select app.is_admin())
+      or (select app.has_permission('gate_security'))
+      or (select app.has_permission('manage_despatch'))
+    )
+  );
+
+drop policy if exists "gate photos: insert" on storage.objects;
+create policy "gate photos: insert" on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'gate-photos'
+    and ((select app.is_admin()) or (select app.has_permission('gate_security')))
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
+drop policy if exists "gate photos: update" on storage.objects;
+create policy "gate photos: update" on storage.objects for update to authenticated
+  using (
+    bucket_id = 'gate-photos'
+    and ((select app.is_admin()) or (select app.has_permission('gate_security')))
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  )
+  with check (
+    bucket_id = 'gate-photos'
+    and ((select app.is_admin()) or (select app.has_permission('gate_security')))
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
+drop policy if exists "gate photos: delete" on storage.objects;
+create policy "gate photos: delete" on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'gate-photos'
+    and (
+      (select app.is_admin())
+      or ((select app.has_permission('gate_security')) and (storage.foldername(name))[1] = (select auth.uid())::text)
+    )
+  );
+
+drop policy if exists customers_verify_select on public.customers;
+create policy customers_verify_select on public.customers for select to authenticated
+  using ((select app.has_permission('verify_payments')));
+
+drop policy if exists orders_verify_select on public.orders_quotes;
+create policy orders_verify_select on public.orders_quotes for select to authenticated
+  using ((select app.has_permission('verify_payments')));
+
+drop policy if exists items_verify_select on public.order_items;
+create policy items_verify_select on public.order_items for select to authenticated
+  using ((select app.has_permission('verify_payments')));
+
+drop policy if exists payment_links_verify_select on public.payment_links;
+create policy payment_links_verify_select on public.payment_links for select to authenticated
+  using ((select app.has_permission('verify_payments')));
+
+drop policy if exists order_payments_verify_select on public.order_payments;
+create policy order_payments_verify_select on public.order_payments for select to authenticated
+  using ((select app.has_permission('verify_payments')));
+
+revoke all on function public.apply_advance(uuid, numeric, public.payment_mode, text, text, text, uuid, text, jsonb) from public, anon;
+grant execute on function public.apply_advance(uuid, numeric, public.payment_mode, text, text, text, uuid, text, jsonb) to authenticated, service_role;
+
+revoke all on function public.verify_order_payment(uuid, text, text) from public, anon;
+grant execute on function public.verify_order_payment(uuid, text, text) to authenticated;
+
+revoke all on function public.list_warehouse_despatches() from public, anon;
+grant execute on function public.list_warehouse_despatches() to authenticated;
+
+revoke all on function public.update_warehouse_despatch(uuid, jsonb, text, text, text, text, boolean) from public, anon;
+grant execute on function public.update_warehouse_despatch(uuid, jsonb, text, text, text, text, boolean) to authenticated;
+
+revoke all on function public.lookup_gate_pass_by_token(text) from public, anon;
+grant execute on function public.lookup_gate_pass_by_token(text) to authenticated;
+
+revoke all on function public.confirm_gate_despatch_exit(text, text, text, text) from public, anon;
+grant execute on function public.confirm_gate_despatch_exit(text, text, text, text) to authenticated;
+
+revoke all on all functions in schema app from public, anon;
+grant execute on all functions in schema app to authenticated, service_role;
+-- <<< 021:access

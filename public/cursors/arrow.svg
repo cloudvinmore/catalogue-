@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <!-- Desktop default cursor. Hotspot 6 3 (the tip): keep it in step with src/app/globals.css. -->
+  <path d="M6 5V25.4Q6 28 7.62 25.97L12.44 19.9Q13 19.2 13.9 19.22L22.7 19.43Q25.5 19.5 23.36 17.69L7.53 4.29Q6 3 6 5Z"
+    fill="#0D0C0B" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round" paint-order="stroke"/>
+</svg>

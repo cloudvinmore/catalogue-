@@ -1,22 +1,28 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
+import { LogOut } from 'lucide-react';
+import { signOut } from '@/app/login/actions';
 import { AccountMenu } from '@/components/account-menu';
+import { ShellMenu } from '@/components/shell-menu';
 import { GlobalSearch } from '@/components/global-search';
 import { PresentationControls } from '@/components/presentation-controls';
 import { PhoneOrderSheet } from '@/components/phone-order-sheet';
 import { ConnectionBadge } from '@/components/connection-badge';
-import { canAccess } from '@/lib/auth/permissions';
-import { canOpen } from '@/lib/nav';
+import { PendingButton } from '@/components/pending-count';
+import { canAccess, pendingTabs } from '@/lib/auth/permissions';
+import { canOpen, type NavItem } from '@/lib/nav';
 import { TopBarMark } from '@/components/top-bar-mark';
 import type { CategoryChip, PriceMode } from '@/lib/catalogue-shared';
 import type { ActiveCustomer } from '@/lib/customer-shared';
 import { ROLE_LABEL, type SessionProfile } from '@/lib/types';
+import { cn } from '@/lib/utils';
 
 /**
- * 56px glass header (photos scrolling beneath soften into colour): brand mark on the left, Search and the account button on the right.
- * The brand mark alone carries the VESLA / Wonderwud identity (no decorative stripe). Scan lives in the bottom bar / sidebar and
- * Appearance in the account menu (phones, tablets) or the sidebar footer (1024px+), so neither is repeated here. When a customer
- * visit is active, the slim customer strip sits directly below.
+ * 56px glass header (photos scrolling beneath soften into colour), the same on every screen size: brand mark on the left; on the
+ * right, Pending (for everyone with a queue), phone order, Search, the More / Manage menu (pages the dock has no room for),
+ * the account menu and a one-tap Sign out. With Pending there are six controls: below 440px they narrow to 40px (still 44px
+ * tall) and the mark shrinks, so nothing overflows at 375px.
+ * The brand mark alone carries the VESLA / Wonderwud identity. When a customer visit is active, the slim customer strip sits below.
  */
 export function TopBar({
   profile,
@@ -26,6 +32,8 @@ export function TopBar({
   brand,
   draftCount = 0,
   ordersPlacement = null,
+  more = [],
+  manage = [],
 }: {
   profile: SessionProfile;
   categories: CategoryChip[];
@@ -36,26 +44,49 @@ export function TopBar({
   draftCount?: number;
   /** Where Orders already sits in the nav ('bar', 'side' or null); the customer strip only links it where the nav does not. */
   ordersPlacement?: 'bar' | 'side' | null | 'none';
+  /** The top-bar menu's two groups (sideExtraNav, manageNav). */
+  more?: NavItem[];
+  manage?: NavItem[];
 }) {
+  // Everyone with a queue sees its count up here as well as on the dock tab.
+  const pendingButton = pendingTabs(profile).length > 0;
   return (
     <header className="glass sticky top-0 z-30 border-b border-line/70 transition-colors duration-300">
-      <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-3 px-4 md:px-8 lg:px-10">
+      <div
+        className={cn(
+          'mx-auto flex h-14 w-full max-w-[1440px] items-center justify-between gap-3 px-4 md:px-8 lg:px-12',
+          pendingButton && 'max-[439px]:gap-1 max-[439px]:px-3',
+        )}
+      >
+        <div className={cn('min-w-0 overflow-hidden', pendingButton && 'topbar-mark-compact')}>
         <Suspense
           fallback={
-            <Link href="/" translate="no" className="inline-flex h-11 items-center font-display text-xl font-bold tracking-[-0.04em] lowercase text-ink lg:invisible" aria-label="INDFURN home">
-              indfurn.
+            <Link href="/" translate="no" className="wordmark inline-flex h-11 items-center pl-[0.24em] text-[19px] text-ink" aria-label="INDFURN home">
+              INDFURN
             </Link>
           }
         >
           <TopBarMark view={brand} />
         </Suspense>
-        <div className="flex items-center gap-1">
+        </div>
+        <div
+          className={cn(
+            'flex shrink-0 items-center gap-0.5 sm:gap-1',
+            pendingButton &&
+              'max-[439px]:gap-0 max-[439px]:[&>a]:w-10 max-[439px]:[&>button]:w-10 max-[439px]:[&>div>button]:w-10 max-[439px]:[&>div>button]:min-w-10 max-[439px]:[&>div>button]:px-0 max-[439px]:[&>form>button]:w-10',
+          )}
+        >
           <ConnectionBadge />
+          {pendingButton ? <PendingButton /> : null}
           {canAccess(profile, 'manage_customers') ? <PhoneOrderSheet canOpenOrders={canOpen(profile, '/orders')} canCreateOrders={canAccess(profile, 'create_orders')} /> : null}
           {profile.permissions.view_catalogue ? <GlobalSearch categories={categories} /> : null}
-          <div className="lg:hidden">
-            <AccountMenu avatarUrl={profile.avatarUrl} fullName={profile.full_name} role={ROLE_LABEL[profile.role]} department={profile.department} />
-          </div>
+          <ShellMenu more={more} manage={manage} />
+          <AccountMenu avatarUrl={profile.avatarUrl} fullName={profile.full_name} role={ROLE_LABEL[profile.role]} department={profile.department} />
+          <form action={signOut}>
+            <button type="submit" aria-label="Sign out" title="Sign out" className="press-sm flex size-11 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-tint/70 hover:text-ink">
+              <LogOut className="size-[18px]" strokeWidth={1.8} aria-hidden />
+            </button>
+          </form>
         </div>
       </div>
       {priceMode && customer ? (

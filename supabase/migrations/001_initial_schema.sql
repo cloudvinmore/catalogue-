@@ -41,6 +41,10 @@ alter type public.user_role add value if not exists 'production_staff';
 alter type public.user_role add value if not exists 'marketing_staff';
 -- <<< 013:enum
 
+-- >>> 021:enum
+alter type public.user_role add value if not exists 'security_staff';
+-- <<< 021:enum
+
 -- ---------------------------------------------------------------------
 -- Generic triggers
 -- ---------------------------------------------------------------------
@@ -2796,3 +2800,1761 @@ begin
   return new;
 end $$;
 -- <<< 017:schema
+
+-- >>> 018:schema
+-- Graphics / Digital Marketing: media rights without product pricing; never the owner or a manager.
+create or replace function app.is_graphics() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(app.role()::text not in ('super_admin','manager'), false)
+     and app.has_permission('manage_media')
+     and not app.has_permission('manage_products')
+$$;
+
+-- 013 body + one line: Digital Marketing never sees MRP either.
+create or replace function app.effective_permissions(p_role text, p_department text, p_permissions jsonb) returns jsonb
+language plpgsql immutable set search_path = '' as $$
+declare
+  f jsonb := coalesce(p_permissions, '{}'::jsonb);
+  blocked boolean := app.is_price_blocked(p_role, p_department);
+  v_mrp boolean; v_dp boolean;
+  -- Digital Marketing: never any price, customers, orders or product pricing; claims only if switched on.
+  mkt boolean := coalesce(p_role = 'marketing_staff', false);
+begin
+  if p_role = 'super_admin' then
+    return app.default_permissions('super_admin');
+  end if;
+  if not app.is_internal_role(p_role) then
+    return app.default_permissions(null);
+  end if;
+  v_mrp := f->'view_mrp' = 'true'::jsonb and not blocked and not mkt;
+  v_dp  := f->'view_dp'  = 'true'::jsonb and v_mrp;
+  return jsonb_build_object(
+    'view_catalogue',   coalesce(f->'view_catalogue' = 'true'::jsonb, false),
+    'view_mrp',         coalesce(v_mrp, false),
+    'view_dp',          coalesce(v_dp, false),
+    'manage_customers', coalesce(f->'manage_customers' = 'true'::jsonb and not blocked and not mkt, false),
+    'create_orders',    coalesce(f->'create_orders' = 'true'::jsonb and v_mrp, false),
+    'verify_stock',     coalesce(f->'verify_stock' = 'true'::jsonb and v_mrp, false),
+    'log_claims',       coalesce(f->'log_claims' = 'true'::jsonb, false),
+    'manage_products',  coalesce(f->'manage_products' = 'true'::jsonb and v_dp, false),
+    'manage_team',      coalesce(f->'manage_team' = 'true'::jsonb and p_role = 'manager', false),
+    -- product photos and Home banners only. Needs the catalogue, never a price; never warehouse / production.
+    'manage_media',     coalesce(f->'manage_media' = 'true'::jsonb and f->'view_catalogue' = 'true'::jsonb and not blocked, false)
+  );
+end $$;
+
+update public.profiles set permissions = permissions
+ where permissions is distinct from app.effective_permissions(role::text, department, permissions);
+
+-- ---------------------------------------------------------------------
+-- Staff ID photos
+-- ---------------------------------------------------------------------
+-- Folder of staff-avatars the caller may write: the owner any; Graphics a non-owner staff folder or requests/.
+create or replace function app.can_edit_avatar(p_folder text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select app.is_admin() or (app.is_graphics() and (
+    p_folder = 'requests'
+    or exists (select 1 from public.profiles p
+                where p.id::text = p_folder and p.role::text <> 'super_admin' and app.is_internal_role(p.role::text))
+  ))
+$$;
+
+-- 017 body; the photo rule now covers inserts too. A trigger covers every way in.
+create or replace function app.guard_card_fields() returns trigger
+language plpgsql security invoker set search_path = '' as $$
+begin
+  if current_user in ('authenticated', 'anon') then
+    if tg_op = 'INSERT' then
+      new.id_card_token := encode(extensions.gen_random_bytes(24), 'hex');
+    elsif new.id_card_token is distinct from old.id_card_token then
+      raise exception 'The ID card link cannot be changed' using errcode = '42501';
+    end if;
+  end if;
+  -- 018: checked by the signed-in person (auth.uid survives SECURITY DEFINER); SQL editor and service role pass.
+  -- A new account gets no photo from anyone but the owner; Graphics adds it afterwards.
+  if auth.uid() is not null and coalesce(auth.role(), '') <> 'service_role'
+     and ((tg_op = 'INSERT' and new.avatar_path is not null and not app.is_admin())
+       or (tg_op = 'UPDATE' and new.avatar_path is distinct from old.avatar_path and not app.can_edit_avatar(new.id::text))) then
+    raise exception 'ID photos are managed by the Graphics and Digital Marketing team' using errcode = '42501';
+  end if;
+  if new.avatar_path is not null and (tg_op = 'INSERT' or new.avatar_path is distinct from old.avatar_path)
+     and new.avatar_path !~ ('^' || new.id::text || '/[A-Za-z0-9_-]+[.](webp|jpg|jpeg|png)$') then
+    raise exception 'A staff photo must be stored in that person''s own folder' using errcode = '22023';
+  end if;
+  return new;
+end $$;
+
+-- 015 body without the photo: your own phone number and card choice only.
+create or replace function public.update_own_card(p_change jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null or not app.is_internal()
+     or exists (select 1 from public.profiles where id = v_uid and must_change_password) then
+    raise exception 'Sign in again to change your details' using errcode = '42501';
+  end if;
+  if p_change is null or jsonb_typeof(p_change) <> 'object'
+     or (p_change - array['phone','show_phone_on_card']) <> '{}'::jsonb then
+    raise exception 'Only your phone number and card choice can be changed here' using errcode = '42501';
+  end if;
+  if p_change ? 'phone' and p_change->>'phone' is not null and p_change->>'phone' !~ '^[6-9][0-9]{9}$' then
+    raise exception 'Enter a 10-digit mobile number' using errcode = '22023';
+  end if;
+  if p_change ? 'show_phone_on_card' and jsonb_typeof(p_change->'show_phone_on_card') <> 'boolean' then
+    raise exception 'The card choice must be true or false' using errcode = '22023';
+  end if;
+  update public.profiles p set
+    phone              = case when p_change ? 'phone' then p_change->>'phone' else p.phone end,
+    -- the owner has no public card
+    show_phone_on_card = case when p.role::text = 'super_admin' then false
+                              when p_change ? 'show_phone_on_card' then (p_change->>'show_phone_on_card')::boolean
+                              else p.show_phone_on_card end
+   where p.id = v_uid;
+end $$;
+
+-- 016 bodies, now for Graphics and the owner only.
+create or replace function public.list_staff_for_media()
+returns table (id uuid, employee_code text, full_name text, designation text, department text, organisation text, role text,
+               is_active boolean, phone text, show_phone_on_card boolean, avatar_path text, id_card_token text)
+language plpgsql stable security definer set search_path = '' as $$
+#variable_conflict use_column
+begin
+  if auth.uid() is null or not (app.is_graphics() or app.is_admin())
+     or exists (select 1 from public.profiles me where me.id = auth.uid() and me.must_change_password) then
+    raise exception 'You cannot open staff photos' using errcode = '42501';
+  end if;
+  return query
+    select p.id, p.employee_code, p.full_name, p.designation, p.department, p.organisation, p.role::text,
+           p.is_active, p.phone, p.show_phone_on_card, p.avatar_path, p.id_card_token
+      from public.profiles p
+     where p.role::text <> 'super_admin' and app.is_internal_role(p.role::text)
+     order by p.employee_code;
+end $$;
+
+create or replace function public.update_staff_media_profile(
+  p_target_id uuid, p_full_name text, p_designation text, p_organisation text, p_phone text,
+  p_show_phone_on_card boolean, p_avatar_path text)
+returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_old   public.profiles%rowtype;
+  v_name  text := btrim(coalesce(p_full_name, ''));
+  v_desig text := nullif(btrim(coalesce(p_designation, '')), '');
+  v_org   text := nullif(btrim(coalesce(p_organisation, '')), '');
+  v_phone text := nullif(btrim(coalesce(p_phone, '')), '');
+begin
+  if auth.uid() is null or not (app.is_graphics() or app.is_admin())
+     or exists (select 1 from public.profiles me where me.id = auth.uid() and me.must_change_password) then
+    raise exception 'You cannot change staff photos' using errcode = '42501';
+  end if;
+  select * into v_old from public.profiles p where p.id = p_target_id for update;
+  if not found or v_old.role::text = 'super_admin' or not app.is_internal_role(v_old.role::text) then
+    raise exception 'That person cannot be changed here' using errcode = '42501';
+  end if;
+  if length(v_name) < 2 or length(v_name) > 100 then
+    raise exception 'Enter the full name' using errcode = '22023';
+  end if;
+  if length(coalesce(v_desig, '')) > 60 then
+    raise exception 'Designation is too long' using errcode = '22023';
+  end if;
+  -- an older value already on the row may stay as it is; a new one must be valid
+  if v_org is distinct from v_old.organisation and v_org is not null and v_org not in ('Indfurn', 'Vinmore') then
+    raise exception 'Organisation must be Indfurn or Vinmore' using errcode = '22023';
+  end if;
+  if v_phone is distinct from v_old.phone and v_phone is not null and v_phone !~ '^[6-9][0-9]{9}$' then
+    raise exception 'Enter a 10-digit mobile number' using errcode = '22023';
+  end if;
+  if p_avatar_path is not null and p_avatar_path is distinct from v_old.avatar_path
+     and p_avatar_path !~ ('^' || p_target_id::text || '/[A-Za-z0-9_-]+[.](webp|jpg|jpeg|png)$') then
+    raise exception 'A staff photo must be stored in that person''s own folder' using errcode = '22023';
+  end if;
+
+  perform set_config('app.staff_media_target', p_target_id::text, true);
+  update public.profiles p set
+    full_name          = v_name,
+    designation        = v_desig,
+    organisation       = v_org,
+    phone              = v_phone,
+    show_phone_on_card = coalesce(p_show_phone_on_card, false),
+    avatar_path        = p_avatar_path
+   where p.id = p_target_id;
+  perform set_config('app.staff_media_target', '', true);
+  return v_old.avatar_path;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Products: publish status
+-- ---------------------------------------------------------------------
+alter table public.products add column if not exists publish_status text not null default 'PUBLISHED';
+alter table public.products add column if not exists submitted_by uuid references public.profiles(id) on delete set null;
+alter table public.products add column if not exists review_note text;
+
+alter table public.products drop constraint if exists products_publish_status_check;
+alter table public.products add constraint products_publish_status_check
+  check (publish_status in ('PUBLISHED','PENDING_MEDIA','PENDING_PRICING','CHANGES_REQUESTED'));
+alter table public.products drop constraint if exists products_review_note_length;
+alter table public.products add constraint products_review_note_length
+  check (review_note is null or length(review_note) <= 500);
+
+-- A product that already has no price cannot stay live: it moves to "waiting for pricing" and is hidden.
+update public.products set publish_status = 'PENDING_PRICING', is_active = false
+ where publish_status in ('PUBLISHED','PENDING_MEDIA') and (mrp_price <= 0 or dp_price <= 0);
+update public.products set is_active = false where publish_status <> 'PUBLISHED' and is_active;
+
+alter table public.products drop constraint if exists products_prices_vs_status;
+alter table public.products add constraint products_prices_vs_status check (
+  (mrp_price > 0 and dp_price > 0)
+  or (publish_status in ('PENDING_PRICING','CHANGES_REQUESTED') and not is_active)
+);
+-- Anything still waiting is never active, so every existing is_active filter stays safe.
+alter table public.products drop constraint if exists products_pending_is_hidden;
+alter table public.products add constraint products_pending_is_hidden check (publish_status = 'PUBLISHED' or not is_active);
+
+create index if not exists products_pending_idx on public.products (publish_status) where publish_status <> 'PUBLISHED';
+create index if not exists products_submitted_by_idx on public.products (submitted_by) where submitted_by is not null;
+
+-- 009 body + publish_status. A payload without publish_status keeps the stored one (new rows: PUBLISHED); the form
+-- may only ask for PUBLISHED or PENDING_MEDIA; anything not published is saved inactive.
+create or replace function public.admin_upsert_products(p_products jsonb, p_prune_variants boolean default false)
+returns jsonb
+language plpgsql security invoker set search_path = '' as $$
+declare
+  v_prod      jsonb;
+  v_var       jsonb;
+  v_pid       uuid;
+  v_vid       uuid;
+  v_keep      uuid[];
+  v_ids       uuid[] := '{}';
+  v_vcount    int := 0;
+  v_has_hero  boolean;
+  v_status    text;
+begin
+  if not app.has_permission('manage_products') then
+    raise exception 'Only the owner or a catalogue editor can change products' using errcode = '42501';
+  end if;
+  if jsonb_typeof(p_products) <> 'array' then
+    raise exception 'payload must be an array';
+  end if;
+
+  for v_prod in select * from jsonb_array_elements(p_products) loop
+    v_pid := nullif(v_prod->>'id', '')::uuid;
+    v_status := nullif(v_prod->>'publish_status', '');
+    if v_status is not null and v_status not in ('PUBLISHED','PENDING_MEDIA') then
+      raise exception 'A product can be saved as published or sent for photos' using errcode = '22023';
+    end if;
+
+    if v_pid is not null then
+      update public.products set
+        sku_code = v_prod->>'sku_code',
+        name = v_prod->>'name',
+        brand = (v_prod->>'brand')::public.brand_pool,
+        sub_brand = nullif(v_prod->>'sub_brand', ''),
+        categories = coalesce(array(select jsonb_array_elements_text(v_prod->'categories')), '{}'),
+        description = nullif(v_prod->>'description', ''),
+        specs = coalesce(v_prod->'specs', '{}'::jsonb),
+        manufacturer_info = nullif(v_prod->>'manufacturer_info', ''),
+        dp_price = (v_prod->>'dp_price')::numeric,
+        mrp_price = (v_prod->>'mrp_price')::numeric,
+        gst_rate = coalesce((v_prod->>'gst_rate')::numeric, 18),
+        pieces_per_set = coalesce((v_prod->>'pieces_per_set')::int, 1),
+        tags = coalesce(array(select jsonb_array_elements_text(v_prod->'tags')), '{}'),
+        publish_status = coalesce(v_status, publish_status),
+        is_active = coalesce((v_prod->>'is_active')::boolean, true) and coalesce(v_status, publish_status) = 'PUBLISHED',
+        review_note = case when coalesce(v_status, publish_status) = 'CHANGES_REQUESTED' then review_note end,
+        submitted_by = case when v_status = 'PENDING_MEDIA' and publish_status <> 'PENDING_MEDIA' then auth.uid() else submitted_by end
+      where id = v_pid
+      returning id into v_pid;
+      if v_pid is null then
+        raise exception 'Product % not found', v_prod->>'id';
+      end if;
+    else
+      insert into public.products as p (sku_code, name, brand, sub_brand, categories, description, specs,
+        manufacturer_info, dp_price, mrp_price, gst_rate, pieces_per_set, tags, publish_status, is_active, submitted_by)
+      values (
+        v_prod->>'sku_code', v_prod->>'name', (v_prod->>'brand')::public.brand_pool,
+        nullif(v_prod->>'sub_brand', ''),
+        coalesce(array(select jsonb_array_elements_text(v_prod->'categories')), '{}'),
+        nullif(v_prod->>'description', ''), coalesce(v_prod->'specs', '{}'::jsonb),
+        nullif(v_prod->>'manufacturer_info', ''),
+        (v_prod->>'dp_price')::numeric, (v_prod->>'mrp_price')::numeric,
+        coalesce((v_prod->>'gst_rate')::numeric, 18), coalesce((v_prod->>'pieces_per_set')::int, 1),
+        coalesce(array(select jsonb_array_elements_text(v_prod->'tags')), '{}'),
+        coalesce(v_status, 'PUBLISHED'),
+        coalesce((v_prod->>'is_active')::boolean, true) and coalesce(v_status, 'PUBLISHED') = 'PUBLISHED',
+        case when v_status = 'PENDING_MEDIA' then auth.uid() end)
+      on conflict (sku_code) do update set
+        name = excluded.name, brand = excluded.brand, sub_brand = excluded.sub_brand,
+        categories = excluded.categories, description = excluded.description, specs = excluded.specs,
+        manufacturer_info = excluded.manufacturer_info, dp_price = excluded.dp_price,
+        mrp_price = excluded.mrp_price, gst_rate = excluded.gst_rate,
+        pieces_per_set = excluded.pieces_per_set, tags = excluded.tags,
+        publish_status = coalesce(v_status, p.publish_status),
+        is_active = coalesce((v_prod->>'is_active')::boolean, true) and coalesce(v_status, p.publish_status) = 'PUBLISHED'
+      returning p.id into v_pid;
+    end if;
+    v_ids := v_ids || v_pid;
+
+    v_keep := '{}';
+    v_has_hero := exists (select 1 from jsonb_array_elements(coalesce(v_prod->'variants', '[]'::jsonb)) x
+                          where coalesce((x->>'is_hero')::boolean, false));
+    if v_has_hero then
+      update public.product_variants set is_hero = false where product_id = v_pid and is_hero;
+    end if;
+
+    for v_var in select * from jsonb_array_elements(coalesce(v_prod->'variants', '[]'::jsonb)) loop
+      v_vid := nullif(v_var->>'id', '')::uuid;
+      if v_vid is not null then
+        update public.product_variants set
+          variant_sku = v_var->>'variant_sku',
+          color_name = v_var->>'color_name',
+          color_hex = nullif(v_var->>'color_hex', ''),
+          price_delta = coalesce((v_var->>'price_delta')::numeric, 0),
+          images = coalesce(array(select jsonb_array_elements_text(v_var->'images')), '{}'),
+          is_hero = coalesce((v_var->>'is_hero')::boolean, false),
+          is_active = coalesce((v_var->>'is_active')::boolean, true)
+        where id = v_vid and product_id = v_pid
+        returning id into v_vid;
+        if v_vid is null then
+          raise exception 'Variant % does not belong to product %', v_var->>'id', v_prod->>'sku_code';
+        end if;
+      else
+        insert into public.product_variants as pv (product_id, variant_sku, color_name, color_hex,
+          price_delta, images, is_hero, is_active)
+        values (v_pid, v_var->>'variant_sku', v_var->>'color_name', nullif(v_var->>'color_hex', ''),
+          coalesce((v_var->>'price_delta')::numeric, 0),
+          coalesce(array(select jsonb_array_elements_text(v_var->'images')), '{}'),
+          coalesce((v_var->>'is_hero')::boolean, false), coalesce((v_var->>'is_active')::boolean, true))
+        on conflict (variant_sku) do update set
+          color_name = excluded.color_name, color_hex = excluded.color_hex,
+          price_delta = excluded.price_delta,
+          -- bulk import sends no images: keep the existing photos
+          images = case when cardinality(excluded.images) > 0 then excluded.images else pv.images end,
+          is_hero = excluded.is_hero, is_active = excluded.is_active
+          where pv.product_id = excluded.product_id
+        returning pv.id into v_vid;
+        if v_vid is null then
+          raise exception 'Variant SKU % already belongs to another product', upper(v_var->>'variant_sku');
+        end if;
+      end if;
+      v_keep := v_keep || v_vid;
+      v_vcount := v_vcount + 1;
+    end loop;
+
+    if p_prune_variants then
+      delete from public.product_variants where product_id = v_pid and not (id = any (v_keep));
+    end if;
+
+    -- guarantee exactly one hero when the product has variants
+    if not exists (select 1 from public.product_variants where product_id = v_pid and is_hero) then
+      update public.product_variants set is_hero = true
+       where id = (select id from public.product_variants where product_id = v_pid
+                   order by is_active desc, created_at limit 1);
+    end if;
+  end loop;
+
+  return jsonb_build_object('products', cardinality(v_ids), 'variants', v_vcount, 'ids', to_jsonb(v_ids));
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Price-free product work for Graphics. None of these reads out or accepts a price.
+-- ---------------------------------------------------------------------
+create or replace function app.valid_product_specs(p_specs jsonb) returns boolean
+language sql immutable set search_path = '' as $$
+  select case
+    when p_specs is null or jsonb_typeof(p_specs) <> 'object' then false
+    else (select count(*) from jsonb_object_keys(p_specs)) <= 26
+     and not exists (select 1 from jsonb_each(p_specs) e
+                      where jsonb_typeof(e.value) <> 'string' or length(e.key) > 60 or length(e.value #>> '{}') > 300
+                         or e.key like '%₹%' or (e.value #>> '{}') like '%₹%')
+  end
+$$;
+
+create or replace function app.assert_product_details(p jsonb) returns void
+language plpgsql immutable set search_path = '' as $$
+begin
+  if p is null or jsonb_typeof(p) <> 'object' then
+    raise exception 'Product details are missing' using errcode = '22023';
+  end if;
+  if length(btrim(coalesce(p->>'name', ''))) not between 1 and 200 then
+    raise exception 'Enter the product name' using errcode = '22023';
+  end if;
+  if coalesce(p->>'brand', '') not in ('WESTLA','WONDERWOOD','GENERAL') then
+    raise exception 'Choose a brand' using errcode = '22023';
+  end if;
+  if coalesce(jsonb_typeof(p->'categories'), '') <> 'array' then
+    raise exception 'Add at least one category' using errcode = '22023';
+  end if;
+  if jsonb_array_length(p->'categories') not between 1 and 12
+     or exists (select 1 from jsonb_array_elements(p->'categories') c
+                 where jsonb_typeof(c) <> 'string' or length(btrim(c #>> '{}')) not between 1 and 60) then
+    raise exception 'Add 1 to 12 categories' using errcode = '22023';
+  end if;
+  if length(coalesce(p->>'description', '')) > 4000 then
+    raise exception 'Description is too long' using errcode = '22023';
+  end if;
+  if not app.valid_product_specs(coalesce(p->'specs', '{}'::jsonb)) then
+    raise exception 'Specifications must be short text values without prices' using errcode = '22023';
+  end if;
+end $$;
+
+-- Who may do price-free product work: media rights (manage_media or manage_products) and the owner.
+create or replace function app.can_work_product_media() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select (app.can_manage_media() or app.is_admin())
+     and not exists (select 1 from public.profiles me where me.id = (select auth.uid()) and me.must_change_password)
+$$;
+
+-- Graphics creates a product from photos and details. Prices are 0, it is hidden, and it waits for pricing.
+create or replace function public.create_product_draft(p_product jsonb) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid       uuid := auth.uid();
+  v_sku       text;
+  v_id        uuid;
+  v_variants  jsonb;
+  v_var       jsonb;
+  v_ord       bigint;
+  v_vsku      text;
+  v_images    text[];
+  v_photos    int := 0;
+  v_has_hero  boolean;
+  v_hero_done boolean := false;
+  v_is_hero   boolean;
+begin
+  if v_uid is null or not app.can_work_product_media() then
+    raise exception 'You cannot add product drafts' using errcode = '42501';
+  end if;
+  perform app.assert_product_details(p_product);
+  v_sku := upper(btrim(coalesce(p_product->>'sku_code', '')));
+  if v_sku !~ '^[A-Z0-9][A-Z0-9._-]{1,39}$' then
+    raise exception 'Enter a product SKU: letters, numbers, dash, dot or underscore' using errcode = '22023';
+  end if;
+  v_variants := p_product->'variants';
+  if coalesce(jsonb_typeof(v_variants), '') <> 'array' then
+    raise exception 'Add at least one colour' using errcode = '22023';
+  end if;
+  if jsonb_array_length(v_variants) not between 1 and 30 then
+    raise exception 'Add 1 to 30 colours' using errcode = '22023';
+  end if;
+  if exists (select 1 from public.products p where p.sku_code = v_sku) then
+    raise exception 'A product with SKU % already exists', v_sku using errcode = '23505';
+  end if;
+
+  insert into public.products (sku_code, name, brand, categories, description, specs, dp_price, mrp_price, is_active,
+                               publish_status, submitted_by)
+  values (v_sku, btrim(p_product->>'name'), (p_product->>'brand')::public.brand_pool,
+          array(select jsonb_array_elements_text(p_product->'categories')),
+          nullif(btrim(coalesce(p_product->>'description', '')), ''), coalesce(p_product->'specs', '{}'::jsonb),
+          0, 0, false, 'PENDING_PRICING', v_uid)
+  returning id into v_id;
+
+  v_has_hero := exists (select 1 from jsonb_array_elements(v_variants) x where x->'is_hero' = 'true'::jsonb);
+
+  for v_var, v_ord in select t.value, t.ordinality from jsonb_array_elements(v_variants) with ordinality as t loop
+    v_vsku := upper(btrim(coalesce(v_var->>'variant_sku', '')));
+    if v_vsku !~ '^[A-Z0-9][A-Z0-9._-]{1,49}$' then
+      raise exception 'Enter a colour SKU: letters, numbers, dash, dot or underscore' using errcode = '22023';
+    end if;
+    if length(btrim(coalesce(v_var->>'color_name', ''))) not between 1 and 60 then
+      raise exception 'Enter each colour name' using errcode = '22023';
+    end if;
+    if coalesce(v_var->>'color_hex', '') !~ '^(#[0-9A-Fa-f]{6})?$' then
+      raise exception 'Use #RRGGBB for the swatch' using errcode = '22023';
+    end if;
+    if coalesce(jsonb_typeof(v_var->'images'), 'array') <> 'array' then
+      raise exception 'Photos are not in the expected form' using errcode = '22023';
+    end if;
+    v_images := array(select jsonb_array_elements_text(coalesce(v_var->'images', '[]'::jsonb)));
+    -- only fresh uploads: a path another colour already uses is refused (deleting this draft would delete that photo)
+    if cardinality(v_images) > 10
+       or cardinality(v_images) <> (select count(distinct i) from unnest(v_images) i)
+       or exists (select 1 from unnest(v_images) i
+                   where i is null or length(i) > 300 or position('..' in i) > 0
+                      or i !~ '^products/[A-Z0-9._-]+/[A-Z0-9._-]+/[A-Za-z0-9-]+[.]webp$'
+                      or exists (select 1 from public.product_variants x where i = any (x.images))) then
+      raise exception 'Photos must be new uploads, at most 10 per colour' using errcode = '22023';
+    end if;
+    if exists (select 1 from public.product_variants pv where pv.variant_sku = v_vsku) then
+      raise exception 'Colour SKU % is already used', v_vsku using errcode = '23505';
+    end if;
+    v_photos := v_photos + cardinality(v_images);
+    if v_has_hero then
+      v_is_hero := coalesce(v_var->'is_hero' = 'true'::jsonb, false) and not v_hero_done;
+      v_hero_done := v_hero_done or v_is_hero;
+    else
+      v_is_hero := v_ord = 1;
+    end if;
+    insert into public.product_variants (product_id, variant_sku, color_name, color_hex, price_delta, images, is_hero, is_active)
+    values (v_id, v_vsku, btrim(v_var->>'color_name'), nullif(v_var->>'color_hex', ''), 0, v_images, v_is_hero, true);
+  end loop;
+
+  if v_photos = 0 then
+    raise exception 'Add at least one photo' using errcode = '22023';
+  end if;
+  return v_id;
+end $$;
+
+-- Name, brand, categories, description and specifications of any product. Never SKU, price or status.
+create or replace function public.update_product_details(p_product_id uuid, p_details jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null or not app.can_work_product_media() then
+    raise exception 'You are not allowed to edit product details' using errcode = '42501';
+  end if;
+  perform app.assert_product_details(p_details);
+  if (p_details - array['name','brand','categories','description','specs']) <> '{}'::jsonb then
+    raise exception 'Only name, brand, categories, description and specifications can be changed here' using errcode = '42501';
+  end if;
+  update public.products set
+    name        = btrim(p_details->>'name'),
+    brand       = (p_details->>'brand')::public.brand_pool,
+    categories  = array(select jsonb_array_elements_text(p_details->'categories')),
+    description = nullif(btrim(coalesce(p_details->>'description', '')), ''),
+    specs       = coalesce(p_details->'specs', '{}'::jsonb)
+   where id = p_product_id;
+  if not found then
+    raise exception 'Product not found' using errcode = 'P0002';
+  end if;
+end $$;
+
+-- Price-free product list for people who do media work, waiting and hidden products included.
+create or replace function public.list_products_for_media(p_pending_only boolean default false)
+returns table (id uuid, sku_code text, name text, brand text, categories text[], publish_status text, is_active boolean,
+               review_note text, submitted_by uuid, submitted_by_name text, colours int, photos int, hero_path text,
+               updated_at timestamptz)
+language plpgsql stable security definer set search_path = '' as $$
+#variable_conflict use_column
+begin
+  if auth.uid() is null or not app.can_work_product_media() then
+    raise exception 'You cannot open product photos' using errcode = '42501';
+  end if;
+  return query
+    select p.id, p.sku_code::text, p.name::text, p.brand::text, p.categories, p.publish_status, p.is_active, p.review_note,
+           p.submitted_by, s.full_name::text,
+           coalesce(v.colours, 0)::int, coalesce(v.photos, 0)::int, v.hero_path, p.updated_at
+      from public.products p
+      left join public.profiles s on s.id = p.submitted_by
+      left join lateral (
+        select count(*) as colours, sum(cardinality(x.images)) as photos,
+               (array_agg(x.images[1] order by x.is_hero desc, x.variant_sku) filter (where cardinality(x.images) > 0))[1] as hero_path
+          from public.product_variants x where x.product_id = p.id and x.is_active
+      ) v on true
+     where not coalesce(p_pending_only, false) or p.publish_status <> 'PUBLISHED'
+     order by p.updated_at desc
+     limit 1000;
+end $$;
+
+-- One product with its colours, price-free.
+create or replace function public.get_product_for_media(p_product_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if auth.uid() is null or not app.can_work_product_media() then
+    raise exception 'You cannot open product photos' using errcode = '42501';
+  end if;
+  return (
+    select jsonb_build_object(
+             'id', p.id, 'sku_code', p.sku_code, 'name', p.name, 'brand', p.brand, 'sub_brand', p.sub_brand,
+             'categories', p.categories, 'description', p.description, 'specs', p.specs,
+             'publish_status', p.publish_status, 'is_active', p.is_active, 'review_note', p.review_note,
+             'submitted_by', p.submitted_by,
+             'variants', coalesce((
+               select jsonb_agg(jsonb_build_object(
+                        'id', v.id, 'variant_sku', v.variant_sku, 'color_name', v.color_name, 'color_hex', v.color_hex,
+                        'images', v.images, 'is_hero', v.is_hero, 'is_active', v.is_active)
+                      order by v.is_hero desc, v.variant_sku)
+                 from public.product_variants v where v.product_id = p.id), '[]'::jsonb))
+      from public.products p where p.id = p_product_id
+  );
+end $$;
+
+-- Manager priced it first: once a photo is on it, it goes live.
+create or replace function public.confirm_product_media(p_product_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_status text;
+  v_mrp    numeric;
+  v_dp     numeric;
+begin
+  if auth.uid() is null or not app.can_work_product_media() then
+    raise exception 'You are not allowed to publish product photos' using errcode = '42501';
+  end if;
+  select p.publish_status, p.mrp_price, p.dp_price into v_status, v_mrp, v_dp
+    from public.products p where p.id = p_product_id for update;
+  if not found then
+    raise exception 'Product not found' using errcode = 'P0002';
+  end if;
+  if v_status <> 'PENDING_MEDIA' then
+    raise exception 'This product is not waiting for photos' using errcode = '22023';
+  end if;
+  if not exists (select 1 from public.product_variants v
+                  where v.product_id = p_product_id and v.is_active and cardinality(v.images) > 0) then
+    raise exception 'Add at least one photo first' using errcode = '22023';
+  end if;
+  if not (v_mrp > 0 and v_dp > 0) then
+    raise exception 'This product has no price yet. Ask a manager to set it.' using errcode = '22023';
+  end if;
+  update public.products set publish_status = 'PUBLISHED', is_active = true, review_note = null where id = p_product_id;
+end $$;
+
+-- A draft that was sent back goes to pricing again.
+create or replace function public.resubmit_product_draft(p_product_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null or not app.can_work_product_media() then
+    raise exception 'You are not allowed to resubmit products' using errcode = '42501';
+  end if;
+  if not exists (select 1 from public.product_variants v
+                  where v.product_id = p_product_id and v.is_active and cardinality(v.images) > 0) then
+    raise exception 'Add at least one photo first' using errcode = '22023';
+  end if;
+  update public.products set publish_status = 'PENDING_PRICING', review_note = null, submitted_by = auth.uid()
+   where id = p_product_id and publish_status = 'CHANGES_REQUESTED';
+  if not found then
+    raise exception 'This product has not been sent back' using errcode = '22023';
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Staff requests (Graphics submits, the chosen manager or the owner approves)
+-- ---------------------------------------------------------------------
+create table if not exists public.staff_requests (
+  id                 uuid primary key default gen_random_uuid(),
+  employee_code      text not null check (employee_code ~ '^[A-Z0-9][A-Z0-9-]{1,19}$'),
+  full_name          text not null check (length(full_name) between 2 and 100),
+  designation        text check (designation is null or length(designation) <= 60),
+  department         text check (department is null or length(department) <= 60),
+  organisation       text check (organisation is null or organisation in ('Indfurn','Vinmore')),
+  target_role        text not null check (target_role in ('sales_staff','warehouse_staff','accounts_staff','production_staff','marketing_staff')),
+  target_manager_id  uuid not null references public.profiles(id) on delete cascade,
+  phone              text check (phone is null or phone ~ '^[6-9][0-9]{9}$'),
+  show_phone_on_card boolean not null default false,
+  avatar_path        text check (avatar_path is null or avatar_path = 'requests/' || id::text || '.webp'),
+  status             text not null default 'PENDING' check (status in ('PENDING','APPROVED','REJECTED')),
+  submitted_by       uuid references public.profiles(id) on delete set null,
+  reviewed_by        uuid references public.profiles(id) on delete set null,
+  review_note        text check (review_note is null or length(review_note) <= 500),
+  created_at         timestamptz not null default now(),
+  reviewed_at        timestamptz
+);
+create unique index if not exists staff_requests_one_pending_code on public.staff_requests (employee_code) where status = 'PENDING';
+create index if not exists staff_requests_pending_manager_idx on public.staff_requests (target_manager_id) where status = 'PENDING';
+create index if not exists staff_requests_manager_idx on public.staff_requests (target_manager_id);
+create index if not exists staff_requests_submitted_by_idx on public.staff_requests (submitted_by, created_at desc);
+create index if not exists staff_requests_reviewed_by_idx on public.staff_requests (reviewed_by) where reviewed_by is not null;
+
+-- The owner, or the manager the request names (while they may manage a team).
+create or replace function app.can_review_staff_request(p_manager uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select app.is_admin()
+      or (app.is_manager() and app.has_permission('manage_team') and p_manager = (select auth.uid()))
+$$;
+
+-- Names for the "reporting manager" picker: nothing but id, name and department.
+create or replace function public.list_active_managers()
+returns table (id uuid, full_name text, department text)
+language plpgsql stable security definer set search_path = '' as $$
+#variable_conflict use_column
+begin
+  if auth.uid() is null or not (app.is_graphics() or app.is_admin()) then
+    raise exception 'You cannot list managers' using errcode = '42501';
+  end if;
+  return query
+    select p.id, p.full_name::text, p.department::text from public.profiles p
+     where p.role::text = 'manager' and p.is_active and p.approval_status = 'APPROVED'
+       and app.effective_permissions(p.role::text, p.department, p.permissions) -> 'manage_team' = 'true'::jsonb
+     order by p.full_name;
+end $$;
+
+-- No account is created here: the request waits for its manager. The portrait is already at requests/<id>.webp.
+create or replace function public.submit_staff_request(p_request jsonb) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid     uuid := auth.uid();
+  v_id      uuid;
+  v_manager uuid;
+  v_mdept   text;
+  v_code    text;
+  v_name    text;
+  v_role    text;
+begin
+  if v_uid is null or not (app.is_graphics() or app.is_admin())
+     or exists (select 1 from public.profiles me where me.id = v_uid and me.must_change_password) then
+    raise exception 'You cannot submit staff requests' using errcode = '42501';
+  end if;
+  if p_request is null or jsonb_typeof(p_request) <> 'object' then
+    raise exception 'The request is empty' using errcode = '22023';
+  end if;
+  v_id      := nullif(p_request->>'id', '')::uuid;
+  v_manager := nullif(p_request->>'target_manager_id', '')::uuid;
+  v_code    := upper(btrim(coalesce(p_request->>'employee_code', '')));
+  v_name    := btrim(coalesce(p_request->>'full_name', ''));
+  v_role    := coalesce(p_request->>'target_role', '');
+  if v_id is null or v_manager is null then
+    raise exception 'Choose a reporting manager' using errcode = '22023';
+  end if;
+  if v_code !~ '^[A-Z0-9][A-Z0-9-]{1,19}$' then
+    raise exception 'Enter the Staff ID' using errcode = '22023';
+  end if;
+  if length(v_name) not between 2 and 100 then
+    raise exception 'Enter the full name' using errcode = '22023';
+  end if;
+  if v_role not in ('sales_staff','warehouse_staff','accounts_staff','production_staff','marketing_staff') then
+    raise exception 'Choose a role' using errcode = '22023';
+  end if;
+  select p.department into v_mdept from public.profiles p
+   where p.id = v_manager and p.role::text = 'manager' and p.is_active and p.approval_status = 'APPROVED'
+     and app.effective_permissions(p.role::text, p.department, p.permissions) -> 'manage_team' = 'true'::jsonb;
+  if not found then
+    raise exception 'Choose an active manager' using errcode = '22023';
+  end if;
+  if v_role = 'marketing_staff' and coalesce(v_mdept, '') !~* '(sales|marketing)' then
+    raise exception 'Digital Marketing staff join a Sales & Marketing team' using errcode = '22023';
+  end if;
+  if (p_request->>'avatar_path') is distinct from ('requests/' || v_id::text || '.webp') then
+    raise exception 'Add the ID photo' using errcode = '22023';
+  end if;
+  if exists (select 1 from public.profiles p where upper(p.employee_code) = v_code) then
+    raise exception 'Staff ID % is already in use', v_code using errcode = '23505';
+  end if;
+  if exists (select 1 from public.staff_requests r where r.employee_code = v_code and r.status = 'PENDING') then
+    raise exception 'A request for % is already waiting', v_code using errcode = '23505';
+  end if;
+
+  insert into public.staff_requests (id, employee_code, full_name, designation, department, organisation, target_role,
+                                     target_manager_id, phone, show_phone_on_card, avatar_path, submitted_by)
+  values (v_id, v_code, v_name,
+          nullif(btrim(coalesce(p_request->>'designation', '')), ''),
+          coalesce(nullif(btrim(coalesce(p_request->>'department', '')), ''), v_mdept),
+          nullif(btrim(coalesce(p_request->>'organisation', '')), ''),
+          v_role, v_manager,
+          nullif(btrim(coalesce(p_request->>'phone', '')), ''),
+          coalesce(p_request->'show_phone_on_card' = 'true'::jsonb, false),
+          p_request->>'avatar_path', v_uid);
+  return v_id;
+end $$;
+
+-- Returns the portrait path so the server can delete the file.
+create or replace function public.reject_staff_request(p_id uuid, p_note text default null) returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_req public.staff_requests%rowtype;
+begin
+  select * into v_req from public.staff_requests r where r.id = p_id for update;
+  if not found or not app.can_review_staff_request(v_req.target_manager_id) then
+    raise exception 'You cannot review that request' using errcode = '42501';
+  end if;
+  if v_req.status <> 'PENDING' then
+    raise exception 'That request has already been reviewed' using errcode = '22023';
+  end if;
+  update public.staff_requests set status = 'REJECTED', reviewed_by = auth.uid(), reviewed_at = now(),
+         review_note = nullif(btrim(left(coalesce(p_note, ''), 500)), '')
+   where id = p_id;
+  return v_req.avatar_path;
+end $$;
+
+-- Marks a request approved once its account exists, under the right manager.
+create or replace function public.complete_staff_request(p_id uuid, p_profile_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_req public.staff_requests%rowtype;
+begin
+  select * into v_req from public.staff_requests r where r.id = p_id for update;
+  if not found or not app.can_review_staff_request(v_req.target_manager_id) then
+    raise exception 'You cannot review that request' using errcode = '42501';
+  end if;
+  if v_req.status <> 'PENDING' then
+    raise exception 'That request has already been reviewed' using errcode = '22023';
+  end if;
+  if not exists (select 1 from public.profiles p
+                  where p.id = p_profile_id and upper(p.employee_code) = v_req.employee_code
+                    and p.manager_id = v_req.target_manager_id) then
+    raise exception 'The new account does not match this request' using errcode = '22023';
+  end if;
+  update public.staff_requests set status = 'APPROVED', reviewed_by = auth.uid(), reviewed_at = now() where id = p_id;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Badge numbers. Each count is 0 unless the caller is the one who acts on it.
+-- ---------------------------------------------------------------------
+create or replace function public.get_pending_verification_counts() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_uid     uuid := auth.uid();
+  v_media   int := 0;
+  v_pricing int := 0;
+  v_photo   int := 0;
+  v_verify  int := 0;
+begin
+  if v_uid is not null and coalesce(app.is_internal(), false) then
+    if app.is_admin() or app.is_graphics() then
+      -- sent-back drafts are Graphics work too
+      select count(*) into v_media from public.products p where p.publish_status in ('PENDING_MEDIA','CHANGES_REQUESTED');
+      select count(*) into v_photo from public.profiles p
+       where p.is_active and p.avatar_path is null and p.role::text <> 'super_admin' and app.is_internal_role(p.role::text);
+    end if;
+    if app.is_admin() or app.has_permission('manage_products') then
+      select count(*) into v_pricing from public.products p where p.publish_status = 'PENDING_PRICING';
+    end if;
+    if app.is_admin() then
+      select count(*) into v_verify from public.staff_requests r where r.status = 'PENDING';
+    elsif app.can_review_staff_request(v_uid) then
+      select count(*) into v_verify from public.staff_requests r where r.status = 'PENDING' and r.target_manager_id = v_uid;
+    end if;
+  end if;
+  return jsonb_build_object('productsNeedMedia', v_media, 'productsNeedPricing', v_pricing, 'staffNeedPhoto', v_photo,
+                            'staffToVerify', v_verify, 'total', v_media + v_pricing + v_photo + v_verify);
+end $$;
+-- <<< 018:schema
+
+-- >>> 019:schema
+-- Publishing a waiting product always switches it on. Its stored switch is off only because it was waiting, and a save that
+-- carried that old "off" along left a published product that neither /pending nor the catalogue showed.
+create or replace function app.publish_turns_product_on() returns trigger
+language plpgsql security invoker set search_path = '' as $$
+begin
+  if old.publish_status <> 'PUBLISHED' and new.publish_status = 'PUBLISHED' then
+    new.is_active := true;
+    new.review_note := null;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists products_publish_turns_on on public.products;
+create trigger products_publish_turns_on before update on public.products
+  for each row execute function app.publish_turns_product_on();
+
+revoke all on function app.publish_turns_product_on() from public, anon;
+grant execute on function app.publish_turns_product_on() to authenticated, service_role;
+-- <<< 019:schema
+
+-- >>> 020:schema
+create table if not exists public.customer_followups (
+  id           uuid primary key default gen_random_uuid(),
+  customer_id  uuid not null references public.customers(id) on delete cascade,
+  visit_id     uuid references public.customer_visits(id) on delete set null,
+  assigned_to  uuid not null references public.profiles(id) on delete cascade default auth.uid(),
+  due_date     date not null,
+  note         text check (note is null or char_length(note) <= 500),
+  status       text not null default 'OPEN' check (status in ('OPEN', 'DONE', 'DISMISSED')),
+  created_by   uuid references public.profiles(id) on delete set null default auth.uid(),
+  created_at   timestamptz not null default now(),
+  completed_at timestamptz
+);
+create index if not exists customer_followups_due_idx on public.customer_followups (assigned_to, status, due_date);
+create index if not exists customer_followups_customer_idx on public.customer_followups (customer_id, created_at desc);
+
+-- Access predicate for customer follow-ups:
+-- Owner: all; Managers (with manage_customers): self + direct reports; Sales: self only;
+-- Warehouse / Production / Graphics / Security / Dealers: false (zero access).
+create or replace function app.can_access_followup(p_assigned_to uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select auth.uid() is not null
+     and (
+       app.is_admin()
+       or (
+         app.can_manage_customers()
+         and (
+           p_assigned_to = auth.uid()
+           or (
+             app.is_manager()
+             and exists (
+               select 1 from public.profiles t
+                where t.id = p_assigned_to and t.manager_id = auth.uid()
+             )
+           )
+         )
+       )
+     )
+$$;
+
+create or replace function app.guard_followup_write() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid uuid := auth.uid();
+  v_svc boolean := v_uid is null or coalesce(auth.role(), '') = 'service_role';
+begin
+  if new.note is not null then
+    new.note := nullif(btrim(left(new.note, 500)), '');
+  end if;
+
+  if tg_op = 'INSERT' then
+    if not v_svc then
+      new.created_by := v_uid;
+      if not app.is_admin() and not app.is_manager() then
+        new.assigned_to := v_uid;
+      end if;
+    end if;
+    if new.assigned_to is null then
+      new.assigned_to := coalesce(new.created_by, v_uid);
+    end if;
+  else
+    if new.customer_id is distinct from old.customer_id
+       or new.visit_id is distinct from old.visit_id
+       or new.created_by is distinct from old.created_by
+       or new.created_at is distinct from old.created_at then
+      raise exception 'Customer and creation details of a follow-up cannot be changed' using errcode = '42501';
+    end if;
+    if not v_svc and new.assigned_to is distinct from old.assigned_to and not app.is_admin() and not app.is_manager() then
+      raise exception 'Only managers or the owner may reassign a follow-up' using errcode = '42501';
+    end if;
+  end if;
+
+  if new.status = 'OPEN' then
+    new.completed_at := null;
+  elsif new.completed_at is null then
+    new.completed_at := now();
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists customer_followups_guard_write on public.customer_followups;
+create trigger customer_followups_guard_write before insert or update on public.customer_followups
+  for each row execute function app.guard_followup_write();
+
+-- Daily Pulse for Owner (all) and Managers (own + direct team).
+-- Zero rupee figures unless caller holds view_mrp; idle drafts only with create_orders.
+create or replace function public.get_daily_pulse() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_uid           uuid := auth.uid();
+  v_admin         boolean := coalesce(app.is_admin(), false);
+  v_manager       boolean := coalesce(app.is_manager(), false);
+  v_can_cust      boolean := v_admin or coalesce(app.can_manage_customers(), false);
+  v_can_mrp       boolean := v_admin or coalesce(app.has_permission('view_mrp'), false);
+  v_can_orders    boolean := v_admin or coalesce(app.has_permission('create_orders'), false);
+  v_today_date    date := (timezone('Asia/Kolkata', now()))::date;
+  v_today_start   timestamptz := v_today_date::timestamp at time zone 'Asia/Kolkata';
+  v_today_end     timestamptz := v_today_start + interval '1 day';
+  v_week_start    timestamptz := (date_trunc('week', timezone('Asia/Kolkata', now()))::timestamp at time zone 'Asia/Kolkata');
+  v_visits_total  int := 0;
+  v_showroom      int := 0;
+  v_phone         int := 0;
+  v_expo          int := 0;
+  v_field         int := 0;
+  v_conv_count    int := 0;
+  v_conv_total    numeric := 0;
+  v_conv_json     jsonb;
+  v_idle          jsonb := '[]'::jsonb;
+  v_top           jsonb := '[]'::jsonb;
+begin
+  if v_uid is null or not (v_admin or v_manager) then
+    return jsonb_build_object(
+      'allowed', false,
+      'scope', 'none',
+      'visitsToday', jsonb_build_object('total', 0, 'showroom', 0, 'phone', 0, 'expo', 0, 'field', 0),
+      'conversionsWeek', jsonb_build_object('count', 0),
+      'idleDrafts', '[]'::jsonb,
+      'topProducts', '[]'::jsonb
+    );
+  end if;
+
+  if v_can_cust then
+    select count(*)::int,
+           count(*) filter (where cv.channel::text = 'SHOWROOM')::int,
+           count(*) filter (where cv.channel::text = 'PHONE')::int,
+           count(*) filter (where cv.channel::text = 'EXPO')::int,
+           count(*) filter (where cv.channel::text = 'FIELD')::int
+      into v_visits_total, v_showroom, v_phone, v_expo, v_field
+      from public.customer_visits cv
+     where cv.visited_at >= v_today_start
+       and cv.visited_at < v_today_end
+       and (
+         v_admin
+         or exists (
+           select 1 from public.profiles t
+            where t.id = cv.handled_by and (t.id = v_uid or t.manager_id = v_uid)
+         )
+       );
+  end if;
+
+  if v_can_orders or v_can_mrp or v_can_cust then
+    select count(*)::int,
+           coalesce(sum(o.grand_total), 0)
+      into v_conv_count, v_conv_total
+      from public.orders_quotes o
+     where o.locked_at >= v_week_start
+       and app.is_locked_status(o.status)
+       and o.status::text <> 'CANCELLED'
+       and (
+         v_admin
+         or exists (
+           select 1 from public.profiles t
+            where t.id = o.created_by and (t.id = v_uid or t.manager_id = v_uid)
+         )
+       );
+  end if;
+  v_conv_json := jsonb_build_object('count', v_conv_count);
+  if v_can_mrp then
+    v_conv_json := v_conv_json || jsonb_build_object('totalAmount', round(v_conv_total, 2));
+  end if;
+
+  if v_can_orders then
+    select coalesce(jsonb_agg(sub.row_obj order by sub.updated_at asc), '[]'::jsonb)
+      into v_idle
+      from (
+        select o.updated_at,
+               jsonb_build_object(
+                 'id', o.id,
+                 'customerId', o.customer_id,
+                 'customerName', coalesce(nullif(c.business_name, ''), c.full_name),
+                 'whatsappNumber', coalesce(c.whatsapp_number, c.mobile_number),
+                 'daysIdle', greatest(3, floor(extract(epoch from (now() - o.updated_at)) / 86400)::int),
+                 'updatedAt', o.updated_at
+               ) as row_obj
+          from public.orders_quotes o
+          join public.customers c on c.id = o.customer_id
+         where o.status::text = 'DRAFT'
+           and o.updated_at < now() - interval '3 days'
+           and (
+             v_admin
+             or exists (
+               select 1 from public.profiles t
+                where t.id = o.created_by and (t.id = v_uid or t.manager_id = v_uid)
+             )
+           )
+         order by o.updated_at asc
+         limit 5
+      ) sub;
+  end if;
+
+  if v_can_cust or v_can_orders or v_can_mrp then
+    with quoted as (
+      select oi.product_id, count(*)::int as quote_hits
+        from public.order_items oi
+        join public.orders_quotes o on o.id = oi.order_id
+       where oi.product_id is not null
+         and o.created_at >= v_week_start
+         and o.status::text <> 'CANCELLED'
+         and (
+           v_admin
+           or exists (
+             select 1 from public.profiles t
+              where t.id = o.created_by and (t.id = v_uid or t.manager_id = v_uid)
+           )
+         )
+       group by oi.product_id
+    ),
+    visited as (
+      select pid as product_id, count(*)::int as visit_hits
+        from public.customer_visits cv
+        cross join lateral unnest(cv.interested_product_ids) as pid
+       where cv.visited_at >= v_week_start
+         and (
+           v_admin
+           or exists (
+             select 1 from public.profiles t
+              where t.id = cv.handled_by and (t.id = v_uid or t.manager_id = v_uid)
+           )
+         )
+       group by pid
+    ),
+    combined as (
+      select coalesce(q.product_id, v.product_id) as product_id,
+             coalesce(q.quote_hits, 0) as quote_hits,
+             coalesce(v.visit_hits, 0) as visit_hits,
+             (coalesce(q.quote_hits, 0) * 2 + coalesce(v.visit_hits, 0)) as score
+        from quoted q
+        full join visited v on v.product_id = q.product_id
+    )
+    select coalesce(jsonb_agg(sub.prod_obj order by sub.score desc, sub.quote_hits desc, sub.name asc), '[]'::jsonb)
+      into v_top
+      from (
+        select c.score, c.quote_hits, p.name,
+               jsonb_build_object(
+                 'id', p.id,
+                 'skuCode', p.sku_code,
+                 'name', p.name,
+                 'brand', p.brand,
+                 'quoteHits', c.quote_hits,
+                 'visitHits', c.visit_hits
+               ) as prod_obj
+          from combined c
+          join public.products p on p.id = c.product_id
+         where p.is_active = true
+           and p.publish_status = 'PUBLISHED'
+         order by c.score desc, c.quote_hits desc, p.name asc
+         limit 5
+      ) sub;
+  end if;
+
+  return jsonb_build_object(
+    'allowed', true,
+    'scope', case when v_admin then 'all' else 'team' end,
+    'visitsToday', jsonb_build_object('total', v_visits_total, 'showroom', v_showroom, 'phone', v_phone, 'expo', v_expo, 'field', v_field),
+    'conversionsWeek', v_conv_json,
+    'idleDrafts', v_idle,
+    'topProducts', v_top
+  );
+end $$;
+-- <<< 020:schema
+
+-- >>> 021:schema
+-- ---------------------------------------------------------------------
+-- 1. Roles & permissions: add security_staff + verify_payments, manage_despatch, gate_security
+-- ---------------------------------------------------------------------
+alter table public.profiles drop constraint if exists profiles_internal_has_code;
+alter table public.profiles add constraint profiles_internal_has_code check (
+  role::text not in ('super_admin','manager','sales_staff','warehouse_staff','accounts_staff','production_staff','marketing_staff','security_staff')
+  or employee_code is not null
+);
+
+create or replace function app.permission_keys() returns text[]
+language sql immutable set search_path = '' as $$
+  select array[
+    'view_catalogue','view_mrp','view_dp','manage_customers','create_orders','verify_stock',
+    'log_claims','manage_products','manage_team','manage_media',
+    'verify_payments','manage_despatch','gate_security'
+  ]
+$$;
+
+create or replace function app.is_internal_role(p_role text) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(
+    p_role in ('super_admin','manager','sales_staff','warehouse_staff','accounts_staff','production_staff','marketing_staff','security_staff'),
+    false
+  )
+$$;
+
+create or replace function app.is_price_blocked(p_role text, p_department text) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(p_role in ('warehouse_staff','production_staff','security_staff'), false)
+      or (coalesce(p_role, '') <> 'super_admin' and coalesce(p_department, '') ~* '(warehouse|production)')
+$$;
+
+create or replace function app.default_permissions(p_role text) returns jsonb
+language sql immutable set search_path = '' as $$
+  select jsonb_object_agg(k, k = any(case coalesce(p_role, '')
+      when 'super_admin'      then app.permission_keys()
+      when 'manager'          then array['view_catalogue','view_mrp','view_dp','manage_customers','create_orders','verify_stock','log_claims','manage_team']
+      when 'sales_staff'      then array['view_catalogue','view_mrp','view_dp','manage_customers','create_orders','verify_stock','log_claims']
+      when 'accounts_staff'   then array['view_catalogue','view_mrp','view_dp','create_orders','verify_stock','verify_payments']
+      when 'warehouse_staff'  then array['view_catalogue','log_claims','manage_despatch']
+      when 'production_staff' then array['view_catalogue','log_claims']
+      when 'marketing_staff'  then array['view_catalogue','manage_media']
+      when 'security_staff'   then array['gate_security']
+      else array[]::text[] end))
+  from unnest(app.permission_keys()) as k
+$$;
+
+create or replace function app.effective_permissions(p_role text, p_department text, p_permissions jsonb) returns jsonb
+language plpgsql immutable set search_path = '' as $$
+declare
+  f jsonb := coalesce(p_permissions, '{}'::jsonb);
+  blocked boolean := app.is_price_blocked(p_role, p_department);
+  v_mrp boolean; v_dp boolean;
+  mkt boolean := coalesce(p_role = 'marketing_staff', false);
+begin
+  if p_role = 'super_admin' then
+    return app.default_permissions('super_admin');
+  end if;
+  if not app.is_internal_role(p_role) then
+    return app.default_permissions(null);
+  end if;
+  if p_role = 'security_staff' then
+    return jsonb_build_object(
+      'view_catalogue',   false,
+      'view_mrp',         false,
+      'view_dp',          false,
+      'manage_customers', false,
+      'create_orders',    false,
+      'verify_stock',     false,
+      'log_claims',       false,
+      'manage_products',  false,
+      'manage_team',      false,
+      'manage_media',     false,
+      'verify_payments',  false,
+      'manage_despatch',  false,
+      'gate_security',    coalesce(f->'gate_security' = 'true'::jsonb, false)
+    );
+  end if;
+
+  v_mrp := f->'view_mrp' = 'true'::jsonb and not blocked and not mkt;
+  v_dp  := f->'view_dp'  = 'true'::jsonb and v_mrp;
+  return jsonb_build_object(
+    'view_catalogue',   coalesce(f->'view_catalogue' = 'true'::jsonb, false),
+    'view_mrp',         coalesce(v_mrp, false),
+    'view_dp',          coalesce(v_dp, false),
+    'manage_customers', coalesce(f->'manage_customers' = 'true'::jsonb and not blocked and not mkt, false),
+    'create_orders',    coalesce(f->'create_orders' = 'true'::jsonb and v_mrp, false),
+    'verify_stock',     coalesce(f->'verify_stock' = 'true'::jsonb and v_mrp, false),
+    'log_claims',       coalesce(f->'log_claims' = 'true'::jsonb, false),
+    'manage_products',  coalesce(f->'manage_products' = 'true'::jsonb and v_dp, false),
+    'manage_team',      coalesce(f->'manage_team' = 'true'::jsonb and p_role = 'manager', false),
+    'manage_media',     coalesce(f->'manage_media' = 'true'::jsonb and f->'view_catalogue' = 'true'::jsonb and not blocked, false),
+    'verify_payments',  coalesce(f->'verify_payments' = 'true'::jsonb and v_mrp, false),
+    'manage_despatch',  coalesce(f->'manage_despatch' = 'true'::jsonb and not mkt, false),
+    'gate_security',    coalesce(f->'gate_security' = 'true'::jsonb and not mkt, false)
+  );
+end $$;
+
+-- Re-clamp existing profiles and seed Batch 2 defaults for Accounts and Warehouse accounts safely.
+update public.profiles
+   set permissions = jsonb_set(coalesce(permissions, '{}'::jsonb), '{verify_payments}', 'true'::jsonb)
+ where is_active
+   and (role::text = 'accounts_staff' or (role::text = 'manager' and coalesce(department, '') ~* 'account') or upper(coalesce(employee_code, '')) = 'IN1037')
+   and coalesce(permissions->'verify_payments', 'false'::jsonb) <> 'true'::jsonb;
+
+update public.profiles
+   set permissions = jsonb_set(coalesce(permissions, '{}'::jsonb), '{manage_despatch}', 'true'::jsonb)
+ where is_active
+   and (role::text = 'warehouse_staff' or (role::text = 'manager' and coalesce(department, '') ~* 'warehouse') or upper(coalesce(employee_code, '')) = 'IN1026')
+   and coalesce(permissions->'manage_despatch', 'false'::jsonb) <> 'true'::jsonb;
+
+update public.profiles set permissions = permissions
+ where permissions is distinct from app.effective_permissions(role::text, department, permissions);
+
+alter table public.profiles drop constraint if exists profiles_security_ceiling;
+alter table public.profiles add constraint profiles_security_ceiling check (
+  role::text <> 'security_staff'
+  or (
+    coalesce(permissions->'view_catalogue', 'false'::jsonb) = 'false'::jsonb
+    and coalesce(permissions->'view_mrp', 'false'::jsonb) = 'false'::jsonb
+    and coalesce(permissions->'view_dp', 'false'::jsonb) = 'false'::jsonb
+    and coalesce(permissions->'manage_customers', 'false'::jsonb) = 'false'::jsonb
+    and coalesce(permissions->'create_orders', 'false'::jsonb) = 'false'::jsonb
+    and coalesce(permissions->'verify_stock', 'false'::jsonb) = 'false'::jsonb
+    and coalesce(permissions->'manage_products', 'false'::jsonb) = 'false'::jsonb
+    and coalesce(permissions->'manage_media', 'false'::jsonb) = 'false'::jsonb
+    and coalesce(permissions->'verify_payments', 'false'::jsonb) = 'false'::jsonb
+    and coalesce(permissions->'manage_despatch', 'false'::jsonb) = 'false'::jsonb
+  )
+);
+
+-- Allow GP prefix in doc_sequences for Gate Pass numbering (GP-YYYY-NNNN).
+alter table public.doc_sequences drop constraint if exists doc_sequences_prefix_check;
+alter table public.doc_sequences add constraint doc_sequences_prefix_check check (prefix in ('QT', 'PI', 'GP'));
+
+create or replace function app.next_gate_pass_number() returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_year int := extract(year from (now() at time zone 'Asia/Kolkata'))::int;
+  v_next int;
+begin
+  insert into public.doc_sequences as s (prefix, year, last_value)
+  values ('GP', v_year, 1)
+  on conflict (prefix, year) do update set last_value = s.last_value + 1
+  returning s.last_value into v_next;
+  return 'GP-' || v_year || '-' || lpad(v_next::text, 4, '0');
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 2. Accountant Payment Verification on public.order_payments
+-- ---------------------------------------------------------------------
+alter table public.order_payments add column if not exists verified_status text not null default 'PENDING' check (verified_status in ('PENDING', 'VERIFIED', 'REJECTED'));
+alter table public.order_payments add column if not exists verified_by uuid references public.profiles(id) on delete set null;
+alter table public.order_payments add column if not exists verified_at timestamptz;
+alter table public.order_payments add column if not exists verification_note text check (verification_note is null or char_length(verification_note) <= 500);
+create index if not exists order_payments_verified_status_idx on public.order_payments (verified_status, created_at desc);
+
+-- Existing online link payments count as verified; offline advances start PENDING verification.
+update public.order_payments
+   set verified_status = 'VERIFIED',
+       verified_at = coalesce(verified_at, created_at)
+ where mode::text = 'PAYMENT_LINK'
+   and verified_status = 'PENDING'
+   and verified_by is null;
+
+-- ---------------------------------------------------------------------
+-- 3. Warehouse Despatch & Gate Pass QR (public.despatch_passes)
+-- ---------------------------------------------------------------------
+create table if not exists public.despatch_passes (
+  id             uuid primary key default gen_random_uuid(),
+  order_id       uuid not null unique references public.orders_quotes(id) on delete restrict,
+  pass_number    text not null unique,
+  gate_token     text not null unique default encode(extensions.gen_random_bytes(16), 'hex'),
+  status         text not null default 'READY_FOR_PACKING' check (status in ('READY_FOR_PACKING','PACKING','LOADED_GATE_PASS_ISSUED','EXITED_GATE')),
+  packed_items   jsonb not null default '{}'::jsonb check (jsonb_typeof(packed_items) = 'object'),
+  vehicle_number text check (vehicle_number is null or char_length(vehicle_number) <= 24),
+  driver_name    text check (driver_name is null or char_length(driver_name) <= 100),
+  driver_phone   text check (driver_phone is null or char_length(driver_phone) <= 20),
+  warehouse_note text check (warehouse_note is null or char_length(warehouse_note) <= 500),
+  issued_by      uuid references public.profiles(id) on delete set null,
+  issued_at      timestamptz,
+  exited_by      uuid references public.profiles(id) on delete set null,
+  exited_at      timestamptz,
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now()
+);
+create index if not exists despatch_passes_status_idx on public.despatch_passes (status, updated_at desc);
+
+drop trigger if exists despatch_passes_updated_at on public.despatch_passes;
+create trigger despatch_passes_updated_at before update on public.despatch_passes
+  for each row execute function app.set_updated_at();
+
+create or replace function app.ensure_despatch_pass(p_order_id uuid) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  o public.orders_quotes%rowtype;
+  v_id uuid;
+begin
+  select id into v_id from public.despatch_passes where order_id = p_order_id;
+  if v_id is not null then
+    return v_id;
+  end if;
+  select * into o from public.orders_quotes where id = p_order_id;
+  if not found or not app.is_locked_status(o.status) or o.status::text = 'CANCELLED' then
+    return null;
+  end if;
+  if not exists (
+    select 1 from public.order_payments op
+     where op.order_id = p_order_id and op.verified_status = 'VERIFIED'
+  ) then
+    return null;
+  end if;
+
+  insert into public.despatch_passes (order_id, pass_number, status, exited_by, exited_at)
+  values (
+    p_order_id,
+    app.next_gate_pass_number(),
+    case when o.delivered_at is not null then 'EXITED_GATE' else 'READY_FOR_PACKING' end,
+    o.delivered_by,
+    o.delivered_at
+  )
+  on conflict (order_id) do nothing
+  returning id into v_id;
+
+  if v_id is null then
+    select id into v_id from public.despatch_passes where order_id = p_order_id;
+  end if;
+  return v_id;
+end $$;
+
+create or replace function app.unlock_despatch_on_verify() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.verified_status = 'VERIFIED' then
+    perform app.ensure_despatch_pass(new.order_id);
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists order_payments_unlock_despatch on public.order_payments;
+create trigger order_payments_unlock_despatch after insert or update of verified_status on public.order_payments
+  for each row execute function app.unlock_despatch_on_verify();
+
+-- Backfill despatch passes for locked PIs that already have at least one VERIFIED payment.
+do $$
+declare
+  r record;
+begin
+  for r in
+    select distinct o.id
+      from public.orders_quotes o
+      join public.order_payments p on p.order_id = o.id and p.verified_status = 'VERIFIED'
+     where app.is_locked_status(o.status) and o.status::text <> 'CANCELLED'
+  loop
+    perform app.ensure_despatch_pass(r.id);
+  end loop;
+end $$;
+
+-- Update apply_advance so PAYMENT_LINK entries default to VERIFIED and CASH/BANK_TRANSFER start PENDING.
+create or replace function public.apply_advance(
+  p_order uuid, p_amount numeric, p_mode public.payment_mode,
+  p_reference text default null, p_utr text default null, p_method text default null,
+  p_link uuid default null, p_event text default null, p_raw jsonb default null
+) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  o public.orders_quotes;
+  v_paid numeric;
+  v_disc numeric;
+  v_bal numeric;
+  v_status public.order_status;
+  v_pid uuid;
+  v_ver text;
+begin
+  if not app.is_sales_or_admin() and not app.has_permission('verify_payments') and coalesce(auth.role(), '') <> 'service_role' then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  if p_amount is null or p_amount <= 0 then
+    raise exception 'Enter an advance amount above zero' using errcode = 'P0001';
+  end if;
+  select * into o from public.orders_quotes where id = p_order for update;
+  if not found then raise exception 'Order not found' using errcode = 'P0002'; end if;
+
+  if p_event is not null and exists (select 1 from public.order_payments where gateway_event_id = p_event) then
+    return jsonb_build_object('duplicate', true, 'advance_paid', o.advance_paid, 'advance_discount_amount', o.advance_discount_amount,
+                              'balance_payable', o.balance_payable, 'status', o.status);
+  end if;
+  if o.status not in ('PI_LOCKED', 'ADVANCE_PAID') then
+    raise exception 'Advances can be recorded on a locked PI only' using errcode = 'P0001';
+  end if;
+
+  v_paid := round(o.advance_paid + p_amount, 2);
+  v_disc := round(v_paid * o.advance_discount_rate / 100, 2);
+  if o.grand_total - v_paid - v_disc < -0.01 then
+    raise exception 'That advance is more than this order needs. Reduce the amount.' using errcode = 'P0001';
+  end if;
+  v_bal := greatest(0, round(o.grand_total - v_paid - v_disc, 2));
+  if v_bal <= 0.01 then v_bal := 0; end if;
+  v_status := case when v_bal = 0 then 'FULLY_PAID' else 'ADVANCE_PAID' end;
+  v_ver := case when p_mode::text = 'PAYMENT_LINK' then 'VERIFIED' else 'PENDING' end;
+
+  insert into public.order_payments (
+    order_id, mode, amount, reference, utr_number, payment_method, payment_link_id, gateway_event_id,
+    recorded_by, verified_status, verified_at
+  )
+  values (
+    p_order, p_mode, round(p_amount, 2), nullif(btrim(p_reference), ''), nullif(btrim(p_utr), ''),
+    nullif(btrim(p_method), ''), p_link, p_event, auth.uid(),
+    v_ver, case when v_ver = 'VERIFIED' then now() else null end
+  )
+  returning id into v_pid;
+
+  update public.orders_quotes
+     set advance_paid = v_paid, advance_discount_amount = v_disc, balance_payable = v_bal,
+         advance_payment_mode = p_mode, status = v_status
+   where id = p_order;
+
+  if p_link is not null then
+    update public.payment_links
+       set status = 'PAID', paid_at = now(), utr_number = coalesce(nullif(btrim(p_utr), ''), utr_number),
+           payment_method = coalesce(nullif(btrim(p_method), ''), payment_method), raw_webhook = coalesce(p_raw, raw_webhook)
+     where id = p_link;
+  end if;
+
+  return jsonb_build_object('duplicate', false, 'payment_id', v_pid, 'advance_paid', v_paid, 'advance_discount_amount', v_disc,
+                            'balance_payable', v_bal, 'status', v_status, 'verified_status', v_ver);
+end $$;
+
+create or replace function public.verify_order_payment(p_payment_id uuid, p_status text, p_note text default null) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid uuid := auth.uid();
+  v_pay public.order_payments%rowtype;
+  v_note text := nullif(btrim(left(coalesce(p_note, ''), 500)), '');
+  v_pass_id uuid;
+begin
+  if v_uid is null or (not app.is_admin() and not app.has_permission('verify_payments')) then
+    raise exception 'Only accounts staff or the owner may verify payments' using errcode = '42501';
+  end if;
+  if p_status not in ('VERIFIED', 'REJECTED') then
+    raise exception 'Verification status must be VERIFIED or REJECTED' using errcode = '22023';
+  end if;
+
+  select * into v_pay from public.order_payments where id = p_payment_id for update;
+  if not found then
+    raise exception 'Payment not found' using errcode = 'P0002';
+  end if;
+
+  update public.order_payments
+     set verified_status = p_status,
+         verified_by = v_uid,
+         verified_at = now(),
+         verification_note = v_note
+   where id = p_payment_id;
+
+  if p_status = 'VERIFIED' then
+    v_pass_id := app.ensure_despatch_pass(v_pay.order_id);
+  end if;
+
+  return jsonb_build_object(
+    'payment_id', p_payment_id,
+    'order_id', v_pay.order_id,
+    'verified_status', p_status,
+    'despatch_pass_id', v_pass_id
+  );
+end $$;
+
+-- Extract business/party name + short non-numeric city hint; NEVER returns mobile, whatsapp, or GSTIN.
+create or replace function app.despatch_customer_label(p_name text, p_business text, p_shipping text, p_billing text) returns text
+language plpgsql immutable set search_path = '' as $$
+declare
+  v_party text := coalesce(nullif(btrim(p_business), ''), nullif(btrim(p_name), ''), 'Customer');
+  v_addr  text := regexp_replace(coalesce(nullif(btrim(p_shipping), ''), nullif(btrim(p_billing), ''), ''), '\s+', ' ', 'g');
+  v_parts text[];
+  v_part  text;
+  v_city  text := null;
+  v_i     int;
+begin
+  if v_addr <> '' then
+    v_parts := regexp_split_to_array(v_addr, '[,\n]+');
+    if coalesce(array_length(v_parts, 1), 0) >= 1 then
+      for v_i in reverse array_length(v_parts, 1) .. 1 loop
+        v_part := btrim(v_parts[v_i]);
+        v_part := btrim(regexp_replace(v_part, '[0-9]{5,}', '', 'g'));
+        v_part := btrim(regexp_replace(v_part, '[-–\s]+$', ''));
+        if v_part <> '' and v_part !~ '[0-9]{5,}' and lower(v_part) !~ '^(india|kerala)$' and char_length(v_part) between 2 and 36 then
+          v_city := v_part;
+          exit;
+        end if;
+      end loop;
+    end if;
+  end if;
+  if v_city is not null and position(lower(v_city) in lower(v_party)) = 0 then
+    return left(v_party || ' · ' || v_city, 120);
+  end if;
+  return left(v_party, 120);
+end $$;
+
+create or replace function app.despatch_pass_payload(p_pass public.despatch_passes) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  o public.orders_quotes%rowtype;
+  c public.customers%rowtype;
+  v_items jsonb;
+begin
+  select * into o from public.orders_quotes where id = p_pass.order_id;
+  select * into c from public.customers where id = o.customer_id;
+
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'item_id', oi.id,
+        'product_name', oi.name_snapshot,
+        'color_name', oi.color_snapshot,
+        'sku', oi.sku_snapshot,
+        'qty', coalesce(oi.verified_qty, oi.requested_qty),
+        'image_path', coalesce(
+          oi.image_snapshot,
+          (select pv.images[1] from public.product_variants pv where pv.id = oi.variant_id and array_length(pv.images, 1) > 0),
+          (select pv.images[1] from public.product_variants pv where pv.product_id = oi.product_id and array_length(pv.images, 1) > 0 order by pv.is_hero desc limit 1)
+        )
+      )
+      order by oi.created_at, oi.id
+    ),
+    '[]'::jsonb
+  )
+    into v_items
+    from public.order_items oi
+   where oi.order_id = p_pass.order_id
+     and coalesce(oi.verified_qty, oi.requested_qty) > 0;
+
+  return jsonb_build_object(
+    'pass_id', p_pass.id,
+    'pass_number', p_pass.pass_number,
+    'gate_token', p_pass.gate_token,
+    'status', p_pass.status,
+    'doc_number', coalesce(o.doc_number, 'PI'),
+    'customer_label', app.despatch_customer_label(c.full_name, c.business_name, c.shipping_address, c.billing_address),
+    'items', v_items,
+    'packed_items', p_pass.packed_items,
+    'vehicle_number', p_pass.vehicle_number,
+    'driver_name', p_pass.driver_name,
+    'driver_phone', p_pass.driver_phone,
+    'warehouse_note', p_pass.warehouse_note,
+    'issued_at', p_pass.issued_at,
+    'exited_at', p_pass.exited_at,
+    'created_at', p_pass.created_at,
+    'updated_at', p_pass.updated_at
+  );
+end $$;
+
+-- Strictly price-free despatch list for Warehouse / Owner.
+create or replace function public.list_warehouse_despatches() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_uid uuid := auth.uid();
+  v_out jsonb;
+begin
+  if v_uid is null or (not app.is_admin() and not app.has_permission('manage_despatch')) then
+    raise exception 'Warehouse despatch access is required' using errcode = '42501';
+  end if;
+
+  select coalesce(jsonb_agg(app.despatch_pass_payload(dp) order by dp.updated_at desc, dp.created_at desc), '[]'::jsonb)
+    into v_out
+    from public.despatch_passes dp;
+
+  return v_out;
+end $$;
+
+create or replace function public.update_warehouse_despatch(
+  p_pass_id        uuid,
+  p_packed_items   jsonb default null,
+  p_vehicle_number text default null,
+  p_driver_name    text default null,
+  p_driver_phone   text default null,
+  p_warehouse_note text default null,
+  p_issue_pass     boolean default false
+) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid  uuid := auth.uid();
+  v_pass public.despatch_passes%rowtype;
+  v_veh  text;
+  v_drv  text;
+  v_ph   text;
+  v_note text;
+  v_next text;
+begin
+  if v_uid is null or (not app.is_admin() and not app.has_permission('manage_despatch')) then
+    raise exception 'Warehouse despatch access is required' using errcode = '42501';
+  end if;
+
+  select * into v_pass from public.despatch_passes where id = p_pass_id for update;
+  if not found then
+    raise exception 'Despatch pass not found' using errcode = 'P0002';
+  end if;
+  if v_pass.status = 'EXITED_GATE' then
+    raise exception 'This gate pass has already exited the gate' using errcode = 'P0001';
+  end if;
+  if p_packed_items is not null and jsonb_typeof(p_packed_items) <> 'object' then
+    raise exception 'Packed item list must be an object' using errcode = '22023';
+  end if;
+
+  v_veh  := case when p_vehicle_number is null then v_pass.vehicle_number else nullif(upper(btrim(regexp_replace(left(p_vehicle_number, 24), '\s+', ' ', 'g'))), '') end;
+  v_drv  := case when p_driver_name is null then v_pass.driver_name else nullif(btrim(left(p_driver_name, 100)), '') end;
+  v_ph   := case when p_driver_phone is null then v_pass.driver_phone else nullif(regexp_replace(left(p_driver_phone, 20), '[^0-9+ -]', '', 'g'), '') end;
+  v_note := case when p_warehouse_note is null then v_pass.warehouse_note else nullif(btrim(left(p_warehouse_note, 500)), '') end;
+
+  if p_issue_pass then
+    v_next := 'LOADED_GATE_PASS_ISSUED';
+  elsif v_pass.status = 'LOADED_GATE_PASS_ISSUED' then
+    v_next := 'LOADED_GATE_PASS_ISSUED';
+  elsif p_packed_items is not null and p_packed_items <> '{}'::jsonb then
+    v_next := 'PACKING';
+  else
+    v_next := v_pass.status;
+  end if;
+
+  update public.despatch_passes
+     set packed_items   = coalesce(p_packed_items, packed_items),
+         vehicle_number = v_veh,
+         driver_name    = v_drv,
+         driver_phone   = v_ph,
+         warehouse_note = v_note,
+         status         = v_next,
+         issued_by      = case when p_issue_pass then coalesce(issued_by, v_uid) else issued_by end,
+         issued_at      = case when p_issue_pass then coalesce(issued_at, now()) else issued_at end
+   where id = p_pass_id
+   returning * into v_pass;
+
+  return app.despatch_pass_payload(v_pass);
+end $$;
+
+-- Price-free lookup for Security / Warehouse / Owner using either `INDFURN-GP:<token>` or `<token>`.
+create or replace function public.lookup_gate_pass_by_token(p_token text) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_uid   uuid := auth.uid();
+  v_clean text := lower(btrim(regexp_replace(coalesce(p_token, ''), '^indfurn-gp:', '', 'i')));
+  v_pass  public.despatch_passes%rowtype;
+begin
+  if v_uid is null or (not app.is_admin() and not app.has_permission('gate_security') and not app.has_permission('manage_despatch')) then
+    raise exception 'Gate or despatch access is required' using errcode = '42501';
+  end if;
+  if v_clean !~ '^[0-9a-f]{16,64}$' then
+    return null;
+  end if;
+  select * into v_pass from public.despatch_passes where gate_token = v_clean;
+  if not found then
+    return null;
+  end if;
+  return app.despatch_pass_payload(v_pass);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 4. Security Vehicle & Number Plate Photo Log (gate_vehicle_logs + gate-photos bucket)
+-- ---------------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values
+  ('gate-photos', 'gate-photos', false, 1048576, array['image/webp','image/jpeg','image/png'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+create table if not exists public.gate_vehicle_logs (
+  id               uuid primary key default gen_random_uuid(),
+  direction        text not null check (direction in ('IN', 'OUT')),
+  vehicle_number   text not null check (vehicle_number = upper(vehicle_number) and length(vehicle_number) between 4 and 24),
+  plate_photo_path text not null check (plate_photo_path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}[.](webp|jpg|jpeg|png)$'),
+  despatch_pass_id uuid references public.despatch_passes(id) on delete set null,
+  driver_name      text check (driver_name is null or char_length(driver_name) <= 100),
+  purpose          text check (purpose is null or char_length(purpose) <= 200),
+  notes            text check (notes is null or char_length(notes) <= 500),
+  logged_by        uuid references public.profiles(id) on delete set null default auth.uid(),
+  logged_at        timestamptz not null default now()
+);
+create index if not exists gate_vehicle_logs_logged_at_idx on public.gate_vehicle_logs (logged_at desc);
+create index if not exists gate_vehicle_logs_vehicle_idx on public.gate_vehicle_logs (vehicle_number, logged_at desc);
+create index if not exists gate_vehicle_logs_pass_idx on public.gate_vehicle_logs (despatch_pass_id);
+
+create or replace function app.guard_gate_vehicle_log() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid uuid := auth.uid();
+  v_svc boolean := v_uid is null or coalesce(auth.role(), '') = 'service_role';
+begin
+  new.vehicle_number := upper(btrim(regexp_replace(coalesce(new.vehicle_number, ''), '\s+', ' ', 'g')));
+  if new.driver_name is not null then new.driver_name := nullif(btrim(left(new.driver_name, 100)), ''); end if;
+  if new.purpose is not null then new.purpose := nullif(btrim(left(new.purpose, 200)), ''); end if;
+  if new.notes is not null then new.notes := nullif(btrim(left(new.notes, 500)), ''); end if;
+
+  if not v_svc and tg_op = 'INSERT' then
+    new.logged_by := v_uid;
+  end if;
+  if new.logged_by is not null and split_part(new.plate_photo_path, '/', 1) <> new.logged_by::text then
+    raise exception 'Gate number plate photos must be uploaded to your own folder' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists gate_vehicle_logs_guard on public.gate_vehicle_logs;
+create trigger gate_vehicle_logs_guard before insert or update on public.gate_vehicle_logs
+  for each row execute function app.guard_gate_vehicle_log();
+
+create or replace function public.confirm_gate_despatch_exit(
+  p_gate_token       text,
+  p_vehicle_number   text,
+  p_plate_photo_path text,
+  p_notes            text default null
+) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid   uuid := auth.uid();
+  v_clean text := lower(btrim(regexp_replace(coalesce(p_gate_token, ''), '^indfurn-gp:', '', 'i')));
+  v_veh   text := upper(btrim(regexp_replace(left(coalesce(p_vehicle_number, ''), 24), '\s+', ' ', 'g')));
+  v_note  text := nullif(btrim(left(coalesce(p_notes, ''), 500)), '');
+  v_pass  public.despatch_passes%rowtype;
+  v_log   uuid;
+begin
+  if v_uid is null or (not app.is_admin() and not app.has_permission('gate_security')) then
+    raise exception 'Security gate access is required' using errcode = '42501';
+  end if;
+  if v_clean !~ '^[0-9a-f]{16,64}$' then
+    raise exception 'Invalid Gate Pass QR code' using errcode = 'P0001';
+  end if;
+  if char_length(v_veh) < 4 then
+    raise exception 'Enter the vehicle registration number' using errcode = '22023';
+  end if;
+  if p_plate_photo_path is null or split_part(p_plate_photo_path, '/', 1) <> v_uid::text
+     or p_plate_photo_path !~ '^[0-9a-f-]{36}/[0-9a-f-]{36}[.](webp|jpg|jpeg|png)$' then
+    raise exception 'Take a clear number plate photo first' using errcode = '22023';
+  end if;
+
+  select * into v_pass from public.despatch_passes where gate_token = v_clean for update;
+  if not found then
+    raise exception 'Gate Pass QR not found' using errcode = 'P0002';
+  end if;
+  if v_pass.status = 'EXITED_GATE' then
+    raise exception 'Gate Pass % has already exited the gate', v_pass.pass_number using errcode = 'P0001';
+  end if;
+  if v_pass.status <> 'LOADED_GATE_PASS_ISSUED' then
+    raise exception 'Warehouse has not issued Gate Pass % yet', v_pass.pass_number using errcode = 'P0001';
+  end if;
+
+  update public.despatch_passes
+     set status = 'EXITED_GATE',
+         vehicle_number = v_veh,
+         exited_by = v_uid,
+         exited_at = now()
+   where id = v_pass.id
+   returning * into v_pass;
+
+  update public.orders_quotes
+     set delivered_at = now(),
+         delivered_by = v_uid
+   where id = v_pass.order_id
+     and delivered_at is null;
+
+  insert into public.gate_vehicle_logs (direction, vehicle_number, plate_photo_path, despatch_pass_id, driver_name, purpose, notes, logged_by)
+  values ('OUT', v_veh, p_plate_photo_path, v_pass.id, v_pass.driver_name, 'Despatch ' || v_pass.pass_number, v_note, v_uid)
+  returning id into v_log;
+
+  return jsonb_build_object(
+    'pass_id', v_pass.id,
+    'pass_number', v_pass.pass_number,
+    'vehicle_number', v_veh,
+    'log_id', v_log,
+    'exited_at', v_pass.exited_at
+  );
+end $$;
+-- <<< 021:schema

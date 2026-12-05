@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { createClient } from '@/lib/supabase/server';
 import { requirePermission } from '@/lib/auth/session';
+import { listPublicVariants } from '@/lib/products';
 import type { Brand } from '@/lib/types';
 import { QrStudio, type StudioProduct } from './qr-studio';
 
@@ -11,13 +12,13 @@ export default async function QrStudioPage() {
   await requirePermission('manage_products');
   const supabase = await createClient();
   // Price-free views: the studio never needs prices.
-  const [{ data: products }, { data: variants }] = await Promise.all([
-    supabase.from('products_public').select('id, sku_code, name, brand, sub_brand, pieces_per_set').order('sku_code').limit(2000),
-    supabase.from('product_variants_public').select('id, product_id, variant_sku, color_name, color_hex, is_hero').order('variant_sku').limit(10000),
+  const [{ data: products }, variants] = await Promise.all([
+    supabase.from('products_public').select('id, sku_code, name, brand, sub_brand, categories, pieces_per_set').order('sku_code').limit(2000),
+    listPublicVariants(),
   ]);
 
   const byProduct = new Map<string, StudioProduct['variants']>();
-  for (const v of variants ?? []) {
+  for (const v of variants) {
     const list = byProduct.get(v.product_id) ?? [];
     list.push({ id: v.id, variant_sku: v.variant_sku, color_name: v.color_name, color_hex: v.color_hex });
     byProduct.set(v.product_id, list);
@@ -28,6 +29,7 @@ export default async function QrStudioPage() {
     name: p.name,
     brand: p.brand as Brand,
     sub_brand: p.sub_brand,
+    categories: p.categories,
     pieces_per_set: p.pieces_per_set,
     variants: byProduct.get(p.id) ?? [],
   }));

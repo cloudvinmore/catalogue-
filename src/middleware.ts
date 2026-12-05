@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
-import { MEDIA_ACCESS, effectivePermissions, type Permission } from '@/lib/auth/permissions';
+import { MEDIA_ACCESS, effectivePermissions, isGraphics, type Permission } from '@/lib/auth/permissions';
 import { BRAND_COOKIE, parseBrandView } from '@/lib/catalogue-shared';
 import { safeNextPath } from '@/lib/utils';
 import { contentSecurityPolicy } from '@/lib/csp';
@@ -24,20 +24,22 @@ const PUBLIC_APP_FILES = ['/manifest.webmanifest', '/owner/manifest.webmanifest'
 /**
  * Role / flag gates, checked here as well as in the server layouts, pages and actions (defence in depth). First match wins, so
  * the narrower prefixes come before /admin: a catalogue editor (manage_products, never warehouse or production: SQL
- * ceiling) opens products, bulk import, Home banners, QR stickers and staff photos, and every other /admin page (staff, leads, claims,
- * settings, anything added later) stays the owner's. Layouts also check the manage_team flag for /team.
+ * ceiling) opens products, bulk import, Home banners and QR stickers; Graphics opens products, banners and staff photos; every
+ * other /admin page (staff, leads, claims, settings, anything added later) stays the owner's. Layouts also check manage_team for /team.
  */
-type Gate = { prefix: string; roles: readonly string[]; permission?: readonly Permission[] };
+type Gate = { prefix: string; roles: readonly string[]; permission?: readonly Permission[]; graphics?: boolean };
 const ROLE_GATES: Gate[] = [
   // Creating and bulk-importing products (prices) stays manage_products; the rest of /admin/products also admits manage_media.
   { prefix: '/admin/products/new', roles: ['super_admin'], permission: ['manage_products'] },
   { prefix: '/admin/products/import', roles: ['super_admin'], permission: ['manage_products'] },
   { prefix: '/admin/products', roles: ['super_admin'], permission: MEDIA_ACCESS },
   { prefix: '/admin/qr-studio', roles: ['super_admin'], permission: ['manage_products'] },
-  // Staff portraits and card details (016): media people and the owner. Every other /admin/* page below stays the owner's.
-  { prefix: '/admin/staff-media', roles: ['super_admin'], permission: MEDIA_ACCESS },
+  // Staff portraits and card details (018): Graphics & Digital Marketing and the owner. Every other /admin/* page below stays the owner's.
+  { prefix: '/admin/staff-media', roles: ['super_admin'], graphics: true },
   { prefix: '/admin', roles: ['super_admin'] },
   { prefix: '/team', roles: ['super_admin', 'manager'] },
+  { prefix: '/despatch', roles: ['super_admin'], permission: ['manage_despatch'] },
+  { prefix: '/gate', roles: ['super_admin'], permission: ['gate_security'] },
 ];
 
 function gateFor(pathname: string) {
@@ -150,11 +152,15 @@ async function handle(request: NextRequest): Promise<NextResponse> {
   if (gate) {
     const { data: me } = await supabase.from('profiles').select('role, department, permissions, is_active, approval_status').eq('id', userId!).maybeSingle();
     // Effective flags: stored flags with the role / department ceilings applied (same rules as app.effective_permissions).
+    const flags = me ? effectivePermissions(me.role, me.department, me.permissions) : null;
     const allowed =
       !!me &&
+      !!flags &&
       me.is_active &&
       me.approval_status === 'APPROVED' &&
-      (gate.roles.includes(me.role) || !!gate.permission?.some((p) => effectivePermissions(me.role, me.department, me.permissions)[p]));
+      (gate.roles.includes(me.role) ||
+        !!gate.permission?.some((p) => flags[p]) ||
+        (!!gate.graphics && isGraphics({ role: me.role, permissions: flags })));
     if (!allowed) {
       const redirect = redirectTo(request, '/?denied=1');
       response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
@@ -178,6 +184,7 @@ async function handle(request: NextRequest): Promise<NextResponse> {
 // own bearer token, so middleware (a session refresh per proxied photo) is skipped there. Its body limit for claim videos is
 // raised in next.config.ts. With a real Supabase the path is simply a 404. The app-install files (staff manifest, service worker,
 // offline page, icons) skip middleware too; /owner/manifest.webmanifest goes through it and is let in by PUBLIC_APP_FILES.
+// cursors/ holds the two desktop cursor images, which the sign-in doors need before there is a session.
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|sw.js|offline.html|apple-touch-icon.png|icons/|robots.txt|api/local-supabase/).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|sw.js|offline.html|apple-touch-icon.png|icons/|cursors/|robots.txt|api/local-supabase/).*)'],
 };

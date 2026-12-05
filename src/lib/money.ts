@@ -20,6 +20,54 @@ export function formatRsPlain(value: number): string {
   return `Rs. ${new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)}`;
 }
 
+const ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+
+function wordsBelowThousand(n: number): string {
+  const parts: string[] = [];
+  if (n >= 100) {
+    parts.push(`${ONES[Math.floor(n / 100)]} Hundred`);
+    n %= 100;
+  }
+  if (n >= 20) {
+    parts.push(TENS[Math.floor(n / 10)]);
+    if (n % 10 > 0) parts.push(ONES[n % 10]);
+  } else if (n > 0) {
+    parts.push(ONES[n]);
+  }
+  return parts.join(' ');
+}
+
+function integerToIndianWords(n: number): string {
+  if (n === 0) return 'Zero';
+  const scales: [number, string][] = [
+    [10_000_000, 'Crore'],
+    [100_000, 'Lakh'],
+    [1_000, 'Thousand'],
+  ];
+  const parts: string[] = [];
+  let rem = n;
+  for (const [unit, label] of scales) {
+    if (rem >= unit) {
+      const q = Math.floor(rem / unit);
+      rem %= unit;
+      parts.push(`${integerToIndianWords(q)} ${label}`);
+    }
+  }
+  if (rem > 0) parts.push(wordsBelowThousand(rem));
+  return parts.join(' ');
+}
+
+/** Convert an INR amount into Indian numbering words for Quotation & PI PDFs (e.g. "INR One Lakh Two Thousand Only"). */
+export function amountInWordsINR(value: number): string {
+  if (!Number.isFinite(value) || value < 0) return 'INR Zero Only';
+  const totalPaise = Math.round(value * 100);
+  const wholeRupees = Math.floor(totalPaise / 100);
+  const remPaise = totalPaise % 100;
+  const base = `INR ${integerToIndianWords(wholeRupees)}`;
+  return remPaise > 0 ? `${base} and ${wordsBelowThousand(remPaise)} Paise Only` : `${base} Only`;
+}
+
 /* ------------------------------------------------------------------------------------------------
  * Orders (Milestone 5). Prices are GST-EXCLUSIVE ("GST extra"):
  *   net unit    = base minus the manual discount (PERCENT of base, or FIXED rupees off EACH unit)

@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { ImageOff, Pencil, TriangleAlert } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
+import { CompareToggle } from '@/components/compare-tray';
 import { EASE_ARCH, GLIDE } from '@/components/motion/presets';
 import { formatBrandLabel, type DetailVariant, type Price, type ProductDetail } from '@/lib/catalogue-shared';
 import { formatINR } from '@/lib/money';
@@ -51,8 +52,8 @@ export function ProductShowcase({ product, initialSku, mode, negotiation, canCla
           <AnimatePresence initial={false} mode="popLayout">
             <m.div
               key={active?.id ?? 'none'}
-              initial={{ opacity: 0, scale: 1.015 }}
-              animate={{ opacity: 1, scale: 1, transition: { duration: 0.3, ease: EASE_ARCH } }}
+              initial={{ opacity: 0, scale: 1.04, x: 14 }}
+              animate={{ opacity: 1, scale: 1, x: 0, transition: { type: 'spring', stiffness: 260, damping: 30, mass: 0.8, opacity: { duration: 0.3, ease: EASE_ARCH } } }}
               exit={{ opacity: 0, transition: { duration: 0.2, ease: EASE_ARCH } }}
             >
               <Gallery key={active?.id ?? 'none'} ringId={`thumb-ring-${active?.id ?? 'none'}`} images={active?.images ?? []} alt={`${product.name}${active ? ` in ${active.color_name}` : ''}`} />
@@ -108,6 +109,16 @@ export function ProductShowcase({ product, initialSku, mode, negotiation, canCla
           {negotiation ? <NegotiationStrip data={negotiation} variant={active} gstRate={product.gst_rate ?? 18} /> : null}
 
           <div className="flex flex-wrap gap-2.5 pt-1 empty:hidden">
+            <CompareToggle
+              variant="button"
+              item={{
+                id: product.id,
+                sku_code: product.sku_code,
+                name: product.name,
+                brand: product.brand,
+                heroUrl: (product.variants.find((v) => v.is_hero && v.images.length) ?? product.variants.find((v) => v.images.length))?.images[0] ?? null,
+              }}
+            />
             {canClaim ? (
               <Link
                 href={`/claims/new?sku=${encodeURIComponent(sku)}`}
@@ -154,7 +165,7 @@ function PriceBlock({ price, gstRate }: { price: Price; gstRate?: number }) {
   );
 }
 
-/** Swipeable multi-angle gallery: scroll-snap track, dots, and thumbnails. Whole photo is always visible. */
+/** Swipeable multi-angle gallery: scroll-snap track, dots, and thumbnails. Whole photo is always visible; with a mouse, hovering zooms to 160% around the pointer. */
 function Gallery({ images, alt, ringId }: { images: string[]; alt: string; /** One per colour, so the ring never glides across two galleries mid-crossfade. */ ringId: string }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(0);
@@ -184,18 +195,29 @@ function Gallery({ images, alt, ringId }: { images: string[]; alt: string; /** O
             const i = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
             if (i !== current) setCurrent(i);
           }}
+          onPointerMove={(e) => {
+            // Mouse loupe: the zoom follows the pointer. Written to CSS variables, so moving never re-renders.
+            if (e.pointerType !== 'mouse') return;
+            const el = e.currentTarget;
+            const r = el.getBoundingClientRect();
+            el.style.setProperty('--zx', `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
+            el.style.setProperty('--zy', `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
+          }}
+          data-cursor="zoom"
           className="flex aspect-[4/5] snap-x snap-mandatory overflow-x-auto rounded-gallery bg-tint no-scrollbar sm:aspect-square"
           aria-label="Product photos"
         >
           {images.map((src, i) => (
-            <img
-              key={src}
-              src={src}
-              alt={`${alt}, photo ${i + 1} of ${images.length}`}
-              loading={i === 0 ? 'eager' : 'lazy'}
-              decoding="async"
-              className="size-full shrink-0 snap-center object-contain"
-            />
+            // Each slide clips its own zoom, so a scaled photo never widens the scroll track.
+            <span key={src} className="group/slide size-full shrink-0 snap-center overflow-hidden">
+              <img
+                src={src}
+                alt={`${alt}, photo ${i + 1} of ${images.length}`}
+                loading={i === 0 ? 'eager' : 'lazy'}
+                decoding="async"
+                className="size-full origin-[var(--zx,50%)_var(--zy,50%)] object-contain transition-transform duration-500 ease-[var(--ease-arch)] motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover/slide:scale-[1.6]"
+              />
+            </span>
           ))}
         </div>
         {images.length > 1 ? (

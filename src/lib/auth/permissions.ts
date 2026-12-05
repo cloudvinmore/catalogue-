@@ -15,6 +15,9 @@ export const PERMISSIONS = [
   'manage_products',
   'manage_team',
   'manage_media',
+  'verify_payments',
+  'manage_despatch',
+  'gate_security',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 export type PermissionSet = Record<Permission, boolean>;
@@ -30,7 +33,10 @@ export const PERMISSION_LABEL: Record<Permission, { label: string; note: string 
   log_claims: { label: 'Log claims', note: 'Damage, missing part or return' },
   manage_products: { label: 'Manage products', note: 'Products, prices, photos, QR stickers and Home banners (needs dealer price)' },
   manage_team: { label: 'Manage team', note: 'Managers only: add and edit their own staff' },
-  manage_media: { label: 'Product images & banners', note: 'Upload product photos, color gallery images, and Home hero banners (cannot edit prices)' },
+  manage_media: { label: 'Product images & banners', note: 'Product photos and details, Home banners and (without “Manage products”) staff ID photos. Never prices' },
+  verify_payments: { label: 'Verify payments', note: 'Confirm offline advances and unlock warehouse despatch (needs MRP)' },
+  manage_despatch: { label: 'Despatch & gate pass', note: 'Price-free loading sheets and Gate Pass QRs for paid orders' },
+  gate_security: { label: 'Security gate portal', note: 'Log incoming/outgoing vehicles with plate photos and confirm gate exits' },
 };
 
 /** Roles a manager may create and manage. Never super_admin, manager or dealer roles. */
@@ -50,16 +56,17 @@ export function isTeamRole(role: string | null | undefined): role is TeamRole {
   return (TEAM_ROLES as readonly string[]).includes(role ?? '');
 }
 
-const INTERNAL: readonly string[] = ['super_admin', 'manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff', 'marketing_staff'];
+const INTERNAL: readonly string[] = ['super_admin', 'manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff', 'marketing_staff', 'security_staff'];
 
 const ROLE_DEFAULTS: Record<InternalRole, readonly Permission[]> = {
   super_admin: PERMISSIONS,
   manager: ['view_catalogue', 'view_mrp', 'view_dp', 'manage_customers', 'create_orders', 'verify_stock', 'log_claims', 'manage_team'],
   sales_staff: ['view_catalogue', 'view_mrp', 'view_dp', 'manage_customers', 'create_orders', 'verify_stock', 'log_claims'],
-  accounts_staff: ['view_catalogue', 'view_mrp', 'view_dp', 'create_orders', 'verify_stock'],
-  warehouse_staff: ['view_catalogue', 'log_claims'],
+  accounts_staff: ['view_catalogue', 'view_mrp', 'view_dp', 'create_orders', 'verify_stock', 'verify_payments'],
+  warehouse_staff: ['view_catalogue', 'log_claims', 'manage_despatch'],
   production_staff: ['view_catalogue', 'log_claims'],
   marketing_staff: ['view_catalogue', 'manage_media'],
+  security_staff: ['gate_security'],
 };
 
 const PRICE_BLOCKED_DEPARTMENT = /(warehouse|production)/i;
@@ -77,7 +84,7 @@ export function defaultPermissions(role: UserRole | string | null | undefined): 
 
 /** Warehouse / production roles and anyone in a Warehouse or Production department: no prices, customers or orders (SQL: app.is_price_blocked). */
 export function isPriceBlocked(role: UserRole | string | null | undefined, department: string | null | undefined): boolean {
-  if (role === 'warehouse_staff' || role === 'production_staff') return true;
+  if (role === 'warehouse_staff' || role === 'production_staff' || role === 'security_staff') return true;
   return role !== 'super_admin' && PRICE_BLOCKED_DEPARTMENT.test(department ?? '');
 }
 
@@ -90,11 +97,14 @@ export function effectivePermissions(role: UserRole | string | null | undefined,
   if (!INTERNAL.includes(role ?? '')) return { ...NO_PERMISSIONS };
   const f = (stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {}) as Record<string, unknown>;
   const on = (k: Permission) => f[k] === true;
+  if (role === 'security_staff') {
+    return { ...NO_PERMISSIONS, gate_security: on('gate_security') };
+  }
   const blocked = isPriceBlocked(role, department);
-  // Digital Marketing: never dealer price, customers, orders or product pricing; MRP and claims only if switched on.
+  // Digital Marketing: never any price, customers, orders or product pricing; claims only if switched on.
   const mkt = role === 'marketing_staff';
-  const mrp = on('view_mrp') && !blocked;
-  const dp = on('view_dp') && mrp && !mkt;
+  const mrp = on('view_mrp') && !blocked && !mkt;
+  const dp = on('view_dp') && mrp;
   return {
     view_catalogue: on('view_catalogue'),
     view_mrp: mrp,
@@ -106,6 +116,9 @@ export function effectivePermissions(role: UserRole | string | null | undefined,
     manage_products: on('manage_products') && dp,
     manage_team: on('manage_team') && role === 'manager',
     manage_media: on('manage_media') && on('view_catalogue') && !blocked,
+    verify_payments: on('verify_payments') && mrp,
+    manage_despatch: on('manage_despatch') && !mkt,
+    gate_security: on('gate_security') && !mkt,
   };
 }
 
@@ -126,9 +139,9 @@ export function canAddMarketing(department: string | null | undefined, holder?: 
 /** `manage_products` includes media rights (SQL: app.can_manage_media). */
 export const MEDIA_ACCESS = ['manage_products', 'manage_media'] as const satisfies readonly Permission[];
 
-/** Can open order screens at all (create drafts, or verify stock). */
+/** Can open order screens at all (create drafts, verify stock, or verify payments). */
 export function canWorkOrders(profile: WithPermissions): boolean {
-  return canAccess(profile, ['create_orders', 'verify_stock']);
+  return canAccess(profile, ['create_orders', 'verify_stock', 'verify_payments']);
 }
 
 /** May open /team: managers (with manage_team) and the owner. */
@@ -137,12 +150,14 @@ export function canManageTeam(profile: WithPermissions): boolean {
 }
 
 /**
- * Where a person lands after signing in (and the fallback when no `next` is given): Home, for every role. Home needs no flag,
- * so a denied redirect can never loop, and it carries each role's own shortcuts (owner console, warehouse scan / claims).
+ * Where a person lands after signing in (and the fallback when no `next` is given): Home for standard roles,
+ * /gate directly for Security Staff. Home needs no flag, so a denied redirect can never loop.
  * A safe `next` (a scanned product QR, a deep link) still wins: callers pass this only as the fallback of `safeNextPath`.
  */
 export function getHomeRouteForUser(profile: WithPermissions): string {
-  return profile ? '/' : '/login';
+  if (!profile) return '/login';
+  if (profile.role === 'security_staff') return '/gate';
+  return '/';
 }
 
 /**
@@ -152,12 +167,17 @@ export function getHomeRouteForUser(profile: WithPermissions): string {
 export function getStartScreenForUser(profile: WithPermissions): string {
   if (!profile) return '/login';
   if (profile.role === 'super_admin') return '/admin/employees';
+  if (profile.role === 'security_staff') return '/gate';
   if (canManageTeam(profile)) return '/team';
   const p = profile.permissions;
   if (p.view_catalogue && p.manage_customers) return '/catalogue'; // sales
-  if (p.create_orders || p.verify_stock) return '/orders'; // accounts / orders desk
+  if (p.create_orders || p.verify_stock || p.verify_payments) return '/orders'; // accounts / orders desk
   if (p.manage_products || p.manage_media) return '/admin/products'; // catalogue editor or marketing (photos, banners)
-  if (!p.view_catalogue) return '/'; // nothing to browse: the home page lists what this account can do
+  if (!p.view_catalogue) {
+    if (p.manage_despatch) return '/despatch';
+    if (p.gate_security) return '/gate';
+    return '/'; // nothing to browse: the home page lists what this account can do
+  }
   if (!p.view_mrp) return '/scan'; // warehouse, production: price-free scanning
   return '/catalogue';
 }
@@ -173,8 +193,9 @@ export function sameDepartment(a: string | null | undefined, b: string | null | 
 /** Shown once above the switches (not on every row) when a department or role ceiling removes the price, customer and order features. */
 export const PRICE_BLOCK_REASON = 'Warehouse and production never see prices, customers or orders';
 
-const MARKETING_BLOCKED: readonly Permission[] = ['view_dp', 'manage_customers', 'create_orders', 'verify_stock', 'manage_products'];
+const MARKETING_BLOCKED: readonly Permission[] = ['view_mrp', 'view_dp', 'manage_customers', 'create_orders', 'verify_stock', 'manage_products', 'verify_payments', 'manage_despatch', 'gate_security'];
 const MARKETING_BLOCK_REASON = 'Not available to Digital Marketing';
+const SECURITY_BLOCK_REASON = 'Security Staff can only use the Security Gate Portal';
 
 export type PermissionState = { checked: boolean; disabled: boolean; reason?: string };
 
@@ -195,9 +216,10 @@ export function permissionStates(
   const out = {} as Record<Permission, PermissionState>;
   for (const key of PERMISSIONS) {
     let reason: string | undefined;
-    if (blocked && PRICE_DEPENDENT.includes(key)) reason = PRICE_BLOCK_REASON;
+    if (role === 'security_staff' && key !== 'gate_security') reason = SECURITY_BLOCK_REASON;
+    else if (blocked && PRICE_DEPENDENT.includes(key)) reason = PRICE_BLOCK_REASON;
     else if (role === 'marketing_staff' && MARKETING_BLOCKED.includes(key)) reason = MARKETING_BLOCK_REASON;
-    else if ((key === 'view_dp' || key === 'create_orders' || key === 'verify_stock') && !eff.view_mrp) reason = 'Switch on "See MRP" first';
+    else if ((key === 'view_dp' || key === 'create_orders' || key === 'verify_stock' || key === 'verify_payments') && !eff.view_mrp) reason = 'Switch on "See MRP" first';
     else if (key === 'manage_products' && !eff.view_dp) reason = 'Switch on "See dealer price" first';
     else if (key === 'manage_team' && role !== 'manager') reason = 'Only managers can manage a team';
     else if (key === 'manage_media' && !eff.view_catalogue) reason = 'Switch on "Browse catalogue" first';
@@ -209,7 +231,7 @@ export function permissionStates(
   return out;
 }
 
-const PRICE_DEPENDENT: readonly Permission[] = ['view_mrp', 'view_dp', 'manage_customers', 'create_orders', 'verify_stock', 'manage_products', 'manage_media'];
+const PRICE_DEPENDENT: readonly Permission[] = ['view_mrp', 'view_dp', 'manage_customers', 'create_orders', 'verify_stock', 'verify_payments', 'manage_products', 'manage_media'];
 
 /** Flags after flipping one switch, with every ceiling applied (turning MRP off also turns off dealer price, orders, ...). */
 export function togglePermission(
@@ -224,9 +246,34 @@ export function togglePermission(
 }
 
 /**
- * Own profile photo (017, mirrors app.can_edit_avatar for one's own folder): the owner, managers and media rights holders.
- * Everyone else has it set for them.
+ * Graphics / Digital Marketing (SQL: app.is_graphics): media rights without product pricing, never the owner or a manager.
+ * They upload staff ID photos and product photos, and no screen of theirs for that work carries a price.
  */
-export function canEditOwnAvatar(profile: { role: UserRole; permissions: PermissionSet }): boolean {
-  return profile.role === 'super_admin' || profile.role === 'manager' || canAccess(profile, MEDIA_ACCESS);
+export function isGraphics(profile: WithPermissions): boolean {
+  return !!profile && profile.role !== 'super_admin' && profile.role !== 'manager' && profile.permissions.manage_media && !profile.permissions.manage_products;
+}
+
+/** May add, replace or remove staff ID photos and open the studio (SQL: app.can_edit_avatar). Nobody else, not even for themselves. */
+export function canManageStaffPhotos(profile: WithPermissions): boolean {
+  return profile?.role === 'super_admin' || isGraphics(profile);
+}
+
+export const PENDING_TABS = ['photos', 'pricing', 'staff-photo', 'staff-verify', 'waiting', 'mine'] as const;
+export type PendingTab = (typeof PENDING_TABS)[number];
+
+/**
+ * The /pending lists this person sees. Empty = no Pending page.
+ * `photos`: the owner and anyone below manager with media rights (Graphics, and a catalogue editor who also does the photos).
+ * `waiting`: the owner and managers who price, so what they sent for photos stays in sight. `mine`: what Graphics sent for review.
+ */
+export function pendingTabs(profile: WithPermissions): PendingTab[] {
+  if (!profile) return [];
+  const media = canManageStaffPhotos(profile); // Graphics and the owner
+  return PENDING_TABS.filter((tab) => {
+    if (tab === 'photos') return profile.role === 'super_admin' || (profile.role !== 'manager' && canAccess(profile, MEDIA_ACCESS));
+    if (tab === 'pricing') return profile.permissions.manage_products;
+    if (tab === 'staff-verify') return canManageTeam(profile);
+    if (tab === 'waiting') return profile.permissions.manage_products && (profile.role === 'super_admin' || profile.role === 'manager');
+    return media;
+  });
 }

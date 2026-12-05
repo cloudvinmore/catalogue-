@@ -15,7 +15,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!order) return json({ ok: false, error: 'Document not found.' }, 404);
   if (!nextSteps(order.status).hasPdf || !order.docNumber) return json({ ok: false, error: 'Create the quotation or lock the PI first.' }, 409);
 
-  const { bytes, filename } = buildOrderPdf(order, await getOrderSettings());
+  const { bytes, filename } = await buildOrderPdf(order, await getOrderSettings());
   return new NextResponse(Buffer.from(bytes), {
     headers: {
       'Content-Type': 'application/pdf',

@@ -5,7 +5,8 @@ import { SUPABASE_URL, assertPublicEnv } from '@/lib/env';
 /**
  * Service-role client. BYPASSES RLS. Server-only.
  * Allowed uses: auth admin (create/ban/reset staff), employee lookup before login,
- * gst_cache, payment webhooks. Always authorize the caller first.
+ * gst_cache, payment webhooks, and moving or deleting a reviewed staff request's portrait
+ * (a manager has no write access to staff photos). Always authorize the caller first.
  */
 export function createAdminClient() {
   assertPublicEnv();

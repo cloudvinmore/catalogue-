@@ -8,6 +8,7 @@ import { BrandThemeSync } from '@/components/brand-theme-sync';
 import { ProductPage } from '@/components/product-page';
 
 export const metadata: Metadata = { title: 'Product' };
+export const dynamic = 'force-dynamic';
 
 /**
  * QR sticker target: https://<domain>/p/<SKU>. Middleware already sent signed-out phones to

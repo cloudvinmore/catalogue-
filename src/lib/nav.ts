@@ -1,8 +1,8 @@
 import { can } from '@/lib/auth/roles';
-import { MEDIA_ACCESS, canAccess, canManageTeam, type Permission } from '@/lib/auth/permissions';
+import { MEDIA_ACCESS, canAccess, canManageStaffPhotos, canManageTeam, isGraphics, pendingTabs, type Permission } from '@/lib/auth/permissions';
 import type { SessionProfile } from '@/lib/types';
 
-export type IconKey = 'home' | 'catalogue' | 'scan' | 'claims' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders' | 'idcard';
+export type IconKey = 'home' | 'catalogue' | 'scan' | 'claims' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders' | 'idcard' | 'pending' | 'banners' | 'despatch' | 'gate';
 
 export type NavItem = {
   href: string;
@@ -18,32 +18,53 @@ export type NavItem = {
 
 type NavProfile = Pick<SessionProfile, 'role' | 'permissions'>;
 
+const HOME: NavItem = { href: '/', label: 'Home', icon: 'home', exact: true };
+const PENDING: NavItem = { href: '/pending', label: 'Pending', icon: 'pending', prefixes: ['/pending'] };
+const CATALOGUE: NavItem = { href: '/catalogue', label: 'Catalogue', icon: 'catalogue', prefixes: ['/catalogue', '/products', '/p/'] };
+const SCAN: NavItem = { href: '/scan', label: 'Scan', icon: 'scan', prefixes: ['/scan'] };
 const CUSTOMERS: NavItem = { href: '/customers', label: 'Customers', icon: 'customers', prefixes: ['/customers'] };
 const ORDERS: NavItem = { href: '/orders', label: 'Orders', icon: 'orders', prefixes: ['/orders'] };
+const DESPATCH: NavItem = { href: '/despatch', label: 'Despatch', icon: 'despatch', prefixes: ['/despatch'] };
+const GATE: NavItem = { href: '/gate', label: 'Gate', icon: 'gate', prefixes: ['/gate'] };
 const CLAIMS: NavItem = { href: '/claims', label: 'Claims', icon: 'claims', prefixes: ['/claims'] };
 const STAFF_MEDIA: NavItem = { href: '/admin/staff-media', label: 'Staff photos & IDs', icon: 'idcard', prefixes: ['/admin/staff-media'] };
 const TEAM: NavItem = { href: '/team', label: 'Team', icon: 'staff', prefixes: ['/team'] };
 /** A catalogue editor's way into the product pages (bottom bar); the owner reaches them through the Admin tab. */
 const PRODUCTS_EDITOR: NavItem = { href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products', '/admin/qr-studio'] };
+/** Graphics & Digital Marketing: their three jobs are dock tabs on every screen size. */
+const GRAPHICS_JOBS: NavItem[] = [
+  { href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products'], exclude: ['/admin/products/banners'] },
+  { href: '/admin/products/banners', label: 'Banners', icon: 'banners', prefixes: ['/admin/products/banners'] },
+  { href: '/admin/staff-media', label: 'Staff IDs', icon: 'idcard', prefixes: ['/admin/staff-media'] },
+];
 
 /**
  * The few places staff go all day (five tabs at most so labels stay readable at 375px), from the person's effective
  * permissions. Customers and Orders need their flags, which warehouse / production can never hold, so they never see them.
+ * Graphics: Home, Pending, Products, Banners, Staff IDs. Anyone else with a Pending list (owner, managers, catalogue editors)
+ * gets Pending as the second tab, and what no longer fits moves to the top bar's menu.
  */
 export function primaryNav(profile: NavProfile): NavItem[] {
-  const items: NavItem[] = [{ href: '/', label: 'Home', icon: 'home', exact: true }];
-  if (can(profile, 'catalogue')) items.push({ href: '/catalogue', label: 'Catalogue', icon: 'catalogue', prefixes: ['/catalogue', '/products', '/p/'] });
-  if (can(profile, 'scan')) items.push({ href: '/scan', label: 'Scan', icon: 'scan', prefixes: ['/scan'] });
+  if (profile.role === 'security_staff') return [GATE];
+  if (isGraphics(profile)) return [HOME, PENDING, ...GRAPHICS_JOBS];
+  const pending = can(profile, 'pending');
+  const items: NavItem[] = pending ? [HOME, PENDING] : [HOME];
+  if (can(profile, 'catalogue')) items.push(CATALOGUE);
   if (profile.role === 'super_admin') {
     items.push(ORDERS, { href: '/admin/products', label: 'Admin', icon: 'admin', prefixes: ['/admin'] });
     return items;
   }
-  // Up to two flag-driven tabs, most-used first. Products (manage_products) comes after the selling tabs: a sales person who also
-  // edits the catalogue keeps Customers and Orders on the bar, a pure catalogue editor gets Products.
+  // The rest of the tabs, most-used first. Without a Pending tab, Scan keeps its place next to Catalogue. Products comes after
+  // the selling tabs: a sales person who also edits the catalogue keeps Customers and Orders on the bar.
+  const scan = can(profile, 'scan') ? SCAN : null;
   const extra = [
+    pending ? null : scan,
     can(profile, 'team') ? TEAM : null,
     can(profile, 'customers') ? CUSTOMERS : null,
     can(profile, 'orders') ? ORDERS : null,
+    can(profile, 'despatch') ? DESPATCH : null,
+    can(profile, 'gate') ? GATE : null,
+    pending ? scan : null,
     can(profile, 'manageMedia') ? PRODUCTS_EDITOR : null,
     can(profile, 'claims') ? CLAIMS : null,
   ];
@@ -51,29 +72,36 @@ export function primaryNav(profile: NavProfile): NavItem[] {
   return items;
 }
 
-/** Desktop sidebar only: destinations that do not fit the five phone tabs. */
+/** The top bar's "More" group: destinations that do not fit the five dock tabs (every screen size). */
 export function sideExtraNav(profile: NavProfile): NavItem[] {
+  if (profile.role === 'security_staff') return [];
   const shown = new Set(primaryNav(profile).map((i) => i.href));
   const candidates: NavItem[] = [];
-  if (profile.role === 'super_admin') candidates.push(CUSTOMERS); // the owner manages people from /admin/employees
-  else {
+  if (can(profile, 'catalogue')) candidates.push(CATALOGUE);
+  if (can(profile, 'scan')) candidates.push(SCAN);
+  if (profile.role === 'super_admin') {
+    candidates.push(CUSTOMERS); // the owner manages people from /admin/employees
+    candidates.push(DESPATCH);
+    candidates.push(GATE);
+  } else {
     if (can(profile, 'team')) candidates.push(TEAM);
     if (can(profile, 'customers')) candidates.push(CUSTOMERS);
     if (can(profile, 'orders')) candidates.push(ORDERS);
+    if (can(profile, 'despatch')) candidates.push(DESPATCH);
+    if (can(profile, 'gate')) candidates.push(GATE);
     if (can(profile, 'claims')) candidates.push(CLAIMS);
   }
   return candidates.filter((i) => !shown.has(i.href));
 }
 
 /**
- * Management pages, listed in the desktop sidebar. The owner gets all of them; a catalogue editor (manage_products) only
- * Products (with bulk import and Home banners inside) and QR stickers; marketing (manage_media) only Products. Both get Staff photos & IDs. Never an owner page.
+ * Management pages, listed in the top bar's "Manage" menu (every screen size). The owner gets all of them; a catalogue editor (manage_products) only
+ * Products (with bulk import and Home banners inside) and QR stickers. Graphics need no menu: their pages are dock tabs. Never an owner page.
  */
 export function manageNav(profile: NavProfile): NavItem[] {
   if (profile.role !== 'super_admin') {
-    if (!can(profile, 'manageMedia')) return [];
+    if (!can(profile, 'manageMedia') || isGraphics(profile)) return [];
     const items: NavItem[] = [{ href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products'] }];
-    items.push(STAFF_MEDIA);
     if (can(profile, 'qrStudio')) items.push({ href: '/admin/qr-studio', label: 'QR stickers', icon: 'qr', prefixes: ['/admin/qr-studio'] });
     return items;
   }
@@ -90,8 +118,8 @@ export function manageNav(profile: NavProfile): NavItem[] {
 }
 
 /**
- * Where a destination already sits in the shell: 'bar' = the bottom bar on phones and tablets AND the sidebar (every viewport),
- * 'side' = the sidebar only (1024px+), null = nowhere. In-page shortcuts use it so no screen shows the same link twice.
+ * Where a destination already sits in the shell: 'bar' = the dock (every viewport), 'side' = only the top bar's More / Manage
+ * menu (behind a tap), null = nowhere. In-page shortcuts are left out where the dock has the link, shown otherwise.
  */
 export function navPlacement(profile: NavProfile, href: string): 'bar' | 'side' | null {
   if (primaryNav(profile).some((i) => i.href === href)) return 'bar';
@@ -99,9 +127,9 @@ export function navPlacement(profile: NavProfile, href: string): 'bar' | 'side' 
   return null;
 }
 
-/** Class for an in-page shortcut to a destination: null = leave it out (the bar has it), 'lg:hidden' = only until the sidebar appears. */
+/** Class for an in-page shortcut to a destination: null = leave it out (the dock has it), '' = show it (menu-only or nowhere). */
 export function shortcutClass(placement: ReturnType<typeof navPlacement>): string | null {
-  return placement === 'bar' ? null : placement === 'side' ? 'lg:hidden' : '';
+  return placement === 'bar' ? null : '';
 }
 
 export function isActive(item: NavItem, pathname: string): boolean {
@@ -114,21 +142,24 @@ export function isActive(item: NavItem, pathname: string): boolean {
  * What each destination needs. Mirrors the page guards exactly (requirePermission / requireRole in each page, and ROLE_GATES in
  * src/middleware.ts): change them together. Used to decide whether an in-page link is shown at all, never as the security check.
  */
-export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Permission[] | 'owner' | 'team' }[] = [
+export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Permission[] | 'owner' | 'team' | 'staff-photos' | 'pending' }[] = [
   { prefix: '/catalogue', need: 'view_catalogue' },
   { prefix: '/products', need: 'view_catalogue' },
   { prefix: '/p', need: 'view_catalogue' },
   { prefix: '/scan', need: 'view_catalogue' },
   { prefix: '/customers', need: 'manage_customers' },
-  { prefix: '/orders', need: ['create_orders', 'verify_stock'] },
+  { prefix: '/orders', need: ['create_orders', 'verify_stock', 'verify_payments'] },
+  { prefix: '/despatch', need: 'manage_despatch' },
+  { prefix: '/gate', need: 'gate_security' },
   { prefix: '/claims', need: 'log_claims' },
   { prefix: '/admin/products/new', need: 'manage_products' },
   { prefix: '/admin/products/import', need: 'manage_products' },
   { prefix: '/admin/products', need: MEDIA_ACCESS },
   { prefix: '/admin/qr-studio', need: 'manage_products' },
-  { prefix: '/admin/staff-media', need: MEDIA_ACCESS },
+  { prefix: '/admin/staff-media', need: 'staff-photos' },
   { prefix: '/admin', need: 'owner' },
   { prefix: '/team', need: 'team' },
+  { prefix: '/pending', need: 'pending' },
 ];
 
 /** Whether this person would get the page rather than a "denied" redirect. Longest prefix wins; unlisted paths (/, /account) are open. */
@@ -138,5 +169,7 @@ export function canOpen(profile: NavProfile, href: string): boolean {
   if (!rule) return true;
   if (rule.need === 'owner') return profile.role === 'super_admin';
   if (rule.need === 'team') return canManageTeam(profile);
+  if (rule.need === 'staff-photos') return canManageStaffPhotos(profile);
+  if (rule.need === 'pending') return pendingTabs(profile).length > 0;
   return canAccess(profile, rule.need);
 }

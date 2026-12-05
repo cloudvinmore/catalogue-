@@ -223,7 +223,54 @@ export type CatalogueCard = {
   heroUrl: string | null;
   swatches: Swatch[];
   price?: Price;
+  /** "Added today", "Updated 2h ago": only for products changed in the last 7 days. */
+  recency?: string;
 };
+
+export type CatalogueSort = 'newest' | 'name';
+
+/** Price-free summary stored in sessionStorage for the side-by-side compare tray (never holds price fields). */
+export type CompareTrayItem = {
+  id: string;
+  sku_code: string;
+  name: string;
+  brand: Brand;
+  heroUrl: string | null;
+};
+
+/** Full side-by-side product row returned by server getCompareProducts (strictly permission-projected). */
+export type CompareProduct = {
+  id: string;
+  sku_code: string;
+  name: string;
+  brand: Brand;
+  sub_brand: string | null;
+  categories: string[];
+  pieces_per_set: number;
+  heroUrl: string | null;
+  swatches: Swatch[];
+  specs: Record<string, string>;
+  gst_rate?: number;
+  price?: Price;
+};
+
+const DAY_MS = 86_400_000;
+const indiaDay = (time: number) => Math.floor((time + 5.5 * 3_600_000) / DAY_MS);
+
+/** How recently a product was added or changed, in words; nothing after 7 days. Calendar days are India's. */
+export function recencyLabel(createdAt: string, updatedAt: string, now = Date.now()): string | undefined {
+  const created = Date.parse(createdAt);
+  const updated = Date.parse(updatedAt);
+  if (!Number.isFinite(updated) || now - updated > 7 * DAY_MS) return undefined;
+  // Not touched since the day it was added: it is new stock, not an edit.
+  if (indiaDay(created) === indiaDay(updated)) {
+    const days = indiaDay(now) - indiaDay(created);
+    return days <= 0 ? 'Added today' : days === 1 ? 'Added yesterday' : `Added ${days}d ago`;
+  }
+  const minutes = Math.max(1, Math.floor((now - updated) / 60_000));
+  if (minutes < 60) return `Updated ${minutes}m ago`;
+  return minutes < 24 * 60 ? `Updated ${Math.floor(minutes / 60)}h ago` : `Updated ${Math.floor(minutes / (24 * 60))}d ago`;
+}
 
 export type DetailVariant = {
   id: string;

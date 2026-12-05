@@ -11,6 +11,15 @@ export function tidySearch(raw: string | undefined | null): string {
     .trim();
 }
 
+/** One lower-case string to filter a loaded list row by. */
+export const searchKey = (fields: (string | null | undefined)[]) => tidySearch(fields.filter(Boolean).join(' ')).toLowerCase();
+
+/** The words of an in-page filter. Empty = no filter. */
+export const searchWords = (raw: string) => tidySearch(raw).toLowerCase().split(' ').filter(Boolean);
+
+/** Every word must appear somewhere, so "alexa black" finds the Alexa chair that comes in black. */
+export const matchesWords = (key: string, words: string[]) => words.every((w) => key.includes(w));
+
 /**
  * A second try when a product search finds nothing: "GN CAF ALEXA" -> "GN-CAF-ALEXA" (a SKU typed with spaces), "sofa-set" ->
  * "sofa set" (words joined by hyphens). Null when there is no sensible alternative.

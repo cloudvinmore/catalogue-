@@ -1,16 +1,19 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import Link from 'next/link';
+import { notFound, redirect } from 'next/navigation';
 import { z } from 'zod';
 import { requirePermission } from '@/lib/auth/session';
 import { MEDIA_ACCESS, canAccess } from '@/lib/auth/permissions';
-import { formatINR } from '@/lib/money';
-import { getAdminProduct, listCategories, listMediaProducts, signImagePaths } from '@/lib/products';
+import { getAdminProduct, getProductForMedia, listCategories, signImagePaths } from '@/lib/products';
+import { PUBLISH_LABEL } from '@/lib/publish';
 import { specsFromJson, type ProductInput } from '@/lib/validation/product';
 import { MediaForm } from '../media-form';
 import { ProductForm } from '../product-form';
 import { ProductQrCard } from '../product-qr-card';
+import { Alert } from '@/components/ui/card';
 
 export const metadata: Metadata = { title: 'Edit product' };
+export const dynamic = 'force-dynamic';
 
 export default async function EditProductPage({
   params,
@@ -23,10 +26,12 @@ export default async function EditProductPage({
   const [{ id }, { created }] = await Promise.all([params, searchParams]);
   if (!z.string().uuid().safeParse(id).success) notFound();
 
-  if (!canAccess(profile, 'manage_products')) return <MediaEditor id={id} access={profile.permissions} />;
+  if (!canAccess(profile, 'manage_products')) return <MediaEditor id={id} />;
 
   const [product, categories] = await Promise.all([getAdminProduct(id), listCategories()]);
   if (!product) notFound();
+  // Waiting for a price (or sent back): it has none yet, so it is handled on the review screen, not in the full form.
+  if (product.publish_status === 'PENDING_PRICING' || product.publish_status === 'CHANGES_REQUESTED') redirect(`/pending/products/${id}`);
 
   const signedUrls = await signImagePaths(product.product_variants.flatMap((v) => v.images));
   const initial: ProductInput = {
@@ -62,6 +67,18 @@ export default async function EditProductPage({
       <h1 className="page-title">
         {product.name} <span className="font-sans text-base font-medium tracking-normal text-muted">{product.sku_code}</span>
       </h1>
+      {product.publish_status !== 'PUBLISHED' ? (
+        <Alert>{PUBLISH_LABEL[product.publish_status]}: Graphics has this on their Pending list. It is not in the catalogue yet.</Alert>
+      ) : !product.is_active ? (
+        <Alert tone="error">Hidden from the catalogue and search. Tick “Show this product in the catalogue” below and save to put it back.</Alert>
+      ) : created === '1' ? (
+        <Alert>
+          Live in Catalogue!{' '}
+          <Link href={`/products/${product.id}`} className="hit-44 font-semibold underline underline-offset-4">
+            View in Catalogue →
+          </Link>
+        </Alert>
+      ) : null}
       <ProductQrCard
         productName={product.name}
         skuCode={product.sku_code}
@@ -76,38 +93,31 @@ export default async function EditProductPage({
         }))}
         justCreated={created === '1'}
       />
-      <ProductForm initial={initial} categorySuggestions={categories} signedUrls={signedUrls} />
+      <ProductForm initial={initial} categorySuggestions={categories} signedUrls={signedUrls} status={product.publish_status} />
     </div>
   );
 }
 
-/** manage_media without manage_products: read-only facts (prices only if the flags allow), then the media editor. */
-async function MediaEditor({ id, access }: { id: string; access: { view_mrp: boolean; view_dp: boolean } }) {
-  const [product] = await listMediaProducts(access, { id });
+/** manage_media without manage_products: the price-free editor. Nothing on this path reads a price column. */
+async function MediaEditor({ id }: { id: string }) {
+  const [product, categories] = await Promise.all([getProductForMedia(id), listCategories()]);
   if (!product) notFound();
-  const signedUrls = await signImagePaths(product.product_variants.flatMap((v) => v.images));
+  if (product.publish_status !== 'PUBLISHED') redirect(`/pending/products/${id}`);
+  const signedUrls = await signImagePaths(product.variants.flatMap((v) => v.images));
 
   return (
     <div className="flex flex-col gap-4">
       <h1 className="page-title">
         {product.name} <span className="font-sans text-base font-medium tracking-normal text-muted">{product.sku_code}</span>
       </h1>
-      <p className="text-sm text-muted">
-        You can change photos, the main colour, description and specifications. Prices, SKUs and visibility are set by whoever manages products.
-      </p>
-      {product.mrp_price != null ? (
-        <p className="text-sm">
-          {product.dp_price != null ? `DP ${formatINR(product.dp_price, { whole: true })} · ` : ''}MRP {formatINR(product.mrp_price, { whole: true })}
-        </p>
-      ) : null}
+      <p className="text-sm text-muted">You can change photos, the main colour and the product details. Prices, SKUs and visibility are set by whoever manages products.</p>
       <MediaForm
         productId={product.id}
         skuCode={product.sku_code}
-        brand={product.brand}
-        description={product.description ?? ''}
-        specs={specsFromJson(product.specs)}
-        variants={product.product_variants.map((v) => ({ id: v.id, variant_sku: v.variant_sku, color_name: v.color_name, color_hex: v.color_hex, images: v.images, is_hero: v.is_hero }))}
+        initial={{ name: product.name, brand: product.brand, categories: product.categories, description: product.description ?? '', specs: specsFromJson(product.specs) }}
+        variants={product.variants}
         signedUrls={signedUrls}
+        categorySuggestions={categories}
       />
     </div>
   );

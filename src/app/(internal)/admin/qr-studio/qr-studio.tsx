@@ -1,8 +1,11 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { Loader2, Printer } from 'lucide-react';
+import { useDeferredValue, useMemo, useState } from 'react';
+import { Loader2, Printer, SearchX } from 'lucide-react';
+import { Pills } from '@/components/filter-pills';
+import { SearchField } from '@/components/search-field';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { BrandBadge } from '@/components/ui/badge';
 import { Checkbox, Field, Input, Select } from '@/components/ui/form';
@@ -10,7 +13,7 @@ import { formatBrandLabel } from '@/lib/catalogue-shared';
 import { BRANDS, type Brand } from '@/lib/types';
 import { productLabelSticker } from '@/lib/qr/product-labels';
 import { STICKER_LAYOUTS, buildStickerPdf, downloadBlob, type Sticker, type StickerLayout } from '@/lib/qr/stickers';
-import { cn } from '@/lib/utils';
+import { matchesWords, searchKey, searchWords } from '@/lib/search-normalize';
 
 export type StudioProduct = {
   id: string;
@@ -18,14 +21,17 @@ export type StudioProduct = {
   name: string;
   brand: Brand;
   sub_brand: string | null;
+  categories: string[];
   pieces_per_set: number;
   variants: { id: string; variant_sku: string; color_name: string; color_hex: string | null }[];
 };
 
 type Mode = 'variant' | 'product';
 
+const BRAND_OPTIONS = ['All', ...BRANDS.map(formatBrandLabel)];
+
 export function QrStudio({ products }: { products: StudioProduct[] }) {
-  const [brand, setBrand] = useState<Brand | 'ALL'>('ALL');
+  const [brand, setBrand] = useState('All');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [mode, setMode] = useState<Mode>('variant');
@@ -36,14 +42,31 @@ export function QrStudio({ products }: { products: StudioProduct[] }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const shown = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return products.filter(
-      (p) =>
-        (brand === 'ALL' || p.brand === brand) &&
-        (!q || p.name.toLowerCase().includes(q) || p.sku_code.toLowerCase().includes(q) || p.variants.some((v) => v.variant_sku.toLowerCase().includes(q))),
-    );
-  }, [products, brand, search]);
+  const keyed = useMemo(
+    () =>
+      products.map((p) => ({
+        p,
+        key: searchKey([p.name, p.sku_code, formatBrandLabel(p.brand), ...p.categories, ...p.variants.flatMap((v) => [v.variant_sku, v.color_name])]),
+      })),
+    [products],
+  );
+  // Typing stays ahead of the list.
+  const deferredSearch = useDeferredValue(search);
+  const { shown, brandCounts } = useMemo(() => {
+    const words = searchWords(deferredSearch);
+    const found = keyed.filter((row) => matchesWords(row.key, words)).map((row) => row.p);
+    const inBrand = (p: StudioProduct, b: string) => b === 'All' || formatBrandLabel(p.brand) === b;
+    return {
+      shown: found.filter((p) => inBrand(p, brand)),
+      brandCounts: Object.fromEntries(BRAND_OPTIONS.map((b) => [b, found.filter((p) => inBrand(p, b)).length])),
+    };
+  }, [keyed, brand, deferredSearch]);
+
+  const filtered = !!search.trim() || brand !== 'All';
+  function resetFilters() {
+    setSearch('');
+    setBrand('All');
+  }
 
   const keysFor = (p: StudioProduct) => [`p:${p.id}`, ...p.variants.map((v) => `v:${v.id}`)];
 
@@ -95,38 +118,41 @@ export function QrStudio({ products }: { products: StudioProduct[] }) {
     <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
       <Card className="min-w-0">
         <CardHeader className="gap-3">
-          <div className="flex flex-wrap gap-2">
-            {(['ALL', ...BRANDS] as const).map((b) => (
-              <button
-                key={b}
-                type="button"
-                onClick={() => setBrand(b)}
-                className={cn('rounded-full border border-line px-3 py-1 text-sm', brand === b && 'border-primary bg-primary text-on-primary')}
-              >
-                {b === 'ALL' ? 'All brands' : formatBrandLabel(b)}
-              </button>
-            ))}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter by name or SKU" className="max-w-xs" aria-label="Filter products" />
-            <Button variant="outline" size="sm" className="h-10" onClick={() => toggle(shown.flatMap(keysFor), true)}>
-              Select all shown
-            </Button>
-            <Button variant="ghost" size="sm" className="h-10" onClick={() => setSelected(new Set())}>
-              Clear
-            </Button>
+          <SearchField name="sticker-search" label="Search products by name, SKU, colour or category" placeholder="Name, SKU or category…" value={search} onChange={setSearch} />
+          <Pills label="Brand" value={brand} options={BRAND_OPTIONS} counts={brandCounts} onChange={setBrand} />
+          <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div className="flex flex-wrap items-center gap-x-3 text-sm">
+              <p role="status" className="text-muted tabular-nums">
+                Showing {shown.length} of {products.length} {products.length === 1 ? 'product' : 'products'}
+              </p>
+              {filtered ? (
+                <button type="button" onClick={resetFilters} className="hit-44 font-semibold text-primary underline underline-offset-4 hover:text-primary-hover">
+                  Reset filters
+                </button>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" className="h-11" disabled={!shown.length} onClick={() => toggle(shown.flatMap(keysFor), true)}>
+                Select all shown
+              </Button>
+              <Button variant="ghost" size="sm" className="h-11" disabled={!selected.size} onClick={() => setSelected(new Set())}>
+                Clear selection
+              </Button>
+            </div>
           </div>
         </CardHeader>
         <CardContent className="max-h-[65vh] overflow-auto p-0">
-          {shown.length === 0 ? (
-            <p className="p-4 text-sm text-muted">No products match. Add products first, or change the filter.</p>
+          {products.length === 0 ? (
+            <p className="p-4 text-sm text-muted">No live products yet. Add products first.</p>
+          ) : shown.length === 0 ? (
+            <EmptyState compact icon={<SearchX />} title="No products match" actions={<Button onClick={resetFilters}>Clear search &amp; filters</Button>} />
           ) : (
             <ul className="divide-y divide-line">
               {shown.map((p) => {
                 const keys = keysFor(p);
                 const all = keys.every((k) => selected.has(k));
                 return (
-                  <li key={p.id} className="p-3">
+                  <li key={p.id} className="p-3 [contain-intrinsic-size:auto_72px] [content-visibility:auto]">
                     <div className="flex flex-wrap items-center gap-2">
                       <Checkbox
                         checked={all}

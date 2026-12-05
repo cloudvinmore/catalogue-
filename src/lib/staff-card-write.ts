@@ -1,13 +1,12 @@
 import { removeMedia } from '@/lib/storage-urls';
 import 'server-only';
-import { canEditOwnAvatar } from '@/lib/auth/permissions';
 import { getSessionProfile } from '@/lib/auth/session';
 import { z } from 'zod';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
 import { createClient } from '@/lib/supabase/server';
 import type { ActionResult } from '@/lib/utils';
 
-export const PHOTO_LOCKED = 'Profile photos are updated by your Manager or Digital Marketing team.';
+export const PHOTO_LOCKED = 'ID photos are managed by the Graphics & Digital Marketing team.';
 
 const cardChangeSchema = z.strictObject({
   avatar_path: z.string().max(200).nullable().optional(),
@@ -16,7 +15,8 @@ const cardChangeSchema = z.strictObject({
 
 /**
  * Photo and phone opt-in for one person, written with the CALLER'S session: RLS decides whose row (owner, or own team) and
- * a trigger keeps the photo in that person's folder. The caller must already have checked who `id` is.
+ * a trigger keeps the photo in that person's folder. The caller must already have checked who `id` is. Only the owner may
+ * change a photo this way (Graphics use the studio); a manager's console passes the phone choice alone.
  */
 export async function writeCardChange(id: string, input: unknown, leaderId?: string): Promise<ActionResult> {
   const parsed = cardChangeSchema.safeParse(input);
@@ -24,10 +24,7 @@ export async function writeCardChange(id: string, input: unknown, leaderId?: str
   const change = parsed.data;
   if (change.avatar_path && !change.avatar_path.startsWith(`${id}/`)) return { ok: false, error: 'That photo is not valid.' };
 
-  if (change.avatar_path !== undefined) {
-    const me = await getSessionProfile();
-    if (!me || (me.id === id && !canEditOwnAvatar(me))) return { ok: false, error: PHOTO_LOCKED };
-  }
+  if (change.avatar_path !== undefined && (await getSessionProfile())?.role !== 'super_admin') return { ok: false, error: PHOTO_LOCKED };
 
   const supabase = await createClient();
   const { data: before } = await supabase.from('profiles').select('avatar_path').eq('id', id).maybeSingle();

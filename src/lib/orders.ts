@@ -20,14 +20,19 @@ import { sanitizeSearch, signImagePaths } from '@/lib/products';
 import {
   effectiveQty,
   isLockedStatus,
+  type DespatchPassStatus,
   type DocType,
   type LinkRow,
   type OrderClaimSummary,
+  type OrderDespatchSummary,
   type OrderLine,
   type OrderListRow,
   type OrderStatus,
   type OrderView,
   type PaymentRow,
+  type PaymentVerificationStatus,
+  type PendingPaymentItem,
+  type VerifiedPiExportRow,
 } from '@/lib/orders-shared';
 import type { AddItemInput, OrderOp } from '@/lib/validation/order';
 import { addItemSchema } from '@/lib/validation/order';
@@ -244,19 +249,51 @@ export async function loadOrder(id: string): Promise<OrderView | null> {
   const order = o as unknown as Row;
   const status = order.status as OrderStatus;
 
-  const [{ data: items }, { data: pays }, { data: links }, verifier, deliverer, revision] = await Promise.all([
+  const [{ data: items }, { data: pays }, { data: links }, verifier, deliverer, revision, { data: passRow }] = await Promise.all([
     supabase.from('order_items').select('*').eq('order_id', id).order('created_at'),
-    supabase.from('order_payments').select('id, mode, amount, reference, utr_number, payment_method, created_at').eq('order_id', id).order('created_at'),
+    supabase.from('order_payments').select('id, mode, amount, reference, utr_number, payment_method, created_at, verified_status, verified_by, verified_at, verification_note').eq('order_id', id).order('created_at'),
     supabase.from('payment_links').select('id, short_url, amount, status, expires_at, created_at, gateway, utr_number').eq('order_id', id).order('created_at', { ascending: false }),
     order.verified_by ? supabase.from('profiles').select('full_name').eq('id', order.verified_by).maybeSingle() : Promise.resolve({ data: null }),
     order.delivered_by ? supabase.from('profiles').select('full_name').eq('id', order.delivered_by).maybeSingle() : Promise.resolve({ data: null }),
     order.revision_of_id ? supabase.from('orders_quotes').select('doc_number').eq('id', order.revision_of_id).maybeSingle() : Promise.resolve({ data: null }),
+    // Caller is already RLS-authorized for `order`; despatch_passes has service_role-only table grants.
+    createAdminClient()
+      .from('despatch_passes')
+      .select('id, pass_number, status, vehicle_number, issued_at, exited_at')
+      .eq('order_id', id)
+      .maybeSingle(),
   ]);
 
+  const payVerifierIds = [...new Set(((pays ?? []) as Row[]).map((p) => p.verified_by as string | null).filter((x): x is string => Boolean(x)))];
+  const { data: payVerifiers } = payVerifierIds.length
+    ? await supabase.from('profiles').select('id, full_name').in('id', payVerifierIds)
+    : { data: [] as Row[] };
+  const payVerifierName = new Map(((payVerifiers ?? []) as Row[]).map((p) => [p.id as string, p.full_name as string]));
+
   const itemRows = (items ?? []) as Row[];
-  const urls = await signImagePaths(itemRows.map((i) => i.image_snapshot as string).filter(Boolean));
-  const lines: OrderLine[] = itemRows.map((i) => {
+  const missingVariantIds = [...new Set(itemRows.filter((i) => !i.image_snapshot && i.variant_id).map((i) => i.variant_id as string))];
+  const missingProductIds = [...new Set(itemRows.filter((i) => !i.image_snapshot && !i.variant_id && i.product_id).map((i) => i.product_id as string))];
+  const [{ data: vImgs }, { data: pImgs }] = await Promise.all([
+    missingVariantIds.length ? supabase.from('product_variants_public').select('id, images').in('id', missingVariantIds) : Promise.resolve({ data: [] }),
+    missingProductIds.length
+      ? supabase.from('product_variants_public').select('product_id, images, is_hero').in('product_id', missingProductIds).order('is_hero', { ascending: false })
+      : Promise.resolve({ data: [] }),
+  ]);
+  const variantImg = new Map<string, string>();
+  for (const v of (vImgs ?? []) as { id: string; images: string[] | null }[]) {
+    if (v.images?.[0]) variantImg.set(v.id, v.images[0]);
+  }
+  const productImg = new Map<string, string>();
+  for (const v of (pImgs ?? []) as { product_id: string; images: string[] | null }[]) {
+    if (v.images?.[0] && !productImg.has(v.product_id)) productImg.set(v.product_id, v.images[0]);
+  }
+  const linePaths = itemRows.map(
+    (i) => (i.image_snapshot as string | null) || (i.variant_id ? variantImg.get(i.variant_id as string) : undefined) || (i.product_id ? productImg.get(i.product_id as string) : undefined) || null,
+  );
+  const urls = await signImagePaths(linePaths.filter((p): p is string => Boolean(p))).catch(() => ({} as Record<string, string>));
+  const lines: OrderLine[] = itemRows.map((i, idx) => {
     const qty = effectiveQty(i.requested_qty, i.verified_qty ?? null, status);
+    const imgPath = linePaths[idx];
     return {
       id: i.id,
       productId: i.product_id ?? null,
@@ -264,7 +301,7 @@ export async function loadOrder(id: string): Promise<OrderView | null> {
       sku: i.sku_snapshot,
       name: i.name_snapshot,
       color: i.color_snapshot ?? null,
-      imageUrl: i.image_snapshot ? (urls[i.image_snapshot] ?? null) : null,
+      imageUrl: imgPath ? (urls[imgPath] ?? null) : null,
       requestedQty: i.requested_qty,
       verifiedQty: i.verified_qty ?? null,
       qty,
@@ -325,7 +362,19 @@ export async function loadOrder(id: string): Promise<OrderView | null> {
       mode: order.advance_payment_mode ?? null,
     },
     payments: ((pays ?? []) as Row[]).map(
-      (p): PaymentRow => ({ id: p.id, mode: p.mode, amount: num(p.amount), reference: p.reference ?? null, utr: p.utr_number ?? null, method: p.payment_method ?? null, at: p.created_at }),
+      (p): PaymentRow => ({
+        id: p.id,
+        mode: p.mode,
+        amount: num(p.amount),
+        reference: p.reference ?? null,
+        utr: p.utr_number ?? null,
+        method: p.payment_method ?? null,
+        at: p.created_at,
+        verifiedStatus: (p.verified_status as PaymentVerificationStatus) ?? 'PENDING',
+        verifiedByName: p.verified_by ? (payVerifierName.get(p.verified_by as string) ?? null) : null,
+        verifiedAt: (p.verified_at as string | null) ?? null,
+        verificationNote: (p.verification_note as string | null) ?? null,
+      }),
     ),
     links: ((links ?? []) as Row[]).map(
       (l): LinkRow => ({
@@ -340,6 +389,16 @@ export async function loadOrder(id: string): Promise<OrderView | null> {
         utr: l.utr_number ?? null,
       }),
     ),
+    despatchPass: passRow
+      ? ({
+          passId: (passRow as Row).id,
+          passNumber: (passRow as Row).pass_number,
+          status: (passRow as Row).status as DespatchPassStatus,
+          vehicleNumber: ((passRow as Row).vehicle_number as string | null) ?? null,
+          issuedAt: ((passRow as Row).issued_at as string | null) ?? null,
+          exitedAt: ((passRow as Row).exited_at as string | null) ?? null,
+        } satisfies OrderDespatchSummary)
+      : null,
   };
 }
 
@@ -437,6 +496,149 @@ export async function listOrders(f: OrderFilters): Promise<OrderListRow[]> {
     deliveredAt: r.delivered_at ?? null,
     updatedAt: r.updated_at,
   }));
+}
+
+export async function countPendingPaymentVerifications(): Promise<number> {
+  const supabase = await createClient();
+  const { count } = await supabase.from('order_payments').select('id', { count: 'exact', head: true }).eq('verified_status', 'PENDING');
+  return count ?? 0;
+}
+
+export async function listPaymentsToVerify(statusFilter: 'PENDING' | 'VERIFIED' | 'REJECTED' | 'ALL' = 'PENDING'): Promise<PendingPaymentItem[]> {
+  const supabase = await createClient();
+  let query = supabase
+    .from('order_payments')
+    .select('id, order_id, mode, amount, reference, utr_number, payment_method, created_at, recorded_by, verified_status, verified_by, verified_at, verification_note')
+    .order('created_at', { ascending: false })
+    .limit(200);
+  if (statusFilter !== 'ALL') query = query.eq('verified_status', statusFilter);
+
+  const { data } = await query;
+  const rows = (data ?? []) as Row[];
+  if (!rows.length) return [];
+
+  const orderIds = [...new Set(rows.map((r) => r.order_id as string))];
+  const personIds = [...new Set(rows.flatMap((r) => [r.recorded_by as string | null, r.verified_by as string | null]).filter((x): x is string => Boolean(x)))];
+  const [{ data: orders }, { data: people }] = await Promise.all([
+    supabase
+      .from('orders_quotes')
+      .select('id, doc_number, status, customer:customers(full_name, business_name)')
+      .in('id', orderIds),
+    personIds.length ? supabase.from('profiles').select('id, full_name').in('id', personIds) : Promise.resolve({ data: [] as Row[] }),
+  ]);
+
+  const orderMap = new Map(((orders ?? []) as Row[]).map((o) => [o.id as string, o]));
+  const personMap = new Map(((people ?? []) as Row[]).map((p) => [p.id as string, p.full_name as string]));
+
+  return rows
+    .filter((r) => orderMap.has(r.order_id as string))
+    .map((r) => {
+      const o = orderMap.get(r.order_id as string)!;
+      const c = (o.customer ?? {}) as Row;
+      return {
+        paymentId: r.id as string,
+        orderId: r.order_id as string,
+        docNumber: (o.doc_number as string | null) ?? 'PI',
+        orderStatus: o.status as OrderStatus,
+        customerName: (c.full_name as string | null) ?? 'Customer',
+        customerBusiness: (c.business_name as string | null) ?? null,
+        mode: r.mode as PaymentRow['mode'],
+        amount: num(r.amount),
+        reference: (r.reference as string | null) ?? null,
+        utr: (r.utr_number as string | null) ?? null,
+        method: (r.payment_method as string | null) ?? null,
+        recordedByName: r.recorded_by ? (personMap.get(r.recorded_by as string) ?? null) : null,
+        recordedAt: r.created_at as string,
+        verifiedStatus: (r.verified_status as PaymentVerificationStatus) ?? 'PENDING',
+        verifiedByName: r.verified_by ? (personMap.get(r.verified_by as string) ?? null) : null,
+        verifiedAt: (r.verified_at as string | null) ?? null,
+        verificationNote: (r.verification_note as string | null) ?? null,
+      };
+    });
+}
+
+export async function verifyOrderPayment(paymentId: string, status: 'VERIFIED' | 'REJECTED', note?: string | null) {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('verify_order_payment', {
+    p_payment_id: paymentId,
+    p_status: status,
+    p_note: note?.trim() ? note.trim().slice(0, 500) : null,
+  });
+  if (error) throw dbFail(error, 'Could not update payment verification.');
+  return data as { payment_id: string; order_id: string; verified_status: PaymentVerificationStatus; despatch_pass_id: string | null };
+}
+
+export async function listVerifiedPisForExport(): Promise<VerifiedPiExportRow[]> {
+  const supabase = await createClient();
+  const { data: orders } = await supabase
+    .from('orders_quotes')
+    .select('id, doc_number, status, locked_at, grand_total, advance_paid, balance_payable, customer:customers(full_name, business_name, gstin)')
+    .eq('doc_type', 'PI')
+    .in('status', ['PI_LOCKED', 'ADVANCE_PAID', 'FULLY_PAID'])
+    .order('locked_at', { ascending: false, nullsFirst: false })
+    .limit(500);
+
+  const orderRows = (orders ?? []) as unknown as Row[];
+  if (!orderRows.length) return [];
+  const orderIds = orderRows.map((o) => o.id as string);
+
+  const [{ data: pays }, { data: passes }] = await Promise.all([
+    supabase
+      .from('order_payments')
+      .select('order_id, mode, amount, reference, utr_number, verified_status, verified_by, verified_at, created_at')
+      .in('order_id', orderIds)
+      .eq('verified_status', 'VERIFIED')
+      .order('verified_at', { ascending: false, nullsFirst: false }),
+    createAdminClient()
+      .from('despatch_passes')
+      .select('order_id, pass_number, status')
+      .in('order_id', orderIds),
+  ]);
+
+  const verifiedPays = (pays ?? []) as Row[];
+  if (!verifiedPays.length) return [];
+
+  const verifierIds = [...new Set(verifiedPays.map((p) => p.verified_by as string | null).filter((x): x is string => Boolean(x)))];
+  const { data: profiles } = verifierIds.length ? await supabase.from('profiles').select('id, full_name').in('id', verifierIds) : { data: [] as Row[] };
+  const profileName = new Map(((profiles ?? []) as Row[]).map((p) => [p.id as string, p.full_name as string]));
+
+  const paysByOrder = new Map<string, Row[]>();
+  for (const p of verifiedPays) {
+    const oid = p.order_id as string;
+    const list = paysByOrder.get(oid) ?? [];
+    list.push(p);
+    paysByOrder.set(oid, list);
+  }
+  const passByOrder = new Map(((passes ?? []) as Row[]).map((d) => [d.order_id as string, d]));
+
+  const out: VerifiedPiExportRow[] = [];
+  for (const o of orderRows) {
+    const opList = paysByOrder.get(o.id as string);
+    if (!opList?.length) continue;
+    const latest = opList[0];
+    const verifiedTotal = round2(opList.reduce((sum, p) => sum + num(p.amount), 0));
+    const c = (o.customer ?? {}) as Row;
+    const dp = passByOrder.get(o.id as string);
+    out.push({
+      piNumber: (o.doc_number as string | null) ?? 'PI',
+      piStatus: o.status as OrderStatus,
+      lockedAt: (o.locked_at as string | null) ?? null,
+      customerName: (c.full_name as string | null) ?? 'Customer',
+      customerBusiness: (c.business_name as string | null) ?? null,
+      customerGstin: (c.gstin as string | null) ?? null,
+      grandTotal: num(o.grand_total),
+      verifiedAmount: verifiedTotal,
+      advancePaid: num(o.advance_paid),
+      balancePayable: num(o.balance_payable),
+      latestMode: String(latest.mode ?? ''),
+      latestReference: (latest.utr_number as string | null) || (latest.reference as string | null) || '',
+      verifiedAt: (latest.verified_at as string | null) ?? (latest.created_at as string | null) ?? null,
+      verifiedBy: latest.verified_by ? (profileName.get(latest.verified_by as string) ?? 'Online gateway') : 'Online gateway',
+      despatchPassNumber: dp ? (dp.pass_number as string) : null,
+      despatchStatus: dp ? (dp.status as string) : null,
+    });
+  }
+  return out;
 }
 
 /* ----------------------------------------------------------------------------- lifecycle operations */

@@ -1,11 +1,14 @@
 'use client';
 
 import { useRef, useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Controller, useFieldArray, useForm, useWatch, type FieldErrors } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus, Trash2 } from 'lucide-react';
 import { DraftRestoredNote, useFormDraft } from '@/components/draft-keeper';
+import { showFlash } from '@/components/flash';
+import { refreshPendingCounts } from '@/components/pending-count';
 import { focusFirstInvalid } from '@/lib/form-focus';
 import { useBusyLabel } from '@/lib/use-slow-status';
 import { ChipInput } from '@/components/chip-input';
@@ -16,6 +19,7 @@ import { formatBrandLabel } from '@/lib/catalogue-shared';
 import { BRANDS } from '@/lib/types';
 import { SPEC_FIELDS } from '@/lib/specs';
 import { GST_RATES, emptySpecs, productSchema, type ProductData, type ProductInput } from '@/lib/validation/product';
+import type { PublishStatus } from '@/lib/publish';
 import { deleteProduct, discardUploads, saveProduct } from './actions';
 import { VariantImages } from './variant-images';
 
@@ -48,19 +52,26 @@ function firstError(errors: FieldErrors): string | undefined {
   }
 }
 
+/**
+ * Full product editor (prices included, manage_products only). A new product without photos goes to Graphics: it is saved
+ * as PENDING_MEDIA, hidden, and goes live when they add one. `status` is the stored state of an existing product.
+ */
 export function ProductForm({
   initial,
   categorySuggestions,
   signedUrls,
+  status,
 }: {
   initial?: ProductInput;
   categorySuggestions: string[];
   signedUrls: Record<string, string>;
+  status?: PublishStatus;
 }) {
   const router = useRouter();
   const [saving, startSave] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<PublishStatus | null>(null);
+  const intent = useRef<ProductInput['publish_status']>(undefined);
   const [watermark, setWatermark] = useState(false);
   const uploadedThisSession = useRef<string[]>([]);
 
@@ -73,9 +84,13 @@ export function ProductForm({
   const { errors } = formState;
   const variants = useFieldArray({ control, name: 'variants', keyName: 'key' });
   const extraSpecs = useFieldArray({ control, name: 'specs.extra' });
-  const [skuCode, brand] = useWatch({ control, name: ['sku_code', 'brand'] });
+  const [skuCode, brand, isActive] = useWatch({ control, name: ['sku_code', 'brand', 'is_active'] });
   const normalizedSku = (skuCode ?? '').trim().toUpperCase();
-  const saveLabel = useBusyLabel(saving, 'Saving product…', 'Save product');
+  const watched = useWatch({ control, name: 'variants' });
+  const hasPhoto = (watched ?? []).some((v) => (v.is_active ?? true) && (v.images?.length ?? 0) > 0);
+  const isNew = !initial?.id;
+  const waiting = !!status && status !== 'PUBLISHED';
+  const saveLabel = useBusyLabel(saving, 'Saving…', waiting ? 'Save, keep waiting' : 'Save product');
   const formRef = useRef<HTMLFormElement>(null);
 
   // Text fields survive an idle lock for the same editor (2 h, this tab). Never prices, colours or photos.
@@ -96,13 +111,24 @@ export function ProductForm({
   const onSubmit = handleSubmit(
     (data) => {
       setServerError(null);
-      setSaved(false);
+      setSaved(null);
+      const publish_status = intent.current;
       startSave(async () => {
-        const res = await saveProduct(data);
+        const res = await saveProduct({ ...data, publish_status });
         if (!res.ok) return setServerError(res.error);
         uploadedThisSession.current = [];
         draft.done();
-        setSaved(true);
+        // A waiting product's switch is off only because it was waiting. The form keeps its first values across a refresh,
+        // so without this the next "Save product" would hide the product that has just gone live.
+        if (waiting && res.data.status === 'PUBLISHED') {
+          setValue('is_active', true);
+          showFlash('Live in Catalogue!');
+        }
+        setSaved(res.data.status);
+        refreshPendingCounts();
+        // A new product moves to its own page, which would drop the note under the buttons.
+        if (!initial?.id && res.data.status === 'PENDING_MEDIA') showFlash('Sent for photos. Track it in Pending.');
+        if (!initial?.id && res.data.status === 'PUBLISHED') showFlash('Live in Catalogue!');
         if (!initial?.id) router.replace(`/admin/products/${res.data.id}?created=1`);
         else router.refresh();
       });
@@ -287,15 +313,37 @@ export function ProductForm({
         </CardContent>
       </Card>
 
-      <Checkbox label="Show this product in the catalogue" {...register('is_active')} />
+      {waiting ? null : isNew && !hasPhoto ? (
+        <Alert>No photo yet. Saving sends this product to Graphics: it stays hidden and goes live when they add one.</Alert>
+      ) : (
+        <Checkbox label="Show this product in the catalogue" {...register('is_active')} />
+      )}
 
       {/* Floats above the bottom tab bar on phones and tablets; on desktop it spans the content column beside the sidebar. */}
-      <div className="fixed inset-x-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 rounded-panel border border-line/80 bg-surface/90 shadow-float backdrop-blur-xl lg:inset-x-auto lg:right-6 lg:bottom-5 lg:left-[calc(16rem+1.5rem)]">
+      <div className="fixed inset-x-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 rounded-panel border border-line/80 bg-surface/90 shadow-float backdrop-blur-xl lg:inset-x-auto lg:right-6 lg:bottom-28 lg:left-6">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-2 px-3 py-2.5 lg:px-4">
-          <Button type="submit" disabled={saving}>
-            {saveLabel}
-          </Button>
-          <Button variant="outline" onClick={cancel} disabled={saving}>
+          {isNew && !hasPhoto ? (
+            <Button type="submit" disabled={saving} onClick={() => (intent.current = 'PENDING_MEDIA')}>
+              {saving ? saveLabel : 'Send to Graphics for photos'}
+            </Button>
+          ) : (
+            <>
+              <Button type="submit" variant={waiting && hasPhoto ? 'outline' : undefined} disabled={saving} onClick={() => (intent.current = isNew ? 'PUBLISHED' : undefined)}>
+                {saveLabel}
+              </Button>
+              {waiting && hasPhoto ? (
+                <Button type="submit" className="order-first" disabled={saving} onClick={() => (intent.current = 'PUBLISHED')}>
+                  Save &amp; Publish to Catalogue
+                </Button>
+              ) : null}
+              {isNew ? (
+                <Button type="submit" variant="outline" disabled={saving} onClick={() => (intent.current = 'PENDING_MEDIA')}>
+                  Send to Graphics for photos
+                </Button>
+              ) : null}
+            </>
+          )}
+          <Button variant="ghost" onClick={cancel} disabled={saving}>
             Cancel
           </Button>
           {initial?.id ? (
@@ -308,6 +356,7 @@ export function ProductForm({
                 startSave(async () => {
                   const res = await deleteProduct(initial.id!);
                   if (!res.ok) return setServerError(res.error);
+                  refreshPendingCounts();
                   router.push('/admin/products');
                 });
               }}
@@ -316,7 +365,24 @@ export function ProductForm({
             </Button>
           ) : null}
           <div className="w-full text-sm" aria-live="polite">
-            {serverError ? <span className="text-danger">{serverError}</span> : saved ? <span role="status" className="text-ok">Product saved. Staff see the change in the catalogue straight away.</span> : null}
+            {serverError ? (
+              <span className="text-danger">{serverError}</span>
+            ) : saved ? (
+              <span role="status" className="text-ok">
+                {saved === 'PENDING_MEDIA' ? (
+                  'Saved. It is in the Pending list for photos and goes live when they are added.'
+                ) : isActive ? (
+                  <>
+                    Live in Catalogue!{' '}
+                    <Link href={`/products/${initial?.id}`} className="hit-44 font-semibold underline underline-offset-4">
+                      View in Catalogue →
+                    </Link>
+                  </>
+                ) : (
+                  'Saved, and hidden: staff do not see it in the catalogue or search.'
+                )}
+              </span>
+            ) : null}
           </div>
         </div>
       </div>

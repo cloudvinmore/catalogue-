@@ -7,7 +7,7 @@ import { canAccess } from '@/lib/auth/permissions';
 import { getViewer } from '@/lib/catalogue';
 import { activateVisit } from '@/lib/customer-session';
 import { isMrpOnlySegment, type HealthStatus, type Segment, type SessionBrand } from '@/lib/customer-shared';
-import { addItemToDraft, findOpenDraft, OrderError } from '@/lib/orders';
+import { addItemToDraft, findOpenDraft, OrderError, verifyOrderPayment } from '@/lib/orders';
 import { createClient } from '@/lib/supabase/server';
 import type { ActionResult } from '@/lib/utils';
 
@@ -75,4 +75,38 @@ export async function repeatOrderToDraft(orderId: string): Promise<ActionResult<
   revalidatePath('/', 'layout');
   if (!draftId || !added) return { ok: false, error: 'None of those products can be ordered today.' };
   return { ok: true, data: { redirect: `/orders/${draftId}`, added, skipped } };
+}
+
+const verifySchema = z.object({
+  paymentId: z.string().uuid(),
+  status: z.enum(['VERIFIED', 'REJECTED']),
+  note: z.string().trim().max(500).optional(),
+});
+
+export async function verifyPaymentAction(
+  input: unknown,
+): Promise<ActionResult<{ paymentId: string; orderId: string; verifiedStatus: 'VERIFIED' | 'REJECTED'; despatchPassId: string | null }>> {
+  const auth = await authorizePermission('verify_payments');
+  if (!auth.ok) return auth;
+  const parsed = verifySchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid verification request.' };
+
+  try {
+    const res = await verifyOrderPayment(parsed.data.paymentId, parsed.data.status, parsed.data.note);
+    revalidatePath('/orders');
+    revalidatePath(`/orders/${res.order_id}`);
+    revalidatePath('/despatch');
+    revalidatePath('/');
+    return {
+      ok: true,
+      data: {
+        paymentId: res.payment_id,
+        orderId: res.order_id,
+        verifiedStatus: parsed.data.status,
+        despatchPassId: res.despatch_pass_id,
+      },
+    };
+  } catch (e) {
+    return { ok: false, error: e instanceof OrderError ? e.message : 'Could not update payment verification.' };
+  }
 }

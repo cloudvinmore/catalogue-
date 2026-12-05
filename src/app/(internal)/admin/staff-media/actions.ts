@@ -2,8 +2,7 @@
 
 import { removeMedia } from '@/lib/storage-urls';
 import { revalidatePath } from 'next/cache';
-import { MEDIA_ACCESS } from '@/lib/auth/permissions';
-import { authorizePermission } from '@/lib/auth/session';
+import { authorizeStaffPhotos } from '@/lib/auth/session';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
 import { createClient } from '@/lib/supabase/server';
 import { staffMediaSchema } from '@/lib/validation/employee';
@@ -14,7 +13,7 @@ import type { ActionResult } from '@/lib/utils';
  * gate and writes six columns only. A new photo is already uploaded; whichever file ends up unused is removed here.
  */
 export async function saveStaffMedia(input: unknown): Promise<ActionResult> {
-  const auth = await authorizePermission(MEDIA_ACCESS);
+  const auth = await authorizeStaffPhotos();
   if (!auth.ok) return auth;
   const parsed = staffMediaSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the form.' };
@@ -42,6 +41,6 @@ export async function saveStaffMedia(input: unknown): Promise<ActionResult> {
   }
   const old = previous as string | null;
   if (old && old !== s.avatar_path) await removeMedia(supabase, STAFF_AVATAR_BUCKET, [old]);
-  revalidatePath('/admin/staff-media');
+  revalidatePath('/', 'layout'); // the Pending count and list move with the photo
   return { ok: true };
 }

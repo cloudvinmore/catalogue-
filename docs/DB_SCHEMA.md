@@ -15,7 +15,7 @@ claim photo uploads need `log_claims`, `search_products_fuzzy`). Blocks `009:cla
 `011_launch_hardening_and_expo_flows.sql` (visit channel and handover, claim search and labels, dealer-price guards, sign-in limiter, `must_change_password`; see the section at the end).
 `012_hero_banner_videos.sql` (private `hero-videos` bucket for looping Home banner videos, MP4 / WebM up to 25 MB, read by every internal role, written by `manage_products` under `banners/`; no table change).
 New enum values are compared as text in 008 because Postgres refuses to use an enum value in the transaction that added it (the SQL editor runs a file as one transaction).
-All files are idempotent; run 001 → … → 017 in order (if you re-run any of 002–009 later, re-run 010, 011 and 013 afterward; after re-running 012 re-run 013; after 008, 013 or 015 re-run 016; after 002, 014, 015 or 016 re-run 017; 002 on its own needs 001 first, because it grants on the older function signatures). Keep this file in sync.
+All files are idempotent; run 001 → … → 020 in order (if you re-run any of 002–009 later, re-run 010, 011 and 013 afterward; after re-running 012 re-run 013; after 008, 013 or 015 re-run 016; after 002, 014, 015 or 016 re-run 017; after any of 002, 003, 008, 009, 013–017 re-run 018 and 020; 002 on its own needs 001 first, because it grants on the older function signatures). Latest: `020_followups_and_daily_pulse.sql`. Keep this file in sync.
 
 ## Enums (schema `public`)
 | Enum | Values |
@@ -42,7 +42,7 @@ All files are idempotent; run 001 → … → 017 in order (if you re-run any of
 |---|---|---|
 | 1 | profiles | id (PK→auth.users, cascade), employee_code (unique, UPPER, required for internal roles), username (unique), full_name, phone, designation, department, organisation ('Indfurn'), doj (date), blood_group (`A|B|AB|O` + `+ve`/`-ve`), emergency_phone (`^[6-9]\d{9}$`), role, dealer_org_id→dealer_orgs, approval_status (APPROVED), assigned_salesman_id→profiles, can_share (false), is_active (true), created_at, updated_at, manager_id→profiles (set null, indexed; must be a manager or the owner; 008), permissions jsonb (`{}`; ten boolean flags, stored already clamped; 008). Checks: `profiles_internal_has_code` (every internal role incl. manager/accounts/production), `profiles_permissions_object`, `profiles_dp_needs_mrp`, `profiles_price_ceiling` |
 | 2 | dealer_orgs *(P2)* | id, shop_name, gstin, assigned_brand brand_view (BOTH), default_markup_type (PERCENT), default_markup_value (0), created_at |
-| 3 | products | id, sku_code (unique, UPPER, 2–40), name, brand brand_pool, sub_brand, categories text[] (GIN), description, specs jsonb, manufacturer_info, dp_price numeric(10,2), mrp_price numeric(10,2), gst_rate (18.00, 0–28), pieces_per_set (1), tags text[] (GIN, lowercased), is_active, created_at, updated_at, search_text (lowercase SKU + name + sub-brand + categories + tags, trigger-maintained, trigram index). Trigram index on name |
+| 3 | products | id, sku_code (unique, UPPER, 2–40), name, brand brand_pool, sub_brand, categories text[] (GIN), description, specs jsonb, manufacturer_info, dp_price numeric(10,2), mrp_price numeric(10,2), gst_rate (18.00, 0–28), pieces_per_set (1), tags text[] (GIN, lowercased), is_active, created_at, updated_at, search_text (lowercase SKU + name + sub-brand + categories + tags, trigger-maintained, trigram index). Trigram index on name. 018: `publish_status` (PUBLISHED / PENDING_MEDIA / PENDING_PRICING / CHANGES_REQUESTED), `submitted_by`→profiles, `review_note` (≤500) |
 | 4 | product_variants | id, product_id→products (cascade), variant_sku (unique, UPPER), color_name, color_hex (#RRGGBB), price_delta (0), images text[] (storage paths in `product-images`), is_hero (max one per product, partial unique index), is_active, created_at, updated_at |
 | 5 | dealer_catalogue_rules *(P2)* | id, dealer_org_id→dealer_orgs, product_id→products, is_visible (true), custom_markup_override; unique(dealer_org_id, product_id) |
 | 6 | customers | id, full_name, mobile_number (indexed, `^[6-9]\d{9}$`), whatsapp_number, business_name, segment, gstin (unique, GSTIN regex, UPPER), gst_health_status (NOT_CHECKED), billing_address, shipping_address, assigned_salesman_id→profiles, default_brand_view (BOTH), card_front_url, card_back_url, visit_count (1), last_visited_at, notes, created_by→profiles, created_at |
@@ -57,14 +57,16 @@ All files are idempotent; run 001 → … → 017 in order (if you re-run any of
 | 14 | app_settings | key (PK), value jsonb, updated_at. Keys: default_advance_discount_rate, company_profile, company_bank_details, quotation_disclaimer, pi_terms, hero_banners (Update 1: `{ WESTLA?, WONDERWOOD?, BOTH?, GENERAL? }` → storage path `banners/<view>-<stamp>.webp` in `product-images`; since 009 readable by every internal role and writable by `manage_products`, the only key split off) |
 | 15 | doc_sequences *(internal)* | prefix ('QT'/'PI'), year, last_value; PK(prefix, year). No RLS policies — only via `next_doc_number()` |
 | 16 | user_passkeys | id, user_id→profiles (cascade), credential_id (unique, base64url), public_key (base64url COSE), counter (0), transports text[], device_name, created_at, last_used_at. Written by the server after it verifies the WebAuthn response (service role) |
+| 18 | staff_requests (018) | id (chosen by the client, names the portrait), employee_code (UPPER; one PENDING per code), full_name, designation, department, organisation (Indfurn / Vinmore), target_role (the five team roles, never super_admin or manager), target_manager_id→profiles (cascade), phone, show_phone_on_card, avatar_path (`requests/<id>.webp` in `staff-avatars`), status (PENDING / APPROVED / REJECTED), submitted_by, reviewed_by, review_note, created_at, reviewed_at |
+| 19 | customer_followups (020) | id, customer_id→customers (cascade), visit_id→customer_visits (set null), assigned_to→profiles (cascade, default auth.uid()), due_date (date), note (≤500), status (`OPEN`/`DONE`/`DISMISSED`, default `OPEN`), created_by→profiles (set null, default auth.uid()), created_at, completed_at. Indexes: `(assigned_to, status, due_date)`, `(customer_id, created_at desc)` |
 | 17 | webauthn_challenges *(internal)* | id, challenge, purpose ('register'/'authenticate'), user_id→profiles (null for sign-in), rp_id, origin, expires_at (now()+5 min). Single use, service role only |
 
 ## Views (security_invoker = false; the WHERE clause is the access check; anon revoked)
 | View | Who | Columns / filter |
 |---|---|---|
-| products_public | any active internal role | products minus dp_price/mrp_price/gst_rate (+ search_text); `auth.uid() is not null AND is_active AND app.is_internal()` |
+| products_public | any active internal role | products minus dp_price/mrp_price/gst_rate (+ search_text); `auth.uid() is not null AND is_active AND publish_status = 'PUBLISHED' AND app.is_internal()` |
 | product_variants_public | any active internal role | variants minus price_delta; active variant of active product |
-| products_mrp (008) | anyone with `view_mrp` | every product column except dp_price (mrp_price, gst_rate, search_text, …); active rows (hidden ones for the owner too). The MRP-only read path |
+| products_mrp (008) | anyone with `view_mrp` | every product column except dp_price (mrp_price, gst_rate, search_text, …); only active, PUBLISHED rows for everyone, the owner included (018). The MRP-only read path |
 | products_dealer *(P2)* | approved dealer_owner / dealer_staff | brand pool + GENERAL, rule visibility; `dp_price` NULL for dealer_staff; `marked_up_price` from org default or per-SKU override |
 
 ## Functions
@@ -76,7 +78,8 @@ All files are idempotent; run 001 → … → 017 in order (if you re-run any of
 | app.permission_keys() | the ten flags: manage_media (013) plus view_catalogue, view_mrp, view_dp, manage_customers, create_orders, verify_stock, log_claims, manage_products, manage_team |
 | app.default_permissions(role text) → jsonb | role defaults (all nine keys). owner: all; manager: all but manage_products; sales: all but manage_products/manage_team; accounts: catalogue, MRP, DP, orders, verify; warehouse/production: catalogue, claims |
 | app.is_price_blocked(role text, department text) | warehouse_staff, production_staff, or (not owner and department ~* `warehouse|production`) |
-| app.effective_permissions(role text, department text, flags jsonb) → jsonb | ceilings: view_dp ⇒ view_mrp; create_orders/verify_stock ⇒ view_mrp; manage_products ⇒ view_dp; price-blocked ⇒ no view_mrp/view_dp/manage_customers/create_orders/verify_stock/manage_products; manage_team only for managers; owner all; non-internal none. Mirrored by `effectivePermissions` in `src/lib/auth/permissions.ts` |
+| app.effective_permissions(role text, department text, flags jsonb) → jsonb | ceilings: view_dp ⇒ view_mrp; create_orders/verify_stock ⇒ view_mrp; manage_products ⇒ view_dp; price-blocked ⇒ no view_mrp/view_dp/manage_customers/create_orders/verify_stock/manage_products; manage_team only for managers; `marketing_staff` never `view_mrp` (018); owner all; non-internal none. Mirrored by `effectivePermissions` in `src/lib/auth/permissions.ts` |
+| app.is_graphics() → boolean | 018: Graphics / Digital Marketing = effective `manage_media` without `manage_products`, never the owner or a manager. Mirrored by `isGraphics` |
 | app.has_permission(text) → boolean | security definer; caller's effective flag (false when signed out, inactive, unapproved or unknown key) |
 | app.is_manager(), app.can_manage_customers(), app.can_work_orders(), app.is_internal_role(text), app.is_team_role(text) | 008 policy helpers. Team roles = sales, warehouse, accounts, production |
 | public.my_permissions() → jsonb | 008 RPC: the caller's effective flags (all false when not active + approved) |
@@ -175,14 +178,14 @@ Blocks `011:schema` (mirrored into 001) and `011:access` (mirrored into 002); sm
 - **Existing data:** rows are not rewritten. Before upgrading a live project, look for legacy DP orders on retail or architect customers: `select o.id from orders_quotes o join customers c on c.id = o.customer_id where o.pricing_tier = 'DP' and c.segment <> 'B2B_REGISTERED';`
 
 ## Digital Marketing and media rights (migration 013)
-- Role `marketing_staff` (staff door, internal, a team role). Defaults: `view_catalogue`, `manage_media`. Ceiling: never `view_dp`, `manage_products`, `manage_customers`, `create_orders`, `verify_stock`, `manage_team`; `view_mrp` and `log_claims` only if switched on.
+- Role `marketing_staff` (staff door, internal, a team role). Defaults: `view_catalogue`, `manage_media`. Ceiling: never `view_mrp` (018), `view_dp`, `manage_products`, `manage_customers`, `create_orders`, `verify_stock`, `manage_team`; `log_claims` only if switched on.
 - Flag `manage_media` ("Product images & banners"): needs `view_catalogue` only; never warehouse / production. `app.can_manage_media()` = `manage_media` or `manage_products`.
 - Opens: `product-images` (`products/`, `banners/`) and `hero-videos` (`banners/`) insert / update / delete; the `hero_banners` row of `app_settings`; three security definer RPCs:
   - `update_product_media(product, description, specs)`: description and flat text specs (no ₹).
   - `update_variant_media(variant, images[], is_hero) → text[]`: at most 10 photos, new ones under the colour's own folder; returns photos no colour uses any more.
   - `unreferenced_product_images(paths[]) → text[]`: cleanup of abandoned uploads.
 - No write policy on `products` / `product_variants`: prices, SKUs, brand, status, create and delete stay `manage_products`.
-- Media-only editors read the price-free views, so products and colours hidden from the catalogue are not listed for them.
+- Since 018 media-only people list and open every product (hidden and pending ones too) through the price-free `list_products_for_media` / `get_product_for_media`.
 - Blocks `013:enum`, `013:schema` are mirrored into 001 and `013:access` into 002 (smoke checks them). 008's blocks also name the new role and flag, so re-running 001 or 008 never strips them.
 
 
@@ -215,3 +218,43 @@ Blocks `011:schema` (mirrored into 001) and `011:access` (mirrored into 002); sm
 - `app.guard_card_fields` refuses (42501) a signed-in change of `avatar_path` that the function does not allow, whichever RPC or update it comes through. `update_own_card` still saves phone and card choice for everyone.
 - `app.can_manage_avatar` (014) now only governs card link renewal. Blocks `017:schema` / `017:access` are mirrored into 001 / 002.
 
+## Migration 018: pending verification and the staff photo lock
+Idempotent, one file, run after 017. Blocks `018:schema` / `018:access` are copied verbatim into 001 / 002. Run it **before** deploying the app that goes with it (the app reads `publish_status`).
+
+**Staff ID photos**
+- Only the owner and Graphics (`app.is_graphics()`) may write `staff-avatars` (`app.can_edit_avatar`): any non-owner internal folder, and `requests/`. All older write policies are dropped. Reading is unchanged (internal).
+- `app.guard_card_fields` refuses a signed-in `avatar_path` change by anyone else, and a photo on a new profile from anyone but the owner. `update_own_card` takes only `phone` and `show_phone_on_card`.
+- `list_staff_for_media` / `update_staff_media_profile` need Graphics or the owner (managers and catalogue editors lose the studio).
+
+**Products**
+- `publish_status`: `PUBLISHED`, `PENDING_MEDIA` (priced, waiting for photos), `PENDING_PRICING` (a draft with photos, waiting for MRP / DP / GST), `CHANGES_REQUESTED` (sent back with `review_note`).
+- Constraints: prices above 0 unless the status is `PENDING_PRICING` / `CHANGES_REQUESTED` and the row is inactive; anything not `PUBLISHED` is inactive. Existing products with a 0 price were moved to `PENDING_PRICING` and hidden.
+- `products_public`, `product_variants_public`, `products_mrp`, `products_dealer` show only active `PUBLISHED` rows.
+- `admin_upsert_products` accepts `publish_status` `PUBLISHED` or `PENDING_MEDIA` (left out: stored value; new rows: `PUBLISHED`).
+- Price-free `SECURITY DEFINER` functions (media rights or owner): `create_product_draft(jsonb)` (price 0, hidden, `PENDING_PRICING`, at least one colour and one new photo), `update_product_details(id, jsonb)` (name, brand, categories, description, specs only), `list_products_for_media(pending_only)`, `get_product_for_media(id)`, `confirm_product_media(id)` (`PENDING_MEDIA` + photo + both prices above 0 → live), `resubmit_product_draft(id)`.
+- Pricing and sending back are ordinary `products` updates by `manage_products` (RLS `products_editor_*`).
+
+**Staff requests**
+- `staff_requests`: select for the owner, the submitter and the named manager; no direct writes.
+- `list_active_managers()` (Graphics / owner): `id, full_name, department` only. `submit_staff_request(jsonb)`: creates no account. `reject_staff_request(id, note)` returns the portrait path. `complete_staff_request(id, profile_id)` closes it once a profile with that code exists under that manager. Review rights: `app.can_review_staff_request` = owner, or the named manager with `manage_team`.
+- On approval the server creates the login, inserts the profile with the approver's session, then moves the portrait with the service role (a manager has no storage write).
+
+**Badge numbers**
+- `get_pending_verification_counts()` → `{ productsNeedMedia, productsNeedPricing, staffNeedPhoto, staffToVerify, total }`. Media (including sent-back drafts) and photo counts: owner and Graphics. Pricing: owner and `manage_products`. Verify: owner (all), a manager their own. Everyone else gets zeros.
+
+## `019_fix_pending_and_recent_products.sql`
+- Trigger `products_publish_turns_on` (`app.publish_turns_product_on`): an update that moves `publish_status` to `PUBLISHED` sets `is_active = true` and clears `review_note`.
+- One-time repair: published, priced, switched-off products with `submitted_by` set and `updated_at` before 2026-12-06 are switched on.
+
+## `020_followups_and_daily_pulse.sql`
+Blocks `020:schema` (mirrored into `001_initial_schema.sql`) and `020:access` (mirrored into `002_rls_policies.sql`); `local:smoke` verifies both.
+- **Table `customer_followups`:** follow-up reminders with `due_date`, `note` (≤500 chars), `status` (`OPEN` / `DONE` / `DISMISSED`), `assigned_to`, `completed_at`. Trigger `customer_followups_guard_write` (`app.guard_followup_write`) trims notes, stamps `created_by` and `completed_at`, and restricts reassignment to managers/owner.
+- **RLS (`app.can_access_followup`):** Owner reads/writes all; Managers with `manage_customers` read/write self + direct team (`profiles.manager_id = auth.uid()`); Sales read/write own `assigned_to` rows; Warehouse, Production, Digital Marketing (`marketing_staff`), Security, and Dealers have zero access (`false`). Only Owner may delete rows.
+- **RPC `public.get_daily_pulse()`:** `SECURITY DEFINER`, `set search_path = ''`, authenticated only (`anon` revoked). Returns `{ allowed, scope, visitsToday, conversionsWeek, idleDrafts, topProducts }` for Owner (all teams) and Managers (self + direct reports only); non-Owner/non-Manager callers receive `allowed: false` and empty zeros. `conversionsWeek.totalAmount` is omitted unless the caller holds effective `view_mrp`, and `idleDrafts` (>3 days idle `DRAFT` orders) is omitted (`[]`) unless the caller holds effective `create_orders`. `topProducts` is price-free (`id, skuCode, name, brand, quoteHits, visitHits`).
+
+## `021_accounts_despatch_gate.sql`
+Blocks `021:enum` + `021:schema` (mirrored into `001_initial_schema.sql`) and `021:access` (mirrored into `002_rls_policies.sql`); `local:smoke` verifies all three.
+- **Role & permissions:** adds `'security_staff'` to `public.user_role` (ceiling: ONLY `gate_security: true`, enforced in `app.effective_permissions` and `profiles_security_ceiling` constraint) and three permissions: `verify_payments` (needs `view_mrp`; default on for `accounts_staff` & Accounts managers / `IN1037`), `manage_despatch` (never `marketing_staff`; default on for `warehouse_staff` & Warehouse managers / `IN1026`), and `gate_security` (default on for `security_staff`).
+- **Accountant verification (`public.order_payments`):** columns `verified_status` (`PENDING` | `VERIFIED` | `REJECTED`), `verified_by`, `verified_at`, `verification_note`. `public.apply_advance` marks `PAYMENT_LINK` entries `VERIFIED` immediately and offline `CASH` / `BANK_TRANSFER` entries `PENDING`. `public.verify_order_payment(p_payment_id, p_status, p_note)` (`SECURITY DEFINER`, requires `verify_payments` or `super_admin`) updates verification and calls `app.ensure_despatch_pass(order_id)`. Read-only `SELECT` policies (`*_verify_select`) let `verify_payments` holders read orders, items, payment links, payments, and customers without grant to edit drafts.
+- **Price-free Despatch (`public.despatch_passes`, `doc_sequences` prefix `'GP'`):** unique `order_id`, `pass_number` (`GP-YYYY-NNNN`), `gate_token`, `status` (`READY_FOR_PACKING` | `PACKING` | `LOADED_GATE_PASS_ISSUED` | `EXITED_GATE`), `packed_items`, `vehicle_number`, `driver_name`, `driver_phone`, `warehouse_note`, `issued_at`, `exited_at`. Direct table access revoked from `authenticated`/`anon`; all reads & updates go through strictly price-free `SECURITY DEFINER` RPCs: `list_warehouse_despatches()`, `update_warehouse_despatch(...)`, and `lookup_gate_pass_by_token(p_token)` (none ever emit money, mobile, or GSTIN).
+- **Security Gate Vehicle Log (`public.gate_vehicle_logs` + private bucket `gate-photos` ≤ 1 MB):** `direction` (`IN` | `OUT`), `vehicle_number`, `plate_photo_path` (`<uid>/<uuid>.(webp|jpg|jpeg|png)`), `despatch_pass_id`, `driver_name`, `purpose`, `notes`. `confirm_gate_despatch_exit(p_gate_token, p_vehicle_number, p_plate_photo_path, p_notes)` (`gate_security` / `super_admin`) atomically sets `despatch_passes.status = 'EXITED_GATE'`, stamps `orders_quotes.delivered_at` / `delivered_by`, and inserts an `OUT` gate log row.

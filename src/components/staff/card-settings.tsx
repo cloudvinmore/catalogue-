@@ -13,9 +13,11 @@ import type { ActionResult } from '@/lib/utils';
 
 type Change = { avatar_path?: string | null; show_phone_on_card?: boolean };
 
-
-/** Photo, phone choice and card link for one person's public ID card. `save` and `renew` are the console's own server actions. */
-export function CardSettings({ person, save, renew }: { person: EmployeeRow; save: (change: Change) => Promise<ActionResult>; renew: () => Promise<ActionResult> }) {
+/**
+ * Photo, phone choice and card link for one person's public ID card. `save` and `renew` are the console's own server actions.
+ * `photo` is true only on the owner's Staff console: everywhere else ID photos belong to Graphics & Digital Marketing.
+ */
+export function CardSettings({ person, save, renew, photo = false }: { person: EmployeeRow; save: (change: Change) => Promise<ActionResult>; renew: () => Promise<ActionResult>; photo?: boolean }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [pending, start] = useTransition();
@@ -43,6 +45,11 @@ export function CardSettings({ person, save, renew }: { person: EmployeeRow; sav
   return (
     <div className="flex flex-col gap-2">
       <p className="text-sm font-medium">Public ID card</p>
+      {!photo ? (
+        <p className="text-xs text-pretty text-muted">
+          {person.avatar_path ? '' : 'No ID photo yet: it is waiting in the Graphics queue. '}ID photos are managed by the Graphics & Digital Marketing team.
+        </p>
+      ) : (
       <div className="flex flex-wrap items-center gap-2">
         <input
           ref={input}
@@ -66,6 +73,7 @@ export function CardSettings({ person, save, renew }: { person: EmployeeRow; sav
           </ConfirmButton>
         ) : null}
       </div>
+      )}
       <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
         <span>
           Show work phone on public ID card

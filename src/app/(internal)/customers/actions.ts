@@ -284,3 +284,95 @@ export async function discardCardUploads(paths: string[]): Promise<ActionResult>
   if (safe.length) await createAdminClient().storage.from('visiting-cards').remove(safe);
   return { ok: true };
 }
+
+const followupInputSchema = z.object({
+  customerId: uuid,
+  visitId: uuid.optional().nullable(),
+  dueDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a valid follow-up date.')
+    .refine((d) => {
+      const [y, m, day] = d.split('-').map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, day));
+      return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === day;
+    }, 'Choose a valid follow-up date.'),
+  note: z.string().trim().max(500, 'Note can be at most 500 characters.').optional(),
+});
+
+/** Schedule a follow-up reminder for a customer (session write; RLS scopes to own / manager team / owner). */
+export async function scheduleFollowup(input: unknown): Promise<ActionResult<{ id: string }>> {
+  const auth = await authorizePermission('manage_customers');
+  if (!auth.ok) return auth;
+  const parsed = followupInputSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the follow-up date and note.' };
+  const f = parsed.data;
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('customer_followups')
+    .insert({
+      customer_id: f.customerId,
+      visit_id: f.visitId ?? null,
+      assigned_to: auth.profile.id,
+      due_date: f.dueDate,
+      note: f.note || null,
+      created_by: auth.profile.id,
+    })
+    .select('id')
+    .single();
+  if (error || !data) return { ok: false, error: 'Could not schedule the follow-up. Try again.' };
+  revalidatePath('/');
+  revalidatePath('/customers');
+  revalidatePath(`/customers/${f.customerId}`);
+  return { ok: true, data: { id: data.id as string } };
+}
+
+/** Update a follow-up reminder's status (DONE, DISMISSED, or re-OPEN). */
+export async function updateFollowupStatus(followupId: string, status: 'OPEN' | 'DONE' | 'DISMISSED'): Promise<ActionResult> {
+  const auth = await authorizePermission('manage_customers');
+  if (!auth.ok) return auth;
+  if (!uuid.safeParse(followupId).success) return { ok: false, error: 'Unknown follow-up.' };
+  if (!['OPEN', 'DONE', 'DISMISSED'].includes(status)) return { ok: false, error: 'Unknown status.' };
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('customer_followups')
+    .update({ status })
+    .eq('id', followupId)
+    .select('id, customer_id')
+    .maybeSingle();
+  if (error || !data) return { ok: false, error: 'Could not update the follow-up. Try again.' };
+  revalidatePath('/');
+  revalidatePath('/customers');
+  if (data.customer_id) revalidatePath(`/customers/${data.customer_id}`);
+  return { ok: true };
+}
+
+/** End the active visit, optionally scheduling a follow-up linked to this customer & visit first. */
+export async function endCustomerSessionWithFollowup(followup?: { dueDate: string; note?: string }): Promise<ActionResult> {
+  const auth = await authorizePermission('manage_customers');
+  if (!auth.ok) return auth;
+  const active = await getActiveCustomer();
+  if (followup && active) {
+    const parsed = followupInputSchema.safeParse({
+      customerId: active.customerId,
+      visitId: active.visitId,
+      dueDate: followup.dueDate,
+      note: followup.note,
+    });
+    if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the follow-up date and note.' };
+    const f = parsed.data;
+    const supabase = await createClient();
+    const { error } = await supabase.from('customer_followups').insert({
+      customer_id: f.customerId,
+      visit_id: f.visitId ?? null,
+      assigned_to: auth.profile.id,
+      due_date: f.dueDate,
+      note: f.note || null,
+      created_by: auth.profile.id,
+    });
+    if (error) return { ok: false, error: 'Could not save the follow-up reminder. The visit is still active.' };
+    revalidatePath(`/customers/${active.customerId}`);
+  }
+  await deactivateVisit();
+  revalidatePath('/', 'layout');
+  return { ok: true };
+}

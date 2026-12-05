@@ -5,15 +5,16 @@ If the two disagree, fix whichever is wrong and keep them in step.
 
 ## 1. Atmosphere
 
-An architectural furniture gallery, not a SaaS dashboard. Calm alabaster and carbon surfaces, hairline structure, generous air, and the
-product photo as the loudest thing on every screen. Staff present to buyers on phones and tablets, so every screen has to
-read at arm's length and work with one thumb. Nothing glows, bounces or competes with the furniture.
+A furniture showroom, not a SaaS dashboard: warm stone canvas, hairline structure, generous air, a display serif for the big moments,
+and the product photo as the loudest thing on every screen. Staff present to buyers on phones and tablets, so every screen has to
+read at arm's length and work with one thumb. Motion is noticeable where it rewards an action (a piece flies into the quote, a
+collection portal opens up) and quiet everywhere else; nothing competes with the furniture.
 
 - One app palette everywhere; the VESLA / Wonderwud palettes only on catalogue and product screens (`data-brand-theme`).
 - **Light only.** There is no dark mode and no Appearance setting (removed 2026-12-04, owner's decision): the catalogue photos are pale
   gallery interiors, so on a dark canvas every card glared like a lightbox, and a phone in dark mode silently showed staff a different app.
   The only dark surfaces are the fixed `scrim` ones: the camera viewport, captions over photos and glass controls over media.
-- Surfaces never use stark `#FFFFFF`.
+- Only the default palette's `surface` is pure white (cards on warm stone); the brand palettes keep a tinted surface.
 - Only semantic tokens in components (`bg-surface`, `text-muted`, `bg-primary`...). Never `bg-white`, `bg-black`, Tailwind greys or raw hex.
 
 ## 2. Colour
@@ -37,55 +38,59 @@ outlines (`field`) meet 3:1 on `surface`. `line` and `line-strong` are decorativ
 
 ### Default: Gallery Alabaster
 The app palette. Used on the sign-in doors, Home, customers, orders, claims, admin, team, account, and on the catalogue for
-All brands and General. Neutral grey with no yellow or brown cast, never stark white; one brushed champagne accent.
+All brands and General. Warm stone canvas, white cards, near-black stone ink and one brushed gold accent.
 
 | Role | Value |
 | --- | --- |
-| paper | Gallery Alabaster `#F4F4F2` |
-| surface | `#FCFCFB` |
-| tint / soft | `#ECECE8` / `#E4E4DF` |
-| line / line-strong / field | `#E2E2DC` / `#C8C8C0` / `#8A8A82` |
-| ink / ink-2 / muted | Architectural charcoal `#141413` / `#3A3A37` / `#63635E` |
-| primary / primary-hover / on-primary | `#161615` / `#2C2C2A` / `#F7F7F5` |
-| gold / gold-ink / gold-soft | Brushed champagne `#A6895B` / `#785F37` / `#EFEBE2` |
-| shadow-tint / highlight | Graphite `#1A1A17` / white at 72% |
+| paper | Warm stone `#F4F1EB` |
+| surface | `#FFFFFF` |
+| tint / soft (accent-soft) | `#EAE5DC` / `#E2DCD1` |
+| line / line-strong / field | `#E4DED3` / `#C9C1B3` / `#8A8274` |
+| ink / ink-2 / muted | `#1A1714` / `#3D3832` / `#625B52` |
+| primary / primary-hover / on-primary | Stone black `#1C1917` / `#36312B` / `#FAF8F4` |
+| gold / gold-ink / gold-soft | Brushed gold `#B88746` / `#765628` / `#F1E8DA` |
+| shadow-tint / highlight | Warm umber `#2A2118` / white at 85% |
 
-`field` is `#8A8A82` rather than a lighter grey so input outlines keep 3:1 on both `paper` and `surface`.
+`field` is `#8A8274` rather than a lighter stone so input outlines keep 3:1 on both `paper` and `surface`.
 
 ### Brand palettes: catalogue and product screens only
 `data-brand-theme="vesla" | "wonderwud"` is applied ONLY on `/catalogue` (when that pool is chosen) and on `/products/*` and `/p/*`
 (the product's own brand). `isBrandThemedPath` in `src/lib/catalogue-shared.ts` is the one rule; `BrandThemeScope` and the top-bar mark
 both use it. Every other screen, Home included, renders `data-brand-theme="default"`.
 
-### VESLA: Refined Terracotta and Porcelain (*Vividly Modern*)
+### VESLA: Terracotta and Porcelain (*Vividly Modern*)
 
 | Role | Value |
 | --- | --- |
-| paper / surface | `#F3EEE9` / Porcelain `#FAF7F4` |
-| tint / soft | `#ECE4DD` / `#E5D8CE` |
-| line / line-strong / field | `#E5DAD1` / `#CCBBAF` / `#988477` |
-| ink / ink-2 / muted | `#1F1714` / `#4D3D36` / `#69584F` |
-| primary / primary-hover / on-primary | Clay terracotta `#9A4330` / `#823627` / `#FBF7F3` |
-| gold / gold-ink / gold-soft | `#A8764C` / `#7C5232` / `#F3E7DC` |
+| paper / surface | `#F6EFEA` / Porcelain `#FFFCFA` |
+| tint / soft / accent-soft | `#EDE1D8` / `#EBDCD1` / `#F7E0D6` |
+| line / line-strong / field | `#EADDD3` / `#D3BFB1` / `#9A8273` |
+| ink / ink-2 / muted | `#23150F` / `#4F3B32` / `#6A544A` |
+| primary / primary-hover / on-primary | Terracotta `#B03F1F` / `#9C371B` / `#FFFFFF` |
+| gold / gold-ink / gold-soft | `#B07A4A` / `#7A4F2E` / `#F6E7DA` |
 | shadow-tint / highlight | Warm umber `#3A1D13` / porcelain glaze `rgb(255 251 247 / 0.8)` |
 
-### Wonderwud: Refined Linen, Deep Forest, Brushed Brass (*Furniture with natural character*)
+The brief asked for `#B84221`; it reads 4.26:1 as text on `tint` and 4.32:1 on `accent-soft`, so the shipped terracotta is the
+slightly deeper `#B03F1F` (4.57 / 4.64, white on it 5.87).
+
+### Wonderwud: Sage Linen, Deep Emerald, Brushed Brass (*Furniture with natural character*)
 
 | Role | Value |
 | --- | --- |
-| paper / surface | Gallery linen `#F5F3EC` / `#FBFAF6` |
-| tint / soft | `#ECE9DF` / `#E2DFD2` |
-| line / line-strong / field | `#E1DDD1` / `#C8C3B4` / `#8C877A` |
-| ink / ink-2 / muted | `#14201A` / `#384840` / `#53625A` |
-| primary / primary-hover / on-primary | Botanical forest `#1E4D3B` / `#163B2D` / `#F7F5EF` |
-| gold / gold-ink / gold-soft | Brushed brass `#A88B54` / `#76602F` / `#EFE9D9` |
+| paper / surface | Sage linen `#F0F2EC` / `#FCFDFB` |
+| tint / soft (accent-soft) | `#E3E7DC` / `#DADFD1` |
+| line / line-strong / field | `#DDE1D5` / `#C2C8B8` / `#858C7D` |
+| ink / ink-2 / muted | `#121D17` / `#34433B` / `#4D5C53` |
+| primary / primary-hover / on-primary | Deep emerald `#163C2B` / `#0F2D20` / `#F7F8F3` |
+| gold / gold-ink / gold-soft | Brushed brass `#C48A3A` / `#74501E` / `#F1E8D6` |
 | shadow-tint / highlight | Forest umber `#13241B` / linen `rgb(255 253 245 / 0.8)` |
 
 All three palettes were checked: `ink`, `ink-2`, `muted` and `gold-ink` reach 4.5:1 on `paper`, `surface`, `tint` and `soft`;
-`on-primary` 4.5:1 on `primary` and `primary-hover`; `primary` 4.5:1 on `paper` and `surface`; `field` 3:1 on both.
+`on-primary` 4.5:1 on `primary`, `primary-hover` and `ok` (the "Added to quote" state, 7.4:1 or more); `primary` 4.5:1 on `paper`,
+`surface`, `tint` and `accent-soft`; `field` 3:1 on `paper` and `surface`.
 
 ### Fixed tokens (never theme-dependent)
-- Brand identity dots: `brand-vesla` `#9A4330`, `brand-wonderwud` `#1E4D3B`, `brand-general` `#6B6E62`.
+- Brand identity dots: `brand-vesla` `#B03F1F`, `brand-wonderwud` `#163C2B`, `brand-general` `#6B6E62`.
 - `scrim` `#111214` and `on-scrim` `#F5F5F2`: captions over photos and the camera viewport, which stay dark in every palette.
   Glass controls over photos or video use the `glass-scrim` utility (scrim at 62%, 78% without backdrop-filter): `on-scrim` text
   stays at 4.5:1 even over a white banner; blur adds no contrast. Indicators on it are `on-scrim` (gold failed 3:1 there).
@@ -93,14 +98,18 @@ All three palettes were checked: `ink`, `ink-2`, `muted` and `gold-ink` reach 4.
 
 ## 3. Typography
 
-One family, **Plus Jakarta Sans** (variable 400 to 700), for display and UI. Sentence case everywhere ("Save product",
-"New customer visit"). The only uppercase is the `micro` caption utility (data captions, table heads, group labels), and the
-VESLA wordmark. Brand names are printed through `formatBrandLabel` / `BRAND_DISPLAY`: **INDFURN**, **VESLA**, **Wonderwud**,
+Two families since the showroom overhaul (owner's brief, 2026-12-04; this replaces the earlier one-typeface rule):
+**Cormorant Garamond** (500 / 600 / 700, self-hosted by `next/font`, `--font-display`, utility `font-display`) for page titles, the
+hero headline, the chooser portals and tiles, the INDFURN wordmark and the brand marks; **Plus Jakarta Sans** (variable 400 to 700)
+for every control, label, body line and number. Prices and quantities are always the sans, in `tabular-nums`. Sentence case everywhere
+("Save product", "New customer visit"). The only uppercase is the `micro` caption utility (data captions, table heads, group labels),
+and the VESLA wordmark. Brand names are printed through `formatBrandLabel` / `BRAND_DISPLAY`: **INDFURN**, **VESLA**, **Wonderwud**,
 **General**. The stored enum values (`WESTLA`, `WONDERWOOD`) never reach the screen.
 
 | Style | Spec | Use |
 | --- | --- | --- |
-| `page-title` | 34px / 0.98, 700, -0.04em; 44px from 768px; balanced | One per page |
+| `page-title` | Serif 42px / 1, 500, -0.015em; 58px from 768px; lining figures; balanced | One per page |
+| Display (hero, portals) | Serif 44 to 64px, 500 / 600 | Home hero headline (desktop), chooser portal names |
 | Section heading | 20 to 24px, 700, -0.03em | Card and section titles |
 | Body | 15px / 1.55, 400, -0.006em; `text-wrap: pretty` | Paragraphs |
 | Label | 13px, 600, `ink-2` | Form labels |
@@ -110,7 +119,7 @@ VESLA wordmark. Brand names are printed through `formatBrandLabel` / `BRAND_DISP
 
 ## 4. Shape, depth, spacing
 
-- 4px rhythm. Page gutters 16px (phone), 32px (768px), 40px (1024px). Sections 24 to 28px apart; card padding 16 to 20px.
+- 4px rhythm. Page gutters 16px (phone), 32px (768px), 48px (1024px), on a centred `max-w-[1440px]` canvas. Sections 24 to 28px apart; card padding 16 to 20px.
 - Radius: 8 (tags), 12 (inputs), 16 (cards), 20 (panels), 28 (gallery and hero), full (buttons, chips, pills). Nested corners are concentric.
   Tokens: `rounded-tag`, `rounded-field`, `rounded-card`, `rounded-panel`, `rounded-gallery`, `rounded-full`, and nothing else: no
   `rounded-sm/md/lg/xl/2xl/3xl`, no `rounded-[Npx]`. A concentric inner corner is written from its token,
@@ -120,7 +129,7 @@ VESLA wordmark. Brand names are printed through `formatBrandLabel` / `BRAND_DISP
   (menus, sheets, the dock, the toast; carries the specular top edge), `shadow-sheen` (the top edge alone). Structure comes from `line` hairlines.
 - **Glass** is for chrome that floats over moving content, never decoration, never on a surface with nothing behind it:
   `glass` (the palette's surface at 78%, `blur(20px) saturate(170%)`, near-solid without backdrop-filter) on the top bar, the
-  bottom dock and small tags over photos (`BrandBadge`, "Switched off"); `glass-scrim` over photos and video. The one exception
+  floating dock and small tags over photos (`BrandBadge`, "Switched off"); `glass-scrim` over photos and video. The one exception
   is the public staff credential, a frosted card on its own soft backdrop (it is the object, not chrome). Text on `glass` is `ink` or `ink-2` (never `muted`, `gold-ink` or `primary`
   text: content scrolling beneath can be dark, and those drop under 4.5:1). Text-heavy floating panels (slide-down search, admin
   save bars) stay near-solid instead.
@@ -132,19 +141,27 @@ VESLA wordmark. Brand names are printed through `formatBrandLabel` / `BRAND_DISP
 | --- | --- | --- | --- |
 | Phone | 375 to 430px (base) | 56px glass top bar, floating glass dock (5 tabs) | One column; 2-up product grid; the quote card stays in the page flow |
 | Tablet portrait | 768px (`md`) | Same dock, centred at 512px | 3-up grid; gallery and details side by side on the product page |
-| Tablet landscape | 1024px (`lg`) | 256px sidebar replaces the bottom bar | 3-up grid (names stay readable beside prices); split panels on orders and customers |
-| PC admin | 1280px+ (`xl`) | Sidebar | 4-up grid; back office: multi-column forms and tables, `max-w-6xl` content |
+| Tablet landscape | 1024px (`lg`) | Same dock as a centred auto-width pill 20px above the bottom; hover lifts and enlarges a tab | 3-up grid; split panels on orders and customers |
+| PC admin | 1280px+ (`xl`) | Same | 4-up grid; back office: multi-column forms and tables |
 
-The shell switches at `lg`, never `md` (the sidebar left too little room at 768px). The dock floats 8px above the safe area and is
-64px tall (72px in all); the layout's `main` keeps 104px + safe area of bottom padding, long pages add `pb-24 lg:pb-10`, and the
-toast sits at 96px, so the dock never covers a primary action. Nothing else floats above the dock on phones except the admin save bars.
+There is no sidebar (removed in the showroom overhaul): every size has the full-width canvas (`max-w-[1440px] mx-auto`) and the
+floating glass dock. From `lg` the dock is an auto-width pill (tabs 92px wide, 72px tall) at `bottom-5`; its icons lift 4px and grow
+to 112% on hover. The layout's `main` keeps 112px + safe area of bottom padding (128px from `lg`) and the toast sits at 96px, so the dock
+never covers a primary action. Nothing else floats above the dock on phones except the admin save bars.
 
 ### One control per job
 Each action has one obvious home per viewport:
-- **Navigation** lives in the dock (phone, tablet) or sidebar (1024px+). Home quick links list only what the dock does not.
-- **Scan** is the dock / sidebar tab (and the shortcut inside search). No separate top-bar scan button.
-- **Lock now** and **sign out** live in the account menu on phones and tablets and in the sidebar footer on desktop. There is no appearance setting.
-- **Search** is the top-bar slide-down. Pages do not add a second product search box.
+- **Navigation** lives in the dock (up to five tabs, every size). Everything else (Claims, Team, the owner's admin pages, Products,
+  QR stickers, Staff photos) sits in the top bar's **Manage** / **More** menu (`ShellMenu`, from `sideExtraNav` + `manageNav`). Because a
+  menu is a tap away, in-page shortcuts to menu-only pages always show; shortcuts to a dock tab never do.
+- **Pending** (018): a dock tab for everyone with a queue (Graphics beside their three jobs; others as tab 2) **and** a top-bar button
+  (icon + badge on phones, a labelled pill from 640px). The one deliberate repeat: waiting work must not be missed. Counts are the
+  `CountBadge` pill (18px, terracotta, white bold tabular figures) on the dock icon, the button, Home and the Pending tabs.
+  With that extra control, below 440px the top-bar controls narrow to 40px (44px tall) and the brand mark steps down a size.
+- **Scan** is a dock tab where there is room, otherwise in More (and always the shortcut inside search). No separate top-bar scan button.
+- **Account** (avatar menu: Account, Lock now) and **Sign out** (its own icon button) are always in the top bar's right cluster. There is no appearance setting.
+- **Search** is the top-bar slide-down: pages do not add a second box for finding a product to show. The back-office lists (Products,
+  QR stickers, Pending, Staff photos) have their own in-place filter, which narrows what is already on screen.
 - **Active customer**: the slim strip under the top bar, except on Home and the customer pages, which show the full customer card instead.
 
 ## 6. Components
@@ -152,21 +169,37 @@ Each action has one obvious home per viewport:
 - **Buttons**: pill-shaped, `primary` fill or `surface` outline, 44px tall (36px `sm` only inside dense rows), press scales to 0.97 (0.98 for `lg`).
 - **Chips and filter pills**: pill-shaped; the active one carries the `primary` fill on a gliding indicator (one `layoutId` per row).
 - **Brand switcher**: one segmented rail (`surface`, hairline, `shadow-contact`) with a gliding `primary` pill; scrolls sideways on a phone and keeps the active segment centred.
-- **Catalogue chooser** (quick reference, no visit): VESLA and Wonderwud as two portal cards, each in its own palette with an inset mat
-  (terracotta / brass) and the brand lettering (VESLA spaced caps, Wonderwud tight bold), tagline in `ink-2`, a diagonal arrow that
-  glides on hover. All brands and General only sit below as two compact tiles. One typeface: the brand voice comes from lettering, not a serif.
+- **Catalogue chooser** (quick reference, no visit): VESLA and Wonderwud as two tall photographic portals (300px, 380px from `sm`,
+  460px from `lg`; `gallery` radius; each in its own palette). The photo is the collection's Home banner, else its first product photo,
+  else a light study in the palette's primary and gold; a bottom scrim keeps the serif name (VESLA spaced caps, Wonderwud lowercase
+  serif), the tagline and "Includes General" on `on-scrim` at AA. A `glass-scrim` piece count sits top left, a `glass-scrim` Explore
+  pill bottom right. Hover: the card lifts 6px and glows in its accent (terracotta, or brass for Wonderwud), the photo zooms to 105%
+  over 1.4s, the ring turns the accent, title and pill rise. All brands and General collection sit below as white panel cards with
+  three overlapping thumbnails, the serif name, the piece count and an arrow that glides. Data passed in: photo URLs and counts only, never a price.
 - **Sign-in doors**: the INDFURN wordmark, caption and card arrive once (`door-in`); the owner door's double mat is brass (`gold` 45% / 25%), the staff door's a neutral hairline.
-- **Dock**: `glass` + `shadow-float`, `gallery` radius, inset 12px from the screen edges. The active tab sits on a soft capsule
+- **Dock**: `glass` + `shadow-float`, `gallery` radius, inset 12px from the screen edges (a centred pill from `lg`). The active tab sits on a soft capsule
   (`primary` at 9% + `shadow-sheen`) that glides between tabs; its icon takes `primary`, its label stays `ink` (AA over any content).
-- **Top bar**: `glass` with a `line` hairline below. The brand mark alone carries VESLA / Wonderwud; no decorative stripe.
+- **Top bar**: `glass` with a `line` hairline below, `max-w-[1440px]`. Left: the serif mark (INDFURN, or VESLA / Wonderwud on their
+  screens). Right: connection badge, phone order, search, Manage / More menu, account avatar, Sign out.
+- **Cursors** (mouse only: `(hover: hover) and (pointer: fine)`; phones and tablets untouched): two native CSS cursors from
+  `public/cursors/`, drawn by the operating system so they never lag. `arrow.svg` (hotspot 6 3) is the default: a bold tailless
+  arrow with rounded corners, `#0D0C0B` with a white edge. `hand.svg` (hotspot 11 3) is the pointer over anything clickable (links,
+  buttons, selects, summaries, `label[for]`, checkbox and radio inputs, `.cursor-pointer`, `[data-cursor]`): a classic white gloved
+  hand with a thick black outline, a white halo and three lines on the back. Text fields keep the I-beam, disabled controls
+  `not-allowed`, and other cursor utilities (crosshair) win. No JavaScript, no motion, no hover states beyond the swap.
 - **Hero controls**: `glass-scrim` pill (Explore collection) and dots on phones; on tablets and desktop a small `glass-scrim` capsule
   holds the slide progress (light fill on a faint track).
-- **Product cards**: a square photo cropped low (`object-[50%_82%]`: brochure shots carry their headline at the top) on a `tint` mat with a neutral 10% black inset photo edge (gold on hover), then the name (two lines max), the price (DP with MRP beside it for dealers) and finish dots. In the All brands view a `glass` `BrandBadge` sits top left on the photo. No arrow chip.
+- **Product cards** (`data-cursor="view"`): a square photo cropped low (`object-[50%_82%]`: brochure shots carry their headline at the top) on a `tint` mat with a neutral 10% black inset photo edge (gold on hover), then the name (two lines max), the price (DP with MRP beside it for dealers) and finish dots. In the All brands view a `glass` `BrandBadge` sits top left on the photo. No arrow chip. Hover: the tile lifts 6px, the photo
+  zooms to 106% over 500ms and its shadow blooms from `contact` to `lift`.
 - **Ledgers** (orders, customers, claims; `LedgerPanel` in `src/components/ledger.tsx`): one `surface` panel, `panel` radius, a quiet `micro` month caption on a `tint` band over each group, rows split by `line` hairlines. The document number (customer name on Customers) is the anchor in bold; amounts sit right-aligned in `tabular-nums`; metadata is muted. Statuses are a small dot and the word (`StatusDot`); only **PI locked** and **Paid in full** are filled badges. Never a stack of separately bordered boxes.
 - **Staff consoles** (`/admin/employees`, `/team`): one bordered `panel` per team, hairline rows; an opened row edits in place under a hairline, with no box of its own (feature switches and the card preview sit on a borderless `tint` well).
+- **List filters** (`SearchField` + `Pills`; Products, QR stickers, Pending): a search box with icon and one-tap clear, pill rows with
+  counts, a "Showing x of y" line with Reset filters, and an `EmptyState` with a clear button. Products renders 40 rows at a time.
 - **Staff photos studio**: a contact sheet of 4:5 portraits (`PortraitFrame`, the ID card's proportion, faces kept high), a dashed initials frame for a missing photo, name, Staff ID and a photo status dot under each; tapping opens the `Sheet`.
 - **Staff credential** (`Credential` in `src/components/staff/credential.tsx`): the public `/id/<token>` page and the `/account` preview render the same card, so staff see what outsiders see. Frosted `glass` on a soft CSS backdrop (`credential-backdrop`: alabaster with brass and shade light pools), `gallery` radius, brass hairline plus an inner brass mat, 4:5 portrait, details in a hairline list. One brass-tinted light sweep (900ms) on the public page only. It never links into the app.
 - **Quote card** (product page): in the normal flow, never fixed or sticky. Unit, quantity stepper and line total in one row, Discount as an in-flow disclosure, then the full-width "Add to draft" button.
+  A save turns it `ok` green with "Added to quote" / "Quote updated" for 1.6s and sends the orb to the draft counter (`CartCount`, the
+  bag pill in the customer strip, `data-cart-target`).
 - **Home quick start**: one bar with a Walk-in | Phone call segmented pill; Phone call shows the caller panel inline (continue draft, start phone order, repeat a recent order, call or WhatsApp).
 - **Password fields**: `PasswordInput` everywhere (eye / eye-off toggle on the right, 44px target, `aria-pressed`).
 - **Inputs**: 44px, 12px radius, `field` outline, `primary` focus ring at 14% opacity.
@@ -174,9 +207,9 @@ Each action has one obvious home per viewport:
 
 ## 7. Motion
 
-Restrained and architectural: things settle into place, they never bounce. The curve is
-`cubic-bezier(0.22, 1, 0.36, 1)` (`--ease-arch`, Tailwind `ease-[var(--ease-arch)]`). Only `transform` and `opacity`
-animate (headline reveals add a 4px blur once). `motion/react` is loaded lazily (`LazyMotion`) inside
+Architectural and decisive: things settle into place, and the moments that reward an action are allowed to be seen. The curve is
+`cubic-bezier(0.22, 1, 0.36, 1)` (`--ease-arch`, Tailwind `ease-[var(--ease-arch)]`); an overshoot, where there is one, is written into
+the keyframes, never into the curve. Only `transform`, `translate`, `scale`, `opacity` and `clip-path` animate (headline reveals add a blur once). `motion/react` is loaded lazily (`LazyMotion`) inside
 `<MotionConfig reducedMotion="user">`, and the CSS honours `prefers-reduced-motion`.
 
 | Moment | Spec |
@@ -184,9 +217,15 @@ animate (headline reveals add a 4px blur once). `motion/react` is loaded lazily 
 | Hover and colour changes | 150 to 200ms, CSS transitions |
 | Press | Down in 90ms, back over 200ms. Small controls, pills, swatches, thumbnails `press-sm` / buttons: 0.97. Cards and `lg` buttons `press`: 0.98 |
 | Active pill / tab indicator | Shared `layoutId`, spring `{ bounce: 0, duration: 0.35 }` |
-| Page title and hero headline | `reveal`: opacity 0, y 8px, blur 4px to crisp in 360ms |
-| Product grid entrance | `stagger-in`: 25ms apart, capped at 12 steps (300ms max) |
-| Finish (colour) change | Selection ring glides between swatches and thumbnails (`layoutId`); photo crossfades in 300ms from scale 1.015; finish name and price fade in |
+| Page title | `page-title`: opacity 0, y 16px, blur 6px to crisp in 520ms; `reveal` (360ms) for section headings |
+| Hero headline | `mask-reveal` once per slide (re-keyed): rises 0.45em out of a `clip-path` mask, 640ms |
+| Product grid entrance | `card-rise`: y 24px + fade over 560ms, 45ms apart (8 steps max); tiles below the fold rise again on scroll where `animation-timeline: view()` exists. Other grids keep `stagger-in` (6px, 25ms apart, 12 steps max) |
+| Product card hover | Lift 6px and shadow bloom over 500ms, photo to 106% |
+| Chooser portal hover | Lift 6px + accent glow, photo to 105% over 1.4s, title and Explore pill rise 4px |
+| Dock (`lg`) hover | Icon lifts 4px and grows to 112% |
+| Finish (colour) change | Selection ring glides between swatches and thumbnails (`layoutId`); the new gallery springs in from x 14px and scale 1.04 while the old one fades (popLayout) |
+| Product gallery (mouse) | Hover zooms the photo to 160% around the pointer (CSS variables, no re-render); each slide clips its own zoom |
+| Add to quote | A luminous orb in the screen's own primary and gold arcs from the button to the draft counter in 560ms (`flyToCart`, WAAPI on a throwaway element); the counter glows on landing and springs to 122% when its number changes; the button pops (1.045, 0.985, 1) and turns `ok` |
 | Filter pills, brand switcher | Active fill glides (`GLIDE`), optimistic on tap |
 | Sheets (`Sheet`: handover, phone order, staff media, QR print) | Phones: up 24px + fade, 320ms; from `lg`: scale 0.97 to 1. Backdrop fades in with a 6px blur. Close 180ms |
 | Toast | Rises 10px in 320ms; leaves down 6px in 180ms |
@@ -201,6 +240,7 @@ animate (headline reveals add a 4px blur once). `motion/react` is loaded lazily 
 
 Never animate on keyboard input, never stagger a high-frequency interaction, and never make motion the only signal of a state change.
 
-**Reduced motion** (`prefers-reduced-motion: reduce`): movement goes, fades stay. `reveal`, `stagger-in`, `door-in` and `tick-in`
-become a plain 220ms fade; presses do not scale; sheets fade without sliding or scaling; the hero slider jumps; card photos do not
+**Reduced motion** (`prefers-reduced-motion: reduce`): movement goes, fades stay. `reveal`, `mask-reveal`, `stagger-in`,
+`card-rise` (no scroll timeline), `door-in` and `tick-in` become a plain 220ms fade; there is no add-to-quote
+flight (the counter only fades its glow); cards, portals and the dock do not lift; presses do not scale; sheets fade without sliding or scaling; the hero slider jumps; card photos do not
 zoom; the scanner corners change colour without tightening; `motion/react` (via `MotionConfig`) keeps opacity and drops transforms.

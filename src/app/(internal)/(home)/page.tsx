@@ -1,20 +1,29 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ArrowRight, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, IdCard, ImageIcon, QrCode, ScanLine, Settings, ShieldAlert, TriangleAlert, UserPlus, Users, UsersRound } from 'lucide-react';
+import { ArrowRight, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, IdCard, ImageIcon, Inbox, QrCode, ScanLine, Settings, Shield, ShieldAlert, TriangleAlert, Truck, UserPlus, Users, UsersRound } from 'lucide-react';
 import { can, type Capability } from '@/lib/auth/roles';
-import { canAccess, getStartScreenForUser, PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
+import { canAccess, getStartScreenForUser, isGraphics, PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
+import { getPendingCounts } from '@/lib/pending';
+import { NO_PENDING } from '@/lib/pending-shared';
 import { buttonVariants } from '@/components/ui/button';
-import { brandSplitAllowed, getBrandView, getCategoryChips, getHeroBannerSlides, getViewer, listCatalogue } from '@/lib/catalogue';
+import { brandSplitAllowed, getBrandView, getCategoryChips, getHeroBannerSlides, getViewer, listCatalogue, type Viewer } from '@/lib/catalogue';
 import { BRAND_VIEW_LABEL, categoryHref, type BrandView } from '@/lib/catalogue-shared';
 import { getCustomerDetail, listHandedVisits } from '@/lib/customers';
+import { listTodayFollowups } from '@/lib/followups';
+import { getDailyPulse } from '@/lib/pulse';
 import { HandedVisits } from '@/components/handed-visits';
 import { canOpen, navPlacement, shortcutClass } from '@/lib/nav';
 import { ROLE_LABEL } from '@/lib/types';
 import { HomeCustomerBar, type ActiveBarCustomer } from '@/components/home-customer-bar';
 import { Avatar } from '@/components/avatar';
 import { HomeHero } from '@/components/home-hero';
-import { ProductCard } from '@/components/product-card';
 import { cn } from '@/lib/utils';
+import { DailyPulseStrip } from './daily-pulse';
+import { GraphicsCards, PendingBanner } from './pending-home';
+import { RecentStrip } from './recent-strip';
+import { TodayFollowupsCard } from './today-followups';
+
+export const dynamic = 'force-dynamic';
 
 type Action = { href: string; label: string; icon: typeof Boxes; cap: Capability; className?: string };
 
@@ -22,6 +31,8 @@ const tools: Action[] = [
   { href: '/customers/new', label: 'New customer visit', icon: UserPlus, cap: 'customers' },
   { href: '/scan', label: 'Scan QR', icon: ScanLine, cap: 'scan' },
   { href: '/orders', label: 'Orders', icon: ClipboardList, cap: 'orders' },
+  { href: '/despatch', label: 'Despatch & Gate Pass', icon: Truck, cap: 'despatch' },
+  { href: '/gate', label: 'Security Gate', icon: Shield, cap: 'gate' },
   { href: '/customers', label: 'Customers', icon: Contact, cap: 'customers' },
   { href: '/claims/new', label: 'Log a claim', icon: TriangleAlert, cap: 'claims' },
   { href: '/claims', label: 'My claims', icon: ClipboardList, cap: 'claims' },
@@ -30,13 +41,14 @@ const tools: Action[] = [
 ];
 
 const manage: Action[] = [
+  { href: '/pending', label: 'Pending', icon: Inbox, cap: 'pending' },
   { href: '/admin/leads', label: 'Expo leads', icon: ArrowRightFromLine, cap: 'leads' },
   { href: '/admin/products', label: 'Products', icon: Boxes, cap: 'manageMedia' },
   { href: '/admin/products/import', label: 'Bulk import', icon: FileUp, cap: 'manageProducts' },
   { href: '/admin/products/banners', label: 'Home banners', icon: ImageIcon, cap: 'manageMedia' },
   { href: '/admin/qr-studio', label: 'QR stickers', icon: QrCode, cap: 'qrStudio' },
   { href: '/admin/employees', label: 'Staff', icon: Users, cap: 'manageEmployees' },
-  { href: '/admin/staff-media', label: 'Staff photos & IDs', icon: IdCard, cap: 'manageMedia' },
+  { href: '/admin/staff-media', label: 'Staff photos & IDs', icon: IdCard, cap: 'staffPhotos' },
   { href: '/admin/settings', label: 'Settings', icon: Settings, cap: 'manageSettings' },
 ];
 
@@ -49,6 +61,16 @@ const QUICK_BRANDS: { view: BrandView; label: string }[] = [
 function greeting(): string {
   const hour = Number(new Intl.DateTimeFormat('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date())) % 24;
   return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+}
+
+/**
+ * New stock for the Home strip. All brands, so a new piece is never hidden by the remembered brand; a B2B presentation keeps
+ * the dealer's chosen split. Prices follow the viewer exactly as in the catalogue (listCatalogue).
+ */
+async function latestStock(viewer: Viewer) {
+  const view: BrandView = viewer.customer && brandSplitAllowed(viewer) ? await getBrandView() : 'BOTH';
+  const { cards } = await listCatalogue(viewer, { view, limit: 8, sort: 'newest' });
+  return { cards, view };
 }
 
 function ToolPill({ action }: { action: Action }) {
@@ -95,12 +117,18 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             Go to my start screen
           </Link>
         ) : null}
-        <Link href="/" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-          Dismiss
-        </Link>
+        {profile.role !== 'security_staff' ? (
+          <Link href="/" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+            Dismiss
+          </Link>
+        ) : null}
       </div>
     </div>
   ) : null;
+  if (profile.role === 'security_staff') {
+    if (!denied) redirect('/gate');
+    return <div className="flex flex-col gap-6 pb-24 lg:pb-10">{deniedNote}</div>;
+  }
   // Shortcuts never repeat the nav: left out when the bottom bar has the page, hidden from 1024px when only the sidebar has it.
   const placed = (list: Action[]) =>
     list.flatMap((a) => {
@@ -109,30 +137,25 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     });
   const sideOnly = (list: Action[]) => list.length > 0 && list.every((a) => a.className === 'lg:hidden');
 
-  // Media-only people (Digital Marketing): their three jobs, one tap from Home.
-  const mediaJobs =
-    can(profile, 'manageMedia') && !can(profile, 'manageProducts')
-      ? [
-          { href: '/admin/products', label: 'Manage product photos', note: 'Colour galleries, main colour, description', icon: Boxes },
-          { href: '/admin/products/banners', label: 'Home banners', note: 'Photos and videos on this screen', icon: ImageIcon },
-          { href: '/admin/staff-media', label: 'Staff photos & IDs', note: 'Portraits and ID cards', icon: IdCard },
-        ]
-      : [];
+  // What is waiting for this person (0 for anyone without a queue), and Graphics' four jobs.
+  const waiting = can(profile, 'pending') ? await getPendingCounts(profile) : NO_PENDING;
+  const graphics = isGraphics(profile);
 
   // Price-free roles (warehouse, production, Digital Marketing): scan strip + price-free pieces + categories + permitted tools, zero prices.
   if (!viewer.priced) {
     const browse = can(profile, 'catalogue');
     const view = await getBrandView();
     // Banners are photos and clips only (no product data), so the hero is the same price-free one everyone sees.
-    const [categories, sample, hero] = browse
-      ? await Promise.all([getCategoryChips(view), listCatalogue(viewer, { view, limit: 4 }), getHeroBannerSlides(view)])
-      : [[], { cards: [], hasMore: false }, null];
+    const [categories, recent, hero] = browse
+      ? await Promise.all([getCategoryChips(view), latestStock(viewer), getHeroBannerSlides(view)])
+      : [[], null, null];
     const cards = placed(tools.filter((a) => (a.href === '/team' || a.href === '/claims') && can(profile, a.cap)));
     // Everyone lands on Home now, so the warehouse's three daily jobs are one tap away right here.
     const daily = [
-      ...mediaJobs,
+      can(profile, 'despatch') ? { href: '/despatch', label: 'Despatch & Gate Pass', note: 'Packing sheets and Gate Pass QR', icon: Truck } : null,
       can(profile, 'scan') ? { href: '/scan', label: 'Scan QR', note: 'Open a product from its sticker', icon: ScanLine } : null,
       can(profile, 'claims') ? { href: '/claims/new', label: 'Log a claim', note: 'Damage or return on a delivered order', icon: TriangleAlert } : null,
+      can(profile, 'gate') ? { href: '/gate', label: 'Security Gate', note: 'Vehicle plate log and exit QR', icon: Shield } : null,
       browse ? { href: '/catalogue', label: 'Browse catalogue', note: 'Specs and photos, no prices', icon: Boxes } : null,
     ].filter((a): a is NonNullable<typeof a> => a !== null && canOpen(profile, a.href));
 
@@ -152,45 +175,31 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
         {hero ? <HomeHero view={view} slides={hero.slides} delayMs={hero.delayMs} isCustom={hero.isCustom} href="/catalogue" /> : null}
 
+        <PendingBanner counts={waiting} />
+
+        {recent ? <RecentStrip {...recent} /> : null}
+
+        {graphics ? <GraphicsCards waiting={waiting.total} /> : null}
+
         {daily.length ? (
-          <nav aria-label="Daily jobs" className="grid grid-cols-1 gap-2.5 min-[480px]:grid-cols-3">
+          <nav aria-label="Daily jobs" className="grid grid-cols-1 gap-2.5 min-[480px]:grid-cols-2 lg:grid-cols-4">
             {daily.map(({ href, label, note, icon: Icon }, i) => (
               <Link
                 key={href}
                 href={href}
                 className={cn(
                   'press flex min-h-16 items-center gap-3 rounded-card border px-4 py-3 transition-colors',
-                  i === 0 ? 'border-primary bg-primary text-on-primary hover:bg-primary-hover' : 'border-line bg-surface text-ink hover:bg-tint',
+                  i === 0 && !graphics ? 'border-primary bg-primary text-on-primary hover:bg-primary-hover' : 'border-line bg-surface text-ink hover:bg-tint',
                 )}
               >
                 <Icon className="size-5 shrink-0" strokeWidth={1.7} aria-hidden />
                 <span className="min-w-0">
                   <span className="block text-[15px] font-semibold">{label}</span>
-                  <span className={cn('block text-xs', i === 0 ? 'text-on-primary/80' : 'text-muted')}>{note}</span>
+                  <span className={cn('block text-xs', i === 0 && !graphics ? 'text-on-primary/80' : 'text-muted')}>{note}</span>
                 </span>
               </Link>
             ))}
           </nav>
-        ) : null}
-
-        {browse && sample.cards.length > 0 ? (
-          <section aria-labelledby="wh-featured-h" className="flex flex-col gap-4">
-            <div className="flex items-end justify-between gap-3">
-              <h2 id="wh-featured-h" className="font-display text-xl font-bold tracking-[-0.03em] text-ink">
-                Catalogue pieces
-              </h2>
-              <Link href="/catalogue" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-ink-2 underline-offset-4 hover:text-ink hover:underline">
-                View all <ArrowRight className="size-3.5" aria-hidden />
-              </Link>
-            </div>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 sm:gap-y-10 xl:grid-cols-4">
-              {sample.cards.map((c, i) => (
-                <div key={c.id} className="stagger-in flex" style={{ '--i': i } as React.CSSProperties}>
-                  <ProductCard card={c} eager={i < 2} showBrand={view === 'BOTH'} />
-                </div>
-              ))}
-            </div>
-          </section>
         ) : null}
 
         {cards.length ? (
@@ -234,12 +243,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const view = await getBrandView();
   const browse = can(profile, 'catalogue');
   const canCustomers = can(profile, 'customers');
+  const isOwner = profile.role === 'super_admin';
+  const showPulse = isOwner || profile.role === 'manager';
 
-  const [hero, catalogueSample, customerDetail, handed] = await Promise.all([
+  const [hero, recent, customerDetail, handed, followups, pulse] = await Promise.all([
     browse ? getHeroBannerSlides(view) : Promise.resolve(null),
-    browse ? listCatalogue(viewer, { view, limit: 8 }) : Promise.resolve({ cards: [], hasMore: false }),
+    browse ? latestStock(viewer) : Promise.resolve(null),
     canCustomers && viewer.customer ? getCustomerDetail(viewer.customer.customerId) : Promise.resolve(null),
     canCustomers ? listHandedVisits(profile.id, viewer.customer?.visitId) : Promise.resolve([]),
+    canCustomers ? listTodayFollowups() : Promise.resolve(null),
+    showPulse ? getDailyPulse(viewer) : Promise.resolve(null),
   ]);
 
   const exploreHref = viewer.customer ? `/catalogue?brand=${view}` : '/catalogue';
@@ -258,10 +271,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   // "New customer visit" sits in the customer bar below the hero, so it is not repeated in the quick links.
   const quickTools = placed(tools.filter((a) => can(profile, a.cap) && !(profile.role === 'super_admin' && a.href === '/claims') && !(canCustomers && a.href === '/customers/new')));
-  const manageActions = mediaJobs.length ? [] : placed(manage.filter((a) => can(profile, a.cap)));
+  const manageActions = graphics ? [] : placed(manage.filter((a) => can(profile, a.cap)));
   const ordersPlacement = can(profile, 'orders') ? navPlacement(profile, '/orders') : 'none';
   const manageTitle = manageActions.some((a) => a.cap !== 'manageProducts' && a.cap !== 'manageMedia' && a.cap !== 'qrStudio') ? 'Manage the catalogue and team' : 'Manage the catalogue';
-  const isOwner = profile.role === 'super_admin';
   // The owner lands on Home too: their console is the first thing under the hero, every link one tap (never hidden by the nav).
   const ownerConsole = isOwner ? manage.filter((a) => can(profile, a.cap) && canOpen(profile, a.href)) : [];
 
@@ -300,14 +312,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       {deniedNote}
 
-      {mediaJobs.length ? (
-        <nav aria-label="Daily jobs" className="flex flex-wrap gap-2">
-          {mediaJobs.map((j) => (
-            <ToolPill key={j.href} action={{ href: j.href, label: j.label, icon: j.icon, cap: 'manageMedia' }} />
-          ))}
-        </nav>
-      ) : null}
-
       <HandedVisits visits={handed} />
 
       {browse && hero ? (
@@ -315,6 +319,21 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       ) : (
         <h1 className="page-title">{roleSubtitle}</h1>
       )}
+
+      <PendingBanner counts={waiting} />
+
+      {recent ? <RecentStrip {...recent} /> : null}
+
+      {pulse ? (
+        <DailyPulseStrip
+          pulse={pulse}
+          canViewMrp={canAccess(profile, 'view_mrp')}
+          canCreateOrders={canAccess(profile, 'create_orders')}
+          canOpenOrders={canOpen(profile, '/orders')}
+        />
+      ) : null}
+
+      {graphics ? <GraphicsCards waiting={waiting.total} /> : null}
 
       {ownerConsole.length ? (
         <section aria-labelledby="console-h" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 sm:p-5">
@@ -339,25 +358,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       {canCustomers ? <HomeCustomerBar active={activeBar} catalogueHref={exploreHref} ordersPlacement={ordersPlacement} canOpenCustomers={canOpen(profile, '/customers')} canOpenOrders={canOpen(profile, '/orders')} canCreateOrders={canAccess(profile, 'create_orders')} /> : null}
 
-      {browse && catalogueSample.cards.length > 0 ? (
-        <section aria-labelledby="featured-h" className="flex flex-col gap-4">
-          <div className="flex items-end justify-between gap-4">
-            <h2 id="featured-h" className="font-display text-2xl font-bold tracking-[-0.03em] text-ink">
-              Featured pieces
-            </h2>
-            <Link href={exploreHref} className="inline-flex min-h-11 shrink-0 items-center gap-1 text-sm font-medium text-ink underline-offset-4 hover:underline">
-              Full catalogue <ArrowRight className="size-3.5" aria-hidden />
-            </Link>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
-            {catalogueSample.cards.map((c, i) => (
-              <div key={c.id} className="stagger-in flex" style={{ '--i': i } as React.CSSProperties}>
-                <ProductCard card={c} eager={i < 4} showBrand={view === 'BOTH'} />
-              </div>
-            ))}
-          </div>
-        </section>
+      {canCustomers && followups ? (
+        <TodayFollowupsCard initialItems={followups.due} upcomingCount={followups.upcomingCount} viewerId={profile.id} />
       ) : null}
 
       {quickTools.length ? (

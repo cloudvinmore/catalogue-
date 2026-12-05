@@ -6,12 +6,13 @@ import { useRouter } from 'next/navigation';
 import { Loader2, Plus, Search, X } from 'lucide-react';
 import { m } from 'motion/react';
 import { GLIDE } from '@/components/motion/presets';
+import { EndVisitSheet } from '@/components/end-visit-sheet';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
 import { CallerPanel } from '@/components/phone-order-sheet';
 import { buttonVariants } from '@/components/ui/button';
 import { SEGMENT_SHORT, type HealthStatus, type Segment } from '@/lib/customer-shared';
 import { cn } from '@/lib/utils';
-import { endCustomerSession, startCustomerSession } from '@/app/(internal)/customers/actions';
+import { startCustomerSession } from '@/app/(internal)/customers/actions';
 
 type Hit = {
   id: string;
@@ -68,6 +69,7 @@ export function HomeCustomerBar({
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>('walkin');
   const [callOpen, setCallOpen] = useState(false);
+  const [endOpen, setEndOpen] = useState(false);
   const rights = { canOpenOrders, canCreateOrders };
 
   const term = q.trim();
@@ -136,7 +138,7 @@ export function HomeCustomerBar({
               Open catalogue
             </Link>
             {ordersPlacement === null || ordersPlacement === 'side' ? (
-              <Link href="/orders" className={cn(buttonVariants({ variant: 'outline' }), ordersPlacement === 'side' && 'lg:hidden')}>
+              <Link href="/orders" className={buttonVariants({ variant: 'outline' })}>
                 Their orders
               </Link>
             ) : null}
@@ -156,17 +158,12 @@ export function HomeCustomerBar({
             </button>
             <button
               type="button"
-              disabled={pending}
-              onClick={() =>
-                start(async () => {
-                  await endCustomerSession();
-                  router.refresh();
-                })
-              }
-              className="inline-flex h-11 items-center px-3 text-sm font-medium text-muted underline-offset-4 transition-colors hover:text-danger hover:underline disabled:opacity-50"
+              onClick={() => setEndOpen(true)}
+              className="inline-flex h-11 items-center px-3 text-sm font-medium text-muted underline-offset-4 transition-colors hover:text-danger hover:underline"
             >
-              {pending ? 'Ending…' : 'End visit'}
+              End visit
             </button>
+            <EndVisitSheet open={endOpen} onClose={() => setEndOpen(false)} customerName={active.business_name || active.full_name} />
           </div>
         </div>
         {callOpen ? (

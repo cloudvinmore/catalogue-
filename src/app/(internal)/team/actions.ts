@@ -6,7 +6,7 @@ import { authorize } from '@/lib/auth/session';
 import { canAddMarketing, canManageTeam, isTeamRole, PERMISSIONS, type PermissionSet } from '@/lib/auth/permissions';
 import { employeeEmail } from '@/lib/auth/employee';
 import { clearFailures, signInKey } from '@/lib/auth/attempts';
-import { rotateCardToken, writeCardChange } from '@/lib/staff-card-write';
+import { PHOTO_LOCKED, rotateCardToken, writeCardChange } from '@/lib/staff-card-write';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { password, permissionsSchema, teamMemberSchema } from '@/lib/validation/employee';
@@ -103,7 +103,7 @@ export async function addTeamMember(input: unknown): Promise<ActionResult> {
     return { ok: false, error: 'Could not create the login. Try again.' };
   }
 
-  revalidatePath('/team');
+  revalidatePath('/', 'layout');
   return { ok: true };
 }
 
@@ -121,16 +121,18 @@ export async function setMemberActive(id: string, active: boolean, leaderId?: st
   const { error: banError } = await createAdminClient().auth.admin.updateUserById(id, { ban_duration: active ? 'none' : BAN_FOREVER });
   if (banError) return { ok: false, error: banError.message };
 
-  revalidatePath('/team');
+  revalidatePath('/', 'layout');
   return { ok: true };
 }
 
-/** Portrait and phone opt-in for a team member's public ID card. */
+/** The phone opt-in on a team member's public ID card. Photos are not a team action (Graphics & Digital Marketing). */
 export async function setMemberCard(id: string, change: unknown, leaderId?: string): Promise<ActionResult> {
   const g = await gate(leaderId);
   if (!g.ok) return g;
   if (!(await loadMember(id, g.leaderId))) return { ok: false, error: 'That person is not on your team.' };
-  const res = await writeCardChange(id, change, g.leaderId);
+  const parsed = z.strictObject({ show_phone_on_card: z.boolean() }).safeParse(change);
+  if (!parsed.success) return { ok: false, error: PHOTO_LOCKED };
+  const res = await writeCardChange(id, parsed.data, g.leaderId);
   if (res.ok) revalidatePath('/team');
   return res;
 }
