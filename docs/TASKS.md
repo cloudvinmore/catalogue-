@@ -410,3 +410,10 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] Paste `019_fix_pending_and_recent_products.sql` in the Cloud SQL Editor
 - [ ] Owner sets VN1011's role to Digital Marketing (no Cloud account has it)
 - [ ] Not verified: signed-in screens, and the 019 SQL against a database
+
+## Security staff in forms (Migration 024, 2026-12-05)
+- [x] Security department, owner add / edit forms set role and department together, gate switch locked on, others locked off
+- [x] Graphics can send a Security request (owner approves); import makes IN1039 / IN1040 Security and keeps their active setting
+- [ ] Paste `024_security_staff_requests.sql` in the Cloud SQL Editor
+- [ ] Owner switches IN1039 (and IN1040) to Security and tests `/gate`
+- [ ] Not verified: signed-in screens, and the 024 SQL against a database

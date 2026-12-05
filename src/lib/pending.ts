@@ -1,8 +1,9 @@
 import 'server-only';
-import { pendingTabs } from '@/lib/auth/permissions';
+import { cache } from 'react';
+import { MEDIA_ACCESS, canAccess, pendingTabs } from '@/lib/auth/permissions';
 import { createClient } from '@/lib/supabase/server';
 import { NO_PENDING, type PendingCounts } from '@/lib/pending-shared';
-import type { MediaListItem } from '@/lib/products';
+import { listProductsForMedia, type MediaListItem } from '@/lib/products';
 import type { SessionProfile } from '@/lib/types';
 
 /** Waiting for a photo, or sent back to whoever does photos. */
@@ -12,25 +13,27 @@ export const awaitsPhotos = (p: MediaListItem) => p.publish_status === 'PENDING_
  * What is waiting for this person. The database scopes the action numbers to the caller; the lists a person only follows (or
  * works as a catalogue editor) are counted from the same price-free rows /pending shows, so a tab and its badge agree.
  * A badge must never take a page down, so a failed read counts as nothing waiting.
+ * Cached per render: the shell's badge, Home's banner and /pending's tabs ask once between them.
  */
-export async function getPendingCounts(profile: SessionProfile): Promise<PendingCounts> {
+export const getPendingCounts = cache(async (profile: SessionProfile): Promise<PendingCounts> => {
   const tabs = pendingTabs(profile);
   if (!tabs.length) return NO_PENDING;
   const has = (t: (typeof tabs)[number]) => tabs.includes(t);
+  const canReadProductMedia = profile.role === 'super_admin' || canAccess(profile, MEDIA_ACCESS);
   const supabase = await createClient();
   const [base, list, requests] = await Promise.all([
     supabase.rpc('get_pending_verification_counts'),
-    has('photos') || has('waiting') || has('mine') ? supabase.rpc('list_products_for_media', { p_pending_only: true }) : null,
+    canReadProductMedia && (has('photos') || has('waiting') || has('mine')) ? listProductsForMedia({ pendingOnly: true }).catch(() => []) : [],
     has('mine') ? supabase.from('staff_requests').select('id', { count: 'exact', head: true }).eq('submitted_by', profile.id).eq('status', 'PENDING') : null,
   ]);
   const counts = { ...NO_PENDING, ...((base.data as Partial<PendingCounts> | null) ?? {}) };
-  const products = (list?.data ?? []) as MediaListItem[];
-  const waiting = products.filter(awaitsPhotos).length;
+  const products: MediaListItem[] = list;
+  const waitingProducts = canReadProductMedia ? products.filter(awaitsPhotos).length : 0;
   const mine = has('mine') ? products.filter((p) => p.submitted_by === profile.id) : [];
   const myRequests = requests?.count ?? 0;
 
-  if (has('photos')) counts.productsNeedMedia = waiting;
-  counts.waitingOnGraphics = has('waiting') ? waiting : 0;
+  if (has('photos')) counts.productsNeedMedia = waitingProducts;
+  counts.waitingOnGraphics = has('waiting') ? waitingProducts + counts.teamStaffNeedPhoto : 0;
   counts.mySubmissions = mine.length + myRequests;
   // Each item once: a list this person already acts on is not counted again as one they follow.
   counts.total =
@@ -38,8 +41,9 @@ export async function getPendingCounts(profile: SessionProfile): Promise<Pending
     counts.productsNeedPricing +
     counts.staffNeedPhoto +
     counts.staffToVerify +
-    (has('photos') ? 0 : counts.waitingOnGraphics) +
+    counts.teamStaffNeedPhoto +
+    (has('photos') ? 0 : has('waiting') ? waitingProducts : 0) +
     (has('pricing') ? 0 : mine.filter((p) => p.publish_status === 'PENDING_PRICING').length) +
     (has('staff-verify') ? 0 : myRequests);
   return counts;
-}
+});

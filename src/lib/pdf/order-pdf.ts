@@ -3,6 +3,7 @@ import { jsPDF } from 'jspdf';
 import { amountInWordsINR, formatRsPlain, orderTotals } from '@/lib/money';
 import type { OrderLine, OrderView } from '@/lib/orders-shared';
 import type { OrderSettings } from '@/lib/orders';
+import { loadPdfThumbs } from '@/lib/pdf/pdf-images';
 
 /*
  * Branded A4 PDFs, drawn directly with jsPDF (built-in Helvetica: the rupee sign is written "Rs.").
@@ -25,60 +26,6 @@ const THUMB = 11; // 11 mm crisp square thumbnail inside each item row
 const dateIN = (iso: string) => new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date(iso));
 
 type Col = { key: string; label: string; w: number; align: 'left' | 'right' | 'center' };
-
-/** Validate that a server-signed thumbnail URL belongs to our configured Supabase storage host before fetching. */
-function isTrustedStorageUrl(url: string): boolean {
-  try {
-    const u = new URL(url);
-    const configured = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL) : null;
-    if (configured && u.origin !== configured.origin) return false;
-    return (u.protocol === 'https:' || u.protocol === 'http:') && u.pathname.includes('/storage/v1/');
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Fetch and convert signed product thumbnails (stored as WebP in Supabase) to small square JPEGs that jsPDF can embed
- * reliably. Never throws: missing, expired, slow, or malformed photos cleanly return null so PDF generation cannot fail.
- */
-async function loadPdfThumbs(urls: (string | null | undefined)[]): Promise<Map<string, Uint8Array>> {
-  const unique = [...new Set(urls.filter((u): u is string => Boolean(u) && isTrustedStorageUrl(u!)))];
-  const out = new Map<string, Uint8Array>();
-  if (unique.length === 0) return out;
-  let sharpMod: (typeof import('sharp'))['default'] | null = null;
-  try {
-    sharpMod = (await import('sharp')).default;
-  } catch {
-    sharpMod = null;
-  }
-
-  await Promise.all(
-    unique.map(async (url) => {
-      try {
-        const res = await fetch(url, { signal: AbortSignal.timeout(4000), cache: 'no-store' });
-        if (!res.ok) return;
-        const arr = new Uint8Array(await res.arrayBuffer());
-        if (arr.byteLength === 0 || arr.byteLength > 4 * 1024 * 1024) return;
-        if (sharpMod) {
-          const jpg = await sharpMod(Buffer.from(arr))
-            .rotate()
-            .resize(140, 140, { fit: 'cover', position: 'centre' })
-            .flatten({ background: '#FAF9F7' })
-            .jpeg({ quality: 84 })
-            .toBuffer();
-          out.set(url, new Uint8Array(jpg));
-          return;
-        }
-        // Fallback without sharp: accept JPEG magic bytes directly (jsPDF reliably embeds baseline JPEG).
-        if (arr[0] === 0xff && arr[1] === 0xd8) out.set(url, arr);
-      } catch {
-        /* fallback cleanly to no thumbnail */
-      }
-    }),
-  );
-  return out;
-}
 
 export async function buildOrderPdf(order: OrderView, settings: OrderSettings): Promise<{ bytes: Uint8Array; filename: string }> {
   const isPI = order.docType === 'PI';

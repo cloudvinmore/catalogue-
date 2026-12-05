@@ -42,5 +42,10 @@ export async function saveStaffMedia(input: unknown): Promise<ActionResult> {
   const old = previous as string | null;
   if (old && old !== s.avatar_path) await removeMedia(supabase, STAFF_AVATAR_BUCKET, [old]);
   revalidatePath('/', 'layout'); // the Pending count and list move with the photo
+  revalidatePath('/team');
+  revalidatePath('/pending');
+  revalidatePath('/admin/staff-media');
+  revalidatePath('/admin/employees');
+  revalidatePath('/');
   return { ok: true };
 }

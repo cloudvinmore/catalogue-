@@ -31,6 +31,7 @@ export type MediaStaff = {
   avatar_path: string | null;
   id_card_token: string;
   avatarUrl: string | null;
+  manager_name?: string | null;
 };
 
 const PHOTO_FILTERS = ['All', 'Missing photo', 'Has photo'] as const;
@@ -41,7 +42,7 @@ type DeptFilter = (typeof DEPT_FILTERS)[number];
 const hasPhoto = (p: MediaStaff, filter: PhotoFilter) => filter === 'All' || (filter === 'Has photo') === !!p.avatar_path;
 const inDept = (p: MediaStaff, dept: DeptFilter) => dept === 'All' || sameDepartment(p.department, dept);
 
-export function StaffMediaView({ staff, managers }: { staff: MediaStaff[]; managers: ManagerOption[] }) {
+export function StaffMediaView({ staff, managers, canRequest }: { staff: MediaStaff[]; managers: ManagerOption[]; canRequest: boolean }) {
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   const [q, setQ] = useState('');
@@ -80,9 +81,11 @@ export function StaffMediaView({ staff, managers }: { staff: MediaStaff[]; manag
       <header className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="page-title">Staff photos &amp; IDs</h1>
-          <Button onClick={() => setAdding(true)} aria-haspopup="dialog">
-            <UserPlus aria-hidden /> New staff request
-          </Button>
+          {canRequest ? (
+            <Button onClick={() => setAdding(true)} aria-haspopup="dialog">
+              <UserPlus aria-hidden /> New staff request
+            </Button>
+          ) : null}
         </div>
         <div className="max-w-md">
           <p className="text-sm text-ink-2">
@@ -171,7 +174,7 @@ export function StaffMediaView({ staff, managers }: { staff: MediaStaff[]; manag
         onClose={() => setAdding(false)}
         onSent={() => {
           setAdding(false);
-          showFlash('Sent to the manager for approval');
+          showFlash('Sent for approval');
           refreshPendingCounts();
           router.refresh();
         }}

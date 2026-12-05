@@ -6,7 +6,7 @@ import { authorize } from '@/lib/auth/session';
 import { canAddMarketing, canManageTeam, isTeamRole, PERMISSIONS, type PermissionSet } from '@/lib/auth/permissions';
 import { employeeEmail } from '@/lib/auth/employee';
 import { clearFailures, signInKey } from '@/lib/auth/attempts';
-import { PHOTO_LOCKED, rotateCardToken, writeCardChange } from '@/lib/staff-card-write';
+import { rotateCardToken, writeCardChange } from '@/lib/staff-card-write';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { password, permissionsSchema, teamMemberSchema } from '@/lib/validation/employee';
@@ -48,7 +48,7 @@ async function loadMember(id: unknown, leaderId: string) {
 
 const addSchema = teamMemberSchema.extend({ permissions: permissionsSchema.optional(), leaderId: z.string().optional() });
 
-export async function addTeamMember(input: unknown): Promise<ActionResult> {
+export async function addTeamMember(input: unknown): Promise<ActionResult<{ id: string }>> {
   const parsed = addSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the form.' };
   const g = await gate(parsed.data.leaderId);
@@ -103,8 +103,12 @@ export async function addTeamMember(input: unknown): Promise<ActionResult> {
     return { ok: false, error: 'Could not create the login. Try again.' };
   }
 
+  revalidatePath('/team');
+  revalidatePath('/pending');
+  revalidatePath('/admin/staff-media');
+  revalidatePath('/admin/employees');
   revalidatePath('/', 'layout');
-  return { ok: true };
+  return { ok: true, data: { id: created.user.id } };
 }
 
 export async function setMemberActive(id: string, active: boolean, leaderId?: string): Promise<ActionResult> {
@@ -121,19 +125,37 @@ export async function setMemberActive(id: string, active: boolean, leaderId?: st
   const { error: banError } = await createAdminClient().auth.admin.updateUserById(id, { ban_duration: active ? 'none' : BAN_FOREVER });
   if (banError) return { ok: false, error: banError.message };
 
+  revalidatePath('/team');
+  revalidatePath('/pending');
+  revalidatePath('/admin/staff-media');
+  revalidatePath('/admin/employees');
   revalidatePath('/', 'layout');
   return { ok: true };
 }
 
-/** The phone opt-in on a team member's public ID card. Photos are not a team action (Graphics & Digital Marketing). */
+/** Optional ID photo and phone opt-in on a direct report's public ID card (never regular staff self-upload). */
 export async function setMemberCard(id: string, change: unknown, leaderId?: string): Promise<ActionResult> {
   const g = await gate(leaderId);
   if (!g.ok) return g;
   if (!(await loadMember(id, g.leaderId))) return { ok: false, error: 'That person is not on your team.' };
-  const parsed = z.strictObject({ show_phone_on_card: z.boolean() }).safeParse(change);
-  if (!parsed.success) return { ok: false, error: PHOTO_LOCKED };
+  const parsed = z
+    .strictObject({
+      avatar_path: z.string().max(200).nullable().optional(),
+      show_phone_on_card: z.boolean().optional(),
+    })
+    .safeParse(change);
+  if (!parsed.success) return { ok: false, error: 'That card update is not valid.' };
+  if (parsed.data.avatar_path && !parsed.data.avatar_path.startsWith(`${id}/`)) {
+    return { ok: false, error: 'That photo is not valid.' };
+  }
   const res = await writeCardChange(id, parsed.data, g.leaderId);
-  if (res.ok) revalidatePath('/team');
+  if (res.ok) {
+    revalidatePath('/team');
+    revalidatePath('/pending');
+    revalidatePath('/admin/staff-media');
+    revalidatePath('/admin/employees');
+    revalidatePath('/', 'layout');
+  }
   return res;
 }
 

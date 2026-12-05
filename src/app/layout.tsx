@@ -1,14 +1,16 @@
 import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
-import { Cormorant_Garamond, Plus_Jakarta_Sans } from 'next/font/google';
+import { Cinzel, Cormorant_Garamond, Plus_Jakarta_Sans } from 'next/font/google';
 import { MotionProvider } from '@/components/motion/motion-provider';
 import { ServiceWorkerRegister } from '@/components/service-worker-register';
 import './globals.css';
 
 /** Geometric sans-serif for UI: labels, forms, tables and every price (tabular figures). Variable font across weights 400–700. */
 const sans = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-jakarta', display: 'swap' });
-/** Display serif for page titles, hero headlines, brand names and the INDFURN wordmark (`--font-display`). Self-hosted by next/font. */
+/** Display serif for page titles, hero headlines and brand names (`--font-display`). Self-hosted by next/font. */
 const serif = Cormorant_Garamond({ subsets: ['latin'], weight: ['500', '600', '700'], variable: '--font-cormorant', display: 'swap' });
+/** The INDFURN wordmark and nothing else (`.font-wordmark` in globals.css). Roman inscriptional capitals, self-hosted. */
+const wordmark = Cinzel({ subsets: ['latin'], weight: ['600', '700'], variable: '--font-wordmark', display: 'swap' });
 
 /**
  * Staff app identity: manifest (src/app/manifest.webmanifest/route.ts), icons and the iOS home-screen title. /owner/login replaces all four with the
@@ -53,7 +55,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const publicCard = await isPublicCard();
   const nonce = (await headers()).get('x-nonce') ?? undefined; // set by the middleware's Content-Security-Policy
   return (
-    <html lang="en-IN" className={`${sans.variable} ${serif.variable}`} suppressHydrationWarning>
+    <html lang="en-IN" className={`${sans.variable} ${serif.variable} ${wordmark.variable}`} suppressHydrationWarning>
       <head>
         {publicCard ? null : <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: INSTALL_INIT }} />}
       </head>

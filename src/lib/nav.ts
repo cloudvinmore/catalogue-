@@ -95,14 +95,15 @@ export function sideExtraNav(profile: NavProfile): NavItem[] {
 }
 
 /**
- * Management pages, listed in the top bar's "Manage" menu (every screen size). The owner gets all of them; a catalogue editor (manage_products) only
- * Products (with bulk import and Home banners inside) and QR stickers. Graphics need no menu: their pages are dock tabs. Never an owner page.
+ * Management pages, listed in the top bar's "Manage" menu (every screen size). The owner gets all of them; a catalogue editor only
+ * Products (with bulk import and Home banners inside), QR stickers and Staff photos. Graphics need no menu: their pages are dock tabs. Never an owner page.
  */
 export function manageNav(profile: NavProfile): NavItem[] {
   if (profile.role !== 'super_admin') {
     if (!can(profile, 'manageMedia') || isGraphics(profile)) return [];
     const items: NavItem[] = [{ href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products'] }];
     if (can(profile, 'qrStudio')) items.push({ href: '/admin/qr-studio', label: 'QR stickers', icon: 'qr', prefixes: ['/admin/qr-studio'] });
+    if (can(profile, 'staffPhotos')) items.push(STAFF_MEDIA);
     return items;
   }
   return [
@@ -143,6 +144,7 @@ export function isActive(item: NavItem, pathname: string): boolean {
  * src/middleware.ts): change them together. Used to decide whether an in-page link is shown at all, never as the security check.
  */
 export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Permission[] | 'owner' | 'team' | 'staff-photos' | 'pending' }[] = [
+  { prefix: '/catalogue/lookbook', need: 'view_catalogue' },
   { prefix: '/catalogue', need: 'view_catalogue' },
   { prefix: '/products', need: 'view_catalogue' },
   { prefix: '/p', need: 'view_catalogue' },

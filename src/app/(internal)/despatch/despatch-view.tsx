@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import QRCode from 'qrcode';
 import { Check, CheckCircle2, FileDown, Package, PackageCheck, QrCode, ShieldAlert, Truck, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -42,7 +41,9 @@ function GatePassQrBox({ passNumber, gateToken }: { passNumber: string; gateToke
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   const payload = formatGatePassQr(gateToken);
   useEffect(() => {
-    QRCode.toDataURL(payload, { errorCorrectionLevel: 'M', margin: 1, width: 220 }).then(setQrUrl, () => setQrUrl(null));
+    import('qrcode')
+      .then((QRCode) => QRCode.toDataURL(payload, { errorCorrectionLevel: 'M', margin: 1, width: 220 }))
+      .then(setQrUrl, () => setQrUrl(null));
   }, [payload]);
 
   return (

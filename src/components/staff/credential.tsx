@@ -68,7 +68,7 @@ export function Credential({
 
       <header className="relative flex items-center justify-between gap-3 border-b border-gold/20 px-6 pt-5 pb-4">
         <div className="flex min-w-0 flex-col gap-1">
-          <p translate="no" className="wordmark text-[22px] leading-none text-ink">
+          <p translate="no" className="font-wordmark text-[16px] leading-none text-ink min-[375px]:text-[18px]">
             INDFURN
           </p>
           <p className="micro whitespace-nowrap text-ink-2">Employee ID</p>

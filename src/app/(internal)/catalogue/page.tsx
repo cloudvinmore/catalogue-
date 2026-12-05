@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { PackageOpen, ScanLine, SearchX, X } from 'lucide-react';
+import { BookOpen, PackageOpen, ScanLine, SearchX, X } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { brandSplitAllowed, getBrandView, getCategoryChips, getHeroBannerUrl, getViewer, listCatalogue, type Viewer } from '@/lib/catalogue';
 import { canAccess } from '@/lib/auth/permissions';
@@ -39,10 +39,11 @@ const CHOOSER_VIEWS = ['WESTLA', 'WONDERWOOD', 'BOTH', 'GENERAL'] as const satis
  * product photo; three product photos per tile; piece counts from the category RPC. Only image URLs and counts leave this
  * function (listCatalogue already runs the price guard; no price is passed on).
  */
-async function chooserPreviews(viewer: Viewer): Promise<Record<(typeof CHOOSER_VIEWS)[number], ChooserPreview>> {
+async function chooserPreviews(viewer: Viewer, allBrands: ReturnType<typeof listCatalogue>): Promise<Record<(typeof CHOOSER_VIEWS)[number], ChooserPreview>> {
   const [banners, lists, chips] = await Promise.all([
     Promise.all([getHeroBannerUrl('WESTLA'), getHeroBannerUrl('WONDERWOOD')]),
-    Promise.all(CHOOSER_VIEWS.map((v) => listCatalogue(viewer, { view: v, limit: 4 }))),
+    // The All brands tile is the first pieces of the list shown below the chooser: not read a second time.
+    Promise.all(CHOOSER_VIEWS.map((v) => (v === 'BOTH' ? allBrands : listCatalogue(viewer, { view: v, limit: 4 })))),
     Promise.all(CHOOSER_VIEWS.map((v) => getCategoryChips(v))),
   ]);
   const entries = CHOOSER_VIEWS.map((v, i) => {
@@ -68,11 +69,9 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
   // A search, the list under the chooser or "View all" must not hide new stock behind a remembered brand: all brands
   // unless one is in the address.
   const listView: BrandView = !sp.brand && (q || choosing || (sp.sort && !viewer.customer)) ? 'BOTH' : view;
-  const [{ cards, hasMore }, categories] = await Promise.all([
-    listCatalogue(viewer, { view: listView, q, category: cat, limit, sort }),
-    getCategoryChips(listView),
-  ]);
-  const previews = choosing ? await chooserPreviews(viewer) : null;
+  // While choosing, listView is BOTH with no search or category, newest first: the same rows the All brands tile shows.
+  const list = listCatalogue(viewer, { view: listView, q, category: cat, limit, sort });
+  const [{ cards, hasMore }, categories, previews] = await Promise.all([list, getCategoryChips(listView), choosing ? chooserPreviews(viewer, list) : null]);
   const showPriceToggle = Boolean(viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
   const showVisitHint = Boolean(!viewer.customer && canOpen(viewer.profile, '/customers/new'));
   const heading = !split ? 'All products' : choosing ? 'Catalogue' : BRAND_VIEW_LABEL[listView];
@@ -104,9 +103,17 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
             ) : null}
           </div>
         </div>
-        {showPriceToggle && viewer.priceMode ? (
-          <PriceModeToggle mode={viewer.priceMode} lockReason={viewer.lockReason} segment={viewer.customer?.segment} />
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={viewer.customer ? `/catalogue/lookbook?customerId=${viewer.customer.customerId}` : '/catalogue/lookbook'}
+            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+          >
+            <BookOpen className="size-4" aria-hidden /> Lookbook PDF
+          </Link>
+          {showPriceToggle && viewer.priceMode ? (
+            <PriceModeToggle mode={viewer.priceMode} lockReason={viewer.lockReason} segment={viewer.customer?.segment} />
+          ) : null}
+        </div>
       </div>
 
       {!split ? null : choosing ? (

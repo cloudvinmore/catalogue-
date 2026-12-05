@@ -91,7 +91,7 @@ export async function requirePermission(permission: Permission | readonly Permis
   return profile;
 }
 
-/** Staff ID photos and the studio: Graphics & Digital Marketing, or the owner (SQL: app.is_graphics / app.is_admin). */
+/** Staff ID photos and the studio: media rights or the owner (SQL: app.can_work_staff_photos). */
 export async function requireStaffPhotos(): Promise<SessionProfile> {
   const profile = await requireSession();
   if (!canManageStaffPhotos(profile)) redirect('/?denied=1');
@@ -105,7 +105,7 @@ export async function authorizeStaffPhotos(): Promise<AuthResult> {
   const profile = await getSessionProfile();
   if (!profile || !isInternalRole(profile.role)) return { ok: false, error: 'Your session has ended. Sign in again.' };
   if (profile.mustChangePassword) return { ok: false, error: CHANGE_FIRST };
-  if (!canManageStaffPhotos(profile)) return { ok: false, error: 'ID photos are managed by the Graphics & Digital Marketing team.' };
+  if (!canManageStaffPhotos(profile)) return { ok: false, error: 'ID photos are managed by people with “Product images & banners”.' };
   return { ok: true, profile };
 }
 

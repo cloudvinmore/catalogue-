@@ -117,6 +117,8 @@ begin
 end $$;
 
 -- Directory for the Staff photos & IDs studio: every internal person except the owner, card fields only.
+-- Dropped first: 022 adds a column, and `create or replace` cannot change a return type (re-runs, cloud_setup/03).
+drop function if exists public.list_staff_for_media();
 create or replace function public.list_staff_for_media()
 returns table (id uuid, employee_code text, full_name text, designation text, department text, organisation text, role text,
                is_active boolean, phone text, show_phone_on_card boolean, avatar_path text, id_card_token text)

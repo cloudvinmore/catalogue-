@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ArrowRight, Check, Scale, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Check, Scale, X } from 'lucide-react';
 import { showFlash } from '@/components/flash';
 import { Button } from '@/components/ui/button';
 import { formatBrandLabel, type CompareTrayItem } from '@/lib/catalogue-shared';
@@ -175,16 +175,18 @@ export function FloatingCompareBar() {
   const ctx = useCompareOptional();
   const pathname = usePathname();
   if (!ctx || ctx.items.length === 0) return null;
-  if (pathname === '/catalogue/compare' || pathname.startsWith('/admin')) return null;
+  if (pathname === '/catalogue/compare' || pathname === '/catalogue/lookbook' || pathname.startsWith('/admin')) return null;
 
-  const href = `/catalogue/compare?ids=${ctx.items.map((i) => i.id).join(',')}`;
+  const ids = ctx.items.map((i) => i.id).join(',');
+  const href = `/catalogue/compare?ids=${ids}`;
+  const lookbookHref = `/catalogue/lookbook?ids=${ids}`;
   return (
     <div
       role="region"
       aria-label="Product comparison tray"
       className="pointer-events-none fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 flex justify-center lg:bottom-24"
     >
-      <div className="glass pointer-events-auto flex w-full max-w-lg items-center justify-between gap-2.5 rounded-panel border border-line/80 px-3 py-2 shadow-float">
+      <div className="glass pointer-events-auto flex w-full max-w-xl flex-wrap items-center justify-between gap-2 rounded-panel border border-line/80 px-3 py-2 shadow-float sm:flex-nowrap">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <div className="flex -space-x-2">
             {ctx.items.map((it) => (
@@ -209,7 +211,16 @@ export function FloatingCompareBar() {
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Link
+            href={lookbookHref}
+            title="Build a price-free WhatsApp Lookbook PDF from these pieces"
+            className="press-sm inline-flex h-10 items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:border-primary hover:bg-tint"
+          >
+            <BookOpen className="size-3.5 text-primary" aria-hidden />
+            <span className="hidden sm:inline">Lookbook PDF</span>
+            <span className="sm:hidden">Lookbook</span>
+          </Link>
           <Link
             href={href}
             className="press-sm inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-3.5 text-xs font-semibold text-on-primary transition-colors hover:bg-primary-hover"

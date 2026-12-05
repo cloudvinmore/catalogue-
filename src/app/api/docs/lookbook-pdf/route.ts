@@ -1,0 +1,82 @@
+import { NextResponse } from 'next/server';
+import { z } from 'zod';
+import { authorizePermission } from '@/lib/auth/session';
+import { loadLookbookProducts } from '@/lib/lookbook';
+import { LOOKBOOK_MAX_PRODUCTS } from '@/lib/lookbook-shared';
+import { buildLookbookPdf } from '@/lib/pdf/lookbook-pdf';
+import { clientIp, rateLimit } from '@/lib/rate-limit';
+import { createClient } from '@/lib/supabase/server';
+
+const noStore = { 'Cache-Control': 'private, no-store' };
+
+const requestSchema = z.object({
+  productIds: z
+    .array(z.string().uuid('Unknown product ID'))
+    .min(1, 'Pick at least one product for the lookbook.')
+    .max(LOOKBOOK_MAX_PRODUCTS, `Select at most ${LOOKBOOK_MAX_PRODUCTS} products per Lookbook.`),
+  customerName: z.string().trim().max(100).optional(),
+  note: z.string().trim().max(300).optional(),
+});
+
+/**
+ * Generates a strictly price-free, magazine-style INDFURN Furniture Lookbook PDF (1–12 products).
+ * Requires `view_catalogue`; fetches only `products_public` + `product_variants_public` and passes `assertPriceFree`.
+ */
+export async function POST(req: Request) {
+  const auth = await authorizePermission('view_catalogue');
+  if (!auth.ok) {
+    return NextResponse.json(
+      { ok: false, error: auth.error },
+      { status: auth.error.includes('session') ? 401 : 403, headers: noStore },
+    );
+  }
+
+  if (!(req.headers.get('content-type') ?? '').includes('application/json')) {
+    return NextResponse.json({ ok: false, error: 'Send JSON.' }, { status: 415, headers: noStore });
+  }
+
+  const limit = rateLimit(`lookbook-pdf:${auth.profile.id}:${clientIp(req.headers)}`, 40, 60_000);
+  if (!limit.ok) {
+    return NextResponse.json({ ok: false, error: 'Too many PDF requests. Wait a moment.' }, { status: 429, headers: noStore });
+  }
+
+  const parsed = requestSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json(
+      { ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid Lookbook request.' },
+      { status: 400, headers: noStore },
+    );
+  }
+
+  const dedupedIds: string[] = [];
+  for (const id of parsed.data.productIds) {
+    if (!dedupedIds.includes(id)) dedupedIds.push(id);
+  }
+
+  const supabase = await createClient();
+  const [products, { data: callerProfile }] = await Promise.all([
+    loadLookbookProducts(dedupedIds),
+    supabase.from('profiles').select('full_name, phone').eq('id', auth.profile.id).maybeSingle(),
+  ]);
+
+  if (products.length === 0) {
+    return NextResponse.json({ ok: false, error: 'No active catalogue products matched that selection.' }, { status: 404, headers: noStore });
+  }
+
+  const { bytes, filename } = await buildLookbookPdf(products, {
+    customerName: parsed.data.customerName,
+    note: parsed.data.note,
+    salespersonName: (callerProfile?.full_name as string | null) ?? auth.profile.full_name,
+    salespersonPhone: (callerProfile?.phone as string | null) ?? null,
+  });
+
+  return new NextResponse(Buffer.from(bytes), {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      'Content-Length': String(bytes.length),
+      ...noStore,
+    },
+  });
+}

@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import { createClient } from '@/lib/supabase/server';
 import { viaLocalProxy } from '@/lib/supabase/local-proxy';
 import { signMediaPaths } from '@/lib/storage-urls';
@@ -100,11 +101,16 @@ export type MediaProduct = {
  * Products for people who do media work (manage_media; manage_products and the owner included). The database function checks
  * that and returns no price column at all, so nothing here can leak one.
  */
-export async function listProductsForMedia({ pendingOnly = false }: { pendingOnly?: boolean } = {}): Promise<MediaListItem[]> {
+const readMediaList = cache(async (pendingOnly: boolean): Promise<MediaListItem[]> => {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('list_products_for_media', { p_pending_only: pendingOnly });
   if (error) throw new Error(error.message);
   return (data ?? []) as MediaListItem[];
+});
+
+/** One read per render: the Pending badge and the queue below it use the same rows. */
+export function listProductsForMedia({ pendingOnly = false }: { pendingOnly?: boolean } = {}): Promise<MediaListItem[]> {
+  return readMediaList(pendingOnly);
 }
 
 export type PublicVariant = Pick<VariantRow, 'id' | 'variant_sku' | 'color_name' | 'color_hex' | 'images'> & { product_id: string };

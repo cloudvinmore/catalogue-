@@ -23,6 +23,8 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
 
   let leader = { id: me.id, full_name: me.full_name, department: me.department, organisation: null as string | null };
   let managers: { id: string; full_name: string; employee_code: string | null; department: string | null }[] = [];
+  const readTeam = async (leaderId: string) => supabase.from('profiles').select(COLUMNS).eq('manager_id', leaderId).in('role', TEAM_ROLES).order('employee_code');
+  let teamRead: ReturnType<typeof readTeam> | null = null;
 
   if (me.role === 'super_admin') {
     const { data } = await supabase.from('profiles').select('id, full_name, employee_code, department, organisation').eq('role', 'manager').eq('is_active', true).order('employee_code');
@@ -41,11 +43,13 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
     }
     leader = { id: chosen.id, full_name: chosen.full_name, department: chosen.department, organisation: chosen.organisation };
   } else {
+    // A manager's team is their own: both reads can start together.
+    teamRead = readTeam(me.id);
     const { data } = await supabase.from('profiles').select('organisation').eq('id', me.id).maybeSingle();
     leader.organisation = data?.organisation ?? null;
   }
 
-  const { data } = await supabase.from('profiles').select(COLUMNS).eq('manager_id', leader.id).in('role', TEAM_ROLES).order('employee_code');
+  const { data } = await (teamRead ?? readTeam(leader.id));
   const team = await withAvatarUrls((data ?? []) as EmployeeRow[]);
 
   return (

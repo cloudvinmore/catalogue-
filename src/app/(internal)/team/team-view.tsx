@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ChevronDown, KeyRound, Loader2, Printer, UserPlus, UsersRound } from 'lucide-react';
+import { Camera, ChevronDown, Clock3, KeyRound, Loader2, Printer, Trash2, UserPlus, UsersRound } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Disclosure } from '@/components/ui/disclosure';
@@ -14,9 +15,14 @@ import { Expand } from '@/components/motion/expand';
 import { Field, Input, Select } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Switch } from '@/components/ui/switch';
+import { showFlash } from '@/components/flash';
+import { refreshPendingCounts } from '@/components/pending-count';
 import { CardSettings } from '@/components/staff/card-settings';
 import { CardPreview, printIdCards, toCard } from '@/components/staff/id-card';
 import { PermissionSwitches } from '@/components/staff/permission-switches';
+import { Portrait } from '@/app/(internal)/admin/staff-media/portrait';
+import { compressToWebp } from '@/lib/images/compress';
+import { uploadStaffPhoto } from '@/lib/images/staff-photo';
 import { TEAM_ROLES, canAddMarketing, defaultPermissions, effectivePermissions, suggestedRole, PERMISSIONS, type PermissionSet } from '@/lib/auth/permissions';
 import { BLOOD_GROUPS, teamMemberSchema, type TeamMemberInput } from '@/lib/validation/employee';
 import { ROLE_LABEL, type EmployeeRow } from '@/lib/types';
@@ -43,11 +49,42 @@ function startingFlags(role: string, department: string | null, holder?: Permiss
 
 export function TeamView({ team, leaderId, leaderDepartment, leaderOrganisation, holder, asOwner }: Props) {
   const [showAdd, setShowAdd] = useState(team.length === 0);
+  const [waitingOnly, setWaitingOnly] = useState(false);
   const [printing, setPrinting] = useState(false);
   const active = team.filter((m) => m.is_active).length;
+  const missingPhoto = team.filter((m) => m.is_active && !m.avatar_path);
+  const visibleTeam = waitingOnly && missingPhoto.length > 0 ? missingPhoto : team;
 
   return (
     <div className="flex flex-col gap-4">
+      {missingPhoto.length > 0 ? (
+        <section
+          role="status"
+          aria-label="Photo request pending"
+          className="flex flex-col gap-3 rounded-card border border-primary/35 bg-gold-soft/65 p-4 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex min-w-0 items-start gap-2.5">
+            <Clock3 className="mt-0.5 size-[18px] shrink-0 text-primary" aria-hidden />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-ink tabular-nums">
+                Request Pending · {missingPhoto.length} {missingPhoto.length === 1 ? 'team member' : 'team members'} waiting for ID photo from Graphics
+              </p>
+              <p className="mt-0.5 text-xs text-ink-2">
+                Staff accounts are active and assigned to your team. You can also expand any row to add a photo yourself.
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button type="button" variant={waitingOnly ? 'default' : 'outline'} size="sm" onClick={() => setWaitingOnly((w) => !w)}>
+              {waitingOnly ? `Show all (${team.length})` : `Filter waiting (${missingPhoto.length})`}
+            </Button>
+            <Link href="/pending?tab=waiting" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+              Pending queue
+            </Link>
+          </div>
+        </section>
+      ) : null}
+
       <div className="flex flex-wrap items-center gap-2">
         <Button onClick={() => setShowAdd((s) => !s)} variant={showAdd ? 'outline' : 'default'}>
           <UserPlus /> {showAdd ? 'Close form' : 'Add team member'}
@@ -82,9 +119,9 @@ export function TeamView({ team, leaderId, leaderDepartment, leaderOrganisation,
         />
       ) : null}
 
-      {team.length ? (
+      {visibleTeam.length ? (
         <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
-          {team.map((m) => (
+          {visibleTeam.map((m) => (
             <Member key={m.id} member={m} leaderId={leaderId} holder={holder} asOwner={asOwner} />
           ))}
         </ul>
@@ -123,8 +160,13 @@ function AddMember({
   onDone: () => void;
 }) {
   const router = useRouter();
+  const fileRef = useRef<HTMLInputElement>(null);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [photoBlob, setPhotoBlob] = useState<Blob | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoKb, setPhotoKb] = useState<number | null>(null);
+  const [compressing, setCompressing] = useState(false);
   const firstRole = suggestedRole(department);
   const { register, handleSubmit, formState, reset, watch } = useForm<TeamMemberInput>({
     resolver: zodResolver(teamMemberSchema),
@@ -144,8 +186,39 @@ function AddMember({
   const codeField = register('employee_code');
   const err = formState.errors;
   const role = watch('role') ?? firstRole;
+  const fullName = watch('full_name') ?? '';
   const [flags, setFlags] = useState<PermissionSet>(() => startingFlags(firstRole, department, holder));
   useEffect(() => setFlags(startingFlags(role, department, holder)), [role, department, holder]);
+  useEffect(() => {
+    return () => {
+      if (photoPreview) URL.revokeObjectURL(photoPreview);
+    };
+  }, [photoPreview]);
+
+  function clearPhoto() {
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    setPhotoBlob(null);
+    setPhotoPreview(null);
+    setPhotoKb(null);
+    if (fileRef.current) fileRef.current.value = '';
+  }
+
+  async function pickPhoto(file: File | undefined) {
+    if (!file) return;
+    setCompressing(true);
+    setError(null);
+    try {
+      const compressed = await compressToWebp(file, { maxDimension: 600, targetMB: 0.14 });
+      if (photoPreview) URL.revokeObjectURL(photoPreview);
+      setPhotoBlob(compressed);
+      setPhotoPreview(URL.createObjectURL(compressed));
+      setPhotoKb(Math.max(1, Math.round(compressed.size / 1024)));
+    } catch {
+      setError('Could not process that photo. Try another image.');
+    } finally {
+      setCompressing(false);
+    }
+  }
 
   return (
     <Card>
@@ -163,7 +236,22 @@ function AddMember({
               setError(null);
               const res = await addTeamMember({ ...data, permissions: flags, leaderId });
               if (!res.ok) return setError(res.error);
+
+              if (photoBlob) {
+                const path = await uploadStaffPhoto(res.data.id, photoBlob);
+                const cardRes = path ? await setMemberCard(res.data.id, { avatar_path: path }, leaderId) : null;
+                if (path && cardRes?.ok) {
+                  showFlash(`${data.full_name} created & assigned to team.`);
+                } else {
+                  showFlash(`${data.full_name} assigned, but photo upload failed — request sent to Graphics.`);
+                }
+              } else {
+                showFlash(`${data.full_name} assigned. ID photo request sent to Graphics.`);
+              }
+
+              clearPhoto();
               reset();
+              refreshPendingCounts();
               onDone();
               router.refresh();
             }),
@@ -202,6 +290,44 @@ function AddMember({
             <PasswordInput autoComplete="new-password" {...register('password')} />
           </Field>
           <p className="text-sm text-muted sm:col-span-2">In production, staff will be prompted to choose their own personal password on first sign-in.</p>
+          <div className="rounded-panel border border-line bg-tint/45 p-4 sm:col-span-2">
+            <div className="flex flex-wrap items-center gap-4">
+              <Portrait name={fullName || 'Staff'} src={photoPreview} className="size-16 text-xl" />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-ink">ID Photo (Optional)</p>
+                <p className="mt-0.5 text-xs text-pretty text-muted">
+                  {photoPreview
+                    ? `Ready (${photoKb ?? '—'} KB WebP). Photo will be saved with the staff profile.`
+                    : 'No photo uploaded — staff will be assigned to your team immediately, and an ID photo request will be sent to Graphics as Pending.'}
+                </p>
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  <Button type="button" variant="outline" size="sm" disabled={compressing || pending} onClick={() => fileRef.current?.click()}>
+                    {compressing ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Camera className="size-3.5" aria-hidden />}
+                    {photoPreview ? 'Replace Photo' : 'Upload Photo (Optional)'}
+                  </Button>
+                  {photoPreview ? (
+                    <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={clearPhoto} className="text-muted hover:text-danger">
+                      <Trash2 className="size-3.5" aria-hidden /> Send Photo Request to Graphics instead
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                tabIndex={-1}
+                aria-hidden
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  void pickPhoto(file);
+                }}
+              />
+            </div>
+          </div>
+
           <Disclosure label="ID card details (optional)" forceOpen={Boolean(err.designation || err.doj || err.blood_group || err.emergency_phone)}>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Designation" error={err.designation?.message}>
@@ -229,8 +355,9 @@ function AddMember({
             <PermissionSwitches role={role} department={department} stored={flags} holder={holder} onChange={setFlags} />
           </Disclosure>
           <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-            <Button type="submit" disabled={pending}>
-              {pending ? <Loader2 className="animate-spin" /> : null} Create account
+            <Button type="submit" disabled={pending || compressing}>
+              {pending ? <Loader2 className="animate-spin" /> : null}{' '}
+              {photoBlob ? 'Create & Assign Staff' : 'Assign Staff & Send Photo Request'}
             </Button>
             {error ? <span className="text-sm text-danger">{error}</span> : null}
           </div>
@@ -255,19 +382,24 @@ function Member({ member: m, leaderId, holder, asOwner }: { member: EmployeeRow;
     start(async () => {
       const res = await fn();
       setMsg(res.ok ? { tone: 'ok', text: okText } : { tone: 'error', text: res.error ?? 'Failed' });
+      refreshPendingCounts();
       router.refresh(); // also after a refusal, so a switch that was turned down snaps back to what is stored
     });
 
   return (
     <li className={cn('p-3', !m.is_active && 'bg-paper')}>
       <div className="flex items-center gap-3">
-        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+          <Portrait name={m.full_name} src={m.avatarUrl ?? null} className="size-10 text-sm" />
           <span className="min-w-0 flex-1">
             <span className={cn('block truncate font-semibold', !m.is_active && 'text-muted')}>{m.full_name}</span>
             <span className="block truncate text-sm text-muted">
               {m.employee_code} · {m.designation ?? ROLE_LABEL[m.role]}
             </span>
           </span>
+          {m.is_active && !m.avatar_path ? (
+            <Badge className="shrink-0 border-accent/35 bg-accent/[0.08] text-accent-strong">Photo Pending · Sent to Graphics</Badge>
+          ) : null}
           {!m.is_active ? <Badge className="shrink-0 border-danger/40 text-danger">Inactive</Badge> : null}
           <ChevronDown className={cn('size-4 shrink-0 text-muted transition-transform', open && 'rotate-180')} aria-hidden />
         </button>
@@ -320,7 +452,7 @@ function Member({ member: m, leaderId, holder, asOwner }: { member: EmployeeRow;
             </div>
           </Field>
 
-          <CardSettings person={m} save={(change) => setMemberCard(m.id, change, owner)} renew={() => renewMemberCard(m.id, owner)} />
+          <CardSettings photo person={m} save={(change) => setMemberCard(m.id, change, owner)} renew={() => renewMemberCard(m.id, owner)} />
           <CardPreview card={toCard(m)} />
           <div>
             <Button variant="outline" size="sm" onClick={() => printIdCards([m], `indfurn-id-card-${m.employee_code}.pdf`)}>

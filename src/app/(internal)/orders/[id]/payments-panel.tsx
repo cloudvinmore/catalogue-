@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import QRCode from 'qrcode';
 import { Banknote, Check, Copy, Link2, Loader2, Send } from 'lucide-react';
 import { ErrorNotice } from '@/components/ui/notice';
 import { IconSwap } from '@/components/motion/icon-swap';
@@ -381,8 +380,11 @@ function ActiveLink({ link, docNumber, customer, mockMode }: { link: LinkRow; do
   const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   useEffect(() => {
-    if (!link.shortUrl) return;
-    QRCode.toDataURL(link.shortUrl, { errorCorrectionLevel: 'M', margin: 1, width: 224 }).then(setQr, () => setQr(null));
+    const url = link.shortUrl;
+    if (!url) return;
+    import('qrcode')
+      .then((QRCode) => QRCode.toDataURL(url, { errorCorrectionLevel: 'M', margin: 1, width: 224 }))
+      .then(setQr, () => setQr(null));
   }, [link.shortUrl]);
 
   useEffect(() => {

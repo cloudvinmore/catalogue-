@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Inbox } from 'lucide-react';
@@ -9,6 +9,8 @@ import { cn } from '@/lib/utils';
 
 const PendingTotal = createContext(0);
 const EVERY = 60_000;
+/** Coming back to the tab asks again only if the number is older than this. */
+const STALE_AFTER = 30_000;
 const REFRESH_EVENT = 'indfurn:pending-refresh';
 
 /** Ask every mounted live Pending badge to re-read `/api/pending/counts` right away. */
@@ -18,22 +20,22 @@ export function refreshPendingCounts() {
 
 /**
  * One live number for the dock badge and the top-bar button. It starts from the server render (`initial`; null = this person has
- * no Pending list) and is asked again on each page change, when the tab comes back, and every minute while it is visible.
+ * no Pending list) and is asked again only when something says it changed (refreshPendingCounts, or a server action that
+ * re-renders the layout), when the tab comes back after 30 s, and every minute while it is visible. Page changes ask nothing.
  */
 export function PendingCountProvider({ initial, children }: { initial: number | null; children: React.ReactNode }) {
   const enabled = initial !== null;
   const [total, setTotal] = useState(initial ?? 0);
-  const pathname = usePathname();
-  const first = useRef(true);
-  const load = useRef<() => void>(() => {});
 
   useEffect(() => setTotal(initial ?? 0), [initial]);
 
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
-    load.current = async () => {
+    let asked = Date.now(); // the server render has just counted
+    const load = async () => {
       if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+      asked = Date.now();
       try {
         const res = await fetch('/api/pending/counts', { cache: 'no-store' });
         if (!res.ok) return;
@@ -43,25 +45,21 @@ export function PendingCountProvider({ initial, children }: { initial: number | 
         // offline for a moment: keep the last number
       }
     };
-    const again = () => load.current();
-    const timer = setInterval(again, EVERY);
-    document.addEventListener('visibilitychange', again);
-    window.addEventListener('focus', again);
-    window.addEventListener(REFRESH_EVENT, again);
+    const back = () => {
+      if (Date.now() - asked > STALE_AFTER) void load();
+    };
+    const timer = setInterval(load, EVERY);
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('focus', back);
+    window.addEventListener(REFRESH_EVENT, load);
     return () => {
       alive = false;
       clearInterval(timer);
-      document.removeEventListener('visibilitychange', again);
-      window.removeEventListener('focus', again);
-      window.removeEventListener(REFRESH_EVENT, again);
+      document.removeEventListener('visibilitychange', back);
+      window.removeEventListener('focus', back);
+      window.removeEventListener(REFRESH_EVENT, load);
     };
   }, [enabled]);
-
-  useEffect(() => {
-    // The first render already carries the server's number.
-    if (first.current) first.current = false;
-    else load.current();
-  }, [pathname]);
 
   return <PendingTotal.Provider value={total}>{children}</PendingTotal.Provider>;
 }

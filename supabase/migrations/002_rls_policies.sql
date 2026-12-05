@@ -1090,3 +1090,44 @@ grant execute on function public.confirm_gate_despatch_exit(text, text, text, te
 revoke all on all functions in schema app from public, anon;
 grant execute on all functions in schema app to authenticated, service_role;
 -- <<< 021:access
+
+-- >>> 022:access
+-- Reaffirm staff-avatars policies using updated app.can_edit_avatar(folder).
+drop policy if exists "staff avatars: editor insert" on storage.objects;
+create policy "staff avatars: editor insert" on storage.objects for insert to authenticated
+  with check (bucket_id = 'staff-avatars' and app.can_edit_avatar((storage.foldername(name))[1]));
+
+drop policy if exists "staff avatars: editor update" on storage.objects;
+create policy "staff avatars: editor update" on storage.objects for update to authenticated
+  using (bucket_id = 'staff-avatars' and app.can_edit_avatar((storage.foldername(name))[1]))
+  with check (bucket_id = 'staff-avatars' and app.can_edit_avatar((storage.foldername(name))[1]));
+
+drop policy if exists "staff avatars: editor delete" on storage.objects;
+create policy "staff avatars: editor delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'staff-avatars' and app.can_edit_avatar((storage.foldername(name))[1]));
+
+revoke all on function app.can_edit_avatar(text) from public, anon;
+grant execute on function app.can_edit_avatar(text) to authenticated, service_role;
+
+revoke all on function public.list_staff_for_media() from public, anon;
+grant execute on function public.list_staff_for_media() to authenticated;
+
+revoke all on function public.get_pending_verification_counts() from public, anon;
+grant execute on function public.get_pending_verification_counts() to authenticated;
+
+revoke all on all functions in schema app from public, anon;
+grant execute on all functions in schema app to authenticated, service_role;
+-- <<< 022:access
+
+-- >>> 023:access
+revoke all on function app.can_work_staff_photos() from public, anon;
+grant execute on function app.can_work_staff_photos() to authenticated, service_role;
+revoke all on function app.can_edit_avatar(text) from public, anon;
+grant execute on function app.can_edit_avatar(text) to authenticated, service_role;
+revoke all on function public.list_staff_for_media() from public, anon;
+grant execute on function public.list_staff_for_media() to authenticated;
+revoke all on function public.update_staff_media_profile(uuid, text, text, text, text, boolean, text) from public, anon;
+grant execute on function public.update_staff_media_profile(uuid, text, text, text, text, boolean, text) to authenticated;
+revoke all on function public.get_pending_verification_counts() from public, anon;
+grant execute on function public.get_pending_verification_counts() to authenticated;
+-- <<< 023:access

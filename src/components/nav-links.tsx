@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { IdCard, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, House, Images, Inbox, LayoutGrid, QrCode, ScanLine, Settings, Shield, ShieldCheck, TriangleAlert, Truck, Users } from 'lucide-react';
@@ -52,10 +53,14 @@ function Badge({ n, className }: { n?: number; className?: string }) {
  * its icon. A soft palette-tinted capsule glides behind the active tab (shared layoutId; the dock lives in the layout, so it
  * survives navigation). The gaps beside the dock let clicks through to the page; `main` keeps bottom padding so the dock never
  * covers a page action. Everything else (More / Manage pages, account, sign out) is in the top bar.
+ * A tapped tab takes the highlight at once, before the server answers.
  */
 export function BottomNav({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
   const waiting = usePendingTotal();
+  const [tapped, setTapped] = useState<string | null>(null);
+  // The address has caught up (or went elsewhere): the real page decides the highlight again.
+  useEffect(() => setTapped(null), [pathname]);
   return (
     <nav aria-label="Main" className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:pb-5">
       <ul
@@ -64,12 +69,17 @@ export function BottomNav({ items }: { items: NavItem[] }) {
       >
         {items.map((item) => {
           const Icon = ICONS[item.icon];
-          const active = isActive(item, pathname);
+          const current = isActive(item, pathname);
+          const active = tapped ? tapped === item.href : current;
           return (
             <li key={item.href} className="min-w-0 lg:w-[5.75rem]">
               <Link
                 href={item.href}
-                aria-current={active ? 'page' : undefined}
+                onClick={(e) => {
+                  // A new tab or window leaves this page where it is.
+                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && pathname !== item.href) setTapped(item.href);
+                }}
+                aria-current={current ? 'page' : undefined}
                 className={cn(
                   'press-sm group relative isolate flex h-full flex-col items-center justify-center gap-1 rounded-[calc(var(--radius-gallery)-6px)] px-1 text-[11px] transition-colors lg:text-xs',
                   active ? 'font-semibold text-ink' : 'font-medium text-ink-2 hover:text-ink',

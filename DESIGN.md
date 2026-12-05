@@ -98,13 +98,18 @@ All three palettes were checked: `ink`, `ink-2`, `muted` and `gold-ink` reach 4.
 
 ## 3. Typography
 
-Two families since the showroom overhaul (owner's brief, 2026-12-04; this replaces the earlier one-typeface rule):
+Two working families since the showroom overhaul (owner's brief, 2026-12-04; this replaces the earlier one-typeface rule):
 **Cormorant Garamond** (500 / 600 / 700, self-hosted by `next/font`, `--font-display`, utility `font-display`) for page titles, the
-hero headline, the chooser portals and tiles, the INDFURN wordmark and the brand marks; **Plus Jakarta Sans** (variable 400 to 700)
+hero headline, the chooser portals and tiles, and the VESLA / Wonderwud brand marks; **Plus Jakarta Sans** (variable 400 to 700)
 for every control, label, body line and number. Prices and quantities are always the sans, in `tabular-nums`. Sentence case everywhere
 ("Save product", "New customer visit"). The only uppercase is the `micro` caption utility (data captions, table heads, group labels),
-and the VESLA wordmark. Brand names are printed through `formatBrandLabel` / `BRAND_DISPLAY`: **INDFURN**, **VESLA**, **Wonderwud**,
+and the INDFURN and VESLA wordmarks. Brand names are printed through `formatBrandLabel` / `BRAND_DISPLAY`: **INDFURN**, **VESLA**, **Wonderwud**,
 **General**. The stored enum values (`WESTLA`, `WONDERWOOD`) never reach the screen.
+
+**The INDFURN wordmark** has a face of its own: **Cinzel** 600 (Roman inscriptional capitals, `--font-wordmark`, utility
+`font-wordmark`: uppercase, `0.2em` spacing). It is used for the word INDFURN as a logo and nowhere else: top bar (15px at
+`0.14em` under 440px), both sign-in doors, the public and `/account` ID card masthead, and the printed staff card (drawn as a
+picture, since jsPDF has only built-in fonts). Never for headings, labels, prices, VESLA or Wonderwud.
 
 | Style | Spec | Use |
 | --- | --- | --- |
@@ -237,6 +242,7 @@ the keyframes, never into the curve. Only `transform`, `translate`, `scale`, `op
 | Sign-in doors | `door-in` once: wordmark, caption +120ms, card +200ms (opacity, y 6px, blur 6px, 700ms) |
 | Drawers, slide-down search, account menu | Height / y + opacity, 240 to 320ms, no bounce |
 | Brand palette switch | Registered colour tokens (shadow tint and highlight included) fade over 300ms |
+| Page on its way | A thin `primary` bar under the top edge (`.nav-progress`) from the tap until the address changes; the tapped dock tab highlights at once; skeletons shaped like the page hold the layout |
 
 Never animate on keyboard input, never stagger a high-frequency interaction, and never make motion the only signal of a state change.
 

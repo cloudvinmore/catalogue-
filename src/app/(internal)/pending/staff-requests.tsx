@@ -13,7 +13,7 @@ import { Alert } from '@/components/ui/card';
 import { Disclosure } from '@/components/ui/disclosure';
 import { Field, Select, Textarea } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
-import { PERMISSIONS, TEAM_ROLES, canAddMarketing, defaultPermissions, effectivePermissions, type PermissionSet, type TeamRole } from '@/lib/auth/permissions';
+import { PERMISSIONS, TEAM_ROLES, canAddMarketing, defaultPermissions, effectivePermissions, type PermissionSet, type RequestRole } from '@/lib/auth/permissions';
 import { ROLE_LABEL } from '@/lib/types';
 import { password as passwordRule } from '@/lib/validation/employee';
 import { Portrait } from '../admin/staff-media/portrait';
@@ -25,9 +25,9 @@ export type PendingStaffRequest = {
   full_name: string;
   designation: string | null;
   organisation: string | null;
-  /** The reporting manager's department: the new person joins it. */
+  /** The reporting manager's department: the new person joins it. "Security" for a gate account. */
   department: string | null;
-  target_role: TeamRole;
+  target_role: RequestRole;
   managerName: string;
   phone: string | null;
   show_phone_on_card: boolean;
@@ -88,9 +88,10 @@ export function StaffRequests({ requests, holder }: { requests: PendingStaffRequ
 }
 
 function Review({ request: r, holder, onDone }: { request: PendingStaffRequest; holder?: PermissionSet; onDone: (message: string) => void }) {
-  const roles = TEAM_ROLES.filter((x) => x !== 'marketing_staff' || canAddMarketing(r.department, holder));
+  // A Security request is approved as Security (by the owner, the only one who sees it); no other request can become one.
+  const roles: readonly RequestRole[] = r.target_role === 'security_staff' ? ['security_staff'] : TEAM_ROLES.filter((x) => x !== 'marketing_staff' || canAddMarketing(r.department, holder));
   const first = roles.includes(r.target_role) ? r.target_role : roles[0];
-  const [role, setRole] = useState<TeamRole>(first);
+  const [role, setRole] = useState<RequestRole>(first);
   const [flags, setFlags] = useState<PermissionSet>(() => startingFlags(first, r.department, holder));
   const [password, setPassword] = useState('');
   const [passwordError, setPasswordError] = useState<string>();
@@ -156,7 +157,7 @@ function Review({ request: r, holder, onDone }: { request: PendingStaffRequest; 
           <Select
             value={role}
             onChange={(e) => {
-              const next = e.target.value as TeamRole;
+              const next = e.target.value as RequestRole;
               setRole(next);
               setFlags(startingFlags(next, r.department, holder));
             }}

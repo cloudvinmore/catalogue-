@@ -38,6 +38,8 @@ self.addEventListener('activate', (event) => {
     (async () => {
       const keep = DEV ? [OFFLINE_CACHE] : [STATIC_CACHE, OFFLINE_CACHE];
       for (const key of await caches.keys()) if (!keep.includes(key)) await caches.delete(key);
+      // The page request starts while this worker is still waking up, instead of after it.
+      if (self.registration.navigationPreload) await self.registration.navigationPreload.enable();
       await self.clients.claim();
     })(),
   );
@@ -51,7 +53,15 @@ self.addEventListener('fetch', (event) => {
 
   // Pages: network only (never stored). The offline page answers only when the network itself fails.
   if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).catch(async () => (await caches.match(OFFLINE_URL)) || Response.error()));
+    event.respondWith(
+      (async () => {
+        try {
+          return (await event.preloadResponse) || (await fetch(request));
+        } catch {
+          return (await caches.match(OFFLINE_URL)) || Response.error();
+        }
+      })(),
+    );
     return;
   }
 

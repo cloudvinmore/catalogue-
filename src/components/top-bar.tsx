@@ -61,7 +61,7 @@ export function TopBar({
         <div className={cn('min-w-0 overflow-hidden', pendingButton && 'topbar-mark-compact')}>
         <Suspense
           fallback={
-            <Link href="/" translate="no" className="wordmark inline-flex h-11 items-center pl-[0.24em] text-[19px] text-ink" aria-label="INDFURN home">
+            <Link href="/" translate="no" className="font-wordmark inline-flex h-11 items-center pl-[0.2em] text-[18px] text-ink max-[439px]:pl-0 max-[439px]:text-[15px] max-[439px]:tracking-[0.14em]" aria-label="INDFURN home">
               INDFURN
             </Link>
           }

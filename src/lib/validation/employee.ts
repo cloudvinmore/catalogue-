@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { EMPLOYEE_CODE_RE } from '@/lib/auth/employee';
-import { PERMISSIONS, TEAM_ROLES, type Permission } from '@/lib/auth/permissions';
+import { PERMISSIONS, REQUEST_ROLES, TEAM_ROLES, type Permission } from '@/lib/auth/permissions';
 import { INTERNAL_ROLES } from '@/lib/types';
 
 export const password = z
@@ -137,7 +137,10 @@ export const settingsSchema = z.object({
 });
 export type SettingsInput = z.input<typeof settingsSchema>;
 
-/** Graphics submitting a new person (submit_staff_request, 018): no account exists until their manager approves. */
+/**
+ * Graphics submitting a new person (submit_staff_request, 018 / 024): no account exists until their manager approves.
+ * A Security request names no manager; the owner approves it.
+ */
 export const staffRequestSchema = z
   .strictObject({
     id: z.string().uuid(),
@@ -145,19 +148,20 @@ export const staffRequestSchema = z
     full_name: employeeSchema.shape.full_name,
     designation: z.string().trim().max(60).default(''),
     organisation: z.enum(ORGANISATIONS, { error: 'Choose the organisation' }),
-    target_manager_id: z.string().uuid('Choose a reporting manager'),
-    target_role: z.enum(TEAM_ROLES, { error: 'Choose a role' }),
+    target_manager_id: z.union([z.string().uuid(), z.literal('')], { error: 'Choose a reporting manager' }),
+    target_role: z.enum(REQUEST_ROLES, { error: 'Choose a role' }),
     phone: mobile,
     show_phone_on_card: z.boolean(),
     avatar_path: z.string().max(80),
   })
-  .refine((r) => r.avatar_path === `requests/${r.id}.webp`, { path: ['avatar_path'], message: 'Add the ID photo' });
+  .refine((r) => r.avatar_path === `requests/${r.id}.webp`, { path: ['avatar_path'], message: 'Add the ID photo' })
+  .refine((r) => (r.target_role === 'security_staff') === (r.target_manager_id === ''), { path: ['target_manager_id'], message: 'Choose a reporting manager' });
 export type StaffRequestInput = z.input<typeof staffRequestSchema>;
 
 /** The manager's side: role, switches and the starting password. Everything else comes from the stored request. */
 export const approveStaffRequestSchema = z.strictObject({
   id: z.string().uuid(),
-  role: z.enum(TEAM_ROLES, { error: 'Choose a role' }),
+  role: z.enum(REQUEST_ROLES, { error: 'Choose a role' }),
   password,
   permissions: permissionsSchema,
 });

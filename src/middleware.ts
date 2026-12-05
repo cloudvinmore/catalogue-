@@ -1,10 +1,13 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
-import { MEDIA_ACCESS, effectivePermissions, isGraphics, type Permission } from '@/lib/auth/permissions';
+import { MEDIA_ACCESS, effectivePermissions, type Permission } from '@/lib/auth/permissions';
 import { BRAND_COOKIE, parseBrandView } from '@/lib/catalogue-shared';
 import { safeNextPath } from '@/lib/utils';
 import { contentSecurityPolicy } from '@/lib/csp';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
+
+/** A picture file at the root of public/ (never a page or an API path). */
+const PUBLIC_PICTURE = /^\/[^/]+\.(jpe?g|png|webp)$/i;
 
 // Left behind by the retired customer-view mode; nothing reads it any more, so it is simply dropped.
 const RETIRED_COOKIES = ['indfurn_present'];
@@ -24,18 +27,18 @@ const PUBLIC_APP_FILES = ['/manifest.webmanifest', '/owner/manifest.webmanifest'
 /**
  * Role / flag gates, checked here as well as in the server layouts, pages and actions (defence in depth). First match wins, so
  * the narrower prefixes come before /admin: a catalogue editor (manage_products, never warehouse or production: SQL
- * ceiling) opens products, bulk import, Home banners and QR stickers; Graphics opens products, banners and staff photos; every
+ * ceiling) opens products, bulk import, Home banners and QR stickers; media rights open products, banners and staff photos; every
  * other /admin page (staff, leads, claims, settings, anything added later) stays the owner's. Layouts also check manage_team for /team.
  */
-type Gate = { prefix: string; roles: readonly string[]; permission?: readonly Permission[]; graphics?: boolean };
+type Gate = { prefix: string; roles: readonly string[]; permission?: readonly Permission[] };
 const ROLE_GATES: Gate[] = [
   // Creating and bulk-importing products (prices) stays manage_products; the rest of /admin/products also admits manage_media.
   { prefix: '/admin/products/new', roles: ['super_admin'], permission: ['manage_products'] },
   { prefix: '/admin/products/import', roles: ['super_admin'], permission: ['manage_products'] },
   { prefix: '/admin/products', roles: ['super_admin'], permission: MEDIA_ACCESS },
   { prefix: '/admin/qr-studio', roles: ['super_admin'], permission: ['manage_products'] },
-  // Staff portraits and card details (018): Graphics & Digital Marketing and the owner. Every other /admin/* page below stays the owner's.
-  { prefix: '/admin/staff-media', roles: ['super_admin'], graphics: true },
+  // Staff portraits and card details (023): anyone with media rights, and the owner. Every other /admin/* page below stays the owner's.
+  { prefix: '/admin/staff-media', roles: ['super_admin'], permission: MEDIA_ACCESS },
   { prefix: '/admin', roles: ['super_admin'] },
   { prefix: '/team', roles: ['super_admin', 'manager'] },
   { prefix: '/despatch', roles: ['super_admin'], permission: ['manage_despatch'] },
@@ -158,9 +161,7 @@ async function handle(request: NextRequest): Promise<NextResponse> {
       !!flags &&
       me.is_active &&
       me.approval_status === 'APPROVED' &&
-      (gate.roles.includes(me.role) ||
-        !!gate.permission?.some((p) => flags[p]) ||
-        (!!gate.graphics && isGraphics({ role: me.role, permissions: flags })));
+      (gate.roles.includes(me.role) || !!gate.permission?.some((p) => flags[p]));
     if (!allowed) {
       const redirect = redirectTo(request, '/?denied=1');
       response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
@@ -176,7 +177,8 @@ async function handle(request: NextRequest): Promise<NextResponse> {
     }
   }
 
-  response.headers.set('Cache-Control', 'private, no-store');
+  // The stock pictures in public/ are the same files for everyone signed in: the browser may keep them, a shared cache may not.
+  response.headers.set('Cache-Control', PUBLIC_PICTURE.test(pathname) ? 'private, max-age=86400' : 'private, no-store');
   return response;
 }
 

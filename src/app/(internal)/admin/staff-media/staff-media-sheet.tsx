@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
-import { Camera, Loader2, Printer, Trash2 } from 'lucide-react';
+import { ArrowRight, Camera, Loader2, Printer, Trash2 } from 'lucide-react';
 import { Sheet } from '@/components/sheet';
 import { CardPreview, printIdCards, toCard } from '@/components/staff/id-card';
 import { Button } from '@/components/ui/button';
@@ -15,10 +15,25 @@ import { Portrait } from './portrait';
 import type { MediaStaff } from './staff-media-view';
 
 /** `confirm`: the Pending queue, where the job is the missing photo and the button says so. */
-export function StaffMediaSheet({ person, onClose, onSaved, confirm = false }: { person: MediaStaff | null; onClose: () => void; onSaved: () => void; confirm?: boolean }) {
+export function StaffMediaSheet({
+  person,
+  onClose,
+  onSaved,
+  onSavedAndNext,
+  hasNext = false,
+  confirm = false,
+}: {
+  person: MediaStaff | null;
+  onClose: () => void;
+  onSaved: () => void;
+  onSavedAndNext?: () => void;
+  hasNext?: boolean;
+  confirm?: boolean;
+}) {
+  const note = person ? [person.employee_code, person.manager_name ? `Reports to ${person.manager_name}` : null].filter(Boolean).join(' · ') : undefined;
   return (
-    <Sheet open={!!person} onClose={onClose} title={person?.full_name ?? 'Staff'} note={person?.employee_code} focusField={false} className="lg:w-[34rem]">
-      {person ? <Editor key={person.id} person={person} onSaved={onSaved} confirm={confirm} /> : null}
+    <Sheet open={!!person} onClose={onClose} title={person?.full_name ?? 'Staff'} note={note} focusField={false} className="lg:w-[34rem]">
+      {person ? <Editor key={person.id} person={person} onSaved={onSaved} onSavedAndNext={onSavedAndNext} hasNext={hasNext} confirm={confirm} /> : null}
     </Sheet>
   );
 }
@@ -28,8 +43,21 @@ const cardOf = (p: MediaStaff) => ({ ...p, doj: null, blood_group: null, emergen
 
 type Errors = Partial<Record<'full_name' | 'designation' | 'phone', string>>;
 
-function Editor({ person, onSaved, confirm }: { person: MediaStaff; onSaved: () => void; confirm: boolean }) {
+function Editor({
+  person,
+  onSaved,
+  onSavedAndNext,
+  hasNext,
+  confirm,
+}: {
+  person: MediaStaff;
+  onSaved: () => void;
+  onSavedAndNext?: () => void;
+  hasNext: boolean;
+  confirm: boolean;
+}) {
   const fileInput = useRef<HTMLInputElement>(null);
+  const nextAfterSave = useRef(false);
   const [form, setForm] = useState({
     full_name: person.full_name,
     designation: person.designation ?? '',
@@ -66,6 +94,9 @@ function Editor({ person, onSaved, confirm }: { person: MediaStaff; onSaved: () 
 
   function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const submitter = (event.nativeEvent as SubmitEvent | undefined)?.submitter as HTMLButtonElement | null;
+    const goNext = submitter?.dataset?.next === '1' || (submitter?.dataset?.next !== '0' && nextAfterSave.current);
+    nextAfterSave.current = false;
     const values = { id: person.id, ...form, avatar_path: photo === null ? null : person.avatar_path };
     const parsed = staffMediaSchema.safeParse(values);
     if (!parsed.success) {
@@ -86,7 +117,8 @@ function Editor({ person, onSaved, confirm }: { person: MediaStaff; onSaved: () 
         }
         const res = await saveStaffMedia(values);
         if (!res.ok) return setError(res.error);
-        onSaved();
+        if (confirm && goNext && onSavedAndNext) onSavedAndNext();
+        else onSaved();
       } catch {
         setError('That did not save. Check the connection and try again.');
       }
@@ -165,9 +197,33 @@ function Editor({ person, onSaved, confirm }: { person: MediaStaff; onSaved: () 
         </div>
 
         {error ? <Alert tone="error">{error}</Alert> : null}
-        <Button type="submit" disabled={saving || (confirm ? !photo : !dirty)}>
-          {saving ? <Loader2 className="animate-spin" aria-hidden /> : null} {saving ? 'Saving…' : confirm ? 'Confirm Photo' : 'Save changes'}
-        </Button>
+        {confirm ? (
+          <div className="flex flex-col gap-2 sm:flex-row">
+            {hasNext && onSavedAndNext ? (
+              <Button type="submit" data-next="1" className="flex-1" disabled={saving || !photo} onClick={() => { nextAfterSave.current = true; }}>
+                {saving ? <Loader2 className="animate-spin" aria-hidden /> : null}
+                {saving ? 'Saving…' : 'Confirm & Next'}
+                {!saving ? <ArrowRight className="size-4" aria-hidden /> : null}
+              </Button>
+            ) : null}
+            <Button
+              type="submit"
+              data-next="0"
+              variant={hasNext && onSavedAndNext ? 'outline' : 'default'}
+              className={hasNext && onSavedAndNext ? undefined : 'w-full'}
+              disabled={saving || !photo}
+              onClick={() => {
+                nextAfterSave.current = false;
+              }}
+            >
+              {saving ? <Loader2 className="animate-spin" aria-hidden /> : null} {saving ? 'Saving…' : 'Confirm & Save'}
+            </Button>
+          </div>
+        ) : (
+          <Button type="submit" disabled={saving || !dirty}>
+            {saving ? <Loader2 className="animate-spin" aria-hidden /> : null} {saving ? 'Saving…' : 'Save changes'}
+          </Button>
+        )}
       </form>
 
       <section aria-label="Staff ID card" className="flex flex-col gap-3 border-t border-line pt-4">

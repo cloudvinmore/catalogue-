@@ -7,8 +7,8 @@ import { useBrandThemeOverride } from '@/components/brand-theme-sync';
 
 
 /**
- * Brand mark for the top bar, in the display serif: spaced-caps `VESLA` with a terracotta dot and its caption, `Wonderwud`
- * with its brass dot, and the `INDFURN` wordmark elsewhere (every screen size: there is no sidebar logo).
+ * Brand mark for the top bar: spaced-caps `VESLA` with a terracotta dot and its caption and `Wonderwud` with its brass dot
+ * (both in the display serif), and the `INDFURN` wordmark (`font-wordmark`) elsewhere (every screen size: there is no sidebar logo).
  */
 export function TopBarMark({ view }: { view: string }) {
   const pathname = usePathname();
@@ -44,7 +44,7 @@ export function TopBarMark({ view }: { view: string }) {
     );
   }
   return (
-    <Link href="/" translate="no" className="wordmark inline-flex h-11 items-center pl-[0.24em] text-[19px] text-ink" aria-label="INDFURN home">
+    <Link href="/" translate="no" className="font-wordmark inline-flex h-11 items-center pl-[0.2em] text-[18px] text-ink max-[439px]:pl-0 max-[439px]:text-[15px] max-[439px]:tracking-[0.14em]" aria-label="INDFURN home">
       INDFURN
     </Link>
   );

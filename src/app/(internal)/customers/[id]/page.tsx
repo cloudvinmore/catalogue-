@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, MessageCircle, Phone } from 'lucide-react';
+import { ArrowLeft, BookOpen, MessageCircle, Phone } from 'lucide-react';
 import { EndCustomerVisitButton } from '@/components/attending-actions';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
 import { ClaimStatusBadge } from '@/components/claim-status-badge';
@@ -9,7 +9,7 @@ import { CustomerFollowupsPanel } from '@/components/followup-scheduler';
 import { buttonVariants } from '@/components/ui/button';
 import { canWorkOrders } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
-import { navPlacement } from '@/lib/nav';
+import { canOpen, navPlacement } from '@/lib/nav';
 import { getActiveCustomer } from '@/lib/customer-session';
 import { getCustomerDetail } from '@/lib/customers';
 import { listCustomerFollowups } from '@/lib/followups';
@@ -32,6 +32,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   const showOrders = canWorkOrders(profile);
   // The attending card links Orders only where the nav does not already have it (bottom bar: never; sidebar only: until 1024px).
   const ordersPlacement = showOrders ? navPlacement(profile, '/orders') : 'bar';
+  const canLookbook = canOpen(profile, '/catalogue/lookbook');
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const next = safeNextPath(sp.next, '') || undefined;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
@@ -88,6 +89,11 @@ export default async function CustomerPage({ params, searchParams }: { params: P
             <Link href="/catalogue" className={buttonVariants()}>
               Open catalogue
             </Link>
+            {canLookbook ? (
+              <Link href={`/catalogue/lookbook?customerId=${c.id}`} className={buttonVariants({ variant: 'outline' })}>
+                <BookOpen className="size-4" aria-hidden /> Share Shortlist Lookbook (PDF)
+              </Link>
+            ) : null}
             {ordersPlacement !== 'bar' ? (
               <Link href="/orders" className={buttonVariants({ variant: 'outline' })}>
                 Their orders
@@ -104,7 +110,14 @@ export default async function CustomerPage({ params, searchParams }: { params: P
               Currently attending <span className="font-semibold">{activeCustomer.business_name || activeCustomer.full_name}</span>. Starting a visit here will switch your active session.
             </p>
           ) : null}
-          <StartVisitButton customerId={c.id} defaultBrand={c.default_brand_view} segment={c.segment as Segment} next={next} />
+          <div className="flex flex-wrap items-center gap-2.5">
+            <StartVisitButton customerId={c.id} defaultBrand={c.default_brand_view} segment={c.segment as Segment} next={next} />
+            {canLookbook ? (
+              <Link href={`/catalogue/lookbook?customerId=${c.id}`} className={buttonVariants({ variant: 'outline' })}>
+                <BookOpen className="size-4" aria-hidden /> Share Shortlist Lookbook (PDF)
+              </Link>
+            ) : null}
+          </div>
         </div>
       )}
 

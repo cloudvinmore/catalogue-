@@ -6,7 +6,7 @@ import { StatusDot } from '@/components/ledger';
 import { SearchField } from '@/components/search-field';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import type { PermissionSet, TeamRole } from '@/lib/auth/permissions';
+import type { PermissionSet, RequestRole } from '@/lib/auth/permissions';
 import type { MediaListItem } from '@/lib/products';
 import { matchesWords, searchKey, searchWords } from '@/lib/search-normalize';
 import { ROLE_LABEL } from '@/lib/types';
@@ -21,7 +21,7 @@ export type SentStaffRequest = {
   employee_code: string;
   full_name: string;
   department: string | null;
-  target_role: TeamRole;
+  target_role: RequestRole;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
   review_note: string | null;
 };

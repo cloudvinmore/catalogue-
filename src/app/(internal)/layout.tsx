@@ -11,6 +11,7 @@ import { draftItemCount } from '@/lib/orders';
 import { BrandThemeScope } from '@/components/brand-theme-scope';
 import { CompareProvider, FloatingCompareBar } from '@/components/compare-tray';
 import { BottomNav } from '@/components/nav-links';
+import { NavProgress } from '@/components/nav-progress';
 import { PasskeyPrompt } from '@/components/passkey-prompt';
 import { PendingCountProvider } from '@/components/pending-count';
 import { getPendingCounts } from '@/lib/pending';
@@ -40,6 +41,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
 
   return (
     <BrandThemeScope view={brand} lockView={!brandSplitAllowed(viewer)} className="min-h-dvh bg-paper transition-colors duration-300">
+      <NavProgress />
       <PendingCountProvider initial={pending?.total ?? null}>
         <CompareProvider enabled={canViewCatalogue}>
           <div className="flex min-h-dvh flex-col">

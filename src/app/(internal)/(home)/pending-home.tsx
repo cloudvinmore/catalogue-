@@ -5,23 +5,29 @@ import { buttonVariants } from '@/components/ui/button';
 import { pendingSummary, type PendingCounts } from '@/lib/pending-shared';
 import { cn } from '@/lib/utils';
 
-/** Below the hero whenever something is waiting for this person: the exact numbers and one tap to the queue. */
+/** Below the hero whenever something is waiting for this person: an unmistakable Request Pending alert + one tap to the queue. */
 export function PendingBanner({ counts }: { counts: PendingCounts }) {
   if (!counts.total) return null;
   return (
-    <section aria-labelledby="pending-h" className="flex flex-col gap-3 rounded-card border border-gold/40 bg-gold-soft/50 p-4 sm:flex-row sm:items-center sm:gap-4">
-      <div className="flex min-w-0 flex-1 items-start gap-2.5">
-        <Inbox className="mt-0.5 size-[18px] shrink-0 text-gold-ink" aria-hidden />
+    <section
+      aria-labelledby="pending-h"
+      className="flex flex-col gap-3 rounded-card border border-primary/35 bg-gold-soft/70 p-4 shadow-contact sm:flex-row sm:items-center sm:gap-4"
+    >
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <Inbox className="size-5" aria-hidden />
+        </span>
         <div className="min-w-0">
-          <h2 id="pending-h" className="flex items-center gap-2 text-base font-semibold text-ink">
-            Pending Verification
+          <p className="micro text-primary">Request Pending</p>
+          <h2 id="pending-h" className="mt-0.5 flex flex-wrap items-center gap-2 text-base font-semibold text-ink">
+            <span>Pending Verification</span>
             <CountBadge n={counts.total} className="h-7 min-w-7 px-2 text-[15px]" />
           </h2>
           <p className="mt-0.5 text-[13px] text-pretty text-ink-2">{pendingSummary(counts).join(' · ')}</p>
         </div>
       </div>
       <Link href="/pending" className={cn(buttonVariants(), 'sm:shrink-0')}>
-        Open Pending <ArrowRight aria-hidden />
+        Review &amp; Upload <ArrowRight aria-hidden />
       </Link>
     </section>
   );

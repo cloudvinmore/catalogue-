@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { Suspense } from 'react';
 import { ArrowRight, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, IdCard, ImageIcon, Inbox, QrCode, ScanLine, Settings, Shield, ShieldAlert, TriangleAlert, Truck, UserPlus, Users, UsersRound } from 'lucide-react';
 import { can, type Capability } from '@/lib/auth/roles';
 import { canAccess, getStartScreenForUser, isGraphics, PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
@@ -8,7 +9,7 @@ import { NO_PENDING } from '@/lib/pending-shared';
 import { buttonVariants } from '@/components/ui/button';
 import { brandSplitAllowed, getBrandView, getCategoryChips, getHeroBannerSlides, getViewer, listCatalogue, type Viewer } from '@/lib/catalogue';
 import { BRAND_VIEW_LABEL, categoryHref, type BrandView } from '@/lib/catalogue-shared';
-import { getCustomerDetail, listHandedVisits } from '@/lib/customers';
+import { getCustomerBarFacts, listHandedVisits } from '@/lib/customers';
 import { listTodayFollowups } from '@/lib/followups';
 import { getDailyPulse } from '@/lib/pulse';
 import { HandedVisits } from '@/components/handed-visits';
@@ -21,6 +22,7 @@ import { cn } from '@/lib/utils';
 import { DailyPulseStrip } from './daily-pulse';
 import { GraphicsCards, PendingBanner } from './pending-home';
 import { RecentStrip } from './recent-strip';
+import { CustomerBarSkeleton, PulseSkeleton, RecentSkeleton } from './home-skeletons';
 import { TodayFollowupsCard } from './today-followups';
 
 export const dynamic = 'force-dynamic';
@@ -71,6 +73,62 @@ async function latestStock(viewer: Viewer) {
   const view: BrandView = viewer.customer && brandSplitAllowed(viewer) ? await getBrandView() : 'BOTH';
   const { cards } = await listCatalogue(viewer, { view, limit: 8, sort: 'newest' });
   return { cards, view };
+}
+
+/*
+ * The slower cards, each read on its own and streamed in under its own <Suspense>: the greeting, hero and Pending banner
+ * never wait for the slowest of them.
+ */
+async function RecentSection({ viewer }: { viewer: Viewer }) {
+  return <RecentStrip {...await latestStock(viewer)} />;
+}
+
+async function HandedSection({ userId, activeVisitId }: { userId: string; activeVisitId?: string }) {
+  return <HandedVisits visits={await listHandedVisits(userId, activeVisitId)} />;
+}
+
+async function PulseSection({ viewer }: { viewer: Viewer }) {
+  const pulse = await getDailyPulse(viewer);
+  const { profile } = viewer;
+  return pulse ? (
+    <DailyPulseStrip
+      pulse={pulse}
+      canViewMrp={canAccess(profile, 'view_mrp')}
+      canCreateOrders={canAccess(profile, 'create_orders')}
+      canOpenOrders={canOpen(profile, '/orders')}
+    />
+  ) : null;
+}
+
+async function FollowupsSection({ viewerId }: { viewerId: string }) {
+  const followups = await listTodayFollowups();
+  return <TodayFollowupsCard initialItems={followups.due} upcomingCount={followups.upcomingCount} viewerId={viewerId} />;
+}
+
+async function CustomerBarSection({ viewer, catalogueHref }: { viewer: Viewer; catalogueHref: string }) {
+  const { profile, customer } = viewer;
+  let active: ActiveBarCustomer | null = null;
+  if (customer) {
+    const facts = await getCustomerBarFacts(customer.customerId);
+    active = {
+      customerId: customer.customerId,
+      full_name: customer.full_name,
+      business_name: customer.business_name,
+      segment: customer.segment,
+      gst_health_status: customer.gst_health_status,
+      ...facts,
+    };
+  }
+  return (
+    <HomeCustomerBar
+      active={active}
+      catalogueHref={catalogueHref}
+      ordersPlacement={can(profile, 'orders') ? navPlacement(profile, '/orders') : 'none'}
+      canOpenCustomers={canOpen(profile, '/customers')}
+      canOpenOrders={canOpen(profile, '/orders')}
+      canCreateOrders={canAccess(profile, 'create_orders')}
+    />
+  );
 }
 
 function ToolPill({ action }: { action: Action }) {
@@ -137,8 +195,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     });
   const sideOnly = (list: Action[]) => list.length > 0 && list.every((a) => a.className === 'lg:hidden');
 
-  // What is waiting for this person (0 for anyone without a queue), and Graphics' four jobs.
-  const waiting = can(profile, 'pending') ? await getPendingCounts(profile) : NO_PENDING;
+  // What is waiting for this person (0 for anyone without a queue); started here, awaited with the hero.
+  const pendingRead = can(profile, 'pending') ? getPendingCounts(profile) : Promise.resolve(NO_PENDING);
   const graphics = isGraphics(profile);
 
   // Price-free roles (warehouse, production, Digital Marketing): scan strip + price-free pieces + categories + permitted tools, zero prices.
@@ -146,9 +204,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     const browse = can(profile, 'catalogue');
     const view = await getBrandView();
     // Banners are photos and clips only (no product data), so the hero is the same price-free one everyone sees.
-    const [categories, recent, hero] = browse
-      ? await Promise.all([getCategoryChips(view), latestStock(viewer), getHeroBannerSlides(view)])
-      : [[], null, null];
+    const [waiting, categories, hero] = await Promise.all([pendingRead, browse ? getCategoryChips(view) : [], browse ? getHeroBannerSlides(view) : null]);
     const cards = placed(tools.filter((a) => (a.href === '/team' || a.href === '/claims') && can(profile, a.cap)));
     // Everyone lands on Home now, so the warehouse's three daily jobs are one tap away right here.
     const daily = [
@@ -177,7 +233,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
         <PendingBanner counts={waiting} />
 
-        {recent ? <RecentStrip {...recent} /> : null}
+        {browse ? (
+          <Suspense fallback={<RecentSkeleton />}>
+            <RecentSection viewer={viewer} />
+          </Suspense>
+        ) : null}
 
         {graphics ? <GraphicsCards waiting={waiting.total} /> : null}
 
@@ -246,33 +306,13 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const isOwner = profile.role === 'super_admin';
   const showPulse = isOwner || profile.role === 'manager';
 
-  const [hero, recent, customerDetail, handed, followups, pulse] = await Promise.all([
-    browse ? getHeroBannerSlides(view) : Promise.resolve(null),
-    browse ? latestStock(viewer) : Promise.resolve(null),
-    canCustomers && viewer.customer ? getCustomerDetail(viewer.customer.customerId) : Promise.resolve(null),
-    canCustomers ? listHandedVisits(profile.id, viewer.customer?.visitId) : Promise.resolve([]),
-    canCustomers ? listTodayFollowups() : Promise.resolve(null),
-    showPulse ? getDailyPulse(viewer) : Promise.resolve(null),
-  ]);
+  const [waiting, hero] = await Promise.all([pendingRead, browse ? getHeroBannerSlides(view) : null]);
 
   const exploreHref = viewer.customer ? `/catalogue?brand=${view}` : '/catalogue';
-  const activeBar: ActiveBarCustomer | null =
-    viewer.customer && canCustomers
-      ? {
-          customerId: viewer.customer.customerId,
-          full_name: viewer.customer.full_name,
-          business_name: viewer.customer.business_name,
-          segment: viewer.customer.segment,
-          gst_health_status: viewer.customer.gst_health_status,
-          hasGstin: Boolean(customerDetail?.customer.gstin),
-          visitCount: customerDetail?.customer.visit_count ?? 1,
-        }
-      : null;
 
   // "New customer visit" sits in the customer bar below the hero, so it is not repeated in the quick links.
   const quickTools = placed(tools.filter((a) => can(profile, a.cap) && !(profile.role === 'super_admin' && a.href === '/claims') && !(canCustomers && a.href === '/customers/new')));
   const manageActions = graphics ? [] : placed(manage.filter((a) => can(profile, a.cap)));
-  const ordersPlacement = can(profile, 'orders') ? navPlacement(profile, '/orders') : 'none';
   const manageTitle = manageActions.some((a) => a.cap !== 'manageProducts' && a.cap !== 'manageMedia' && a.cap !== 'qrStudio') ? 'Manage the catalogue and team' : 'Manage the catalogue';
   // The owner lands on Home too: their console is the first thing under the hero, every link one tap (never hidden by the nav).
   const ownerConsole = isOwner ? manage.filter((a) => can(profile, a.cap) && canOpen(profile, a.href)) : [];
@@ -312,7 +352,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       {deniedNote}
 
-      <HandedVisits visits={handed} />
+      {canCustomers ? (
+        <Suspense fallback={null}>
+          <HandedSection userId={profile.id} activeVisitId={viewer.customer?.visitId} />
+        </Suspense>
+      ) : null}
 
       {browse && hero ? (
         <HomeHero view={view} slides={hero.slides} delayMs={hero.delayMs} isCustom={hero.isCustom} href={exploreHref} />
@@ -322,15 +366,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       <PendingBanner counts={waiting} />
 
-      {recent ? <RecentStrip {...recent} /> : null}
+      {browse ? (
+        <Suspense fallback={<RecentSkeleton />}>
+          <RecentSection viewer={viewer} />
+        </Suspense>
+      ) : null}
 
-      {pulse ? (
-        <DailyPulseStrip
-          pulse={pulse}
-          canViewMrp={canAccess(profile, 'view_mrp')}
-          canCreateOrders={canAccess(profile, 'create_orders')}
-          canOpenOrders={canOpen(profile, '/orders')}
-        />
+      {showPulse ? (
+        <Suspense fallback={<PulseSkeleton />}>
+          <PulseSection viewer={viewer} />
+        </Suspense>
       ) : null}
 
       {graphics ? <GraphicsCards waiting={waiting.total} /> : null}
@@ -356,10 +401,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </section>
       ) : null}
 
-      {canCustomers ? <HomeCustomerBar active={activeBar} catalogueHref={exploreHref} ordersPlacement={ordersPlacement} canOpenCustomers={canOpen(profile, '/customers')} canOpenOrders={canOpen(profile, '/orders')} canCreateOrders={canAccess(profile, 'create_orders')} /> : null}
+      {canCustomers ? (
+        <Suspense fallback={<CustomerBarSkeleton />}>
+          <CustomerBarSection viewer={viewer} catalogueHref={exploreHref} />
+        </Suspense>
+      ) : null}
 
-      {canCustomers && followups ? (
-        <TodayFollowupsCard initialItems={followups.due} upcomingCount={followups.upcomingCount} viewerId={profile.id} />
+      {canCustomers ? (
+        <Suspense fallback={null}>
+          <FollowupsSection viewerId={profile.id} />
+        </Suspense>
       ) : null}
 
       {quickTools.length ? (

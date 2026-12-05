@@ -17,7 +17,7 @@ import { CardPreview, printIdCards, toCard } from '@/components/staff/id-card';
 import { PermissionSwitches } from '@/components/staff/permission-switches';
 import { Disclosure } from '@/components/ui/disclosure';
 import { Expand } from '@/components/motion/expand';
-import { DEPARTMENTS, defaultPermissions, effectivePermissions, sameDepartment, suggestedRole, type PermissionSet } from '@/lib/auth/permissions';
+import { DEPARTMENTS, SECURITY_DEPARTMENT, defaultPermissions, effectivePermissions, sameDepartment, suggestedRole, type PermissionSet } from '@/lib/auth/permissions';
 import { BLOOD_GROUPS, employeeSchema, type EmployeeInput } from '@/lib/validation/employee';
 import { cardLink } from '@/lib/qr/id-card';
 import { monogram } from '@/lib/qr/monogram';
@@ -326,14 +326,16 @@ function Face({ person }: { person: EmployeeRow }) {
   );
 }
 
-/** Department picker: the four departments, plus whatever free text the person already has. */
-function DepartmentSelect({ value, onChange, id }: { value: string; onChange: (v: string) => void; id?: string }) {
+/** Department picker: the listed departments, plus whatever free text the person already has. */
+function DepartmentSelect({ value, onChange, id, managers = false }: { value: string; onChange: (v: string) => void; id?: string; managers?: boolean }) {
   const known = (DEPARTMENTS as readonly string[]).some((d) => sameDepartment(d, value));
+  // A manager's team never holds gate accounts, so "Add manager" does not offer the Security department.
+  const options = DEPARTMENTS.filter((d) => !managers || d !== SECURITY_DEPARTMENT);
   return (
     <Select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">Not set</option>
       {!known && value ? <option value={value}>{value}</option> : null}
-      {DEPARTMENTS.map((d) => (
+      {options.map((d) => (
         <option key={d} value={d}>
           {d}
         </option>
@@ -402,6 +404,23 @@ function CreateEmployee({ adding, leaders, onDone }: { adding: Adding; leaders: 
     setValue('manager_id', fits.length === 1 ? fits[0].id : '');
   }, [department, role, isManager, leaders, setValue]);
 
+  // A gate account's role and department move together and start with no manager; the owner may still pick one afterwards.
+  function onRole(next: InternalRole) {
+    if (next === 'security_staff') {
+      setValue('department', SECURITY_DEPARTMENT, { shouldValidate: true });
+      setValue('manager_id', '');
+    } else if (sameDepartment(department, SECURITY_DEPARTMENT)) {
+      setValue('department', lead?.department ?? '');
+      setValue('manager_id', lead?.id ?? '');
+    }
+  }
+  function onDepartment(next: string) {
+    setValue('department', next, { shouldValidate: true });
+    if (isManager || role === 'security_staff' || role === 'super_admin' || !sameDepartment(next, SECURITY_DEPARTMENT)) return;
+    setValue('role', 'security_staff');
+    setValue('manager_id', '');
+  }
+
   const title = isManager ? 'Add manager' : lead ? `Add staff to ${lead.full_name.split(/\s+/)[0]}’s team` : 'Add staff';
 
   return (
@@ -441,12 +460,12 @@ function CreateEmployee({ adding, leaders, onDone }: { adding: Adding; leaders: 
             />
           </Field>
           <Field label="Department" error={err.department?.message}>
-            <DepartmentSelect value={department} onChange={(v) => setValue('department', v, { shouldValidate: true })} />
+            <DepartmentSelect value={department} managers={isManager} onChange={onDepartment} />
           </Field>
           {isManager ? null : (
             <>
               <Field label="Role" error={err.role?.message}>
-                <Select {...register('role')}>
+                <Select {...register('role', { onChange: (ev) => onRole(ev.target.value as InternalRole) })}>
                   {INTERNAL_ROLES.filter((r) => r !== 'manager').map((r) => (
                     <option key={r} value={r}>
                       {ROLE_LABEL[r]}
@@ -562,6 +581,20 @@ function EmployeeItem({
   const [flags, setFlags] = useState<unknown>(e.permissions);
   useEffect(() => setFlags(JSON.parse(serverFlags)), [serverFlags]);
 
+  // Security and its department move together; leaving Security again before saving puts the stored values back.
+  function pickRole(role: InternalRole) {
+    setForm((f) => {
+      if (role === 'security_staff') return { ...f, role, department: SECURITY_DEPARTMENT, manager_id: '' };
+      if (f.role !== 'security_staff') return { ...f, role };
+      if (e.role === 'security_staff') return { ...f, role, department: '' };
+      return { ...f, role, department: e.department ?? '', manager_id: e.manager_id ?? '' };
+    });
+  }
+  function pickDepartment(department: string) {
+    if (form.role !== 'super_admin' && sameDepartment(department, SECURITY_DEPARTMENT)) pickRole('security_staff');
+    else setForm((f) => ({ ...f, department }));
+  }
+
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, okText: string) =>
     start(async () => {
       const res = await fn();
@@ -630,7 +663,7 @@ function EmployeeItem({
               <Input value={form.phone} inputMode="tel" onChange={(ev) => setForm({ ...form, phone: ev.target.value })} />
             </Field>
             <Field label="App role" hint={form.role !== e.role ? 'Saving a new role resets the features to that role’s defaults' : undefined}>
-              <Select value={form.role} disabled={isSelf} onChange={(ev) => setForm({ ...form, role: ev.target.value as InternalRole })}>
+              <Select value={form.role} disabled={isSelf} onChange={(ev) => pickRole(ev.target.value as InternalRole)}>
                 {INTERNAL_ROLES.map((r) => (
                   <option key={r} value={r}>
                     {ROLE_LABEL[r]}
@@ -642,7 +675,7 @@ function EmployeeItem({
               <Input value={form.designation} onChange={(ev) => setForm({ ...form, designation: ev.target.value })} />
             </Field>
             <Field label="Department">
-              <DepartmentSelect value={form.department} onChange={(v) => setForm({ ...form, department: v })} />
+              <DepartmentSelect value={form.department} onChange={pickDepartment} />
             </Field>
             <Field label="Reports to">
               <ManagerSelect value={form.role === 'super_admin' ? '' : form.manager_id} onChange={(v) => setForm({ ...form, manager_id: v })} leaders={leaders} selfId={e.id} />

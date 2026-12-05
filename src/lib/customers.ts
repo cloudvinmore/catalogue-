@@ -178,6 +178,13 @@ export type VisitRow = {
   handled_by_name: string | null;
 };
 
+/** The two facts Home's customer bar needs: one row, not the whole customer page. */
+export async function getCustomerBarFacts(id: string): Promise<{ hasGstin: boolean; visitCount: number }> {
+  const supabase = await createClient();
+  const { data } = await supabase.from('customers').select('gstin, visit_count').eq('id', id).maybeSingle();
+  return { hasGstin: Boolean(data?.gstin), visitCount: data?.visit_count ?? 1 };
+}
+
 export async function getCustomerDetail(id: string) {
   const supabase = await createClient();
   const { data: c } = await supabase

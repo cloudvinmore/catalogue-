@@ -1,12 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { CheckCheck, Plus } from 'lucide-react';
+import { Suspense } from 'react';
+import { CheckCheck, Clock3, Plus } from 'lucide-react';
 import { CountBadge } from '@/components/count-badge';
 import { PillLinks } from '@/components/pill-links';
+import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { pendingTabs, type PendingTab, type TeamRole } from '@/lib/auth/permissions';
+import { SkeletonListPanel } from '@/components/ui/skeleton';
+import { MEDIA_ACCESS, canAccess, pendingTabs, type PendingTab, type RequestRole } from '@/lib/auth/permissions';
 import { requireSession } from '@/lib/auth/session';
 import { awaitsPhotos, getPendingCounts } from '@/lib/pending';
 import type { PendingCounts } from '@/lib/pending-shared';
@@ -14,7 +17,8 @@ import { listProductsForMedia, signImagePaths, type MediaListItem } from '@/lib/
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { createClient } from '@/lib/supabase/server';
-import type { SessionProfile } from '@/lib/types';
+import type { SessionProfile, UserRole } from '@/lib/types';
+import { ROLE_LABEL } from '@/lib/types';
 import type { MediaStaff } from '../admin/staff-media/staff-media-view';
 import { PendingInbox, type SentStaffRequest } from './pending-inbox';
 import type { PendingStaffRequest } from './staff-requests';
@@ -59,7 +63,10 @@ export default async function PendingPage({ searchParams }: { searchParams: Prom
           {TAB[tab].heading}
           <CountBadge n={TAB[tab].count(counts)} className="font-sans" />
         </h2>
-        <Queue tab={tab} profile={profile} />
+        {/* The tabs paint first; the list under them follows. */}
+        <Suspense key={tab} fallback={<SkeletonListPanel rows={4} thumb />}>
+          <Queue tab={tab} profile={profile} />
+        </Suspense>
       </section>
     </div>
   );
@@ -87,14 +94,62 @@ async function Queue({ tab, profile }: { tab: PendingTab; profile: SessionProfil
   }
 
   if (tab === 'waiting') {
-    const { products, urls } = await productList(awaitsPhotos);
-    return products.length ? (
-      <>
-        <p className="text-sm text-muted">Hidden from the catalogue until a photo is added and confirmed.</p>
-        <PendingInbox key={tab} kind="products" products={products} urls={urls} />
-      </>
-    ) : (
-      <Done title="Nothing is waiting on Graphics">Products sent for photos are listed here until they go live.</Done>
+    const canMediaProducts = profile.role === 'super_admin' || canAccess(profile, MEDIA_ACCESS);
+    const supabase = await createClient();
+    const [{ products, urls }, teamRes] = await Promise.all([
+      canMediaProducts ? productList(awaitsPhotos) : Promise.resolve({ products: [] as MediaListItem[], urls: {} as Record<string, string> }),
+      profile.role === 'manager'
+        ? supabase
+            .from('profiles')
+            .select('id, employee_code, full_name, designation, role')
+            .eq('manager_id', profile.id)
+            .eq('is_active', true)
+            .is('avatar_path', null)
+            .order('created_at', { ascending: false })
+        : Promise.resolve({ data: [] }),
+    ]);
+    const teamMissing = (teamRes.data ?? []) as { id: string; employee_code: string | null; full_name: string; designation: string | null; role: UserRole }[];
+    if (!products.length && !teamMissing.length) {
+      return <Done title="Nothing is waiting on Graphics">Products and team ID photo requests waiting on Graphics appear here.</Done>;
+    }
+    return (
+      <div className="flex flex-col gap-5">
+        {teamMissing.length ? (
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="micro text-muted">Team ID photo requests ({teamMissing.length})</h3>
+              <Link href="/team" className="text-xs font-semibold text-primary underline-offset-4 hover:underline">
+                Manage in Team →
+              </Link>
+            </div>
+            <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
+              {teamMissing.map((m) => (
+                <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-ink">{m.full_name}</p>
+                    <p className="truncate text-xs text-muted">
+                      <span translate="no" className="tabular-nums text-ink-2">
+                        {m.employee_code}
+                      </span>{' '}
+                      · {m.designation ?? ROLE_LABEL[m.role]}
+                    </p>
+                  </div>
+                  <Badge className="border-accent/35 bg-accent/[0.08] text-accent-strong">
+                    <Clock3 className="size-3.5" aria-hidden /> Photo Pending · Sent to Graphics
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {products.length ? (
+          <div className="flex flex-col gap-2">
+            {teamMissing.length ? <h3 className="micro text-muted">Products awaiting Graphics ({products.length})</h3> : null}
+            <p className="text-sm text-muted">Hidden from the catalogue until a photo is added and confirmed.</p>
+            <PendingInbox key={tab} kind="products" products={products} urls={urls} />
+          </div>
+        ) : null}
+      </div>
     );
   }
 
@@ -138,8 +193,10 @@ async function staffRequests(managerId: string | null): Promise<PendingStaffRequ
   const rows = data ?? [];
   if (!rows.length) return [];
 
+  // Security requests name no manager (024): only the owner sees them.
+  const leaderIds = [...new Set(rows.flatMap((r) => (r.target_manager_id ? [r.target_manager_id as string] : [])))];
   const [{ data: leaders }, urls] = await Promise.all([
-    supabase.from('profiles').select('id, full_name, department').in('id', [...new Set(rows.map((r) => r.target_manager_id as string))]),
+    supabase.from('profiles').select('id, full_name, department').in('id', leaderIds),
     signMediaPaths(STAFF_AVATAR_BUCKET, rows.flatMap((r) => (r.avatar_path ? [r.avatar_path as string] : []))),
   ]);
   const byId = new Map((leaders ?? []).map((l) => [l.id as string, l]));
@@ -151,8 +208,8 @@ async function staffRequests(managerId: string | null): Promise<PendingStaffRequ
     designation: r.designation as string | null,
     organisation: r.organisation as string | null,
     department: (byId.get(r.target_manager_id as string)?.department as string | null) ?? (r.department as string | null),
-    target_role: r.target_role as TeamRole,
-    managerName: (byId.get(r.target_manager_id as string)?.full_name as string | undefined) ?? 'Manager',
+    target_role: r.target_role as RequestRole,
+    managerName: r.target_manager_id ? ((byId.get(r.target_manager_id as string)?.full_name as string | undefined) ?? 'Manager') : 'Owner',
     phone: r.phone as string | null,
     show_phone_on_card: r.show_phone_on_card as boolean,
     avatarUrl: r.avatar_path ? (urls[r.avatar_path as string] ?? null) : null,

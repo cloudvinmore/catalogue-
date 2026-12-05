@@ -377,23 +377,21 @@ html,
   }
 }
 
-/* The INDFURN wordmark: display serif in spaced capitals (callers add pl-[0.32em] to balance the trailing space). */
-@utility wordmark {
-  font-family: var(--font-display);
+/*
+  The INDFURN wordmark, and only that: Cinzel capitals, openly spaced. Never for headings, labels or the VESLA / Wonderwud
+  marks. A centred mark adds pl-[0.2em] to balance the trailing space.
+*/
+@utility font-wordmark {
+  font-family: var(--font-wordmark), Georgia, serif;
   font-weight: 600;
-  letter-spacing: 0.24em;
-  font-variant-numeric: lining-nums;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
 }
 
 /* The top bar with its Pending button holds six controls: on phones the brand mark gives up some size (see top-bar.tsx). */
 @media (max-width: 439px) {
   .topbar-mark-compact a {
     gap: 0.375rem;
-  }
-  .topbar-mark-compact a.wordmark {
-    padding-left: 0;
-    font-size: 0.9375rem;
-    letter-spacing: 0.14em;
   }
   .topbar-mark-compact a span:not([aria-hidden]) {
     font-size: 1rem;
@@ -725,5 +723,40 @@ html,
     .sheet-dialog[open] {
       transform: none !important;
     }
+  }
+}
+
+/* Page-load bar (src/lib/nav-progress.ts sets html[data-nav]). Transform and opacity only. */
+.nav-progress {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 60;
+  height: 2.5px;
+  pointer-events: none;
+  transform-origin: left;
+  transform: scaleX(0);
+  opacity: 0;
+}
+html[data-nav='loading'] .nav-progress {
+  opacity: 1;
+  animation: nav-progress 12s cubic-bezier(0.1, 0.7, 0.2, 1) forwards;
+}
+html[data-nav='done'] .nav-progress {
+  transform: scaleX(1);
+  transition: opacity 220ms ease 180ms;
+}
+@keyframes nav-progress {
+  from {
+    transform: scaleX(0.12);
+  }
+  to {
+    transform: scaleX(0.92);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-nav='loading'] .nav-progress {
+    animation: none;
+    transform: scaleX(1);
+    opacity: 0.6;
   }
 }

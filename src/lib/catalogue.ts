@@ -443,14 +443,19 @@ export async function signHeroSlides<T extends { path: string; kind?: 'image' | 
   });
 }
 
+/** One read per render: the catalogue chooser asks for two collections' banners. */
+const readHeroSetting = cache(async (): Promise<unknown> => {
+  const supabase = await createClient();
+  const { data } = await supabase.from('app_settings').select('value').eq('key', HERO_BANNERS_KEY).maybeSingle();
+  return data?.value;
+});
+
 /**
  * Home hero slides for a catalogue view (uploaded by the owner or catalogue editors in `/admin/products/banners`, as signed URLs,
  * with their size and focal point). Falls back to curated `public/` editorial slides when none are uploaded.
  */
 export async function getHeroBannerSlides(view: BrandView): Promise<{ slides: HeroSlide[]; delayMs: number; isCustom: boolean }> {
-  const supabase = await createClient();
-  const { data } = await supabase.from('app_settings').select('value').eq('key', HERO_BANNERS_KEY).maybeSingle();
-  const normalized = normalizeHeroBanners(data?.value);
+  const normalized = normalizeHeroBanners(await readHeroSetting());
   const stored = normalized[view];
 
   if (stored.length > 0) {

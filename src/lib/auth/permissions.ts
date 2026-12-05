@@ -33,7 +33,7 @@ export const PERMISSION_LABEL: Record<Permission, { label: string; note: string 
   log_claims: { label: 'Log claims', note: 'Damage, missing part or return' },
   manage_products: { label: 'Manage products', note: 'Products, prices, photos, QR stickers and Home banners (needs dealer price)' },
   manage_team: { label: 'Manage team', note: 'Managers only: add and edit their own staff' },
-  manage_media: { label: 'Product images & banners', note: 'Product photos and details, Home banners and (without “Manage products”) staff ID photos. Never prices' },
+  manage_media: { label: 'Product images & banners', note: 'Product photos and details, Home banners and staff ID photos. Never prices' },
   verify_payments: { label: 'Verify payments', note: 'Confirm offline advances and unlock warehouse despatch (needs MRP)' },
   manage_despatch: { label: 'Despatch & gate pass', note: 'Price-free loading sheets and Gate Pass QRs for paid orders' },
   gate_security: { label: 'Security gate portal', note: 'Log incoming/outgoing vehicles with plate photos and confirm gate exits' },
@@ -42,6 +42,16 @@ export const PERMISSION_LABEL: Record<Permission, { label: string; note: string 
 /** Roles a manager may create and manage. Never super_admin, manager or dealer roles. */
 export const TEAM_ROLES = ['sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff', 'marketing_staff'] as const satisfies readonly InternalRole[];
 export type TeamRole = (typeof TEAM_ROLES)[number];
+
+/**
+ * Roles Graphics may send for approval (SQL: submit_staff_request, 024). Security is not a team role: managers cannot create or
+ * manage it, it belongs to no manager's team, and only the owner approves such a request.
+ */
+export const REQUEST_ROLES = [...TEAM_ROLES, 'security_staff'] as const satisfies readonly InternalRole[];
+export type RequestRole = (typeof REQUEST_ROLES)[number];
+
+/** The department a gate account sits in. The owner's forms set it together with the Security role. */
+export const SECURITY_DEPARTMENT = 'Security';
 
 /** The role most likely being added, from the department it joins. */
 export function suggestedRole(department: string | null | undefined): TeamRole {
@@ -182,8 +192,8 @@ export function getStartScreenForUser(profile: WithPermissions): string {
   return '/catalogue';
 }
 
-/** The four departments on the staff list (filter pills, department picker). Free text is still allowed in the database. */
-export const DEPARTMENTS = ['Sales & Marketing', 'Warehouse & Logistics', 'Production', 'Accounts & Admin'] as const;
+/** The departments on the staff list (filter pills, department picker). Free text is still allowed in the database. */
+export const DEPARTMENTS = ['Sales & Marketing', 'Warehouse & Logistics', 'Production', 'Accounts & Admin', SECURITY_DEPARTMENT] as const;
 
 /** Case-insensitive department match for filter pills. */
 export function sameDepartment(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -195,7 +205,8 @@ export const PRICE_BLOCK_REASON = 'Warehouse and production never see prices, cu
 
 const MARKETING_BLOCKED: readonly Permission[] = ['view_mrp', 'view_dp', 'manage_customers', 'create_orders', 'verify_stock', 'manage_products', 'verify_payments', 'manage_despatch', 'gate_security'];
 const MARKETING_BLOCK_REASON = 'Not available to Digital Marketing';
-const SECURITY_BLOCK_REASON = 'Security Staff can only use the Security Gate Portal';
+/** Shown once above the switches of a Security account, where every other switch is locked off. */
+export const SECURITY_ONLY_NOTE = 'Security accounts have access to the Gate Portal only.';
 
 export type PermissionState = { checked: boolean; disabled: boolean; reason?: string };
 
@@ -216,7 +227,7 @@ export function permissionStates(
   const out = {} as Record<Permission, PermissionState>;
   for (const key of PERMISSIONS) {
     let reason: string | undefined;
-    if (role === 'security_staff' && key !== 'gate_security') reason = SECURITY_BLOCK_REASON;
+    if (role === 'security_staff' && key !== 'gate_security') reason = SECURITY_ONLY_NOTE;
     else if (blocked && PRICE_DEPENDENT.includes(key)) reason = PRICE_BLOCK_REASON;
     else if (role === 'marketing_staff' && MARKETING_BLOCKED.includes(key)) reason = MARKETING_BLOCK_REASON;
     else if ((key === 'view_dp' || key === 'create_orders' || key === 'verify_stock' || key === 'verify_payments') && !eff.view_mrp) reason = 'Switch on "See MRP" first';
@@ -224,8 +235,10 @@ export function permissionStates(
     else if (key === 'manage_team' && role !== 'manager') reason = 'Only managers can manage a team';
     else if (key === 'manage_media' && !eff.view_catalogue) reason = 'Switch on "Browse catalogue" first';
     else if (holder && !holder[key] && !(key === 'manage_media' && holder.manage_products)) reason = 'You do not have this yourself';
+    // The gate portal is all a Security account has, so it is not switched off here (block the account instead).
+    if (role === 'security_staff' && key === 'gate_security') out[key] = { checked: eff[key], disabled: eff[key], reason: eff[key] ? 'Always on for Security accounts' : undefined };
     // Manage products includes media rights, so the switch reads as on and cannot be turned off on its own.
-    if (key === 'manage_media' && eff.manage_products) out[key] = { checked: true, disabled: true, reason: 'Included with "Manage products"' };
+    else if (key === 'manage_media' && eff.manage_products) out[key] = { checked: true, disabled: true, reason: 'Included with "Manage products"' };
     else out[key] = { checked: eff[key], disabled: !!reason && !eff[key], reason };
   }
   return out;
@@ -253,8 +266,16 @@ export function isGraphics(profile: WithPermissions): boolean {
   return !!profile && profile.role !== 'super_admin' && profile.role !== 'manager' && profile.permissions.manage_media && !profile.permissions.manage_products;
 }
 
-/** May add, replace or remove staff ID photos and open the studio (SQL: app.can_edit_avatar). Nobody else, not even for themselves. */
+/**
+ * May see who is waiting for an ID photo, add it and open the studio (SQL: app.can_work_staff_photos): the owner, or anyone
+ * with media rights, whether or not they also edit prices. Managers without media rights only upload for their own team (022).
+ */
 export function canManageStaffPhotos(profile: WithPermissions): boolean {
+  return !!profile && (profile.role === 'super_admin' || canAccess(profile, MEDIA_ACCESS));
+}
+
+/** May send a new person to a manager for approval (SQL: submit_staff_request): Graphics and the owner. */
+export function canSubmitStaffRequests(profile: WithPermissions): boolean {
   return profile?.role === 'super_admin' || isGraphics(profile);
 }
 
@@ -263,17 +284,17 @@ export type PendingTab = (typeof PENDING_TABS)[number];
 
 /**
  * The /pending lists this person sees. Empty = no Pending page.
- * `photos`: the owner and anyone below manager with media rights (Graphics, and a catalogue editor who also does the photos).
- * `waiting`: the owner and managers who price, so what they sent for photos stays in sight. `mine`: what Graphics sent for review.
+ * `photos` and `staff-photo`: the owner and everyone with media rights, any role. `waiting`: the owner, and managers without
+ * media rights, so what they sent for photos stays in sight. `mine`: what Graphics sent for review.
  */
 export function pendingTabs(profile: WithPermissions): PendingTab[] {
   if (!profile) return [];
-  const media = canManageStaffPhotos(profile); // Graphics and the owner
+  const media = canManageStaffPhotos(profile); // media rights and the owner
   return PENDING_TABS.filter((tab) => {
-    if (tab === 'photos') return profile.role === 'super_admin' || (profile.role !== 'manager' && canAccess(profile, MEDIA_ACCESS));
+    if (tab === 'photos' || tab === 'staff-photo') return media;
     if (tab === 'pricing') return profile.permissions.manage_products;
     if (tab === 'staff-verify') return canManageTeam(profile);
-    if (tab === 'waiting') return profile.permissions.manage_products && (profile.role === 'super_admin' || profile.role === 'manager');
-    return media;
+    if (tab === 'waiting') return profile.role === 'super_admin' || (!media && (canManageTeam(profile) || (profile.role === 'manager' && profile.permissions.manage_products)));
+    return canSubmitStaffRequests(profile);
   });
 }

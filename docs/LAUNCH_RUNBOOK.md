@@ -21,7 +21,7 @@ Work top to bottom. Tick each box on the real project, not on `dev:local`.
   on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
   ```
   Run the whole file anyway: without its policies nobody can upload or play the videos. Also check the project's global upload limit (Storage > Settings) is at least 25 MB.
-- [ ] If you ever re-run `002`–`009`, run `010`, `011` and `013` again afterwards (and `013` after `012`). `002` on its own needs `001` first. After re-running any of `002`, `003`, `008`, `009` or `013`–`017`, run `018` again, and run `020` again after any `002`/`008` re-run.
+- [ ] If you ever re-run `002`–`009`, run `010`, `011` and `013` again afterwards (and `013` after `012`). `002` on its own needs `001` first. After re-running any of `002`, `003`, `008`, `009` or `013`–`017`, run `018` again, and run `020` again after any `002`/`008` re-run. Whenever `016` is run again, for whatever reason, finish with `022` and then `023`. Whenever `018` is run again, finish with `021`, `022`, `023` and `024` (018 alone brings back permission rules that drop Verify payments, Despatch and the gate flag; 021 also switches Verify payments / Despatch back on for Accounts and Warehouse accounts, so check those switches afterwards).
 - [ ] Checks (each should return what the comment says):
   ```sql
   select count(*) from pg_proc where proname in ('search_claimable_orders','handover_customer_visit','claim_link_labels','auth_fail'); -- 4
@@ -140,3 +140,25 @@ Work top to bottom. Tick each box on the real project, not on `dev:local`.
    - [ ] **Accounts (`/orders` & `/orders/[id]`):** Offline advances start `Pending verification`; **Verify Payment ✓** marks `Payment Verified · Sent to Warehouse` and creates `GP-YYYY-NNNN` for Warehouse; **Export Verified PIs (.xlsx)** downloads cleanly.
    - [ ] **Warehouse (`/despatch`):** Shows `Ready to Load`, `Gate Pass Issued`, `Exited Gate`, and read-only `Vehicle Photo Log`; price-free Loading Sheet + `Issue Gate Pass QR` (`INDFURN-GP:<token>`) + `Print Gate Pass Slip` PDF; **ZERO prices/totals anywhere in HTML, RSC, or QR**.
    - [ ] **Security (`/admin/employees` & `/gate`):** Owner assigns `security_staff` to gate guards (`IN1039` / `IN1040`); `security_staff` lands directly on `/gate` and sees ONLY `/gate` and `/account`; camera captures `< 150 KB` WebP number plate photos into `gate-photos`; `Scan Despatch QR` verifies `INDFURN-GP:<token>` + outgoing plate photo and **`Confirm Gate Exit ✓`** moves the pass to `Exited Gate` and stamps PI `delivered_at`.
+
+## Migration 022 (Manager optional staff photo + instant assign + Graphics Confirm & Next)
+1. Apply `supabase/migrations/022_manager_optional_staff_photo_pending.sql` as one query in the Supabase Cloud SQL Editor.
+2. Verify the summary row returned by 022: `avatar_policies_expect_3 = 3` and `active_staff_without_photo` matches active non-owner staff without photos.
+3. Checks on Cloud after deploying:
+   - [ ] **Manager (`/team`):** Optional photo picker compresses portraits to `600px` WebP (`< 150 KB`) or toggles **"Send Photo Request to Graphics instead"**; creating assigns the staff member immediately under the manager, shows a **Request Pending** top banner + **`Photo Pending · Sent to Graphics`** row badge when unphotographed, and lets the manager add/replace direct-report photos inline.
+   - [ ] **Staff (`/account`):** Regular staff still see zero photo upload controls and cannot write their own `avatar_path` or upload to `staff-avatars`.
+   - [ ] **Graphics (`/` & `/pending?tab=staff-photo`):** Home shows a **`REQUEST PENDING`** banner with count and **`Review & Upload`**; `/pending` shows reporting manager (`Reports to …`), **`Photo Request Pending`** badge, **`Upload Photo`**, and **`Confirm & Next →`** / **`Confirm & Save`** with live count updates.
+
+## Migration 023 (staff photo queue for everyone with media rights)
+1. Paste `supabase/migrations/023_media_rights_staff_photos.sql` as one query in the Supabase Cloud SQL Editor, **before** testing the app that goes with it. It ends with one check row.
+2. Checks:
+   - [ ] A marketing person with "Product images & banners" **and** "Manage products" sees the Request Pending banner, the dock and top-bar count, and `/pending?tab=staff-photo`; **Upload Photo** → **Confirm & Next** clears the row.
+   - [ ] No price anywhere on that screen (Network tab included).
+   - [ ] Warehouse and production still see no staff photo queue.
+
+## Migration 024 (Security staff and Security requests)
+1. Paste `supabase/migrations/024_security_staff_requests.sql` as one query in the Supabase Cloud SQL Editor. Adding or editing Security staff under Staff works without it; sending a Security request from Staff photos & IDs needs it.
+2. Checks:
+   - [ ] Staff: open IN1039, set App role **Security** (department fills in, reporting line clears), Save details. Only "Security gate portal" is on, and it is locked.
+   - [ ] That person signs in on `/login`, lands on `/gate` and sees only Gate and Account. Activate IN1040 first if they will use it.
+   - [ ] A Security request sent by Graphics shows for the owner only; approving it creates a gate account with no manager.

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Loader2, Plus, Search, X } from 'lucide-react';
+import { BookOpen, Loader2, Plus, Search, X } from 'lucide-react';
 import { m } from 'motion/react';
 import { GLIDE } from '@/components/motion/presets';
 import { EndVisitSheet } from '@/components/end-visit-sheet';
@@ -136,6 +136,9 @@ export function HomeCustomerBar({
           <div className="flex flex-wrap items-center gap-2">
             <Link href={catalogueHref} className={buttonVariants()}>
               Open catalogue
+            </Link>
+            <Link href={`/catalogue/lookbook?customerId=${active.customerId}`} className={buttonVariants({ variant: 'outline' })}>
+              <BookOpen className="size-4" aria-hidden /> Lookbook PDF
             </Link>
             {ordersPlacement === null || ordersPlacement === 'side' ? (
               <Link href="/orders" className={buttonVariants({ variant: 'outline' })}>

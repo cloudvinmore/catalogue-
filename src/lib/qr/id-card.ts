@@ -45,6 +45,42 @@ async function portraitDataUrl(url: string): Promise<string | null> {
 
 const CARD_W = 85.6; // CR80 landscape, mm
 const CARD_H = 54;
+const MASTHEAD_MM = (9 * 25.4) / 72; // the card's 9 pt masthead
+
+/**
+ * The INDFURN wordmark in its own face (`--font-wordmark`, the file the screen uses), drawn to a picture because jsPDF only
+ * carries built-in fonts. Same spacing as `.font-wordmark`. Null when the face cannot be loaded: the card prints Helvetica.
+ */
+async function wordmarkPicture(): Promise<{ data: string; width: number; height: number; baseline: number } | null> {
+  try {
+    const family = getComputedStyle(document.documentElement).getPropertyValue('--font-wordmark').trim();
+    if (!family) return null;
+    const size = 160;
+    const font = `600 ${size}px ${family}`;
+    if (!(await document.fonts.load(font, 'INDFURN')).length) return null;
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    const letters = [...'INDFURN'];
+    const gap = size * 0.2;
+    ctx.font = font;
+    const widths = letters.map((letter) => ctx.measureText(letter).width);
+    canvas.width = Math.ceil(widths.reduce((sum, w) => sum + w, 0) + gap * (letters.length - 1));
+    canvas.height = size;
+    ctx.font = font; // resizing a canvas resets its state
+    ctx.fillStyle = '#000000';
+    const baseline = size * 0.8;
+    let x = 0;
+    letters.forEach((letter, i) => {
+      ctx.fillText(letter, x, baseline);
+      x += widths[i] + gap;
+    });
+    const mm = MASTHEAD_MM / size;
+    return { data: canvas.toDataURL('image/png'), width: canvas.width * mm, height: size * mm, baseline: baseline * mm };
+  } catch {
+    return null;
+  }
+}
 
 /**
  * One CR80 page per employee: portrait and details on the left, the verification QR on the right, the Staff ID barcode along the bottom.
@@ -53,6 +89,7 @@ const CARD_H = 54;
 export async function buildIdCardPdf(cards: StaffCard[]): Promise<Blob> {
   const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ unit: 'mm', format: [CARD_W, CARD_H], orientation: 'landscape', compress: true });
+  const mark = await wordmarkPicture();
   for (let i = 0; i < cards.length; i++) {
     if (i > 0) doc.addPage([CARD_W, CARD_H], 'landscape');
     const c = cards[i];
@@ -64,7 +101,10 @@ export async function buildIdCardPdf(cards: StaffCard[]): Promise<Blob> {
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9);
-    doc.text((c.organisation || 'Indfurn').toUpperCase(), 5, 7);
+    // The brand masthead is the wordmark; another organisation (Vinmore) is plain text.
+    const organisation = (c.organisation || 'Indfurn').toUpperCase();
+    if (organisation === 'INDFURN' && mark) doc.addImage(mark.data, 'PNG', 5, 7 - mark.baseline, mark.width, mark.height, 'indfurn-wordmark');
+    else doc.text(organisation, 5, 7);
 
     if (photo) doc.addImage(photo, 'JPEG', 5, 10, 17, 21.25);
     else {

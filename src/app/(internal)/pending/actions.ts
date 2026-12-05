@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { employeeEmail } from '@/lib/auth/employee';
-import { canAddMarketing, canManageTeam } from '@/lib/auth/permissions';
+import { SECURITY_DEPARTMENT, canAddMarketing, canManageTeam, canSubmitStaffRequests } from '@/lib/auth/permissions';
 import { authorize, authorizeStaffPhotos } from '@/lib/auth/session';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
 import { removeMedia } from '@/lib/storage-urls';
@@ -13,7 +13,7 @@ import type { ActionResult } from '@/lib/utils';
 
 /*
  * New staff, two ways round (migration 018). Graphics submits a person with a photo: nothing but a row and a file. The manager
- * it names (or the owner) approves it, and only then does an account exist. Every table write runs on the caller's session, so
+ * it names (or the owner; only the owner for Security, 024) approves it, and only then does an account exist. Every table write runs on the caller's session, so
  * RLS, the staff_requests functions and the profile guard trigger decide. The service role creates the login (as the team
  * console does) and moves the reviewed portrait, which a manager has no storage right to write.
  */
@@ -26,6 +26,7 @@ function readable(error: { code?: string; message: string }, fallback: string): 
 export async function submitStaffRequest(input: unknown): Promise<ActionResult> {
   const auth = await authorizeStaffPhotos();
   if (!auth.ok) return auth;
+  if (!canSubmitStaffRequests(auth.profile)) return { ok: false, error: 'New staff requests are sent by Graphics or the owner.' };
   const parsed = staffRequestSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the form.' };
 
@@ -55,7 +56,14 @@ export async function approveStaffRequest(input: unknown): Promise<ActionResult<
   const { data: request } = await supabase.from('staff_requests').select('*').eq('id', id).eq('status', 'PENDING').maybeSingle();
   if (!request || (asManager && request.target_manager_id !== auth.profile.id)) return { ok: false, error: 'That request is not waiting for you.' };
 
-  const { data: leader } = await supabase.from('profiles').select('id, department, organisation').eq('id', request.target_manager_id).eq('role', 'manager').maybeSingle();
+  // A Security request has no manager: only the owner approves it, and only as Security. No other request can become one.
+  const gate = request.target_role === 'security_staff';
+  if (gate !== (role === 'security_staff') || (gate && asManager)) {
+    return { ok: false, error: gate ? 'A Security request is approved by the owner, as Security.' : 'Add Security accounts under Staff, or send a Security request.' };
+  }
+  const { data: leader } = gate
+    ? { data: { id: null, department: SECURITY_DEPARTMENT, organisation: null } }
+    : await supabase.from('profiles').select('id, department, organisation').eq('id', request.target_manager_id).eq('role', 'manager').maybeSingle();
   if (!leader) return { ok: false, error: 'The chosen manager is no longer a manager. Reject this and ask for it to be sent again.' };
   if (role === 'marketing_staff' && !canAddMarketing(leader.department, asManager ? auth.profile.permissions : undefined)) {
     return { ok: false, error: 'Digital Marketing staff are added in the Sales & Marketing team by someone who has “Product images & banners”.' };

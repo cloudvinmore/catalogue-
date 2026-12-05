@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ImageOff, Plus, Scale, Trash2, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, ImageOff, Plus, Scale, Trash2, X } from 'lucide-react';
 import { BrandBadge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -80,6 +80,12 @@ export function CompareView({
           <Link href="/catalogue" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
             <Plus className="size-3.5" aria-hidden />
             {products.length < 3 ? 'Add product' : 'Back to catalogue'}
+          </Link>
+          <Link
+            href={`/catalogue/lookbook?ids=${products.map((p) => p.id).join(',')}`}
+            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+          >
+            <BookOpen className="size-3.5" aria-hidden /> Share Lookbook PDF
           </Link>
           <Button type="button" variant="ghost" size="sm" onClick={clearAll} className="text-muted hover:text-danger">
             <Trash2 className="size-3.5" aria-hidden /> Clear

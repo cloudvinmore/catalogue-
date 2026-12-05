@@ -25,7 +25,7 @@ export default async function OwnerLoginPage({ searchParams }: { searchParams: P
       <DoorFrame tone="brass" />
       <div className="relative mx-auto flex w-full max-w-[25rem] flex-1 flex-col justify-center px-6 py-14">
         <div className="mb-10 flex flex-col items-center gap-4 text-center">
-          <p className="door-in wordmark pl-[0.32em] text-[36px] leading-none md:text-[42px]">INDFURN</p>
+          <p className="door-in font-wordmark pl-[0.2em] text-[34px] leading-none md:text-[40px]">INDFURN</p>
           <p className="door-in micro text-muted" style={{ '--d': '120ms' } as React.CSSProperties}>
             Owner sign in
           </p>

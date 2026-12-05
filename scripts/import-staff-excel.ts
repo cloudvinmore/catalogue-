@@ -18,7 +18,7 @@ import { config } from 'dotenv';
 import { createClient } from '@supabase/supabase-js';
 import * as XLSX from 'xlsx';
 import { employeeEmail } from '../src/lib/auth/employee';
-import { DEPARTMENTS, PERMISSIONS, defaultPermissions, effectivePermissions, sameDepartment, type Permission, type PermissionSet } from '../src/lib/auth/permissions';
+import { DEPARTMENTS, PERMISSIONS, SECURITY_DEPARTMENT, defaultPermissions, effectivePermissions, sameDepartment, type Permission, type PermissionSet } from '../src/lib/auth/permissions';
 import { BLOOD_GROUPS, normalizeBloodGroup, normalizePhone, password as staffPasswordSchema } from '../src/lib/validation/employee';
 import { DEV_STAFF_PASSWORD } from './local-supabase/config';
 
@@ -221,9 +221,12 @@ export const DEPT_RULES: readonly DeptRule[] = [
   },
 ];
 
+/** Gate guards, whatever department the sheet lists them under. Anyone the sheet puts in "Security" counts too. */
+export const SECURITY_IDS: readonly string[] = ['IN1039', 'IN1040'];
+
 export type PlannedPerson = {
   row: StaffRow;
-  role: 'manager' | DeptRule['teamRole'];
+  role: 'manager' | 'security_staff' | DeptRule['teamRole'];
   isManager: boolean;
   managerCode: string | null;
   active: boolean;
@@ -244,6 +247,12 @@ export function planStaff(rows: readonly StaffRow[]): Plan {
     if (!byCode.has(rule.manager)) plan.errors.push(`${rule.department}: manager ${rule.manager} is not in the sheet.`);
   }
   for (const row of rows) {
+    if (SECURITY_IDS.includes(row.employee_code) || sameDepartment(row.department, SECURITY_DEPARTMENT)) {
+      // Gate portal only, reporting to the owner. New accounts start switched off; the owner turns them on in the console.
+      const flags = defaultPermissions('security_staff');
+      plan.people.push({ row: { ...row, department: SECURITY_DEPARTMENT }, role: 'security_staff', isManager: false, managerCode: null, active: false, flags, effective: effectivePermissions('security_staff', SECURITY_DEPARTMENT, flags), clamped: [] });
+      continue;
+    }
     const rule = DEPT_RULES.find((r) => sameDepartment(r.department, row.department));
     if (!rule) {
       plan.errors.push(`${row.employee_code}: department "${row.department}" is not one of ${DEPARTMENTS.join(', ')}.`);
@@ -259,7 +268,7 @@ export function planStaff(rows: readonly StaffRow[]): Plan {
       active = false;
       requested = defaultPermissions(role);
     } else if (rule.activeTeam && !rule.activeTeam.includes(row.employee_code)) {
-      // Cook, housekeeping, security: no app features at all, and switched off until someone decides otherwise.
+      // Cook, housekeeping: no app features at all, and switched off until someone decides otherwise.
       active = false;
       requested = flagSet([]);
     } else {
@@ -345,6 +354,20 @@ export async function runImport(opts: {
         out.skipped.push(code);
         opts.log(`  skip    ${code}: this is the owner account, left alone`);
         ids.set(code, existing.id);
+        return;
+      }
+      // Gate accounts: contact details come from the sheet, but whether they may sign in is the owner's switch, so an
+      // import never turns one on or off. Someone made Security in the console stays Security, whatever the sheet says.
+      if (existing.role === 'security_staff' || p.role === 'security_staff') {
+        const sheet = details(p, null);
+        const contact = { ...sheet, is_active: undefined, role: undefined, department: undefined, manager_id: undefined }; // undefined is not sent
+        const change = existing.role === 'security_staff' ? contact : { ...contact, role: sheet.role, department: sheet.department, manager_id: null };
+        // A role change makes the trigger reset the flags to the gate-only default.
+        const kept = await db.from('profiles').update(change).eq('id', existing.id);
+        if (kept.error) throw new Error(`${code}: ${kept.error.message}`);
+        ids.set(code, existing.id);
+        out.updated.push(code);
+        opts.log(`  update  ${code}  security_staff (active setting kept)`);
         return;
       }
       // Someone the owner or manager moved to Digital Marketing stays there: the sheet has no column for it, and putting

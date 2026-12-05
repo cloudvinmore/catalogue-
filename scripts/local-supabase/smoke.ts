@@ -766,6 +766,9 @@ async function main() {
     const m019 = read('019_fix_pending_and_recent_products.sql');
     const m020 = read('020_followups_and_daily_pulse.sql');
     const m021 = read('021_accounts_despatch_gate.sql');
+    const m022 = read('022_manager_optional_staff_photo_pending.sql');
+    const m023 = read('023_media_rights_staff_photos.sql');
+    const m024 = read('024_security_staff_requests.sql');
     const m001 = read('001_initial_schema.sql');
     const m002 = read('002_rls_policies.sql');
     const blockOf = (src: string, tag: string) => {
@@ -787,6 +790,9 @@ async function main() {
       ['019:schema', m019, m001],
       ['020:schema', m020, m001], ['020:access', m020, m002],
       ['021:enum', m021, m001], ['021:schema', m021, m001], ['021:access', m021, m002],
+      ['022:schema', m022, m001], ['022:access', m022, m002],
+      ['023:schema', m023, m001], ['023:access', m023, m002],
+      ['024:schema', m024, m001],
     ];
     for (const [tag, source, mirror] of mirrors) {
       const src = blockOf(source, tag);
@@ -936,11 +942,11 @@ async function main() {
     const plan = planStaff(parsed.rows);
     const of = (code: string) => plan.people.find((p) => p.row.employee_code === code)!;
     const countBy = (dept: string) => plan.people.filter((p) => p.row.department === dept).length;
-    check('plan: Sales 10, Warehouse 13, Production 11, Accounts 9 (43 in all) and no problems', plan.errors.length === 0 && countBy('Sales & Marketing') === 10 && countBy('Warehouse & Logistics') === 13 && countBy('Production') === 11 && countBy('Accounts & Admin') === 9, plan.errors);
+    check('plan: Sales 10, Warehouse 13, Production 11, Accounts 7, Security 2 (43 in all) and no problems', plan.errors.length === 0 && countBy('Sales & Marketing') === 10 && countBy('Warehouse & Logistics') === 13 && countBy('Production') === 11 && countBy('Accounts & Admin') === 7 && countBy('Security') === 2, plan.errors);
     check(
       'plan: exactly four managers (VN1004, IN1026, IN1002, IN1037) and everyone else reports to their own department manager',
       eq(plan.people.filter((p) => p.role === 'manager').map((p) => p.row.employee_code).sort(), ['IN1002', 'IN1026', 'IN1037', 'VN1004']) &&
-        plan.people.filter((p) => !p.isManager).every((p) => p.managerCode === DEPT_RULES.find((r) => r.department === p.row.department)!.manager),
+        plan.people.filter((p) => !p.isManager).every((p) => p.managerCode === (DEPT_RULES.find((r) => r.department === p.row.department)?.manager ?? null)),
     );
     check('plan: sales team is sales_staff, warehouse is warehouse_staff, production is production_staff, accounts executives are accounts_staff', of('IN1027').role === 'sales_staff' && of('VN1013').role === 'sales_staff' && of('IN1032').role === 'warehouse_staff' && of('VN1010').role === 'production_staff' && of('VN1008').role === 'accounts_staff');
     const inactive = plan.people.filter((p) => !p.active).map((p) => p.row.employee_code).sort();
@@ -961,24 +967,27 @@ async function main() {
         eq(flagList('IN1002'), ['view_catalogue', 'log_claims', 'manage_team']),
     );
     check('plan: nobody in Warehouse or Production ends up with any price, customer or order flag', plan.people.filter((p) => ['Warehouse & Logistics', 'Production'].includes(p.row.department)).every((p) => !p.effective.view_mrp && !p.effective.view_dp && !p.effective.manage_customers && !p.effective.create_orders && !p.effective.manage_products));
-    check('plan: cook / housekeeping / security get no features at all', ['IN1001', 'VN1007', 'IN1039', 'IN1040'].every((c) => flagList(c).length === 0));
+    check('plan: cook and housekeeping get no features at all', ['IN1001', 'VN1007'].every((c) => flagList(c).length === 0));
+    check('plan: IN1039 and IN1040 are Security with the gate portal only, reporting to the owner', ['IN1039', 'IN1040'].every((c) => of(c).role === 'security_staff' && of(c).row.department === 'Security' && of(c).managerCode === null && eq(flagList(c), ['gate_security'])));
     const realFile = path.join(process.cwd(), 'staff-data', 'Staff List (1).xlsx');
     if (fs.existsSync(realFile)) {
       const real = parseStaffFile(realFile);
       const realPlan = planStaff(real.rows);
       check(
-        'the real roster in staff-data/ parses to 43 people with no errors and the same 10 / 13 / 11 / 9 split',
-        real.errors.length === 0 && realPlan.errors.length === 0 && real.rows.length === 43 && ['Sales & Marketing', 'Warehouse & Logistics', 'Production', 'Accounts & Admin'].map((d) => realPlan.people.filter((p) => p.row.department === d).length).join() === '10,13,11,9',
+        'the real roster in staff-data/ parses to 43 people with no errors and the same 10 / 13 / 11 / 7 / 2 split',
+        real.errors.length === 0 && realPlan.errors.length === 0 && real.rows.length === 43 && ['Sales & Marketing', 'Warehouse & Logistics', 'Production', 'Accounts & Admin', 'Security'].map((d) => realPlan.people.filter((p) => p.row.department === d).length).join() === '10,13,11,7,2',
         { errors: [...real.errors, ...realPlan.errors], rows: real.rows.length },
       );
     } else console.log('NOTE  staff-data/Staff List (1).xlsx not found; skipping the real-roster parse check');
-    check('the department filter pills are the four departments in the brief', eq([...DEPARTMENTS], ['Sales & Marketing', 'Warehouse & Logistics', 'Production', 'Accounts & Admin']));
+    check('the department filter pills are the four brief departments plus Security', eq([...DEPARTMENTS], ['Sales & Marketing', 'Warehouse & Logistics', 'Production', 'Accounts & Admin', 'Security']));
 
     // doors: the same role rule the sign-in action, lookup and passkey routes use
     const ALL_ROLES = ['super_admin', 'manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff', 'marketing_staff', 'security_staff', 'dealer_owner', 'dealer_staff'];
     check('/login (staff door) refuses super_admin and dealers; /owner/login admits only super_admin', ALL_ROLES.filter((r) => roleAllowedInPortal('staff', r)).join() === 'manager,sales_staff,warehouse_staff,accounts_staff,production_staff,marketing_staff,security_staff' && ALL_ROLES.filter((r) => roleAllowedInPortal('owner', r)).join() === 'super_admin');
 
     // switches: what the owner / manager UI shows and allows
+    const guard = permissionStates('security_staff', 'Security', defaultPermissions('security_staff'));
+    check('switches: a Security account has the gate switch on and locked, and every other switch off and locked', guard.gate_security.checked && guard.gate_security.disabled && PERMISSIONS.filter((k) => k !== 'gate_security').every((k) => !guard[k].checked && guard[k].disabled));
     const sw = permissionStates('warehouse_staff', 'Warehouse & Logistics', defaultPermissions('warehouse_staff'));
     check('switches: for warehouse staff every price, customer and order switch is locked off', !sw.view_mrp.checked && sw.view_mrp.disabled && sw.view_dp.disabled && sw.manage_customers.disabled && sw.create_orders.disabled && !sw.log_claims.disabled);
     const noMrp = permissionStates('sales_staff', 'Sales & Marketing', { view_catalogue: true, view_mrp: false });
