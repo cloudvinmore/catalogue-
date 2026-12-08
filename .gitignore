@@ -31,6 +31,16 @@ supabase/.branches/
 
 # raw source product photos/docs (never commit)
 /products/
+/products-minimal/
+
+# loose media dropped into public/ (never commit; videos and banners are uploaded in the app).
+# The four Cadeira photos are the default Home hero (DEFAULT_PUBLIC_SLIDES), so they stay tracked.
+/public/*.mp4
+/public/*.mov
+/public/*.webm
+/public/*.jpg
+/public/*.jpeg
+!/public/Cadeira Chicago - CGS*.jpg
 
 # real employee data (PII): the staff roster workbook and the one-time passwords it generates (never commit)
 staff-data/
