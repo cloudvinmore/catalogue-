@@ -24,6 +24,13 @@ import { cn } from '@/lib/utils';
 type Row = { id: string; name: string; business: string | null; mobile: string; segment: Segment; lastVisitedAt: string; caller: CallerSummary | null };
 type SearchRow = { id: string; name: string; business: string | null; mobile: string; segment: Segment; last_visited_at: string; caller: CallerSummary | null };
 
+const SESSION_CHANNELS = [
+  { id: 'SHOWROOM', label: 'Showroom' },
+  { id: 'PHONE', label: 'Phone' },
+  { id: 'EXPO', label: 'Expo' },
+] as const;
+type SessionChannel = (typeof SESSION_CHANNELS)[number]['id'];
+
 const fmtDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 
 /** What was typed: a mobile (+91, spaces and a leading 0 dropped), a GSTIN, or a name. */
@@ -47,9 +54,20 @@ export type CallerRights = {
  * "Who's calling?": find the caller by mobile, GSTIN or name, then act from one card: continue their open draft, start a
  * phone order, view or repeat a recent document, call or WhatsApp them back. Everything typed travels in POST bodies,
  * never in a URL; the lookup routes are manage_customers only and send no money (status and item counts only).
- * Used inside the top-bar sheet and inline in the Home bar's "Phone call" mode.
+ * Used inside the top-bar sheet, and as Home's one customer search (`anyChannel`: the card asks how they reached us and
+ * starts the session on that channel).
  */
-export function CallerPanel({ rights, onDone, autoFocus = false }: { rights: CallerRights; onDone?: () => void; autoFocus?: boolean }) {
+export function CallerPanel({
+  rights,
+  onDone,
+  autoFocus = false,
+  anyChannel = false,
+}: {
+  rights: CallerRights;
+  onDone?: () => void;
+  autoFocus?: boolean;
+  anyChannel?: boolean;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const [query, setQuery] = useState('');
@@ -61,7 +79,13 @@ export function CallerPanel({ rights, onDone, autoFocus = false }: { rights: Cal
   const [pending, start] = useTransition();
   const [retry, setRetry] = useState(0);
   const [doing, setDoing] = useState<'visit' | 'draft' | 'repeat'>('visit');
-  const openingLabel = useBusyLabel(pending, doing === 'repeat' ? 'Copying the order into a draft…' : doing === 'draft' ? 'Opening their draft…' : 'Starting the phone order…', '');
+  const [channel, setChannel] = useState<SessionChannel>('SHOWROOM');
+  const openingLabel = useBusyLabel(
+    pending,
+    doing === 'repeat' ? 'Copying the order into a draft…' : doing === 'draft' ? 'Opening their draft…' : anyChannel ? 'Starting the session…' : 'Starting the phone order…',
+    '',
+  );
+  const label = anyChannel ? 'Customer name, mobile or GSTIN' : "Caller's mobile, GSTIN or name";
   const sequence = useRef(0);
   const typed = read(query);
   const key = `${typed.kind}|${typed.value}`;
@@ -115,7 +139,7 @@ export function CallerPanel({ rights, onDone, autoFocus = false }: { rights: Cal
     const here = /^\/(products|p)\//.test(pathname) ? pathname : '/catalogue';
     setError(null);
     start(async () => {
-      const res = await startCustomerSession(id, undefined, { channel: 'PHONE', next: draftId ? `/orders/${draftId}` : here });
+      const res = await startCustomerSession(id, undefined, { channel: anyChannel ? channel : 'PHONE', next: draftId ? `/orders/${draftId}` : here });
       if (!res.ok) return setError(res.error);
       go(res.data.redirect);
     });
@@ -136,7 +160,8 @@ export function CallerPanel({ rights, onDone, autoFocus = false }: { rights: Cal
   function newCaller(full = false) {
     if (typed.kind === 'mobile') sessionStorage.setItem(PREFILL_MOBILE_KEY, typed.value);
     else sessionStorage.removeItem(PREFILL_MOBILE_KEY);
-    const target = full ? '/customers/new?channel=PHONE' : '/customers/new?quick=1&channel=PHONE';
+    const query = [full ? '' : 'quick=1', anyChannel ? '' : 'channel=PHONE'].filter(Boolean).join('&');
+    const target = query ? `/customers/new?${query}` : '/customers/new';
     setQuery('');
     onDone?.();
     if (pathname === '/customers/new') window.location.assign(target); // a fresh form reads the number
@@ -155,8 +180,8 @@ export function CallerPanel({ rights, onDone, autoFocus = false }: { rights: Cal
         enterKeyHint="search"
         inputMode="search"
         autoFocus={autoFocus}
-        aria-label="Caller's mobile, GSTIN or name"
-        placeholder="Caller's mobile, GSTIN or name"
+        aria-label={label}
+        placeholder={label}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         className="h-12 text-base [&::-webkit-search-cancel-button]:appearance-none"
@@ -168,7 +193,7 @@ export function CallerPanel({ rights, onDone, autoFocus = false }: { rights: Cal
             {openingLabel}
           </p>
         ) : looking && !rows.length ? (
-          <SkeletonRows count={3} thumb={false} label="Looking for the caller" className="rounded-card border border-line bg-surface" />
+          <SkeletonRows count={3} thumb={false} label="Looking for the customer" className="rounded-card border border-line bg-surface" />
         ) : null}
         {error ? (
           searched === key || looking ? (
@@ -187,7 +212,7 @@ export function CallerPanel({ rights, onDone, autoFocus = false }: { rights: Cal
             {rows.map((r) =>
               picked === r.id ? (
                 <li key={r.id}>
-                  <CallerCard row={r} rights={rights} pending={pending} onStart={() => visit(r.id)} onContinue={(draftId) => visit(r.id, draftId)} onLeave={() => { setQuery(''); onDone?.(); }} onRepeat={repeat} />
+                  <CallerCard row={r} rights={rights} pending={pending} {...(anyChannel ? { channel, onChannel: setChannel } : {})} onStart={() => visit(r.id)} onContinue={(draftId) => visit(r.id, draftId)} onLeave={() => { setQuery(''); onDone?.(); }} onRepeat={repeat} />
                 </li>
               ) : (
                 <li key={r.id}>
@@ -225,7 +250,7 @@ export function CallerPanel({ rights, onDone, autoFocus = false }: { rights: Cal
                   <Zap aria-hidden /> Quick capture (30 sec)
                 </Button>
                 <Button variant="outline" onClick={() => newCaller(true)}>
-                  <UserPlus aria-hidden /> New customer
+                  <UserPlus aria-hidden /> Add customer
                 </Button>
               </>
             }
@@ -243,6 +268,8 @@ function CallerCard({
   row,
   rights,
   pending,
+  channel,
+  onChannel,
   onStart,
   onContinue,
   onLeave,
@@ -251,6 +278,9 @@ function CallerCard({
   row: Row;
   rights: CallerRights;
   pending: boolean;
+  /** Home only: how this customer reached us. */
+  channel?: SessionChannel;
+  onChannel?: (channel: SessionChannel) => void;
   onStart: () => void;
   onContinue: (draftId: string) => void;
   /** A plain link was followed (View): close the sheet. */
@@ -261,7 +291,7 @@ function CallerCard({
   const recent = rights.canOpenOrders ? row.caller?.recent ?? [] : [];
   const iconBtn = 'press flex size-11 items-center justify-center rounded-full border border-line bg-paper text-ink transition-colors hover:bg-tint';
   return (
-    <article aria-label={`Caller ${row.business || row.name}`} className="flex flex-col gap-4 rounded-panel border border-line bg-surface p-4">
+    <article aria-label={`Customer ${row.business || row.name}`} className="flex flex-col gap-4 rounded-panel border border-line bg-surface p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -283,6 +313,26 @@ function CallerCard({
         </div>
       </div>
 
+      {channel && onChannel ? (
+        <div role="radiogroup" aria-label="How did they reach us?" className="flex gap-1.5">
+          {SESSION_CHANNELS.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              role="radio"
+              aria-checked={channel === c.id}
+              onClick={() => onChannel(c.id)}
+              className={cn(
+                'press-sm h-11 flex-1 rounded-full border px-3 text-[13px] font-semibold transition-colors sm:flex-none sm:px-5',
+                channel === c.id ? 'border-primary bg-primary text-on-primary' : 'border-line bg-paper text-ink-2 hover:text-ink',
+              )}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
       <div className="flex flex-col gap-2 sm:flex-row">
         {draft ? (
           <Button disabled={pending} onClick={() => onContinue(draft.id)} className="flex-1">
@@ -293,7 +343,7 @@ function CallerCard({
           </Button>
         ) : null}
         <Button variant={draft ? 'outline' : 'default'} disabled={pending} onClick={onStart} className="flex-1">
-          Start phone order
+          {channel ? 'Start session' : 'Start phone order'}
         </Button>
       </div>
 
@@ -337,7 +387,7 @@ function CallerCard({
   );
 }
 
-/** Top-bar "Who's calling?" button and sheet. Not on Home: the Home bar has the same panel in its "Phone call" mode. */
+/** Top-bar "Who's calling?" button and sheet. Not on Home: the Home bar's customer search is the same panel. */
 export function PhoneOrderSheet(rights: CallerRights) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);

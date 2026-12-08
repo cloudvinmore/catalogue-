@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
-import { SPEC_FIELDS } from '@/lib/specs';
+import { AVAILABILITY_OPTIONS, SPEC_FIELDS } from '@/lib/specs';
 import type { ProductMediaInput } from '@/lib/validation/product';
 import { BRANDS, type Brand } from '@/lib/types';
 
@@ -72,12 +72,23 @@ export function DetailsFields({
       <Card>
         <CardHeader>
           <CardTitle>Specifications</CardTitle>
-          <p className="text-sm text-muted">Shown on the product page to all staff, the warehouse included, so never put a price here.</p>
+          <p className="text-sm text-muted">Shown on the product page to all staff, price-free accounts included, so never put a price here.</p>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           {SPEC_FIELDS.map((f) => (
             <Field key={f.key} label={f.label} htmlFor={`spec-${f.key}`}>
-              <Input id={`spec-${f.key}`} placeholder={f.placeholder} maxLength={f.max} value={spec[f.key] ?? ''} onChange={(e) => onChange({ specs: { ...spec, [f.key]: e.target.value } })} />
+              {f.key === 'availability' ? (
+                <Select id={`spec-${f.key}`} value={spec.availability ?? ''} onChange={(e) => onChange({ specs: { ...spec, availability: e.target.value as Details['specs']['availability'] } })}>
+                  <option value="">Not set</option>
+                  {AVAILABILITY_OPTIONS.map((o) => (
+                    <option key={o} value={o}>
+                      {o}
+                    </option>
+                  ))}
+                </Select>
+              ) : (
+                <Input id={`spec-${f.key}`} placeholder={f.placeholder} maxLength={f.max} value={spec[f.key] ?? ''} onChange={(e) => onChange({ specs: { ...spec, [f.key]: e.target.value } })} />
+              )}
             </Field>
           ))}
           <div className="flex flex-col gap-3 sm:col-span-2">

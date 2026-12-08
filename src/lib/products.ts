@@ -5,6 +5,7 @@ import { viaLocalProxy } from '@/lib/supabase/local-proxy';
 import { signMediaPaths } from '@/lib/storage-urls';
 import type { Brand, ProductRow, VariantRow } from '@/lib/types';
 import { tidySearch } from '@/lib/search-normalize';
+import { specRows } from '@/lib/specs';
 import type { PublishStatus } from '@/lib/publish';
 
 export const PRODUCT_IMAGES_BUCKET = 'product-images' as const;
@@ -78,6 +79,8 @@ export type MediaListItem = {
   photos: number;
   hero_path: string | null;
   updated_at: string;
+  /** "Needs details" tab only: what this live product still lacks (listMissingDetails). */
+  missing?: string[];
 };
 
 /** get_product_for_media (018): one product and its colours without a single price. */
@@ -134,6 +137,35 @@ export async function listPublicVariants(): Promise<PublicVariant[]> {
     if ((data?.length ?? 0) < 1000) return all;
   }
 }
+
+/**
+ * Live products still missing something a buyer asks for: a photo on every colour, MOQ, packing, availability. Product id ->
+ * what is missing. Reads only the price-free views, so it is safe for Graphics.
+ */
+export const listMissingDetails = cache(async (): Promise<Map<string, string[]>> => {
+  const supabase = await createClient();
+  const products: { id: string; specs: Record<string, unknown> | null }[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from('products_public').select('id, specs').order('id').range(from, from + 999);
+    if (error) throw new Error(error.message);
+    products.push(...((data ?? []) as typeof products));
+    if ((data?.length ?? 0) < 1000) break;
+  }
+  const noPhoto = new Set((await listPublicVariants()).filter((v) => !v.images?.length).map((v) => v.product_id));
+
+  const missing = new Map<string, string[]>();
+  for (const p of products) {
+    const recorded = new Set(specRows(p.specs).map((r) => r.key));
+    const gaps = [
+      ...(noPhoto.has(p.id) ? ['colour photos'] : []),
+      ...(recorded.has('moq') ? [] : ['MOQ']),
+      ...(recorded.has('packing') ? [] : ['packing']),
+      ...(recorded.has('availability') ? [] : ['availability']),
+    ];
+    if (gaps.length) missing.set(p.id, gaps);
+  }
+  return missing;
+});
 
 export async function getProductForMedia(id: string): Promise<MediaProduct | null> {
   const supabase = await createClient();

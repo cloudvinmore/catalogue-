@@ -3,14 +3,16 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ArrowRight, BookOpen, Check, Scale, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Check, ListPlus, X } from 'lucide-react';
 import { showFlash } from '@/components/flash';
 import { Button } from '@/components/ui/button';
 import { formatBrandLabel, type CompareTrayItem } from '@/lib/catalogue-shared';
 import { cn } from '@/lib/utils';
 
+/** The shortlist (the key keeps its old name so an open tab keeps its picks). Side-by-side compare takes the first 3. */
 const STORAGE_KEY = 'indfurn_compare_tray';
-const MAX_COMPARE = 3;
+const MAX_SHORTLIST = 12;
+export const MAX_COMPARE = 3;
 
 type CompareContextValue = {
   items: CompareTrayItem[];
@@ -32,7 +34,7 @@ function readStorage(): CompareTrayItem[] {
     if (!Array.isArray(parsed)) return [];
     return parsed
       .filter((x): x is CompareTrayItem => Boolean(x && typeof x.id === 'string' && typeof x.name === 'string' && typeof x.sku_code === 'string'))
-      .slice(0, MAX_COMPARE)
+      .slice(0, MAX_SHORTLIST)
       .map((x) => ({
         id: x.id,
         sku_code: x.sku_code,
@@ -73,7 +75,7 @@ export function CompareProvider({ enabled = true, children }: { enabled?: boolea
 
   const commit = useCallback((updater: (prev: CompareTrayItem[]) => CompareTrayItem[]) => {
     setItems((prev) => {
-      const next = updater(prev).slice(0, MAX_COMPARE);
+      const next = updater(prev).slice(0, MAX_SHORTLIST);
       writeStorage(next);
       return next;
     });
@@ -87,8 +89,8 @@ export function CompareProvider({ enabled = true, children }: { enabled?: boolea
         commit((prev) => prev.filter((x) => x.id !== item.id));
         return;
       }
-      if (items.length >= MAX_COMPARE) {
-        showFlash(`Compare up to ${MAX_COMPARE} products at a time. Remove one first.`);
+      if (items.length >= MAX_SHORTLIST) {
+        showFlash(`The shortlist holds ${MAX_SHORTLIST} products. Remove one first.`);
         return;
       }
       commit((prev) => [
@@ -136,13 +138,14 @@ export function CompareToggle({
     return (
       <Button
         type="button"
-        variant={active ? 'default' : 'outline'}
+        size="lg"
+        variant={active ? 'outline' : 'default'}
         onClick={() => ctx.toggle(item)}
         aria-pressed={active}
         className={className}
       >
-        {active ? <Check aria-hidden /> : <Scale aria-hidden />}
-        {active ? 'Comparing' : 'Compare'}
+        {active ? <Check aria-hidden /> : <ListPlus aria-hidden />}
+        {active ? 'On your shortlist' : 'Add to shortlist'}
       </Button>
     );
   }
@@ -156,7 +159,7 @@ export function CompareToggle({
         ctx.toggle(item);
       }}
       aria-pressed={active}
-      aria-label={active ? `Remove ${item.name} from compare` : `Add ${item.name} to compare`}
+      aria-label={active ? `Remove ${item.name} from the shortlist` : `Add ${item.name} to the shortlist`}
       className={cn(
         'press-sm inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold transition-colors',
         active
@@ -165,8 +168,8 @@ export function CompareToggle({
         className,
       )}
     >
-      {active ? <Check className="size-3" strokeWidth={2.4} aria-hidden /> : <Scale className="size-3" strokeWidth={1.8} aria-hidden />}
-      <span>{active ? 'Added' : 'Compare'}</span>
+      {active ? <Check className="size-3" strokeWidth={2.4} aria-hidden /> : <ListPlus className="size-3" strokeWidth={1.8} aria-hidden />}
+      <span>{active ? 'Added' : 'Shortlist'}</span>
     </button>
   );
 }
@@ -178,18 +181,19 @@ export function FloatingCompareBar() {
   if (pathname === '/catalogue/compare' || pathname === '/catalogue/lookbook' || pathname.startsWith('/admin')) return null;
 
   const ids = ctx.items.map((i) => i.id).join(',');
-  const href = `/catalogue/compare?ids=${ids}`;
+  const comparing = Math.min(ctx.items.length, MAX_COMPARE);
+  const href = `/catalogue/compare?ids=${ctx.items.slice(0, MAX_COMPARE).map((i) => i.id).join(',')}`;
   const lookbookHref = `/catalogue/lookbook?ids=${ids}`;
   return (
     <div
       role="region"
-      aria-label="Product comparison tray"
+      aria-label="Shortlist"
       className="pointer-events-none fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 flex justify-center lg:bottom-24"
     >
       <div className="glass pointer-events-auto flex w-full max-w-xl flex-wrap items-center justify-between gap-2 rounded-panel border border-line/80 px-3 py-2 shadow-float sm:flex-nowrap">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <div className="flex -space-x-2">
-            {ctx.items.map((it) => (
+            {ctx.items.slice(0, 5).map((it) => (
               <span
                 key={it.id}
                 title={`${formatBrandLabel(it.brand)} · ${it.name}`}
@@ -205,9 +209,9 @@ export function FloatingCompareBar() {
           </div>
           <div className="min-w-0">
             <p className="truncate text-xs font-semibold text-ink tabular-nums">
-              {ctx.items.length === 1 ? '1 picked · add 1–2 more' : `${ctx.items.length}/3 ready to compare`}
+              Shortlist · {ctx.items.length}
             </p>
-            <p className="truncate text-[11px] text-muted">{ctx.items.map((i) => i.name).join(' vs ')}</p>
+            <p className="truncate text-[11px] text-muted">{ctx.items.map((i) => i.name).join(', ')}</p>
           </div>
         </div>
 
@@ -225,14 +229,14 @@ export function FloatingCompareBar() {
             href={href}
             className="press-sm inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-3.5 text-xs font-semibold text-on-primary transition-colors hover:bg-primary-hover"
           >
-            <span>Compare ({ctx.items.length}/3)</span>
+            <span>{ctx.items.length > MAX_COMPARE ? `Compare first ${comparing}` : `Compare (${comparing})`}</span>
             <ArrowRight className="size-3.5" aria-hidden />
           </Link>
           <button
             type="button"
             onClick={ctx.clear}
-            aria-label="Clear compare tray"
-            title="Clear compare tray"
+            aria-label="Clear shortlist"
+            title="Clear shortlist"
             className="press-sm flex size-10 items-center justify-center rounded-full text-muted transition-colors hover:bg-tint hover:text-ink"
           >
             <X className="size-4" aria-hidden />

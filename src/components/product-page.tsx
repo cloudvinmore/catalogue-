@@ -3,36 +3,30 @@ import { ArrowLeft, EyeOff } from 'lucide-react';
 import { payloadAccess, type Viewer } from '@/lib/catalogue';
 import { categoryHref, type ProductDetail } from '@/lib/catalogue-shared';
 import { InterestTracker } from '@/components/interest-tracker';
-import type { NegotiationData } from '@/components/negotiation-strip';
+import type { QuoteTarget } from '@/components/add-to-quote';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
 import { ProductShowcase } from '@/components/product-showcase';
 import { Alert } from '@/components/ui/card';
 import { isMrpOnlySegment } from '@/lib/customer-shared';
-import { getDiscountCaps } from '@/lib/discounts';
-import { discountCapFor } from '@/lib/discounts-shared';
 import { draftLinesFor } from '@/lib/orders';
 import { guardPricePayload } from '@/lib/price-guard';
 import { canAccess } from '@/lib/auth/permissions';
 import { specRows } from '@/lib/specs';
 
-/** Shared body for /products/[id] and /p/[sku]. `detail` is already role-projected. */
 /**
- * What the add-to-draft strip may show. Order handlers only: everyone else gets nothing, not even a key.
- * Dealer price is offered only for a B2B customer while the screen is in B2B view; retail and architects are MRP-only.
+ * Where "Add to quote" would write. Order handlers with a customer in session only: everyone else gets nothing, not even a
+ * key. A B2B customer is quoted at dealer price, so the button waits for the B2B view; retail and architects are MRP.
  */
-async function negotiationFor(viewer: Viewer, productId: string, returnTo: string): Promise<NegotiationData | undefined> {
-  if (!viewer.priced || !canAccess(viewer.profile, 'create_orders')) return undefined;
+async function quoteTargetFor(viewer: Viewer, productId: string): Promise<QuoteTarget | undefined> {
   const c = viewer.customer;
-  if (!c) return canAccess(viewer.profile, 'manage_customers') ? { state: 'needs_customer', returnTo } : { state: 'no_visit_rights' };
-  const name = c.business_name || c.full_name;
-  const mrpOnly = isMrpOnlySegment(c.segment);
-  if (!mrpOnly && viewer.priceMode !== 'dealer') return { state: 'dealer_hidden', customerName: name };
-  const [draft, caps] = await Promise.all([draftLinesFor(c.customerId, productId), getDiscountCaps()]);
-  const cap = discountCapFor(viewer.profile, caps);
-  return { state: 'ready', tier: mrpOnly ? 'MRP' : 'DP', customerName: name, productId, draftId: draft.draftId, itemCount: draft.itemCount, lines: draft.lines, cap };
+  if (!c || !viewer.priced || !canAccess(viewer.profile, 'create_orders')) return undefined;
+  if (!isMrpOnlySegment(c.segment) && viewer.priceMode !== 'dealer') return undefined;
+  const draft = await draftLinesFor(c.customerId, productId);
+  return { productId, draftId: draft.draftId, inDraft: draft.variantIds };
 }
 
-export async function ProductPage({ viewer, detail, initialSku, returnTo }: { viewer: Viewer; detail: ProductDetail; initialSku: string | null; returnTo?: string }) {
+/** Shared body for /products/[id] and /p/[sku]. `detail` is already role-projected. */
+export async function ProductPage({ viewer, detail, initialSku }: { viewer: Viewer; detail: ProductDetail; initialSku: string | null }) {
   // 'admin' adds the Edit product button: the owner and catalogue editors (manage_products always comes with prices).
   const mode = !viewer.priced ? 'warehouse' : canAccess(viewer.profile, 'manage_products') ? 'admin' : 'sales';
   // Structured specs first in a fixed order (frame, legs / base, size, finish, weight, warranty), then custom details A to Z.
@@ -51,7 +45,7 @@ export async function ProductPage({ viewer, detail, initialSku, returnTo }: { vi
   };
   // Last check at the client boundary: price-free viewers get no price key at all, MRP-only viewers no DP key.
   const showcase = guardPricePayload(showcaseProps, payloadAccess(viewer), 'showcase');
-  const negotiation = await negotiationFor(viewer, detail.id, returnTo ?? `/products/${detail.id}`);
+  const quote = await quoteTargetFor(viewer, detail.id);
   const showPriceToggle = Boolean(viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
 
   return (
@@ -76,7 +70,7 @@ export async function ProductPage({ viewer, detail, initialSku, returnTo }: { vi
         product={showcase}
         initialSku={initialSku}
         mode={mode}
-        {...(negotiation ? { negotiation } : {})}
+        {...(quote ? { quote } : {})}
       />
 
       <section className="grid gap-8 border-t border-line pt-8 md:grid-cols-2 md:gap-12">
@@ -122,15 +116,13 @@ export async function ProductPage({ viewer, detail, initialSku, returnTo }: { vi
             ) : null}
             {detail.manufacturer_info ? (
               <div>
-                <h2 className={panelTitle}>Manufacturer</h2>
+                <h2 className={panelTitle}>About the manufacturer</h2>
                 <p className="max-w-[65ch] text-[15px] leading-relaxed whitespace-pre-line text-ink-2">{detail.manufacturer_info}</p>
               </div>
             ) : null}
           </div>
         ) : null}
       </section>
-      {/* Room for the sticky quote bar on phones and tablets (see NegotiationStrip). */}
-      {negotiation?.state === 'ready' ? <div className="h-24 lg:h-4" aria-hidden /> : null}
     </div>
   );
 }

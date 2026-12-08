@@ -210,12 +210,12 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                   actions={
                     canOpen(profile, '/customers/new') ? (
                       <Link href="/customers/new" className={buttonVariants()}>
-                        Start a customer visit
+                        Add customer
                       </Link>
                     ) : null
                   }
                 >
-                  {canOpen(profile, '/customers/new') ? 'Start a visit, then use Add to draft on any product. Drafts and quotations appear here.' : 'Drafts and quotations appear here as soon as the sales team creates them.'}
+                  {canOpen(profile, '/customers/new') ? 'Add a customer, then use Add to quote on any product. Drafts and quotations appear here.' : 'Drafts and quotations appear here as soon as the sales team creates them.'}
                 </EmptyState>
               )
             )

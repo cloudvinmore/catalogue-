@@ -8,7 +8,7 @@ import { isGstMockMode } from '@/lib/gst/adapter';
 import { safeNextPath } from '@/lib/utils';
 import { OnboardingForm } from './onboarding-form';
 
-export const metadata: Metadata = { title: 'New customer visit' };
+export const metadata: Metadata = { title: 'Add customer' };
 
 export default async function NewCustomerPage({ searchParams }: { searchParams: Promise<{ next?: string; quick?: string; channel?: string }> }) {
   const profile = await requirePermission('manage_customers');
@@ -20,7 +20,7 @@ export default async function NewCustomerPage({ searchParams }: { searchParams: 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-6 pb-24 lg:pb-10">
       <div>
-        <h1 className="page-title">{quick ? 'Quick capture' : 'New customer visit'}</h1>
+        <h1 className="page-title">{quick ? 'Quick capture' : 'Add customer'}</h1>
         <p className="mt-1.5 text-sm text-muted sm:text-[15px]">{quick ? 'Name, mobile and type. Complete the profile later.' : 'Takes about a minute. Every visitor is saved, even a walk-in.'}</p>
         <Link href={quick ? (next ? `/customers/new?next=${encodeURIComponent(next)}` : '/customers/new') : quickHref} className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-primary underline underline-offset-4">
           {quick ? 'Full visit form' : 'Quick capture (30 sec)'}

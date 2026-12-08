@@ -3,7 +3,7 @@ import { cache } from 'react';
 import { MEDIA_ACCESS, canAccess, pendingTabs } from '@/lib/auth/permissions';
 import { createClient } from '@/lib/supabase/server';
 import { NO_PENDING, type PendingCounts } from '@/lib/pending-shared';
-import { listProductsForMedia, type MediaListItem } from '@/lib/products';
+import { listMissingDetails, listProductsForMedia, type MediaListItem } from '@/lib/products';
 import type { SessionProfile } from '@/lib/types';
 
 /** Waiting for a photo, or sent back to whoever does photos. */
@@ -21,10 +21,11 @@ export const getPendingCounts = cache(async (profile: SessionProfile): Promise<P
   const has = (t: (typeof tabs)[number]) => tabs.includes(t);
   const canReadProductMedia = profile.role === 'super_admin' || canAccess(profile, MEDIA_ACCESS);
   const supabase = await createClient();
-  const [base, list, requests] = await Promise.all([
+  const [base, list, requests, missing] = await Promise.all([
     supabase.rpc('get_pending_verification_counts'),
     canReadProductMedia && (has('photos') || has('waiting') || has('mine')) ? listProductsForMedia({ pendingOnly: true }).catch(() => []) : [],
     has('mine') ? supabase.from('staff_requests').select('id', { count: 'exact', head: true }).eq('submitted_by', profile.id).eq('status', 'PENDING') : null,
+    has('details') ? listMissingDetails().then((m) => m.size).catch(() => 0) : 0,
   ]);
   // Only the keys this app still has (the function also returns numbers for modules retired in 028).
   const data = (base.data ?? {}) as Partial<PendingCounts>;
@@ -34,6 +35,7 @@ export const getPendingCounts = cache(async (profile: SessionProfile): Promise<P
     productsNeedPricing: data.productsNeedPricing ?? 0,
     staffNeedPhoto: data.staffNeedPhoto ?? 0,
     staffToVerify: data.staffToVerify ?? 0,
+    productsNeedDetails: missing,
     teamStaffNeedPhoto: data.teamStaffNeedPhoto ?? 0,
   };
   const products: MediaListItem[] = list;
@@ -50,6 +52,7 @@ export const getPendingCounts = cache(async (profile: SessionProfile): Promise<P
     counts.productsNeedPricing +
     counts.staffNeedPhoto +
     counts.staffToVerify +
+    counts.productsNeedDetails +
     counts.teamStaffNeedPhoto +
     (has('photos') ? 0 : has('waiting') ? waitingProducts : 0) +
     (has('pricing') ? 0 : mine.filter((p) => p.publish_status === 'PENDING_PRICING').length) +

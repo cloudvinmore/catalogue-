@@ -98,12 +98,12 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           {drift.length ? <PriceDriftBanner orderId={order.id} drift={drift} status={order.status} canUpdate /> : null}
           {order.status === 'DRAFT' ? (
             <>
-              <EditableLines orderId={order.id} items={order.items} />
+              <EditableLines orderId={order.id} items={order.items} gstInclusive={order.totals.gstInclusive} />
               <DraftActions orderId={order.id} hasItems={order.items.length > 0} isB2B={b2b} />
             </>
           ) : (
             <>
-              <ReadOnlyLines items={order.items} showRequested={usesVerifiedQty(order.status)} />
+              <ReadOnlyLines items={order.items} showRequested={usesVerifiedQty(order.status)} gstInclusive={order.totals.gstInclusive} />
               {steps.canReopen ? <OldStockCheck orderId={order.id} /> : null}
               {steps.hasPdf && order.docNumber ? (
                 <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5 sm:p-6" aria-label="Document">
@@ -158,7 +158,7 @@ function Summary({ order }: { order: OrderView }) {
   const t = order.totals;
   const one = t.byRate.length === 1 ? t.byRate[0].rate : null;
   const rows: [string, string, boolean?][] = [
-    ['Subtotal', formatRupees(t.subtotal)],
+    [t.gstInclusive ? 'Subtotal (GST included)' : 'Subtotal', formatRupees(t.subtotal)],
     ...(t.itemDiscountTotal > 0 ? ([['Item discounts', `- ${formatRupees(t.itemDiscountTotal)}`]] as [string, string][]) : []),
     ['Taxable value', formatRupees(t.taxable)],
     ...(order.gstType === 'INTRA_STATE'
@@ -171,9 +171,12 @@ function Summary({ order }: { order: OrderView }) {
   const showAdvance = order.advance.paid > 0;
   return (
     <section className="rounded-card border border-line bg-surface p-5 sm:p-6" aria-labelledby="summary-title">
-      <h2 id="summary-title" className="mb-4 font-display text-[22px] leading-tight font-bold tracking-[-0.02em]">
+      <h2 id="summary-title" className="font-display text-[22px] leading-tight font-bold tracking-[-0.02em]">
         Summary
       </h2>
+      <p className="mt-1 mb-4 text-xs text-muted tabular-nums">
+        {t.gstInclusive ? 'MRP rates, GST included' : one ? `Rates + GST ${one}%` : 'Rates + GST'}
+      </p>
       <dl className="flex flex-col gap-2.5 text-sm">
         {rows.map(([k, v]) => (
           <div key={k} className="flex items-baseline justify-between gap-3">

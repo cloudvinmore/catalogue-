@@ -5,6 +5,8 @@ export type PendingCounts = {
   productsNeedPricing: number;
   staffNeedPhoto: number;
   staffToVerify: number;
+  /** Live products missing a colour photo, MOQ, packing or availability. */
+  productsNeedDetails: number;
   /** Active team members created without a photo by this manager, waiting on Graphics. */
   teamStaffNeedPhoto: number;
   /** Products and team ID photos a manager or the owner can follow while they wait for Graphics. */
@@ -20,6 +22,7 @@ export const NO_PENDING: PendingCounts = {
   productsNeedPricing: 0,
   staffNeedPhoto: 0,
   staffToVerify: 0,
+  productsNeedDetails: 0,
   teamStaffNeedPhoto: 0,
   waitingOnGraphics: 0,
   mySubmissions: 0,
@@ -33,6 +36,7 @@ export function pendingSummary(c: PendingCounts): string[] {
   if (c.productsNeedMedia) parts.push(c.productsNeedMedia === 1 ? '1 product needs photos' : `${c.productsNeedMedia} products need photos`);
   if (c.productsNeedPricing) parts.push(c.productsNeedPricing === 1 ? '1 product needs a price' : `${c.productsNeedPricing} products need a price`);
   if (c.staffToVerify) parts.push(c.staffToVerify === 1 ? '1 new staff to verify' : `${c.staffToVerify} new staff to verify`);
+  if (c.productsNeedDetails) parts.push(c.productsNeedDetails === 1 ? '1 product needs details' : `${c.productsNeedDetails} products need details`);
   if (c.teamStaffNeedPhoto && !c.staffNeedPhoto) {
     parts.push(c.teamStaffNeedPhoto === 1 ? '1 team ID photo request pending' : `${c.teamStaffNeedPhoto} team ID photo requests pending`);
   }

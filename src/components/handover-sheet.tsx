@@ -8,7 +8,7 @@ import { showFlash } from '@/components/flash';
 import { Sheet } from '@/components/sheet';
 import { Button } from '@/components/ui/button';
 
-/** "Hand over": pick a colleague, confirm, and the visit moves to their screen. `className` styles the trigger for its place. */
+/** "Handover customer": pick a colleague, confirm, and the visit moves to their screen. `className` styles the trigger for its place. */
 export function HandoverSheet({ customerName, className }: { customerName: string; className: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -44,16 +44,16 @@ export function HandoverSheet({ customerName, className }: { customerName: strin
   return (
     <>
       <button type="button" aria-haspopup="dialog" onClick={show} className={className}>
-        Hand over
+        Handover<span className="hidden sm:inline">&nbsp;customer</span>
       </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title="Hand over this visit">
+      <Sheet open={open} onClose={() => setOpen(false)} title="Handover customer">
         {chosen ? (
           <div className="flex flex-col gap-3">
             <p className="text-sm font-normal text-ink">
               Hand {customerName} to {chosen.full_name}? Your screen will end this visit.
             </p>
             <Button size="lg" onClick={confirm} disabled={pending}>
-              {pending ? <Loader2 className="animate-spin" /> : null} Hand over visit
+              {pending ? <Loader2 className="animate-spin" /> : null} Handover customer
             </Button>
             <Button variant="ghost" onClick={() => setChosen(null)} disabled={pending}>
               Choose someone else

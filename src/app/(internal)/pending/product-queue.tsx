@@ -30,6 +30,7 @@ export function ProductQueue({ products, urls, showSender = false }: { products:
                 <BrandBadge brand={p.brand} />
                 <StatusDot dot={PUBLISH_DOT[p.publish_status]}>{PUBLISH_LABEL[p.publish_status]}</StatusDot>
               </span>
+              {p.missing?.length ? <span className="mt-1 block text-xs break-words text-ink-2">Missing {p.missing.join(', ')}</span> : null}
               {p.publish_status === 'CHANGES_REQUESTED' && p.review_note ? <span className="mt-1 line-clamp-2 block text-xs break-words text-danger">{p.review_note}</span> : null}
             </span>
           </Link>

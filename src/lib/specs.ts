@@ -1,15 +1,27 @@
 // Product specifications (products.specs jsonb): the structured fields every product page shows first, in this order, then any
 // custom details. Client-safe (used by the product form, the Excel import and the product page). Specs are shown to EVERY
-// internal role, the warehouse included, so they must never carry a price: `specPriceProblem` refuses anything that looks like one.
+// internal role, price-free ones included, so they must never carry a price: `specPriceProblem` refuses anything that looks like one.
+
+export const AVAILABILITY_OPTIONS = ['Ready stock', 'Made to order'] as const;
 
 export const SPEC_FIELDS = [
+  { key: 'availability', label: 'Availability', placeholder: '', max: 40 },
+  { key: 'moq', label: 'MOQ', placeholder: '6 Nos', max: 100 },
+  { key: 'packing', label: 'Packing', placeholder: 'Set of 6 · 2 Boxes', max: 100 },
   { key: 'frame_material', label: 'Frame material', placeholder: 'Powder-coated steel', max: 200 },
   { key: 'leg_base', label: 'Leg / base type', placeholder: 'Metal frame with leg', max: 200 },
   { key: 'dimensions', label: 'Dimensions', placeholder: 'W 45 x D 52 x H 86 cm', max: 200 },
   { key: 'finish', label: 'Finish / upholstery', placeholder: 'Walnut stain, fabric seat', max: 200 },
   { key: 'weight', label: 'Weight', placeholder: '6.5 kg', max: 100 },
   { key: 'warranty', label: 'Warranty', placeholder: '1 year', max: 100 },
+  { key: 'manufacturer', label: 'Manufacturer', placeholder: 'Vinmore', max: 100 },
 ] as const;
+
+/** Read when a product says nothing else. Shown, never stored. */
+export const SPEC_DEFAULTS: Partial<Record<(typeof SPEC_FIELDS)[number]['key'], string>> = {
+  warranty: 'As per product manual / warranty label',
+  manufacturer: 'Vinmore',
+};
 
 export type SpecKey = (typeof SPEC_FIELDS)[number]['key'];
 export const SPEC_KEYS = SPEC_FIELDS.map((f) => f.key) as SpecKey[];
@@ -40,8 +52,8 @@ export function structuredFieldFor(name: string): (typeof SPEC_FIELDS)[number] |
 export type SpecRow = { key: string; label: string; value: string };
 
 /**
- * Rows for the spec table: structured fields in their fixed order, then custom details A to Z. Empty values are dropped and a
- * legacy key fills its structured field only when that field is empty.
+ * Rows for the spec table: structured fields in their fixed order, then custom details A to Z. Empty values are dropped
+ * (warranty and manufacturer fall back to SPEC_DEFAULTS) and a legacy key fills its structured field only when that field is empty.
  */
 export function specRows(specs: Record<string, unknown> | null | undefined): SpecRow[] {
   const s = specs ?? {};
@@ -49,8 +61,9 @@ export function specRows(specs: Record<string, unknown> | null | undefined): Spe
   const rows: SpecRow[] = [];
   const used = new Set<string>();
   for (const f of SPEC_FIELDS) {
-    const legacy = Object.keys(LEGACY_SPEC_KEYS).find((k) => LEGACY_SPEC_KEYS[k] === f.key && text(s[k]));
-    const value = text(s[f.key]) || (legacy ? text(s[legacy]) : '');
+    // An older key, or a custom detail typed with this field's name, stands in for an empty field.
+    const legacy = Object.keys(s).find((k) => k !== f.key && structuredFieldFor(k)?.key === f.key && text(s[k]));
+    const value = text(s[f.key]) || (legacy ? text(s[legacy]) : '') || (SPEC_DEFAULTS[f.key] ?? '');
     used.add(f.key);
     if (legacy && !text(s[f.key])) used.add(legacy);
     if (value) rows.push({ key: f.key, label: f.label, value });
@@ -67,7 +80,7 @@ const PRICE_VALUE = /₹|\b(rs|inr)\.?\s*\d|\/-|\b(mrp|dp|price)\b/i;
 
 /** Specs reach warehouse staff, so a price written into one would leak. Returns a message when a name or value looks like a price. */
 export function specPriceProblem(name: string, value: string): string | null {
-  if (PRICE_NAME.test(name)) return 'Prices go in the price fields. Specifications are shown to warehouse staff.';
-  if (PRICE_VALUE.test(value)) return 'Remove the price: specifications are shown to warehouse staff.';
+  if (PRICE_NAME.test(name)) return 'Prices go in the price fields. Specifications are shown to staff who see no prices.';
+  if (PRICE_VALUE.test(value)) return 'Remove the price: specifications are shown to staff who see no prices.';
   return null;
 }

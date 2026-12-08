@@ -30,7 +30,7 @@ const PORTALS = [
 
 const TILES = [
   { view: 'BOTH', label: 'All brands', note: 'VESLA, Wonderwud and General' },
-  { view: 'GENERAL', label: 'General collection', note: 'General on its own' },
+  { view: 'GENERAL', label: 'General', note: 'General on its own' },
 ] as const satisfies readonly { view: BrandView; label: string; note: string }[];
 
 const pieces = (n: number) => `${n.toLocaleString('en-IN')} ${n === 1 ? 'piece' : 'pieces'}`;

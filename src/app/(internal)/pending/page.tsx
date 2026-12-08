@@ -13,7 +13,7 @@ import { MEDIA_ACCESS, canAccess, pendingTabs, type PendingTab, type RequestRole
 import { requireSession } from '@/lib/auth/session';
 import { awaitsPhotos, getPendingCounts } from '@/lib/pending';
 import type { PendingCounts } from '@/lib/pending-shared';
-import { listProductsForMedia, signImagePaths, type MediaListItem } from '@/lib/products';
+import { listMissingDetails, listProductsForMedia, signImagePaths, type MediaListItem } from '@/lib/products';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { createClient } from '@/lib/supabase/server';
@@ -31,6 +31,7 @@ const TAB: Record<PendingTab, { label: string; heading: string; count: (c: Pendi
   pricing: { label: 'To Price', heading: 'Products Awaiting Pricing', count: (c) => c.productsNeedPricing },
   'staff-photo': { label: 'Staff Photos', heading: 'Staff Awaiting ID Photo', count: (c) => c.staffNeedPhoto },
   'staff-verify': { label: 'Staff Requests', heading: 'New Staff to Verify', count: (c) => c.staffToVerify },
+  details: { label: 'Needs details', heading: 'Live products missing details', count: (c) => c.productsNeedDetails },
   waiting: { label: 'Waiting on Graphics', heading: 'Waiting on Graphics', count: (c) => c.waitingOnGraphics },
   mine: { label: 'My Submissions', heading: 'My Submissions', count: (c) => c.mySubmissions },
 };
@@ -93,6 +94,19 @@ async function Queue({ tab, profile }: { tab: PendingTab; profile: SessionProfil
   if (tab === 'photos') {
     const { products, urls } = await productList(awaitsPhotos);
     return products.length ? <PendingInbox key={tab} kind="products" products={products} urls={urls} /> : <Done title="No product is waiting for photos" />;
+  }
+
+  if (tab === 'details') {
+    const missing = await listMissingDetails();
+    const { products, urls } = await productList((p) => missing.has(p.id), false);
+    return products.length ? (
+      <div className="flex flex-col gap-2">
+        <p className="text-sm text-muted">Already in the catalogue. Open one to add its colour photos, MOQ, packing or availability.</p>
+        <PendingInbox key={tab} kind="products" products={products.map((p) => ({ ...p, missing: missing.get(p.id) }))} urls={urls} />
+      </div>
+    ) : (
+      <Done title="Every live product has its details" />
+    );
   }
 
   if (tab === 'waiting') {

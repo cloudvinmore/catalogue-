@@ -10,6 +10,7 @@ import {
   defaultGstType,
   discountError,
   effectiveDiscountPct,
+  isGstInclusiveTier,
   lineFigures,
   orderTotals,
   round2,
@@ -86,19 +87,19 @@ export async function getOrderSettings(supabase?: Sb): Promise<OrderSettings> {
 /* ----------------------------------------------------------------------------- the open draft */
 
 /** The customer's most recently updated open DRAFT, or null. */
-export async function findOpenDraft(supabase: Sb, customerId: string): Promise<{ id: string; gstType: GstType } | null> {
+export async function findOpenDraft(supabase: Sb, customerId: string): Promise<{ id: string; gstType: GstType; tier: Tier } | null> {
   const { data } = await supabase
     .from('orders_quotes')
-    .select('id, gst_type')
+    .select('id, gst_type, pricing_tier')
     .eq('customer_id', customerId)
     .eq('status', 'DRAFT')
     .order('updated_at', { ascending: false })
     .limit(1)
     .maybeSingle();
-  return data ? { id: data.id as string, gstType: data.gst_type as GstType } : null;
+  return data ? { id: data.id as string, gstType: data.gst_type as GstType, tier: data.pricing_tier as Tier } : null;
 }
 
-type DraftItem = { product_id: string | null; variant_id: string | null; requested_qty: number; discount_type: DiscountType | null; discount_value: unknown };
+type DraftItem = { product_id: string | null; variant_id: string | null };
 
 /**
  * The open draft with its lines in one query, shared by the layout's badge and the product page within one render.
@@ -108,7 +109,7 @@ const readOpenDraft = cache(async (customerId: string): Promise<{ id: string; it
   const supabase = await createClient();
   const { data } = await supabase
     .from('orders_quotes')
-    .select('id, order_items(product_id, variant_id, requested_qty, discount_type, discount_value)')
+    .select('id, order_items(product_id, variant_id)')
     .eq('customer_id', customerId)
     .eq('status', 'DRAFT')
     .order('updated_at', { ascending: false })
@@ -122,27 +123,41 @@ export async function draftItemCount(customerId: string): Promise<number> {
   return (await readOpenDraft(customerId))?.items.length ?? 0;
 }
 
-/** What the negotiation strip needs to prefill: the lines already in the open draft (no prices). */
+/** Which colours of this product are already in the open draft (ids only, no prices). */
 export async function draftLinesFor(customerId: string, productId: string) {
   const draft = await readOpenDraft(customerId);
-  const lines: Record<string, { qty: number; discountType: DiscountType | null; discountValue: number }> = {};
-  for (const r of draft?.items ?? []) {
-    if (r.product_id === productId && r.variant_id) lines[r.variant_id] = { qty: r.requested_qty, discountType: r.discount_type, discountValue: num(r.discount_value) };
-  }
-  return { draftId: draft?.id ?? null, itemCount: draft?.items.length ?? 0, lines };
+  const variantIds = (draft?.items ?? []).flatMap((r) => (r.product_id === productId && r.variant_id ? [r.variant_id] : []));
+  return { draftId: draft?.id ?? null, variantIds };
 }
 
-/** Recompute and store the draft's totals from its stored lines. */
+/**
+ * Recompute and store a draft's totals (and each line's taxable value) from its stored lines. Drafts only: a sent
+ * quotation or a PI keeps exactly what it was issued with.
+ */
 export async function recalcOrder(supabase: Sb, orderId: string): Promise<void> {
   const [{ data: order }, { data: items }] = await Promise.all([
-    supabase.from('orders_quotes').select('gst_type, status').eq('id', orderId).maybeSingle(),
-    supabase.from('order_items').select('requested_qty, base_unit_price, net_unit_price, gst_rate').eq('order_id', orderId),
+    supabase.from('orders_quotes').select('gst_type, status, pricing_tier').eq('id', orderId).maybeSingle(),
+    supabase.from('order_items').select('id, requested_qty, base_unit_price, net_unit_price, gst_rate, line_total').eq('order_id', orderId),
   ]);
   if (!order) throw new OrderError('Order not found.', 404);
-  const totals = orderTotals(
-    ((items ?? []) as Row[]).map((i) => ({ base: num(i.base_unit_price), qty: i.requested_qty, netUnit: num(i.net_unit_price), gstRate: num(i.gst_rate) })),
-    order.gst_type as GstType,
-  );
+  if (order.status !== 'DRAFT') return;
+  const inclusive = isGstInclusiveTier(order.pricing_tier as Tier);
+  const lines = ((items ?? []) as Row[]).map((i) => ({
+    id: i.id as string,
+    stored: num(i.line_total),
+    base: num(i.base_unit_price),
+    qty: i.requested_qty as number,
+    netUnit: num(i.net_unit_price),
+    gstRate: num(i.gst_rate),
+  }));
+  // A draft saved before MRP became GST-inclusive still holds the old taxable value on its lines.
+  for (const l of lines) {
+    const taxable = orderTotals([l], order.gst_type as GstType, inclusive).taxable;
+    if (Math.round(taxable * 100) === Math.round(l.stored * 100)) continue;
+    const { error } = await supabase.from('order_items').update({ line_total: taxable }).eq('id', l.id);
+    if (error) throw dbFail(error);
+  }
+  const totals = orderTotals(lines, order.gst_type as GstType, inclusive);
   const { error } = await supabase
     .from('orders_quotes')
     .update({ subtotal: totals.subtotal, item_discount_total: totals.itemDiscountTotal, gst_amount: totals.gstAmount, grand_total: totals.grandTotal, balance_payable: totals.grandTotal })
@@ -220,10 +235,10 @@ export async function addItemToDraft(viewer: Viewer, raw: AddItemInput): Promise
       .select('id')
       .single();
     if (error || !created) throw dbFail(error ?? { message: 'insert failed' });
-    draft = { id: created.id as string, gstType };
+    draft = { id: created.id as string, gstType, tier };
   }
 
-  const fig = lineFigures({ base, qty: input.qty, discountType, discountValue: input.discount_value, gstRate: num(p.gst_rate) });
+  const fig = lineFigures({ base, qty: input.qty, discountType, discountValue: input.discount_value, gstRate: num(p.gst_rate), gstInclusive: isGstInclusiveTier(draft.tier) });
   const row = {
     order_id: draft.id,
     product_id: input.product_id,
@@ -375,7 +390,7 @@ export async function repriceDraftOrder(profile: SessionProfile, orderId: string
       const most = Math.max(cap, pctOf(storedDiscount(line.row)));
       if (pctOf({ base: rate, type, value }) > most) value = round2((rate * most) / 100);
     }
-    const fig = lineFigures({ base: rate, qty: line.row.requested_qty as number, discountType: type, discountValue: value, gstRate: num(line.row.gst_rate) });
+    const fig = lineFigures({ base: rate, qty: line.row.requested_qty as number, discountType: type, discountValue: value, gstRate: num(line.row.gst_rate), gstInclusive: isGstInclusiveTier(tier) });
     const { error } = await supabase
       .from('order_items')
       .update({ base_unit_price: rate, discount_value: value, net_unit_price: fig.netUnit, line_total: fig.lineTotal })
@@ -463,10 +478,31 @@ export async function loadOrder(id: string): Promise<OrderView | null> {
 
   const gstType = order.gst_type as GstType;
   const counted = lines.filter((l) => l.qty > 0);
-  const computed = orderTotals(counted.map((l) => ({ base: l.base, qty: l.qty, netUnit: l.netUnit, gstRate: l.gstRate })), gstType);
-  // Locked documents show exactly what was stored at lock time.
-  const totals = isLockedStatus(status)
-    ? { ...computed, subtotal: num(order.subtotal), itemDiscountTotal: num(order.item_discount_total), gstAmount: num(order.gst_amount), grandTotal: num(order.grand_total) }
+  // A draft takes today's basis. An issued document keeps the one it was written with: MRP quotations sent before MRP
+  // became GST-inclusive stored net x qty as the taxable value, newer ones store less than that. PIs are all older.
+  const mrpTier = isGstInclusiveTier(order.pricing_tier as Tier);
+  const gstInclusive =
+    status === 'DRAFT'
+      ? mrpTier
+      : mrpTier &&
+        (status === 'QUOTATION_SENT' || status === 'CANCELLED') &&
+        lines.some((l) => Math.round(l.lineTotal * 100) < Math.round(l.netUnit * 100) * l.requestedQty);
+  const computed = orderTotals(counted.map((l) => ({ base: l.base, qty: l.qty, netUnit: l.netUnit, gstRate: l.gstRate })), gstType, gstInclusive);
+  // Issued documents show exactly what was stored when they were issued, never a recomputation.
+  const issued = isLockedStatus(status) || status === 'QUOTATION_SENT' || status === 'CANCELLED';
+  const storedGstP = Math.round(num(order.gst_amount) * 100);
+  const totals = issued
+    ? {
+        ...computed,
+        subtotal: num(order.subtotal),
+        itemDiscountTotal: num(order.item_discount_total),
+        gstAmount: num(order.gst_amount),
+        grandTotal: num(order.grand_total),
+        taxable: round2(num(order.grand_total) - num(order.gst_amount)),
+        cgst: gstType === 'INTRA_STATE' ? Math.floor(storedGstP / 2) / 100 : 0,
+        sgst: gstType === 'INTRA_STATE' ? (storedGstP - Math.floor(storedGstP / 2)) / 100 : 0,
+        igst: gstType === 'INTER_STATE' ? num(order.gst_amount) : 0,
+      }
     : computed;
 
   const c = order.customer as Row;
@@ -603,7 +639,7 @@ export async function runOrderOp(profile: SessionProfile, orderId: string, op: O
       if (op.discount_value > 0) {
         assertWithinCap(await discountLimit(profile), { base: num(item.base_unit_price), type, value: op.discount_value }, storedDiscount(item));
       }
-      const fig = lineFigures({ base: num(item.base_unit_price), qty: op.qty, discountType: type, discountValue: op.discount_value, gstRate: num(item.gst_rate) });
+      const fig = lineFigures({ base: num(item.base_unit_price), qty: op.qty, discountType: type, discountValue: op.discount_value, gstRate: num(item.gst_rate), gstInclusive: isGstInclusiveTier(order.tier) });
       const { error } = await supabase
         .from('order_items')
         .update({ requested_qty: op.qty, discount_type: op.discount_value > 0 ? type : null, discount_value: op.discount_value, net_unit_price: fig.netUnit, line_total: fig.lineTotal })
@@ -663,10 +699,10 @@ export async function runOrderOp(profile: SessionProfile, orderId: string, op: O
   }
 }
 
-type OrderRow = { id: string; status: OrderStatus };
+type OrderRow = { id: string; status: OrderStatus; tier: Tier };
 
 async function loadOrderRow(supabase: Sb, id: string): Promise<OrderRow> {
-  const { data } = await supabase.from('orders_quotes').select('id, status').eq('id', id).maybeSingle();
+  const { data } = await supabase.from('orders_quotes').select('id, status, pricing_tier').eq('id', id).maybeSingle();
   if (!data) throw new OrderError('Order not found.', 404);
-  return data as OrderRow;
+  return { id: data.id as string, status: data.status as OrderStatus, tier: data.pricing_tier as Tier };
 }

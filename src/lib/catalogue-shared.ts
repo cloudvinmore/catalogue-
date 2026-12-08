@@ -48,7 +48,7 @@ export const BRAND_VIEW_LABEL: Record<BrandView, string> = {
   WESTLA: BRAND_DISPLAY.WESTLA.name,
   WONDERWOOD: BRAND_DISPLAY.WONDERWOOD.name,
   BOTH: 'All brands',
-  GENERAL: 'General only',
+  GENERAL: 'General',
 };
 
 /**

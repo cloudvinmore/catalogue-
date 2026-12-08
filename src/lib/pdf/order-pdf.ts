@@ -101,7 +101,7 @@ export async function buildOrderPdf(order: OrderView, settings: OrderSettings): 
         { key: 'qty', label: 'Qty', w: 12, align: 'right' },
         { key: 'rate', label: 'Rate', w: 24, align: 'right' },
         { key: 'disc', label: 'Discount', w: 26, align: 'right' },
-        { key: 'net', label: 'Net amount', w: 28, align: 'right' },
+        { key: 'net', label: order.totals.gstInclusive ? 'Amount incl. GST' : 'Net amount', w: 28, align: 'right' },
       ];
   const xs: number[] = [];
   cols.reduce((x, col) => (xs.push(x), x + col.w), M);
@@ -133,16 +133,17 @@ export async function buildOrderPdf(order: OrderView, settings: OrderSettings): 
     const itemLines = doc.splitTextToSize(`${l.name}${l.color ? ` (${l.color})` : ''}`, textMaxW) as string[];
     const rowH = Math.max(THUMB + 4, 4.2 * itemLines.length + 6.5);
     ensure(rowH + 1.5);
-    const gst = orderTotals([{ base: l.base, qty: l.qty, netUnit: l.netUnit, gstRate: l.gstRate }], 'INTRA_STATE').gstAmount;
+    const one = orderTotals([{ base: l.base, qty: l.qty, netUnit: l.netUnit, gstRate: l.gstRate }], 'INTRA_STATE', order.totals.gstInclusive);
     const cells: Record<string, string> = {
       n: String(idx + 1),
       qty: String(l.qty),
       rate: formatRsPlain(l.base),
       disc: discText(l),
-      net: formatRsPlain(l.lineTotal),
+      // GST-inclusive documents price each line with its GST inside; the others show the taxable value.
+      net: formatRsPlain(order.totals.gstInclusive ? one.taxable + one.gstAmount : l.lineTotal),
       taxable: formatRsPlain(l.lineTotal),
       gstp: `${l.gstRate}%`,
-      gst: formatRsPlain(gst),
+      gst: formatRsPlain(one.gstAmount),
     };
     cols.forEach((col, i) => {
       if (col.key === 'item') return;
@@ -189,7 +190,7 @@ export async function buildOrderPdf(order: OrderView, settings: OrderSettings): 
     text(value, RIGHT, y, { size: o.big ? 10.5 : 9, bold: o.bold, color: o.color ?? INK, align: 'right' });
     y += o.big ? 7 : 5.2;
   };
-  sumLine('Subtotal (list value)', formatRsPlain(t.subtotal));
+  sumLine(t.gstInclusive ? 'Subtotal (GST included)' : 'Subtotal (list value)', formatRsPlain(t.subtotal));
   if (t.itemDiscountTotal > 0) sumLine('Item discounts', `- ${formatRsPlain(t.itemDiscountTotal)}`);
   sumLine('Taxable value', formatRsPlain(t.taxable));
   if (order.gstType === 'INTRA_STATE') {
@@ -233,6 +234,10 @@ export async function buildOrderPdf(order: OrderView, settings: OrderSettings): 
     y += bodyLines.length * 3.8;
   };
 
+  if (!isPI) {
+    const rates = t.byRate.length === 1 ? ` ${t.byRate[0].rate}%` : '';
+    block('GST', t.gstInclusive ? 'Rates are MRP and include GST.' : `Rates are before tax: GST${rates} is added to the taxable value.`);
+  }
   if (order.notes) block('NOTES', order.notes);
   if (!isPI) {
     block('DISCLAIMER', settings.disclaimer);

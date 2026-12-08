@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ImageOff, Minus, Plus, Trash2 } from 'lucide-react';
-import { discountError, formatRupees, lineFigures, type DiscountType } from '@/lib/money';
+import { discountError, formatRupees, gstBasisLabel, lineFigures, type DiscountType } from '@/lib/money';
 import { patchOrder } from '@/lib/orders-client';
 import type { OrderLine } from '@/lib/orders-shared';
 import { cn } from '@/lib/utils';
@@ -21,12 +21,12 @@ function Thumb({ url, name }: { url: string | null; name: string }) {
 const discountLabel = (l: OrderLine) => (l.discountValue > 0 ? (l.discountType === 'PERCENT' ? `${l.discountValue}% off` : `${formatRupees(l.discountValue)} off each`) : 'No discount');
 
 /** Draft: every line is editable and saves itself a moment after you stop typing. */
-export function EditableLines({ orderId, items }: { orderId: string; items: OrderLine[] }) {
+export function EditableLines({ orderId, items, gstInclusive }: { orderId: string; items: OrderLine[]; gstInclusive: boolean }) {
   if (items.length === 0) {
     return (
       <div className="rounded-panel border border-line bg-surface px-6 py-12 text-center">
         <p className="font-display text-[24px] leading-tight font-medium">This draft is empty.</p>
-        <p className="mt-2 text-sm text-muted">Open a product and use Add to draft.</p>
+        <p className="mt-2 text-sm text-muted">Open a product and use Add to quote.</p>
       </div>
     );
   }
@@ -35,14 +35,14 @@ export function EditableLines({ orderId, items }: { orderId: string; items: Orde
       {items.map((l) => (
         // keyed by rate too: a price update remounts the row, so its quantity and discount fields start from the new line
         <li key={`${l.id}:${l.base}`}>
-          <EditableLine orderId={orderId} line={l} />
+          <EditableLine orderId={orderId} line={l} gstInclusive={gstInclusive} />
         </li>
       ))}
     </ul>
   );
 }
 
-function EditableLine({ orderId, line }: { orderId: string; line: OrderLine }) {
+function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: OrderLine; gstInclusive: boolean }) {
   const router = useRouter();
   const [qty, setQty] = useState(line.requestedQty);
   const [type, setType] = useState<DiscountType>(line.discountType ?? 'PERCENT');
@@ -59,7 +59,7 @@ function EditableLine({ orderId, line }: { orderId: string; line: OrderLine }) {
 
   const discount = value === '' ? 0 : Number(value);
   const problem = Number.isFinite(discount) ? discountError(line.base, type, discount) : 'Enter a number.';
-  const fig = lineFigures({ base: line.base, qty, discountType: type, discountValue: Number.isFinite(discount) ? discount : 0, gstRate: line.gstRate });
+  const fig = lineFigures({ base: line.base, qty, discountType: type, discountValue: Number.isFinite(discount) ? discount : 0, gstRate: line.gstRate, gstInclusive });
 
   useEffect(() => {
     if (first.current) {
@@ -102,7 +102,9 @@ function EditableLine({ orderId, line }: { orderId: string; line: OrderLine }) {
             {line.color ? `${line.color}, ` : ''}
             <span className="tracking-[0.04em] tabular-nums">{line.sku}</span>
           </p>
-          <p className="mt-1 text-sm text-muted tabular-nums">Rate {formatRupees(line.base)}</p>
+          <p className="mt-1 text-sm text-muted tabular-nums">
+            Rate {formatRupees(line.base)} · {gstBasisLabel(gstInclusive, line.gstRate)}
+          </p>
         </div>
         <button
           type="button"
@@ -141,6 +143,9 @@ function EditableLine({ orderId, line }: { orderId: string; line: OrderLine }) {
         </div>
 
         <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold text-ink-2" aria-hidden>
+            Discount
+          </span>
           <div role="group" aria-label="Discount type" className="inline-flex rounded-full border border-line-strong bg-surface p-0.5">
             {(['PERCENT', 'FIXED'] as const).map((t) => (
               <button
@@ -176,7 +181,7 @@ function EditableLine({ orderId, line }: { orderId: string; line: OrderLine }) {
           <p className="text-xs text-muted tabular-nums">
             {formatRupees(fig.netUnit)} each{fig.discountPerUnit > 0 ? `, ${formatRupees(fig.discountPerUnit)} off` : ''}
           </p>
-          <p key={fig.lineTotal} className="tick-in text-lg font-semibold text-ink tabular-nums">{formatRupees(fig.lineTotal)}</p>
+          <p key={fig.netTotal} className="tick-in text-lg font-semibold text-ink tabular-nums">{formatRupees(fig.netTotal)}</p>
         </div>
       </div>
 
@@ -188,7 +193,7 @@ function EditableLine({ orderId, line }: { orderId: string; line: OrderLine }) {
 }
 
 /** Quotation and PI: lines as they appear on the document. */
-export function ReadOnlyLines({ items, showRequested }: { items: OrderLine[]; showRequested: boolean }) {
+export function ReadOnlyLines({ items, showRequested, gstInclusive }: { items: OrderLine[]; showRequested: boolean; gstInclusive: boolean }) {
   return (
     <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
       {items.map((l) => {
@@ -212,7 +217,12 @@ export function ReadOnlyLines({ items, showRequested }: { items: OrderLine[]; sh
                 </p>
               ) : null}
             </div>
-            <p className={cn('shrink-0 text-right text-[15px] font-semibold text-ink tabular-nums', l.qty === 0 && 'text-muted line-through')}>{formatRupees(l.lineTotal)}</p>
+            <div className="shrink-0 text-right">
+              <p className={cn('text-[15px] font-semibold text-ink tabular-nums', l.qty === 0 && 'text-muted line-through')}>
+                {formatRupees(gstInclusive ? lineFigures({ base: l.base, qty: l.qty, discountType: l.discountType, discountValue: l.discountValue, gstRate: l.gstRate }).netTotal : l.lineTotal)}
+              </p>
+              <p className="text-[11px] text-muted">{gstBasisLabel(gstInclusive, l.gstRate)}</p>
+            </div>
           </li>
         );
       })}

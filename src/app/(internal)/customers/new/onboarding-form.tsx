@@ -59,7 +59,6 @@ export function OnboardingForm({
   const [billing, setBilling] = useState('');
   const [shipSame, setShipSame] = useState(true);
   const [shipping, setShipping] = useState('');
-  const [hasSalesman, setHasSalesman] = useState(false);
   const [salesman, setSalesman] = useState('');
   const [note, setNote] = useState('');
   const [brand, setBrand] = useState<SessionBrand | ''>('');
@@ -224,14 +223,14 @@ export function OnboardingForm({
       const res = await startCustomerSession(id, b2b ? brand || undefined : undefined, { next, channel });
       if (res.ok) {
         draft.done();
-        showFlash('Visit started');
+        showFlash('Session started');
         router.push(res.data.redirect);
       }
       else setMatchError(res.error);
     });
   }
 
-  const saveLabel = useBusyLabel(saving, quick ? 'Saving the lead…' : 'Saving customer and starting the visit…', 'Save and open catalogue');
+  const saveLabel = useBusyLabel(saving, quick ? 'Saving the lead…' : 'Saving customer and starting the session…', 'Save and open catalogue');
 
   function save() {
     setError(null);
@@ -250,7 +249,7 @@ export function OnboardingForm({
       billing_address: billing,
       shipping_same: shipSame,
       shipping_address: shipping,
-      assigned_salesman_id: b2b && hasSalesman ? salesman : '',
+      assigned_salesman_id: b2b ? salesman : '',
       card_front_url: cards.front?.path ?? '',
       card_back_url: cards.back?.path ?? '',
       brand: brandChoice,
@@ -268,7 +267,7 @@ export function OnboardingForm({
       const res = await createCustomerAndStartVisit(parsed.data, next);
       if (res.ok) {
         draft.done();
-        showFlash(quick ? `Saved ${fullName.trim()}. Complete their profile later from Customers.` : `Visit started for ${fullName.trim()}`);
+        showFlash(quick ? `Saved ${fullName.trim()}. Complete their profile later from Customers.` : `Session started for ${fullName.trim()}`);
         return router.push(res.data.redirect);
       }
       setError(res.error);
@@ -285,74 +284,6 @@ export function OnboardingForm({
       {draft.restored && draftNote ? <DraftRestoredNote onDiscard={discardDraft} onDismiss={() => setDraftNote(false)} /> : null}
 
       <div ref={formRef} className="flex flex-col gap-5 rounded-panel border border-line bg-surface p-5 sm:p-7">
-        <Field label="Name" error={fieldErrors.full_name || undefined}>
-          <Input
-            value={fullName}
-            onChange={(e) => {
-              setFullName(e.target.value);
-              fix('full_name');
-              setTextSource('name');
-              setDismissedQuery(null);
-            }}
-            autoComplete="off"
-            placeholder="Full name"
-            className="h-12 text-base"
-            autoFocus
-          />
-        </Field>
-
-        <Field label="Mobile number" hint="Spaces, hyphens and +91 are fine" error={fieldErrors.mobile_number || undefined}>
-          <Input
-            value={mobile}
-            onChange={(e) => {
-              setMobile(e.target.value);
-              fix('mobile_number');
-            }} inputMode="tel" autoComplete="off" placeholder="98470 12345" className="h-12 text-base tabular-nums" />
-        </Field>
-
-        {quick ? null : (
-        <div className="flex flex-col gap-2.5">
-          <Checkbox label="WhatsApp number is the same as mobile" checked={waSame} onChange={(e) => setWaSame(e.target.checked)} />
-          {!waSame ? (
-            <Field label="WhatsApp number" error={fieldErrors.whatsapp_number || undefined}>
-              <Input
-                value={whatsapp}
-                onChange={(e) => {
-                  setWhatsapp(e.target.value);
-                  fix('whatsapp_number');
-                }} inputMode="tel" autoComplete="off" className="h-12 text-base tabular-nums" />
-            </Field>
-          ) : null}
-        </div>
-
-        )}
-
-        {quick && !b2b ? null : (
-        <Field label="Business or firm name" hint="Skip this for a walk-in retail buyer" error={fieldErrors.business_name || undefined}>
-          <Input
-            value={business}
-            onChange={(e) => {
-              setBusiness(e.target.value);
-              setTextSource('business');
-              setDismissedQuery(null);
-            }}
-            autoComplete="off"
-            className="h-12 text-base"
-          />
-        </Field>
-
-        )}
-
-        <AlreadyVisitedSuggestions
-          next={next}
-          suggestions={suggestions.filter((s) => s.id !== match?.id)}
-          hidden={dismissedQuery === activeTextQuery || activeTextQuery.length < 2}
-          starting={starting}
-          error={matchError}
-          onStart={startExisting}
-          onDismiss={() => setDismissedQuery(activeTextQuery)}
-        />
-
         <fieldset className="flex flex-col gap-2.5">
           <legend className="mb-1 text-[13px] font-semibold text-ink-2">Customer type</legend>
           <div
@@ -450,6 +381,74 @@ export function OnboardingForm({
           </div>
         ) : null}
 
+        {quick && !b2b ? null : (
+        <Field label="Business or firm name" hint="Skip this for a walk-in retail buyer" error={fieldErrors.business_name || undefined}>
+          <Input
+            value={business}
+            onChange={(e) => {
+              setBusiness(e.target.value);
+              setTextSource('business');
+              setDismissedQuery(null);
+            }}
+            autoComplete="off"
+            className="h-12 text-base"
+          />
+        </Field>
+
+        )}
+
+        <Field label="Contact name" error={fieldErrors.full_name || undefined}>
+          <Input
+            value={fullName}
+            onChange={(e) => {
+              setFullName(e.target.value);
+              fix('full_name');
+              setTextSource('name');
+              setDismissedQuery(null);
+            }}
+            autoComplete="off"
+            placeholder="Full name"
+            className="h-12 text-base"
+            autoFocus={quick}
+          />
+        </Field>
+
+        <Field label="Mobile number" hint="Spaces, hyphens and +91 are fine" error={fieldErrors.mobile_number || undefined}>
+          <Input
+            value={mobile}
+            onChange={(e) => {
+              setMobile(e.target.value);
+              fix('mobile_number');
+            }} inputMode="tel" autoComplete="off" placeholder="98470 12345" className="h-12 text-base tabular-nums" />
+        </Field>
+
+        {quick ? null : (
+        <div className="flex flex-col gap-2.5">
+          <Checkbox label="WhatsApp number is the same as mobile" checked={waSame} onChange={(e) => setWaSame(e.target.checked)} />
+          {!waSame ? (
+            <Field label="WhatsApp number" error={fieldErrors.whatsapp_number || undefined}>
+              <Input
+                value={whatsapp}
+                onChange={(e) => {
+                  setWhatsapp(e.target.value);
+                  fix('whatsapp_number');
+                }} inputMode="tel" autoComplete="off" className="h-12 text-base tabular-nums" />
+            </Field>
+          ) : null}
+        </div>
+
+        )}
+
+        <AlreadyVisitedSuggestions
+          next={next}
+          suggestions={suggestions.filter((s) => s.id !== match?.id)}
+          hidden={dismissedQuery === activeTextQuery || activeTextQuery.length < 2}
+          starting={starting}
+          error={matchError}
+          onStart={startExisting}
+          onDismiss={() => setDismissedQuery(activeTextQuery)}
+        />
+
         {quick ? null : (
         <>
         <Field label="Billing address" error={fieldErrors.billing_address || undefined}>
@@ -465,21 +464,16 @@ export function OnboardingForm({
         </div>
 
         {b2b ? (
-          <div className="flex flex-col gap-2.5">
-            <Checkbox label="An INDFURN salesman is already assigned" checked={hasSalesman} onChange={(e) => setHasSalesman(e.target.checked)} />
-            {hasSalesman ? (
-              <Field label="Sales executive">
-                <Select value={salesman} onChange={(e) => setSalesman(e.target.value)}>
-                  <option value="">None</option>
-                  {executives.map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.full_name}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            ) : null}
-          </div>
+          <Field label="Assigned salesperson">
+            <Select value={salesman} onChange={(e) => setSalesman(e.target.value)}>
+              <option value="">None</option>
+              {executives.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.full_name}
+                </option>
+              ))}
+            </Select>
+          </Field>
         ) : null}
 
         <VisitingCardFields cards={cards} />
@@ -537,7 +531,7 @@ export function OnboardingForm({
           {error}{' '}
           {existingId ? (
             <button type="button" className="font-semibold underline underline-offset-4" onClick={() => startExisting(existingId)} disabled={starting}>
-              Start a new visit for them
+              Start a session for them
             </button>
           ) : null}
         </Alert>
@@ -612,7 +606,7 @@ function AlreadyVisitedSuggestions({
                 <ChevronRight className="size-4 shrink-0 text-muted group-hover:text-ink" aria-hidden />
               </Link>
               <Button type="button" size="sm" onClick={() => onStart(s.id)} disabled={starting}>
-                {starting ? <Loader2 className="animate-spin" /> : null} Start visit
+                {starting ? <Loader2 className="animate-spin" /> : null} Start session
               </Button>
             </li>
           );

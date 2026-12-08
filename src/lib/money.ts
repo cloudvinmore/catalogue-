@@ -69,13 +69,16 @@ export function amountInWordsINR(value: number): string {
 }
 
 /* ------------------------------------------------------------------------------------------------
- * Orders (Milestone 5). Prices are GST-EXCLUSIVE ("GST extra"):
+ * Orders. The GST basis follows the price tier (see `isGstInclusiveTier`):
+ *   MRP lines INCLUDE GST      gross = net unit * qty; taxable = round2(gross / (1 + r)); GST = gross - taxable
+ *   Dealer price lines are + GST   taxable = net unit * qty; GST = round2(taxable * r)
+ * and in both cases:
  *   net unit    = base minus the manual discount (PERCENT of base, or FIXED rupees off EACH unit)
- *   line total  = net unit * qty                      (taxable value)
- *   line GST    = line total * gst_rate / 100         (rounded per line)
+ *   line total  = the taxable value (what order_items.line_total stores)
  *   subtotal    = sum(base * qty)                     (list value before discounts)
- *   discounts   = subtotal - sum(line totals)
+ *   discounts   = subtotal - sum(net unit * qty)
  *   grand total = sum(line totals) + GST
+ * Documents already sent are never recomputed on a new basis: their basis is read back from the stored lines.
  * Everything is computed in integer paise so the browser preview and the server always agree to the paisa.
  * The server recomputes every figure from the database; nothing a client sends is trusted.
  * ---------------------------------------------------------------------------------------------- */
@@ -110,38 +113,56 @@ export function netUnitPrice(base: number, type: DiscountType | null, value: num
   return rupees(Math.max(0, b - paise(value)));
 }
 
-export type LineInput = { base: number; qty: number; discountType: DiscountType | null; discountValue: number; gstRate: number };
+/** MRP is quoted with GST inside it; dealer price has GST added on top. */
+export const isGstInclusiveTier = (tier: 'DP' | 'MRP') => tier === 'MRP';
+
+/** The price label that goes with the basis: "GST included" or "+ GST 18%". */
+export const gstBasisLabel = (inclusive: boolean, gstRate: number) => (inclusive ? 'GST included' : `+ GST ${gstRate}%`);
+
+/** Taxable value and GST (in paise) of one line's net amount, on either basis. */
+function splitGst(netP: number, gstRate: number, inclusive: boolean): { taxableP: number; gstP: number } {
+  if (!inclusive) return { taxableP: netP, gstP: divRound(netP * paise(gstRate), 10000) };
+  const taxableP = divRound(netP * 10000, 10000 + paise(gstRate));
+  return { taxableP, gstP: netP - taxableP };
+}
+
+export type LineInput = { base: number; qty: number; discountType: DiscountType | null; discountValue: number; gstRate: number; gstInclusive?: boolean };
 export type LineFigures = {
   netUnit: number;
   /** Discount per unit in rupees. */
   discountPerUnit: number;
-  /** Taxable value: net unit * qty. */
+  /** Taxable value (excludes GST on both bases). */
   lineTotal: number;
+  /** What the line is priced at: net unit * qty (with GST inside for MRP, without it for dealer price). */
+  netTotal: number;
   /** base * qty before the discount. */
   listTotal: number;
   gst: number;
-  /** lineTotal + gst. */
+  /** lineTotal + gst: what the customer pays for the line. */
   withGst: number;
 };
 
 export function lineFigures(l: LineInput): LineFigures {
   const qty = Math.max(0, Math.floor(l.qty));
   const netUnit = netUnitPrice(l.base, l.discountType, l.discountValue);
-  const lineP = paise(netUnit) * qty;
-  const gstP = divRound(lineP * paise(l.gstRate), 10000);
+  const netP = paise(netUnit) * qty;
+  const { taxableP, gstP } = splitGst(netP, l.gstRate, Boolean(l.gstInclusive));
   return {
     netUnit,
     discountPerUnit: rupees(paise(l.base) - paise(netUnit)),
-    lineTotal: rupees(lineP),
+    lineTotal: rupees(taxableP),
+    netTotal: rupees(netP),
     listTotal: rupees(paise(l.base) * qty),
     gst: rupees(gstP),
-    withGst: rupees(lineP + gstP),
+    withGst: rupees(taxableP + gstP),
   };
 }
 
 export type OrderTotals = {
   subtotal: number;
   itemDiscountTotal: number;
+  /** MRP documents: the rates already contain the GST. */
+  gstInclusive: boolean;
   /** Sum of line totals (taxable value). */
   taxable: number;
   gstAmount: number;
@@ -153,16 +174,22 @@ export type OrderTotals = {
   byRate: { rate: number; taxable: number; gst: number }[];
 };
 
-export function orderTotals(lines: { base: number; qty: number; netUnit: number; gstRate: number }[], gstType: GstType): OrderTotals {
+export function orderTotals(
+  lines: { base: number; qty: number; netUnit: number; gstRate: number }[],
+  gstType: GstType,
+  gstInclusive = false,
+): OrderTotals {
   let subtotalP = 0;
+  let netTotalP = 0;
   let taxableP = 0;
   let gstP = 0;
   const groups = new Map<number, { taxable: number; gst: number }>();
   for (const l of lines) {
     const qty = Math.max(0, Math.floor(l.qty));
-    const lineP = paise(l.netUnit) * qty;
-    const lineGstP = divRound(lineP * paise(l.gstRate), 10000);
+    const netP = paise(l.netUnit) * qty;
+    const { taxableP: lineP, gstP: lineGstP } = splitGst(netP, l.gstRate, gstInclusive);
     subtotalP += paise(l.base) * qty;
+    netTotalP += netP;
     taxableP += lineP;
     gstP += lineGstP;
     const g = groups.get(l.gstRate) ?? { taxable: 0, gst: 0 };
@@ -174,7 +201,8 @@ export function orderTotals(lines: { base: number; qty: number; netUnit: number;
   const sgstP = gstType === 'INTRA_STATE' ? gstP - cgstP : 0;
   return {
     subtotal: rupees(subtotalP),
-    itemDiscountTotal: rupees(subtotalP - taxableP),
+    itemDiscountTotal: rupees(subtotalP - netTotalP),
+    gstInclusive,
     taxable: rupees(taxableP),
     gstAmount: rupees(gstP),
     cgst: rupees(cgstP),

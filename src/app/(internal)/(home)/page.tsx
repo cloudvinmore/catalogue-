@@ -31,7 +31,7 @@ export const dynamic = 'force-dynamic';
 type Action = { href: string; label: string; icon: typeof Boxes; cap: Capability; className?: string };
 
 const tools: Action[] = [
-  { href: '/customers/new', label: 'New customer visit', icon: UserPlus, cap: 'customers' },
+  { href: '/customers/new', label: 'Add customer', icon: UserPlus, cap: 'customers' },
   { href: '/scan', label: 'Scan QR', icon: ScanLine, cap: 'scan' },
   { href: '/orders', label: 'Orders', icon: ClipboardList, cap: 'orders' },
   { href: '/customers', label: 'Customers', icon: Contact, cap: 'customers' },
@@ -39,7 +39,7 @@ const tools: Action[] = [
 ];
 
 const manage: Action[] = [
-  { href: '/admin/scoreboard', label: 'Scoreboard & Audit', icon: Trophy, cap: 'scoreboard' },
+  { href: '/admin/scoreboard', label: 'Scoreboard & audit', icon: Trophy, cap: 'scoreboard' },
   { href: '/pending', label: 'Pending', icon: Inbox, cap: 'pending' },
   { href: '/admin/leads', label: 'Expo leads', icon: ArrowRightFromLine, cap: 'leads' },
   { href: '/admin/products', label: 'Products', icon: Boxes, cap: 'manageMedia' },
@@ -116,7 +116,6 @@ async function CustomerBarSection({ viewer, catalogueHref }: { viewer: Viewer; c
       full_name: customer.full_name,
       business_name: customer.business_name,
       segment: customer.segment,
-      gst_health_status: customer.gst_health_status,
       ...facts,
     };
   }
@@ -150,10 +149,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   if (!viewer) redirect('/login');
   const { profile } = viewer;
   const first = profile.full_name.split(/\s+/)[0];
-  const roleSubtitle =
-    profile.department && profile.department !== ROLE_LABEL[profile.role]
-      ? `${ROLE_LABEL[profile.role]} · ${profile.department}`
-      : (profile.designation ?? ROLE_LABEL[profile.role]);
+  const roleSubtitle = profile.designation ?? ROLE_LABEL[profile.role];
   const missing = PERMISSIONS.includes(denied as Permission) ? PERMISSION_LABEL[denied as Permission].label : null;
   // A refused page lands here. Name the switch, say who controls it, and offer the person's own start screen (always allowed).
   const homeRoute = getStartScreenForUser(profile);
@@ -279,7 +275,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   const exploreHref = viewer.customer ? `/catalogue?brand=${view}` : '/catalogue';
 
-  // "New customer visit" sits in the customer bar below the hero, so it is not repeated in the quick links.
+  // "Add customer" sits in the customer bar below the hero, so it is not repeated in the quick links.
   const quickTools = placed(tools.filter((a) => can(profile, a.cap) && !(canCustomers && a.href === '/customers/new')));
   const manageActions = graphics ? [] : placed(manage.filter((a) => can(profile, a.cap)));
   const manageTitle = manageActions.some((a) => a.cap !== 'manageProducts' && a.cap !== 'manageMedia' && a.cap !== 'qrStudio') ? 'Manage the catalogue and team' : 'Manage the catalogue';

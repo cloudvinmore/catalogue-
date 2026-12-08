@@ -13,7 +13,7 @@ export function RecentStrip({ cards, view }: { cards: CatalogueCard[]; view: Bra
     <section aria-labelledby="recent-h" className="flex min-w-0 flex-col gap-3">
       <div className="flex items-end justify-between gap-3">
         <h2 id="recent-h" className="font-display text-2xl font-bold tracking-[-0.03em] text-balance text-ink">
-          Recently Added &amp; Updated
+          Recently added and updated
         </h2>
         <Link href={view === 'BOTH' ? '/catalogue?sort=newest' : `/catalogue?brand=${view}&sort=newest`} className="inline-flex min-h-11 shrink-0 items-center gap-1 text-sm font-medium text-ink underline-offset-4 hover:underline">
           View all <ArrowRight className="size-3.5" aria-hidden />

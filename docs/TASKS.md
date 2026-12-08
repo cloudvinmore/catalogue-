@@ -457,3 +457,12 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] Paste `029_single_device_lock.sql` in the Cloud SQL Editor (after 028)
 - [ ] Rollout: Off → Audit (2-3 days) → Enforce, after the production domain is final
 - [ ] Not verified: signed-in screens, the 029 SQL against a database, and the blocked / paired / direct-API checks in the plan
+
+## Standalone reset, Batch 3A: pricing, product page, specs, customers (2026-12-08)
+- [x] MRP quotations GST-inclusive, dealer price + GST; sent quotations and PIs keep their stored figures
+- [x] Product page: Add to shortlist (up to 12) and Add to quote; discount edited on the draft line
+- [x] Availability, MOQ, packing, manufacturer specs; price-free "Needs details" tab in /pending
+- [x] Home and customer wording, one customer search, search-first Customers, reordered Add customer form
+- [x] Fixed: customer page showed "$1" instead of the draft / quotation status
+- [x] typecheck, lint, build
+- [ ] Not verified: signed-in screens at 375 / 768 / 1024 px, quotation totals and PDFs, Graphics account on Needs details

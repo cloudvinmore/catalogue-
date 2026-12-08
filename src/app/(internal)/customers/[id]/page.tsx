@@ -14,8 +14,10 @@ import { getCustomerDetail } from '@/lib/customers';
 import { listCustomerFollowups } from '@/lib/followups';
 import { isGstMockMode } from '@/lib/gst/adapter';
 import { peekGstProfile } from '@/lib/gst/adapter';
+import type { OrderStatus } from '@/lib/orders-shared';
 import { CHANNEL_LABEL, SESSION_BRAND_LABEL, type Segment, type SessionBrand } from '@/lib/customer-shared';
 import { HandoverSheet } from '@/components/handover-sheet';
+import { OrderStatusBadge } from '@/components/order-status-badge';
 import { listSalesExecutives } from '@/lib/customers';
 import { CompleteProfileForm } from './complete-profile-form';
 import { safeNextPath } from '@/lib/utils';
@@ -145,7 +147,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
             </div>
           ) : null}
           <div className="grid gap-1.5 py-3 sm:grid-cols-[11rem_1fr] sm:items-baseline sm:gap-4">
-            <dt className="micro text-muted">Sales executive</dt>
+            <dt className="micro text-muted">Assigned salesperson</dt>
             <dd className="text-ink-2">{c.salesman?.full_name ?? 'None assigned'}</dd>
           </div>
           <div className="grid gap-1.5 py-3 sm:grid-cols-[11rem_1fr] sm:items-baseline sm:gap-4">
@@ -168,7 +170,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       ) : c.gstin ? (
         <section className="rounded-card border border-line bg-tint/40 p-5 text-sm sm:p-6">
           <p className="font-semibold text-ink">GST health has not been checked yet.</p>
-          <p className="mt-1 text-muted">Start a visit from the form, or open this customer from the GST check to run it.</p>
+          <p className="mt-1 text-muted">Start a session from this page, or run the GST check to rate them.</p>
         </section>
       ) : null}
 
@@ -243,12 +245,12 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                 {showOrders ? (
                   <Link href={`/orders/${d.id}`} className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-tint/40 sm:px-6">
                     <span className="font-semibold text-ink tabular-nums">{d.doc_number ?? `${d.doc_type.toLowerCase()} draft`}</span>
-                    $1
+                    <OrderStatusBadge status={d.status as OrderStatus} />
                   </Link>
                 ) : (
                   <div className="flex items-center justify-between gap-3 px-5 py-3.5 sm:px-6">
                     <span className="font-semibold text-ink tabular-nums">{d.doc_number ?? `${d.doc_type.toLowerCase()} draft`}</span>
-                    $1
+                    <OrderStatusBadge status={d.status as OrderStatus} />
                   </div>
                 )}
               </li>

@@ -16,7 +16,7 @@ type Preset = '1' | '3' | '7' | 'custom';
 
 /**
  * Confirmation sheet shown when ending a customer visit: schedule a 1-tap follow-up right as the customer leaves,
- * or end without a reminder in one tap.
+ * or close without a reminder in one tap.
  */
 export function EndVisitSheet({
   open,
@@ -44,7 +44,7 @@ export function EndVisitSheet({
       if (!res.ok) return setError(res.error);
       setNote('');
       onClose();
-      showFlash('Follow-up scheduled & visit ended');
+      showFlash('Follow-up scheduled & session closed');
       router.refresh();
     });
   }
@@ -65,7 +65,7 @@ export function EndVisitSheet({
       open={open}
       onClose={onClose}
       focusField={false}
-      title="End customer visit"
+      title="Close session"
       note={customerName ? `Optionally schedule a follow-up for ${customerName} before closing.` : 'Optionally schedule a follow-up reminder before closing this visit.'}
     >
       <form onSubmit={endWithFollowup} className="flex flex-col gap-3.5">
@@ -132,10 +132,10 @@ export function EndVisitSheet({
         <div className="flex flex-col gap-2 pt-1">
           <Button type="submit" disabled={pending}>
             {pending ? <Loader2 className="animate-spin" aria-hidden /> : <CalendarPlus aria-hidden />}
-            Schedule Follow-up &amp; End visit
+            Schedule follow-up &amp; close
           </Button>
           <Button type="button" variant="outline" onClick={endOnly} disabled={pending} className="hover:border-danger hover:text-danger">
-            End without follow-up
+            Close without follow-up
           </Button>
         </div>
       </form>

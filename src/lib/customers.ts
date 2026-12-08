@@ -142,7 +142,7 @@ export type CustomerListItem = {
   last_visited_at: string;
 };
 
-export async function listCustomers(opts: { q?: string; segment?: string; health?: string; incomplete?: boolean; limit: number }): Promise<{ rows: CustomerListItem[]; hasMore: boolean }> {
+export async function listCustomers(opts: { q?: string; segment?: string; /** Last visit on or after / before (ISO instants). */ since?: string; until?: string; incomplete?: boolean; limit: number }): Promise<{ rows: CustomerListItem[]; hasMore: boolean }> {
   const supabase = await createClient();
   let query = supabase
     .from('customers')
@@ -159,7 +159,8 @@ export async function listCustomers(opts: { q?: string; segment?: string; health
     query = query.or(parts.join(','));
   }
   if (opts.segment && ['B2B_REGISTERED', 'B2B_UNREGISTERED', 'RETAIL', 'ARCHITECT_DESIGNER'].includes(opts.segment)) query = query.eq('segment', opts.segment as Segment);
-  if (opts.health && ['HEALTHY', 'CAUTION', 'HIGH_RISK', 'NOT_CHECKED'].includes(opts.health)) query = query.eq('gst_health_status', opts.health as HealthStatus);
+  if (opts.since) query = query.gte('last_visited_at', opts.since);
+  if (opts.until) query = query.lt('last_visited_at', opts.until);
   if (opts.incomplete) query = query.eq('profile_complete', false);
   const { data, error } = await query;
   if (error) throw new Error(error.message);
@@ -178,11 +179,11 @@ export type VisitRow = {
   handled_by_name: string | null;
 };
 
-/** The two facts Home's customer bar needs: one row, not the whole customer page. */
-export async function getCustomerBarFacts(id: string): Promise<{ hasGstin: boolean; visitCount: number }> {
+/** What Home's customer bar needs beyond the session: one column, not the whole customer page. */
+export async function getCustomerBarFacts(id: string): Promise<{ visitCount: number }> {
   const supabase = await createClient();
-  const { data } = await supabase.from('customers').select('gstin, visit_count').eq('id', id).maybeSingle();
-  return { hasGstin: Boolean(data?.gstin), visitCount: data?.visit_count ?? 1 };
+  const { data } = await supabase.from('customers').select('visit_count').eq('id', id).maybeSingle();
+  return { visitCount: data?.visit_count ?? 1 };
 }
 
 export async function getCustomerDetail(id: string) {
@@ -228,6 +229,9 @@ export async function getCustomerDetail(id: string) {
 
 export async function listSalesExecutives(): Promise<{ id: string; full_name: string }[]> {
   const supabase = await createClient();
-  const { data } = await supabase.from('profiles').select('id, full_name').eq('role', 'sales_staff').eq('is_active', true).eq('approval_status', 'APPROVED').order('full_name');
-  return (data ?? []) as { id: string; full_name: string }[];
+  const { data } = await supabase.from('profiles').select('id, full_name, role, permissions').in('role', ['sales_staff', 'manager']).eq('is_active', true).eq('approval_status', 'APPROVED').order('full_name');
+  // Sales staff, and the managers who handle customers (a warehouse or media manager is not a salesperson).
+  return ((data ?? []) as { id: string; full_name: string; role: string; permissions: Record<string, boolean> | null }[])
+    .filter((p) => p.role === 'sales_staff' || p.permissions?.manage_customers === true)
+    .map((p) => ({ id: p.id, full_name: p.full_name }));
 }

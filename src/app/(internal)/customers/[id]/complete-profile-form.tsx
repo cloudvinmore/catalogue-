@@ -236,7 +236,7 @@ export function CompleteProfileForm({
               />
             </Field>
           )}
-          <Field label="Sales executive" error={fieldErrors.assigned_salesman_id || undefined}>
+          <Field label="Assigned salesperson" error={fieldErrors.assigned_salesman_id || undefined}>
             <Select value={salesman} onChange={(e) => setSalesman(e.target.value)}>
               <option value="">None</option>
               {executives.map((x) => (

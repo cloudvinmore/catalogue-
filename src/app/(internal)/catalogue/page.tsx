@@ -98,7 +98,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
             </span>
             {showVisitHint ? (
               <Link href="/customers/new" className="hit-44 font-medium underline underline-offset-4 transition-colors hover:text-ink">
-                Start a customer visit
+                Add customer
               </Link>
             ) : null}
           </div>
@@ -147,7 +147,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
         layoutId="catalogue-sort"
         current={sort}
         items={[
-          { key: 'newest', label: 'Recently Updated', href: href({ sort: 'newest' }) },
+          { key: 'newest', label: 'Recently updated', href: href({ sort: 'newest' }) },
           { key: 'name', label: 'A to Z', href: href({ sort: 'name' }) },
         ]}
       />

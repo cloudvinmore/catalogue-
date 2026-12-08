@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 export type BrandSwitcherItem = { view: string; label: string; href: string; dot?: string };
 
 /**
- * The catalogue switcher (All brands / VESLA / Wonderwud / General only) as one segmented rail: the active fill glides to the
+ * The catalogue switcher (All brands / VESLA / Wonderwud / General) as one segmented rail: the active fill glides to the
  * tapped segment at once (optimistic, before the server answers) and settles without overshoot. On a phone the rail scrolls
  * sideways when the four labels do not fit, and keeps the active segment centred on load and whenever the brand changes.
  */

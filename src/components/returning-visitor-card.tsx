@@ -76,7 +76,7 @@ export function ReturningVisitorCard({ match, onStart, starting, error, next }: 
       ) : null}
       <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
         <Button size="lg" className="flex-1" onClick={onStart} disabled={starting}>
-          {starting ? <Loader2 className="animate-spin" /> : null} Start new visit session
+          {starting ? <Loader2 className="animate-spin" /> : null} Start session
         </Button>
         <Link href={next ? `/customers/${match.id}?next=${encodeURIComponent(next)}` : `/customers/${match.id}`} className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'shrink-0')}>
           View history

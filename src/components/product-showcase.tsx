@@ -4,11 +4,11 @@ import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { ImageOff, Pencil } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
+import { AddToQuote, type QuoteTarget } from '@/components/add-to-quote';
 import { CompareToggle } from '@/components/compare-tray';
 import { EASE_ARCH, GLIDE } from '@/components/motion/presets';
 import { formatBrandLabel, type DetailVariant, type Price, type ProductDetail } from '@/lib/catalogue-shared';
-import { formatINR } from '@/lib/money';
-import { NegotiationStrip, type NegotiationData } from '@/components/negotiation-strip';
+import { formatINR, gstBasisLabel } from '@/lib/money';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -16,8 +16,8 @@ type Props = {
   product: Pick<ProductDetail, 'id' | 'sku_code' | 'name' | 'brand' | 'sub_brand' | 'variants' | 'gst_rate' | 'pieces_per_set'>;
   initialSku: string | null;
   mode: 'warehouse' | 'sales' | 'admin';
-  /** Sales/owner only. Never passed for warehouse (the key is simply absent). */
-  negotiation?: NegotiationData;
+  /** Order handlers with a customer in session only (otherwise the key is simply absent). */
+  quote?: QuoteTarget;
 };
 
 /**
@@ -28,7 +28,7 @@ type Props = {
  * new photos crossfade in over 300ms while settling from 101.5% to 100%, and the finish name and price swap with a soft fade.
  * Under reduced motion the ring jumps and the photos only crossfade (MotionConfig reducedMotion="user").
  */
-export function ProductShowcase({ product, initialSku, mode, negotiation }: Props) {
+export function ProductShowcase({ product, initialSku, mode, quote }: Props) {
   const startIndex = Math.max(0, product.variants.findIndex((v) => v.variant_sku === initialSku));
   const [index, setIndex] = useState(startIndex);
   const active: DetailVariant | undefined = product.variants[index];
@@ -71,7 +71,7 @@ export function ProductShowcase({ product, initialSku, mode, negotiation }: Prop
           {product.variants.length > 0 ? (
             <div className="flex flex-col gap-3">
               <p className="text-xs text-muted">
-                Finish:{' '}
+                Colour:{' '}
                 <span key={active?.id} className="fade-in font-semibold text-ink">
                   {active?.color_name}
                 </span>
@@ -103,8 +103,6 @@ export function ProductShowcase({ product, initialSku, mode, negotiation }: Prop
             </p>
           ) : null}
 
-          {negotiation ? <NegotiationStrip data={negotiation} variant={active} gstRate={product.gst_rate ?? 18} /> : null}
-
           <div className="flex flex-wrap gap-2.5 pt-1 empty:hidden">
             <CompareToggle
               variant="button"
@@ -116,8 +114,9 @@ export function ProductShowcase({ product, initialSku, mode, negotiation }: Prop
                 heroUrl: (product.variants.find((v) => v.is_hero && v.images.length) ?? product.variants.find((v) => v.images.length))?.images[0] ?? null,
               }}
             />
+            {quote && active ? <AddToQuote key={active.id} target={quote} variantId={active.id} /> : null}
             {mode === 'admin' ? (
-              <Link href={`/admin/products/${product.id}`} className={buttonVariants()}>
+              <Link href={`/admin/products/${product.id}`} className={buttonVariants({ variant: 'ghost', size: 'lg' })}>
                 <Pencil /> Edit product
               </Link>
             ) : null}
@@ -149,7 +148,8 @@ function PriceBlock({ price, gstRate }: { price: Price; gstRate?: number }) {
           <span className="text-xs font-medium text-muted">MRP</span>
         </div>
       )}
-      {gstRate != null ? <p className="mt-1.5 text-xs text-muted tabular-nums">GST {gstRate}% extra</p> : null}
+      {/* Dealer price is quoted before tax; MRP has the GST inside it. */}
+      {gstRate != null ? <p className="mt-1.5 text-xs text-muted tabular-nums">{gstBasisLabel(price.dp == null, gstRate)}</p> : null}
     </div>
   );
 }

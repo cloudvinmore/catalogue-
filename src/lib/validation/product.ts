@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { BRANDS } from '@/lib/types';
-import { LEGACY_SPEC_KEYS, SPEC_FIELDS, SPEC_KEYS, specLabel, specPriceProblem, structuredFieldFor, type SpecKey } from '@/lib/specs';
+import { AVAILABILITY_OPTIONS, LEGACY_SPEC_KEYS, SPEC_FIELDS, SPEC_KEYS, specLabel, specPriceProblem, structuredFieldFor, type SpecKey } from '@/lib/specs';
 
 export const SKU_PATTERN = /^[A-Z0-9][A-Z0-9._-]*$/;
 export const GST_RATES = [0, 5, 12, 18, 28] as const;
@@ -20,17 +20,21 @@ const money = z.number({ error: 'Enter an amount' }).finite().gt(0, 'Enter a pri
 const gstRate = z.number().refine((v) => (GST_RATES as readonly number[]).includes(v), 'Choose a GST rate');
 
 /**
- * Structured specs (Frame material, Leg / base type, Dimensions, Finish / upholstery, Weight, Warranty) plus up to 20 custom
- * details. Stored flat in products.specs (src/lib/specs.ts decides labels and order). Specs are shown to the warehouse too, so
+ * Structured specs (SPEC_FIELDS: availability, MOQ, packing, materials, size, warranty, manufacturer) plus up to 20 custom
+ * details. Stored flat in products.specs (src/lib/specs.ts decides labels and order). Price-free staff read them too, so
  * nothing that looks like a price is accepted, and a custom detail may not reuse a structured name.
  */
 const specsShape = {
+  availability: z.enum(['', ...AVAILABILITY_OPTIONS], { error: 'Choose Ready stock or Made to order' }).default(''),
+  moq: optionalText(100).default(''),
+  packing: optionalText(100).default(''),
   frame_material: optionalText(200).default(''),
   leg_base: optionalText(200).default(''),
   dimensions: optionalText(200).default(''),
   finish: optionalText(200).default(''),
   weight: optionalText(100).default(''),
   warranty: optionalText(100).default(''),
+  manufacturer: optionalText(100).default(''),
   extra: z
     .array(z.object({ key: z.string().trim().min(1, 'Name the detail').max(60), value: z.string().trim().min(1, 'Add a value').max(300) }))
     .max(20, 'At most 20 more details')
@@ -58,7 +62,19 @@ export const specsSchema = z.object(specsShape).superRefine((s, ctx) => {
 export type SpecsData = z.output<typeof specsSchema>;
 
 /** A fresh empty set (callers may push to `extra`, so never share one object). */
-export const emptySpecs = (): SpecsData => ({ frame_material: '', leg_base: '', dimensions: '', finish: '', weight: '', warranty: '', extra: [] });
+export const emptySpecs = (): SpecsData => ({
+  availability: '',
+  moq: '',
+  packing: '',
+  frame_material: '',
+  leg_base: '',
+  dimensions: '',
+  finish: '',
+  weight: '',
+  warranty: '',
+  manufacturer: '',
+  extra: [],
+});
 
 export const variantSchema = z.object({
   id: z.string().uuid().optional(),
@@ -180,18 +196,31 @@ export function specsToJson(specs: ProductData['specs']): Record<string, string>
 }
 
 /**
- * Stored specs -> form values. A pre-Update 3 `material` fills Frame material when that is empty (and is then saved under
- * the new key); snake_case custom keys get readable names (seat_height -> Seat height).
+ * Stored specs -> form values. A pre-Update 3 `material`, or a custom detail typed with a structured name ("Packing",
+ * "MOQ"), fills that field when it is empty (and is then saved under the field's key); snake_case custom keys get readable
+ * names (seat_height -> Seat height). Availability takes only its two choices: anything else stays as a custom detail.
  */
 export function specsFromJson(json: Record<string, unknown> | null | undefined): ProductData['specs'] {
   const specs: ProductData['specs'] = emptySpecs();
   const entries = Object.entries(json ?? {}).map(([key, raw]) => [key, raw == null ? '' : String(raw).trim()] as const);
-  for (const [key, value] of entries) if ((SPEC_KEYS as readonly string[]).includes(key)) specs[key as SpecKey] = value;
+  const fill = (field: SpecKey, value: string) => {
+    if (specs[field]) return false;
+    if (field !== 'availability') specs[field] = value;
+    else {
+      const choice = AVAILABILITY_OPTIONS.find((o) => o.toLowerCase() === value.toLowerCase());
+      if (!choice) return false;
+      specs.availability = choice;
+    }
+    return true;
+  };
+  const own = (key: string) => (SPEC_KEYS as readonly string[]).includes(key);
+  for (const [key, value] of entries) if (own(key) && value && !fill(key as SpecKey, value)) specs.extra.push({ key: `Other ${key}`, value });
   for (const [key, value] of entries) {
-    if (!value || (SPEC_KEYS as readonly string[]).includes(key)) continue;
-    const legacy = LEGACY_SPEC_KEYS[key];
-    if (legacy && !specs[legacy]) specs[legacy] = value;
-    else specs.extra.push({ key: legacy ? `Other ${key}` : specLabel(key), value }); // both old and new key set: keep the old value, under a name that does not clash
+    if (!value || own(key)) continue;
+    const field = LEGACY_SPEC_KEYS[key] ?? structuredFieldFor(key)?.key;
+    // Both set: keep the other value, under a name that does not clash.
+    if (!field) specs.extra.push({ key: specLabel(key), value });
+    else if (!fill(field, value)) specs.extra.push({ key: `Other ${key}`, value });
   }
   specs.extra.sort((a, b) => a.key.localeCompare(b.key, 'en', { sensitivity: 'base' }));
   return specs;

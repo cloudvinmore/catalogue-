@@ -16,6 +16,12 @@ export type LookbookMeta = {
 
 type Rgb = [number, number, number];
 
+const SPEC_PRIORITY = ['dimensions', 'frame_material', 'finish', 'availability', 'moq', 'packing', 'warranty', 'leg_base', 'weight', 'manufacturer'];
+const specRank = (key: string) => {
+  const i = SPEC_PRIORITY.indexOf(key);
+  return i < 0 ? SPEC_PRIORITY.length : i;
+};
+
 const INK: Rgb = [26, 23, 20];
 const INK_2: Rgb = [61, 56, 50];
 const MUTED: Rgb = [98, 91, 82];
@@ -254,7 +260,10 @@ export async function buildLookbookPdf(
     }
 
     // Concise description (max 2–3 lines, clipped cleanly inside card bounds)
-    const specBlock = specRows(p.specs).slice(0, 6);
+    // Six fit on the card: what a buyer asks first, then whatever else the product records.
+    const specBlock = specRows(p.specs)
+      .sort((a, b) => specRank(a.key) - specRank(b.key))
+      .slice(0, 6);
     const maxDescBottom = cardY + cardH - pad - (specBlock.length ? Math.ceil(specBlock.length / 2) * 8.5 + 8 : 2);
     if (p.description && dy + 5 < maxDescBottom) {
       const wrappedDesc = doc.splitTextToSize(safeEditorialText(p.description), dw) as string[];

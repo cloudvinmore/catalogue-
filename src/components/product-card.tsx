@@ -57,6 +57,7 @@ export function ProductCard({ card, eager = false, showBrand = false, showRecenc
         {price ? (
           <span className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
             <span className="text-sm font-bold text-ink">{formatINR(price.dp ?? price.mrp, { whole: true })}</span>
+            <span className="text-[11px] text-muted">{price.dp != null ? '+ GST' : 'GST included'}</span>
             {price.dp != null ? <span className="text-[11px] text-muted">MRP {formatINR(price.mrp, { whole: true })}</span> : null}
           </span>
         ) : null}

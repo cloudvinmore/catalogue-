@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { authorizePermission } from '@/lib/auth/session';
 import { cookies } from 'next/headers';
 import { activateVisit, deactivateVisit, getActiveCustomer } from '@/lib/customer-session';
-import { findReturningCustomer } from '@/lib/customers';
+import { findReturningCustomer, listSalesExecutives } from '@/lib/customers';
 import { getGstProfile } from '@/lib/gst/adapter';
 import { BRAND_COOKIE } from '@/lib/catalogue-shared';
 import { isB2B, isMrpOnlySegment, SESSION_BRANDS, VISIT_CHANNELS, type SessionBrand, type VisitChannel } from '@/lib/customer-shared';
@@ -68,11 +68,7 @@ export async function createCustomerAndStartVisit(input: unknown, next?: string)
 
   const supabase = await createClient();
   const b2b = isB2B(c.segment);
-  let salesman = b2b ? c.assigned_salesman_id : '';
-  if (salesman) {
-    const { data: s } = await supabase.from('profiles').select('id').eq('id', salesman).eq('role', 'sales_staff').eq('is_active', true).maybeSingle();
-    if (!s) salesman = '';
-  }
+  const salesman = b2b ? await validSalesperson(c.assigned_salesman_id) : '';
 
   const { data, error } = await supabase.rpc('create_customer_with_visit', {
     p_customer: {
@@ -102,6 +98,11 @@ export async function createCustomerAndStartVisit(input: unknown, next?: string)
   await activateVisit(ids.customer_id, ids.visit_id, brand);
   revalidatePath('/', 'layout');
   return { ok: true, data: { redirect: safeNextPath(next, '/catalogue') } };
+}
+
+/** The id only if it is on the salesperson list (sales staff or a sales manager, active), else ''. */
+async function validSalesperson(id: string): Promise<string> {
+  return id && (await listSalesExecutives()).some((x) => x.id === id) ? id : '';
 }
 
 /** Returning customer: a new visit row, visit_count + 1, then back to `next` (else the catalogue). No duplicate profile. */
@@ -216,7 +217,7 @@ export async function completeCustomerProfile(customerId: string, input: unknown
       business_name: f.business_name || null,
       billing_address: f.billing_address || null,
       shipping_address: (f.shipping_same ? f.billing_address : f.shipping_address) || null,
-      assigned_salesman_id: f.assigned_salesman_id || null,
+      assigned_salesman_id: (await validSalesperson(f.assigned_salesman_id)) || null,
       ...(gstin ? { gstin, gst_health_status: health } : {}),
       ...(f.card_front_url ? { card_front_url: f.card_front_url } : {}),
       ...(f.card_back_url ? { card_back_url: f.card_back_url } : {}),

@@ -10,7 +10,7 @@ import { CartCount } from '@/components/cart-count';
 /**
  * Slim active-customer strip: `<Customer> · <Segment>` (opens their profile) with the draft counter (where the add-to-quote orb
  * lands), Orders where the nav does not already have it, and
- * End visit. Renders nothing when no visit is active.
+ * Close session. Renders nothing when no visit is active.
  */
 export function ActiveCustomerPill({
   customer,
@@ -69,7 +69,7 @@ export function ActiveCustomerPill({
             onClick={() => setEndOpen(true)}
             className="inline-flex h-full items-center gap-1 px-2 text-muted transition-colors hover:text-danger"
           >
-            End visit
+            Close<span className="hidden sm:inline">&nbsp;session</span>
           </button>
           <EndVisitSheet open={endOpen} onClose={() => setEndOpen(false)} customerName={customer.business_name || customer.full_name} />
         </div>

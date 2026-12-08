@@ -7,10 +7,10 @@ import { ArrowLeft, BookOpen, ImageOff, Plus, Scale, Trash2, X } from 'lucide-re
 import { BrandBadge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { useCompareOptional } from '@/components/compare-tray';
+import { MAX_COMPARE, useCompareOptional } from '@/components/compare-tray';
 import type { CompareProduct } from '@/lib/catalogue-shared';
-import { formatINR } from '@/lib/money';
-import { SPEC_FIELDS, specLabel } from '@/lib/specs';
+import { formatINR, gstBasisLabel } from '@/lib/money';
+import { SPEC_FIELDS, specLabel, specRows as productSpecRows } from '@/lib/specs';
 import { cn } from '@/lib/utils';
 
 export function CompareView({
@@ -29,7 +29,7 @@ export function CompareView({
   useEffect(() => {
     if (!tray) return;
     if (urlIds.length === 0 && tray.items.length > 0) {
-      router.replace(`/catalogue/compare?ids=${tray.items.map((i) => i.id).join(',')}`);
+      router.replace(`/catalogue/compare?ids=${tray.items.slice(0, MAX_COMPARE).map((i) => i.id).join(',')}`);
     }
   }, [urlIds.length, tray, router]);
 
@@ -40,7 +40,8 @@ export function CompareView({
   }
 
   function clearAll() {
-    tray?.clear();
+    // Only the products on this screen: the rest of the shortlist stays.
+    for (const id of urlIds) tray?.remove(id);
     router.replace('/catalogue/compare');
   }
 
@@ -55,14 +56,16 @@ export function CompareView({
           </Link>
         }
       >
-        Tap <span className="font-semibold text-ink">Compare</span> on 2 or 3 products in the catalogue to see their photos, finishes, dimensions, and specifications side-by-side.
+        Add 2 or 3 products to your <span className="font-semibold text-ink">shortlist</span> in the catalogue to see their photos, finishes, dimensions, and specifications side-by-side.
       </EmptyState>
     );
   }
 
   // Build aligned specification rows: core SPEC_FIELDS first, then any custom detail keys sorted A–Z.
   const structuredKeys = new Set<string>(SPEC_FIELDS.map((f) => f.key));
-  const extraKeys = [...new Set(products.flatMap((p) => Object.keys(p.specs).filter((k) => !structuredKeys.has(k))))].sort((a, b) =>
+  // Read each product the way its own page does, so the stock defaults and older keys show the same here.
+  const shown = new Map(products.map((p) => [p.id, new Map(productSpecRows(p.specs).map((r) => [r.key, r.value]))]));
+  const extraKeys = [...new Set(products.flatMap((p) => [...shown.get(p.id)!.keys()].filter((k) => !structuredKeys.has(k))))].sort((a, b) =>
     specLabel(a).localeCompare(specLabel(b), 'en', { sensitivity: 'base' }),
   );
   const specRows: { key: string; label: string }[] = [
@@ -162,7 +165,7 @@ export function CompareView({
                           ) : (
                             <span className="text-[11px] font-medium text-muted">MRP</span>
                           )}
-                          {p.gst_rate != null ? <span className="text-[11px] text-muted">GST {p.gst_rate}% extra</span> : null}
+                          {p.gst_rate != null ? <span className="text-[11px] text-muted">{gstBasisLabel(pr.dp == null, p.gst_rate)}</span> : null}
                         </div>
                       ) : (
                         <span className="text-muted">—</span>
@@ -175,7 +178,7 @@ export function CompareView({
 
             <tr>
               <th scope="row" className="bg-tint/40 px-4 py-3.5 text-left align-top text-xs font-semibold text-muted">
-                Finishes
+                Colours
               </th>
               {products.map((p) => (
                 <td key={p.id} className="border-l border-line px-4 py-3.5 align-top">
@@ -223,7 +226,7 @@ export function CompareView({
                   {row.label}
                 </th>
                 {products.map((p) => {
-                  const val = p.specs[row.key] || (row.key === 'frame_material' ? p.specs.material : undefined);
+                  const val = shown.get(p.id)?.get(row.key);
                   return (
                     <td key={p.id} className="border-l border-line px-4 py-3.5 align-top break-words text-ink-2">
                       {val || <span className="text-muted">—</span>}

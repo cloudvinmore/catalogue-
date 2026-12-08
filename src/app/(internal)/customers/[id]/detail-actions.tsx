@@ -52,7 +52,7 @@ export function StartVisitButton({ customerId, defaultBrand, segment, next }: { 
           })
         }
       >
-        {pending ? <Loader2 className="animate-spin" /> : <Play />} Start new visit session
+        {pending ? <Loader2 className="animate-spin" /> : <Play />} Start session
       </Button>
     </div>
   );

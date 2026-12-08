@@ -17,7 +17,7 @@ import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
 import { BRANDS } from '@/lib/types';
-import { SPEC_FIELDS } from '@/lib/specs';
+import { AVAILABILITY_OPTIONS, SPEC_FIELDS } from '@/lib/specs';
 import { GST_RATES, emptySpecs, productSchema, type ProductData, type ProductInput } from '@/lib/validation/product';
 import type { PublishStatus } from '@/lib/publish';
 import { deleteProduct, discardUploads, saveProduct } from './actions';
@@ -237,12 +237,23 @@ export function ProductForm({
       <Card>
         <CardHeader>
           <CardTitle>Specifications</CardTitle>
-          <p className="text-sm text-muted">Shown on the product page to all staff, the warehouse included, so never put a price here.</p>
+          <p className="text-sm text-muted">Shown on the product page to all staff, price-free accounts included, so never put a price here.</p>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           {SPEC_FIELDS.map((f) => (
             <Field key={f.key} label={f.label} htmlFor={`spec-${f.key}`} error={errors.specs?.[f.key]?.message}>
-              <Input id={`spec-${f.key}`} placeholder={f.placeholder} maxLength={f.max} {...register(`specs.${f.key}`)} aria-invalid={!!errors.specs?.[f.key]} />
+              {f.key === 'availability' ? (
+                <Select id={`spec-${f.key}`} {...register('specs.availability')} aria-invalid={!!errors.specs?.availability}>
+                  <option value="">Not set</option>
+                  {AVAILABILITY_OPTIONS.map((o) => (
+                    <option key={o} value={o}>
+                      {o}
+                    </option>
+                  ))}
+                </Select>
+              ) : (
+                <Input id={`spec-${f.key}`} placeholder={f.placeholder} maxLength={f.max} {...register(`specs.${f.key}`)} aria-invalid={!!errors.specs?.[f.key]} />
+              )}
             </Field>
           ))}
           <div className="flex flex-col gap-3 sm:col-span-2">
@@ -268,7 +279,7 @@ export function ProductForm({
               </Button>
             ) : null}
           </div>
-          <Field label="Manufacturer details" htmlFor="manufacturer_info" className="sm:col-span-2">
+          <Field label="About the manufacturer" htmlFor="manufacturer_info" className="sm:col-span-2">
             <Textarea id="manufacturer_info" rows={2} {...register('manufacturer_info')} />
           </Field>
         </CardContent>

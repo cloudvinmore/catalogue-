@@ -5,7 +5,7 @@ import { EndVisitSheet } from '@/components/end-visit-sheet';
 import { Button } from '@/components/ui/button';
 
 /** Ends the active customer visit (with an optional 1-tap follow-up schedule) and refreshes the current page. */
-export function EndCustomerVisitButton({ label = 'End visit', customerName }: { label?: string; customerName?: string | null }) {
+export function EndCustomerVisitButton({ label = 'Close session', customerName }: { label?: string; customerName?: string | null }) {
   const [open, setOpen] = useState(false);
   return (
     <>

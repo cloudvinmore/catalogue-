@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, CalendarCheck2, Loader2, MessageCircle, Phone } from 'lucide-react';
+import { CalendarCheck2, Loader2, MessageCircle, Phone } from 'lucide-react';
 import { updateFollowupStatus } from '@/app/(internal)/customers/actions';
 import { SegmentBadge } from '@/components/customer-badges';
 import { CountBadge } from '@/components/count-badge';
@@ -59,13 +59,10 @@ export function TodayFollowupsCard({
         <div className="flex items-center gap-2">
           <CalendarCheck2 className="size-[18px] shrink-0 text-primary" strokeWidth={1.8} aria-hidden />
           <h2 id="followups-home-h" className="font-display text-lg font-bold tracking-[-0.02em] text-ink">
-            Today&apos;s Follow-ups
+            Today&apos;s follow-ups
           </h2>
           {items.length > 0 ? <CountBadge n={items.length} className="h-6 min-w-6 px-2 text-xs" /> : null}
         </div>
-        <Link href="/customers" className="inline-flex min-h-9 items-center gap-1 text-xs font-semibold text-ink-2 underline-offset-4 hover:text-ink hover:underline">
-          Customers <ArrowRight className="size-3.5" aria-hidden />
-        </Link>
       </div>
 
       {error ? (
@@ -131,7 +128,7 @@ export function TodayFollowupsCard({
                     disabled={pending && busyId === item.id}
                     onClick={() => markDone(item)}
                   >
-                    {pending && busyId === item.id ? <Loader2 className="animate-spin" aria-hidden /> : null} Done ✓
+                    {pending && busyId === item.id ? <Loader2 className="animate-spin" aria-hidden /> : null} Done
                   </Button>
                 </div>
               </li>

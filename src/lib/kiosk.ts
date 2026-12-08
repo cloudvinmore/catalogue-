@@ -4,7 +4,7 @@ import { parseBrand } from '@/lib/catalogue-shared';
 import type { KioskSlide, KioskSpecHighlight } from '@/lib/kiosk-shared';
 import { assertPriceFree } from '@/lib/price-guard';
 import { signImagePaths } from '@/lib/products';
-import { specPriceProblem, specRows } from '@/lib/specs';
+import { SPEC_DEFAULTS, specPriceProblem, specRows, type SpecKey } from '@/lib/specs';
 import { createClient } from '@/lib/supabase/server';
 import type { Brand } from '@/lib/types';
 
@@ -16,18 +16,23 @@ import type { Brand } from '@/lib/types';
 const PRODUCTS = 48; // the most recently added or changed pieces
 const BANNER_EVERY = 4;
 
-const KIOSK_SPEC_PRIORITY = ['dimensions', 'frame_material', 'finish', 'warranty', 'leg_base', 'weight'] as const;
+const KIOSK_SPEC_PRIORITY = ['dimensions', 'frame_material', 'finish', 'availability', 'moq', 'packing', 'leg_base', 'weight', 'warranty', 'manufacturer'] as const;
 const KIOSK_SPEC_LABEL: Record<string, string> = {
   dimensions: 'Dimensions',
   frame_material: 'Material',
   finish: 'Finish',
   warranty: 'Warranty',
+  availability: 'Availability',
+  moq: 'MOQ',
+  packing: 'Packing',
+  manufacturer: 'Manufacturer',
   leg_base: 'Base',
   weight: 'Weight',
 };
 
 function buildHighlights(specs: Record<string, unknown> | null | undefined, piecesPerSet: number): KioskSpecHighlight[] {
-  const safeRows = specRows(specs).filter((r) => !specPriceProblem(r.label, r.value));
+  // The stock defaults (warranty label, Vinmore) say nothing on a display: only what the product itself records.
+  const safeRows = specRows(specs).filter((r) => !specPriceProblem(r.label, r.value) && r.value !== SPEC_DEFAULTS[r.key as SpecKey]);
   const byKey = new Map(safeRows.map((r) => [r.key, r]));
   const ordered: KioskSpecHighlight[] = [];
   const used = new Set<string>();

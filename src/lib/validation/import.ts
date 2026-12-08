@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { parseBrand } from '@/lib/catalogue-shared';
+import { AVAILABILITY_OPTIONS } from '@/lib/specs';
 import { BRANDS } from '@/lib/types';
 import { productSchema, type ProductData } from '@/lib/validation/product';
 
@@ -15,12 +16,16 @@ export const IMPORT_COLUMNS = [
   'mrp_price',
   'gst_rate',
   'pieces_per_set',
+  'availability',
+  'moq',
+  'packing',
   'frame_material',
   'leg_base',
   'dimensions',
   'finish',
   'weight',
   'warranty',
+  'manufacturer',
   'description',
   'manufacturer_info',
   'is_active',
@@ -36,20 +41,20 @@ export const IMPORT_EXAMPLE_ROWS: Record<(typeof IMPORT_COLUMNS)[number], string
     sku_code: 'WL-DC-101', name: 'Oslo dining chair', brand: 'VESLA', sub_brand: '', categories: 'Dining Chair | Armless Chair',
     tags: 'solid wood | bestseller', dp_price: 2500, mrp_price: 5000, gst_rate: 18, pieces_per_set: 1,
     frame_material: 'Rubber wood', leg_base: 'Tapered wooden legs', dimensions: 'W 45 x D 52 x H 86 cm', finish: 'Walnut stain, fabric seat',
-    weight: '6.5 kg', warranty: '1 year',
+    weight: '6.5 kg', warranty: '1 year', availability: 'Ready stock', moq: '6 Nos', packing: 'Set of 2 · 1 Box', manufacturer: 'Vinmore',
     description: 'Curved back dining chair', manufacturer_info: 'INDFURN', is_active: 'yes',
     variant_sku: 'WL-DC-101-WAL', color_name: 'Walnut', color_hex: '#5C3A21', price_delta: 0, is_hero: 'yes',
   },
   {
     sku_code: 'WL-DC-101', name: 'Oslo dining chair', brand: 'VESLA', sub_brand: '', categories: 'Dining Chair | Armless Chair',
     tags: '', dp_price: 2500, mrp_price: 5000, gst_rate: 18, pieces_per_set: 1, frame_material: '', leg_base: '', dimensions: '', finish: '',
-    weight: '', warranty: '', description: '', manufacturer_info: '', is_active: 'yes',
+    weight: '', warranty: '', availability: '', moq: '', packing: '', manufacturer: '', description: '', manufacturer_info: '', is_active: 'yes',
     variant_sku: 'WL-DC-101-BLK', color_name: 'Black', color_hex: '#1F1F1F', price_delta: 150, is_hero: 'no',
   },
   {
     sku_code: 'GN-MG-06', name: 'Mango stacking chair', brand: 'GENERAL', sub_brand: 'Mango', categories: 'Plastic Chair | Armless Chair',
     tags: '', dp_price: 650, mrp_price: 1100, gst_rate: 18, pieces_per_set: 6, frame_material: 'Polypropylene', leg_base: 'Metal frame with leg',
-    dimensions: '', finish: '', weight: '', warranty: '', description: 'Sold in cartons of 6', manufacturer_info: 'Mango Furniture', is_active: 'yes',
+    dimensions: '', finish: '', weight: '', warranty: '', availability: 'Made to order', moq: '24 Nos', packing: 'Set of 6 · 1 Carton', manufacturer: 'Mango Furniture', description: 'Sold in cartons of 6', manufacturer_info: 'Mango Furniture', is_active: 'yes',
     variant_sku: '', color_name: 'Red', color_hex: '#B42318', price_delta: 0, is_hero: 'yes',
   },
 ];
@@ -93,6 +98,10 @@ export const importRowSchema = z.object({
   finish: str,
   weight: str,
   warranty: str,
+  availability: str,
+  moq: str,
+  packing: str,
+  manufacturer: str,
   /** Older templates had a single `material` column: it fills frame_material when that column is empty. */
   material: str,
   description: str,
@@ -160,6 +169,11 @@ export function planImport(rows: Record<string, unknown>[], rowOffset = 2): Impo
       tags: f.tags,
       description: f.description,
       specs: {
+        // Any capitalisation of the two choices is accepted; anything else is reported against the row.
+        availability: AVAILABILITY_OPTIONS.find((o) => o.toLowerCase() === f.availability.toLowerCase()) ?? f.availability,
+        moq: f.moq,
+        packing: f.packing,
+        manufacturer: f.manufacturer,
         frame_material: f.frame_material || f.material,
         leg_base: f.leg_base,
         dimensions: f.dimensions,
