@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
-import { ArrowRight, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, IdCard, ImageIcon, Inbox, MonitorPlay, QrCode, ScanLine, Settings, ShieldAlert, Trophy, UserPlus, Users, UsersRound } from 'lucide-react';
+import { ArrowRight, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, IdCard, ImageIcon, Inbox, MonitorPlay, QrCode, ScanLine, Settings, ShieldAlert, Smartphone, Trophy, UserPlus, Users, UsersRound } from 'lucide-react';
 import { can, type Capability } from '@/lib/auth/roles';
 import { canAccess, getStartScreenForUser, isGraphics, PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
 import { getPendingCounts } from '@/lib/pending';
@@ -20,7 +20,8 @@ import { Avatar } from '@/components/avatar';
 import { HomeHero } from '@/components/home-hero';
 import { cn } from '@/lib/utils';
 import { DailyPulseStrip } from './daily-pulse';
-import { GraphicsCards, PendingBanner } from './pending-home';
+import { BlockedSignInsBanner, GraphicsCards, PendingBanner } from './pending-home';
+import { countBlockedSignInsToday } from '@/lib/device/owner-reads';
 import { RecentStrip } from './recent-strip';
 import { CustomerBarSkeleton, PulseSkeleton, RecentSkeleton } from './home-skeletons';
 import { TodayFollowupsCard } from './today-followups';
@@ -47,6 +48,7 @@ const manage: Action[] = [
   { href: '/admin/qr-studio', label: 'QR stickers', icon: QrCode, cap: 'qrStudio' },
   { href: '/admin/employees', label: 'Staff', icon: Users, cap: 'manageEmployees' },
   { href: '/admin/staff-media', label: 'Staff photos & IDs', icon: IdCard, cap: 'staffPhotos' },
+  { href: '/admin/devices', label: 'Devices', icon: Smartphone, cap: 'manageSettings' },
   { href: '/admin/settings', label: 'Settings', icon: Settings, cap: 'manageSettings' },
 ];
 
@@ -93,6 +95,10 @@ async function PulseSection({ viewer }: { viewer: Viewer }) {
       canOpenOrders={canOpen(profile, '/orders')}
     />
   ) : null;
+}
+
+async function BlockedSignInsSection() {
+  return <BlockedSignInsBanner {...await countBlockedSignInsToday()} />;
 }
 
 async function FollowupsSection({ viewerId }: { viewerId: string }) {
@@ -333,6 +339,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       )}
 
       <PendingBanner counts={waiting} />
+
+      {isOwner ? (
+        <Suspense fallback={null}>
+          <BlockedSignInsSection />
+        </Suspense>
+      ) : null}
 
       {ownerConsole.length ? (
         <section aria-labelledby="console-h" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 sm:p-5">

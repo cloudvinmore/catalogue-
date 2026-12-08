@@ -21,7 +21,7 @@ Schema reference: `docs/DB_SCHEMA.md`. Update TASKS.md (`- [x]`) as work lands.
 
 ## Folder map
 ```
-supabase/migrations/   001 schema+functions, 002 RLS+views+storage, 003 search+claims, 004 staff card fields, 005 passkeys, 006 customer visits (M4 RPCs), 007 orders, 008 manager hierarchy + permissions, 009 catalogue editors + claim video + fuzzy search, 010 delivered-order claims, 011 launch hardening + expo flows, 012 hero banner videos, 013 Digital Marketing role + media rights, 014 public staff ID card, 015 own card details + 192-bit links, 016 staff photos & IDs studio, 017 who may change profile photos, 018 pending verification + staff photo lock, 019 publish always switches a product on, 020-027 (follow-ups, then the modules later retired), 028 lean core; seed.sql
+supabase/migrations/   001 schema+functions, 002 RLS+views+storage, 003 search+claims, 004 staff card fields, 005 passkeys, 006 customer visits (M4 RPCs), 007 orders, 008 manager hierarchy + permissions, 009 catalogue editors + claim video + fuzzy search, 010 delivered-order claims, 011 launch hardening + expo flows, 012 hero banner videos, 013 Digital Marketing role + media rights, 014 public staff ID card, 015 own card details + 192-bit links, 016 staff photos & IDs studio, 017 who may change profile photos, 018 pending verification + staff photo lock, 019 publish always switches a product on, 020-027 (follow-ups, then the modules later retired), 028 lean core, 029 single-device lock; seed.sql
 supabase/cloud_setup/  GENERATED Cloud SQL Editor bundle (`npm run cloud:sql` = scripts/build-cloud-sql.ts): 01 extensions+enums+grants, 02 schema (= 001), 03 = 002…last + seed + a check row. Paste in order, each as its own query
 scripts/local-supabase/ zero-Docker local Supabase (PGlite + Auth/REST/Storage shim), dev seeds, `dev:local` runner. Dev tooling only: the only src/ code aware of it is `src/lib/supabase/local-proxy.ts` (no-op with a real Supabase URL)
 scripts/create-admin.ts, scripts/import-staff-excel.ts (`npm run import:staff`), src/middleware.ts  bootstrap first super_admin; session refresh + redirect unauthenticated → /login (covers /p/[sku])
@@ -61,7 +61,7 @@ src/app/api/            auth/employee-lookup, webauthn/*, customers/{lookup,sear
 4. **Every server action / route handler** calls `requireRole(...)` (or `requireSession`) before doing work and
    validates input with Zod. Never trust client-provided role, price or totals.
 5. **Service role key is server-only** (`src/lib/supabase/admin.ts` imports `server-only`). Use it only for
-   auth admin (create/reset staff, minting the session after a verified passkey), passkey/challenge storage, gst_cache, and moving / deleting a reviewed staff request's portrait (018). Everything else uses the user's session so RLS applies.
+   auth admin (create/reset staff, minting the session after a verified passkey), passkey/challenge storage, gst_cache, moving / deleting a reviewed staff request's portrait (018), and device binding (029: `src/lib/device/lock.ts`, tablet pairing, the profile read at sign-in and in `/auth/device-check`, removing passkeys on a device reset). Everything else uses the user's session so RLS applies.
 6. **Locked PIs are immutable** (DB triggers `guard_locked_order` / `guard_locked_items` + API guard). Revisions = new document.
 7. **GENERAL brand is always included** in Westla/Wonderwood/Both views.
 8. **No public data** (one exception: the staff ID card, see Migration 014). anon has no other grants; all buckets private (signed URLs). The service worker caches static files only (never pages, RSC or API, see PWA below); never dealer roles.
@@ -166,6 +166,7 @@ npm run dev          # http://localhost:3000, Turbopack, against the Supabase Cl
 npm run dev:webpack  # same without Turbopack or the staff list
 npm run typecheck | lint | build   # tsc --noEmit | eslint | next build
 npm run create-admin # first super_admin (needs SUPABASE_SERVICE_ROLE_KEY in .env.local)
+npm run reset-device -- --code EMP-001 [--off]  # break-glass: unbind a device (029); --off also switches the lock off
 npm run cloud:sql    # regenerate supabase/cloud_setup/*.sql from the migrations + seed (no database)
 # Local stand-in below: ONLY when the user asks for it (RAM, see "Dev workflow" above)
 npm run dev:local    # local Supabase (PGlite, no Docker/cloud) + Next.js; writes .env.local, prints logins (EMP-001/002/003)
@@ -174,7 +175,7 @@ npm run local:smoke  # self-test of the running local Supabase + app (~515 check
 npm run icons       # redraw public/icons/* + public/icon.svg (staff and owner app icons) with sharp
 ```
 Local dev: `dev:local` re-applies 00_platform + migrations + seed.sql when they change. The shim runs each request as the caller's Postgres role (RLS is real); if the app needs a
-PostgREST/Storage feature it lacks, extend `scripts/local-supabase/` and add a check to `smoke.ts`. Migrations: run `001_*.sql` … `026_*.sql` in order, then `supabase/seed.sql`
+PostgREST/Storage feature it lacks, extend `scripts/local-supabase/` and add a check to `smoke.ts`. Migrations: run `001_*.sql` … `029_*.sql` in order, then `supabase/seed.sql`
 (idempotent, any order); on Cloud paste `supabase/cloud_setup/01…03` instead (regenerate with `npm run cloud:sql`). Test SQL in PGlite only when the user asks for a local run. After changing SQL, update `docs/DB_SCHEMA.md`.
 
 ## Project skills (.claude/skills)
@@ -258,7 +259,7 @@ before any SQL/RLS change. New screens: frontend-design while building, then web
 - Any active non-owner profile without a photo is on "Staff Awaiting ID Photo" for the owner and **everyone with media rights** (023, Graphics or not); team and staff consoles create people with `avatar_path = null`. Never gate the photo queue on `isGraphics`.
 - **`/pending`**: tabs from `pendingTabs(profile)`. Needs Photos and Staff Photos = owner + anyone with media rights (023); Waiting on Graphics = owner + people without media rights who manage a team or are managers with `manage_products`; My Submissions (and sending new-staff requests, `canSubmitStaffRequests`) stays Graphics + owner. `getPendingCounts(profile)` (`src/lib/pending.ts`) takes the action numbers from `get_pending_verification_counts()` and counts photos / waiting / mine from `list_products_for_media(true)` (price-free); `total` counts each waiting item once. Live badge in `components/pending-count.tsx` (the `indfurn:pending-refresh` event, tab shown after 30 s, every 60 s; never on page change). Server actions that change a queue call `revalidatePath('/', 'layout')`.
 - Graphics exists only if someone has role Digital Marketing (or media rights without `manage_products`, below manager). Without one, staff-photo and new-staff work falls to the owner.
-- SQL order: run 018 after 017, and again if 002, 003, 008, 009 or 013-017 are ever re-run. Then 019. After re-running 016 run 022 and 023 again (it brings back the older `list_staff_for_media` and photo rules); after 022, run 023. Re-running any of 007-027 brings back retired functions, flags or rules: run the later files again and **028 last**.
+- SQL order: run 018 after 017, and again if 002, 003, 008, 009 or 013-017 are ever re-run. Then 019. After re-running 016 run 022 and 023 again (it brings back the older `list_staff_for_media` and photo rules); after 022, run 023. Re-running any of 007-027 brings back retired functions, flags or rules: run the later files again, then 028, and **029 last**.
 - **Publishing turns a product on** (019 trigger); `ProductForm` also resets its switch after publishing. Catalogue, Home strip and search list the most recently added / updated first (`?sort=name` for A to Z).
 
 ## Staff photos & IDs studio (Migration 016)
@@ -280,3 +281,18 @@ before any SQL/RLS change. New screens: frontend-design while building, then web
 - Full-screen, auto-advancing display of uploaded Home banners and the newest product photos. **Price-free for every role, the owner included**: `src/lib/kiosk.ts` reads only `products_public` / `product_variants_public` + `getHeroBannerSlides`, then `assertPriceFree`. Never add a price, customer or `getViewer` read to it, and no link from it into the app except Exit.
 - `src/app/kiosk/` is outside `(internal)` on purpose (no shell, and no 30-minute lock while it plays). Needs a session and `view_catalogue` (`requirePermission`, `ROUTE_PERMISSION`). Touches there do not reset the idle clock; **Exit after 30 minutes without use of the app signs out** (`lockSession`), and the browser's Back button hits the same check in `IdleLock`.
 - Launch: Home, the More / Manage menu (everyone with `view_catalogue`), and a top-bar icon from 768px. "Auto-Kiosk after 10 min idle" in that menu is per device (`localStorage` `indfurn_auto_kiosk`, off by default); `IdleLock` starts it, never on `/admin/*`.
+
+## Single-device lock (029)
+- **Device** = one browser profile, named by the `indfurn_device_key` cookie (HttpOnly, **Lax** so QR / WhatsApp links keep it, 400 days, re-issued at every sign-in, **never cleared** on sign-out or lock). Only its SHA-256 is stored. One live personal device per person, plus owner-approved shared showroom tablets.
+- **Mode** `app_settings.device_lock` = `off` (default) | `audit` | `enforce`, written only by `admin_set_device_lock_mode` (restrictive policies block direct writes).
+- **RLS enforces it**: `app.session_ok()` sits in `app.role()`, `app.has_permission()`, `app.dealer_org_id()`, `my_permissions()`, `products_dealer` and every policy that reads `auth.uid()` without those helpers. In enforce mode only sessions in `auth_device_sessions` read anything, so a sign-in straight against Supabase Auth gets nothing. **A new policy or SECURITY DEFINER function that trusts `auth.uid()` alone must add `app.session_ok()`**.
+- The five device tables have RLS on and **no policies**: service role (`src/lib/device/lock.ts`, server-only) or the owner RPCs. Never add a policy.
+- **Sign-in**: the password is checked on a non-persisting client; door check, `checkAndBindDevice`, `registerSession`, only then `setSession` (a blocked device gets no `sb-` cookie). Passkeys run the same check before `generateLink`. **Any new way of creating a session must call `checkAndBindDevice` + `admitSession`.** Sign-out and lock delete the session row.
+- **Every request**: `readSession()` calls `my_device_status`; `require*` send a blocked session to `/auth/device-check` (signs out; owner → `/owner/login?device=blocked`, everyone else → `/login?device=blocked`), `authorize*` answer "session ended". Middleware stays database-free for this; it also answers 404 for `/dealer/*` until Phase 2.
+- **Owner**: `/admin/devices` (mode, shared tablets + 8-character code, blocked sign-ins for 30 days, Sign out everyone), device chip / Reset device / per-person lock switch on `/admin/employees`, today's blocked count on Home. **Tablet pairing**: `/login?pair=1` → `POST /api/devices/pair` (public, rate limited, one-time 10-minute code); it releases whatever that browser was bound to before.
+- **Guardrails**: Enforce is refused unless the owner's current session is registered on an allowed device (RPC) and matches this request's cookie (server action); switching to it ends sessions on devices that are not allowed. Sign out everyone keeps the caller. It, and Reset device, end access only while the mode is enforce.
+- **Rollout**: paste 029 (off) → deploy → Audit for 2-3 days → Enforce at a quiet time (older sessions sign in once). Change the production domain **before** enforcing (new domain = new cookies).
+- **iPhone / iPad**: Safari and the Home Screen app keep separate cookies. Install first, then sign in inside the installed app.
+- **Break-glass**: `npm run reset-device -- --code EMP-001 [--off]`, or in the SQL Editor `update public.app_settings set value = '{"mode":"off"}' where key = 'device_lock';`.
+- **Dev**: `DEVICE_LOCK_DEV_BYPASS=true` (ignored in production) skips only the device comparison. A person with no device is still bound to the dev browser at sign-in: reset it before enforcing.
+- Limits: private mode, cleared site data or a second browser is a new device; no web scheme stops theft of a phone's whole cookie store. `scripts/import-products.ts` signs in directly, so enforce blocks it.

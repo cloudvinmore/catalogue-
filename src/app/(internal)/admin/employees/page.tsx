@@ -2,8 +2,10 @@ import type { Metadata } from 'next';
 import { createClient } from '@/lib/supabase/server';
 import { withAvatarUrls } from '@/lib/staff-avatars';
 import { requireRole } from '@/lib/auth/session';
+import { getDeviceOverview } from '@/lib/device/owner-reads';
+import { deviceSummary } from '@/lib/device/ua';
 import { INTERNAL_ROLES, type EmployeeRow } from '@/lib/types';
-import { EmployeesView } from './employees-view';
+import { EmployeesView, type StaffDevice } from './employees-view';
 
 export const metadata: Metadata = { title: 'Staff' };
 
@@ -11,13 +13,25 @@ export default async function EmployeesPage() {
   // Owner only. The /admin layout also admits catalogue editors, so this page checks for itself (middleware does too).
   const me = await requireRole(['super_admin']);
   const supabase = await createClient();
-  const { data } = await supabase
-    .from('profiles')
-    .select('id, employee_code, full_name, phone, designation, department, organisation, doj, blood_group, emergency_phone, role, is_active, approval_status, created_at, manager_id, permissions, id_card_token, avatar_path, show_phone_on_card')
-    .in('role', INTERNAL_ROLES)
-    .order('employee_code');
+  const [{ data }, overview] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('id, employee_code, full_name, phone, designation, department, organisation, doj, blood_group, emergency_phone, role, is_active, approval_status, created_at, manager_id, permissions, id_card_token, avatar_path, show_phone_on_card')
+      .in('role', INTERNAL_ROLES)
+      .order('employee_code'),
+    getDeviceOverview(),
+  ]);
 
   const employees = await withAvatarUrls((data ?? []) as EmployeeRow[]);
+  // Null until migration 029 is in the database: the device controls are then left out.
+  const devices: Record<string, StaffDevice> | null = overview
+    ? Object.fromEntries(
+        employees.map((e) => {
+          const bound = overview.devices.find((d) => d.kind === 'personal' && d.profile_id === e.id);
+          return [e.id, { summary: bound ? deviceSummary(bound) : null, locked: !overview.unlocked.includes(e.id) }];
+        }),
+      )
+    : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -25,7 +39,7 @@ export default async function EmployeesPage() {
         <h1 className="page-title">Staff</h1>
         <p className="mt-1.5 text-pretty text-sm text-muted">Managers, their teams and what each person can use. Staff sign in with their ID card or staff ID and their own password.</p>
       </div>
-      <EmployeesView employees={employees} currentUserId={me.id} />
+      <EmployeesView employees={employees} currentUserId={me.id} devices={devices} />
     </div>
   );
 }

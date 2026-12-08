@@ -1,0 +1,17 @@
+import { ShieldAlert } from 'lucide-react';
+
+/** One wording for the iPhone / iPad rule, on /login and /admin/devices. */
+export const IOS_INSTALL_NOTE = 'On iPhone/iPad, install to Home Screen first, then sign in inside the installed app.';
+
+/** On a sign-in door after the single-device lock ended a session (`?device=blocked`). */
+export function DeviceBlockedNote({ owner = false }: { owner?: boolean }) {
+  return (
+    <div role="alert" className="mb-4 flex items-start gap-2.5 rounded-card border border-gold/40 bg-gold-soft/50 p-3.5 text-sm text-ink">
+      <ShieldAlert className="mt-0.5 size-4 shrink-0 text-gold-ink" aria-hidden />
+      <p>
+        You were signed out because this device is no longer registered for your account.{' '}
+        {owner ? 'Sign in again. If it stays blocked, run the device reset.' : 'Sign in again, or ask the owner to reset your device.'}
+      </p>
+    </div>
+  );
+}

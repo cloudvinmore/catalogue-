@@ -138,7 +138,9 @@ select
   has_table_privilege('authenticated', 'public.profiles', 'select')                                 as authenticated_reads_profiles_expect_true,
   has_table_privilege('authenticated', 'public.auth_attempts', 'select')                            as authenticated_reads_auth_attempts_expect_false,
   has_table_privilege('anon', 'public.products', 'select')                                          as anon_reads_products_expect_false,
-  (select count(*) from public.app_settings where key in ('company_profile','pi_terms'))            as seed_settings_expect_2;
+  (select count(*) from public.app_settings where key in ('company_profile','pi_terms'))            as seed_settings_expect_2,
+  (select count(*) from pg_tables where schemaname = 'public' and rowsecurity and tablename in ('staff_devices','staff_device_settings','auth_device_sessions','device_block_events','device_pairing_codes')) as device_tables_expect_5,
+  (select count(*) from public.app_settings where key = 'device_lock')                               as device_lock_setting_expect_1;
 `;
 
 const part3 = [

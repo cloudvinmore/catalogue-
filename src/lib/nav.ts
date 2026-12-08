@@ -2,7 +2,7 @@ import { can } from '@/lib/auth/roles';
 import { MEDIA_ACCESS, canAccess, canManageStaffPhotos, canManageTeam, isGraphics, pendingTabs, type Permission } from '@/lib/auth/permissions';
 import type { SessionProfile } from '@/lib/types';
 
-export type IconKey = 'home' | 'catalogue' | 'scan' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders' | 'idcard' | 'pending' | 'banners' | 'scoreboard';
+export type IconKey = 'home' | 'catalogue' | 'scan' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders' | 'idcard' | 'pending' | 'banners' | 'scoreboard' | 'devices';
 
 export type NavItem = {
   href: string;
@@ -101,6 +101,7 @@ export function manageNav(profile: NavProfile): NavItem[] {
     { href: '/admin/qr-studio', label: 'QR stickers', icon: 'qr', prefixes: ['/admin/qr-studio'] },
     { href: '/admin/employees', label: 'Staff', icon: 'staff', prefixes: ['/admin/employees'] },
     STAFF_MEDIA,
+    { href: '/admin/devices', label: 'Devices', icon: 'devices', prefixes: ['/admin/devices'] },
     { href: '/admin/settings', label: 'Settings', icon: 'settings', prefixes: ['/admin/settings'] },
   ];
 }

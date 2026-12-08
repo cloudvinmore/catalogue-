@@ -14,6 +14,7 @@ const OWNER_LINKS = [
   { href: '/admin/leads', label: 'Expo leads', exact: false },
   { href: '/admin/employees', label: 'Staff', exact: false },
   { href: '/admin/staff-media', label: 'Staff photos & IDs', exact: false },
+  { href: '/admin/devices', label: 'Devices', exact: false },
   { href: '/admin/settings', label: 'Settings', exact: false },
 ];
 

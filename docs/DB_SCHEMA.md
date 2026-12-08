@@ -315,3 +315,21 @@ Blocks `026:schema` (mirrored into `001_initial_schema.sql`) and `026:access` (m
 - `despatch_passes.sent_by`, `sent_at`: set only when the owner or a manager sent the PI before Accounts verified a payment.
 - `public.send_order_to_warehouse(p_order_id, p_note)`: owner, or a manager with `create_orders` / `verify_payments`; locked PI only; one pass per order (idempotent, so a later verification adds no second pass). The note becomes the warehouse note and is refused if it holds a price, phone number or GSTIN.
 - `public.get_order_despatch_status(p_order_id)`: pass number, stage and a flag only. No price, no person.
+
+## `029_single_device_lock.sql`
+Blocks `029:schema` (mirrored into `001_initial_schema.sql`) and `029:access` (mirrored into `002_rls_policies.sql`). Run after 028, and again after re-running any of 002 to 028 (they restore the helpers and policies without the device check).
+
+**Tables** (RLS on, **no policies**, no grants to `anon` / `authenticated`):
+- `staff_devices`: `kind` (`personal` | `shared`; Phase 2 adds `dealer`), `profile_id` (null for shared), `key_hash` unique (SHA-256 of the cookie), `label`, `ua_summary`, `bound_at`, `last_seen_at`, `created_by`, `revoked_at`. Partial unique index: one live personal device per person.
+- `staff_device_settings`: `profile_id` pk, `lock_enabled` (no row = on).
+- `auth_device_sessions`: `session_id` pk (the JWT claim), `profile_id`, `device_id` (null for a session allowed on no device), `created_at`, `last_seen_at`.
+- `device_block_events`: `profile_id`, `employee_code`, `reason` (`other_device` | `no_key` | `unregistered_session` | `shared_not_allowed`), `portal`, `ua_summary`, `ip_hint` (last part removed), `created_at`. Pruned after 90 days by the list function.
+- `device_pairing_codes`: `code_hash` unique, `label`, `created_by`, `expires_at` (10 minutes), `used_at` (single use).
+
+**Setting**: `app_settings.device_lock` = `{"mode":"off" | "audit" | "enforce"}`. Restrictive policies refuse any direct insert, update or delete of that key.
+
+**Helpers**: `app.device_lock_mode()`, `app.current_session_id()`, `app.session_ok()` (true unless enforce; then the session must be registered to `auth.uid()`), `app.session_bound(session, profile)` (registered on an allowed device, or lock off). `app.session_ok()` is part of `app.role()`, `app.has_permission()`, `app.dealer_org_id()`, `public.my_permissions()`, view `products_dealer` and the policies `profiles_select_self`, `passkeys_select_own`, `passkeys_delete_own`, `share_logs_select`, "claim photos / videos: read own or admin" (`share_logs_dealer_insert` passes through `dealer_org_id()`). `get_public_staff_card` is unchanged.
+
+**Functions** (`security definer`):
+- `my_device_status(p_key_hash)` → `ok` | `blocked` | `off`; writes "last seen" at most every 5 minutes. Audit never answers `blocked`.
+- Owner only (`42501` otherwise): `admin_list_staff_devices()` (jsonb: mode, live devices without key hashes, people with the lock off), `admin_list_device_blocks(p_days)`, `admin_reset_staff_device(p_profile)`, `admin_set_device_lock(p_profile, p_enabled)`, `admin_create_pairing_code(p_label, p_code_hash)`, `admin_revoke_shared_device(p_id)`, `admin_set_device_lock_mode(p_mode)` (refuses `enforce` unless the caller's session is registered on an allowed device; drops other sessions that are not), `admin_sign_out_everyone()` (every session row but the caller's).

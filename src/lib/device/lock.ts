@@ -1,0 +1,208 @@
+import 'server-only';
+import { cookies } from 'next/headers';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { isHttpsRequest } from '@/lib/customer-session';
+import { clientIp } from '@/lib/rate-limit';
+import type { Portal } from '@/lib/auth/portal';
+import type { createClient } from '@/lib/supabase/server';
+import { DEVICE_COOKIE, deviceCookieOptions, hashDeviceKey, mintDeviceKey, parseDeviceKey, sessionIdOf } from './device-key';
+import { summarizeUserAgent } from './ua';
+
+/**
+ * Single-device lock (migration 029), server side. The device tables have no RLS policies, so this uses the service role:
+ * call it only after the password or passkey is proven, or with a user id taken from a verified session.
+ */
+export type DeviceLockMode = 'off' | 'audit' | 'enforce';
+export type BlockReason = 'other_device' | 'no_key' | 'unregistered_session' | 'shared_not_allowed';
+
+export const DEVICE_BLOCKED_ERROR = 'This account is locked to another registered device. Ask the owner to reset it.';
+const CHECK_FAILED = 'Could not check this device. Try again.';
+
+/**
+ * Development only: localhost is a different "device" from the live domain while both use the same Cloud project.
+ * It skips the binding comparison, nothing else, and never in a production build.
+ */
+export const deviceLockDevBypass = () => process.env.NODE_ENV !== 'production' && process.env.DEVICE_LOCK_DEV_BYPASS === 'true';
+
+type Admin = ReturnType<typeof createAdminClient>;
+
+/** Throws when the setting cannot be read; a missing row (029 not applied yet) is 'off'. */
+export async function readLockMode(admin: Admin = createAdminClient()): Promise<DeviceLockMode> {
+  const { data, error } = await admin.from('app_settings').select('value').eq('key', 'device_lock').maybeSingle();
+  if (error) throw new Error(error.message);
+  const mode = (data?.value as { mode?: unknown } | null)?.mode;
+  return mode === 'audit' || mode === 'enforce' ? mode : 'off';
+}
+
+export async function readDeviceKey(): Promise<string | null> {
+  return parseDeviceKey((await cookies()).get(DEVICE_COOKIE)?.value);
+}
+
+/** Only from a server action or route handler (cookies cannot be written while rendering). */
+export async function setDeviceCookie(key: string): Promise<void> {
+  (await cookies()).set(DEVICE_COOKIE, key, deviceCookieOptions(await isHttpsRequest()));
+}
+
+/** The address with its last part removed: enough to tell showroom Wi-Fi from elsewhere. */
+function ipHint(headers: Headers): string | null {
+  const ip = clientIp(headers);
+  if (ip === 'unknown') return null;
+  return ip.includes(':') ? `${ip.split(':').slice(0, 3).join(':')}:…` : ip.replace(/\.\d+$/, '.x');
+}
+
+export async function logBlock(event: { profileId: string; employeeCode: string | null; reason: BlockReason; portal: Portal | null; headers: Headers }): Promise<void> {
+  const { error } = await createAdminClient().from('device_block_events').insert({
+    profile_id: event.profileId,
+    employee_code: event.employeeCode,
+    reason: event.reason,
+    portal: event.portal,
+    ua_summary: summarizeUserAgent(event.headers.get('user-agent')),
+    ip_hint: ipHint(event.headers),
+  });
+  if (error) console.error('[device] block event not recorded', error.message);
+}
+
+export type DeviceCheck =
+  | { allowed: true; mode: DeviceLockMode; deviceId: string | null; key: string | null }
+  | { allowed: false; error: string };
+
+type DeviceRow = { id: string; kind: string; profile_id: string | null; key_hash: string; revoked_at: string | null };
+const DEVICE_COLUMNS = 'id, kind, profile_id, key_hash, revoked_at';
+
+/**
+ * May this browser sign this person in? Binds the person's first device. Order matters: a shared tablet is allowed first
+ * (and is never bound as anyone's personal device), then the person's own device.
+ *   off, or this person's lock switched off -> allowed (the first device is still bound, for information)
+ *   audit -> a would-be block is logged and allowed
+ *   enforce -> blocked and logged
+ */
+export async function checkAndBindDevice(input: {
+  profileId: string;
+  employeeCode: string;
+  portal: Portal;
+  cookieValue: string | null;
+  headers: Headers;
+}): Promise<DeviceCheck> {
+  const { profileId, employeeCode, portal, headers } = input;
+  const admin = createAdminClient();
+  let mode: DeviceLockMode;
+  try {
+    mode = await readLockMode(admin);
+  } catch (e) {
+    console.error('[device] lock mode unreadable', e);
+    return { allowed: false, error: CHECK_FAILED };
+  }
+
+  try {
+    const cookie = parseDeviceKey(input.cookieValue);
+    const ok = <T>(res: { data: T; error: { message: string } | null }): T => {
+      if (res.error) throw new Error(res.error.message);
+      return res.data;
+    };
+    const mineQuery = () =>
+      admin.from('staff_devices').select(DEVICE_COLUMNS).eq('profile_id', profileId).eq('kind', 'personal').is('revoked_at', null).maybeSingle();
+
+    const [byKey, own, settings] = await Promise.all([
+      cookie ? admin.from('staff_devices').select(DEVICE_COLUMNS).eq('key_hash', hashDeviceKey(cookie)).maybeSingle() : null,
+      mineQuery(),
+      admin.from('staff_device_settings').select('lock_enabled').eq('profile_id', profileId).maybeSingle(),
+    ]);
+    const row = (byKey ? ok(byKey) : null) as DeviceRow | null;
+    let mine = ok(own) as DeviceRow | null;
+    const lockOn = (ok(settings) as { lock_enabled: boolean } | null)?.lock_enabled ?? true;
+    const live = !!row && !row.revoked_at;
+    const now = new Date().toISOString();
+
+    const allow = async (deviceId: string | null, key: string | null): Promise<DeviceCheck> => {
+      if (deviceId) await admin.from('staff_devices').update({ last_seen_at: now }).eq('id', deviceId);
+      return { allowed: true, mode, deviceId, key };
+    };
+
+    if (live && row.kind === 'shared') return allow(row.id, cookie);
+    if (live && mine && row.id === mine.id) return allow(mine.id, cookie);
+
+    // First device. A key that is somebody else's live device cannot be taken over; a revoked one is replaced by a new key.
+    if (!mine && !live) {
+      const key = cookie && !row ? cookie : mintDeviceKey();
+      const { error } = await admin.from('staff_devices').insert({
+        kind: 'personal',
+        profile_id: profileId,
+        key_hash: hashDeviceKey(key),
+        ua_summary: summarizeUserAgent(headers.get('user-agent')),
+        last_seen_at: now,
+        created_by: profileId,
+      });
+      // 23505 = another sign-in bound a device at the same moment (one live personal device per person): re-read it.
+      if (error && error.code !== '23505') throw new Error(error.message);
+      mine = ok(await mineQuery()) as DeviceRow | null;
+      if (mine && mine.key_hash === hashDeviceKey(key)) return { allowed: true, mode, deviceId: mine.id, key };
+    }
+
+    if (mode === 'off' || !lockOn || deviceLockDevBypass()) return { allowed: true, mode, deviceId: null, key: cookie };
+
+    const reason: BlockReason = !cookie ? 'no_key' : row?.kind === 'shared' ? 'shared_not_allowed' : 'other_device';
+    await logBlock({ profileId, employeeCode, reason, portal, headers });
+    if (mode === 'audit') return { allowed: true, mode, deviceId: null, key: cookie };
+    return { allowed: false, error: DEVICE_BLOCKED_ERROR };
+  } catch (e) {
+    console.error('[device] check failed', e);
+    // Off means off: a broken or not-yet-created device table never stops the showroom signing in.
+    return mode === 'off' ? { allowed: true, mode, deviceId: null, key: null } : { allowed: false, error: CHECK_FAILED };
+  }
+}
+
+/** Record that this Supabase session came through the app's sign-in. RLS trusts only these while the lock is enforced. */
+export async function registerSession(sessionId: string, profileId: string, deviceId: string | null): Promise<boolean> {
+  const { error } = await createAdminClient()
+    .from('auth_device_sessions')
+    .upsert({ session_id: sessionId, profile_id: profileId, device_id: deviceId, last_seen_at: new Date().toISOString() }, { onConflict: 'session_id' });
+  if (error) console.error('[device] session not registered', error.message);
+  return !error;
+}
+
+/**
+ * After an allowed check and a successful Supabase sign-in: register the session and re-issue the device cookie.
+ * False = the session must not be used (it could not be registered while the lock is auditing or enforced).
+ */
+export async function admitSession(check: Extract<DeviceCheck, { allowed: true }>, accessToken: string, profileId: string): Promise<boolean> {
+  const sessionId = sessionIdOf(accessToken);
+  const registered = sessionId ? await registerSession(sessionId, profileId, check.deviceId) : false;
+  if (!registered && check.mode !== 'off') return false;
+  if (check.key) await setDeviceCookie(check.key);
+  return true;
+}
+
+export async function deleteSession(sessionId: string): Promise<void> {
+  const { error } = await createAdminClient().from('auth_device_sessions').delete().eq('session_id', sessionId);
+  if (error) console.error('[device] session not removed', error.message);
+}
+
+/** Sign-out and lock: drop this session's row (the device stays bound). getUser() proves the token before it is believed. */
+export async function endDeviceSession(supabase: Awaited<ReturnType<typeof createClient>>): Promise<void> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const sessionId = sessionIdOf(session?.access_token);
+  if (sessionId) await deleteSession(sessionId);
+}
+
+/**
+ * Is this request's device cookie the one the caller's registered session sits on? Checked before the owner switches to
+ * Enforce (the database cannot see the cookie), so the switch can never lock out the browser it is made from.
+ */
+export async function sessionMatchesCookie(sessionId: string, profileId: string, key: string | null): Promise<boolean> {
+  const admin = createAdminClient();
+  const [session, settings] = await Promise.all([
+    admin.from('auth_device_sessions').select('device_id').eq('session_id', sessionId).eq('profile_id', profileId).maybeSingle(),
+    admin.from('staff_device_settings').select('lock_enabled').eq('profile_id', profileId).maybeSingle(),
+  ]);
+  if (!session.data) return false;
+  if (settings.data?.lock_enabled === false) return true;
+  if (!session.data.device_id || !key) return false;
+  const { data: device } = await admin.from('staff_devices').select(DEVICE_COLUMNS).eq('id', session.data.device_id).maybeSingle();
+  return !!device && !device.revoked_at && device.key_hash === hashDeviceKey(key) && (device.kind === 'shared' || device.profile_id === profileId);
+}

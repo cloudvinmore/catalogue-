@@ -1,19 +1,24 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getHomeRouteForUser } from '@/lib/auth/permissions';
-import { getSessionProfile } from '@/lib/auth/session';
+import { readSession } from '@/lib/auth/session';
 import { safeNextPath } from '@/lib/utils';
 import { DoorFrame } from '@/components/door-frame';
 import { LockedNote } from '@/components/locked-note';
+import { DeviceBlockedNote, IOS_INSTALL_NOTE } from '@/components/device-notes';
 import { parseExitReason } from '@/lib/idle';
 import { InstallAppButton } from '@/components/install-app-button';
 import { LoginForm } from './login-form';
+import { PairTablet } from './pair-tablet';
 
 export const metadata: Metadata = { title: 'Staff sign in' };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; locked?: string; expired?: string }> }) {
-  const { next, locked, expired } = await searchParams;
-  const profile = await getSessionProfile();
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; locked?: string; expired?: string; device?: string; pair?: string }> }) {
+  const { next, locked, expired, device, pair } = await searchParams;
+  const { profile, deviceBlocked } = await readSession();
+  // A session the device lock refused is ended first. Not when we have just come from there (no loop if sign-out failed).
+  if (deviceBlocked && device !== 'blocked') redirect('/auth/device-check');
   if (profile) {
     const home = getHomeRouteForUser(profile);
     let target = safeNextPath(next, home);
@@ -32,13 +37,20 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </p>
         </div>
         <LockedNote reason={parseExitReason(locked, expired)} />
+        {device === 'blocked' ? <DeviceBlockedNote /> : null}
         <div className="door-in rounded-gallery border border-line/70 bg-surface p-6 shadow-float sm:p-7" style={{ '--d': '200ms' } as React.CSSProperties}>
-          <LoginForm next={next ? safeNextPath(next, '') : ''} />
+          {pair === '1' ? <PairTablet /> : <LoginForm next={next ? safeNextPath(next, '') : ''} />}
         </div>
         <p className="mt-4 text-center text-xs text-muted">Forgot password? Ask your manager or admin to reset it.</p>
+        <p className="mt-1.5 text-center text-xs text-pretty text-muted">{IOS_INSTALL_NOTE}</p>
       </div>
       <div className="relative flex flex-col items-center gap-4 px-6 pb-8">
         <InstallAppButton />
+        {pair === '1' ? null : (
+          <Link href="/login?pair=1" className="inline-flex min-h-11 items-center px-3 text-xs font-medium text-muted underline underline-offset-4 hover:text-ink">
+            Set up as showroom tablet
+          </Link>
+        )}
         <p className="text-center text-xs text-muted">For INDFURN staff only. Dealers sign in at the dealer portal.</p>
       </div>
     </main>

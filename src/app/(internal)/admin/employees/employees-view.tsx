@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ChevronDown, KeyRound, Loader2, Printer, Search, UserPlus } from 'lucide-react';
+import { ChevronDown, KeyRound, Loader2, Printer, Search, Smartphone, UserPlus } from 'lucide-react';
+import { Sheet } from '@/components/sheet';
 import { Button } from '@/components/ui/button';
 import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -24,7 +25,7 @@ import { monogram } from '@/lib/qr/monogram';
 import { INTERNAL_ROLES, ROLE_LABEL, type EmployeeRow, type InternalRole } from '@/lib/types';
 import { buildStickerPdf, downloadBlob, type StickerLayout } from '@/lib/qr/stickers';
 import { cn, upperCaseInput } from '@/lib/utils';
-import { createEmployee, resetEmployeePassword, setEmployeeActive, renewEmployeeCard, setEmployeeCard, setEmployeePermissions, updateEmployee } from './actions';
+import { createEmployee, resetEmployeePassword, resetStaffDevice, setEmployeeActive, renewEmployeeCard, setEmployeeCard, setEmployeePermissions, setStaffDeviceLock, updateEmployee } from './actions';
 
 type CodeType = 'qr-link' | 'qr-code' | 'barcode' | 'card';
 type ViewMode = 'By team' | 'All staff';
@@ -48,7 +49,10 @@ const isLeader = (e: EmployeeRow) => e.role === 'manager' || e.role === 'super_a
 /** What the add form starts from: a new manager, or a staff member (optionally already on a manager's team). */
 type Adding = { mode: 'manager' } | { mode: 'staff'; manager?: EmployeeRow };
 
-export function EmployeesView({ employees, currentUserId }: { employees: EmployeeRow[]; currentUserId: string }) {
+/** A person's registered device (null summary = none yet) and whether the single-device lock applies to them. */
+export type StaffDevice = { summary: string | null; locked: boolean };
+
+export function EmployeesView({ employees, currentUserId, devices }: { employees: EmployeeRow[]; currentUserId: string; devices: Record<string, StaffDevice> | null }) {
   const [adding, setAdding] = useState<Adding | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [layout, setLayout] = useState<StickerLayout>('A4_24');
@@ -140,6 +144,7 @@ export function EmployeesView({ employees, currentUserId }: { employees: Employe
       isSelf={e.id === currentUserId}
       selected={selected.has(e.id)}
       onSelect={(on) => select(e.id, on)}
+      device={devices?.[e.id] ?? null}
     />
   );
 
@@ -527,7 +532,9 @@ function EmployeeItem({
   selected,
   onSelect,
   variant = 'row',
+  device,
 }: {
+  device: StaffDevice | null;
   /** 'own' is the manager's own account inside their team panel: the card above already names them. */
   variant?: 'row' | 'own';
   employee: EmployeeRow;
@@ -584,6 +591,15 @@ function EmployeeItem({
               {e.department ?? 'No department'}
               {managerName ? ` · reports to ${managerName}` : ''}
             </span>
+            {device ? (
+              <span className="mt-1 flex items-start gap-1.5 text-xs text-muted">
+                <Smartphone className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                <span className="min-w-0">
+                  {device.summary ?? 'No device yet'}
+                  {device.locked ? '' : ' · lock off'}
+                </span>
+              </span>
+            ) : null}
             <span className="mt-1 flex flex-wrap gap-1.5 sm:hidden">
               <Badge>{ROLE_LABEL[e.role]}</Badge>
               {!e.is_active ? <Badge className="border-danger/40 text-danger">Inactive</Badge> : null}
@@ -690,6 +706,8 @@ function EmployeeItem({
             </div>
           </div>
 
+          {device ? <DeviceControls employee={e} device={device} isSelf={isSelf} pending={pending} run={run} /> : null}
+
           <CardSettings photo person={e} save={(change) => setEmployeeCard(e.id, change)} renew={() => renewEmployeeCard(e.id)} />
           <CardPreview card={toCard(e)} />
           <div>
@@ -704,5 +722,84 @@ function EmployeeItem({
         </div>
       </Expand>
     </li>
+  );
+}
+
+function DeviceControls({
+  employee: e,
+  device,
+  isSelf,
+  pending,
+  run,
+}: {
+  employee: EmployeeRow;
+  device: StaffDevice;
+  isSelf: boolean;
+  pending: boolean;
+  run: (fn: () => Promise<{ ok: boolean; error?: string }>, okText: string) => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [passkeys, setPasskeys] = useState(false);
+  const close = () => {
+    setConfirming(false);
+    setPasskeys(false);
+  };
+
+  return (
+    <div className="flex flex-col gap-3 rounded-card bg-tint/60 p-3.5">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium">Device</p>
+          <p className="text-sm text-ink-2">{device.summary ?? 'None yet. Their next sign-in registers the device they use.'}</p>
+        </div>
+        <Button variant="outline" size="sm" className="hit-44" disabled={pending} onClick={() => setConfirming(true)}>
+          Reset device
+        </Button>
+      </div>
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium">Single-device lock</p>
+          <p className="text-xs text-muted">Off lets this person sign in on any device.</p>
+        </div>
+        <Switch
+          checked={device.locked}
+          disabled={pending}
+          aria-label={`Single-device lock for ${e.full_name}`}
+          onCheckedChange={(on) => run(() => setStaffDeviceLock(e.id, on), on ? 'Single-device lock on.' : 'Single-device lock off.')}
+        />
+      </div>
+
+      <Sheet
+        open={confirming}
+        onClose={close}
+        focusField={false}
+        title="Reset device"
+        note={
+          isSelf
+            ? 'This is your own account. While the lock is enforced you are signed out, and your next sign-in registers the device you use.'
+            : `${e.full_name}’s next sign-in registers the device they use. While the lock is enforced, the old one is signed out.`
+        }
+      >
+        <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
+          <input type="checkbox" checked={passkeys} onChange={(ev) => setPasskeys(ev.target.checked)} className="mt-0.5 size-[18px] accent-[var(--ink)]" />
+          <span>Also remove Face ID / fingerprint sign-ins (for a lost phone)</span>
+        </label>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            disabled={pending}
+            onClick={() => {
+              const remove = passkeys;
+              close();
+              run(() => resetStaffDevice(e.id, remove), remove ? 'Device reset and Face ID / fingerprint removed.' : 'Device reset.');
+            }}
+          >
+            Reset device
+          </Button>
+          <Button variant="ghost" onClick={close}>
+            Cancel
+          </Button>
+        </div>
+      </Sheet>
+    </div>
   );
 }

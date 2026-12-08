@@ -158,6 +158,39 @@ export async function setEmployeeActive(id: string, active: boolean): Promise<Ac
   return { ok: true };
 }
 
+/** Unbinds the person's device, so their next sign-in binds a new one. `removePasskeys` is for a lost phone. */
+export async function resetStaffDevice(id: string, removePasskeys: boolean): Promise<ActionResult> {
+  const auth = await authorize(['super_admin']);
+  if (!auth.ok) return auth;
+  if (!uuid.safeParse(id).success || typeof removePasskeys !== 'boolean') return { ok: false, error: 'Unknown employee.' };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('admin_reset_staff_device', { p_profile: id });
+  if (error) return { ok: false, error: error.message };
+
+  // Service role: passkey rows are readable and removable only by their owner under RLS.
+  const admin = createAdminClient();
+  if (removePasskeys) {
+    const { error: passkeyError } = await admin.from('user_passkeys').delete().eq('user_id', id);
+    if (passkeyError) return { ok: false, error: 'The device was reset, but Face ID / fingerprint sign-ins were not removed. Try again.' };
+  }
+  const { data: person } = await admin.from('profiles').select('employee_code').eq('id', id).maybeSingle();
+  if (person?.employee_code) await clearFailures(signInKey(person.employee_code));
+  revalidatePath('/admin/employees');
+  return { ok: true };
+}
+
+export async function setStaffDeviceLock(id: string, enabled: boolean): Promise<ActionResult> {
+  const auth = await authorize(['super_admin']);
+  if (!auth.ok) return auth;
+  if (!uuid.safeParse(id).success || typeof enabled !== 'boolean') return { ok: false, error: 'Unknown employee.' };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('admin_set_device_lock', { p_profile: id, p_enabled: enabled });
+  if (error) return { ok: false, error: error.message };
+  revalidatePath('/admin/employees');
+  return { ok: true };
+}
+
 export async function resetEmployeePassword(id: string, newPassword: string): Promise<ActionResult> {
   const auth = await authorize(['super_admin']);
   if (!auth.ok) return auth;

@@ -15,7 +15,8 @@ const RETIRED_COOKIES = ['indfurn_present'];
 // Public on purpose: both sign-in doors (/owner/login is unlisted and matched exactly), the pre-login greeting, the passkey
 // sign-in endpoints (they verify a signed WebAuthn assertion themselves) and /id/<token> (public ID card). Everything else needs a session;
 // /admin/* and /team/* also need the right role or flag. (The dev-only local Supabase proxy never reaches middleware: see `config`.)
-const PUBLIC_PATHS = ['/login', '/owner/login', '/api/auth/employee-lookup', '/api/webauthn/login/', '/id/'];
+// /auth/device-check signs out a session the device lock refused; /api/devices/pair checks a one-time code itself (029).
+const PUBLIC_PATHS = ['/login', '/owner/login', '/api/auth/employee-lookup', '/api/webauthn/login/', '/id/', '/auth/device-check', '/api/devices/pair'];
 
 /**
  * Installable-app files a browser fetches without the session (they hold no data: names, colours, icons, a static offline page and
@@ -99,6 +100,10 @@ export async function middleware(request: NextRequest) {
 }
 
 async function handle(request: NextRequest): Promise<NextResponse> {
+  // The dealer app is Phase 2: nothing under /dealer exists, for anyone, until it is built.
+  if (request.nextUrl.pathname === '/dealer' || request.nextUrl.pathname.startsWith('/dealer/')) {
+    return new NextResponse('Not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  }
   // A public ID card never reads or refreshes a session.
   if (request.nextUrl.pathname.startsWith('/id/')) {
     const limit = rateLimit(`id-card:${clientIp(request.headers)}`, 30, 60_000);

@@ -14,6 +14,7 @@ import { accountLocked, clearFailures, recordFailure } from '@/lib/auth/attempts
 import { safeNextPath } from '@/lib/utils';
 import { PasskeyHostError, relyingParty } from '@/lib/webauthn/rp';
 import { consumeChallenge, fromB64, passkeyByCredential } from '@/lib/webauthn/store';
+import { admitSession, checkAndBindDevice, readDeviceKey } from '@/lib/device/lock';
 
 const noStore = { 'Cache-Control': 'no-store' };
 const GENERIC = 'Face ID / fingerprint sign-in did not work. Use your password instead.';
@@ -30,6 +31,7 @@ const Body = z.object({
  * Verifies the signed WebAuthn assertion (challenge, origin, rpID, signature, counter, user verification), applies the
  * same role/active checks as the password sign-in, then mints a normal Supabase session for that user. The session is
  * created by redeeming a one-time link generated with the service role (works with real Supabase and the local stand-in).
+ * The single-device check runs BEFORE that link is generated: a blocked device is never given a session.
  */
 export async function POST(req: Request) {
   if (!rateLimit(`pk-login:${clientIp(req.headers)}`, 20, 10 * 60_000).ok) return fail('Too many attempts. Wait a few minutes.', 429);
@@ -90,14 +92,24 @@ export async function POST(req: Request) {
 
   await admin.from('user_passkeys').update({ counter: verified.authenticationInfo.newCounter, last_used_at: new Date().toISOString() }).eq('id', passkey.id);
 
+  // A synced passkey on a second phone proves the person, not the device.
+  const device = await checkAndBindDevice({
+    profileId: profile.id,
+    employeeCode: profile.employee_code,
+    portal,
+    cookieValue: await readDeviceKey(),
+    headers: req.headers,
+  });
+  if (!device.allowed) return fail(device.error, 403);
+
   const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: 'magiclink', email: employeeEmail(profile.employee_code) });
   const tokenHash = link?.properties?.hashed_token;
   if (linkError || !tokenHash) return fail('Could not start your session. Use your password instead.', 500);
 
   const supabase = await createClient();
   const { data: session, error } = await supabase.auth.verifyOtp({ type: 'magiclink', token_hash: tokenHash });
-  if (error || session.user?.id !== profile.id) {
-    await supabase.auth.signOut();
+  if (error || session.user?.id !== profile.id || !session.session || !(await admitSession(device, session.session.access_token, profile.id))) {
+    await supabase.auth.signOut({ scope: 'local' });
     return fail('Could not start your session. Use your password instead.', 500);
   }
   await deactivateVisit(); // never inherit the previous person's active customer on a shared device

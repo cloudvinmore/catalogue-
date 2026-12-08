@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, Boxes, IdCard, ImageIcon, Inbox } from 'lucide-react';
+import { ArrowRight, Boxes, IdCard, ImageIcon, Inbox, ShieldAlert } from 'lucide-react';
 import { CountBadge } from '@/components/count-badge';
 import { buttonVariants } from '@/components/ui/button';
 import { pendingSummary, type PendingCounts } from '@/lib/pending-shared';
@@ -30,6 +30,23 @@ export function PendingBanner({ counts }: { counts: PendingCounts }) {
         Review & Upload <ArrowRight aria-hidden />
       </Link>
     </section>
+  );
+}
+
+/** The owner's Home, under the pending banner: today's sign-ins from a device that is not registered (029). */
+export function BlockedSignInsBanner({ count, mode }: { count: number; mode: 'off' | 'audit' | 'enforce' }) {
+  if (!count) return null;
+  const noun = count === 1 ? 'sign-in' : 'sign-ins';
+  return (
+    <Link href="/admin/devices" className="press flex min-h-11 items-center gap-3 rounded-card border border-gold/40 bg-gold-soft/50 p-4 text-sm text-ink">
+      <ShieldAlert className="size-5 shrink-0 text-gold-ink" aria-hidden />
+      <span className="min-w-0 flex-1 text-pretty">
+        <span className="font-semibold tabular-nums">
+          {mode === 'audit' ? `${count} ${noun} from another device today` : `${count} blocked ${noun} today`}
+        </span>
+      </span>
+      <ArrowRight className="size-4 shrink-0" aria-hidden />
+    </Link>
   );
 }
 

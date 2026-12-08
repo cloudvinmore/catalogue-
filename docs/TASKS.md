@@ -448,3 +448,12 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] typecheck, lint, build, `cloud:sql`
 - [ ] Run the 028 preview query, then paste `028_lean_core_roles.sql` in the Cloud SQL Editor
 - [ ] Not verified: signed-in screens, and the 028 SQL against a database
+
+## Standalone reset, Batch 2: single-device lock (Migration 029, 2026-12-08)
+- [x] Migration 029 (five tables, `app.session_ok()` in the RLS roots, owner functions with self-lockout guards), mirrors, `cloud:sql`
+- [x] Device check on password and passkey sign-in and on every request; `/auth/device-check`; `/dealer/*` answers 404
+- [x] `/admin/devices`, device controls on Staff, Home count, shared tablet pairing, `npm run reset-device`
+- [x] typecheck, lint, build
+- [ ] Paste `029_single_device_lock.sql` in the Cloud SQL Editor (after 028)
+- [ ] Rollout: Off → Audit (2-3 days) → Enforce, after the production domain is final
+- [ ] Not verified: signed-in screens, the 029 SQL against a database, and the blocked / paired / direct-API checks in the plan

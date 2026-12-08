@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getHomeRouteForUser } from '@/lib/auth/permissions';
-import { getSessionProfile } from '@/lib/auth/session';
+import { readSession } from '@/lib/auth/session';
 import { safeNextPath } from '@/lib/utils';
 import { DoorFrame } from '@/components/door-frame';
 import { LockedNote } from '@/components/locked-note';
+import { DeviceBlockedNote } from '@/components/device-notes';
 import { parseExitReason } from '@/lib/idle';
 import { InstallAppButton } from '@/components/install-app-button';
 import { OwnerLoginForm } from './owner-login-form';
@@ -15,9 +16,10 @@ export const metadata: Metadata = { title: 'Sign in', robots: { index: false, fo
  * Owner-only door. Public on purpose (middleware matches /owner/login exactly) but unlisted: no page, layout, redirect or
  * error message in the app points here. The server refuses every non-owner account with the generic sign-in error.
  */
-export default async function OwnerLoginPage({ searchParams }: { searchParams: Promise<{ next?: string; locked?: string; expired?: string }> }) {
-  const { next, locked, expired } = await searchParams;
-  const profile = await getSessionProfile();
+export default async function OwnerLoginPage({ searchParams }: { searchParams: Promise<{ next?: string; locked?: string; expired?: string; device?: string }> }) {
+  const { next, locked, expired, device } = await searchParams;
+  const { profile, deviceBlocked } = await readSession();
+  if (deviceBlocked && device !== 'blocked') redirect('/auth/device-check');
   if (profile) redirect(profile.role === 'super_admin' ? safeNextPath(next, getHomeRouteForUser(profile)) : getHomeRouteForUser(profile));
 
   return (
@@ -31,6 +33,7 @@ export default async function OwnerLoginPage({ searchParams }: { searchParams: P
           </p>
         </div>
         <LockedNote reason={parseExitReason(locked, expired)} />
+        {device === 'blocked' ? <DeviceBlockedNote owner /> : null}
         <div className="door-in rounded-gallery border border-line/70 bg-surface p-6 shadow-float sm:p-7" style={{ '--d': '200ms' } as React.CSSProperties}>
           <OwnerLoginForm next={next ? safeNextPath(next, '') : ''} />
         </div>

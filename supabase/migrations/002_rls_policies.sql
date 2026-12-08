@@ -1219,3 +1219,113 @@ begin
   end loop;
 end $$;
 -- <<< 028:access
+
+-- >>> 029:access
+-- ---------------------------------------------------------------------
+-- Device tables: closed to the Data API. The service role (sign-in flow, pairing, break-glass script) reads and writes.
+-- ---------------------------------------------------------------------
+alter table public.staff_devices         enable row level security;
+alter table public.staff_device_settings enable row level security;
+alter table public.auth_device_sessions  enable row level security;
+alter table public.device_block_events   enable row level security;
+alter table public.device_pairing_codes  enable row level security;
+
+revoke all on public.staff_devices, public.staff_device_settings, public.auth_device_sessions,
+              public.device_block_events, public.device_pairing_codes from anon, authenticated;
+grant select, insert, update, delete on public.staff_devices, public.staff_device_settings, public.auth_device_sessions,
+              public.device_block_events, public.device_pairing_codes to service_role;
+revoke all on sequence public.device_block_events_id_seq from anon, authenticated;
+grant usage, select on sequence public.device_block_events_id_seq to service_role;
+
+-- app_settings.device_lock is written only by admin_set_device_lock_mode (so the self-lockout guard cannot be skipped).
+drop policy if exists settings_device_lock_no_insert on public.app_settings;
+create policy settings_device_lock_no_insert on public.app_settings as restrictive for insert to authenticated
+  with check (key <> 'device_lock');
+drop policy if exists settings_device_lock_no_update on public.app_settings;
+create policy settings_device_lock_no_update on public.app_settings as restrictive for update to authenticated
+  using (key <> 'device_lock') with check (key <> 'device_lock');
+drop policy if exists settings_device_lock_no_delete on public.app_settings;
+create policy settings_device_lock_no_delete on public.app_settings as restrictive for delete to authenticated
+  using (key <> 'device_lock');
+
+-- ---------------------------------------------------------------------
+-- Policies and views that read auth.uid() without going through app.role() / app.has_permission()
+-- ---------------------------------------------------------------------
+drop policy if exists profiles_select_self on public.profiles;
+create policy profiles_select_self on public.profiles for select to authenticated
+  using (id = (select auth.uid()) and (select app.session_ok()));
+
+drop policy if exists passkeys_select_own on public.user_passkeys;
+create policy passkeys_select_own on public.user_passkeys for select to authenticated
+  using (user_id = (select auth.uid()) and (select app.session_ok()));
+drop policy if exists passkeys_delete_own on public.user_passkeys;
+create policy passkeys_delete_own on public.user_passkeys for delete to authenticated
+  using (user_id = (select auth.uid()) and (select app.session_ok()));
+
+drop policy if exists share_logs_dealer_insert on public.share_logs;
+create policy share_logs_dealer_insert on public.share_logs for insert to authenticated
+  with check (
+    dealer_user_id = (select auth.uid())
+    and (select app.dealer_org_id()) is not null
+    and exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.can_share)
+  );
+drop policy if exists share_logs_select on public.share_logs;
+create policy share_logs_select on public.share_logs for select to authenticated
+  using ((dealer_user_id = (select auth.uid()) and (select app.session_ok())) or (select app.is_admin()));
+
+drop policy if exists "claim photos: read own or admin" on storage.objects;
+create policy "claim photos: read own or admin" on storage.objects for select to authenticated
+  using (bucket_id = 'claim-photos' and ((select app.is_admin()) or (owner_id = (select auth.uid())::text and (select app.session_ok()))));
+drop policy if exists "claim videos: read own or admin" on storage.objects;
+create policy "claim videos: read own or admin" on storage.objects for select to authenticated
+  using (bucket_id = 'claim-videos' and ((select app.is_admin()) or (owner_id = (select auth.uid())::text and (select app.session_ok()))));
+
+-- 018 body plus the session check.
+create or replace view public.products_dealer with (security_invoker = false) as
+  select p.id, p.sku_code, p.name, p.brand, p.sub_brand, p.categories, p.description,
+         p.specs, p.manufacturer_info, p.pieces_per_set, p.tags,
+         case when me.role = 'dealer_owner' then p.dp_price end as dp_price,
+         round(case o.default_markup_type
+                 when 'PERCENT' then p.dp_price * (1 + coalesce(r.custom_markup_override, o.default_markup_value) / 100)
+                 else p.dp_price + coalesce(r.custom_markup_override, o.default_markup_value)
+               end, 2) as marked_up_price
+    from public.products p
+    join public.profiles me on me.id = (select auth.uid())
+    join public.dealer_orgs o on o.id = me.dealer_org_id
+    left join public.dealer_catalogue_rules r on r.dealer_org_id = o.id and r.product_id = p.id
+   where (select auth.uid()) is not null
+     and (select app.session_ok())
+     and me.role in ('dealer_owner','dealer_staff')
+     and me.is_active and me.approval_status = 'APPROVED'
+     and p.is_active = true
+     and p.publish_status = 'PUBLISHED'
+     and coalesce(r.is_visible, true)
+     and (p.brand = 'GENERAL' or o.assigned_brand = 'BOTH' or p.brand::text = o.assigned_brand::text);
+
+-- ---------------------------------------------------------------------
+-- Function privileges
+-- ---------------------------------------------------------------------
+revoke all on all functions in schema app from public, anon;
+grant execute on all functions in schema app to authenticated, service_role;
+
+revoke all on function public.my_permissions() from public, anon;
+grant execute on function public.my_permissions() to authenticated, service_role;
+revoke all on function public.my_device_status(text) from public, anon;
+grant execute on function public.my_device_status(text) to authenticated;
+revoke all on function public.admin_list_staff_devices() from public, anon;
+grant execute on function public.admin_list_staff_devices() to authenticated;
+revoke all on function public.admin_list_device_blocks(int) from public, anon;
+grant execute on function public.admin_list_device_blocks(int) to authenticated;
+revoke all on function public.admin_reset_staff_device(uuid) from public, anon;
+grant execute on function public.admin_reset_staff_device(uuid) to authenticated;
+revoke all on function public.admin_set_device_lock(uuid, boolean) from public, anon;
+grant execute on function public.admin_set_device_lock(uuid, boolean) to authenticated;
+revoke all on function public.admin_create_pairing_code(text, text) from public, anon;
+grant execute on function public.admin_create_pairing_code(text, text) to authenticated;
+revoke all on function public.admin_revoke_shared_device(uuid) from public, anon;
+grant execute on function public.admin_revoke_shared_device(uuid) to authenticated;
+revoke all on function public.admin_set_device_lock_mode(text) from public, anon;
+grant execute on function public.admin_set_device_lock_mode(text) to authenticated;
+revoke all on function public.admin_sign_out_everyone() from public, anon;
+grant execute on function public.admin_sign_out_everyone() to authenticated;
+-- <<< 029:access
