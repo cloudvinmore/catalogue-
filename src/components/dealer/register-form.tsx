@@ -1,0 +1,104 @@
+'use client';
+
+import { useState, useTransition } from 'react';
+import Link from 'next/link';
+import { Loader2 } from 'lucide-react';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Field, Input } from '@/components/ui/form';
+import { Alert } from '@/components/ui/card';
+import { registerFromInvite, type Registered } from '@/app/(dealer-public)/dealer/actions';
+import { upperCaseInput } from '@/lib/utils';
+
+/**
+ * Register this phone with an invite: firm and name (new dealers only), the mobile number the invite was made for, and the
+ * registration token the salesperson reads out. The token is never part of the link.
+ */
+export function RegisterForm({ code, kind, firm, name }: { code: string; kind: 'OWNER' | 'REINSTALL'; firm: string; name: string }) {
+  const [form, setForm] = useState({ firm, name, mobile: '', token: '' });
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<Registered | null>(null);
+  const [busy, start] = useTransition();
+  const set = (key: keyof typeof form, value: string) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    setError(null);
+  };
+
+  if (done) {
+    const ready = done.kind === 'REINSTALL' && done.approved;
+    return (
+      <div role="status" className="tick-in flex flex-col gap-4 text-center">
+        <h2 className="font-display text-[28px] leading-tight font-medium text-balance">{ready ? 'Phone registered' : 'Registration received'}</h2>
+        <p className="text-sm text-pretty text-ink-2">
+          {ready ? 'Choose a new password to finish.' : 'Access will be activated after INDFURN office approval.'}
+        </p>
+        <div>
+          <p className="micro text-muted">Your Dealer ID</p>
+          <p className="mt-1 text-2xl font-semibold tracking-wide tabular-nums" translate="no">
+            {done.dealerCode}
+          </p>
+        </div>
+        {ready ? (
+          <Link href={`/dealer/activate?id=${done.dealerCode}`} className={buttonVariants({ size: 'lg' })}>
+            Set password
+          </Link>
+        ) : (
+          <>
+            <p className="text-xs text-pretty text-muted">Note it down. After approval, open this app on this phone and enter your Dealer ID.</p>
+            <Link href="/dealer/login" className={buttonVariants({ size: 'lg', variant: 'outline' })}>
+              Go to dealer sign in
+            </Link>
+          </>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setError(null);
+        start(async () => {
+          const res = await registerFromInvite({ code, ...form }).catch(() => ({ ok: false as const, error: 'No connection. Check the network and try again.' }));
+          if (res.ok) setDone(res.data);
+          else setError(res.error);
+        });
+      }}
+    >
+      <h2 className="font-display text-[28px] leading-tight font-medium text-balance">{kind === 'OWNER' ? 'Register your firm' : 'Register this phone'}</h2>
+      {kind === 'OWNER' ? (
+        <>
+          <Field label="Firm name">
+            <Input name="organization" autoComplete="organization" required maxLength={120} value={form.firm} onChange={(e) => set('firm', e.target.value)} />
+          </Field>
+          <Field label="Your name">
+            <Input name="name" autoComplete="name" required maxLength={80} value={form.name} onChange={(e) => set('name', e.target.value)} />
+          </Field>
+        </>
+      ) : (
+        <p className="text-sm text-muted">{firm}</p>
+      )}
+      <Field label="Mobile number" hint="The number your salesperson sent the invite to.">
+        <Input name="tel" type="tel" inputMode="tel" autoComplete="tel" required maxLength={20} value={form.mobile} onChange={(e) => set('mobile', e.target.value)} />
+      </Field>
+      <Field label="Registration token" hint="Six letters and numbers from your salesperson.">
+        <Input
+          name="token"
+          autoComplete="one-time-code"
+          autoCapitalize="characters"
+          spellCheck={false}
+          required
+          maxLength={12}
+          value={form.token}
+          onChange={(e) => set('token', upperCaseInput(e))}
+          className="text-base tracking-[0.2em] uppercase tabular-nums"
+        />
+      </Field>
+      {error ? <Alert tone="error">{error}</Alert> : null}
+      <Button type="submit" size="lg" disabled={busy}>
+        {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Register this phone
+      </Button>
+    </form>
+  );
+}

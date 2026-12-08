@@ -16,6 +16,7 @@ export type DeviceLockMode = 'off' | 'audit' | 'enforce';
 export type BlockReason = 'other_device' | 'no_key' | 'unregistered_session' | 'shared_not_allowed';
 
 export const DEVICE_BLOCKED_ERROR = 'This account is locked to another registered device. Ask the owner to reset it.';
+export const DEALER_BLOCKED_ERROR = 'This dealer account is locked to another phone. Ask your INDFURN salesperson for a re-install code.';
 const CHECK_FAILED = 'Could not check this device. Try again.';
 
 /**
@@ -75,6 +76,7 @@ const DEVICE_COLUMNS = 'id, kind, profile_id, key_hash, revoked_at';
  *   off, or this person's lock switched off -> allowed (the first device is still bound, for information)
  *   audit -> a would-be block is logged and allowed
  *   enforce -> blocked and logged
+ * The dealer door ignores all of this: see checkDealerDevice.
  */
 export async function checkAndBindDevice(input: {
   profileId: string;
@@ -84,6 +86,7 @@ export async function checkAndBindDevice(input: {
   headers: Headers;
 }): Promise<DeviceCheck> {
   const { profileId, employeeCode, portal, headers } = input;
+  if (portal === 'dealer') return checkDealerDevice(input);
   const admin = createAdminClient();
   let mode: DeviceLockMode;
   try {
@@ -148,6 +151,50 @@ export async function checkAndBindDevice(input: {
     console.error('[device] check failed', e);
     // Off means off: a broken or not-yet-created device table never stops the showroom signing in.
     return mode === 'off' ? { allowed: true, mode, deviceId: null, key: null } : { allowed: false, error: CHECK_FAILED };
+  }
+}
+
+async function liveDealerDevice(profileId: string): Promise<DeviceRow | null> {
+  const { data, error } = await createAdminClient()
+    .from('staff_devices')
+    .select(DEVICE_COLUMNS)
+    .eq('profile_id', profileId)
+    .eq('kind', 'dealer')
+    .is('revoked_at', null)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data as DeviceRow | null;
+}
+
+/** Is this browser the dealer login's registered phone? Reads only; false when it cannot tell. */
+export async function isDealerDevice(profileId: string): Promise<boolean> {
+  try {
+    const key = await readDeviceKey();
+    const mine = key ? await liveDealerDevice(profileId) : null;
+    return !!mine && mine.key_hash === hashDeviceKey(key!);
+  } catch (e) {
+    console.error('[device] dealer check failed', e);
+    return false;
+  }
+}
+
+/**
+ * Dealers are always locked, whatever the staff mode, the per-person switch or the development bypass say, and never on a
+ * shared tablet. A password sign-in never binds a phone: only registering or a re-install code does (030).
+ */
+async function checkDealerDevice(input: { profileId: string; employeeCode: string; cookieValue: string | null; headers: Headers }): Promise<DeviceCheck> {
+  try {
+    const cookie = parseDeviceKey(input.cookieValue);
+    const mine = await liveDealerDevice(input.profileId);
+    if (cookie && mine && mine.key_hash === hashDeviceKey(cookie)) {
+      await createAdminClient().from('staff_devices').update({ last_seen_at: new Date().toISOString() }).eq('id', mine.id);
+      return { allowed: true, mode: 'enforce', deviceId: mine.id, key: cookie };
+    }
+    await logBlock({ profileId: input.profileId, employeeCode: input.employeeCode, reason: cookie ? 'other_device' : 'no_key', portal: 'dealer', headers: input.headers });
+    return { allowed: false, error: DEALER_BLOCKED_ERROR };
+  } catch (e) {
+    console.error('[device] dealer check failed', e);
+    return { allowed: false, error: CHECK_FAILED };
   }
 }
 

@@ -7,7 +7,7 @@ import { isTodayInIndia } from './ua';
 
 export type DeviceRecord = {
   id: string;
-  kind: 'personal' | 'shared';
+  kind: 'personal' | 'shared' | 'dealer';
   profile_id: string | null;
   label: string | null;
   ua_summary: string | null;

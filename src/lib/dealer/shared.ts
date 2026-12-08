@@ -1,0 +1,78 @@
+// Dealer portal constants and types shared by server and browser (no server imports).
+import { BRAND_DISPLAY } from '@/lib/catalogue-shared';
+import { BRANDS, type Brand } from '@/lib/types';
+
+/** Bump when the wording changes: every dealer is then asked to accept again before using the app. */
+export const DEALER_TERMS_VERSION = 1;
+export const DEALER_TERMS = [
+  'All catalogue content and pricing are INDFURN proprietary property.',
+  'Sharing them with competitors or any third party is strictly prohibited.',
+  'INDFURN may revoke access immediately on misuse.',
+] as const;
+
+/** No I, O, 0 or 1: codes are read off one screen and typed on another. */
+export const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const INVITE_CODE_LENGTH = 10;
+export const INVITE_TOKEN_LENGTH = 6;
+
+/** Typed or pasted codes may carry spaces, dashes or lower case. Null when it cannot be one. */
+export function normalizeInviteValue(raw: string, length: number): string | null {
+  const value = raw.toUpperCase().replace(/[\s-]/g, '');
+  return value.length === length && [...value].every((c) => INVITE_ALPHABET.includes(c)) ? value : null;
+}
+
+export const invitePath = (code: string) => `/dealer/join/${code}`;
+
+export const DEALER_STATUSES = ['PENDING', 'ACTIVE', 'SUSPENDED', 'REVOKED'] as const;
+export type DealerStatus = (typeof DEALER_STATUSES)[number];
+export const DEALER_STATUS_LABEL: Record<DealerStatus, string> = { PENDING: 'Pending', ACTIVE: 'Active', SUSPENDED: 'Suspended', REVOKED: 'Revoked' };
+
+/** Dealers may be given any mix of brands (General is only pre-ticked). */
+export const DEALER_BRANDS: { value: Brand; label: string }[] = BRANDS.map((b) => ({ value: b, label: BRAND_DISPLAY[b].name }));
+export const brandNames = (brands: readonly string[]) =>
+  DEALER_BRANDS.filter((b) => brands.includes(b.value))
+    .map((b) => b.label)
+    .join(', ');
+
+/** What a dealer may know about their own firm (SQL: my_dealer_context). */
+export type DealerContext = {
+  me: { code: string; full_name: string; mobile: string | null; role: 'dealer_owner' | 'dealer_staff'; terms_version: number | null; terms_accepted_at: string | null; activated_at: string | null };
+  org: { dealer_code: string; firm: string; allowed_brands: Brand[]; max_sub_users: number };
+  salesperson: { name: string; phone: string | null } | null;
+};
+
+/** Shape of admin_list_dealers(). */
+export type DealerRecord = {
+  id: string;
+  dealer_code: string;
+  firm: string;
+  status: DealerStatus;
+  contact_name: string | null;
+  mobile: string | null;
+  allowed_brands: Brand[];
+  salesperson_id: string | null;
+  max_sub_users: number;
+  created_at: string;
+  approved_at: string | null;
+  status_changed_at: string | null;
+  owner: {
+    id: string;
+    approval_status: 'APPROVED' | 'PENDING' | 'REJECTED';
+    activated_at: string | null;
+    device: { ua_summary: string | null; bound_at: string; last_seen_at: string | null } | null;
+  } | null;
+};
+export type DealerBlock = {
+  id: number;
+  employee_code: string | null;
+  full_name: string | null;
+  firm: string | null;
+  reason: 'other_device' | 'no_key' | 'unregistered_session' | 'shared_not_allowed';
+  ua_summary: string | null;
+  ip_hint: string | null;
+  created_at: string;
+};
+export type DealerOverview = { dealers: DealerRecord[]; salespeople: { id: string; name: string }[]; blocks: DealerBlock[] };
+
+/** An invite as shown once to the person who made it. The token is never part of the link or the WhatsApp text. */
+export type IssuedInvite = { code: string; token: string; expiresAt: string; mobile: string; firm: string };

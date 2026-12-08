@@ -14,14 +14,15 @@ const PUBLIC_PICTURE = /^\/[^/]+\.(jpe?g|png|webp)$/i;
 // sign-in endpoints (they verify a signed WebAuthn assertion themselves) and /id/<token> (public ID card). Everything else needs a session;
 // /admin/* and /team/* also need the right role or flag. (The dev-only local Supabase proxy never reaches middleware: see `config`.)
 // /auth/device-check signs out a session the device lock refused; /api/devices/pair checks a one-time code itself (029).
-const PUBLIC_PATHS = ['/login', '/owner/login', '/api/auth/employee-lookup', '/api/webauthn/login/', '/id/', '/auth/device-check', '/api/devices/pair'];
+// The dealer door, invite link and activation check their own codes and the registered phone (030).
+const PUBLIC_PATHS = ['/login', '/owner/login', '/api/auth/employee-lookup', '/api/webauthn/login/', '/id/', '/auth/device-check', '/api/devices/pair', '/dealer/login', '/dealer/join/', '/dealer/activate'];
 
 /**
  * Installable-app files a browser fetches without the session (they hold no data: names, colours, icons, a static offline page and
  * the service worker that caches only static files). Most never reach middleware (see `config.matcher`); listed here too so a
  * matcher change cannot turn them into a /login redirect. The owner manifest is reached only from the owner door's own HTML.
  */
-const PUBLIC_APP_FILES = ['/manifest.webmanifest', '/owner/manifest.webmanifest', '/sw.js', '/offline.html', '/icon.svg', '/favicon.ico', '/apple-touch-icon.png', '/icons/'];
+const PUBLIC_APP_FILES = ['/manifest.webmanifest', '/owner/manifest.webmanifest', '/dealer/manifest.webmanifest', '/sw.js', '/offline.html', '/icon.svg', '/favicon.ico', '/apple-touch-icon.png', '/icons/'];
 
 /**
  * Role / flag gates, checked here as well as in the server layouts, pages and actions (defence in depth). First match wins, so
@@ -38,6 +39,8 @@ const ROLE_GATES: Gate[] = [
   { prefix: '/admin/qr-studio', roles: ['super_admin'], permission: ['manage_products'] },
   // Staff portraits and card details (023): anyone with media rights, and the owner. Every other /admin/* page below stays the owner's.
   { prefix: '/admin/staff-media', roles: ['super_admin'], permission: MEDIA_ACCESS },
+  // Dealer approvals (030): the owner and managers; the page also requires manage_customers for a manager.
+  { prefix: '/admin/dealers', roles: ['super_admin', 'manager'] },
   // Expo Scoreboard and the B2B price audit log (026): the owner only.
   { prefix: '/admin/scoreboard', roles: ['super_admin'] },
   { prefix: '/admin', roles: ['super_admin'] },
@@ -98,10 +101,6 @@ export async function middleware(request: NextRequest) {
 }
 
 async function handle(request: NextRequest): Promise<NextResponse> {
-  // The dealer app is Phase 2: nothing under /dealer exists, for anyone, until it is built.
-  if (request.nextUrl.pathname === '/dealer' || request.nextUrl.pathname.startsWith('/dealer/')) {
-    return new NextResponse('Not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
-  }
   // A public ID card never reads or refreshes a session.
   if (request.nextUrl.pathname.startsWith('/id/')) {
     const limit = rateLimit(`id-card:${clientIp(request.headers)}`, 30, 60_000);
@@ -146,8 +145,10 @@ async function handle(request: NextRequest): Promise<NextResponse> {
     if (pathname.startsWith('/api/')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    const target = pathname !== '/' ? safeNextPath(`${pathname}${search}`, '') : '';
-    const redirect = redirectTo(request, target ? `/login?next=${encodeURIComponent(target)}` : '/login');
+    // Dealers have their own door and no `next`: their app always opens at its Home.
+    const dealerArea = pathname === '/dealer' || pathname.startsWith('/dealer/');
+    const target = !dealerArea && pathname !== '/' ? safeNextPath(`${pathname}${search}`, '') : '';
+    const redirect = redirectTo(request, dealerArea ? '/dealer/login' : target ? `/login?next=${encodeURIComponent(target)}` : '/login');
     response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
     return redirect;
   }

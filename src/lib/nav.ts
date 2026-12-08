@@ -1,8 +1,8 @@
 import { can } from '@/lib/auth/roles';
-import { MEDIA_ACCESS, canAccess, canManageStaffPhotos, canManageTeam, isGraphics, pendingTabs, type Permission } from '@/lib/auth/permissions';
+import { MEDIA_ACCESS, canAccess, canApproveDealers, canManageStaffPhotos, canManageTeam, isGraphics, pendingTabs, type Permission } from '@/lib/auth/permissions';
 import type { SessionProfile } from '@/lib/types';
 
-export type IconKey = 'home' | 'catalogue' | 'scan' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders' | 'idcard' | 'pending' | 'banners' | 'scoreboard' | 'devices';
+export type IconKey = 'home' | 'catalogue' | 'scan' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders' | 'idcard' | 'pending' | 'banners' | 'scoreboard' | 'devices' | 'dealers';
 
 export type NavItem = {
   href: string;
@@ -25,6 +25,7 @@ const SCAN: NavItem = { href: '/scan', label: 'Scan', icon: 'scan', prefixes: ['
 const CUSTOMERS: NavItem = { href: '/customers', label: 'Customers', icon: 'customers', prefixes: ['/customers'] };
 const ORDERS: NavItem = { href: '/orders', label: 'Orders', icon: 'orders', prefixes: ['/orders'] };
 const STAFF_MEDIA: NavItem = { href: '/admin/staff-media', label: 'Staff photos & IDs', icon: 'idcard', prefixes: ['/admin/staff-media'] };
+const DEALERS: NavItem = { href: '/admin/dealers', label: 'Dealers', icon: 'dealers', prefixes: ['/admin/dealers'] };
 const TEAM: NavItem = { href: '/team', label: 'Team', icon: 'staff', prefixes: ['/team'] };
 /** A catalogue editor's way into the product pages (bottom bar); the owner reaches them through the Admin tab. */
 const PRODUCTS_EDITOR: NavItem = { href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products', '/admin/qr-studio'] };
@@ -83,14 +84,20 @@ export function sideExtraNav(profile: NavProfile): NavItem[] {
 
 /**
  * Management pages, listed in the top bar's "Manage" menu (every screen size). The owner gets all of them; a catalogue editor only
- * Products (with bulk import and Home banners inside), QR stickers and Staff photos. Graphics need no menu: their pages are dock tabs. Never an owner page.
+ * Products (with bulk import and Home banners inside), QR stickers and Staff photos; a manager who handles customers also
+ * Dealers. Graphics need no menu: their pages are dock tabs. Never an owner page.
  */
 export function manageNav(profile: NavProfile): NavItem[] {
   if (profile.role !== 'super_admin') {
-    if (!can(profile, 'manageMedia') || isGraphics(profile)) return [];
-    const items: NavItem[] = [{ href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products'] }];
-    if (can(profile, 'qrStudio')) items.push({ href: '/admin/qr-studio', label: 'QR stickers', icon: 'qr', prefixes: ['/admin/qr-studio'] });
-    if (can(profile, 'staffPhotos')) items.push(STAFF_MEDIA);
+    if (isGraphics(profile)) return [];
+    const items: NavItem[] = [];
+    if (can(profile, 'manageMedia')) {
+      items.push({ href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products'] });
+      if (can(profile, 'qrStudio')) items.push({ href: '/admin/qr-studio', label: 'QR stickers', icon: 'qr', prefixes: ['/admin/qr-studio'] });
+      if (can(profile, 'staffPhotos')) items.push(STAFF_MEDIA);
+    }
+    // A manager who handles customers approves dealers, with or without media rights.
+    if (can(profile, 'dealers')) items.push(DEALERS);
     return items;
   }
   return [
@@ -101,6 +108,7 @@ export function manageNav(profile: NavProfile): NavItem[] {
     { href: '/admin/qr-studio', label: 'QR stickers', icon: 'qr', prefixes: ['/admin/qr-studio'] },
     { href: '/admin/employees', label: 'Staff', icon: 'staff', prefixes: ['/admin/employees'] },
     STAFF_MEDIA,
+    DEALERS,
     { href: '/admin/devices', label: 'Devices', icon: 'devices', prefixes: ['/admin/devices'] },
     { href: '/admin/settings', label: 'Settings', icon: 'settings', prefixes: ['/admin/settings'] },
   ];
@@ -131,7 +139,7 @@ export function isActive(item: NavItem, pathname: string): boolean {
  * What each destination needs. Mirrors the page guards exactly (requirePermission / requireRole in each page, and ROLE_GATES in
  * src/middleware.ts): change them together. Used to decide whether an in-page link is shown at all, never as the security check.
  */
-export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Permission[] | 'owner' | 'team' | 'staff-photos' | 'pending' }[] = [
+export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Permission[] | 'owner' | 'team' | 'staff-photos' | 'pending' | 'dealers' }[] = [
   { prefix: '/catalogue/lookbook', need: 'view_catalogue' },
   { prefix: '/catalogue', need: 'view_catalogue' },
   { prefix: '/kiosk', need: 'view_catalogue' },
@@ -146,6 +154,7 @@ export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Per
   { prefix: '/admin/qr-studio', need: 'manage_products' },
   { prefix: '/admin/staff-media', need: 'staff-photos' },
   { prefix: '/admin/scoreboard', need: 'owner' },
+  { prefix: '/admin/dealers', need: 'dealers' },
   { prefix: '/admin', need: 'owner' },
   { prefix: '/team', need: 'team' },
   { prefix: '/pending', need: 'pending' },
@@ -160,5 +169,6 @@ export function canOpen(profile: NavProfile, href: string): boolean {
   if (rule.need === 'team') return canManageTeam(profile);
   if (rule.need === 'staff-photos') return canManageStaffPhotos(profile);
   if (rule.need === 'pending') return pendingTabs(profile).length > 0;
+  if (rule.need === 'dealers') return canApproveDealers(profile);
   return canAccess(profile, rule.need);
 }

@@ -30,7 +30,7 @@ export default async function DevicesPage() {
     id: b.id,
     who: [b.full_name ?? 'Unknown person', b.employee_code].filter(Boolean).join(', '),
     what: REASON[b.reason],
-    detail: [when.format(new Date(b.created_at)), b.ua_summary, b.ip_hint, b.portal === 'owner' ? 'owner door' : null].filter(Boolean).join(' · '),
+    detail: [when.format(new Date(b.created_at)), b.ua_summary, b.ip_hint, b.portal === 'owner' ? 'owner door' : b.portal === 'dealer' ? 'dealer door' : null].filter(Boolean).join(' · '),
   }));
 
   return (

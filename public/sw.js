@@ -4,7 +4,7 @@
  *
  *   cached (cache-first):   /_next/static/* (content-hashed JS, CSS, fonts), /icons/*, /icon.svg, the offline page
  *   never cached:           every page navigation, /api/*, RSC requests, /catalogue, /products/*, /p/*, /orders/*, /customers/*,
- *                           /admin/*, /team/*, /claims/*, Supabase / storage URLs, anything cross-origin, anything not GET
+ *                           /admin/*, /team/*, /claims/*, /dealer/*, Supabase / storage URLs, anything cross-origin, anything not GET
  *
  * A navigation always goes to the network; only when that fails (no connection) does the offline page answer. Registered by
  * src/components/service-worker-register.tsx; `?mode=dev` (next dev, whose chunk names are not hashed) caches nothing.
@@ -18,7 +18,7 @@ const OFFLINE_ASSETS = [OFFLINE_URL, '/icons/icon-192.png'];
 const MAX_STATIC_ENTRIES = 300;
 
 /** Paths that must never be served from or written to a cache, whatever else matches. */
-const NEVER = [/^\/api\//, /^\/catalogue/, /^\/products\//, /^\/p\//, /^\/orders/, /^\/customers/, /^\/admin/, /^\/team/, /^\/claims/, /^\/account/, /^\/scan/, /^\/login/, /^\/owner\//];
+const NEVER = [/^\/api\//, /^\/catalogue/, /^\/products\//, /^\/p\//, /^\/orders/, /^\/customers/, /^\/admin/, /^\/team/, /^\/claims/, /^\/account/, /^\/scan/, /^\/login/, /^\/owner\//, /^\/dealer/];
 
 function isStaticAsset(url) {
   return url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/icons/') || url.pathname === '/icon.svg';

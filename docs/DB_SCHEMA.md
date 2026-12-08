@@ -333,3 +333,16 @@ Blocks `029:schema` (mirrored into `001_initial_schema.sql`) and `029:access` (m
 **Functions** (`security definer`):
 - `my_device_status(p_key_hash)` → `ok` | `blocked` | `off`; writes "last seen" at most every 5 minutes. Audit never answers `blocked`.
 - Owner only (`42501` otherwise): `admin_list_staff_devices()` (jsonb: mode, live devices without key hashes, people with the lock off), `admin_list_device_blocks(p_days)`, `admin_reset_staff_device(p_profile)`, `admin_set_device_lock(p_profile, p_enabled)`, `admin_create_pairing_code(p_label, p_code_hash)`, `admin_revoke_shared_device(p_id)`, `admin_set_device_lock_mode(p_mode)` (refuses `enforce` unless the caller's session is registered on an allowed device; drops other sessions that are not), `admin_sign_out_everyone()` (every session row but the caller's).
+
+## `030_dealer_onboarding.sql`
+Blocks `030:schema` (mirrored into `001_initial_schema.sql`) and `030:access` (mirrored into `002_rls_policies.sql`). Run after 029, and again after re-running any earlier file.
+
+**Columns**: `dealer_orgs` + `dealer_code` (unique, `DL` + 4 to 6 digits), `status` (`PENDING` | `ACTIVE` | `SUSPENDED` | `REVOKED`), `contact_name`, `mobile`, `allowed_brands brand_pool[]`, `salesperson_id`, `customer_id`, `max_sub_users` (0 to 20, default 2), `seats_requested`, `seats_requested_at`, `approved_by`, `approved_at`, `status_changed_at`, `created_by`. `profiles` + `terms_version`, `terms_accepted_at`, `activated_at`.
+
+**Table** `dealer_invites` (RLS on, no policies): code and token HMACs, kind `OWNER` | `STAFF` | `REINSTALL`, firm / contact / mobile, suggested brands, failed attempts, expiry, used / revoked.
+
+**Changes**: `doc_sequences` prefixes add `DL`, `CMP`, `LB`; `staff_devices.kind` adds `dealer` (one live per profile). `app.session_ok()` and `my_device_status` always enforce for dealers; `app.dealer_org_id()` needs an `ACTIVE` firm; `app.guard_profile_write` lets an approver change a dealer's `approval_status` and a dealer record their own terms, only inside the RPCs.
+
+**Removed**: view `products_dealer`, policies `dealer_orgs_owner_update` and `dealer_orgs_member_select`, dealer read on `product-images`.
+
+**Functions** (`security definer`): `create_dealer_invite`, `admin_list_dealers`, `admin_decide_dealer`, `admin_set_dealer_status`, `admin_reset_dealer_device`, `dealer_accept_terms`, `my_dealer_context`; service role only: `dealer_invite_check`, `dealer_reserve_code`, `register_dealer_from_invite`; helpers `app.is_dealer_uid`, `app.can_approve_dealers`, `app.is_dealer_salesperson`, `app.next_internal_number`. Where an older section above mentions `products_dealer` or dealer access to product photos, this section replaces it.

@@ -1,7 +1,8 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { readSession } from '@/lib/auth/session';
-import { OWNER_LOGIN_PATH, STAFF_LOGIN_PATH } from '@/lib/auth/portal';
+import { DEALER_LOGIN_PATH, OWNER_LOGIN_PATH, STAFF_LOGIN_PATH } from '@/lib/auth/portal';
+import { isDealerRole } from '@/lib/auth/roles';
 import { deactivateVisit } from '@/lib/customer-session';
 import { clearPresentMode } from '@/lib/present';
 import { sessionIdOf } from '@/lib/device/device-key';
@@ -14,7 +15,7 @@ export const dynamic = 'force-dynamic';
 /**
  * Where a session the single-device lock refused is ended. A route handler because it must clear cookies. It acts ONLY on a
  * blocked session, so a link to this address cannot sign anyone else out. The role is read on the server before the sign-out
- * and picks the door: the owner goes to the owner door, everyone else to /login. Nothing from the request decides.
+ * and picks the door: the owner goes to the owner door, dealers to the dealer door, everyone else to /login. Nothing from the request decides.
  */
 export async function GET() {
   const { deviceBlocked } = await readSession();
@@ -36,13 +37,15 @@ export async function GET() {
       admin.from('profiles').select('role, employee_code').eq('id', user.id).maybeSingle(),
       sessionId ? admin.from('auth_device_sessions').select('session_id').eq('session_id', sessionId).maybeSingle() : null,
     ]);
+    const dealer = isDealerRole(profile?.role);
     if (profile?.role === 'super_admin') door = OWNER_LOGIN_PATH;
+    else if (dealer) door = DEALER_LOGIN_PATH;
     const cookie = await readDeviceKey();
     await logBlock({
       profileId: user.id,
       employeeCode: profile?.employee_code ?? null,
       reason: !registered?.data ? 'unregistered_session' : cookie ? 'other_device' : 'no_key',
-      portal: null,
+      portal: dealer ? 'dealer' : null,
       headers: await headers(),
     });
     if (sessionId) await deleteSession(sessionId);

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { IdCard, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, House, Images, Inbox, LayoutGrid, QrCode, ScanLine, Settings, ShieldCheck, Smartphone, Trophy, Users } from 'lucide-react';
+import { Store, IdCard, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, House, Images, Inbox, LayoutGrid, QrCode, ScanLine, Settings, ShieldCheck, Smartphone, Trophy, Users } from 'lucide-react';
 import { m } from 'motion/react';
 import { CountBadge } from '@/components/count-badge';
 import { GLIDE } from '@/components/motion/presets';
@@ -29,6 +29,7 @@ const ICONS: Record<IconKey, typeof House> = {
   banners: Images,
   scoreboard: Trophy,
   devices: Smartphone,
+  dealers: Store,
 };
 
 /** The nav icon for a destination (the dock, the top-bar menu). */

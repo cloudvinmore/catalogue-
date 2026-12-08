@@ -2,7 +2,7 @@
 // The database is the real gate: app.effective_permissions / app.has_permission / app.guard_profile_write in
 // supabase/migrations/008_manager_hierarchy_permissions.sql, with the current bodies in 028_lean_core_roles.sql. This file mirrors those rules for routing and UI, and
 // `npm run local:smoke` checks that both give the same answer. Change them together.
-import { INTERNAL_ROLES, RETIRED_ROLES, type InternalRole, type UserRole } from '@/lib/types';
+import { DEALER_ROLES, INTERNAL_ROLES, RETIRED_ROLES, type InternalRole, type UserRole } from '@/lib/types';
 
 export const PERMISSIONS = [
   'view_catalogue',
@@ -118,6 +118,11 @@ export function canWorkOrders(profile: WithPermissions): boolean {
   return canAccess(profile, 'create_orders');
 }
 
+/** /admin/dealers: the owner, and managers who handle customers (SQL: app.can_approve_dealers). */
+export function canApproveDealers(profile: WithPermissions): boolean {
+  return !!profile && (profile.role === 'super_admin' || (profile.role === 'manager' && profile.permissions.manage_customers));
+}
+
 /** May open /team: managers (with manage_team) and the owner. */
 export function canManageTeam(profile: WithPermissions): boolean {
   return !!profile && (profile.role === 'super_admin' || (profile.role === 'manager' && profile.permissions.manage_team));
@@ -129,7 +134,9 @@ export function canManageTeam(profile: WithPermissions): boolean {
  * fallback of `safeNextPath`.
  */
 export function getHomeRouteForUser(profile: WithPermissions): string {
-  return profile ? '/' : '/login';
+  if (!profile) return '/login';
+  // Dealers have their own app: sending them to '/' would bounce between the internal layout and /login.
+  return (DEALER_ROLES as readonly string[]).includes(profile.role) ? '/dealer' : '/';
 }
 
 /**

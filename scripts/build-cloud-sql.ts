@@ -65,6 +65,26 @@ for (const f of migrationFiles.slice(1)) {
   }
 }
 
+// ---- 2b. 001 / 002 carry verbatim `-- >>> NNN:name` mirrors of the later migrations: fail on any drift ------------
+const blocksOf = (src: string) =>
+  new Map([...src.matchAll(/^-- >>> (\d{3}:\w+)\n([\s\S]*?)^-- <<< \1$/gm)].map((m) => [m[1], m[2]] as const));
+const mirrored = new Map<string, string>();
+for (const base of ['001_initial_schema.sql', '002_rls_policies.sql']) {
+  for (const [tag, body] of blocksOf(read(path.join(MIGRATIONS, base)))) mirrored.set(tag, body);
+}
+const seen = new Set<string>();
+// Mirroring started with 008 (007 marks its own sections but was never copied).
+for (const f of migrationFiles.filter((name) => name >= '008')) {
+  for (const [tag, body] of blocksOf(read(path.join(MIGRATIONS, f)))) {
+    if (tag.endsWith(':preview')) continue; // a commented query to run by hand, not part of the schema
+    seen.add(tag);
+    if (!tag.startsWith(f.slice(0, 3))) throw new Error(`${f}: block ${tag} carries another migration's number.`);
+    if (!mirrored.has(tag)) throw new Error(`${f}: block ${tag} is not mirrored in 001 or 002.`);
+    if (mirrored.get(tag) !== body) throw new Error(`${f}: block ${tag} differs from its mirror in 001 / 002. Copy it again, verbatim.`);
+  }
+}
+for (const tag of mirrored.keys()) if (!seen.has(tag)) throw new Error(`001 / 002 mirror ${tag}, but no migration has that block.`);
+
 // ---- 3. Buckets: all six must be declared somewhere --------------------------------------------------------------
 const allSql = migrationFiles.map((f) => read(path.join(MIGRATIONS, f))).join('\n');
 for (const b of BUCKETS) {
@@ -140,7 +160,9 @@ select
   has_table_privilege('anon', 'public.products', 'select')                                          as anon_reads_products_expect_false,
   (select count(*) from public.app_settings where key in ('company_profile','pi_terms'))            as seed_settings_expect_2,
   (select count(*) from pg_tables where schemaname = 'public' and rowsecurity and tablename in ('staff_devices','staff_device_settings','auth_device_sessions','device_block_events','device_pairing_codes')) as device_tables_expect_5,
-  (select count(*) from public.app_settings where key = 'device_lock')                               as device_lock_setting_expect_1;
+  (select count(*) from public.app_settings where key = 'device_lock')                               as device_lock_setting_expect_1,
+  (select count(*) from pg_views where schemaname = 'public' and viewname = 'products_dealer')       as products_dealer_expect_0,
+  (select count(*) from pg_policies where tablename = 'dealer_orgs' and policyname in ('dealer_orgs_owner_update','dealer_orgs_member_select')) as dealer_org_policies_expect_0;
 `;
 
 const part3 = [
@@ -164,4 +186,5 @@ for (const [name, body] of files) fs.writeFileSync(path.join(OUT, name), body);
 
 console.log(`supabase/cloud_setup/ written from ${migrationFiles.length} migrations (001 ... ${last}) + seed.sql:`);
 for (const [name, body] of files) console.log(`  ${name.padEnd(36)} ${(Buffer.byteLength(body) / 1024).toFixed(0).padStart(4)} KB`);
-console.log(`  enums: ${createTypes.length} types, ${addValues.length} added values; RLS on ${uniqueTables.length} tables; buckets: ${BUCKETS.join(', ')}`);
+console.log(`  mirrors: ${seen.size} blocks match 001 / 002`);
+console.log(`  enums:${createTypes.length} types, ${addValues.length} added values; RLS on ${uniqueTables.length} tables; buckets: ${BUCKETS.join(', ')}`);

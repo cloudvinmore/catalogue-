@@ -4,7 +4,7 @@ Status: **approved 2026-12-08** (planning session, no code changed). Expo: **202
 Run each batch in its own fresh session, in order (1 → 2 → 3 → 4). Each batch starts by reading `CLAUDE.md`, `DESIGN.md` and this file, and ends by ticking its boxes in the checklist below and in `docs/TASKS.md`.
 
 ## Progress checklist
-- [ ] **Batch 1**: dealer identity, invite + activation, always-on dealer device lock, empty dealer shell (`030_dealer_onboarding.sql`), target Dec 9–10
+- [x] **Batch 1** (code written 2026-12-08; not yet run on Cloud or a phone): dealer identity, invite + activation, always-on dealer device lock, empty dealer shell (`030_dealer_onboarding.sql`), target Dec 9–10
 - [ ] **Batch 2**: pricing policies, dealer catalogue, sub-team, watermark, hide prices (`031_dealer_pricing_catalogue_team.sql`), target Dec 11–12
 - [ ] **Batch 3**: enquiry list + lookbook share log (`032_dealer_enquiries_lookbook.sql`), target Dec 13–14
 - [ ] **Batch 4**: complaints, inspection, office decision, return pickup QR (`033_dealer_complaints_pickup.sql`), target Dec 14–16
@@ -193,7 +193,7 @@ server-decided price (or none), lets dealers send enquiries and lodge complaints
 - Drop view `products_dealer`, policies `dealer_orgs_owner_update` and `dealer_orgs_member_select` (replaced by RPC `my_dealer_context()`), and the dealer branch of
   "product images: internal read".
 - `app.can_approve_dealers()` (owner, or manager with `manage_customers`).
-- RPCs: `create_dealer_invite` (OWNER kind: `manage_customers`; REINSTALL: approvers), `app.register_dealer_from_invite` (service_role only), `admin_list_dealers`,
+- RPCs: `create_dealer_invite` (OWNER kind: `manage_customers`; REINSTALL: approvers), `app.register_dealer_from_invite` (service_role only; built as `public.register_dealer_from_invite`, because the Data API cannot call the `app` schema, with service-only `dealer_invite_check` and `dealer_reserve_code`), `admin_list_dealers`,
   `admin_decide_dealer` (approve / reject; reject deletes that profile's sessions), `admin_set_dealer_status` (**suspend / revoke deletes every
   `auth_device_sessions` row of all the org's profiles**), `admin_reset_dealer_device`, `dealer_accept_terms`, `my_dealer_context` (safe org fields, me, salesperson
   name + phone).

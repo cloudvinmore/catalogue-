@@ -1,5 +1,5 @@
-import { MEDIA_ACCESS, canAccess, canManageStaffPhotos, canManageTeam, canWorkOrders, pendingTabs, type PermissionSet } from '@/lib/auth/permissions';
-import { INTERNAL_ROLES, type UserRole } from '@/lib/types';
+import { MEDIA_ACCESS, canAccess, canApproveDealers, canManageStaffPhotos, canManageTeam, canWorkOrders, pendingTabs, type PermissionSet } from '@/lib/auth/permissions';
+import { DEALER_ROLES, INTERNAL_ROLES, type UserRole } from '@/lib/types';
 
 type Who = { role: UserRole; permissions: PermissionSet } | null | undefined;
 
@@ -19,6 +19,8 @@ export const CAPABILITIES = {
   leads: (p: Who) => p?.role === 'super_admin',
   scoreboard: (p: Who) => p?.role === 'super_admin',
   team: (p: Who) => canManageTeam(p),
+  /** /admin/dealers: approve, suspend and reset dealer accounts. */
+  dealers: (p: Who) => canApproveDealers(p),
   /** Staff ID photos & the studio: Graphics & Digital Marketing and the owner. */
   staffPhotos: (p: Who) => canManageStaffPhotos(p),
   /** Has at least one /pending queue. */
@@ -34,6 +36,10 @@ export type Capability = keyof typeof CAPABILITIES;
 
 export function can(profile: Who, capability: Capability): boolean {
   return CAPABILITIES[capability](profile);
+}
+
+export function isDealerRole(role: UserRole | string | null | undefined): boolean {
+  return (DEALER_ROLES as readonly string[]).includes(role ?? '');
 }
 
 export function isInternalRole(role: UserRole | string | null | undefined): boolean {

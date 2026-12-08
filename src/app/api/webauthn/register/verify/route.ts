@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { verifyRegistrationResponse, type RegistrationResponseJSON } from '@simplewebauthn/server';
 import { z } from 'zod';
+import { isInternalRole } from '@/lib/auth/roles';
 import { getSessionProfile } from '@/lib/auth/session';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
@@ -19,7 +20,7 @@ const Body = z.object({
 /** Step 2: verify the attestation, then store the PUBLIC key for this user. */
 export async function POST(req: Request) {
   const profile = await getSessionProfile();
-  if (!profile) return fail('Sign in first.', 401);
+  if (!profile || !isInternalRole(profile.role)) return fail('Sign in first.', 401);
   if (profile.mustChangePassword) return fail('Set a new password first.', 403);
   if (!rateLimit(`pk-regv:${clientIp(req.headers)}:${profile.id}`, 15, 10 * 60_000).ok) return fail('Too many attempts. Wait a few minutes.', 429);
 

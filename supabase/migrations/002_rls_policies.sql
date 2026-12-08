@@ -8,8 +8,7 @@
 --       Permissions and their hard ceilings live in the Phase A block (also 008_manager_hierarchy_permissions.sql).
 --   * public.products_public / public.product_variants_public (views, NO price
 --       columns) for every active internal role incl. warehouse_staff.
---   * public.products_dealer (Phase 2 view) — brand-pool + rule filtered;
---       dp_price is NULL for dealer_staff, marked_up_price computed in SQL.
+--   * Dealers (Phase 2) get nothing from the placeholders below: 030 (end of this file) drops products_dealer.
 --   * anon has no grants on anything in public.
 -- =====================================================================
 
@@ -1329,3 +1328,56 @@ grant execute on function public.admin_set_device_lock_mode(text) to authenticat
 revoke all on function public.admin_sign_out_everyone() from public, anon;
 grant execute on function public.admin_sign_out_everyone() to authenticated;
 -- <<< 029:access
+
+-- >>> 030:access
+-- ---------------------------------------------------------------------
+-- Placeholder leaks from 001 / 002, closed
+-- ---------------------------------------------------------------------
+-- Returned raw dp_price to every dealer owner, and a marked-up price computed from it.
+drop view if exists public.products_dealer;
+-- Let a dealer owner rewrite their own firm's row (brand pool, markup). All dealer writes are functions now.
+drop policy if exists dealer_orgs_owner_update on public.dealer_orgs;
+-- Replaced by my_dealer_context(), which returns only safe fields.
+drop policy if exists dealer_orgs_member_select on public.dealer_orgs;
+-- Let a dealer list and sign every brand's photos through the Storage API. Dealer photos are signed on the server.
+drop policy if exists "product images: internal read" on storage.objects;
+create policy "product images: internal read" on storage.objects for select to authenticated
+  using (bucket_id = 'product-images' and (select app.is_internal()));
+
+alter table public.dealer_invites enable row level security;
+revoke all on public.dealer_invites from public, anon, authenticated;
+grant select, insert, update, delete on public.dealer_invites to service_role;
+
+-- ---------------------------------------------------------------------
+-- Function privileges
+-- ---------------------------------------------------------------------
+revoke all on all functions in schema app from public, anon;
+grant execute on all functions in schema app to authenticated, service_role;
+revoke all on function app.next_internal_number(text, int) from authenticated;
+
+revoke all on function public.my_device_status(text) from public, anon;
+grant execute on function public.my_device_status(text) to authenticated;
+
+-- Registration happens before anyone is signed in: the app server only.
+revoke all on function public.dealer_invite_check(text, text, text) from public, anon, authenticated;
+grant execute on function public.dealer_invite_check(text, text, text) to service_role;
+revoke all on function public.dealer_reserve_code() from public, anon, authenticated;
+grant execute on function public.dealer_reserve_code() to service_role;
+revoke all on function public.register_dealer_from_invite(uuid, text, uuid, text, text, text, text, text) from public, anon, authenticated;
+grant execute on function public.register_dealer_from_invite(uuid, text, uuid, text, text, text, text, text) to service_role;
+
+revoke all on function public.create_dealer_invite(text, text, text, text, text, text, text[], uuid, uuid, int) from public, anon;
+grant execute on function public.create_dealer_invite(text, text, text, text, text, text, text[], uuid, uuid, int) to authenticated;
+revoke all on function public.admin_list_dealers() from public, anon;
+grant execute on function public.admin_list_dealers() to authenticated;
+revoke all on function public.admin_decide_dealer(uuid, boolean, text[], uuid, int) from public, anon;
+grant execute on function public.admin_decide_dealer(uuid, boolean, text[], uuid, int) to authenticated;
+revoke all on function public.admin_set_dealer_status(uuid, text) from public, anon;
+grant execute on function public.admin_set_dealer_status(uuid, text) to authenticated;
+revoke all on function public.admin_reset_dealer_device(uuid) from public, anon;
+grant execute on function public.admin_reset_dealer_device(uuid) to authenticated;
+revoke all on function public.dealer_accept_terms(int) from public, anon;
+grant execute on function public.dealer_accept_terms(int) to authenticated;
+revoke all on function public.my_dealer_context() from public, anon;
+grant execute on function public.my_dealer_context() to authenticated;
+-- <<< 030:access

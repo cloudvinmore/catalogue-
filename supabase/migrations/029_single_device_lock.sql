@@ -30,9 +30,9 @@ create table if not exists public.staff_devices (
   created_by   uuid references public.profiles(id) on delete set null,
   revoked_at   timestamptz
 );
--- Phase 2 adds 'dealer' to this list.
+-- 'dealer' (030) is listed here too, so a re-run never fails on a dealer's phone.
 alter table public.staff_devices drop constraint if exists staff_devices_kind_check;
-alter table public.staff_devices add constraint staff_devices_kind_check check (kind in ('personal','shared'));
+alter table public.staff_devices add constraint staff_devices_kind_check check (kind in ('personal','shared','dealer'));
 alter table public.staff_devices drop constraint if exists staff_devices_owner_check;
 alter table public.staff_devices add constraint staff_devices_owner_check
   check ((kind <> 'personal' or profile_id is not null) and (kind <> 'shared' or profile_id is null));

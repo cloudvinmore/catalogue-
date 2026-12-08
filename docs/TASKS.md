@@ -474,3 +474,11 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Present mode (MRP or no prices), enforced on the server
 - [x] typecheck, lint, build
 - [ ] Not verified: signed-in screens at 375 / 768 / 1024 px, pinch / swipe on a phone, quotation from the shortlist, Close session, Present-mode payload
+
+## Phase 2 Batch 1: dealer onboarding (Migration 030, 2026-12-08)
+- [x] 030: dealer columns, invites, always-on dealer device lock, dealer RPCs; placeholder dealer view, policies and photo access removed; mirrored into 001 / 002, mirror check in `cloud:sql`
+- [x] `/dealer` login, invite link and typed code, activation with terms, dealer home / account / terms, own manifest
+- [x] `/admin/dealers` and "Invite dealer" on B2B customers
+- [x] typecheck, lint, build, cloud:sql
+- [ ] 030 pasted on Supabase Cloud and its check row read back (SQL not yet run against any database)
+- [ ] Not verified: any dealer or `/admin/dealers` screen in a browser; two-phone device lock; installed app on iPhone / Android

@@ -117,6 +117,14 @@ export function buildStaffCardText(c: StaffCard): string {
     .join('\n');
 }
 
+/** Dealer logins (Phase 2): `DL1001` = the firm's owner, `DL1001-S1` = their staff. Their own mail domain, so the two never collide. */
+export const DEALER_EMAIL_DOMAIN = 'dealer.indfurn.local';
+export const DEALER_CODE_RE = /^DL\d{4,6}(-S\d{1,2})?$/;
+
+export function dealerEmail(code: string): string {
+  return `${normalizeEmployeeCode(code).toLowerCase()}@${DEALER_EMAIL_DOMAIN}`;
+}
+
 /** Supabase Auth identity for an employee (never shown to users). */
 export function employeeEmail(code: string): string {
   return `${normalizeEmployeeCode(code).toLowerCase()}@${STAFF_EMAIL_DOMAIN}`;

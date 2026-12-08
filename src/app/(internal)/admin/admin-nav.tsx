@@ -14,6 +14,7 @@ const OWNER_LINKS = [
   { href: '/admin/leads', label: 'Expo leads', exact: false },
   { href: '/admin/employees', label: 'Staff', exact: false },
   { href: '/admin/staff-media', label: 'Staff photos & IDs', exact: false },
+  { href: '/admin/dealers', label: 'Dealers', exact: false },
   { href: '/admin/devices', label: 'Devices', exact: false },
   { href: '/admin/settings', label: 'Settings', exact: false },
 ];
@@ -25,13 +26,14 @@ const EDITOR_LINKS = [
   { href: '/admin/products/banners', label: 'Home banners', exact: false },
   { href: '/admin/qr-studio', label: 'QR stickers', exact: false },
   { href: '/admin/staff-media', label: 'Staff photos & IDs', exact: false },
+  { href: '/admin/dealers', label: 'Dealers', exact: false },
 ];
 
 /** Tab strip between admin pages, on every screen size (the top bar's Manage menu lists the same pages). */
-export function AdminNav({ owner, qr, staffPhotos, pending }: { owner: boolean; qr: boolean; staffPhotos: boolean; pending: boolean }) {
+export function AdminNav({ owner, qr, staffPhotos, pending, media, dealers }: { owner: boolean; qr: boolean; staffPhotos: boolean; pending: boolean; media: boolean; dealers: boolean }) {
   const pathname = usePathname();
   const links = (owner ? OWNER_LINKS : EDITOR_LINKS).filter(
-    (l) => (qr || l.href !== '/admin/qr-studio') && (staffPhotos || l.href !== '/admin/staff-media') && (pending || l.href !== '/pending'),
+    (l) => (qr || l.href !== '/admin/qr-studio') && (staffPhotos || l.href !== '/admin/staff-media') && (pending || l.href !== '/pending') && (media || !l.href.startsWith('/admin/products')) && (dealers || l.href !== '/admin/dealers'),
   );
   // "Products" gives way to the tabs that live under its path.
   const inOwnTab = pathname.startsWith('/admin/products/banners') || (owner && pathname.startsWith('/admin/products/import'));

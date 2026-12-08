@@ -147,7 +147,7 @@ alter table public.profiles add constraint profiles_security_ceiling check (
 
 -- Allow GP prefix in doc_sequences for Gate Pass numbering (GP-YYYY-NNNN).
 alter table public.doc_sequences drop constraint if exists doc_sequences_prefix_check;
-alter table public.doc_sequences add constraint doc_sequences_prefix_check check (prefix in ('QT', 'PI', 'GP'));
+alter table public.doc_sequences add constraint doc_sequences_prefix_check check (prefix in ('QT', 'PI', 'GP', 'DL', 'CMP', 'LB'));  -- 030 prefixes kept so a re-run never fails
 
 create or replace function app.next_gate_pass_number() returns text
 language plpgsql security definer set search_path = '' as $$

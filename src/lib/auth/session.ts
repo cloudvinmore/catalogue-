@@ -3,7 +3,7 @@ import { cache } from 'react';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { signMediaPaths } from '@/lib/storage-urls';
-import { isInternalRole } from '@/lib/auth/roles';
+import { isDealerRole, isInternalRole } from '@/lib/auth/roles';
 import { canAccess, canManageStaffPhotos, effectivePermissions, type Permission } from '@/lib/auth/permissions';
 import type { SessionProfile, UserRole } from '@/lib/types';
 import { hashDeviceKey } from '@/lib/device/device-key';
@@ -56,7 +56,8 @@ export const readSession = cache(async (): Promise<SessionRead> => {
   ]);
   if (!user) return SIGNED_OUT;
   // The development bypass skips only the device comparison: an unregistered session still reads no profile row.
-  if (deviceStatus === 'blocked' && !(deviceLockDevBypass() && data)) return { profile: null, deviceBlocked: true };
+  // Never for a dealer: their lock is always on.
+  if (deviceStatus === 'blocked' && !(deviceLockDevBypass() && data && !isDealerRole(data.role))) return { profile: null, deviceBlocked: true };
   if (data?.id !== user.id) return SIGNED_OUT;
 
   if (!data || !data.is_active || data.approval_status !== 'APPROVED') return SIGNED_OUT;
@@ -86,8 +87,18 @@ export const getSessionProfile = async (): Promise<SessionProfile | null> => (aw
 export async function requireSession(): Promise<SessionProfile> {
   const { profile, deviceBlocked } = await readSession();
   if (deviceBlocked) redirect('/auth/device-check');
+  if (profile && isDealerRole(profile.role)) redirect('/dealer');
   if (!profile || !isInternalRole(profile.role)) redirect('/login');
   if (profile.mustChangePassword) redirect('/change-password');
+  return profile;
+}
+
+/** Dealer pages: a signed-in dealer login on its registered phone. Staff are sent back to their own app. */
+export async function requireDealer(): Promise<SessionProfile> {
+  const { profile, deviceBlocked } = await readSession();
+  if (deviceBlocked) redirect('/auth/device-check');
+  if (!profile) redirect('/dealer/login');
+  if (!isDealerRole(profile.role)) redirect('/');
   return profile;
 }
 
@@ -119,6 +130,13 @@ export async function requireStaffPhotos(): Promise<SessionProfile> {
 }
 
 type AuthResult = { ok: true; profile: SessionProfile } | { ok: false; error: string };
+
+/** `requireDealer` for server actions and route handlers. */
+export async function authorizeDealer(): Promise<AuthResult> {
+  const profile = await getSessionProfile();
+  if (!profile || !isDealerRole(profile.role)) return { ok: false, error: 'Your session has ended. Sign in again.' };
+  return { ok: true, profile };
+}
 
 /** `requireStaffPhotos` for server actions and route handlers. */
 export async function authorizeStaffPhotos(): Promise<AuthResult> {

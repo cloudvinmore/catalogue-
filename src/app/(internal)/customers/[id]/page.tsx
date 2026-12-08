@@ -15,11 +15,12 @@ import { listCustomerFollowups } from '@/lib/followups';
 import { isGstMockMode } from '@/lib/gst/adapter';
 import { peekGstProfile } from '@/lib/gst/adapter';
 import type { OrderStatus } from '@/lib/orders-shared';
-import { CHANNEL_LABEL, SESSION_BRAND_LABEL, type Segment, type SessionBrand } from '@/lib/customer-shared';
+import { CHANNEL_LABEL, SESSION_BRAND_LABEL, isB2B, type Segment, type SessionBrand } from '@/lib/customer-shared';
 import { HandoverSheet } from '@/components/handover-sheet';
 import { OrderStatusBadge } from '@/components/order-status-badge';
 import { listSalesExecutives } from '@/lib/customers';
 import { CompleteProfileForm } from './complete-profile-form';
+import { InviteDealer } from './invite-dealer';
 import { safeNextPath } from '@/lib/utils';
 import { CustomerGst, StartVisitButton } from './detail-actions';
 
@@ -66,6 +67,12 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           </span>
         </div>
       </div>
+
+      {isB2B(c.segment as Segment) ? (
+        <div>
+          <InviteDealer prefill={{ customerId: c.id, firm: c.business_name || c.full_name, name: c.full_name, mobile: c.mobile_number }} />
+        </div>
+      ) : null}
 
       {c.profile_complete === false ? (
         <CompleteProfileForm

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
-import { ArrowRight, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, IdCard, ImageIcon, Inbox, MonitorPlay, QrCode, ScanLine, Settings, ShieldAlert, Smartphone, Trophy, UserPlus, Users, UsersRound } from 'lucide-react';
+import { Store, ArrowRight, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, IdCard, ImageIcon, Inbox, MonitorPlay, QrCode, ScanLine, Settings, ShieldAlert, Smartphone, Trophy, UserPlus, Users, UsersRound } from 'lucide-react';
 import { can, type Capability } from '@/lib/auth/roles';
 import { canAccess, getStartScreenForUser, isGraphics, PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
 import { getPendingCounts } from '@/lib/pending';
@@ -49,6 +49,7 @@ const manage: Action[] = [
   { href: '/admin/qr-studio', label: 'QR stickers', icon: QrCode, cap: 'qrStudio' },
   { href: '/admin/employees', label: 'Staff', icon: Users, cap: 'manageEmployees' },
   { href: '/admin/staff-media', label: 'Staff photos & IDs', icon: IdCard, cap: 'staffPhotos' },
+  { href: '/admin/dealers', label: 'Dealers', icon: Store, cap: 'dealers' },
   { href: '/admin/devices', label: 'Devices', icon: Smartphone, cap: 'manageSettings' },
   { href: '/admin/settings', label: 'Settings', icon: Settings, cap: 'manageSettings' },
 ];
