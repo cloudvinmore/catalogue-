@@ -3,11 +3,12 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { authorizePermission } from '@/lib/auth/session';
-import { canAccess } from '@/lib/auth/permissions';
+import { canAccess, canReviewDiscounts } from '@/lib/auth/permissions';
+import { requestDiscountApproval, reviewDiscountApproval } from '@/lib/discounts';
 import { getViewer } from '@/lib/catalogue';
 import { activateVisit } from '@/lib/customer-session';
 import { isMrpOnlySegment, type HealthStatus, type Segment, type SessionBrand } from '@/lib/customer-shared';
-import { addItemToDraft, findOpenDraft, OrderError, verifyOrderPayment } from '@/lib/orders';
+import { addItemToDraft, findOpenDraft, OrderError, repriceDraftOrder, sendOrderToWarehouse, verifyOrderPayment } from '@/lib/orders';
 import { createClient } from '@/lib/supabase/server';
 import type { ActionResult } from '@/lib/utils';
 
@@ -77,11 +78,107 @@ export async function repeatOrderToDraft(orderId: string): Promise<ActionResult<
   return { ok: true, data: { redirect: `/orders/${draftId}`, added, skipped } };
 }
 
+/** The order, the queue and the badges all show an approval: refresh them together. */
+function revalidateApproval(orderId: string) {
+  revalidatePath('/pending');
+  revalidatePath(`/orders/${orderId}`);
+  revalidatePath('/');
+  revalidatePath('/', 'layout');
+  revalidatePath('/admin', 'layout');
+}
+
+const requestSchema = z.object({ orderId: uuid, note: z.string().trim().max(500, 'Keep the reason under 500 characters.').optional() });
+
+/** Ask for approval of a discount above the caller's limit. The database measures the discount and checks the caller. */
+export async function requestDiscountApprovalAction(input: unknown): Promise<ActionResult<{ needsOwner: boolean }>> {
+  const auth = await authorizePermission('create_orders');
+  if (!auth.ok) return auth;
+  const parsed = requestSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Unknown order.' };
+  try {
+    const res = await requestDiscountApproval(parsed.data.orderId, parsed.data.note || null);
+    revalidateApproval(parsed.data.orderId);
+    return { ok: true, data: res };
+  } catch (e) {
+    return { ok: false, error: e instanceof OrderError ? e.message : 'Could not send the request. Try again.' };
+  }
+}
+
+const reviewSchema = z.object({
+  orderId: uuid,
+  decision: z.enum(['APPROVED', 'REJECTED']),
+  note: z.string().trim().max(500, 'Keep the note under 500 characters.').optional(),
+  /** The discount the reviewer was looking at: an approval never covers more. */
+  seenPct: z.number().min(0).max(100),
+});
+
+/** Approve or reject. Owner, or the requester's manager within the manager limit: the database enforces both. */
+export async function reviewDiscountApprovalAction(input: unknown): Promise<ActionResult> {
+  const auth = await authorizePermission('create_orders');
+  if (!auth.ok) return auth;
+  if (!canReviewDiscounts(auth.profile)) return { ok: false, error: 'You cannot review discounts.' };
+  const parsed = reviewSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Unknown request.' };
+  const { orderId, decision, note, seenPct } = parsed.data;
+  try {
+    await reviewDiscountApproval(orderId, decision, note || null, seenPct);
+    revalidateApproval(orderId);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof OrderError ? e.message : 'Could not save your decision. Try again.' };
+  }
+}
+
+/**
+ * "Update to Latest Prices" on a draft or quotation. Only the order id comes from the client: the server reads today's
+ * catalogue, recomputes the lines and totals, and never touches a locked PI. `orderId` in the answer is the document that
+ * now holds the new prices (a quotation gets a revision).
+ */
+export async function repriceDraftOrderAction(orderId: unknown): Promise<ActionResult<{ orderId: string; updated: number; unavailable: number }>> {
+  const auth = await authorizePermission('create_orders');
+  if (!auth.ok) return auth;
+  const parsed = uuid.safeParse(orderId);
+  if (!parsed.success) return { ok: false, error: 'Unknown order.' };
+  try {
+    const res = await repriceDraftOrder(parsed.data, canAccess(auth.profile, 'view_dp'));
+    revalidatePath(`/orders/${parsed.data}`);
+    revalidatePath(`/orders/${res.orderId}`);
+    revalidatePath('/orders');
+    revalidatePath('/', 'layout'); // a discount request can change with the prices
+    return { ok: true, data: res };
+  } catch (e) {
+    revalidatePath(`/orders/${parsed.data}`);
+    return { ok: false, error: e instanceof OrderError ? e.message : 'Could not update the prices. Try again.' };
+  }
+}
+
 const verifySchema = z.object({
   paymentId: z.string().uuid(),
   status: z.enum(['VERIFIED', 'REJECTED']),
   note: z.string().trim().max(500).optional(),
 });
+
+const sendSchema = z.object({ orderId: z.string().uuid(), note: z.string().trim().max(500).optional() });
+
+/** Optional shortcut for the owner and managers: send a locked PI to the warehouse before Accounts has verified a payment. */
+export async function sendToWarehouseAction(
+  input: unknown,
+): Promise<ActionResult<{ orderId: string; passNumber: string; status: string }>> {
+  const auth = await authorizePermission(['create_orders', 'verify_payments']);
+  if (auth.ok && auth.profile.role !== 'super_admin' && auth.profile.role !== 'manager') return { ok: false, error: 'Only the owner or a manager can send a PI to the warehouse.' };
+  if (!auth.ok) return auth;
+  const parsed = sendSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: 'That request was not valid.' };
+  try {
+    const res = await sendOrderToWarehouse(parsed.data.orderId, parsed.data.note);
+    revalidatePath('/orders');
+    revalidatePath(`/orders/${res.order_id}`);
+    revalidatePath('/despatch');
+    return { ok: true, data: { orderId: res.order_id, passNumber: res.pass_number, status: res.status } };
+  } catch (e) {
+    return { ok: false, error: e instanceof OrderError ? e.message : 'Could not send this PI to the warehouse.' };
+  }
+}
 
 export async function verifyPaymentAction(
   input: unknown,

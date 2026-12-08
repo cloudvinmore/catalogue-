@@ -20,6 +20,8 @@ import { sanitizeSearch, signImagePaths } from '@/lib/products';
 import {
   effectiveQty,
   isLockedStatus,
+  PRE_LOCK_STATUSES,
+  type PriceDrift,
   type DespatchPassStatus,
   type DocType,
   type LinkRow,
@@ -230,6 +232,141 @@ export async function addItemToDraft(viewer: Viewer, raw: AddItemInput): Promise
   await recalcOrder(supabase, draft.id);
   const { count } = await supabase.from('order_items').select('id', { count: 'exact', head: true }).eq('order_id', draft.id);
   return { orderId: draft.id, itemCount: count ?? 0, updated: Boolean(existing) };
+}
+
+/* ----------------------------------------------------------------------------- price drift: a saved rate vs today's */
+
+type Tier = 'DP' | 'MRP';
+type RateLine = { productId: string | null; variantId: string | null; base: number };
+type Rates = { mrp: Map<string, number>; dp: Map<string, number>; delta: Map<string, number> };
+
+/** Retail buyers and architects are priced at MRP whatever the document says. */
+const tierFor = (segment: Segment, stored: Tier): Tier => (isMrpOnlySegment(segment) ? 'MRP' : stored);
+
+/**
+ * Today's catalogue prices for these lines (only what is on offer: inactive rows are left out). Dealer price is read only
+ * when asked for. Null = a read failed, so nothing can be said either way.
+ */
+async function currentRates(supabase: Sb, lines: RateLine[], withDp: boolean): Promise<Rates | null> {
+  const productIds = [...new Set(lines.flatMap((l) => (l.productId ? [l.productId] : [])))];
+  const variantIds = [...new Set(lines.flatMap((l) => (l.variantId ? [l.variantId] : [])))];
+  const rates: Rates = { mrp: new Map(), dp: new Map(), delta: new Map() };
+  for (let i = 0; i < productIds.length; i += 100) {
+    const ids = productIds.slice(i, i + 100);
+    const [mrp, dp] = await Promise.all([
+      supabase.from('products_mrp').select('id, mrp_price').eq('is_active', true).in('id', ids),
+      withDp ? supabase.from('products').select('id, dp_price').eq('is_active', true).in('id', ids) : null,
+    ]);
+    if (mrp.error || dp?.error) return null;
+    for (const r of (mrp.data ?? []) as Row[]) rates.mrp.set(r.id as string, num(r.mrp_price));
+    for (const r of (dp?.data ?? []) as Row[]) rates.dp.set(r.id as string, num(r.dp_price));
+  }
+  for (let i = 0; i < variantIds.length; i += 100) {
+    const { data, error } = await supabase.from('product_variants').select('id, price_delta').eq('is_active', true).in('id', variantIds.slice(i, i + 100));
+    if (error) return null;
+    for (const r of (data ?? []) as Row[]) rates.delta.set(r.id as string, num(r.price_delta));
+  }
+  return rates;
+}
+
+/** Today's rate for a line; null = that product or colour is no longer offered. */
+function rateFor(line: RateLine, tier: Tier, rates: Rates): number | null {
+  if (!line.productId || !line.variantId) return null;
+  const price = (tier === 'DP' ? rates.dp : rates.mrp).get(line.productId);
+  const delta = rates.delta.get(line.variantId);
+  return price === undefined || delta === undefined ? null : round2(price + delta);
+}
+
+/** Compared in paise, so a one-paisa change is not lost to floating point. */
+const hasDrifted = (line: RateLine, rate: number | null) => rate === null || Math.round(rate * 100) !== Math.round(line.base * 100);
+
+/**
+ * Lines of an order that is not locked yet whose saved rate is no longer today's. Locked PIs are never compared: they keep
+ * the prices they were issued with. A dealer-price order is only compared for someone who may see dealer price.
+ */
+export async function loadPriceDrift(order: OrderView, canViewDp: boolean): Promise<PriceDrift[]> {
+  if (!PRE_LOCK_STATUSES.includes(order.status)) return [];
+  const tier = tierFor(order.customer.segment, order.pricingTier);
+  if (tier === 'DP' && !canViewDp) return [];
+  const rates = await currentRates(await createClient(), order.items, tier === 'DP');
+  if (!rates) return [];
+  return order.items.flatMap((l) => {
+    const rate = rateFor(l, tier, rates);
+    return hasDrifted(l, rate) ? [{ itemId: l.id, name: l.name, color: l.color, oldRate: l.base, newRate: rate }] : [];
+  });
+}
+
+/**
+ * "Update to latest prices": every figure is read and computed here, nothing comes from the client. A draft is repriced in
+ * place; an order waiting on stock goes back to draft first; a sent quotation stays as sent and a revision is repriced.
+ * Quantities and discounts are kept. Lines that are no longer offered keep their earlier rate.
+ */
+export async function repriceDraftOrder(orderId: string, canViewDp: boolean): Promise<{ orderId: string; updated: number; unavailable: number }> {
+  const order = await loadOrder(orderId);
+  if (!order) throw new OrderError('Order not found.', 404);
+  if (!PRE_LOCK_STATUSES.includes(order.status)) throw new OrderError('Only a draft or quotation can take new prices. A locked PI keeps its own.', 409);
+  const tier = tierFor(order.customer.segment, order.pricingTier);
+  if (tier === 'DP' && !canViewDp) throw new OrderError('Dealer price is not available for your account. Ask your manager.', 403);
+  const drift = await loadPriceDrift(order, canViewDp);
+  if (!drift.some((d) => d.newRate !== null)) {
+    throw new OrderError(drift.length ? 'Those items are no longer in the catalogue, so there is no new price for them.' : 'These prices are already up to date.', 409);
+  }
+
+  const supabase = await createClient();
+  let target = orderId;
+  if (order.status === 'QUOTATION_SENT') {
+    const { data, error } = await supabase.rpc('create_order_revision', { p_order: orderId });
+    if (error) throw dbFail(error);
+    target = data as unknown as string;
+  } else if (order.status !== 'DRAFT') {
+    const { error } = await supabase.rpc('reopen_draft', { p_order: orderId });
+    if (error) throw dbFail(error);
+  }
+  // A customer who has since become MRP-only: the document follows before its lines do.
+  if (tier === 'MRP' && order.pricingTier !== 'MRP') {
+    const { error } = await supabase.from('orders_quotes').update({ pricing_tier: 'MRP' }).eq('id', target);
+    if (error) throw dbFail(error);
+  }
+
+  const { data: items, error: readError } = await supabase
+    .from('order_items')
+    .select('id, product_id, variant_id, requested_qty, base_unit_price, discount_type, discount_value, gst_rate')
+    .eq('order_id', target);
+  if (readError) throw dbFail(readError);
+  const rows = ((items ?? []) as Row[]).map((i) => ({ row: i, productId: i.product_id as string | null, variantId: i.variant_id as string | null, base: num(i.base_unit_price) }));
+  const rates = await currentRates(supabase, rows, tier === 'DP');
+  if (!rates) throw new OrderError('Could not read the latest prices. Try again.', 500);
+
+  let updated = 0;
+  let unavailable = 0;
+  for (const line of rows) {
+    const rate = rateFor(line, tier, rates);
+    if (rate === null) {
+      unavailable++;
+      continue;
+    }
+    if (!hasDrifted(line, rate)) continue;
+    const type = (line.row.discount_type as DiscountType | null) ?? null;
+    // a flat rupee discount can never be more than the new rate
+    const value = type === 'FIXED' ? Math.min(num(line.row.discount_value), rate) : num(line.row.discount_value);
+    const fig = lineFigures({ base: rate, qty: line.row.requested_qty as number, discountType: type, discountValue: value, gstRate: num(line.row.gst_rate) });
+    const { error } = await supabase
+      .from('order_items')
+      .update({ base_unit_price: rate, discount_value: value, net_unit_price: fig.netUnit, line_total: fig.lineTotal })
+      .eq('id', line.row.id as string);
+    if (error) throw dbFail(error);
+    updated++;
+  }
+  await recalcOrder(supabase, target);
+  return { orderId: target, updated, unavailable };
+}
+
+/** Which of these drafts and quotations carry an old rate (the Orders list pill): three batched reads, no per-order query. */
+async function findOutdatedOrders(supabase: Sb, orders: { id: string; tier: Tier; items: RateLine[] }[], canViewDp: boolean): Promise<Set<string>> {
+  const comparable = orders.filter((o) => o.tier === 'MRP' || canViewDp);
+  const rates = await currentRates(supabase, comparable.flatMap((o) => o.items), comparable.some((o) => o.tier === 'DP'));
+  if (!rates) return new Set();
+  return new Set(comparable.filter((o) => o.items.some((l) => hasDrifted(l, rateFor(l, o.tier, rates)))).map((o) => o.id));
 }
 
 /* ----------------------------------------------------------------------------- reading */
@@ -445,11 +582,12 @@ export const ORDER_GROUPS: Record<string, { label: string; statuses: OrderStatus
   cancelled: { label: 'Cancelled', statuses: ['CANCELLED'] },
 };
 
-export async function listOrders(f: OrderFilters): Promise<OrderListRow[]> {
+/** `priceCheck` (people who create orders): flag drafts and quotations whose saved rates are no longer today's. */
+export async function listOrders(f: OrderFilters, priceCheck?: { canViewDp: boolean }): Promise<OrderListRow[]> {
   const supabase = await createClient();
   let query = supabase
     .from('orders_quotes')
-    .select('id, doc_type, doc_number, status, customer_id, grand_total, balance_payable, delivered_at, updated_at, customer:customers(full_name, business_name)')
+    .select('id, doc_type, doc_number, status, pricing_tier, customer_id, grand_total, balance_payable, delivered_at, updated_at, customer:customers(full_name, business_name, segment)')
     .order('updated_at', { ascending: false })
     .limit(300);
 
@@ -477,11 +615,27 @@ export async function listOrders(f: OrderFilters): Promise<OrderListRow[]> {
   const { data } = await query;
   const rows = (data ?? []) as unknown as Row[];
   const counts = new Map<string, number>();
+  const lines = new Map<string, RateLine[]>();
   for (let i = 0; i < rows.length; i += 100) {
     const ids = rows.slice(i, i + 100).map((r) => r.id as string);
-    const { data: items } = await supabase.from('order_items').select('order_id').in('order_id', ids);
-    for (const it of (items ?? []) as Row[]) counts.set(it.order_id, (counts.get(it.order_id) ?? 0) + 1);
+    const { data: items } = await supabase.from('order_items').select('order_id, product_id, variant_id, base_unit_price').in('order_id', ids);
+    for (const it of (items ?? []) as Row[]) {
+      counts.set(it.order_id, (counts.get(it.order_id) ?? 0) + 1);
+      const list = lines.get(it.order_id) ?? [];
+      list.push({ productId: it.product_id ?? null, variantId: it.variant_id ?? null, base: num(it.base_unit_price) });
+      lines.set(it.order_id, list);
+    }
   }
+  const outdated = priceCheck
+    ? await findOutdatedOrders(
+        supabase,
+        rows
+          .filter((r) => r.status === 'DRAFT' || r.status === 'QUOTATION_SENT')
+          .slice(0, 100) // the most recent hundred: an older one still says so when opened
+          .map((r) => ({ id: r.id as string, tier: tierFor(r.customer?.segment as Segment, r.pricing_tier as Tier), items: lines.get(r.id as string) ?? [] })),
+        priceCheck.canViewDp,
+      )
+    : new Set<string>();
   return rows.map((r) => ({
     id: r.id,
     docType: r.doc_type,
@@ -495,6 +649,7 @@ export async function listOrders(f: OrderFilters): Promise<OrderListRow[]> {
     balance: num(r.balance_payable),
     deliveredAt: r.delivered_at ?? null,
     updatedAt: r.updated_at,
+    outdatedPrices: outdated.has(r.id as string),
   }));
 }
 
@@ -566,6 +721,29 @@ export async function verifyOrderPayment(paymentId: string, status: 'VERIFIED' |
   });
   if (error) throw dbFail(error, 'Could not update payment verification.');
   return data as { payment_id: string; order_id: string; verified_status: PaymentVerificationStatus; despatch_pass_id: string | null };
+}
+
+/** Owner or a manager sends a locked PI to Warehouse Despatch without waiting for Accounts. Idempotent in the database. */
+export async function sendOrderToWarehouse(orderId: string, note?: string | null) {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('send_order_to_warehouse', {
+    p_order_id: orderId,
+    p_note: note?.trim() ? note.trim().slice(0, 500) : null,
+  });
+  if (error) throw dbFail(error, 'Could not send this PI to the warehouse.');
+  return data as { order_id: string; pass_number: string; status: DespatchStage; created: boolean };
+}
+
+export type DespatchStage = 'READY_FOR_PACKING' | 'PACKING' | 'LOADED_GATE_PASS_ISSUED' | 'EXITED_GATE';
+export type OrderDespatchStatus = { passNumber: string; status: DespatchStage; sentByOffice: boolean };
+
+/** Pass number and stage only: no price, no person. Null while the order is not with the warehouse yet. */
+export async function getOrderDespatchStatus(orderId: string): Promise<OrderDespatchStatus | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('get_order_despatch_status', { p_order_id: orderId });
+  if (error || !data) return null;
+  const d = data as { pass_number: string; status: DespatchStage; sent_by_office: boolean };
+  return { passNumber: d.pass_number, status: d.status, sentByOffice: Boolean(d.sent_by_office) };
 }
 
 export async function listVerifiedPisForExport(): Promise<VerifiedPiExportRow[]> {

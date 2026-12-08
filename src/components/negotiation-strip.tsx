@@ -10,7 +10,8 @@ import { IconSwap } from '@/components/motion/icon-swap';
 import { settle } from '@/components/motion/settle';
 import { flyToCart } from '@/components/motion/fly-to-cart';
 import type { DetailVariant } from '@/lib/catalogue-shared';
-import { discountError, formatRupees, lineFigures, type DiscountType } from '@/lib/money';
+import { approverFor, formatPct } from '@/lib/discounts-shared';
+import { discountError, effectiveDiscountPct, formatRupees, lineFigures, type DiscountType } from '@/lib/money';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { fetchJson } from '@/lib/net';
 import { ErrorNotice, SuccessNotice } from '@/components/ui/notice';
@@ -30,6 +31,8 @@ export type NegotiationData =
       itemCount: number;
       /** Lines already in the open draft for this product, by colour (quantity and discount only, never a price). */
       lines: Record<string, { qty: number; discountType: DiscountType | null; discountValue: number }>;
+      /** This person's discount limit in percent; null = no limit (the owner). */
+      limit: { cap: number; managerMaxPct: number; role: string } | null;
     };
 
 /**
@@ -135,6 +138,13 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
   const draftHref = done ? `/orders/${done.orderId}` : data.draftId ? `/orders/${data.draftId}` : null;
   const discountActive = discount > 0 && !problem;
   const discountLabel = discountActive ? (type === 'PERCENT' ? `${discount}% off` : `${formatRupees(discount)} off`) : 'None';
+  // A bigger discount can still be added to the draft: only locking the PI waits for approval.
+  const pct = discountActive ? effectiveDiscountPct(base, type, discount) : 0;
+  const limit = data.limit;
+  const overLimit =
+    limit && pct > limit.cap
+      ? `Above your ${formatPct(limit.cap)} limit. Adding it does not send a request: open the draft and tap Request Discount Approval (${approverFor(pct, limit, { salesMaxPct: limit.cap, managerMaxPct: limit.managerMaxPct })} decides).`
+      : null;
 
   // In the normal flow (never fixed or sticky): opening the discount pushes the button down instead of covering anything,
   // and the page's own bottom padding keeps it clear of the bottom bar.
@@ -277,6 +287,9 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
             </m.div>
           ) : null}
         </AnimatePresence>
+        <p className={cn('text-xs font-medium text-accent-strong tabular-nums', overLimit && 'pt-1.5')} role="status" aria-live="polite">
+          {overLimit}
+        </p>
       </div>
 
       {/* 3. The one action, full width, below everything it depends on */}

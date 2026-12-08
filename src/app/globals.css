@@ -623,6 +623,15 @@ html,
   }
 }
 
+@keyframes kiosk-ken-burns {
+  from {
+    transform: scale(1.06);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
 /*
   Sheets (native <dialog>, src/components/sheet.tsx): open by sliding up 24px on phones and tablets or settling from 0.97 on
   desktop, over 320ms, with the scrim and a 6px blur fading in behind; close in 180ms. Pure CSS (@starting-style +
@@ -707,6 +716,10 @@ html,
   }
   .credential-sweep {
     display: none;
+  }
+  .kiosk-ken-burns {
+    animation: none !important;
+    transform: none !important;
   }
   .press:active,
   .press-sm:active {

@@ -137,6 +137,14 @@ export const settingsSchema = z.object({
 });
 export type SettingsInput = z.input<typeof settingsSchema>;
 
+const discountPct = z.number({ error: 'Enter a number from 0 to 100' }).min(0, 'Enter a number from 0 to 100').max(100, 'Enter a number from 0 to 100');
+
+/** The discount approval limits (`app_settings.discount_caps`, owner only). */
+export const discountCapsSchema = z
+  .strictObject({ sales_max_pct: discountPct, manager_max_pct: discountPct })
+  .refine((c) => c.manager_max_pct >= c.sales_max_pct, { path: ['manager_max_pct'], message: 'The manager limit cannot be below the sales limit' });
+export type DiscountCapsInput = z.input<typeof discountCapsSchema>;
+
 /**
  * Graphics submitting a new person (submit_staff_request, 018 / 024): no account exists until their manager approves.
  * A Security request names no manager; the owner approves it.

@@ -39,8 +39,8 @@ src/lib/webauthn/       passkeys: rp.ts (rpID/origin from the host, allowlisted)
 src/app/login/          STAFF portal (managers + all operational roles): scan ID card barcode or QR / typed ID, then Face ID / fingerprint or password
 src/app/owner/login/    OWNER portal (super_admin only, unlisted, noindex): ID + password or 1-tap Face ID / fingerprint, no scanner; layout.tsx links the owner manifest + icons
 src/app/manifest.webmanifest/route.ts, src/app/owner/manifest.webmanifest/route.ts, public/sw.js, public/offline.html, public/icons/  the two installable apps (see PWA below); `npm run icons` redraws the icons
-src/app/(internal)/     authenticated shell: catalogue, products/[id], p/[sku], scan, claims, customers (new, [id]); orders (list, [id]); team (owner + managers with manage_team: add staff, switches, reset password, ID cards); admin/products/* (incl. import, banners) + admin/qr-studio = owner or manage_products; admin/staff-media = owner or media rights (023); pending (+ pending/products/[id]) = anyone with a queue; every other admin/* = super_admin only (admin/leads = expo leads + .xlsx)
-src/app/api/            auth/employee-lookup, webauthn/*, customers/{lookup,search} (POST only, PII never in URLs), gst/verify (sales/admin, rate limited), search, orders/{items,[id]}, docs/[id]/pdf, payments/{create-link,mock-pay}, webhooks/razorpay (public, HMAC), pending/counts (badge numbers)
+src/app/(internal)/     authenticated shell: catalogue, products/[id], p/[sku], scan, claims, customers (new, [id]); orders (list, [id]); team (owner + managers with manage_team: add staff, switches, reset password, ID cards); admin/products/* (incl. import, banners) + admin/qr-studio = owner or manage_products; admin/staff-media = owner or media rights (023); pending (+ pending/products/[id]) = anyone with a queue; every other admin/* = super_admin only (admin/leads = expo leads + .xlsx; admin/scoreboard = expo day + B2B price audit, 026; src/app/kiosk is outside this shell, see Showroom Kiosk)
+src/app/api/            auth/employee-lookup, webauthn/*, customers/{lookup,search} (POST only, PII never in URLs), gst/verify (sales/admin, rate limited), search, orders/{items,[id]}, docs/[id]/pdf, payments/{create-link,mock-pay}, webhooks/razorpay (public, HMAC), pending/counts (badge numbers), stock-checks (price-free stock pings, 026)
 ```
 
 ## Non-negotiable rules
@@ -177,7 +177,7 @@ npm run local:smoke  # self-test of the running local Supabase + app (~515 check
 npm run icons       # redraw public/icons/* + public/icon.svg (staff and owner app icons) with sharp
 ```
 Local dev: `dev:local` re-applies 00_platform + migrations + seed.sql when they change. The shim runs each request as the caller's Postgres role (RLS is real); if the app needs a
-PostgREST/Storage feature it lacks, extend `scripts/local-supabase/` and add a check to `smoke.ts`. Migrations: run `001_*.sql` … `024_*.sql` in order, then `supabase/seed.sql`
+PostgREST/Storage feature it lacks, extend `scripts/local-supabase/` and add a check to `smoke.ts`. Migrations: run `001_*.sql` … `026_*.sql` in order, then `supabase/seed.sql`
 (idempotent, any order); on Cloud paste `supabase/cloud_setup/01…03` instead (regenerate with `npm run cloud:sql`). Test SQL in PGlite only when the user asks for a local run. After changing SQL, update `docs/DB_SCHEMA.md`.
 
 ## Project skills (.claude/skills)
@@ -282,3 +282,23 @@ before any SQL/RLS change. New screens: frontend-design while building, then web
 - **Payment verification (`verify_payments`)**: `accounts_staff`, Accounts managers (`IN1037`), and `super_admin` verify or reject offline advances (`order_payments.verified_status`) via `verify_order_payment` in `/orders?group=verify` and `/orders/[id]`, and export verified PIs to `.xlsx` (`/api/orders/export-verified`). Online `PAYMENT_LINK` advances auto-verify.
 - **Warehouse Despatch (`/despatch`, `manage_despatch`)**: Price-free queue (`list_warehouse_despatches`) auto-unlocked when a locked PI has a verified payment. Loading Sheet ticks packed items, records vehicle/driver, issues Gate Pass QR (`INDFURN-GP:<gate_token>`), prints price-free Gate Pass Slip PDF (`src/lib/pdf/gate-pass.ts`), and shows read-only Gate Vehicle Photo Logs.
 - **Security Gate (`/gate`, `gate_security`)**: `security_staff` lands directly on `/gate` (`getHomeRouteForUser` + Home redirect) and sees ONLY `/gate` and `/account`. Captures incoming/outgoing number plate photos (< 150 KB WebP via `compressToWebp`) into private `gate-photos` bucket (`<uid>/<uuid>.<ext>`), scans `INDFURN-GP:<token>` via `QrScanner` + `lookup_gate_pass_by_token`, and atomically confirms exit (`confirm_gate_despatch_exit` -> `EXITED_GATE` + `delivered_at`). Both `/despatch` and `/gate` pass all loaded structures through `assertPriceFree`.
+
+## Discount approvals and price drift (Migration 025)
+- **Limits** are `app_settings.discount_caps` (owner only, `/admin/settings`): staff 5 %, manager 10 % by default; owner none. TS mirror: `src/lib/discounts-shared.ts` + `effectiveDiscountPct` (money.ts); reads and RPC calls: `src/lib/discounts.ts`.
+- **The database is the gate**: the PI lock trigger refuses a discount above the caller's limit without a covering approval; the approval columns change only through `request_discount_approval` / `review_discount_approval` (never a direct update); a raised discount reopens the approval. Quotations are not blocked.
+- **Every order line written must carry today's catalogue rate** (`app.guard_item_tier`): never write `base_unit_price` from anything but a fresh catalogue read.
+- **Approvals are money**: `/pending?tab=discounts`, `list_discount_approvals` and the `discount_approvals` count are for `canReviewDiscounts` only (owner, or manager with view_mrp + create_orders). Never for warehouse, production, Graphics, Security or sales staff.
+- **Price drift** (`loadPriceDrift` / `repriceDraftOrder` in `orders.ts`): pre-lock statuses only (`PRE_LOCK_STATUSES`); a draft is repriced in place, stock check reopens first, a quotation gets a revision; locked PIs are never compared or changed.
+- SQL order: run 025 after 024, and again after re-running 007, 011, 018, 022 or 023.
+
+## Stock pings, expo scoreboard and price audit (Migration 026)
+- **Stock pings** (`stock_checks`, `src/lib/stock-checks*.ts`) carry no price and have no direct table access. Ask = `canRequestStockCheck` (owner, `create_orders`, `manage_customers`); answer = `canAnswerStockChecks` (owner, `manage_despatch`, `warehouse_staff`). Cards pass `assertPriceFree`; the customer label is read from the active visit on the server (a name, never mobile / GSTIN); free text with a phone, GSTIN or price is refused in TS and SQL. Never add a price or contact field to a ping.
+- UI: `AskWarehouse` (product page, 5 s poll of `/api/stock-checks/[id]` while waiting), `StockPingList` on `/despatch?tab=pings`, `StockPingAlert` on `/scan`. The count is `stockPings` in `PendingCounts` (counted even for people with no Pending page; Despatch dock badge, 20 s poll).
+- **Price audit** (`price_audit_logs`, append-only, owner reads): `logPriceAudit` (`src/lib/price-audit.ts`, runs in `after()`) from `setPriceMode('dealer')` and dealer-mode `getProductDetail`. Any new screen that opens one product with DP should call it. Never add an update or delete policy.
+- **`/admin/scoreboard`** is `super_admin` only (page `requireRole`, middleware, `ROUTE_PERMISSION`, `get_expo_scoreboard` raises 42501). Quotation dates come from `orders_quotes.quoted_at`.
+- SQL order: run 026 after 025, and again after re-running 018, 022, 023 or 025.
+
+## Showroom Kiosk (`/kiosk`)
+- Full-screen, auto-advancing display of uploaded Home banners and the newest product photos. **Price-free for every role, the owner included**: `src/lib/kiosk.ts` reads only `products_public` / `product_variants_public` + `getHeroBannerSlides`, then `assertPriceFree`. Never add a price, customer or `getViewer` read to it, and no link from it into the app except Exit.
+- `src/app/kiosk/` is outside `(internal)` on purpose (no shell, and no 30-minute lock while it plays). Needs a session and `view_catalogue` (`requirePermission`, `ROUTE_PERMISSION`). Touches there do not reset the idle clock; **Exit after 30 minutes without use of the app signs out** (`lockSession`), and the browser's Back button hits the same check in `IdleLock`.
+- Launch: Home, the More / Manage menu (everyone with `view_catalogue`), and a top-bar icon from 768px. "Auto-Kiosk after 10 min idle" in that menu is per device (`localStorage` `indfurn_auto_kiosk`, off by default); `IdleLock` starts it, never on `/admin/*`.

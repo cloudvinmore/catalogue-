@@ -285,7 +285,20 @@ export function StockCheckPanel({ orderId, items, stockNotes }: { orderId: strin
   );
 }
 
-export function StockVerifiedPanel({ orderId, verifiedBy, verifiedAt, stockNotes }: { orderId: string; verifiedBy: string | null; verifiedAt: string | null; stockNotes: string | null }) {
+export function StockVerifiedPanel({
+  orderId,
+  verifiedBy,
+  verifiedAt,
+  stockNotes,
+  lockBlocked = false,
+}: {
+  orderId: string;
+  verifiedBy: string | null;
+  verifiedAt: string | null;
+  stockNotes: string | null;
+  /** A discount above this person's limit has no approval yet (the database refuses the lock too). */
+  lockBlocked?: boolean;
+}) {
   const { run, busy, error, failedOp } = useOp(orderId);
   return (
     <section className="flex flex-col gap-4 rounded-card border border-ok/25 bg-ok/[0.06] p-5 sm:p-6" aria-labelledby="verified-title">
@@ -302,13 +315,24 @@ export function StockVerifiedPanel({ orderId, verifiedBy, verifiedAt, stockNotes
       <p className="text-sm leading-relaxed text-ink-2">Locking assigns the PI number and freezes the items and totals. Changes after this need a new revision.</p>
       <ErrorLine error={error} op={failedOp} />
       <div className="flex flex-wrap gap-2.5">
-        <ConfirmButton confirmLabel="Tap again to lock the PI" busy={busy === 'lock'} onConfirm={() => run('lock', { op: 'lock' })}>
+        <ConfirmButton
+          confirmLabel="Tap again to lock the PI"
+          busy={busy === 'lock'}
+          disabled={lockBlocked}
+          aria-describedby={lockBlocked ? 'lock-blocked' : undefined}
+          onConfirm={() => run('lock', { op: 'lock' })}
+        >
           <Lock /> Lock and generate PI
         </ConfirmButton>
         <Button variant="ghost" disabled={busy !== null} onClick={() => run('reopen', { op: 'reopen' })}>
           <Undo2 /> Back to draft
         </Button>
       </div>
+      {lockBlocked ? (
+        <p id="lock-blocked" className="text-xs text-muted">
+          Locking opens once the discount is approved.
+        </p>
+      ) : null}
     </section>
   );
 }

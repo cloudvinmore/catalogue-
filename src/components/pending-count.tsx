@@ -7,8 +7,12 @@ import { Inbox } from 'lucide-react';
 import { CountBadge } from '@/components/count-badge';
 import { cn } from '@/lib/utils';
 
-const PendingTotal = createContext(0);
+export type LiveCounts = { total: number; stockPings: number };
+const NONE: LiveCounts = { total: 0, stockPings: 0 };
+const Counts = createContext<LiveCounts>(NONE);
 const EVERY = 60_000;
+/** Warehouse and the owner answer a waiting buyer: their number is asked more often. */
+const EVERY_FOR_PINGS = 20_000;
 /** Coming back to the tab asks again only if the number is older than this. */
 const STALE_AFTER = 30_000;
 const REFRESH_EVENT = 'indfurn:pending-refresh';
@@ -19,15 +23,18 @@ export function refreshPendingCounts() {
 }
 
 /**
- * One live number for the dock badge and the top-bar button. It starts from the server render (`initial`; null = this person has
+ * The live numbers for the dock badges and the top-bar button. It starts from the server render (`initial`; null = this person has
  * no Pending list) and is asked again only when something says it changed (refreshPendingCounts, or a server action that
- * re-renders the layout), when the tab comes back after 30 s, and every minute while it is visible. Page changes ask nothing.
+ * re-renders the layout), when the tab comes back after 30 s, and every minute while it is visible (every 20 s for people who
+ * answer stock pings). Page changes ask nothing.
  */
-export function PendingCountProvider({ initial, children }: { initial: number | null; children: React.ReactNode }) {
+export function PendingCountProvider({ initial, answersPings, children }: { initial: LiveCounts | null; answersPings: boolean; children: React.ReactNode }) {
   const enabled = initial !== null;
-  const [total, setTotal] = useState(initial ?? 0);
+  const [counts, setCounts] = useState(initial ?? NONE);
+  const startTotal = initial?.total ?? 0;
+  const startPings = initial?.stockPings ?? 0;
 
-  useEffect(() => setTotal(initial ?? 0), [initial]);
+  useEffect(() => setCounts({ total: startTotal, stockPings: startPings }), [startTotal, startPings]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -39,8 +46,8 @@ export function PendingCountProvider({ initial, children }: { initial: number | 
       try {
         const res = await fetch('/api/pending/counts', { cache: 'no-store' });
         if (!res.ok) return;
-        const data = (await res.json()) as { total?: number };
-        if (alive) setTotal(data.total ?? 0);
+        const data = (await res.json()) as Partial<LiveCounts>;
+        if (alive) setCounts({ total: data.total ?? 0, stockPings: data.stockPings ?? 0 });
       } catch {
         // offline for a moment: keep the last number
       }
@@ -48,7 +55,7 @@ export function PendingCountProvider({ initial, children }: { initial: number | 
     const back = () => {
       if (Date.now() - asked > STALE_AFTER) void load();
     };
-    const timer = setInterval(load, EVERY);
+    const timer = setInterval(load, answersPings ? EVERY_FOR_PINGS : EVERY);
     document.addEventListener('visibilitychange', back);
     window.addEventListener('focus', back);
     window.addEventListener(REFRESH_EVENT, load);
@@ -59,13 +66,18 @@ export function PendingCountProvider({ initial, children }: { initial: number | 
       window.removeEventListener('focus', back);
       window.removeEventListener(REFRESH_EVENT, load);
     };
-  }, [enabled]);
+  }, [enabled, answersPings]);
 
-  return <PendingTotal.Provider value={total}>{children}</PendingTotal.Provider>;
+  return <Counts.Provider value={counts}>{children}</Counts.Provider>;
 }
 
 export function usePendingTotal(): number {
-  return useContext(PendingTotal);
+  return useContext(Counts).total;
+}
+
+/** Stock pings waiting for an answer: always 0 unless this person answers them. */
+export function useStockPingCount(): number {
+  return useContext(Counts).stockPings;
 }
 
 /** The top bar's way to the queue for everyone who has one: an icon with its count on phones, a labelled pill from 640px. */

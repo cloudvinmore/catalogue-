@@ -2,7 +2,7 @@ import { can } from '@/lib/auth/roles';
 import { MEDIA_ACCESS, canAccess, canManageStaffPhotos, canManageTeam, isGraphics, pendingTabs, type Permission } from '@/lib/auth/permissions';
 import type { SessionProfile } from '@/lib/types';
 
-export type IconKey = 'home' | 'catalogue' | 'scan' | 'claims' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders' | 'idcard' | 'pending' | 'banners' | 'despatch' | 'gate';
+export type IconKey = 'home' | 'catalogue' | 'scan' | 'claims' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders' | 'idcard' | 'pending' | 'banners' | 'despatch' | 'gate' | 'scoreboard';
 
 export type NavItem = {
   href: string;
@@ -107,6 +107,7 @@ export function manageNav(profile: NavProfile): NavItem[] {
     return items;
   }
   return [
+    { href: '/admin/scoreboard', label: 'Scoreboard & Audit', icon: 'scoreboard', prefixes: ['/admin/scoreboard'] },
     { href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products'], exclude: ['/admin/products/import'] },
     { href: '/admin/products/import', label: 'Bulk import', icon: 'import', prefixes: ['/admin/products/import'] },
     { href: '/admin/leads', label: 'Expo leads', icon: 'leads', prefixes: ['/admin/leads'] },
@@ -146,6 +147,7 @@ export function isActive(item: NavItem, pathname: string): boolean {
 export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Permission[] | 'owner' | 'team' | 'staff-photos' | 'pending' }[] = [
   { prefix: '/catalogue/lookbook', need: 'view_catalogue' },
   { prefix: '/catalogue', need: 'view_catalogue' },
+  { prefix: '/kiosk', need: 'view_catalogue' },
   { prefix: '/products', need: 'view_catalogue' },
   { prefix: '/p', need: 'view_catalogue' },
   { prefix: '/scan', need: 'view_catalogue' },
@@ -159,6 +161,7 @@ export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Per
   { prefix: '/admin/products', need: MEDIA_ACCESS },
   { prefix: '/admin/qr-studio', need: 'manage_products' },
   { prefix: '/admin/staff-media', need: 'staff-photos' },
+  { prefix: '/admin/scoreboard', need: 'owner' },
   { prefix: '/admin', need: 'owner' },
   { prefix: '/team', need: 'team' },
   { prefix: '/pending', need: 'pending' },

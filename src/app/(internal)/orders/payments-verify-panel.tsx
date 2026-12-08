@@ -42,8 +42,10 @@ export function VerificationStatusBadge({
   verifiedByName,
   verifiedAt,
   note,
+  gatePass,
 }: {
   status: PaymentVerificationStatus;
+  gatePass?: string | null;
   verifiedByName?: string | null;
   verifiedAt?: string | null;
   note?: string | null;
@@ -52,7 +54,7 @@ export function VerificationStatusBadge({
     return (
       <div className="mt-1 flex flex-col gap-0.5">
         <Badge className="self-start border-ok/30 bg-ok/[0.08] text-ok">
-          <CheckCircle2 className="size-3.5" aria-hidden /> Payment Verified · Sent to Warehouse
+          <CheckCircle2 className="size-3.5" aria-hidden /> Payment Verified · Sent to Warehouse{gatePass ? ` (${gatePass})` : ""}
         </Badge>
         {(verifiedByName || verifiedAt || note) ? (
           <p className="text-[11px] text-muted tabular-nums">
@@ -110,8 +112,8 @@ export function PaymentVerifyButtons({ paymentId, status }: { paymentId: string;
   return (
     <div className="mt-2 flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" disabled={pending} onClick={() => submit('VERIFIED')} className="h-9 rounded-full px-3.5 text-xs">
-          <Check className="size-3.5" aria-hidden /> Verify Payment ✓
+        <Button size="sm" disabled={pending} onClick={() => submit('VERIFIED')} className="h-10 rounded-full px-4 text-[13px]">
+          <Check className="size-3.5" aria-hidden /> Verify & Send to Warehouse ✓
         </Button>
         {!rejectOpen ? (
           <Button variant="ghost" size="sm" disabled={pending} onClick={() => setRejectOpen(true)} className="h-9 rounded-full px-3 text-xs text-danger hover:bg-danger/10 hover:text-danger">

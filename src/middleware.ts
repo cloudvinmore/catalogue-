@@ -39,6 +39,8 @@ const ROLE_GATES: Gate[] = [
   { prefix: '/admin/qr-studio', roles: ['super_admin'], permission: ['manage_products'] },
   // Staff portraits and card details (023): anyone with media rights, and the owner. Every other /admin/* page below stays the owner's.
   { prefix: '/admin/staff-media', roles: ['super_admin'], permission: MEDIA_ACCESS },
+  // Expo Scoreboard and the B2B price audit log (026): the owner only.
+  { prefix: '/admin/scoreboard', roles: ['super_admin'] },
   { prefix: '/admin', roles: ['super_admin'] },
   { prefix: '/team', roles: ['super_admin', 'manager'] },
   { prefix: '/despatch', roles: ['super_admin'], permission: ['manage_despatch'] },

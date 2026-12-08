@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronDown, LayoutGrid } from 'lucide-react';
+import { ChevronDown, LayoutGrid, MonitorPlay } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { SETTLE } from '@/components/motion/presets';
 import { NavIcon } from '@/components/nav-links';
+import { autoKioskOn, KIOSK_RETURN_KEY, setAutoKiosk } from '@/lib/kiosk-shared';
 import { isActive, type NavItem } from '@/lib/nav';
 import { cn } from '@/lib/utils';
 
@@ -14,8 +15,9 @@ import { cn } from '@/lib/utils';
  * The top bar's menu for every destination the five-tab dock has no room for: "More" pages (Claims, Team, Customers for the owner)
  * and the "Manage" pages (admin for the owner; Products, QR stickers and Staff photos for catalogue and media editors). Same on
  * every screen size, since the sidebar is gone. Lists only what `navPlacement` puts here, which already follows the person's flags.
+ * With `kiosk` (view_catalogue) it also launches the Showroom Kiosk and holds this device's auto-start switch.
  */
-export function ShellMenu({ more, manage }: { more: NavItem[]; manage: NavItem[] }) {
+export function ShellMenu({ more, manage, kiosk = false }: { more: NavItem[]; manage: NavItem[]; kiosk?: boolean }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -39,7 +41,7 @@ export function ShellMenu({ more, manage }: { more: NavItem[]; manage: NavItem[]
     };
   }, [open]);
 
-  if (!more.length && !manage.length) return null;
+  if (!more.length && !manage.length && !kiosk) return null;
 
   const group = (title: string | null, items: NavItem[]) =>
     items.length ? (
@@ -91,11 +93,54 @@ export function ShellMenu({ more, manage }: { more: NavItem[]; manage: NavItem[]
             transition={SETTLE}
             className="absolute top-full right-0 z-50 mt-2 max-h-[70dvh] w-64 origin-top-right divide-y divide-line overflow-y-auto overscroll-contain rounded-card border border-line bg-surface p-1.5 shadow-float"
           >
-            {group(manage.length && more.length ? 'Go to' : null, more)}
-            {group(more.length ? 'Manage' : null, manage)}
+            {group(more.length || kiosk ? 'Manage' : null, manage)}
+            {kiosk ? <KioskGroup /> : null}
+            {group(manage.length || kiosk ? 'Go to' : null, more)}
           </m.div>
         ) : null}
       </AnimatePresence>
+    </div>
+  );
+}
+
+/** Mounted only while the menu is open (never on the server), so the stored switch can be read straight away. */
+function KioskGroup() {
+  const [auto, setAuto] = useState(autoKioskOn);
+  return (
+    <div className="py-1">
+      <p className="micro px-3 pt-1.5 pb-1 text-muted">Showroom</p>
+      <Link
+        href="/kiosk"
+        onClick={() => {
+          try {
+            sessionStorage.setItem(KIOSK_RETURN_KEY, window.location.pathname + window.location.search);
+          } catch {
+            /* storage blocked */
+          }
+        }}
+        className="flex min-h-11 items-center gap-3 rounded-field px-3 text-sm font-medium text-ink-2 transition-colors hover:bg-tint/70 hover:text-ink"
+      >
+        <MonitorPlay className="size-[18px]" strokeWidth={1.6} aria-hidden />
+        Showroom Kiosk
+      </Link>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={auto}
+        onClick={() => {
+          setAutoKiosk(!auto);
+          setAuto(!auto);
+        }}
+        className="flex min-h-11 w-full items-center justify-between gap-3 rounded-field px-3 py-1.5 text-left transition-colors hover:bg-tint/70"
+      >
+        <span className="min-w-0">
+          <span className="block text-sm font-medium text-ink-2">Auto-Kiosk (5 min)</span>
+          <span className="block text-xs text-muted">This device only</span>
+        </span>
+        <span aria-hidden className={cn('flex h-6 w-10 shrink-0 items-center rounded-full p-0.5 transition-colors', auto ? 'bg-primary' : 'bg-line-strong')}>
+          <span className={cn('size-5 rounded-full bg-surface shadow-sm transition-transform motion-reduce:transition-none', auto && 'translate-x-4')} />
+        </span>
+      </button>
     </div>
   );
 }

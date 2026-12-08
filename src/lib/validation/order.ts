@@ -44,7 +44,8 @@ export type OrderOp = z.infer<typeof orderOpSchema>;
 export const createLinkSchema = z.object({
   order_id: z.string().uuid(),
   amount: z.number().finite().gt(0).max(100_000_000),
-  expiry_minutes: z.number().int().min(15).max(60).default(30),
+  expiry_minutes: z.number().int().min(15).max(43_200).default(2880),
+  expires_on_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 
 export const mockPaySchema = z.object({ link_id: z.string().uuid() });

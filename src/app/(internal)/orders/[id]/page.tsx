@@ -13,16 +13,21 @@ import { canOpen } from '@/lib/nav';
 import { requirePermission } from '@/lib/auth/session';
 import { getActiveCustomer } from '@/lib/customer-session';
 import { isB2B } from '@/lib/customer-shared';
+import { getDiscountCaps, loadDiscountApproval } from '@/lib/discounts';
+import { approverFor, discountCapFor, discountGate, highestDiscountPct } from '@/lib/discounts-shared';
 import { formatRupees } from '@/lib/money';
-import { getOrderSettings, loadOrder, loadOrderClaims } from '@/lib/orders';
-import { isLockedStatus, nextSteps, usesVerifiedQty, DESPATCH_STATUS_LABEL, type OrderClaimSummary, type OrderView } from '@/lib/orders-shared';
+import { getOrderDespatchStatus, getOrderSettings, loadOrder, loadOrderClaims, loadPriceDrift } from '@/lib/orders';
+import { DespatchStatusCard, SendToWarehouseCard } from './despatch-card';
+import { isLockedStatus, nextSteps, usesVerifiedQty, DESPATCH_STATUS_LABEL, PRE_LOCK_STATUSES, type OrderClaimSummary, type OrderView } from '@/lib/orders-shared';
 import { isPaymentMockMode } from '@/lib/payments/adapter';
 import { labelFor, loadProductLabels } from '@/lib/qr/label-info';
 import { cn } from '@/lib/utils';
 import { CLAIM_TYPE_LABEL, type ClaimStatus, type ClaimType } from '@/lib/validation/claim';
+import { DiscountApprovalCard } from './discount-approval';
 import { EditableLines, ReadOnlyLines } from './order-lines';
 import { DeliveryPanel, DocActions, DraftActions, GstToggle, NotesField, StockCheckPanel, StockVerifiedPanel } from './order-actions';
 import { PaymentsPanel } from './payments-panel';
+import { PriceDriftBanner } from './price-drift';
 import { ShareButtons } from './share-buttons';
 import { SettleValue } from '@/components/motion/settle-value';
 
@@ -54,6 +59,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   // Optional product QR stickers once a PI is locked (and for claimed items). Built from the price-free views, field by field:
   // only brand, name, colour and SKU reach the client component, never a price or the customer.
   const lockedPi = order.docType === 'PI' && isLockedStatus(order.status);
+  const despatch = lockedPi ? await getOrderDespatchStatus(order.id) : null;
+  const canSendToWarehouse = lockedPi && !despatch && (isOwner || (profile.role === 'manager' && (canCreate || canVerifyPayments)));
   const claimSkus = orderClaims.map((cl) => cl.skuScanned);
   const labelInfo = lockedPi || claimSkus.some(Boolean) ? await loadProductLabels([...(lockedPi ? order.items.map((i) => i.sku) : []), ...claimSkus]) : new Map();
   const qrItems: QrPrintItem[] = lockedPi
@@ -62,6 +69,20 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const claimQr = new Map(
     orderClaims.filter((cl) => cl.skuScanned).map((cl) => [cl.id, [{ key: cl.id, label: labelFor(cl.skuScanned as string, labelInfo, { name: cl.productName }) }] as QrPrintItem[]]),
   );
+
+  // Discount limit: only before the PI is locked, only for whoever can lock it. The database enforces it again.
+  const [[caps, approval], drift] = await Promise.all([
+    canCreate && PRE_LOCK_STATUSES.includes(order.status) ? Promise.all([getDiscountCaps(), loadDiscountApproval(id)]) : ([null, null] as const),
+    loadPriceDrift(order, canAccess(profile, 'view_dp')), // locked PIs return nothing: they keep their own prices
+  ]);
+  const cap = caps ? discountCapFor(profile, caps) : null;
+  const discountPct = highestDiscountPct(order.items);
+  const gate = approval && cap !== null ? discountGate(discountPct, cap, approval) : null;
+  const lockBlocked = gate?.state === 'needed' || gate?.state === 'pending';
+  const discountCard =
+    caps && cap !== null && gate && gate.state !== 'clear' ? (
+      <DiscountApprovalCard orderId={order.id} gate={gate} pct={discountPct} cap={cap} approver={approverFor(discountPct, profile, caps)} />
+    ) : null;
 
   return (
     <div className="flex flex-col gap-6 pb-24 lg:pb-10">
@@ -111,26 +132,32 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12 lg:gap-8">
         <div className="flex min-w-0 flex-col gap-6 lg:col-span-7 xl:col-span-8">
+          {drift.length ? <PriceDriftBanner orderId={order.id} drift={drift} status={order.status} canUpdate={canCreate} /> : null}
           {order.status === 'DRAFT' ? (
             canCreate ? (
               <>
                 <EditableLines orderId={order.id} items={order.items} />
+                {discountCard}
                 <DraftActions orderId={order.id} hasItems={order.items.length > 0} isB2B={b2b} />
               </>
             ) : (
               <ReadOnlyLines items={order.items} showRequested={false} />
             )
           ) : order.status === 'PENDING_STOCK_CHECK' ? (
-            canVerifyStock ? (
-              <StockCheckPanel orderId={order.id} items={order.items} stockNotes={order.stockNotes} />
-            ) : (
-              <ReadOnlyLines items={order.items} showRequested={false} />
-            )
+            <>
+              {canVerifyStock ? (
+                <StockCheckPanel orderId={order.id} items={order.items} stockNotes={order.stockNotes} />
+              ) : (
+                <ReadOnlyLines items={order.items} showRequested={false} />
+              )}
+              {discountCard}
+            </>
           ) : (
             <>
               <ReadOnlyLines items={order.items} showRequested={usesVerifiedQty(order.status)} />
+              {discountCard}
               {order.status === 'STOCK_VERIFIED' && canCreate ? (
-                <StockVerifiedPanel orderId={order.id} verifiedBy={order.verifiedBy} verifiedAt={order.verifiedAt} stockNotes={order.stockNotes} />
+                <StockVerifiedPanel orderId={order.id} verifiedBy={order.verifiedBy} verifiedAt={order.verifiedAt} stockNotes={order.stockNotes} lockBlocked={lockBlocked} />
               ) : null}
               {steps.hasPdf && order.docNumber ? (
                 <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5 sm:p-6" aria-label="Document">
@@ -199,6 +226,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                   claimQr={claimQr}
                 />
               ) : null}
+              {despatch ? <DespatchStatusCard passNumber={despatch.passNumber} status={despatch.status} /> : null}
+              {canSendToWarehouse ? <SendToWarehouseCard orderId={order.id} /> : null}
               {kind === 'PI' && order.docNumber && (steps.canCollect || order.status === 'FULLY_PAID') ? (
                 <PaymentsPanel
                   orderId={order.id}
@@ -210,8 +239,9 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                   links={order.links}
                   customer={{ name: c.name, whatsapp: c.whatsapp, mobile: c.mobile }}
                   mockMode={isPaymentMockMode()}
-                  canCollectPayments={canCreate}
+                  canCollectPayments={canCreate || canVerifyPayments}
                   canVerifyPayments={canVerifyPayments}
+                  gatePass={despatch?.passNumber ?? null}
                 />
               ) : null}
             </>

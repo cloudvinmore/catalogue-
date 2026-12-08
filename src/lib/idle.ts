@@ -6,6 +6,9 @@ export const IDLE_MS = 30 * 60 * 1000;
 /** The warning shows this long before the lock. */
 export const IDLE_WARN_MS = 60 * 1000;
 
+/** sessionStorage key of this person's last use of the app in this tab (the sign-in doors clear every such key). */
+export const activityKey = (userId: string) => `indfurn_last_active:${userId}`;
+
 /** Back-office work pauses the lock (activity is still recorded there). */
 export const isIdleExempt = (pathname: string) => pathname === '/admin' || pathname.startsWith('/admin/');
 

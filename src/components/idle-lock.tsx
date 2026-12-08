@@ -6,19 +6,21 @@ import { Lock } from 'lucide-react';
 import { lockSession } from '@/app/login/actions';
 import { Button } from '@/components/ui/button';
 import { flushDrafts } from '@/components/draft-keeper';
-import { IDLE_MS, IDLE_WARN_MS, isIdleExempt, type LockReason } from '@/lib/idle';
+import { activityKey, IDLE_MS, IDLE_WARN_MS, isIdleExempt, type LockReason } from '@/lib/idle';
 
 /**
  * Locks the screen after 30 minutes without a touch, click, key or scroll (shared showroom tablets). A countdown shows for the
  * last minute. Paused on /admin/*. Timers are throttled while a tablet sleeps, so the elapsed time is also checked the moment
  * the screen returns and before any new touch is counted as activity.
+ *
+ * The 5-minute showroom auto-launch lives in AutoKiosk (`src/components/auto-kiosk.tsx`) and keeps this 30-minute security clock untouched.
  */
 export function IdleLock({ userId }: { userId: string }) {
   const pathname = usePathname();
   const path = useRef(pathname);
   const locking = useRef(false);
   const [left, setLeft] = useState<number | null>(null);
-  const key = `indfurn_last_active:${userId}`; // cleared by the sign-in doors (LockedNote)
+  const key = activityKey(userId); // cleared by the sign-in doors (LockedNote)
 
   const lock = useCallback(async (reason: LockReason = 'idle') => {
     if (locking.current) return;
@@ -64,15 +66,18 @@ export function IdleLock({ userId }: { userId: string }) {
 
   // A page change is use: this also covers coming back out of /admin, where the clock was paused.
   useEffect(() => {
-    if (path.current === pathname) return;
+    if (path.current === pathname || pathname === '/kiosk') return; // opening the kiosk is not use
     path.current = pathname;
     sessionStorage.setItem(key, String(Date.now()));
     setLeft(null);
   }, [pathname, key]);
 
   useEffect(() => {
+    const tick = () => {
+      check();
+    };
     check();
-    const timer = setInterval(check, 1000);
+    const timer = setInterval(tick, 1000);
     const visible = () => {
       if (document.visibilityState === 'visible') touch();
     };
@@ -91,7 +96,7 @@ export function IdleLock({ userId }: { userId: string }) {
 
   if (left === null) return null;
   return (
-    <div role="alert" className="fixed inset-x-4 top-4 z-[60] mx-auto flex max-w-sm flex-col gap-3 rounded-card border border-gold/40 bg-surface p-4 shadow-float">
+    <div role="alert" data-idle-warning className="fixed inset-x-4 top-4 z-[60] mx-auto flex max-w-sm flex-col gap-3 rounded-card border border-gold/40 bg-surface p-4 shadow-float">
       <p className="flex items-start gap-2.5 text-sm font-semibold text-ink">
         <Lock className="mt-0.5 size-4 shrink-0 text-gold-ink" aria-hidden />
         {/* Read out once: a countdown announced every second would talk over everything. */}

@@ -417,3 +417,27 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] Paste `024_security_staff_requests.sql` in the Cloud SQL Editor
 - [ ] Owner switches IN1039 (and IN1040) to Security and tests `/gate`
 - [ ] Not verified: signed-in screens, and the 024 SQL against a database
+
+## Discount approvals and price update (Migration 025, 2026-12-05)
+- [x] Owner-set discount limits; database refuses a PI above the limit without approval; request, Pending → Discounts, approve / reject
+- [x] Old drafts and quotations: price-change notice, "Update to Latest Prices", "Outdated prices" pill; locked PIs untouched
+- [ ] Paste `025_discount_approval_and_reprice.sql` in the Cloud SQL Editor
+- [ ] Not verified: signed-in screens, and the 025 SQL against a database
+
+## Ask Warehouse, expo scoreboard and price audit (Migration 026, 2026-12-05)
+- [x] "Ask Warehouse" on product pages with a live answer; price-free Stock Pings tab on Despatch, alert on Scan, live counts
+- [x] Append-only B2B price audit log (switch to B2B, dealer-price product views)
+- [x] Owner-only `/admin/scoreboard`: day's visits, quotations, locked PIs and value, leaderboard, top models, audit log
+- [ ] Paste `026_stock_pings_audit_scoreboard.sql` in the Cloud SQL Editor (after 025)
+- [ ] Not verified: signed-in screens, and the 026 SQL against a database
+
+## Finding the new screens, Showroom Kiosk (2026-12-05)
+- [x] "Scoreboard & Audit" first in the admin tabs, the Manage menu and the owner's Home console (now above New stock)
+- [x] Discounts tab always shown to reviewers; "No discount approvals waiting"; a failed read says so
+- [x] Price-free `/kiosk` with Home, menu and top-bar launch, and the optional 10-minute auto-start per device
+- [ ] Not verified: signed-in screens, the kiosk on a real tablet or TV
+
+## 56% discount request not reaching the Owner (2026-12-05)
+- [x] Diagnosed on Cloud (read-only): the order had no request stored (status NONE); counts, scoping and RPCs correct, no migration needed
+- [x] Wording says a discount is not sent until "Request Discount Approval" is tapped; Home banner "Review now"; pending banner on /admin pages; admin refresh after request / review
+- [ ] Retest on Cloud: open the draft, send the request, check the Owner sees it

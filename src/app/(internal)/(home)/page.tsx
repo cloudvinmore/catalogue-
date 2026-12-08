@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
-import { ArrowRight, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, IdCard, ImageIcon, Inbox, QrCode, ScanLine, Settings, Shield, ShieldAlert, TriangleAlert, Truck, UserPlus, Users, UsersRound } from 'lucide-react';
+import { ArrowRight, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, IdCard, ImageIcon, Inbox, MonitorPlay, Percent, QrCode, ScanLine, Settings, Shield, ShieldAlert, TriangleAlert, Trophy, Truck, UserPlus, Users, UsersRound } from 'lucide-react';
 import { can, type Capability } from '@/lib/auth/roles';
-import { canAccess, getStartScreenForUser, isGraphics, PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
+import { canAccess, canAnswerStockChecks, getStartScreenForUser, isGraphics, PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
 import { getPendingCounts } from '@/lib/pending';
 import { NO_PENDING } from '@/lib/pending-shared';
 import { buttonVariants } from '@/components/ui/button';
@@ -20,7 +20,8 @@ import { Avatar } from '@/components/avatar';
 import { HomeHero } from '@/components/home-hero';
 import { cn } from '@/lib/utils';
 import { DailyPulseStrip } from './daily-pulse';
-import { GraphicsCards, PendingBanner } from './pending-home';
+import { GraphicsCards, PaymentsToVerifyBanner, PendingBanner } from './pending-home';
+import { countPendingPaymentVerifications } from '@/lib/orders';
 import { RecentStrip } from './recent-strip';
 import { CustomerBarSkeleton, PulseSkeleton, RecentSkeleton } from './home-skeletons';
 import { TodayFollowupsCard } from './today-followups';
@@ -43,6 +44,9 @@ const tools: Action[] = [
 ];
 
 const manage: Action[] = [
+  { href: '/admin/scoreboard', label: 'Scoreboard & Audit', icon: Trophy, cap: 'scoreboard' },
+  // manageSettings = owner only; a manager reaches their approvals from the Pending tab
+  { href: '/pending?tab=discounts', label: 'Discount approvals', icon: Percent, cap: 'manageSettings' },
   { href: '/pending', label: 'Pending', icon: Inbox, cap: 'pending' },
   { href: '/admin/leads', label: 'Expo leads', icon: ArrowRightFromLine, cap: 'leads' },
   { href: '/admin/products', label: 'Products', icon: Boxes, cap: 'manageMedia' },
@@ -103,6 +107,10 @@ async function PulseSection({ viewer }: { viewer: Viewer }) {
 async function FollowupsSection({ viewerId }: { viewerId: string }) {
   const followups = await listTodayFollowups();
   return <TodayFollowupsCard initialItems={followups.due} upcomingCount={followups.upcomingCount} viewerId={viewerId} />;
+}
+
+async function PaymentsBannerSection() {
+  return <PaymentsToVerifyBanner count={await countPendingPaymentVerifications()} />;
 }
 
 async function CustomerBarSection({ viewer, catalogueHref }: { viewer: Viewer; catalogueHref: string }) {
@@ -195,8 +203,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     });
   const sideOnly = (list: Action[]) => list.length > 0 && list.every((a) => a.className === 'lg:hidden');
 
-  // What is waiting for this person (0 for anyone without a queue); started here, awaited with the hero.
-  const pendingRead = can(profile, 'pending') ? getPendingCounts(profile) : Promise.resolve(NO_PENDING);
+  // What is waiting for this person (0 for anyone without a queue or stock pings to answer); started here, awaited with the hero.
+  const pendingRead = can(profile, 'pending') || canAnswerStockChecks(profile) ? getPendingCounts(profile) : Promise.resolve(NO_PENDING);
+  const pingsHref = canAccess(profile, 'manage_despatch') ? '/despatch?tab=pings' : '/scan';
   const graphics = isGraphics(profile);
 
   // Price-free roles (warehouse, production, Digital Marketing): scan strip + price-free pieces + categories + permitted tools, zero prices.
@@ -213,6 +222,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       can(profile, 'claims') ? { href: '/claims/new', label: 'Log a claim', note: 'Damage or return on a delivered order', icon: TriangleAlert } : null,
       can(profile, 'gate') ? { href: '/gate', label: 'Security Gate', note: 'Vehicle plate log and exit QR', icon: Shield } : null,
       browse ? { href: '/catalogue', label: 'Browse catalogue', note: 'Specs and photos, no prices', icon: Boxes } : null,
+      browse ? { href: '/kiosk', label: 'Showroom Kiosk', note: 'Full-screen display, no prices', icon: MonitorPlay } : null,
     ].filter((a): a is NonNullable<typeof a> => a !== null && canOpen(profile, a.href));
 
     return (
@@ -231,7 +241,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
         {hero ? <HomeHero view={view} slides={hero.slides} delayMs={hero.delayMs} isCustom={hero.isCustom} href="/catalogue" /> : null}
 
-        <PendingBanner counts={waiting} />
+        {can(profile, 'verifyPayments') ? (
+          <Suspense fallback={null}>
+            <PaymentsBannerSection />
+          </Suspense>
+        ) : null}
+        <PendingBanner counts={waiting} pingsHref={pingsHref} />
 
         {browse ? (
           <Suspense fallback={<RecentSkeleton />}>
@@ -330,22 +345,27 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </div>
         </div>
 
-        {browse && brandSplitAllowed(viewer) ? (
-          <div translate="no" className="flex items-center gap-1.5">
-            {QUICK_BRANDS.map((b) => (
-              <Link
-                key={b.view}
-                href={`/catalogue?brand=${b.view}`}
-                className={cn(
-                  'press hit-44 inline-flex h-10 items-center rounded-full border px-4 text-[13px]',
-                  view === b.view
-                    ? 'border-primary bg-primary font-semibold text-on-primary'
-                    : 'border-line bg-surface font-medium text-ink-2 hover:bg-tint hover:text-ink',
-                )}
-              >
-                {b.label}
-              </Link>
-            ))}
+        {browse ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            {brandSplitAllowed(viewer) ? (
+              <div translate="no" className="flex items-center gap-1.5">
+                {QUICK_BRANDS.map((b) => (
+                  <Link
+                    key={b.view}
+                    href={`/catalogue?brand=${b.view}`}
+                    className={cn(
+                      'press hit-44 inline-flex h-10 items-center rounded-full border px-4 text-[13px]',
+                      view === b.view
+                        ? 'border-primary bg-primary font-semibold text-on-primary'
+                        : 'border-line bg-surface font-medium text-ink-2 hover:bg-tint hover:text-ink',
+                    )}
+                  >
+                    {b.label}
+                  </Link>
+                ))}
+              </div>
+            ) : null}
+            <ToolPill action={{ href: '/kiosk', label: 'Showroom Kiosk', icon: MonitorPlay, cap: 'catalogue' }} />
           </div>
         ) : null}
       </div>
@@ -364,7 +384,40 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <h1 className="page-title">{roleSubtitle}</h1>
       )}
 
-      <PendingBanner counts={waiting} />
+      {can(profile, 'verifyPayments') ? (
+        <Suspense fallback={null}>
+          <PaymentsBannerSection />
+        </Suspense>
+      ) : null}
+      <PendingBanner counts={waiting} pingsHref={pingsHref} />
+
+      {ownerConsole.length ? (
+        <section aria-labelledby="console-h" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="console-h" className="font-display text-lg font-bold tracking-[-0.02em] text-ink">
+              Admin console
+            </h2>
+            <Link href="/admin/employees" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-ink-2 underline-offset-4 hover:text-ink hover:underline">
+              Open <ArrowRight className="size-3.5" aria-hidden />
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-4">
+            {ownerConsole.map(({ href, label, icon: Icon }, i) => (
+              <Link
+                key={href}
+                href={href}
+                className={cn(
+                  'press flex min-h-14 items-center gap-2.5 rounded-panel border px-3 text-sm font-medium',
+                  i === 0 ? 'border-primary bg-primary text-on-primary hover:bg-primary-hover' : 'border-line bg-paper text-ink hover:bg-tint',
+                )}
+              >
+                <Icon className={cn('size-4 shrink-0', i > 0 && 'text-primary')} strokeWidth={1.7} aria-hidden />
+                <span className="min-w-0 leading-tight">{label}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {browse ? (
         <Suspense fallback={<RecentSkeleton />}>
@@ -379,27 +432,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       ) : null}
 
       {graphics ? <GraphicsCards waiting={waiting.total} /> : null}
-
-      {ownerConsole.length ? (
-        <section aria-labelledby="console-h" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 sm:p-5">
-          <div className="flex items-center justify-between gap-3">
-            <h2 id="console-h" className="font-display text-lg font-bold tracking-[-0.02em] text-ink">
-              Admin console
-            </h2>
-            <Link href="/admin/employees" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-ink-2 underline-offset-4 hover:text-ink hover:underline">
-              Open <ArrowRight className="size-3.5" aria-hidden />
-            </Link>
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-4">
-            {ownerConsole.map(({ href, label, icon: Icon }) => (
-              <Link key={href} href={href} className="press flex min-h-14 items-center gap-2.5 rounded-panel border border-line bg-paper px-3 text-sm font-medium text-ink hover:bg-tint">
-                <Icon className="size-4 shrink-0 text-primary" strokeWidth={1.7} aria-hidden />
-                <span className="min-w-0 leading-tight">{label}</span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      ) : null}
 
       {canCustomers ? (
         <Suspense fallback={<CustomerBarSkeleton />}>

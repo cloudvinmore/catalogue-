@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 
 const OWNER_LINKS = [
+  { href: '/admin/scoreboard', label: 'Scoreboard & Audit', exact: false },
   { href: '/pending', label: 'Pending', exact: false },
   { href: '/admin/products', label: 'Products', exact: false },
   { href: '/admin/products/import', label: 'Bulk import', exact: true },

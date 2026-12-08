@@ -8,9 +8,11 @@ import { PriceModeToggle } from '@/components/price-mode-toggle';
 import { ProductShowcase } from '@/components/product-showcase';
 import { Alert } from '@/components/ui/card';
 import { isMrpOnlySegment } from '@/lib/customer-shared';
+import { getDiscountCaps } from '@/lib/discounts';
+import { discountCapFor } from '@/lib/discounts-shared';
 import { draftLinesFor } from '@/lib/orders';
 import { guardPricePayload } from '@/lib/price-guard';
-import { canAccess } from '@/lib/auth/permissions';
+import { canAccess, canRequestStockCheck } from '@/lib/auth/permissions';
 import { canOpen } from '@/lib/nav';
 import { specRows } from '@/lib/specs';
 
@@ -26,8 +28,10 @@ async function negotiationFor(viewer: Viewer, productId: string, returnTo: strin
   const name = c.business_name || c.full_name;
   const mrpOnly = isMrpOnlySegment(c.segment);
   if (!mrpOnly && viewer.priceMode !== 'dealer') return { state: 'dealer_hidden', customerName: name };
-  const draft = await draftLinesFor(c.customerId, productId);
-  return { state: 'ready', tier: mrpOnly ? 'MRP' : 'DP', customerName: name, productId, draftId: draft.draftId, itemCount: draft.itemCount, lines: draft.lines };
+  const [draft, caps] = await Promise.all([draftLinesFor(c.customerId, productId), getDiscountCaps()]);
+  const cap = discountCapFor(viewer.profile, caps);
+  const limit = cap === null ? null : { cap, managerMaxPct: caps.managerMaxPct, role: viewer.profile.role };
+  return { state: 'ready', tier: mrpOnly ? 'MRP' : 'DP', customerName: name, productId, draftId: draft.draftId, itemCount: draft.itemCount, lines: draft.lines, limit };
 }
 
 export async function ProductPage({ viewer, detail, initialSku, returnTo }: { viewer: Viewer; detail: ProductDetail; initialSku: string | null; returnTo?: string }) {
@@ -75,6 +79,7 @@ export async function ProductPage({ viewer, detail, initialSku, returnTo }: { vi
         initialSku={initialSku}
         mode={mode}
         canClaim={canOpen(viewer.profile, '/claims/new')}
+        canAskStock={detail.is_active && canRequestStockCheck(viewer.profile)}
         {...(negotiation ? { negotiation } : {})}
       />
 

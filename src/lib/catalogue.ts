@@ -7,6 +7,7 @@ import { getActiveCustomer } from '@/lib/customer-session';
 import { isB2B, isMrpOnlySegment, type ActiveCustomer } from '@/lib/customer-shared';
 import { canAccess } from '@/lib/auth/permissions';
 import { assertPriceFree, guardPricePayload, type PriceAccess } from '@/lib/price-guard';
+import { logPriceAudit } from '@/lib/price-audit';
 import { round2 } from '@/lib/money';
 import { sanitizeSearch, signImagePaths } from '@/lib/products';
 import { signMediaPaths } from '@/lib/storage-urls';
@@ -351,6 +352,9 @@ export async function getProductDetail(viewer: Viewer, productId: string): Promi
     }),
   };
   if (priced) detail.gst_rate = Number(r.gst_rate);
+  if (payloadAccess(viewer) === 'dp') {
+    await logPriceAudit(viewer.profile, 'VIEW_DP_PRODUCT', { customer: viewer.customer, product: { id: detail.id, sku: detail.sku_code } });
+  }
   return guardPricePayload(detail, payloadAccess(viewer), 'product');
 }
 

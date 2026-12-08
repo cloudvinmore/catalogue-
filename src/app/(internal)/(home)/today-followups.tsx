@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, CalendarCheck2, Check, Loader2, MessageCircle, Phone } from 'lucide-react';
+import { ArrowRight, CalendarCheck2, Loader2, MessageCircle, Phone } from 'lucide-react';
 import { updateFollowupStatus } from '@/app/(internal)/customers/actions';
 import { SegmentBadge } from '@/components/customer-badges';
 import { CountBadge } from '@/components/count-badge';
@@ -131,7 +131,7 @@ export function TodayFollowupsCard({
                     disabled={pending && busyId === item.id}
                     onClick={() => markDone(item)}
                   >
-                    {pending && busyId === item.id ? <Loader2 className="animate-spin" aria-hidden /> : <Check aria-hidden />} Done ✓
+                    {pending && busyId === item.id ? <Loader2 className="animate-spin" aria-hidden /> : null} Done ✓
                   </Button>
                 </div>
               </li>

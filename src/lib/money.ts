@@ -97,6 +97,12 @@ export function discountError(base: number, type: DiscountType | null, value: nu
   return null;
 }
 
+/** A line's discount as a percentage of its rate (a rupee amount converted), for the approval limits. */
+export function effectiveDiscountPct(base: number, type: DiscountType | null, value: number): number {
+  if (!type || !(value > 0) || !(base > 0)) return 0;
+  return Math.min(100, round2(type === 'PERCENT' ? value : (value * 100) / base));
+}
+
 export function netUnitPrice(base: number, type: DiscountType | null, value: number): number {
   const b = paise(base);
   if (!type || !(value > 0)) return rupees(b);

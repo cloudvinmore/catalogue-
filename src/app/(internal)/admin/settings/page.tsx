@@ -5,6 +5,8 @@ import { createClient } from '@/lib/supabase/server';
 import { requireRole } from '@/lib/auth/session';
 import type { SettingsInput } from '@/lib/validation/employee';
 import { buttonVariants } from '@/components/ui/button';
+import { parseDiscountCaps } from '@/lib/discounts-shared';
+import { DiscountCapsForm } from './discount-caps-form';
 import { SettingsForm } from './settings-form';
 
 export const metadata: Metadata = { title: 'Settings' };
@@ -32,9 +34,12 @@ export default async function SettingsPage() {
     pi_terms: String(stored.pi_terms ?? DEFAULTS.pi_terms),
   };
 
+  const caps = parseDiscountCaps(stored.discount_caps);
+
   return (
     <div className="flex flex-col gap-4">
       <h1 className="page-title">Settings</h1>
+      <DiscountCapsForm initial={{ sales_max_pct: caps.salesMaxPct, manager_max_pct: caps.managerMaxPct }} />
       <SettingsForm initial={initial} />
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-4">
         <div className="min-w-0">

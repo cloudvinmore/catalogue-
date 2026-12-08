@@ -3,6 +3,8 @@
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, CheckCircle2, FileDown, Package, PackageCheck, QrCode, ShieldAlert, Truck, X } from 'lucide-react';
+import { CountBadge } from '@/components/count-badge';
+import { StockPingList, useStockPings } from '@/components/stock-pings';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -10,11 +12,12 @@ import { Field, Input, Textarea } from '@/components/ui/form';
 import { showFlash } from '@/components/flash';
 import { DESPATCH_STATUS_LABEL, formatGatePassQr, normalizeVehicleNumber, type DespatchPass, type DespatchPassStatus, type GateVehicleLogEntry } from '@/lib/despatch-shared';
 import { buildGatePassPdf } from '@/lib/pdf/gate-pass';
+import type { StockCheck } from '@/lib/stock-checks-shared';
 import { downloadBlob } from '@/lib/qr/stickers';
 import { cn } from '@/lib/utils';
 import { saveDespatchPackingAction } from './actions';
 
-type Tab = 'ready' | 'issued' | 'exited' | 'logs';
+type Tab = 'pings' | 'ready' | 'issued' | 'exited' | 'logs';
 
 const fmtIst = (iso: string | null) =>
   iso
@@ -259,12 +262,23 @@ function DespatchPassCard({ pass, onUpdated }: { pass: DespatchPass; onUpdated: 
 export function DespatchView({
   initialPasses,
   vehicleLogs,
+  initialPings,
+  openPings,
 }: {
   initialPasses: DespatchPass[];
   vehicleLogs: GateVehicleLogEntry[];
+  /** null = the server could not read them; the list fetches on its own. */
+  initialPings: StockCheck[] | null;
+  openPings: boolean;
 }) {
   const [passes, setPasses] = useState<DespatchPass[]>(initialPasses);
-  const [tab, setTab] = useState<Tab>('ready');
+  const [tab, setTab] = useState<Tab>(openPings ? 'pings' : 'ready');
+  const stock = useStockPings(initialPings);
+  const waitingPings = stock.pings.filter((p) => p.status === 'PENDING').length;
+  // A link to ?tab=pings tapped while already on this page.
+  useEffect(() => {
+    if (openPings) setTab('pings');
+  }, [openPings]);
   const [previewPhoto, setPreviewPhoto] = useState<{ url: string; caption: string } | null>(null);
 
   const ready = passes.filter((p) => p.status === 'READY_FOR_PACKING' || p.status === 'PACKING');
@@ -280,6 +294,7 @@ export function DespatchView({
       <div role="tablist" aria-label="Despatch queue" className="flex flex-wrap gap-2">
         {(
           [
+            ['pings', 'Stock Pings'],
             ['ready', `Ready to Load (${ready.length})`],
             ['issued', `Gate Pass Issued (${issued.length})`],
             ['exited', `Exited Gate (${exited.length})`],
@@ -298,11 +313,14 @@ export function DespatchView({
             )}
           >
             {label}
+            {key === 'pings' ? <CountBadge n={waitingPings} className="ml-2" /> : null}
           </button>
         ))}
       </div>
 
-      {tab === 'logs' ? (
+      {tab === 'pings' ? (
+        <StockPingList state={stock} />
+      ) : tab === 'logs' ? (
         vehicleLogs.length === 0 ? (
           <EmptyState icon={<ShieldAlert />} title="No security vehicle entries yet">
             Incoming and outgoing vehicle number plate photos logged at the Security Gate appear here read-only.

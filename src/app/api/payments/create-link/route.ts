@@ -3,6 +3,7 @@ import { OrderError, assertAdvanceFits, loadOrderRowForPayments } from '@/lib/or
 import { cancelRemoteLink, createPaymentLink, PaymentProviderError } from '@/lib/payments/adapter';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
+import { resolveExpiry } from '@/lib/payments/expiry';
 import { createLinkSchema } from '@/lib/validation/order';
 
 /**
@@ -13,8 +14,10 @@ export async function POST(req: Request) {
   const g = await guardSalesRoute(req, { bucket: 'pay-link', limit: 20 });
   if (!g.ok) return g.res;
   const parsed = createLinkSchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return json({ ok: false, error: 'Enter an amount and an expiry between 15 and 60 minutes.' }, 400);
-  const { order_id, amount, expiry_minutes } = parsed.data;
+  if (!parsed.success) return json({ ok: false, error: 'Enter an amount and an expiry between 15 minutes and 30 days.' }, 400);
+  const { order_id, amount, expiry_minutes, expires_on_date } = parsed.data;
+  const expiry = resolveExpiry({ expiryMinutes: expiry_minutes, expiresOnDate: expires_on_date });
+  if (!expiry.ok) return json({ ok: false, error: expiry.error }, 400);
 
   try {
     const supabase = await createClient();
@@ -38,7 +41,7 @@ export async function POST(req: Request) {
       await admin.from('payment_links').update({ status: 'CANCELLED' }).eq('id', o.id);
     }
 
-    const expiresAt = new Date(Date.now() + expiry_minutes * 60_000);
+    const expiresAt = expiry.at;
     const created = await createPaymentLink({
       amount,
       expiresAt,

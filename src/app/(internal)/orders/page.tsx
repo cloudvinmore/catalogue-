@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { ArrowRight, ClipboardList, MessageCircle, Phone, Search, SearchX } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { canOpen } from '@/lib/nav';
@@ -41,6 +42,12 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const canVerifyPayments = canAccess(profile, 'verify_payments');
   const isolated = Boolean(activeCustomer && !showAll);
 
+  // Accounts land on the payments waiting for them: no filter in the address and something to verify means go straight there.
+  const isAccountsDesk = profile.role === 'accounts_staff' || /account/i.test(profile.department ?? '');
+  if (canVerifyPayments && isAccountsDesk && !sp.group && !sp.doc && !sp.q && !sp.all && !sp.vstatus && (await countPendingPaymentVerifications()) > 0) {
+    redirect('/orders?group=verify');
+  }
+
   const isVerifyTab = canVerifyPayments && sp.group === 'verify';
   const vstatus = sp.vstatus === 'VERIFIED' || sp.vstatus === 'REJECTED' || sp.vstatus === 'ALL' ? sp.vstatus : 'PENDING';
   const group = isVerifyTab ? 'verify' : sp.group && ORDER_GROUPS[sp.group] ? sp.group : '';
@@ -48,12 +55,15 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const [rows, activeDetail, pendingVerifyCount, verifyItems] = await Promise.all([
     isVerifyTab
       ? Promise.resolve([])
-      : listOrders({
-          group,
-          docType: doc || undefined,
-          q: sp.q,
-          ...(isolated && activeCustomer ? { customerId: activeCustomer.customerId } : {}),
-        }),
+      : listOrders(
+          {
+            group,
+            docType: doc || undefined,
+            q: sp.q,
+            ...(isolated && activeCustomer ? { customerId: activeCustomer.customerId } : {}),
+          },
+          canCreateOrders ? { canViewDp: canAccess(profile, 'view_dp') } : undefined,
+        ),
     isolated && activeCustomer && canAccess(profile, 'manage_customers')
       ? getCustomerDetail(activeCustomer.customerId)
       : Promise.resolve(null),
@@ -215,7 +225,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               layoutId="orders-status-pill"
               current={group}
               items={[
-                { key: '', label: 'All statuses', href: href('') },
+                { key: '', label: 'All statuses', href: isAccountsDesk ? '/orders?group=all' : href('') },
                 ...(canVerifyPayments
                   ? [
                       {
@@ -229,6 +239,17 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               ]}
             />
           </div>
+
+          {canVerifyPayments && !isVerifyTab && pendingVerifyCount > 0 ? (
+            <Link href="/orders?group=verify" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-primary/35 bg-gold-soft/70 px-4 py-3 text-sm font-semibold text-ink shadow-contact">
+              <span>
+                {pendingVerifyCount} {pendingVerifyCount === 1 ? 'payment is' : 'payments are'} waiting for Accounts verification
+              </span>
+              <span className="inline-flex items-center gap-1 text-primary">
+                Verify Payments <ArrowRight className="size-4" aria-hidden />
+              </span>
+            </Link>
+          ) : null}
 
           {isVerifyTab ? (
             <PaymentsToVerifyView items={verifyItems} vstatus={vstatus} />
@@ -294,6 +315,11 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                   </div>
                   <div className="col-span-2 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 md:col-span-1 md:mt-0 md:flex-col md:items-start md:gap-1">
                     <OrderStatusBadge status={r.status} />
+                    {r.outdatedPrices ? (
+                      <span className="inline-flex items-center rounded-full border border-accent/30 bg-accent/[0.08] px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-accent-strong">
+                        Outdated prices
+                      </span>
+                    ) : null}
                     {r.deliveredAt ? <StatusDot dot="bg-ok">Delivered {when(r.deliveredAt)}</StatusDot> : null}
                   </div>
                 </Link>

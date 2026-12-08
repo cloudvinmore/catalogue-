@@ -5049,6 +5049,1156 @@ begin
 end $$;
 -- <<< 024:schema
 
+-- >>> 025:schema
+-- ---------------------------------------------------------------------
+-- 1. Limits and approval columns
+-- ---------------------------------------------------------------------
+insert into public.app_settings (key, value)
+values ('discount_caps', '{"sales_max_pct": 5, "manager_max_pct": 10}'::jsonb)
+on conflict (key) do nothing;
+
+alter table public.orders_quotes add column if not exists discount_approval_status text not null default 'NONE';
+alter table public.orders_quotes drop constraint if exists orders_discount_approval_status_check;
+alter table public.orders_quotes add constraint orders_discount_approval_status_check
+  check (discount_approval_status in ('NONE', 'PENDING', 'APPROVED', 'REJECTED'));
+alter table public.orders_quotes add column if not exists discount_approval_requested_by uuid references public.profiles(id) on delete set null;
+alter table public.orders_quotes add column if not exists discount_approval_requested_at timestamptz;
+-- who reviewed it: approved or rejected
+alter table public.orders_quotes add column if not exists discount_approved_by uuid references public.profiles(id) on delete set null;
+alter table public.orders_quotes add column if not exists discount_approved_at timestamptz;
+-- while PENDING the requester's reason; after a review the reviewer's note
+alter table public.orders_quotes add column if not exists discount_approval_note text;
+-- the highest line discount (%) the request or approval covers
+alter table public.orders_quotes add column if not exists discount_max_pct_snapshot numeric(5,2);
+
+create index if not exists orders_discount_pending_idx on public.orders_quotes (discount_approval_requested_at)
+  where discount_approval_status = 'PENDING';
+create index if not exists orders_discount_requested_by_idx on public.orders_quotes (discount_approval_requested_by)
+  where discount_approval_requested_by is not null;
+create index if not exists orders_discount_approved_by_idx on public.orders_quotes (discount_approved_by)
+  where discount_approved_by is not null;
+
+-- ---------------------------------------------------------------------
+-- 2. Who may discount how much (mirrored by src/lib/discounts.ts)
+-- ---------------------------------------------------------------------
+create or replace function app.discount_limit(p_key text, p_default numeric) returns numeric
+language sql stable security definer set search_path = '' as $$
+  select coalesce((
+    select least(100, greatest(0, (s.value ->> p_key)::numeric))
+      from public.app_settings s
+     where s.key = 'discount_caps' and jsonb_typeof(s.value -> p_key) = 'number'
+  ), p_default)
+$$;
+
+create or replace function app.sales_discount_cap() returns numeric
+language sql stable security definer set search_path = '' as $$
+  select app.discount_limit('sales_max_pct', 5)
+$$;
+
+-- never below the staff limit, whatever was typed into the setting
+create or replace function app.manager_discount_cap() returns numeric
+language sql stable security definer set search_path = '' as $$
+  select greatest(app.discount_limit('manager_max_pct', 10), app.sales_discount_cap())
+$$;
+
+-- The owner: no limit (100). A manager who creates orders: the manager limit. Everyone else active: the staff limit.
+create or replace function app.discount_cap_of(p_user uuid) returns numeric
+language sql stable security definer set search_path = '' as $$
+  select coalesce((
+    select case
+             when p.role::text = 'super_admin' then 100::numeric
+             when p.role::text = 'manager'
+                  and app.effective_permissions(p.role::text, p.department, p.permissions) -> 'create_orders' = 'true'::jsonb
+               then app.manager_discount_cap()
+             else app.sales_discount_cap()
+           end
+      from public.profiles p
+     where p.id = p_user and p.is_active and p.approval_status = 'APPROVED'
+  ), 0)
+$$;
+
+-- A line's discount as a percentage of its rate: what was typed (a rupee amount converted), or what the net price really
+-- gives away, whichever is larger. One paisa of rounding slack on the net price.
+create or replace function app.line_discount_pct(p_base numeric, p_net numeric, p_type text, p_value numeric) returns numeric
+language sql immutable set search_path = '' as $$
+  select case when coalesce(p_base, 0) <= 0 then 0::numeric else
+    least(100::numeric, round(greatest(
+      0::numeric,
+      case p_type
+        when 'PERCENT' then coalesce(p_value, 0)
+        when 'FIXED' then coalesce(p_value, 0) * 100 / p_base
+        else 0::numeric
+      end,
+      (p_base - coalesce(p_net, p_base) - 0.01) * 100 / p_base
+    ), 2))
+  end
+$$;
+
+create or replace function app.order_discount_pct(p_order uuid) returns numeric
+language sql stable security definer set search_path = '' as $$
+  select coalesce(max(app.line_discount_pct(i.base_unit_price, i.net_unit_price, i.discount_type::text, i.discount_value)), 0::numeric)
+    from public.order_items i
+   where i.order_id = p_order
+$$;
+
+create or replace function app.can_review_discounts() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(
+    app.is_admin()
+      or (app.is_manager() and app.has_permission('view_mrp') and app.has_permission('create_orders')),
+    false)
+$$;
+
+-- The requests this person can decide now: the owner every one; a manager their direct team's, up to the manager limit.
+create or replace function app.pending_discount_orders() returns setof uuid
+language sql stable security definer set search_path = '' as $$
+  select q.id
+    from public.orders_quotes q
+   where app.can_review_discounts()
+     and q.discount_approval_status = 'PENDING'
+     and q.status::text in ('DRAFT', 'QUOTATION_SENT', 'PENDING_STOCK_CHECK', 'STOCK_VERIFIED')
+     and (
+       app.is_admin()
+       or (
+         exists (select 1 from public.profiles p where p.id = q.created_by and p.manager_id = (select auth.uid()))
+         and app.order_discount_pct(q.id) <= app.manager_discount_cap()
+       )
+     )
+$$;
+
+-- ---------------------------------------------------------------------
+-- 3. Guards
+-- ---------------------------------------------------------------------
+-- Order handlers may update orders (RLS), so the approval columns are closed to direct writes: they change only inside the
+-- security definer functions below (which run as their owner), by the service role, or in the SQL editor.
+create or replace function app.guard_discount_fields() returns trigger
+language plpgsql security invoker set search_path = '' as $$
+begin
+  if current_user not in ('authenticated', 'anon') then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    new.discount_approval_status := 'NONE';
+    new.discount_approval_requested_by := null;
+    new.discount_approval_requested_at := null;
+    new.discount_approved_by := null;
+    new.discount_approved_at := null;
+    new.discount_approval_note := null;
+    new.discount_max_pct_snapshot := null;
+    return new;
+  end if;
+  if (new.discount_approval_status, new.discount_approval_requested_by, new.discount_approval_requested_at,
+      new.discount_approved_by, new.discount_approved_at, new.discount_approval_note, new.discount_max_pct_snapshot)
+     is distinct from
+     (old.discount_approval_status, old.discount_approval_requested_by, old.discount_approval_requested_at,
+      old.discount_approved_by, old.discount_approved_at, old.discount_approval_note, old.discount_max_pct_snapshot) then
+    raise exception 'A discount approval changes only through a request or a review' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+drop trigger if exists orders_guard_discount_fields on public.orders_quotes;
+create trigger orders_guard_discount_fields before insert or update on public.orders_quotes
+  for each row execute function app.guard_discount_fields();
+
+-- The hard stop: no PI above the caller's limit without an approval that still covers the discount, and the totals being
+-- locked must be the ones the lines add up to (so nothing is given away through the totals either).
+create or replace function app.guard_discount_lock() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid   uuid := auth.uid();
+  v_pct   numeric;
+  v_total numeric;
+begin
+  if new.status::text <> 'PI_LOCKED' or old.status::text = 'PI_LOCKED' or v_uid is null then
+    return new;
+  end if;
+
+  v_pct := app.order_discount_pct(new.id);
+  if v_pct > app.discount_cap_of(v_uid)
+     and not (new.discount_approval_status = 'APPROVED' and v_pct <= coalesce(new.discount_max_pct_snapshot, -1)) then
+    raise exception 'A discount of % percent is above your limit. Request discount approval before locking the PI.', trim_scale(v_pct)
+      using errcode = 'P0001';
+  end if;
+
+  select coalesce(sum(x.line + round(x.line * x.rate / 100, 2)), 0) into v_total
+    from (
+      select round(i.net_unit_price * coalesce(i.verified_qty, i.requested_qty), 2) as line, i.gst_rate as rate
+        from public.order_items i
+       where i.order_id = new.id
+    ) x;
+  if abs(new.grand_total - v_total) > 1 then
+    raise exception 'The order total does not match its items. Go back to draft and check the stock again.' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+drop trigger if exists orders_guard_discount_lock on public.orders_quotes;
+create trigger orders_guard_discount_lock before update of status on public.orders_quotes
+  for each row execute function app.guard_discount_lock();
+
+-- Keeps a request or approval honest while the lines change.
+create or replace function app.sync_discount_approval() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_order uuid;
+  v_uid   uuid := auth.uid();
+  o       public.orders_quotes%rowtype;
+  v_pct   numeric;
+begin
+  if tg_op = 'DELETE' then v_order := old.order_id; else v_order := new.order_id; end if;
+  select * into o from public.orders_quotes q where q.id = v_order;
+  if not found or o.discount_approval_status not in ('PENDING', 'APPROVED') or app.is_locked_status(o.status) then
+    return null;
+  end if;
+  v_pct := app.order_discount_pct(v_order);
+
+  if o.discount_approval_status = 'APPROVED' then
+    if v_pct > coalesce(o.discount_max_pct_snapshot, -1) then
+      -- raised after approval: it goes back to the approver, unless the person raising it may give that much themselves
+      if v_uid is not null and v_pct <= app.discount_cap_of(v_uid) then
+        update public.orders_quotes
+           set discount_approval_status = 'NONE', discount_approval_requested_by = null, discount_approval_requested_at = null,
+               discount_approved_by = null, discount_approved_at = null, discount_approval_note = null, discount_max_pct_snapshot = null
+         where id = v_order;
+      else
+        update public.orders_quotes
+           set discount_approval_status = 'PENDING', discount_approval_requested_by = coalesce(v_uid, discount_approval_requested_by),
+               discount_approval_requested_at = now(), discount_approved_by = null, discount_approved_at = null,
+               discount_approval_note = null, discount_max_pct_snapshot = v_pct
+         where id = v_order;
+      end if;
+    end if;
+  elsif v_pct <= app.discount_cap_of(o.discount_approval_requested_by) then
+    -- the request is no longer needed
+    update public.orders_quotes
+       set discount_approval_status = 'NONE', discount_approval_requested_by = null, discount_approval_requested_at = null,
+           discount_approval_note = null, discount_max_pct_snapshot = null
+     where id = v_order;
+  elsif v_pct is distinct from o.discount_max_pct_snapshot then
+    update public.orders_quotes set discount_max_pct_snapshot = v_pct where id = v_order;
+  end if;
+  return null;
+end $$;
+drop trigger if exists order_items_discount_sync on public.order_items;
+create trigger order_items_discount_sync
+  after insert or delete or update of base_unit_price, net_unit_price, discount_type, discount_value on public.order_items
+  for each row execute function app.sync_discount_approval();
+
+-- 011 body, extended from MRP-only customers to every order: a line's rate is today's catalogue rate when written
+-- (MRP + colour delta, or dealer price + delta for a customer who may have it). The same two cases keep an already
+-- accepted price: a deleted colour clearing variant_id, and a revision copying a line from the same customer's earlier
+-- document on the same price list.
+create or replace function app.guard_item_tier() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_customer uuid;
+  v_revision uuid;
+  v_tier     text;
+  v_mrp_only boolean;
+  v_mrp      numeric;
+  v_dp       numeric;
+begin
+  if new.product_id is null then
+    return new;
+  end if;
+
+  select o.customer_id, o.revision_of_id, o.pricing_tier::text, c.segment::text in ('RETAIL', 'ARCHITECT_DESIGNER')
+    into v_customer, v_revision, v_tier, v_mrp_only
+    from public.orders_quotes o
+    join public.customers c on c.id = o.customer_id
+   where o.id = new.order_id;
+  if not found then
+    return new;
+  end if;
+  if v_mrp_only then
+    v_tier := 'MRP';
+  end if;
+
+  if tg_op = 'UPDATE' then
+    if old.variant_id is not null and new.variant_id is null
+       and new.product_id is not distinct from old.product_id
+       and new.base_unit_price = old.base_unit_price then
+      return new;
+    end if;
+  elsif v_revision is not null and exists (
+    select 1
+      from public.orders_quotes src
+      join public.order_items i on i.order_id = src.id
+     where src.id = v_revision
+       and src.customer_id = v_customer
+       and src.pricing_tier::text = v_tier
+       and i.product_id = new.product_id
+       and i.variant_id is not distinct from new.variant_id
+       and i.base_unit_price = new.base_unit_price
+  ) then
+    return new;
+  end if;
+
+  select round(p.mrp_price + coalesce(v.price_delta, 0), 2), round(p.dp_price + coalesce(v.price_delta, 0), 2)
+    into v_mrp, v_dp
+    from public.products p
+    left join public.product_variants v on v.id = new.variant_id and v.product_id = p.id
+   where p.id = new.product_id;
+  if new.base_unit_price is not distinct from v_mrp then
+    return new;
+  end if;
+  if v_mrp_only then
+    raise exception 'Retail buyers and architects are priced at MRP only' using errcode = 'P0001';
+  end if;
+  if new.base_unit_price is distinct from v_dp then
+    raise exception 'The rate does not match the current catalogue price. Add the item again.' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 4. A revision of an approved document keeps the approval (same customer, no higher discount)
+-- ---------------------------------------------------------------------
+create or replace function app.carry_discount_approval(p_new uuid, p_source uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.orders_quotes n
+     set discount_approval_status = 'APPROVED',
+         discount_approval_requested_by = s.discount_approval_requested_by,
+         discount_approval_requested_at = s.discount_approval_requested_at,
+         discount_approved_by = s.discount_approved_by,
+         discount_approved_at = s.discount_approved_at,
+         discount_approval_note = s.discount_approval_note,
+         discount_max_pct_snapshot = s.discount_max_pct_snapshot
+    from public.orders_quotes s
+   where n.id = p_new and s.id = p_source
+     and n.revision_of_id = s.id and n.customer_id = s.customer_id
+     and n.status::text = 'DRAFT' and n.discount_approval_status = 'NONE'
+     and s.discount_approval_status = 'APPROVED'
+     and app.order_discount_pct(n.id) <= s.discount_max_pct_snapshot;
+end $$;
+
+-- 007 body plus the approval carry-over.
+create or replace function public.create_order_revision(p_order uuid) returns uuid
+language plpgsql security invoker set search_path = '' as $$
+declare
+  o public.orders_quotes;
+  v_new uuid;
+begin
+  if not app.is_sales_or_admin() then
+    raise exception 'Only sales staff and admins can create revisions' using errcode = '42501';
+  end if;
+  select * into o from public.orders_quotes where id = p_order;
+  if not found then raise exception 'Order not found' using errcode = 'P0002'; end if;
+  if o.status::text not in ('QUOTATION_SENT', 'PI_LOCKED') then
+    raise exception 'Only a quotation or a locked PI with no advance can be revised' using errcode = 'P0001';
+  end if;
+  insert into public.orders_quotes (doc_type, customer_id, visit_id, created_by, status, pricing_tier, gst_type, notes, revision_of_id)
+  values ('DRAFT', o.customer_id, o.visit_id, auth.uid(), 'DRAFT', o.pricing_tier, o.gst_type, o.notes, o.id)
+  returning id into v_new;
+  insert into public.order_items (order_id, product_id, variant_id, sku_snapshot, name_snapshot, color_snapshot, image_snapshot,
+                                  requested_qty, base_unit_price, discount_type, discount_value, net_unit_price, gst_rate, line_total)
+  select v_new, i.product_id, i.variant_id, i.sku_snapshot, i.name_snapshot, i.color_snapshot, i.image_snapshot,
+         coalesce(i.verified_qty, i.requested_qty), i.base_unit_price, i.discount_type, i.discount_value, i.net_unit_price, i.gst_rate,
+         round(i.net_unit_price * coalesce(i.verified_qty, i.requested_qty), 2)
+    from public.order_items i
+   where i.order_id = p_order and coalesce(i.verified_qty, i.requested_qty) > 0;
+  perform app.carry_discount_approval(v_new, o.id);
+  return v_new;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 5. Request, review, list
+-- ---------------------------------------------------------------------
+create or replace function public.request_discount_approval(p_order_id uuid, p_note text default null) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid uuid := auth.uid();
+  o     public.orders_quotes%rowtype;
+  v_pct numeric;
+begin
+  if v_uid is null or not app.has_permission('create_orders')
+     or exists (select 1 from public.profiles me where me.id = v_uid and me.must_change_password) then
+    raise exception 'You cannot request a discount approval' using errcode = '42501';
+  end if;
+  select * into o from public.orders_quotes q where q.id = p_order_id for update;
+  if not found then
+    raise exception 'Order not found' using errcode = 'P0002';
+  end if;
+  if o.status::text not in ('DRAFT', 'QUOTATION_SENT', 'PENDING_STOCK_CHECK', 'STOCK_VERIFIED') then
+    raise exception 'A discount is approved before the PI is locked' using errcode = 'P0001';
+  end if;
+  v_pct := app.order_discount_pct(p_order_id);
+  if v_pct <= app.discount_cap_of(v_uid) then
+    raise exception 'This discount is within your limit. No approval is needed.' using errcode = 'P0001';
+  end if;
+  if o.discount_approval_status = 'APPROVED' and v_pct <= coalesce(o.discount_max_pct_snapshot, -1) then
+    raise exception 'This discount is already approved' using errcode = 'P0001';
+  end if;
+  update public.orders_quotes
+     set discount_approval_status = 'PENDING',
+         discount_approval_requested_by = v_uid,
+         discount_approval_requested_at = now(),
+         discount_approved_by = null,
+         discount_approved_at = null,
+         discount_approval_note = nullif(btrim(left(coalesce(p_note, ''), 500)), ''),
+         discount_max_pct_snapshot = v_pct
+   where id = p_order_id;
+  return jsonb_build_object('status', 'PENDING', 'discount_pct', v_pct, 'needs_owner', v_pct > app.manager_discount_cap());
+end $$;
+
+-- p_seen_pct (optional): the discount the approver was looking at. An approval never covers more than that.
+create or replace function public.review_discount_approval(p_order_id uuid, p_decision text, p_note text default null, p_seen_pct numeric default null)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid uuid := auth.uid();
+  o     public.orders_quotes%rowtype;
+  v_pct numeric;
+begin
+  if v_uid is null or not app.can_review_discounts()
+     or exists (select 1 from public.profiles me where me.id = v_uid and me.must_change_password) then
+    raise exception 'You cannot review discounts' using errcode = '42501';
+  end if;
+  if p_decision is null or p_decision not in ('APPROVED', 'REJECTED') then
+    raise exception 'Choose approve or reject' using errcode = '22023';
+  end if;
+  select * into o from public.orders_quotes q where q.id = p_order_id for update;
+  if not found then
+    raise exception 'Order not found' using errcode = 'P0002';
+  end if;
+  if not app.is_admin()
+     and not exists (select 1 from public.profiles p where p.id = o.created_by and p.manager_id = v_uid) then
+    raise exception 'You can review discounts for your own team only' using errcode = '42501';
+  end if;
+  if o.status::text not in ('DRAFT', 'QUOTATION_SENT', 'PENDING_STOCK_CHECK', 'STOCK_VERIFIED')
+     or o.discount_approval_status <> 'PENDING' then
+    raise exception 'This request is no longer waiting' using errcode = 'P0001';
+  end if;
+  v_pct := app.order_discount_pct(p_order_id);
+  if not app.is_admin() and v_pct > app.manager_discount_cap() then
+    raise exception 'Requires Owner approval' using errcode = '42501';
+  end if;
+  if p_decision = 'APPROVED' and p_seen_pct is not null and v_pct > p_seen_pct then
+    raise exception 'The discount changed since you opened it. Check it again.' using errcode = 'P0001';
+  end if;
+  update public.orders_quotes
+     set discount_approval_status = p_decision,
+         discount_approved_by = v_uid,
+         discount_approved_at = now(),
+         discount_approval_note = nullif(btrim(left(coalesce(p_note, ''), 500)), ''),
+         discount_max_pct_snapshot = v_pct
+   where id = p_order_id;
+  return jsonb_build_object('status', p_decision, 'discount_pct', v_pct);
+end $$;
+
+-- The /pending Discounts list: money, so only the owner and eligible managers, and only what they can decide.
+create or replace function public.list_discount_approvals()
+returns table (
+  order_id uuid,
+  doc_number text,
+  status text,
+  customer_name text,
+  business_name text,
+  segment text,
+  salesperson_name text,
+  requested_at timestamptz,
+  note text,
+  discount_pct numeric,
+  discount_amount numeric,
+  grand_total numeric,
+  item_count int
+)
+language plpgsql stable security definer set search_path = '' as $$
+#variable_conflict use_column
+begin
+  if auth.uid() is null or not app.can_review_discounts()
+     or exists (select 1 from public.profiles me where me.id = auth.uid() and me.must_change_password) then
+    raise exception 'You cannot open discount approvals' using errcode = '42501';
+  end if;
+  return query
+    select q.id,
+           q.doc_number::text,
+           q.status::text,
+           c.full_name::text,
+           c.business_name::text,
+           c.segment::text,
+           coalesce(r.full_name, s.full_name)::text,
+           q.discount_approval_requested_at,
+           q.discount_approval_note::text,
+           app.order_discount_pct(q.id),
+           coalesce(l.saved, 0)::numeric,
+           (coalesce(l.net, 0) + coalesce(l.gst, 0))::numeric,
+           coalesce(l.lines, 0)::int
+      from app.pending_discount_orders() as w(id)
+      join public.orders_quotes q on q.id = w.id
+      join public.customers c on c.id = q.customer_id
+      left join public.profiles s on s.id = q.created_by
+      left join public.profiles r on r.id = q.discount_approval_requested_by
+      left join lateral (
+        select sum((x.base_unit_price - x.net_unit_price) * x.qty) as saved,
+               sum(round(x.net_unit_price * x.qty, 2)) as net,
+               sum(round(round(x.net_unit_price * x.qty, 2) * x.gst_rate / 100, 2)) as gst,
+               count(*) as lines
+          from (
+            select i.base_unit_price, i.net_unit_price, i.gst_rate,
+                   case when q.status::text = 'STOCK_VERIFIED' then coalesce(i.verified_qty, i.requested_qty) else i.requested_qty end as qty
+              from public.order_items i
+             where i.order_id = q.id
+          ) x
+      ) l on true
+     order by q.discount_approval_requested_at;
+end $$;
+
+-- 023 body plus discount_approvals: 0 for everyone except the owner and eligible managers.
+create or replace function public.get_pending_verification_counts() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_uid        uuid := auth.uid();
+  v_photos     boolean := false;
+  v_media      int := 0;
+  v_pricing    int := 0;
+  v_photo      int := 0;
+  v_verify     int := 0;
+  v_team_photo int := 0;
+  v_discounts  int := 0;
+begin
+  if v_uid is not null and coalesce(app.is_internal(), false) then
+    v_photos := app.can_work_staff_photos();
+    if v_photos then
+      -- sent-back drafts are photo work too
+      select count(*) into v_media
+        from public.products p
+       where p.publish_status in ('PENDING_MEDIA','CHANGES_REQUESTED');
+      select count(*) into v_photo
+        from public.profiles p
+       where p.is_active
+         and p.avatar_path is null
+         and p.role::text <> 'super_admin'
+         and app.is_internal_role(p.role::text);
+    end if;
+
+    if app.is_admin() or app.has_permission('manage_products') then
+      select count(*) into v_pricing
+        from public.products p
+       where p.publish_status = 'PENDING_PRICING';
+    end if;
+
+    if app.is_admin() then
+      select count(*) into v_verify
+        from public.staff_requests r
+       where r.status = 'PENDING';
+    elsif app.can_review_staff_request(v_uid) then
+      select count(*) into v_verify
+        from public.staff_requests r
+       where r.status = 'PENDING' and r.target_manager_id = v_uid;
+      if not v_photos then
+        select count(*) into v_team_photo
+          from public.profiles p
+         where p.is_active
+           and p.avatar_path is null
+           and p.manager_id = v_uid
+           and p.role::text <> 'super_admin'
+           and app.is_internal_role(p.role::text);
+      end if;
+    end if;
+
+    if app.can_review_discounts() then
+      select count(*) into v_discounts from app.pending_discount_orders();
+    end if;
+  end if;
+
+  return jsonb_build_object(
+    'productsNeedMedia', v_media,
+    'productsNeedPricing', v_pricing,
+    'staffNeedPhoto', v_photo,
+    'staffToVerify', v_verify,
+    'teamStaffNeedPhoto', v_team_photo,
+    'discount_approvals', v_discounts,
+    'total', v_media + v_pricing + v_photo + v_verify + v_team_photo + v_discounts
+  );
+end $$;
+-- <<< 025:schema
+
+-- >>> 026:schema
+-- ---------------------------------------------------------------------
+-- 1. Tables
+-- ---------------------------------------------------------------------
+create table if not exists public.stock_checks (
+  id                    uuid primary key default gen_random_uuid(),
+  product_id            uuid not null references public.products(id) on delete cascade,
+  variant_id            uuid references public.product_variants(id) on delete set null,
+  product_name_snapshot text not null,
+  color_name_snapshot   text,
+  sku_snapshot          text not null,
+  requested_qty         int not null check (requested_qty between 1 and 9999),
+  customer_label        text check (customer_label is null or char_length(customer_label) <= 120), -- a name only, never a mobile or GSTIN
+  sales_note            text check (sales_note is null or char_length(sales_note) <= 300),
+  status                text not null default 'PENDING' check (status in ('PENDING', 'AVAILABLE', 'PARTIAL', 'OUT_OF_STOCK')),
+  available_qty         int check (available_qty is null or available_qty between 0 and 9999),
+  warehouse_note        text check (warehouse_note is null or char_length(warehouse_note) <= 300),
+  requested_by          uuid not null references public.profiles(id) on delete cascade,
+  responded_by          uuid references public.profiles(id) on delete set null,
+  created_at            timestamptz not null default now(),
+  responded_at          timestamptz
+);
+create index if not exists stock_checks_created_idx on public.stock_checks (created_at desc);
+create index if not exists stock_checks_pending_idx on public.stock_checks (created_at) where status = 'PENDING';
+create index if not exists stock_checks_requester_idx on public.stock_checks (requested_by, created_at desc);
+create index if not exists stock_checks_responder_idx on public.stock_checks (responded_by) where responded_by is not null;
+create index if not exists stock_checks_product_idx on public.stock_checks (product_id);
+create index if not exists stock_checks_variant_idx on public.stock_checks (variant_id) where variant_id is not null;
+
+create table if not exists public.price_audit_logs (
+  id            bigserial primary key,
+  actor_id      uuid not null references public.profiles(id) on delete cascade,
+  actor_code    text not null,
+  actor_name    text not null,
+  action        text not null check (action in ('SWITCH_B2B_MODE', 'VIEW_DP_PRODUCT')),
+  customer_id   uuid references public.customers(id) on delete set null,
+  customer_name text,
+  product_id    uuid references public.products(id) on delete set null,
+  product_sku   text,
+  created_at    timestamptz not null default now()
+);
+create index if not exists price_audit_logs_created_idx on public.price_audit_logs (created_at desc, id desc);
+create index if not exists price_audit_logs_dedupe_idx on public.price_audit_logs (actor_id, action, product_id, created_at desc);
+create index if not exists price_audit_logs_customer_idx on public.price_audit_logs (customer_id) where customer_id is not null;
+create index if not exists price_audit_logs_product_idx on public.price_audit_logs (product_id) where product_id is not null;
+
+-- When a quotation was issued (a later cancel moves updated_at, not this).
+alter table public.orders_quotes add column if not exists quoted_at timestamptz;
+create index if not exists orders_quoted_at_idx on public.orders_quotes (quoted_at) where quoted_at is not null;
+create index if not exists orders_locked_at_idx on public.orders_quotes (locked_at) where locked_at is not null;
+create index if not exists customer_visits_visited_idx on public.customer_visits (visited_at);
+
+create or replace function app.stamp_quoted_at() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.status::text = 'QUOTATION_SENT' and old.status::text <> 'QUOTATION_SENT' then
+    new.quoted_at := now();
+  end if;
+  return new;
+end $$;
+drop trigger if exists orders_stamp_quoted_at on public.orders_quotes;
+create trigger orders_stamp_quoted_at before update on public.orders_quotes
+  for each row execute function app.stamp_quoted_at();
+
+-- ---------------------------------------------------------------------
+-- 2. Stock pings (mirrored by src/lib/stock-checks-shared.ts)
+-- ---------------------------------------------------------------------
+create or replace function app.can_request_stock_check() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(app.is_admin(), false)
+      or coalesce(app.has_permission('create_orders'), false)
+      or coalesce(app.has_permission('manage_customers'), false)
+$$;
+
+create or replace function app.can_answer_stock_checks() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(app.is_admin(), false)
+      or coalesce(app.has_permission('manage_despatch'), false)
+      or coalesce(app.role()::text = 'warehouse_staff', false)
+$$;
+
+-- Warehouse and the owner see every ping; a manager their own and their direct team's; everyone else their own.
+create or replace function app.can_see_stock_check(p_requester uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(app.is_internal(), false) and (
+    app.can_answer_stock_checks()
+    or coalesce(p_requester = auth.uid(), false)
+    or (coalesce(app.is_manager(), false)
+        and exists (select 1 from public.profiles p where p.id = p_requester and p.manager_id = auth.uid()))
+  )
+$$;
+
+-- A phone number or a GSTIN typed into free text.
+create or replace function app.has_contact_text(p_text text) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(
+    p_text ~* '[0-9]{2}[a-z]{5}[0-9]{4}[a-z][0-9a-z]z[0-9a-z]' or p_text ~ '([0-9][ .()-]?){9}[0-9]',
+    false)
+$$;
+
+-- A price typed into free text: Warehouse reads these notes.
+create or replace function app.has_price_text(p_text text) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(p_text ~* '(₹|\mrs\.? *[0-9]|\minr\M|\mrupees?\M|[0-9] */-|\m(mrp|dp|price|discount)\M)', false)
+$$;
+
+-- Everything a ping card shows. No price is read.
+create or replace function app.stock_check_json(s public.stock_checks) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'id', s.id,
+    'productId', s.product_id,
+    'variantId', s.variant_id,
+    'productName', s.product_name_snapshot,
+    'colorName', s.color_name_snapshot,
+    'sku', s.sku_snapshot,
+    'requestedQty', s.requested_qty,
+    'customerLabel', s.customer_label,
+    'salesNote', s.sales_note,
+    'status', s.status,
+    'availableQty', s.available_qty,
+    'warehouseNote', s.warehouse_note,
+    'createdAt', s.created_at,
+    'respondedAt', s.responded_at,
+    'requestedByName', (select p.full_name from public.profiles p where p.id = s.requested_by),
+    'requestedByCode', (select p.employee_code from public.profiles p where p.id = s.requested_by),
+    'respondedByName', (select p.full_name from public.profiles p where p.id = s.responded_by),
+    'mine', coalesce(s.requested_by = auth.uid(), false),
+    'imagePath', coalesce(
+      (select v.images[1] from public.product_variants v where v.id = s.variant_id),
+      (select v.images[1] from public.product_variants v
+        where v.product_id = s.product_id and cardinality(v.images) > 0
+        order by v.is_hero desc, v.variant_sku limit 1))
+  )
+$$;
+
+create or replace function public.request_stock_check(
+  p_product_id     uuid,
+  p_variant_id     uuid,
+  p_qty            int,
+  p_customer_label text,
+  p_note           text
+) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid   uuid := auth.uid();
+  v_label text := nullif(btrim(left(regexp_replace(coalesce(p_customer_label, ''), '\s+', ' ', 'g'), 120)), '');
+  v_note  text := nullif(btrim(coalesce(p_note, '')), '');
+  v_name  text;
+  v_sku   text;
+  v_color text;
+  v_row   public.stock_checks%rowtype;
+begin
+  if v_uid is null or not coalesce(app.is_internal(), false) or not app.can_request_stock_check() then
+    raise exception 'Only sales staff, managers and the owner can ask Warehouse for stock' using errcode = '42501';
+  end if;
+  if p_qty is null or p_qty < 1 or p_qty > 9999 then
+    raise exception 'Quantity must be between 1 and 9999' using errcode = 'P0001';
+  end if;
+  if char_length(v_note) > 300 then
+    raise exception 'Keep the note under 300 characters' using errcode = 'P0001';
+  end if;
+  if app.has_contact_text(v_note) then
+    raise exception 'Leave phone numbers and GSTINs out of the note' using errcode = 'P0001';
+  end if;
+  if app.has_price_text(v_note) then
+    raise exception 'Leave prices out of the note. Warehouse never sees them' using errcode = 'P0001';
+  end if;
+  if app.has_contact_text(v_label) then
+    v_label := null;
+  end if;
+
+  select p.name, p.sku_code into v_name, v_sku
+    from public.products p
+   where p.id = p_product_id and p.is_active and p.publish_status = 'PUBLISHED';
+  if not found then
+    raise exception 'Product not found' using errcode = 'P0002';
+  end if;
+  if p_variant_id is not null then
+    select v.variant_sku, v.color_name into v_sku, v_color
+      from public.product_variants v
+     where v.id = p_variant_id and v.product_id = p_product_id and v.is_active;
+    if not found then
+      raise exception 'That colour is not available' using errcode = 'P0002';
+    end if;
+  end if;
+
+  -- A double tap or a retried request gives back the ping already waiting.
+  perform pg_advisory_xact_lock(hashtextextended('stock_check:' || v_uid::text || ':' || coalesce(p_variant_id, p_product_id)::text, 0));
+  select * into v_row from public.stock_checks s
+   where s.requested_by = v_uid and s.status = 'PENDING' and s.product_id = p_product_id
+     and s.variant_id is not distinct from p_variant_id and s.requested_qty = p_qty
+     and s.customer_label is not distinct from v_label and s.sales_note is not distinct from v_note
+     and s.created_at > now() - interval '2 minutes'
+   order by s.created_at desc limit 1;
+  if not found then
+    insert into public.stock_checks (product_id, variant_id, product_name_snapshot, color_name_snapshot, sku_snapshot,
+                                     requested_qty, customer_label, sales_note, requested_by)
+    values (p_product_id, p_variant_id, v_name, v_color, v_sku, p_qty, v_label, v_note, v_uid)
+    returning * into v_row;
+  end if;
+  return app.stock_check_json(v_row);
+end $$;
+
+-- The last 48 hours the caller may see: waiting pings first (oldest first), then answers (newest first).
+create or replace function public.list_stock_checks() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_out jsonb;
+begin
+  if auth.uid() is null or not coalesce(app.is_internal(), false)
+     or not (app.can_request_stock_check() or app.can_answer_stock_checks() or coalesce(app.is_manager(), false)) then
+    raise exception 'Stock pings are not part of your account' using errcode = '42501';
+  end if;
+
+  select coalesce(jsonb_agg(app.stock_check_json(s)
+           order by (s.status = 'PENDING') desc,
+                    case when s.status = 'PENDING' then s.created_at end asc,
+                    s.responded_at desc nulls last), '[]'::jsonb)
+    into v_out
+    from public.stock_checks s
+   where s.id in (
+     select c.id from public.stock_checks c
+      where c.created_at >= now() - interval '48 hours' and app.can_see_stock_check(c.requested_by)
+      order by (c.status = 'PENDING') desc, c.created_at desc
+      limit 200
+   );
+  return v_out;
+end $$;
+
+create or replace function public.get_stock_check(p_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_row public.stock_checks%rowtype;
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in again' using errcode = '42501';
+  end if;
+  select * into v_row from public.stock_checks s where s.id = p_id;
+  if not found or not app.can_see_stock_check(v_row.requested_by) then
+    raise exception 'Stock ping not found' using errcode = 'P0002';
+  end if;
+  return app.stock_check_json(v_row);
+end $$;
+
+create or replace function public.respond_stock_check(p_id uuid, p_status text, p_available_qty int, p_note text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid  uuid := auth.uid();
+  v_note text := nullif(btrim(coalesce(p_note, '')), '');
+  v_row  public.stock_checks%rowtype;
+begin
+  if v_uid is null or not coalesce(app.is_internal(), false) or not app.can_answer_stock_checks() then
+    raise exception 'Only Warehouse and the owner can answer stock pings' using errcode = '42501';
+  end if;
+  if p_status is null or p_status not in ('AVAILABLE', 'PARTIAL', 'OUT_OF_STOCK') then
+    raise exception 'Choose in stock, partial or out of stock' using errcode = 'P0001';
+  end if;
+  if char_length(v_note) > 300 then
+    raise exception 'Keep the note under 300 characters' using errcode = 'P0001';
+  end if;
+  if app.has_contact_text(v_note) then
+    raise exception 'Leave phone numbers and GSTINs out of the note' using errcode = 'P0001';
+  end if;
+  if app.has_price_text(v_note) then
+    raise exception 'Leave prices out of the note' using errcode = 'P0001';
+  end if;
+
+  select * into v_row from public.stock_checks where id = p_id for update;
+  if not found then
+    raise exception 'Stock ping not found' using errcode = 'P0002';
+  end if;
+  if v_row.status <> 'PENDING' then
+    raise exception 'Someone already answered this ping' using errcode = 'P0001';
+  end if;
+  if p_status = 'PARTIAL' and (p_available_qty is null or p_available_qty < 1 or p_available_qty >= v_row.requested_qty) then
+    raise exception 'For partial stock, enter at least 1 and fewer than % pieces', v_row.requested_qty using errcode = 'P0001';
+  end if;
+
+  update public.stock_checks
+     set status         = p_status,
+         available_qty  = case p_status when 'AVAILABLE' then v_row.requested_qty when 'PARTIAL' then p_available_qty else 0 end,
+         warehouse_note = v_note,
+         responded_by   = v_uid,
+         responded_at   = now()
+   where id = p_id
+   returning * into v_row;
+  return app.stock_check_json(v_row);
+end $$;
+
+-- 025 plus stock_checks_pending: waiting pings of the last 48 hours, for Warehouse and the owner.
+create or replace function public.get_pending_verification_counts() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_uid        uuid := auth.uid();
+  v_photos     boolean := false;
+  v_media      int := 0;
+  v_pricing    int := 0;
+  v_photo      int := 0;
+  v_verify     int := 0;
+  v_team_photo int := 0;
+  v_discounts  int := 0;
+  v_stock      int := 0;
+begin
+  if v_uid is not null and coalesce(app.is_internal(), false) then
+    v_photos := app.can_work_staff_photos();
+
+    if v_photos then
+      select count(*) into v_media from public.products p
+       where p.publish_status in ('PENDING_MEDIA','CHANGES_REQUESTED');
+      select count(*) into v_photo from public.profiles p
+       where p.is_active and p.avatar_path is null and p.role::text <> 'super_admin'
+         and app.is_internal_role(p.role::text);
+    end if;
+
+    if app.is_admin() or app.has_permission('manage_products') then
+      select count(*) into v_pricing from public.products p where p.publish_status = 'PENDING_PRICING';
+    end if;
+
+    if app.is_admin() then
+      select count(*) into v_verify from public.staff_requests r where r.status = 'PENDING';
+    elsif app.can_review_staff_request(v_uid) then
+      select count(*) into v_verify from public.staff_requests r
+       where r.status = 'PENDING' and r.target_manager_id = v_uid;
+      if not v_photos then
+        select count(*) into v_team_photo from public.profiles p
+         where p.is_active and p.avatar_path is null and p.manager_id = v_uid
+           and p.role::text <> 'super_admin'
+           and app.is_internal_role(p.role::text);
+      end if;
+    end if;
+
+    if app.can_review_discounts() then
+      select count(*) into v_discounts from app.pending_discount_orders();
+    end if;
+
+    if app.can_answer_stock_checks() then
+      select count(*) into v_stock from public.stock_checks s
+       where s.status = 'PENDING' and s.created_at >= now() - interval '48 hours';
+    end if;
+  end if;
+
+  return jsonb_build_object(
+    'productsNeedMedia', v_media,
+    'productsNeedPricing', v_pricing,
+    'staffNeedPhoto', v_photo,
+    'staffToVerify', v_verify,
+    'teamStaffNeedPhoto', v_team_photo,
+    'discount_approvals', v_discounts,
+    'stock_checks_pending', v_stock,
+    'total', v_media + v_pricing + v_photo + v_verify + v_team_photo + v_discounts + v_stock
+  );
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 3. Dealer price audit
+-- ---------------------------------------------------------------------
+-- Records the caller. Nothing for the owner or anyone without dealer price. The same action on the same product within
+-- five minutes is one row.
+create or replace function public.log_price_audit(
+  p_action        text,
+  p_customer_id   uuid,
+  p_customer_name text,
+  p_product_id    uuid,
+  p_product_sku   text
+) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid      uuid := auth.uid();
+  v_code     text;
+  v_name     text;
+  v_customer uuid;
+  v_cname    text;
+  v_product  uuid;
+  v_sku      text;
+begin
+  if v_uid is null or app.role() is null or app.role()::text = 'super_admin' or not coalesce(app.has_permission('view_dp'), false) then
+    return;
+  end if;
+  if p_action is null or p_action not in ('SWITCH_B2B_MODE', 'VIEW_DP_PRODUCT') then
+    raise exception 'Unknown audit action' using errcode = '22023';
+  end if;
+
+  select coalesce(p.employee_code, ''), p.full_name into v_code, v_name from public.profiles p where p.id = v_uid;
+  select c.id, coalesce(nullif(btrim(c.business_name), ''), c.full_name) into v_customer, v_cname
+    from public.customers c where c.id = p_customer_id;
+  select p.id, p.sku_code into v_product, v_sku from public.products p where p.id = p_product_id;
+  v_cname := coalesce(v_cname, nullif(btrim(left(p_customer_name, 120)), ''));
+  v_sku := coalesce(v_sku, nullif(btrim(left(p_product_sku, 64)), ''));
+
+  perform pg_advisory_xact_lock(hashtextextended('price_audit:' || v_uid::text || ':' || p_action || ':' || coalesce(v_product::text, ''), 0));
+  if exists (
+    select 1 from public.price_audit_logs l
+     where l.actor_id = v_uid and l.action = p_action and l.product_id is not distinct from v_product
+       and l.created_at > now() - interval '5 minutes'
+  ) then
+    return;
+  end if;
+
+  insert into public.price_audit_logs (actor_id, actor_code, actor_name, action, customer_id, customer_name, product_id, product_sku)
+  values (v_uid, v_code, v_name, p_action, v_customer, v_cname, v_product, v_sku);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 4. Owner's expo scoreboard for one IST day
+-- ---------------------------------------------------------------------
+-- A locked PI that a later locked revision replaced is counted once, as the revision.
+create or replace function public.get_expo_scoreboard(p_date date default null) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_date date := coalesce(p_date, (now() at time zone 'Asia/Kolkata')::date);
+  v_from timestamptz;
+  v_to   timestamptz;
+  v_out  jsonb;
+begin
+  if auth.uid() is null or not coalesce(app.is_admin(), false) then
+    raise exception 'Only the owner can see the scoreboard' using errcode = '42501';
+  end if;
+  v_from := v_date::timestamp at time zone 'Asia/Kolkata';
+  v_to := (v_date + 1)::timestamp at time zone 'Asia/Kolkata';
+
+  with visits as (
+    select cv.handled_by, cv.channel::text as channel, cv.interested_product_ids
+      from public.customer_visits cv
+     where cv.visited_at >= v_from and cv.visited_at < v_to
+  ),
+  quotes as (
+    select o.id, o.created_by
+      from public.orders_quotes o
+     where o.doc_type::text = 'QUOTATION' and o.status::text <> 'CANCELLED'
+       and coalesce(o.quoted_at, o.updated_at) >= v_from and coalesce(o.quoted_at, o.updated_at) < v_to
+  ),
+  pis as (
+    select o.id, o.created_by, o.grand_total
+      from public.orders_quotes o
+     where o.locked_at >= v_from and o.locked_at < v_to and app.is_locked_status(o.status)
+       and not exists (select 1 from public.orders_quotes r where r.revision_of_id = o.id and app.is_locked_status(r.status))
+  ),
+  board as (
+    select p.id, p.employee_code, p.full_name,
+           (select count(*) from visits v where v.handled_by = p.id) as visits,
+           (select count(*) from quotes q where q.created_by = p.id) as quotations,
+           (select count(*) from pis x where x.created_by = p.id) as pi_count,
+           (select coalesce(sum(x.grand_total), 0) from pis x where x.created_by = p.id) as pi_value
+      from public.profiles p
+     where p.is_active and p.approval_status::text = 'APPROVED' and p.role::text in ('sales_staff', 'manager')
+       and (app.effective_permissions(p.role::text, p.department, p.permissions) -> 'create_orders' = 'true'::jsonb
+            or app.effective_permissions(p.role::text, p.department, p.permissions) -> 'manage_customers' = 'true'::jsonb)
+  ),
+  viewed as (
+    select pid as product_id, count(*) as views
+      from visits v cross join lateral unnest(v.interested_product_ids) as pid
+     group by pid
+  ),
+  quoted as (
+    select i.product_id, sum(coalesce(i.verified_qty, i.requested_qty)) as qty
+      from public.order_items i
+     where i.product_id is not null and i.order_id in (select q.id from quotes q union select x.id from pis x)
+     group by i.product_id
+  ),
+  top as (
+    select p.id, p.name, p.sku_code, p.brand::text as brand,
+           coalesce(vw.views, 0) as views, coalesce(qt.qty, 0) as qty
+      from public.products p
+      left join viewed vw on vw.product_id = p.id
+      left join quoted qt on qt.product_id = p.id
+     where vw.product_id is not null or qt.product_id is not null
+     order by coalesce(qt.qty, 0) desc, coalesce(vw.views, 0) desc, p.name
+     limit 8
+  )
+  select jsonb_build_object(
+    'date', v_date,
+    'summary', jsonb_build_object(
+      'totalVisits', (select count(*) from visits),
+      'showroomVisits', (select count(*) from visits where channel = 'SHOWROOM'),
+      'phoneVisits', (select count(*) from visits where channel = 'PHONE'),
+      'expoVisits', (select count(*) from visits where channel = 'EXPO'),
+      'fieldVisits', (select count(*) from visits where channel = 'FIELD'),
+      'quotationsCount', (select count(*) from quotes),
+      'lockedPiCount', (select count(*) from pis),
+      'lockedPiValue', (select coalesce(sum(grand_total), 0) from pis),
+      'pendingStockPings', (select count(*) from public.stock_checks s where s.status = 'PENDING' and s.created_at >= now() - interval '48 hours')
+    ),
+    'leaderboard', (
+      select coalesce(jsonb_agg(jsonb_build_object(
+               'staffId', b.id, 'employeeCode', b.employee_code, 'fullName', b.full_name,
+               'visitsCount', b.visits, 'quotationsCount', b.quotations,
+               'lockedPiCount', b.pi_count, 'lockedPiValue', b.pi_value)
+             order by b.pi_value desc, b.visits desc, b.quotations desc, b.full_name), '[]'::jsonb)
+        from board b
+    ),
+    'topProducts', (
+      select coalesce(jsonb_agg(jsonb_build_object(
+               'productId', t.id, 'name', t.name, 'sku', t.sku_code, 'brand', t.brand,
+               'viewsCount', t.views, 'quotedQty', t.qty)
+             order by t.qty desc, t.views desc, t.name), '[]'::jsonb)
+        from top t
+    )
+  ) into v_out;
+  return v_out;
+end $$;
+-- <<< 026:schema
+
+-- >>> 027:schema
+update public.profiles
+   set permissions = coalesce(permissions, '{}'::jsonb) || jsonb_build_object('verify_payments', true)
+ where is_active
+   and approval_status::text = 'APPROVED'
+   and (role::text = 'accounts_staff' or (role::text = 'manager' and coalesce(department, '') ~* 'account'))
+   and coalesce(permissions->'verify_payments', 'false'::jsonb) <> 'true'::jsonb;
+
+alter table public.despatch_passes add column if not exists sent_by uuid references public.profiles(id) on delete set null;
+alter table public.despatch_passes add column if not exists sent_at timestamptz;
+
+create or replace function public.send_order_to_warehouse(p_order_id uuid, p_note text default null) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid  uuid := auth.uid();
+  o      public.orders_quotes%rowtype;
+  v_note text := nullif(btrim(left(coalesce(p_note, ''), 500)), '');
+  v_pass public.despatch_passes%rowtype;
+  v_new  boolean := false;
+begin
+  if v_uid is null
+     or not (app.is_admin()
+             or (app.role()::text = 'manager' and (app.has_permission('create_orders') or app.has_permission('verify_payments')))) then
+    raise exception 'Only the owner or a manager can send a PI to the warehouse' using errcode = '42501';
+  end if;
+  if v_note is not null and (
+       v_note ~* '(₹|\mrs\.?\s*\d|\minr\M|\mrupees?\M)'
+    or v_note ~ '\d[\d,. ]{4,}\d'
+    or v_note ~* '\d{2}[a-z]{5}\d{4}[a-z][0-9a-z]z[0-9a-z]'
+  ) then
+    raise exception 'Keep the note free of prices, phone numbers and GSTIN' using errcode = 'P0001';
+  end if;
+
+  select * into o from public.orders_quotes where id = p_order_id;
+  if not found then
+    raise exception 'Order not found' using errcode = 'P0002';
+  end if;
+  if o.doc_type::text <> 'PI' or not app.is_locked_status(o.status) or o.status::text = 'CANCELLED' then
+    raise exception 'Only a locked PI can be sent to the warehouse' using errcode = 'P0001';
+  end if;
+
+  select * into v_pass from public.despatch_passes where order_id = p_order_id;
+  if not found then
+    insert into public.despatch_passes (order_id, pass_number, status, exited_by, exited_at, warehouse_note, sent_by, sent_at)
+    values (
+      p_order_id,
+      app.next_gate_pass_number(),
+      case when o.delivered_at is not null then 'EXITED_GATE' else 'READY_FOR_PACKING' end,
+      o.delivered_by,
+      o.delivered_at,
+      case when v_note is null then null else left('From the office: ' || v_note, 500) end,
+      v_uid,
+      now()
+    )
+    on conflict (order_id) do nothing
+    returning * into v_pass;
+    v_new := found;
+    if not v_new then
+      select * into v_pass from public.despatch_passes where order_id = p_order_id;
+    end if;
+  end if;
+
+  return jsonb_build_object('order_id', p_order_id, 'pass_number', v_pass.pass_number, 'status', v_pass.status, 'created', v_new);
+end $$;
+
+create or replace function public.get_order_despatch_status(p_order_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_pass public.despatch_passes%rowtype;
+begin
+  if auth.uid() is null
+     or not (app.is_admin() or app.can_work_orders() or app.has_permission('verify_payments')) then
+    raise exception 'Not allowed' using errcode = '42501';
+  end if;
+  select * into v_pass from public.despatch_passes where order_id = p_order_id;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('pass_number', v_pass.pass_number, 'status', v_pass.status, 'sent_by_office', v_pass.sent_by is not null);
+end $$;
+-- <<< 027:schema
+
 -- RLS on for every table straight away (002 in step 3 does the same and adds the policies).
 alter table public.dealer_orgs enable row level security;
 alter table public.profiles enable row level security;
@@ -5073,5 +6223,7 @@ alter table public.staff_requests enable row level security;
 alter table public.customer_followups enable row level security;
 alter table public.despatch_passes enable row level security;
 alter table public.gate_vehicle_logs enable row level security;
+alter table public.stock_checks enable row level security;
+alter table public.price_audit_logs enable row level security;
 
 select 'step 2 done: run 03_policies_rpcs_buckets_seed.sql next' as status;

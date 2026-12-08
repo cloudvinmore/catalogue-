@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { ImageOff, Pencil, TriangleAlert } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
+import { AskWarehouse } from '@/components/ask-warehouse';
 import { CompareToggle } from '@/components/compare-tray';
 import { EASE_ARCH, GLIDE } from '@/components/motion/presets';
 import { formatBrandLabel, type DetailVariant, type Price, type ProductDetail } from '@/lib/catalogue-shared';
@@ -20,6 +21,8 @@ type Props = {
   negotiation?: NegotiationData;
   /** The person may open /claims/new (never a dead-end button). */
   canClaim: boolean;
+  /** Sales, managers and the owner may ask Warehouse about stock (never Warehouse or Graphics). */
+  canAskStock: boolean;
 };
 
 /**
@@ -30,7 +33,7 @@ type Props = {
  * new photos crossfade in over 300ms while settling from 101.5% to 100%, and the finish name and price swap with a soft fade.
  * Under reduced motion the ring jumps and the photos only crossfade (MotionConfig reducedMotion="user").
  */
-export function ProductShowcase({ product, initialSku, mode, negotiation, canClaim }: Props) {
+export function ProductShowcase({ product, initialSku, mode, negotiation, canClaim, canAskStock }: Props) {
   const startIndex = Math.max(0, product.variants.findIndex((v) => v.variant_sku === initialSku));
   const [index, setIndex] = useState(startIndex);
   const active: DetailVariant | undefined = product.variants[index];
@@ -105,6 +108,8 @@ export function ProductShowcase({ product, initialSku, mode, negotiation, canCla
               Sold as a set of <span className="font-semibold text-ink tabular-nums">{product.pieces_per_set}</span>
             </p>
           ) : null}
+
+          {canAskStock ? <AskWarehouse productId={product.id} productName={product.name} variant={active} /> : null}
 
           {negotiation ? <NegotiationStrip data={negotiation} variant={active} gstRate={product.gst_rate ?? 18} /> : null}
 

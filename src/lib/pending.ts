@@ -1,6 +1,6 @@
 import 'server-only';
 import { cache } from 'react';
-import { MEDIA_ACCESS, canAccess, pendingTabs } from '@/lib/auth/permissions';
+import { MEDIA_ACCESS, canAccess, canAnswerStockChecks, pendingTabs } from '@/lib/auth/permissions';
 import { createClient } from '@/lib/supabase/server';
 import { NO_PENDING, type PendingCounts } from '@/lib/pending-shared';
 import { listProductsForMedia, type MediaListItem } from '@/lib/products';
@@ -17,7 +17,9 @@ export const awaitsPhotos = (p: MediaListItem) => p.publish_status === 'PENDING_
  */
 export const getPendingCounts = cache(async (profile: SessionProfile): Promise<PendingCounts> => {
   const tabs = pendingTabs(profile);
-  if (!tabs.length) return NO_PENDING;
+  // Warehouse has no Pending lists, but its stock pings are counted here too (the live badge on Despatch).
+  const answersPings = canAnswerStockChecks(profile);
+  if (!tabs.length && !answersPings) return NO_PENDING;
   const has = (t: (typeof tabs)[number]) => tabs.includes(t);
   const canReadProductMedia = profile.role === 'super_admin' || canAccess(profile, MEDIA_ACCESS);
   const supabase = await createClient();
@@ -26,7 +28,14 @@ export const getPendingCounts = cache(async (profile: SessionProfile): Promise<P
     canReadProductMedia && (has('photos') || has('waiting') || has('mine')) ? listProductsForMedia({ pendingOnly: true }).catch(() => []) : [],
     has('mine') ? supabase.from('staff_requests').select('id', { count: 'exact', head: true }).eq('submitted_by', profile.id).eq('status', 'PENDING') : null,
   ]);
-  const counts = { ...NO_PENDING, ...((base.data as Partial<PendingCounts> | null) ?? {}) };
+  const {
+    discount_approvals: discounts,
+    stock_checks_pending: pings,
+    ...rest
+  } = (base.data ?? {}) as Partial<PendingCounts> & { discount_approvals?: number; stock_checks_pending?: number };
+  const counts: PendingCounts = { ...NO_PENDING, ...rest };
+  counts.discountApprovals = has('discounts') ? (discounts ?? 0) : 0;
+  counts.stockPings = answersPings ? (pings ?? 0) : 0;
   const products: MediaListItem[] = list;
   const waitingProducts = canReadProductMedia ? products.filter(awaitsPhotos).length : 0;
   const mine = has('mine') ? products.filter((p) => p.submitted_by === profile.id) : [];
@@ -37,6 +46,8 @@ export const getPendingCounts = cache(async (profile: SessionProfile): Promise<P
   counts.mySubmissions = mine.length + myRequests;
   // Each item once: a list this person already acts on is not counted again as one they follow.
   counts.total =
+    counts.stockPings +
+    counts.discountApprovals +
     counts.productsNeedMedia +
     counts.productsNeedPricing +
     counts.staffNeedPhoto +

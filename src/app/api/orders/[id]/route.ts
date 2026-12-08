@@ -23,7 +23,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
 /** One operation per call: edit lines, GST split, notes, quotation, stock check, lock, revision, cancel, offline advance. */
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const g = await guardSalesRoute(req, { bucket: 'order-op', limit: 120 });
+  const g = await guardSalesRoute(req, { bucket: 'order-op', limit: 120, permissions: ['create_orders', 'verify_stock', 'verify_payments'] });
   if (!g.ok) return g.res;
   const { id } = await params;
   if (!UUID_RE.test(id)) return json({ ok: false, error: 'Order not found.' }, 404);

@@ -21,7 +21,8 @@ insert into public.app_settings (key, value) values
   ('pi_terms', to_jsonb('1. Prices are exclusive of GST; GST is charged extra as shown.
 2. Goods once dispatched will be delivered as per the route-wise delivery schedule.
 3. Advance discount applies only to the advance amount actually received.
-4. Final billing adjustments, if any, will be made in the tax invoice.'::text))
+4. Final billing adjustments, if any, will be made in the tax invoice.'::text)),
+  ('discount_caps', '{"sales_max_pct": 5, "manager_max_pct": 10}'::jsonb)
 on conflict (key) do nothing;
 
 -- Existing installs: replace the first default wording (prices are GST-exclusive) only if the term was never edited.

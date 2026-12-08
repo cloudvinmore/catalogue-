@@ -18,6 +18,7 @@ export const CAPABILITIES = {
   qrStudio: (p: Who) => canAccess(p, 'manage_products'),
   resolveClaims: (p: Who) => p?.role === 'super_admin',
   leads: (p: Who) => p?.role === 'super_admin',
+  scoreboard: (p: Who) => p?.role === 'super_admin',
   team: (p: Who) => canManageTeam(p),
   /** Staff ID photos & the studio: Graphics & Digital Marketing and the owner. */
   staffPhotos: (p: Who) => canManageStaffPhotos(p),

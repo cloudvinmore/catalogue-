@@ -279,18 +279,41 @@ export function canSubmitStaffRequests(profile: WithPermissions): boolean {
   return profile?.role === 'super_admin' || isGraphics(profile);
 }
 
-export const PENDING_TABS = ['photos', 'pricing', 'staff-photo', 'staff-verify', 'waiting', 'mine'] as const;
+/**
+ * May approve or reject a discount (SQL: app.can_review_discounts): the owner, or a manager who sees MRP and creates
+ * orders. Never warehouse, production, Graphics, Security or sales staff. The database also limits a manager to their
+ * own team and the manager limit.
+ */
+export function canReviewDiscounts(profile: WithPermissions): boolean {
+  return !!profile && (profile.role === 'super_admin' || (profile.role === 'manager' && profile.permissions.view_mrp && profile.permissions.create_orders));
+}
+
+/**
+ * May send "Ask Warehouse" stock pings (SQL: app.can_request_stock_check): the owner, or anyone who creates orders or handles
+ * customers. Warehouse, production, Graphics and Security can hold neither flag.
+ */
+export function canRequestStockCheck(profile: WithPermissions): boolean {
+  return !!profile && (profile.role === 'super_admin' || canAccess(profile, ['create_orders', 'manage_customers']));
+}
+
+/** May answer stock pings and see all of them (SQL: app.can_answer_stock_checks): the owner, despatch holders and warehouse staff. */
+export function canAnswerStockChecks(profile: WithPermissions): boolean {
+  return !!profile && (profile.role === 'super_admin' || profile.role === 'warehouse_staff' || canAccess(profile, 'manage_despatch'));
+}
+
+export const PENDING_TABS = ['discounts', 'photos', 'pricing', 'staff-photo', 'staff-verify', 'waiting', 'mine'] as const;
 export type PendingTab = (typeof PENDING_TABS)[number];
 
 /**
  * The /pending lists this person sees. Empty = no Pending page.
- * `photos` and `staff-photo`: the owner and everyone with media rights, any role. `waiting`: the owner, and managers without
+ * `discounts`: whoever can review one (money, so nobody price-blocked). `photos` and `staff-photo`: the owner and everyone with media rights, any role. `waiting`: the owner, and managers without
  * media rights, so what they sent for photos stays in sight. `mine`: what Graphics sent for review.
  */
 export function pendingTabs(profile: WithPermissions): PendingTab[] {
   if (!profile) return [];
   const media = canManageStaffPhotos(profile); // media rights and the owner
   return PENDING_TABS.filter((tab) => {
+    if (tab === 'discounts') return canReviewDiscounts(profile);
     if (tab === 'photos' || tab === 'staff-photo') return media;
     if (tab === 'pricing') return profile.permissions.manage_products;
     if (tab === 'staff-verify') return canManageTeam(profile);

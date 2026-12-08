@@ -21,6 +21,11 @@ export const STATUS_LABEL: Record<OrderStatus, string> = {
 export const DOC_TYPE_LABEL: Record<DocType, string> = { DRAFT: 'Draft', QUOTATION: 'Quotation', PI: 'Proforma invoice' };
 
 export const isLockedStatus = (s: OrderStatus) => s === 'PI_LOCKED' || s === 'ADVANCE_PAID' || s === 'FULLY_PAID';
+/** Drafts, quotations and PIs still in stock check: not locked and not cancelled, so prices and discounts can still change. */
+export const PRE_LOCK_STATUSES: readonly OrderStatus[] = ['DRAFT', 'QUOTATION_SENT', 'PENDING_STOCK_CHECK', 'STOCK_VERIFIED'];
+
+/** A line saved at a rate that is no longer today's; `newRate` null = no longer offered. */
+export type PriceDrift = { itemId: string; name: string; color: string | null; oldRate: number; newRate: number | null };
 /** Statuses where the quantities on the document are the verified ones. */
 export const usesVerifiedQty = (s: OrderStatus) => s === 'STOCK_VERIFIED' || isLockedStatus(s);
 export const canCollectAdvance = (s: OrderStatus) => s === 'PI_LOCKED' || s === 'ADVANCE_PAID';
@@ -190,6 +195,8 @@ export type OrderListRow = {
   customerName: string;
   customerBusiness: string | null;
   itemCount: number;
+  /** A saved rate is no longer today's (drafts and quotations, for people who create orders). */
+  outdatedPrices?: boolean;
   grandTotal: number;
   balance: number;
   deliveredAt: string | null;

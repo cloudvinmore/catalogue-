@@ -8,9 +8,11 @@ import { IconSwap } from '@/components/motion/icon-swap';
 import { SettleValue } from '@/components/motion/settle-value';
 import { useBusyLabel } from '@/lib/use-slow-status';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { formatLeft, istDate } from '@/lib/payments/expiry';
 import { Input, Select, Textarea } from '@/components/ui/form';
 import { advanceFigures, formatINR, formatRupees, maxAdditionalAdvance, presetAdvance, whatsappLink } from '@/lib/money';
 import { callApi, patchOrder } from '@/lib/orders-client';
+import { verifyPaymentAction } from '../actions';
 import type { LinkRow, OrderStatus, PaymentRow } from '@/lib/orders-shared';
 import { cn } from '@/lib/utils';
 import { PaymentVerifyButtons, VerificationStatusBadge } from '../payments-verify-panel';
@@ -27,6 +29,7 @@ type Props = {
   mockMode: boolean;
   canCollectPayments?: boolean;
   canVerifyPayments?: boolean;
+  gatePass?: string | null;
 };
 
 const MODE_LABEL: Record<PaymentRow['mode'], string> = { PAYMENT_LINK: 'Payment link', CASH: 'Cash', BANK_TRANSFER: 'Bank transfer' };
@@ -38,9 +41,11 @@ export function PaymentsPanel(p: Props) {
   const [amount, setAmount] = useState('');
   const [preset, setPreset] = useState<'25' | '50' | 'FULL' | 'CUSTOM' | null>(null);
   const [how, setHow] = useState<'LINK' | 'OFFLINE'>('LINK');
-  const [expiry, setExpiry] = useState(30);
+  const [expiry, setExpiry] = useState<string>('2880');
+  const [expiryDate, setExpiryDate] = useState('');
   const [offline, setOffline] = useState<'CASH' | 'BANK_TRANSFER'>('CASH');
   const [reference, setReference] = useState('');
+  const [verifyNow, setVerifyNow] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -100,7 +105,7 @@ export function PaymentsPanel(p: Props) {
     setError(null);
     setFailed(null);
     setDone(null);
-    const r = await callApi('/api/payments/create-link', 'POST', { order_id: p.orderId, amount: add, expiry_minutes: expiry });
+    const r = await callApi('/api/payments/create-link', 'POST', { order_id: p.orderId, amount: add, ...(expiry === 'CUSTOM' ? { expires_on_date: expiryDate } : { expiry_minutes: Number(expiry) }) });
     setBusy(null);
     if (!r.ok) {
       setFailed('link');
@@ -123,7 +128,13 @@ export function PaymentsPanel(p: Props) {
       setFailed('offline');
       return setError(r.error);
     }
-    setDone(`${MODE_LABEL[offline]} advance of ${formatINR(add)} recorded.`);
+    let extra = '';
+    if (verifyNow && p.canVerifyPayments) {
+      const paymentId = (r.data as { payment_id?: string }).payment_id;
+      const v = paymentId ? await verifyPaymentAction({ paymentId, status: 'VERIFIED' }) : null;
+      extra = v?.ok ? ' Verified and sent to the warehouse.' : ' It is saved, but could not be verified yet. Verify it from the list below.';
+    }
+    setDone(`${MODE_LABEL[offline]} advance of ${formatINR(add)} recorded.${extra}`);
     setAmount('');
     setReference('');
     setPreset(null);
@@ -273,15 +284,24 @@ export function PaymentsPanel(p: Props) {
                   <label htmlFor="expiry" className="mb-1.5 block text-[13px] font-semibold text-ink-2">
                     Link expires in
                   </label>
-                  <Select id="expiry" name="expiry" value={expiry} onChange={(e) => setExpiry(Number(e.target.value))} className="w-auto min-w-36 tabular-nums">
-                    {[15, 30, 45, 60].map((m) => (
-                      <option key={m} value={m}>
-                        {m} minutes
-                      </option>
-                    ))}
+                  <Select id="expiry" name="expiry" value={expiry} onChange={(e) => setExpiry(e.target.value)} className="w-auto min-w-44 tabular-nums">
+                    <option value="1440">1 Day</option>
+                    <option value="2880">2 Days</option>
+                    <option value="4320">3 Days</option>
+                    <option value="5760">4 Days</option>
+                    <option value="10080">7 Days</option>
+                    <option value="CUSTOM">Custom Date…</option>
+                    <option value="30">30 Minutes (Instant counter pay)</option>
+                    <option value="120">2 Hours</option>
                   </Select>
+                  {expiry === 'CUSTOM' ? (
+                    <div className="mt-2">
+                      <Input id="expiry-date" type="date" aria-label="Expiry date" value={expiryDate} min={istDate(0)} max={istDate(30)} onChange={(e) => setExpiryDate(e.target.value)} className="w-auto" />
+                      <p className="mt-1 text-xs text-muted">Valid until 11:59 PM IST on selected date</p>
+                    </div>
+                  ) : null}
                 </div>
-                <Button onClick={createLink} disabled={invalid || busy !== null}>
+                <Button onClick={createLink} disabled={invalid || busy !== null || (expiry === 'CUSTOM' && !expiryDate)}>
                   <Link2 /> {busy === 'link' ? linkLabel : active ? 'Replace payment link' : 'Create payment link'}
                 </Button>
                 <p className="basis-full text-xs text-muted">Pays by UPI QR, UPI ID or net banking. The balance updates when the bank confirms.</p>
@@ -313,6 +333,12 @@ export function PaymentsPanel(p: Props) {
                   UTR or receipt note
                 </label>
                 <Textarea id="ref" name="payment-reference" autoComplete="off" spellCheck={false} rows={2} value={reference} onChange={(e) => setReference(e.target.value.slice(0, 200))} placeholder={offline === 'CASH' ? 'Receipt number or note (optional)…' : 'UTR or reference (optional)…'} />
+                {p.canVerifyPayments ? (
+                  <label className="flex items-center gap-2 text-sm text-ink">
+                    <input type="checkbox" checked={verifyNow} onChange={(e) => setVerifyNow(e.target.checked)} className="size-4 accent-[var(--color-primary)]" />
+                    Verify now and send to the warehouse
+                  </label>
+                ) : null}
                 <Button onClick={recordOffline} disabled={invalid || busy !== null} className="self-start">
                   <Banknote /> {offlineLabel}
                 </Button>
@@ -358,6 +384,7 @@ export function PaymentsPanel(p: Props) {
                     verifiedByName={x.verifiedByName}
                     verifiedAt={x.verifiedAt}
                     note={x.verificationNote}
+                    gatePass={x.verifiedStatus === "VERIFIED" ? p.gatePass : null}
                   />
                   {p.canVerifyPayments ? <PaymentVerifyButtons paymentId={x.id} status={x.verifiedStatus} /> : null}
                 </div>
@@ -397,9 +424,11 @@ function ActiveLink({ link, docNumber, customer, mockMode }: { link: LinkRow; do
     if (left === 0) router.refresh();
   }, [left, router]);
   const secs = left ?? 0;
-  const mm = String(Math.floor(secs / 60)).padStart(2, '0');
-  const ss = String(secs % 60).padStart(2, '0');
-  const text = `Hello ${customer.name.split(' ')[0] || 'there'}, please pay ${formatINR(link.amount)} as the advance for INDFURN ${docNumber} using this link (UPI or net banking): ${link.shortUrl}. It expires in ${Math.max(1, Math.ceil(secs / 60))} minutes.`;
+  const longLeft = secs >= 86_400;
+  const expiryStamp = new Date(link.expiresAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
+  const leftLabel = secs >= 3600 ? `Expires in ${formatLeft(secs)}${longLeft ? ` · ${expiryStamp}` : ''}` : `${formatLeft(secs)} left`;
+  const leftPhrase = secs >= 86_400 ? `${Math.floor(secs / 86_400)} day(s)` : secs >= 3600 ? `${Math.ceil(secs / 3600)} hour(s)` : `${Math.max(1, Math.ceil(secs / 60))} minutes`;
+  const text = `Hello ${customer.name.split(' ')[0] || 'there'}, please pay ${formatINR(link.amount)} as the advance for INDFURN ${docNumber} using this link (UPI or net banking): ${link.shortUrl}. It expires in ${leftPhrase}.`;
 
   async function simulate() {
     setBusy(true);
@@ -426,7 +455,7 @@ function ActiveLink({ link, docNumber, customer, mockMode }: { link: LinkRow; do
             role="timer"
             aria-label="Time left on the link"
           >
-            {left === null ? '…' : left > 0 ? `${mm}:${ss} left` : 'Expired'}
+            {left === null ? '…' : left > 0 ? leftLabel : 'Expired'}
           </p>
         </div>
         {left === 0 ? (

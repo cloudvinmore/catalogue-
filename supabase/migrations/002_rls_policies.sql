@@ -1131,3 +1131,61 @@ grant execute on function public.update_staff_media_profile(uuid, text, text, te
 revoke all on function public.get_pending_verification_counts() from public, anon;
 grant execute on function public.get_pending_verification_counts() to authenticated;
 -- <<< 023:access
+
+-- >>> 025:access
+revoke all on all functions in schema app from public, anon;
+grant execute on all functions in schema app to authenticated, service_role;
+revoke all on function public.create_order_revision(uuid) from public, anon;
+grant execute on function public.create_order_revision(uuid) to authenticated, service_role;
+revoke all on function public.request_discount_approval(uuid, text) from public, anon;
+grant execute on function public.request_discount_approval(uuid, text) to authenticated;
+revoke all on function public.review_discount_approval(uuid, text, text, numeric) from public, anon;
+grant execute on function public.review_discount_approval(uuid, text, text, numeric) to authenticated;
+revoke all on function public.list_discount_approvals() from public, anon;
+grant execute on function public.list_discount_approvals() to authenticated;
+revoke all on function public.get_pending_verification_counts() from public, anon;
+grant execute on function public.get_pending_verification_counts() to authenticated;
+-- <<< 025:access
+
+-- >>> 026:access
+revoke all on all functions in schema app from public, anon;
+grant execute on all functions in schema app to authenticated, service_role;
+
+-- Stock pings: no policy on purpose. Only the functions below read or write them.
+alter table public.stock_checks enable row level security;
+revoke all on table public.stock_checks from anon, authenticated;
+
+-- Price audit: the owner reads. There is no insert, update or delete policy on purpose (append-only).
+alter table public.price_audit_logs enable row level security;
+revoke all on table public.price_audit_logs from anon, authenticated;
+revoke all on sequence public.price_audit_logs_id_seq from anon, authenticated;
+grant select on table public.price_audit_logs to authenticated;
+drop policy if exists price_audit_logs_owner_read on public.price_audit_logs;
+create policy price_audit_logs_owner_read on public.price_audit_logs
+  for select to authenticated using ((select app.is_admin()));
+
+revoke all on function public.request_stock_check(uuid, uuid, int, text, text) from public, anon;
+grant execute on function public.request_stock_check(uuid, uuid, int, text, text) to authenticated;
+revoke all on function public.list_stock_checks() from public, anon;
+grant execute on function public.list_stock_checks() to authenticated;
+revoke all on function public.get_stock_check(uuid) from public, anon;
+grant execute on function public.get_stock_check(uuid) to authenticated;
+revoke all on function public.respond_stock_check(uuid, text, int, text) from public, anon;
+grant execute on function public.respond_stock_check(uuid, text, int, text) to authenticated;
+revoke all on function public.log_price_audit(text, uuid, text, uuid, text) from public, anon;
+grant execute on function public.log_price_audit(text, uuid, text, uuid, text) to authenticated;
+revoke all on function public.get_expo_scoreboard(date) from public, anon;
+grant execute on function public.get_expo_scoreboard(date) to authenticated;
+revoke all on function public.get_pending_verification_counts() from public, anon;
+grant execute on function public.get_pending_verification_counts() to authenticated;
+-- <<< 026:access
+
+-- >>> 027:access
+revoke all on all functions in schema app from public, anon;
+grant execute on all functions in schema app to authenticated, service_role;
+
+revoke all on function public.send_order_to_warehouse(uuid, text) from public, anon;
+grant execute on function public.send_order_to_warehouse(uuid, text) to authenticated;
+revoke all on function public.get_order_despatch_status(uuid) from public, anon;
+grant execute on function public.get_order_despatch_status(uuid) to authenticated;
+-- <<< 027:access

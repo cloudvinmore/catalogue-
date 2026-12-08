@@ -162,3 +162,40 @@ Work top to bottom. Tick each box on the real project, not on `dev:local`.
    - [ ] Staff: open IN1039, set App role **Security** (department fills in, reporting line clears), Save details. Only "Security gate portal" is on, and it is locked.
    - [ ] That person signs in on `/login`, lands on `/gate` and sees only Gate and Account. Activate IN1040 first if they will use it.
    - [ ] A Security request sent by Graphics shows for the owner only; approving it creates a gate account with no manager.
+
+## Migration 025 (discount approvals, price update on old drafts)
+1. Paste `supabase/migrations/025_discount_approval_and_reprice.sql` as one query in the Supabase Cloud SQL Editor, **before** using the app that goes with it. It ends with one check row: `discount_caps` shows the two limits and `discount_triggers_expect_3 = 3`. Without it there are no approvals and nothing stops a large discount.
+2. Order: after 024. **Run 025 again** whenever 007, 011, 018, 022 or 023 is re-run.
+3. Set the limits: `/admin/settings` → "Discount Approval Limits" (5 % staff, 10 % manager to start). Every salesperson needs a reporting manager under Staff, or their requests reach only the owner.
+4. Checks (not yet run against any database):
+   - [ ] Sales: add a line with 8 % off. The product page says Manager approval is needed; on the order, "Request Discount Approval"; after stock verification "Lock and generate PI" is disabled.
+   - [ ] Their manager: Pending → Discounts shows %, ₹ off, total and the reason; Approve. The salesperson sees "Discount Approved by …" and can lock.
+   - [ ] Raise that line to 9 % after approval: the order is Pending again.
+   - [ ] 15 % off: the manager does not get it in their list; the owner does.
+   - [ ] A manager locking their own 12 % is refused until the owner approves.
+   - [ ] Warehouse, Graphics and Security: no Discounts tab, `/api/pending/counts` shows `discountApprovals: 0`.
+   - [ ] Change a product's price, reopen an old draft containing it: amber notice, "Outdated prices" on Orders, "Update to Latest Prices" changes the rate and keeps quantity and discount. A locked PI shows no notice.
+   - [ ] "Repeat" an old order and add a product to a draft as usual (the rate check on new lines must not refuse them).
+
+## Migration 026 (Ask Warehouse, expo scoreboard, B2B price audit)
+1. Run 025 first if it has not been run. Then paste `supabase/migrations/026_stock_pings_audit_scoreboard.sql` as one query in the Supabase Cloud SQL Editor, **before** using the app that goes with it. It ends with one check row: `new_tables_with_rls_expect_2 = 2`, `ping_policies_expect_0 = 0`, `audit_policies_expect_1 = 1`, both `..._expect_false = false`, `new_functions_expect_5 = 5`.
+2. **Run 026 again** whenever 018, 022, 023 or 025 is re-run.
+3. Warehouse accounts need "Despatch & gate pass" switched on to get the Stock Pings tab (without it they answer from the alert on Scan).
+4. Checks (not yet run against any database):
+   - [ ] Sales: product page → Ask Warehouse → quantity, note → Send Stock Ping. "Waiting on Warehouse…" appears.
+   - [ ] Warehouse: within about 20 s the Despatch tab shows a count; Despatch → Stock Pings, and the Scan page alert. No price anywhere (Network tab included).
+   - [ ] Reply In Stock, Partial (fewer than asked) and Out of Stock on three pings; the sales screen changes within 5 s and shows the note.
+   - [ ] A note with a phone number or "Rs 4500" is refused.
+   - [ ] Warehouse and Graphics see no Ask Warehouse button.
+   - [ ] Sales with dealer price: switch to B2B and open a product. Owner: Scoreboard & Audit → B2B Price Audit Log shows both, with Staff ID, customer and SKU. Opening the same product again within 5 minutes adds nothing.
+   - [ ] Owner: start a visit, issue a quotation and lock a PI; Today's tiles, leaderboard and top models change after Refresh.
+   - [ ] A manager opening `/admin/scoreboard` is sent Home.
+
+## Showroom Kiosk (no SQL)
+- [ ] Home → Showroom Kiosk: photos and names only, no price for any role. Previous, Pause, Next, Full screen and Exit work.
+- [ ] More / Manage menu → switch on "Auto-Kiosk after 10 min idle" on the showroom tablet or TV only; leave it alone for 10 minutes.
+- [ ] Leave the kiosk running for more than 30 minutes, press Exit: the sign-in screen appears.
+- Anyone holding the device can press Exit within 30 minutes of the last use of the app. Use a TV or a tablet that stays with staff.
+
+## Migration 027 (Accounts verify, Send to Warehouse)
+Run `supabase/migrations/027_accounts_verify_send_to_warehouse.sql` (or the regenerated `cloud_setup/03`) as one query, after 026. Then sign in as IN1037: Home shows "payments waiting for Accounts verification", `/orders` opens on Payments to Verify, and each pending advance has "Verify & Send to Warehouse".

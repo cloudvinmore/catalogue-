@@ -33,7 +33,8 @@ export function EditableLines({ orderId, items }: { orderId: string; items: Orde
   return (
     <ul className="flex flex-col gap-3.5">
       {items.map((l) => (
-        <li key={l.id}>
+        // keyed by rate too: a price update remounts the row, so its quantity and discount fields start from the new line
+        <li key={`${l.id}:${l.base}`}>
           <EditableLine orderId={orderId} line={l} />
         </li>
       ))}
