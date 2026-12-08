@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { readSession } from '@/lib/auth/session';
 import { OWNER_LOGIN_PATH, STAFF_LOGIN_PATH } from '@/lib/auth/portal';
 import { deactivateVisit } from '@/lib/customer-session';
+import { clearPresentMode } from '@/lib/present';
 import { sessionIdOf } from '@/lib/device/device-key';
 import { deleteSession, logBlock, readDeviceKey } from '@/lib/device/lock';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -48,5 +49,6 @@ export async function GET() {
   }
   await supabase.auth.signOut({ scope: 'local' });
   await deactivateVisit();
+  await clearPresentMode();
   redirect(`${door}?device=blocked`);
 }

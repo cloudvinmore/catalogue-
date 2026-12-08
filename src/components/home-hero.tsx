@@ -2,34 +2,73 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
-import { BRAND_VIEW_HERO, BRAND_VIEW_LABEL, clampBannerDelay, focalPosition, heroFrame, type BrandView } from '@/lib/catalogue-shared';
+import { ArrowRight } from 'lucide-react';
+import { BRAND_VIEW_HERO, BRAND_VIEW_LABEL, clampBannerDelay, focalPosition, heroFrame, themeForView, type BrandView } from '@/lib/catalogue-shared';
 import type { HeroSlide } from '@/lib/catalogue';
 import { cn } from '@/lib/utils';
 
+const exploreHref = (view: BrandView) => `/catalogue?brand=${view}`;
+
+/** The one control on the hero media, the same at every size. */
+function ExplorePill({ view, className }: { view: BrandView; className?: string }) {
+  return (
+    <Link
+      href={exploreHref(view)}
+      className={cn(
+        'glass-scrim press group pointer-events-auto inline-flex h-11 items-center gap-1.5 rounded-full px-5 text-[13px] font-semibold text-on-scrim hover:bg-scrim/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-scrim',
+        className,
+      )}
+    >
+      Explore <span className="sr-only">{BRAND_VIEW_LABEL[view]}</span>
+      <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden />
+    </Link>
+  );
+}
+
 /**
- * Home hero carousel: images and muted looping videos, mixed per view.
+ * Home hero. With banners: the carousel below. Without: the brand's name set large in its own palette. Another pool's photo,
+ * or a stock one, never stands in.
+ */
+export function HomeHero({ view, slides, delayMs = 4500 }: { view: BrandView; slides: HeroSlide[]; delayMs?: number }) {
+  if (slides.length) return <HeroCarousel view={view} slides={slides} delayMs={delayMs} />;
+  const copy = BRAND_VIEW_HERO[view];
+  const name = view === 'BOTH' ? 'INDFURN' : BRAND_VIEW_LABEL[view];
+  return (
+    <section
+      aria-labelledby="hero-h"
+      data-brand-theme={themeForView(view)}
+      className="relative flex min-h-[240px] flex-col justify-between gap-8 overflow-hidden rounded-gallery bg-primary p-6 text-on-primary md:min-h-[300px] md:p-10 xl:min-h-[420px] xl:p-14"
+    >
+      <div className="flex flex-col gap-3">
+        <h1 id="hero-h" className="flex flex-col gap-3">
+          <span
+            translate="no"
+            className={cn(
+              'leading-[0.95] break-words',
+              view === 'BOTH' ? 'font-wordmark text-[34px] md:text-[54px] xl:text-[72px]' : 'font-display text-[52px] font-semibold md:text-[76px] xl:text-[104px]',
+              view === 'WESTLA' && 'tracking-[0.2em] uppercase',
+            )}
+          >
+            {name}
+          </span>
+          <span className="max-w-md text-[15px] font-medium text-balance md:text-lg">{copy.tagline ?? copy.headline}</span>
+        </h1>
+      </div>
+      <ExplorePill view={view} className="self-end" />
+    </section>
+  );
+}
+
+/**
+ * Banner carousel: images and muted looping videos, mixed per view.
  * The frame takes its shape from the first slide (see `heroFrame`), through CSS variables, so nothing is measured in the browser.
- * - Phone (< 768px): the media is left clear. One glass "Explore collection" pill and the slide dots sit in the bottom corners.
- * - Tablet (768 to 1279px): nothing on top of the media; a slim bar below holds the title, Explore and prev / next.
- * - Desktop (1280px+): 5/7 split, a short headline and Explore on the left.
+ * One glass "Explore" pill sits on the media at every size; swipe, dots (phones) and the progress capsule (tablets and up)
+ * change the slide. Below the media from 768px a slim bar holds the headline; from 1280px it is the left column (5/7 split).
  * Images advance every `delayMs`. A video plays to its end and then advances (a single video loops). Only the slide on screen
  * plays, and nothing plays while the hero is scrolled away, the tab is hidden or the person asked for reduced motion (then the
  * poster still shows). Touch, drag and hover pause auto-advance.
  */
-export function HomeHero({
-  view,
-  slides,
-  delayMs = 4500,
-  isCustom = false,
-  href,
-}: {
-  view: BrandView;
-  slides: HeroSlide[];
-  delayMs?: number;
-  isCustom?: boolean;
-  href: string;
-}) {
+function HeroCarousel({ view, slides, delayMs }: { view: BrandView; slides: HeroSlide[]; delayMs: number }) {
   const total = slides.length;
   const first = slides[0] ?? null;
   const frameVars = {
@@ -183,7 +222,6 @@ export function HomeHero({
     }
   };
 
-  const slideLabel = `${String(current + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
   const alt = (i: number) => `${BRAND_VIEW_LABEL[view]} showcase slide ${i + 1}`;
 
   return (
@@ -255,17 +293,17 @@ export function HomeHero({
                   loading={i === 0 ? 'eager' : 'lazy'}
                   decoding="async"
                   fetchPriority={i === 0 ? 'high' : 'auto'}
-                  className={cn('size-full object-cover', !isCustom && 'xl:object-contain xl:p-3')}
+                  className="size-full object-cover"
                 />
               )}
             </div>
           ))}
         </div>
 
-        {/* Phone only: one glass pill bottom-right, the dots bottom-left. No headline on the media, no scrim. */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-3 p-3 md:hidden">
+        {/* Explore bottom-right at every size; phones add the dots bottom-left. No headline on the media, no scrim. */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-3 p-3">
           {total > 1 ? (
-            <div className="glass-scrim pointer-events-auto flex items-center rounded-full px-1" role="group" aria-label="Hero slides">
+            <div className="glass-scrim pointer-events-auto flex items-center rounded-full px-1 md:invisible" role="group" aria-label="Hero slides">
               {slides.map((_, i) => (
                 <button
                   key={i}
@@ -282,18 +320,13 @@ export function HomeHero({
           ) : (
             <span />
           )}
-          <Link
-            href={href}
-            className="glass-scrim press group pointer-events-auto inline-flex h-11 items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold text-on-scrim hover:bg-scrim/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-scrim"
-          >
-            Explore collection <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden />
-          </Link>
+          <ExplorePill view={view} />
         </div>
 
         {/* Tablet and desktop: slide progress in a small dark-glass capsule at the foot of the media. The capsule keeps the light
             fill at 4.5:1 against it and 3:1 against the track over any banner, pale or dark (a bare track over a pale photo vanished). */}
         {total > 1 ? (
-          <div role="tablist" aria-label="Hero slides" className="glass-scrim absolute bottom-3 left-1/2 z-20 hidden w-44 -translate-x-1/2 items-center gap-1.5 rounded-full px-3 md:flex xl:w-52">
+          <div role="group" aria-label="Hero slides" className="glass-scrim absolute bottom-3 left-1/2 z-20 hidden h-11 w-44 -translate-x-1/2 items-center gap-1.5 rounded-full px-3 md:flex xl:w-52">
             {slides.map((_, i) => {
               const completed = i < current;
               const isCurrent = i === current;
@@ -301,11 +334,10 @@ export function HomeHero({
                 <button
                   key={i}
                   type="button"
-                  role="tab"
-                  aria-selected={isCurrent}
+                  aria-current={isCurrent ? 'true' : undefined}
                   aria-label={`Show slide ${i + 1} of ${total}`}
                   onClick={() => goTo(i)}
-                  className="group flex h-8 flex-1 items-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-on-scrim"
+                  className="group flex h-11 flex-1 items-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-on-scrim"
                 >
                   <span className="relative block h-[3px] w-full overflow-hidden rounded-full bg-on-scrim/22 transition-colors group-hover:bg-on-scrim/40">
                     {completed ? (
@@ -339,7 +371,7 @@ export function HomeHero({
       </div>
 
       {/* Copy: hidden on phones (the heading stays for screen readers); a slim bar on tablets; the left column on desktop */}
-      <div className="contents md:flex md:flex-row md:items-center md:justify-between md:gap-5 md:border-t md:border-line md:bg-surface md:px-6 md:py-4 xl:order-1 xl:col-span-5 xl:flex-col xl:items-start xl:justify-between xl:gap-6 xl:border-t-0 xl:border-r xl:p-10">
+      <div className="contents md:flex md:flex-row md:items-center md:gap-5 md:border-t md:border-line md:bg-surface md:px-6 md:py-4 xl:order-1 xl:col-span-5 xl:flex-col xl:items-start xl:justify-center xl:gap-6 xl:border-t-0 xl:border-r xl:p-10">
         <div className="flex min-w-0 flex-col items-start gap-1 xl:gap-3">
           <span translate="no" className="hidden text-xs font-semibold text-muted xl:block">
             {BRAND_VIEW_LABEL[view]}
@@ -351,41 +383,6 @@ export function HomeHero({
               {copy.headline}
             </span>
           </h1>
-        </div>
-
-        <div className="hidden shrink-0 items-center gap-3 md:flex xl:w-full xl:flex-col xl:items-start xl:gap-5">
-          <Link
-            href={href}
-            className="press group inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-on-primary shadow-sm hover:bg-primary-hover"
-          >
-            Explore <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden />
-          </Link>
-
-          {total > 1 ? (
-            <div className="flex items-center gap-3 xl:w-full xl:justify-between xl:border-t xl:border-line xl:pt-5">
-              <span aria-live="polite" className="text-xs font-semibold tracking-[0.12em] text-muted tabular-nums">
-                {slideLabel}
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  aria-label="Previous slide"
-                  onClick={() => goTo(current - 1)}
-                  className="press flex size-11 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:bg-tint"
-                >
-                  <ArrowLeft className="size-4" strokeWidth={1.7} />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Next slide"
-                  onClick={() => goTo(current + 1)}
-                  className="press flex size-11 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:bg-tint"
-                >
-                  <ArrowRight className="size-4" strokeWidth={1.7} />
-                </button>
-              </div>
-            </div>
-          ) : null}
         </div>
       </div>
     </section>

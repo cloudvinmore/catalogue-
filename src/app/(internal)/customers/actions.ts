@@ -8,6 +8,7 @@ import { activateVisit, deactivateVisit, getActiveCustomer } from '@/lib/custome
 import { findReturningCustomer, listSalesExecutives } from '@/lib/customers';
 import { getGstProfile } from '@/lib/gst/adapter';
 import { BRAND_COOKIE } from '@/lib/catalogue-shared';
+import { MAX_SHORTLIST } from '@/lib/shortlist-storage';
 import { isB2B, isMrpOnlySegment, SESSION_BRANDS, VISIT_CHANNELS, type SessionBrand, type VisitChannel } from '@/lib/customer-shared';
 import { cardPathFor, completeProfileSchema, onboardingSchema, quickCustomerSchema } from '@/lib/validation/customer';
 import type { BrandView } from '@/lib/catalogue-shared';
@@ -185,6 +186,46 @@ export async function recordInterest(productId: string): Promise<ActionResult> {
   return error ? { ok: false, error: 'Could not record interest.' } : { ok: true };
 }
 
+const interestSchema = z.array(uuid).max(MAX_SHORTLIST);
+
+/** Adds each live product (and its categories) to the visit's interest list, one at a time so no write overwrites another. */
+async function recordVisitProducts(visitId: string, productIds: string[]): Promise<number | null> {
+  if (!productIds.length) return 0;
+  const supabase = await createClient();
+  const { data, error } = await supabase.from('products_public').select('id, categories').in('id', productIds);
+  if (error) return null;
+  for (const p of (data ?? []) as { id: string; categories: string[] | null }[]) {
+    const res = await supabase.rpc('record_visit_interest', { p_visit: visitId, p_product: p.id, p_categories: p.categories ?? [] });
+    if (res.error) return null;
+  }
+  return data?.length ?? 0;
+}
+
+/** "Save to customer" on the Lookbook: these pieces go on the active visit's interest list. */
+export async function saveVisitInterest(productIds: unknown): Promise<ActionResult<{ saved: number }>> {
+  const auth = await authorizePermission('manage_customers');
+  if (!auth.ok) return auth;
+  const parsed = interestSchema.min(1).safeParse(productIds);
+  if (!parsed.success) return { ok: false, error: `Pick 1 to ${MAX_SHORTLIST} products first.` };
+  const active = await getActiveCustomer();
+  if (!active) return { ok: false, error: 'There is no customer in session.' };
+  const saved = await recordVisitProducts(active.visitId, parsed.data);
+  if (saved === null) return { ok: false, error: 'Could not save these to the customer. Try again.' };
+  revalidatePath(`/customers/${active.customerId}`);
+  return { ok: true, data: { saved } };
+}
+
+/** The active customer's WhatsApp number, asked for only when a lookbook is about to be sent. */
+export async function getActiveWhatsapp(): Promise<ActionResult<{ phone: string | null }>> {
+  const auth = await authorizePermission('manage_customers');
+  if (!auth.ok) return auth;
+  const active = await getActiveCustomer();
+  if (!active) return { ok: true, data: { phone: null } };
+  const supabase = await createClient();
+  const { data } = await supabase.from('customers').select('whatsapp_number, mobile_number').eq('id', active.customerId).maybeSingle();
+  return { ok: true, data: { phone: (data?.whatsapp_number as string | null) || (data?.mobile_number as string | null) || null } };
+}
+
 /** Fills in what the quick capture skipped, through the staff member's own session (RLS), and marks the profile complete. */
 export async function completeCustomerProfile(customerId: string, input: unknown): Promise<{ ok: true } | { ok: false; error: string; existingId?: string }> {
   const auth = await authorizePermission('manage_customers');
@@ -347,11 +388,19 @@ export async function updateFollowupStatus(followupId: string, status: 'OPEN' | 
   return { ok: true };
 }
 
-/** End the active visit, optionally scheduling a follow-up linked to this customer & visit first. */
-export async function endCustomerSessionWithFollowup(followup?: { dueDate: string; note?: string }): Promise<ActionResult> {
+/**
+ * End the active visit. The shortlist (if any) is saved to the visit's interest first, then the follow-up (if asked); a
+ * failure in either keeps the visit open, so nothing the customer picked is lost.
+ */
+export async function endCustomerSessionWithFollowup(followup?: { dueDate: string; note?: string }, interestedProductIds: string[] = []): Promise<ActionResult> {
   const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
+  const interest = interestSchema.safeParse(interestedProductIds);
+  if (!interest.success) return { ok: false, error: 'The shortlist could not be read. Clear it and try again.' };
   const active = await getActiveCustomer();
+  if (active && (await recordVisitProducts(active.visitId, interest.data)) === null) {
+    return { ok: false, error: 'Could not save the shortlist to this visit. The visit is still active.' };
+  }
   if (followup && active) {
     const parsed = followupInputSchema.safeParse({
       customerId: active.customerId,

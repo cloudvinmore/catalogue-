@@ -51,6 +51,14 @@ export const BRAND_VIEW_LABEL: Record<BrandView, string> = {
   GENERAL: 'General',
 };
 
+/** The brand switcher on Home and the catalogue: one order, one set of labels. */
+export const BRAND_SWITCH_ITEMS: readonly { view: BrandView; dot?: string }[] = [
+  { view: 'BOTH' },
+  { view: 'WESTLA', dot: 'bg-brand-vesla' },
+  { view: 'WONDERWOOD', dot: 'bg-brand-wonderwud' },
+  { view: 'GENERAL', dot: 'bg-brand-general' },
+];
+
 /**
  * The only screens that wear a brand palette: the catalogue and product pages (`/catalogue`, `/products/*`, `/p/*`).
  * Home, customers, orders, admin, team, account and the sign-in doors always stay on the app palette.
@@ -134,14 +142,6 @@ export function heroFrame(first: Pick<HeroSlideMeta, 'w' | 'h'> | null, bp: Hero
 
 /** CSS object-position for a slide's focal point. */
 export const focalPosition = (s: { fx: number; fy: number }) => `${s.fx}% ${s.fy}%`;
-
-/** Default curated editorial lookbook sequence in `public/` when a brand view has no uploaded custom banners. */
-export const DEFAULT_PUBLIC_SLIDES = [
-  '/Cadeira Chicago - CGS.jpg',
-  '/Cadeira Chicago - CGS (1).jpg',
-  '/Cadeira Chicago - CGS (2).jpg',
-  '/Cadeira Chicago - CGS (3).jpg',
-] as const;
 
 /** Storage path of an uploaded banner: `banners/<view>-<stamp>.webp` (a new name per upload, so cached copies never go stale). */
 export const HERO_BANNER_PATH_RE = /^banners\/(westla|wonderwood|both|general)-[a-z0-9]{4,16}\.webp$/;
@@ -229,13 +229,15 @@ export type CatalogueCard = {
 
 export type CatalogueSort = 'newest' | 'name';
 
-/** Price-free summary stored in sessionStorage for the side-by-side compare tray (never holds price fields). */
-export type CompareTrayItem = {
+/** Price-free summary of one shortlisted piece, kept in sessionStorage (never holds price fields). */
+export type ShortlistItem = {
   id: string;
   sku_code: string;
   name: string;
   brand: Brand;
   heroUrl: string | null;
+  /** The colour that was on screen when it was picked (product page only). */
+  variantId?: string;
 };
 
 /** Full side-by-side product row returned by server getCompareProducts (strictly permission-projected). */

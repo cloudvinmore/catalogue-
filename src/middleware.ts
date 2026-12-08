@@ -5,12 +5,10 @@ import { BRAND_COOKIE, parseBrandView } from '@/lib/catalogue-shared';
 import { safeNextPath } from '@/lib/utils';
 import { contentSecurityPolicy } from '@/lib/csp';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
+import { PRESENT_COOKIE, PRESENT_VALUE_RE, presentAllows } from '@/lib/present-shared';
 
 /** A picture file at the root of public/ (never a page or an API path). */
 const PUBLIC_PICTURE = /^\/[^/]+\.(jpe?g|png|webp)$/i;
-
-// Left behind by the retired customer-view mode; nothing reads it any more, so it is simply dropped.
-const RETIRED_COOKIES = ['indfurn_present'];
 
 // Public on purpose: both sign-in doors (/owner/login is unlisted and matched exactly), the pre-login greeting, the passkey
 // sign-in endpoints (they verify a signed WebAuthn assertion themselves) and /id/<token> (public ID card). Everything else needs a session;
@@ -154,7 +152,15 @@ async function handle(request: NextRequest): Promise<NextResponse> {
     return redirect;
   }
 
-  for (const name of RETIRED_COOKIES) if (request.cookies.has(name)) response.cookies.delete(name);
+  // Present mode: a screen facing a customer opens the catalogue and products only. The signature is checked where it counts
+  // (getViewer, on the server); here the cookie can only close doors, so its shape and expiry are enough.
+  const presented = userId ? PRESENT_VALUE_RE.exec(request.cookies.get(PRESENT_COOKIE)?.value ?? '') : null;
+  if (presented && Number(presented[2]) > Date.now() / 1000 && !presentAllows(pathname) && !isPublic(pathname) && !PUBLIC_PICTURE.test(pathname)) {
+    if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'Stop presenting to use this.' }, { status: 403 });
+    const redirect = redirectTo(request, '/catalogue');
+    response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
+    return redirect;
+  }
 
   const gate = userId ? gateFor(pathname) : undefined;
   if (gate) {

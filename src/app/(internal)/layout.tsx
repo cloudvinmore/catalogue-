@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { can, isInternalRole } from '@/lib/auth/roles';
 import { canAccess, pendingTabs } from '@/lib/auth/permissions';
@@ -10,7 +11,9 @@ import { brandSplitAllowed, getBrandView, getCategoryChips, getViewer } from '@/
 import { manageNav, navPlacement, primaryNav, sideExtraNav } from '@/lib/nav';
 import { draftItemCount } from '@/lib/orders';
 import { BrandThemeScope } from '@/components/brand-theme-scope';
-import { CompareProvider, FloatingCompareBar } from '@/components/compare-tray';
+import { ShortlistBar, ShortlistProvider, ShortlistSpacer } from '@/components/shortlist';
+import { StopPresenting } from '@/components/stop-presenting';
+import { TopBarMark } from '@/components/top-bar-mark';
 import { BottomNav } from '@/components/nav-links';
 import { NavProgress } from '@/components/nav-progress';
 import { PasskeyPrompt } from '@/components/passkey-prompt';
@@ -27,6 +30,37 @@ export default async function InternalLayout({ children }: { children: React.Rea
   if (viewer.profile.mustChangePassword) redirect('/change-password');
   const { profile } = viewer;
   const canViewCatalogue = canAccess(profile, 'view_catalogue');
+  // Present mode: the screen faces a customer. Only the brand mark and "Stop presenting" around the page: no dock, customer
+  // strip, search, shortlist or counts (and nothing queried for them).
+  if (viewer.present) {
+    return (
+      <BrandThemeScope view={brand} lockView={!brandSplitAllowed(viewer)} className="min-h-dvh bg-paper transition-colors duration-300">
+        <NavProgress />
+        <PendingCountProvider initial={null}>
+          <ShortlistProvider enabled={false}>
+            <header className="glass sticky top-0 z-30 border-b border-line/70">
+              <div className="mx-auto flex h-14 w-full max-w-[1440px] items-center justify-between gap-3 px-4 md:px-8 lg:px-12">
+                <div className="min-w-0 overflow-hidden">
+                  <Suspense fallback={null}>
+                    <TopBarMark view={brand} />
+                  </Suspense>
+                </div>
+                <StopPresenting />
+              </div>
+            </header>
+            <main className="mx-auto w-full max-w-[1440px] px-4 pt-6 pb-16 md:px-8 md:pt-8 lg:px-12">
+              <OfflineStrip />
+              <DraftKeeper userId={profile.id} ownerDoor={profile.role === 'super_admin'}>
+                {children}
+              </DraftKeeper>
+            </main>
+          </ShortlistProvider>
+        </PendingCountProvider>
+        <Flash />
+        <IdleLock userId={profile.id} />
+      </BrandThemeScope>
+    );
+  }
   // Orders badge: items in the active customer's open draft. Only people who create orders reach that query (never Digital Marketing).
   const [categories, draftCount, pending] = await Promise.all([
     canViewCatalogue ? getCategoryChips(brand) : [],
@@ -44,7 +78,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
     <BrandThemeScope view={brand} lockView={!brandSplitAllowed(viewer)} className="min-h-dvh bg-paper transition-colors duration-300">
       <NavProgress />
       <PendingCountProvider initial={pending ? pending.total : null}>
-        <CompareProvider enabled={canViewCatalogue}>
+        <ShortlistProvider enabled={canViewCatalogue}>
           <div className="flex min-h-dvh flex-col">
             <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} customer={viewer.customer} brand={brand} priceLocked={viewer.priceLocked} draftCount={draftCount} ordersPlacement={ordersPlacement} more={more} manage={manage} />
             <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 lg:px-12 lg:pb-32">
@@ -53,11 +87,15 @@ export default async function InternalLayout({ children }: { children: React.Rea
               <DraftKeeper userId={profile.id} ownerDoor={profile.role === 'super_admin'}>
                 {children}
               </DraftKeeper>
+              <ShortlistSpacer />
             </main>
           </div>
-          {canViewCatalogue ? <FloatingCompareBar /> : null}
+          <ShortlistBar
+            canQuote={canAccess(profile, 'create_orders') && canAccess(profile, 'manage_customers')}
+            customerName={viewer.customer ? viewer.customer.business_name || viewer.customer.full_name : null}
+          />
           <BottomNav items={main} />
-        </CompareProvider>
+        </ShortlistProvider>
       </PendingCountProvider>
       <Flash />
       <IdleLock userId={profile.id} />

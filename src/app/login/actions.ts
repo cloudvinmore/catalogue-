@@ -12,6 +12,7 @@ import { EMPLOYEE_CODE_RE, employeeEmail, normalizeEmployeeCode } from '@/lib/au
 import { isInternalRole } from '@/lib/auth/roles';
 import { effectivePermissions, getHomeRouteForUser } from '@/lib/auth/permissions';
 import { deactivateVisit } from '@/lib/customer-session';
+import { clearPresentMode } from '@/lib/present';
 import { OWNER_LOGIN_PATH, STAFF_LOGIN_PATH, parsePortal, roleAllowedInPortal } from '@/lib/auth/portal';
 import type { UserRole } from '@/lib/types';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
@@ -105,6 +106,7 @@ export async function signIn(_prev: SignInState, formData: FormData): Promise<Si
   await clearFailures(key);
 
   await deactivateVisit(); // never inherit the previous person's active customer on a shared device
+  await clearPresentMode();
   const role = profile.role as UserRole;
   const home = getHomeRouteForUser({ role, permissions: effectivePermissions(role, profile.department, profile.permissions) });
   let target = next ? safeNextPath(next, home) : home;
@@ -124,6 +126,7 @@ export async function signOut() {
   await endDeviceSession(supabase); // the device stays bound; only this session's row goes
   await supabase.auth.signOut();
   await deactivateVisit();
+  await clearPresentMode();
   redirect(profile?.role === 'super_admin' ? OWNER_LOGIN_PATH : STAFF_LOGIN_PATH);
 }
 
@@ -134,6 +137,7 @@ export async function signOut() {
 export async function lockSession(path: string, reason: LockReason = 'idle'): Promise<{ redirect: string }> {
   const { profile, deviceBlocked } = await readSession(); // read the role BEFORE signing out
   await deactivateVisit();
+  await clearPresentMode();
   if (deviceBlocked) return { redirect: '/auth/device-check' };
   const supabase = await createClient();
   await endDeviceSession(supabase);

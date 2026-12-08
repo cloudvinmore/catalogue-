@@ -7,7 +7,6 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import {
   BRAND_VIEWS,
   BRAND_VIEW_LABEL,
-  DEFAULT_PUBLIC_SLIDES,
   HERO_LIMITS,
   HERO_RECOMMENDED,
   HERO_VIDEO_BUCKET,
@@ -365,18 +364,11 @@ export function BannerManager({
                 </div>
 
                 {slides.length === 0 ? (
-                  <div className="flex flex-col gap-3 rounded-panel border border-dashed border-line-strong bg-surface/60 p-3.5">
-                    <p className="text-xs leading-relaxed text-muted">
-                      Showing the default photos until you upload your own.
-                    </p>
-                    <div className="grid grid-cols-4 gap-2">
-                      {DEFAULT_PUBLIC_SLIDES.map((p, idx) => (
-                        <div key={p} className="relative aspect-[4/5] overflow-hidden rounded-card border border-line bg-tint">
-                          <img src={encodeURI(p)} alt={`Default slide ${idx + 1}`} loading="lazy" className="size-full object-cover opacity-85" />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                  <p className="rounded-panel border border-dashed border-line-strong bg-surface/60 p-3.5 text-xs leading-relaxed text-muted">
+                    {view === 'BOTH'
+                      ? 'No banners of its own: Home takes turns between the VESLA and Wonderwud banners, or shows a lettered panel when there are none.'
+                      : 'No banners yet: Home shows a lettered panel in this brand’s colours until you upload one.'}
+                  </p>
                 ) : (
                   <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 md:grid-cols-3">
                     {slides.map((slide, i) => {

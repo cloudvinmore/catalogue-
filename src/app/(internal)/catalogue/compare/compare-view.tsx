@@ -7,8 +7,9 @@ import { ArrowLeft, BookOpen, ImageOff, Plus, Scale, Trash2, X } from 'lucide-re
 import { BrandBadge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { MAX_COMPARE, useCompareOptional } from '@/components/compare-tray';
+import { useShortlist } from '@/components/shortlist';
 import type { CompareProduct } from '@/lib/catalogue-shared';
+import { MAX_COMPARE } from '@/lib/shortlist-storage';
 import { formatINR, gstBasisLabel } from '@/lib/money';
 import { SPEC_FIELDS, specLabel, specRows as productSpecRows } from '@/lib/specs';
 import { cn } from '@/lib/utils';
@@ -23,7 +24,7 @@ export function CompareView({
   priced: boolean;
 }) {
   const router = useRouter();
-  const tray = useCompareOptional();
+  const tray = useShortlist();
 
   // If navigated cleanly to /catalogue/compare without ?ids=, hydrate from sessionStorage.
   useEffect(() => {
@@ -115,7 +116,7 @@ export function CompareView({
                         type="button"
                         onClick={() => removeOne(p.id)}
                         aria-label={`Remove ${p.name} from compare`}
-                        className="press-sm flex size-8 shrink-0 items-center justify-center rounded-full border border-line bg-paper text-muted transition-colors hover:border-danger hover:text-danger"
+                        className="press-sm -my-1.5 flex size-11 shrink-0 items-center justify-center rounded-full border border-line bg-paper text-muted transition-colors hover:border-danger hover:text-danger"
                       >
                         <X className="size-3.5" aria-hidden />
                       </button>

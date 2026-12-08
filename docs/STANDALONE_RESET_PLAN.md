@@ -385,4 +385,4 @@ All new tables have RLS on and **no policies**: service role or SECURITY DEFINER
 - [x] Batch 1: lean core (028): code done 2026-12-08; 028 still to be previewed and pasted in Cloud, signed-in check not run
 - [x] Batch 2: single-device lock (029): code done 2026-12-08; 029 still to be pasted in Cloud, signed-in and enforce checks not run
 - [x] Batch 3A: pricing, product page, specs, customers: code done 2026-12-08 (typecheck, lint, build); signed-in and 375 / 768 / 1024 px checks not run
-- [ ] Batch 3B: hero, lightbox, shortlist, present mode
+- [x] Batch 3B: hero, lightbox, shortlist, present mode: code done 2026-12-08 (typecheck, lint, build); signed-in, 375 / 768 / 1024 px, phone pinch / swipe and Present-mode payload checks not run

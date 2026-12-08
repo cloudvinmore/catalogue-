@@ -466,3 +466,11 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Fixed: customer page showed "$1" instead of the draft / quotation status
 - [x] typecheck, lint, build
 - [ ] Not verified: signed-in screens at 375 / 768 / 1024 px, quotation totals and PDFs, Graphics account on Needs details
+
+## Standalone reset, Batch 3B: hero, lightbox, shortlist, present mode (2026-12-08, no SQL)
+- [x] Hero: one Explore pill, no arrows or counter, brand-only banners; chooser with VESLA | Wonderwud and General; one brand switcher
+- [x] Full-screen photo viewer (swipe, double tap, pinch, keys)
+- [x] Shortlist with Compare, Lookbook PDF and Make quotation; Save to customer; Close session saves interest, +2 days, WhatsApp lookbook
+- [x] Present mode (MRP or no prices), enforced on the server
+- [x] typecheck, lint, build
+- [ ] Not verified: signed-in screens at 375 / 768 / 1024 px, pinch / swipe on a phone, quotation from the shortlist, Close session, Present-mode payload

@@ -4,6 +4,7 @@ import { LogOut, MonitorPlay } from 'lucide-react';
 import { signOut } from '@/app/login/actions';
 import { AccountMenu } from '@/components/account-menu';
 import { ShellMenu } from '@/components/shell-menu';
+import { ShortlistCount } from '@/components/shortlist';
 import { GlobalSearch } from '@/components/global-search';
 import { PresentationControls } from '@/components/presentation-controls';
 import { PhoneOrderSheet } from '@/components/phone-order-sheet';
@@ -80,13 +81,14 @@ export function TopBar({
           {pendingButton ? <PendingButton /> : null}
           {canAccess(profile, 'manage_customers') ? <PhoneOrderSheet canOpenOrders={canOpen(profile, '/orders')} canCreateOrders={canAccess(profile, 'create_orders')} /> : null}
           {profile.permissions.view_catalogue ? <GlobalSearch categories={categories} /> : null}
+          <ShortlistCount />
           {/* Tablets and wider: one tap to the showroom display. Phones use the menu or Home (no room up here). */}
           {profile.permissions.view_catalogue ? (
             <Link href="/kiosk" aria-label="Showroom Kiosk" title="Showroom Kiosk" className="press-sm hidden size-11 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-tint/70 hover:text-ink md:flex">
               <MonitorPlay className="size-[18px]" strokeWidth={1.8} aria-hidden />
             </Link>
           ) : null}
-          <ShellMenu more={more} manage={manage} kiosk={profile.permissions.view_catalogue} />
+          <ShellMenu more={more} manage={manage} kiosk={profile.permissions.view_catalogue} present={profile.permissions.view_catalogue && canAccess(profile, 'view_mrp')} />
           <AccountMenu avatarUrl={profile.avatarUrl} fullName={profile.full_name} role={ROLE_LABEL[profile.role]} department={profile.department} />
           <form action={signOut}>
             <button type="submit" aria-label="Sign out" title="Sign out" className="press-sm flex size-11 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-tint/70 hover:text-ink">

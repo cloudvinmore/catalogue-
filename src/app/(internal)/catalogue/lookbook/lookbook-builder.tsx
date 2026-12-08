@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -15,12 +15,13 @@ import {
   Plus,
   Search,
   Share2,
-  Sparkles,
+  UserCheck,
   Trash2,
   X,
 } from 'lucide-react';
-import { useCompareOptional } from '@/components/compare-tray';
+import { saveVisitInterest } from '@/app/(internal)/customers/actions';
 import { showFlash } from '@/components/flash';
+import { useShortlist } from '@/components/shortlist';
 import { BrandBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Textarea } from '@/components/ui/form';
@@ -32,6 +33,7 @@ import {
   type LookbookProduct,
   type LookbookSwatch,
 } from '@/lib/lookbook-shared';
+import { canShareFile, fetchLookbookPdf, type LookbookPdf } from '@/lib/lookbook-client';
 import { downloadBlob } from '@/lib/qr/stickers';
 import type { Brand } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -46,12 +48,7 @@ type SelectedItem = {
   swatches: LookbookSwatch[];
 };
 
-type GeneratedPdf = {
-  signature: string;
-  blob: Blob;
-  file: File;
-  filename: string;
-};
+type GeneratedPdf = LookbookPdf & { signature: string };
 
 function toSelected(p: LookbookProduct): SelectedItem {
   return {
@@ -82,15 +79,19 @@ export function LookbookBuilder({
   hasCustomerParam,
   customerPrefill,
   suggestions,
+  saveTo,
 }: {
   initialProducts: LookbookProduct[];
   hasUrlIds: boolean;
   hasCustomerParam: boolean;
   customerPrefill: LookbookCustomerPrefill | null;
   suggestions: LookbookProduct[];
+  /** The customer in session, when the picks can be saved to their visit. */
+  saveTo: string | null;
 }) {
   const router = useRouter();
-  const compareTray = useCompareOptional();
+  const shortlist = useShortlist();
+  const [saving, startSaving] = useTransition();
 
   const [selected, setSelected] = useState<SelectedItem[]>(() => initialProducts.map(toSelected));
   const [customerName, setCustomerName] = useState(() => customerPrefill?.displayName ?? '');
@@ -106,14 +107,14 @@ export function LookbookBuilder({
 
   const hydratedFromTray = useRef(false);
 
-  // If opened without ?ids= / ?customerId= and Compare Tray has items, preload them seamlessly once.
+  // If opened without ?ids= / ?customerId= and the shortlist has items, preload them seamlessly once.
   useEffect(() => {
     if (hydratedFromTray.current || hasUrlIds || hasCustomerParam || initialProducts.length > 0) return;
-    if (!compareTray || compareTray.items.length === 0) return;
+    if (!shortlist || shortlist.items.length === 0) return;
     hydratedFromTray.current = true;
-    const ids = compareTray.items.map((i) => i.id).slice(0, LOOKBOOK_MAX_PRODUCTS);
+    const ids = shortlist.items.map((i) => i.id).slice(0, LOOKBOOK_MAX_PRODUCTS);
     setSelected(
-      compareTray.items.map((i) => ({
+      shortlist.items.map((i) => ({
         id: i.id,
         sku_code: i.sku_code,
         name: i.name,
@@ -123,7 +124,7 @@ export function LookbookBuilder({
       })),
     );
     router.replace(`/catalogue/lookbook?ids=${ids.join(',')}`);
-  }, [hasUrlIds, hasCustomerParam, initialProducts.length, compareTray, router]);
+  }, [hasUrlIds, hasCustomerParam, initialProducts.length, shortlist, router]);
 
   // Live product search against price-free /api/search?colours=1
   const term = q.trim();
@@ -203,36 +204,31 @@ export function LookbookBuilder({
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch('/api/docs/lookbook-pdf', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const created: GeneratedPdf = {
+        ...(await fetchLookbookPdf({
           productIds: selected.map((s) => s.id),
           customerName: customerName.trim() || undefined,
           note: note.trim() || undefined,
-        }),
-      });
-
-      if (!res.ok) {
-        const errBody = (await res.json().catch(() => null)) as { error?: string } | null;
-        setError(errBody?.error ?? 'Could not build the Lookbook PDF. Try again.');
-        return null;
-      }
-
-      const blob = await res.blob();
-      const disp = res.headers.get('content-disposition') ?? '';
-      const nameMatch = /filename="([^"]+)"/i.exec(disp);
-      const filename = nameMatch?.[1] || 'INDFURN-Lookbook.pdf';
-      const file = new File([blob], filename, { type: 'application/pdf' });
-      const created: GeneratedPdf = { signature: currentSignature, blob, file, filename };
+        })),
+        signature: currentSignature,
+      };
       setGenerated(created);
       return created;
-    } catch {
-      setError(navigator.onLine ? 'Could not reach the server to build the PDF.' : 'You appear offline. Reconnect and try again.');
+    } catch (e) {
+      setError(!navigator.onLine ? 'You appear offline. Reconnect and try again.' : e instanceof Error && e.name !== 'TypeError' ? e.message : 'Could not reach the server to build the PDF.');
       return null;
     } finally {
       setBusy(false);
     }
+  }
+
+  function saveToCustomer() {
+    setError(null);
+    startSaving(async () => {
+      const res = await saveVisitInterest(selected.map((s) => s.id));
+      if (!res.ok) return setError(res.error);
+      showFlash(`Saved ${res.data.saved} ${res.data.saved === 1 ? 'piece' : 'pieces'} to ${saveTo}.`);
+    });
   }
 
   async function handleGenerateAndShare() {
@@ -245,7 +241,7 @@ export function LookbookBuilder({
       text: `Sharing ${selected.length} curated INDFURN ${selected.length === 1 ? 'design' : 'designs'} (specifications & finishes, price-free).`,
     };
 
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && navigator.canShare?.({ files: [pdf.file] })) {
+    if (canShareFile(pdf.file)) {
       try {
         await navigator.share(shareData);
         showFlash('Lookbook PDF shared.');
@@ -258,7 +254,7 @@ export function LookbookBuilder({
 
     // Desktop or browsers without Web Share Level 2 file sharing: instant PDF download + WhatsApp shortcut visible below
     downloadBlob(pdf.blob, pdf.filename);
-    showFlash('Lookbook PDF downloaded — attach it in WhatsApp below.');
+    showFlash('Lookbook PDF downloaded. Attach it in WhatsApp below.');
   }
 
   async function handleDownloadOnly() {
@@ -308,7 +304,7 @@ export function LookbookBuilder({
               type="button"
               onClick={() => setQ('')}
               aria-label="Clear search"
-              className="absolute top-1/2 right-2 flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:bg-tint hover:text-ink"
+              className="absolute top-1/2 right-0.5 flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:bg-tint hover:text-ink"
             >
               <X className="size-4" />
             </button>
@@ -368,7 +364,7 @@ export function LookbookBuilder({
         ) : quickSuggestions.length > 0 ? (
           <div className="flex flex-col gap-2">
             <p className="micro flex items-center gap-1.5 text-muted">
-              <Sparkles className="size-3.5 text-gold" aria-hidden /> Recent catalogue picks
+              Recent catalogue picks
             </p>
             <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-paper">
               {quickSuggestions.slice(0, 6).map((p) => (
@@ -402,15 +398,15 @@ export function LookbookBuilder({
         <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
           <div>
             <h2 id="shortlist-h" className="font-display text-xl font-bold tracking-[-0.02em] text-ink">
-              2. Curated shortlist ({selected.length})
+              2. Chosen pieces ({selected.length})
             </h2>
-            <p className="text-xs text-muted">Two pieces render per A4 editorial page</p>
+            <p className="text-xs text-muted">Two pieces per A4 page</p>
           </div>
           {selected.length > 0 ? (
             <button
               type="button"
               onClick={() => setSelected([])}
-              className="inline-flex h-9 items-center gap-1 rounded-full px-3 text-xs font-medium text-muted transition-colors hover:bg-tint hover:text-danger"
+              className="inline-flex h-11 items-center gap-1 rounded-full px-3 text-xs font-medium text-muted transition-colors hover:bg-tint hover:text-danger"
             >
               <Trash2 className="size-3.5" aria-hidden /> Clear all
             </button>
@@ -457,7 +453,7 @@ export function LookbookBuilder({
                     disabled={idx === 0}
                     onClick={() => moveItem(idx, -1)}
                     aria-label={`Move ${item.name} up`}
-                    className="flex size-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface hover:text-ink disabled:opacity-30"
+                    className="flex h-11 w-9 items-center justify-center rounded-full text-muted sm:w-11 transition-colors hover:bg-surface hover:text-ink disabled:opacity-30"
                   >
                     <ArrowUp className="size-4" />
                   </button>
@@ -466,7 +462,7 @@ export function LookbookBuilder({
                     disabled={idx === selected.length - 1}
                     onClick={() => moveItem(idx, 1)}
                     aria-label={`Move ${item.name} down`}
-                    className="flex size-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface hover:text-ink disabled:opacity-30"
+                    className="flex h-11 w-9 items-center justify-center rounded-full text-muted sm:w-11 transition-colors hover:bg-surface hover:text-ink disabled:opacity-30"
                   >
                     <ArrowDown className="size-4" />
                   </button>
@@ -474,7 +470,7 @@ export function LookbookBuilder({
                     type="button"
                     onClick={() => removeItem(item.id)}
                     aria-label={`Remove ${item.name}`}
-                    className="flex size-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface hover:text-danger"
+                    className="flex h-11 w-9 items-center justify-center rounded-full text-muted sm:w-11 transition-colors hover:bg-surface hover:text-danger"
                   >
                     <X className="size-4" />
                   </button>
@@ -498,7 +494,7 @@ export function LookbookBuilder({
               rows={2}
               value={note}
               onChange={(e) => setNote(e.target.value.slice(0, 300).replaceAll('₹', ''))}
-              placeholder="Shortlisted pieces from our discussion — happy to confirm finishes and formal quote."
+              placeholder="Shortlisted pieces from our discussion. Happy to confirm finishes and a formal quote."
             />
           </Field>
         </div>
@@ -517,7 +513,7 @@ export function LookbookBuilder({
               </>
             ) : (
               <>
-                <Share2 className="size-4" aria-hidden /> Generate &amp; Share Lookbook PDF
+                <Share2 className="size-4" aria-hidden /> Share lookbook PDF
               </>
             )}
           </Button>
@@ -542,6 +538,12 @@ export function LookbookBuilder({
               <MessageCircle className="size-4 text-ok" aria-hidden /> Open WhatsApp
             </a>
           </div>
+          {saveTo ? (
+            <Button type="button" variant="outline" disabled={saving || selected.length === 0} onClick={saveToCustomer} className="h-11">
+              {saving ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <UserCheck className="size-4 shrink-0" aria-hidden />}
+              <span className="truncate">Save to {saveTo}</span>
+            </Button>
+          ) : null}
           {readyPdf ? (
             <p className="text-center text-xs font-medium text-ok">
               {readyPdf.filename} is ready ({Math.max(1, Math.round(readyPdf.blob.size / 1024))} KB · price-free).

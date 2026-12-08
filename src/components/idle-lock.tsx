@@ -6,6 +6,7 @@ import { Lock } from 'lucide-react';
 import { lockSession } from '@/app/login/actions';
 import { Button } from '@/components/ui/button';
 import { flushDrafts } from '@/components/draft-keeper';
+import { clearShortlist } from '@/lib/shortlist-storage';
 import { activityKey, IDLE_MS, IDLE_WARN_MS, isIdleExempt, type LockReason } from '@/lib/idle';
 
 /**
@@ -29,6 +30,7 @@ export function IdleLock({ userId }: { userId: string }) {
     sessionStorage.removeItem(key);
     try {
       const { redirect } = await lockSession(window.location.pathname + window.location.search, reason);
+      clearShortlist(); // the next person starts with an empty shortlist
       window.location.assign(redirect);
     } catch {
       locking.current = false; // offline: try again on the next tick

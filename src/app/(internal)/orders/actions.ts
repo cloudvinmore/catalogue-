@@ -9,6 +9,7 @@ import { activateVisit } from '@/lib/customer-session';
 import { isMrpOnlySegment, type HealthStatus, type Segment, type SessionBrand } from '@/lib/customer-shared';
 import { addItemToDraft, findOpenDraft, OrderError, repriceDraftOrder } from '@/lib/orders';
 import { createClient } from '@/lib/supabase/server';
+import { MAX_SHORTLIST } from '@/lib/shortlist-storage';
 import type { ActionResult } from '@/lib/utils';
 
 const uuid = z.string().uuid();
@@ -75,6 +76,96 @@ export async function repeatOrderToDraft(orderId: string): Promise<ActionResult<
   revalidatePath('/', 'layout');
   if (!draftId || !added) return { ok: false, error: 'None of those products can be ordered today.' };
   return { ok: true, data: { redirect: `/orders/${draftId}`, added, skipped } };
+}
+
+const shortlistQuoteSchema = z.object({
+  customerId: uuid.optional(),
+  items: z.array(z.object({ productId: uuid, variantId: uuid.optional() })).min(1).max(MAX_SHORTLIST),
+});
+
+/**
+ * "Make quotation" from the shortlist: one of each piece on the customer's open draft (a fresh one when none is open). Uses
+ * the visit in session, else starts a showroom visit for the chosen customer. The browser names products and colours only;
+ * addItemToDraft takes the tier and every price from the database. A piece already on the draft is left alone, because
+ * adding it again would overwrite the quantity and discount set there.
+ */
+export async function startQuoteFromShortlist(input: unknown): Promise<ActionResult<{ redirect: string; added: number; already: number; skipped: number }>> {
+  const auth = await authorizePermission('create_orders');
+  if (!auth.ok) return auth;
+  if (!canAccess(auth.profile, 'manage_customers')) return { ok: false, error: 'Your account cannot start customer visits.' };
+  const parsed = shortlistQuoteSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: `A quote takes 1 to ${MAX_SHORTLIST} shortlisted products.` };
+  const { customerId, items } = parsed.data;
+
+  const viewer = await getViewer();
+  if (!viewer) return { ok: false, error: 'Your session has ended. Sign in again.' };
+  if (viewer.present) return { ok: false, error: 'Stop presenting before making a quote.' };
+
+  const supabase = await createClient();
+  let customer = viewer.customer;
+  if (customerId && customer?.customerId !== customerId) {
+    const { data: row } = await supabase.from('customers').select('id, full_name, business_name, segment, gst_health_status, default_brand_view').eq('id', customerId).maybeSingle();
+    if (!row) return { ok: false, error: 'Customer not found.' };
+    const segment = row.segment as Segment;
+    const brand: SessionBrand = isMrpOnlySegment(segment) ? 'BOTH' : ((row.default_brand_view as SessionBrand | null) ?? 'BOTH');
+    const { data: visitId, error } = await supabase.rpc('start_customer_visit', { p_customer: row.id, p_brand: brand, p_channel: 'SHOWROOM' });
+    if (error || !visitId) return { ok: false, error: 'Could not start the visit. Try again.' };
+    await activateVisit(row.id as string, visitId as string, brand);
+    customer = {
+      customerId: row.id as string,
+      visitId: visitId as string,
+      full_name: row.full_name as string,
+      business_name: (row.business_name as string | null) ?? null,
+      segment,
+      gst_health_status: row.gst_health_status as HealthStatus,
+    };
+  }
+  if (!customer) return { ok: false, error: 'Choose a customer for the quote.' };
+
+  // The price-free view: only the ids of live colours are needed here.
+  const { data: variantRows } = await supabase
+    .from('product_variants_public')
+    .select('id, product_id, is_hero')
+    .in('product_id', items.map((i) => i.productId))
+    .order('is_hero', { ascending: false })
+    .order('variant_sku', { ascending: true });
+  const variants = (variantRows ?? []) as { id: string; product_id: string }[];
+
+  let draftId = (await findOpenDraft(supabase, customer.customerId))?.id ?? null;
+  const { data: lines } = draftId ? await supabase.from('order_items').select('product_id, variant_id').eq('order_id', draftId) : { data: [] };
+  const onDraft = (lines ?? []) as { product_id: string | null; variant_id: string | null }[];
+
+  const asCustomer = { ...viewer, customer };
+  let added = 0;
+  let already = 0;
+  let skipped = 0;
+  let reason: string | null = null;
+  for (const item of items) {
+    const live = variants.filter((v) => v.product_id === item.productId);
+    const chosen = live.find((v) => v.id === item.variantId);
+    // No colour picked: any colour of this product already on the draft counts.
+    if (chosen ? onDraft.some((l) => l.variant_id === chosen.id) : onDraft.some((l) => l.product_id === item.productId)) {
+      already++;
+      continue;
+    }
+    const variantId = (chosen ?? live[0])?.id;
+    if (!variantId) {
+      skipped++;
+      continue;
+    }
+    try {
+      const r = await addItemToDraft(asCustomer, { product_id: item.productId, variant_id: variantId, qty: 1, discount_type: null, discount_value: 0 });
+      draftId = r.orderId;
+      added++;
+    } catch (e) {
+      if (!(e instanceof OrderError) || e.status >= 500) throw e;
+      reason ??= e.message; // discontinued, no price yet, no DP rights
+      skipped++;
+    }
+  }
+  revalidatePath('/', 'layout');
+  if (!draftId || (!added && !already)) return { ok: false, error: reason ?? 'None of those products can be ordered today.' };
+  return { ok: true, data: { redirect: `/orders/${draftId}`, added, already, skipped } };
 }
 
 /**

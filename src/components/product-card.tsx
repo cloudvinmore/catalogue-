@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ImageOff } from 'lucide-react';
-import { CompareToggle } from '@/components/compare-tray';
+import { ShortlistToggle } from '@/components/shortlist';
 import { BrandBadge } from '@/components/ui/badge';
 import type { CatalogueCard } from '@/lib/catalogue-shared';
 import { formatINR } from '@/lib/money';
@@ -19,7 +19,7 @@ export function ProductCard({ card, eager = false, showBrand = false, showRecenc
   return (
     <div className="group relative flex w-full flex-col transition-[translate] duration-500 ease-[var(--ease-arch)] [contain-intrinsic-size:auto_360px] [content-visibility:auto] hover:-translate-y-1.5 motion-reduce:hover:translate-y-0">
       <div className="relative">
-        <CompareToggle
+        <ShortlistToggle
           variant="card"
           item={{ id: card.id, sku_code: card.sku_code, name: card.name, brand: card.brand, heroUrl: card.heroUrl }}
           className="absolute top-2.5 right-2.5 z-20"

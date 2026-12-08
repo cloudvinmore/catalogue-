@@ -4,6 +4,8 @@ import { cookies } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
 import { getSessionProfile } from '@/lib/auth/session';
 import { getActiveCustomer } from '@/lib/customer-session';
+import { getPresentMode } from '@/lib/present';
+import type { PresentPrices } from '@/lib/present-shared';
 import { isB2B, isMrpOnlySegment, type ActiveCustomer } from '@/lib/customer-shared';
 import { canAccess } from '@/lib/auth/permissions';
 import { assertPriceFree, guardPricePayload, type PriceAccess } from '@/lib/price-guard';
@@ -15,9 +17,9 @@ import { alternateSearch } from '@/lib/search-normalize';
 import {
   BRAND_COOKIE,
   DEFAULT_BRAND_VIEW,
-  DEFAULT_PUBLIC_SLIDES,
   HERO_BANNERS_KEY,
   HERO_VIDEO_BUCKET,
+  MAX_HERO_SLIDES,
   PRICE_MODE_COOKIE,
   brandsForView,
   normalizeHeroBanners,
@@ -53,14 +55,17 @@ export type Viewer = {
   customer: ActiveCustomer | null;
   /** True when the price view cannot be switched to dealer price. */
   priceLocked: boolean;
-  /** Why it is locked: the customer's segment or no view_dp. */
-  lockReason: 'segment' | 'no_dp' | null;
+  /** Why it is locked: the customer's segment, no view_dp, or the screen is facing a customer. */
+  lockReason: 'segment' | 'no_dp' | 'present' | null;
+  /** Present (mirror) mode: the screen is facing a customer, showing MRP or no price. Null in the normal staff view. */
+  present: PresentPrices | null;
 };
 
 export const getViewer = cache(async (): Promise<Viewer | null> => {
   const profile = await getSessionProfile();
   if (!profile) return null;
-  const priced = canAccess(profile, 'view_mrp');
+  let priced = canAccess(profile, 'view_mrp');
+  const present = await getPresentMode();
   const canDp = canAccess(profile, 'view_dp'); // never true without view_mrp, never for warehouse / production (SQL ceiling)
   let priceMode: PriceMode | null = null;
   let customer: ActiveCustomer | null = null;
@@ -85,7 +90,14 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
       priceMode = pref === 'dealer' ? 'dealer' : 'mrp';
     }
   }
-  return { profile, priced, priceMode, customer, priceLocked, lockReason };
+  // Present mode wins over everything above: MRP-only columns, or the price-free views, whatever the customer or cookie says.
+  if (present) {
+    if (present === 'none') priced = false;
+    priceMode = priced ? 'mrp' : null;
+    priceLocked = true;
+    lockReason = 'present';
+  }
+  return { profile, priced, priceMode, customer, priceLocked, lockReason, present };
 });
 
 /** The VESLA / Wonderwud split is a dealer choice: retail buyers and architects always see everything. */
@@ -287,7 +299,7 @@ export async function getCompareProducts(viewer: Viewer, rawIds: string[]): Prom
 /** Resolve a sticker/URL SKU (product SKU or colour SKU) to a product id the viewer may see. */
 export async function resolveSku(viewer: Viewer, sku: string): Promise<{ productId: string; variantSku: string | null } | null> {
   const supabase = await createClient();
-  const isAdmin = viewer.profile.role === 'super_admin';
+  const isAdmin = viewer.profile.role === 'super_admin' && !viewer.present;
   // Admin may open hidden products through the base tables; everyone else uses the public views.
   const variantSource = isAdmin ? 'product_variants' : 'product_variants_public';
   const productSource = isAdmin ? 'products' : 'products_public';
@@ -303,7 +315,8 @@ export async function resolveSku(viewer: Viewer, sku: string): Promise<{ product
 export async function getProductDetail(viewer: Viewer, productId: string): Promise<ProductDetail | null> {
   const supabase = await createClient();
   const priced = viewer.priced && viewer.priceMode;
-  const isAdmin = viewer.profile.role === 'super_admin';
+  // Facing a customer, the owner sees what a customer may see: no hidden products or colours.
+  const isAdmin = viewer.profile.role === 'super_admin' && !viewer.present;
 
   let productQuery = priced
     ? supabase.from(pricedSource(viewer)).select(`${DETAIL_COLS}, gst_rate, ${priceCols(viewer.priceMode!)}`).eq('id', productId)
@@ -456,27 +469,25 @@ const readHeroSetting = cache(async (): Promise<unknown> => {
 
 /**
  * Home hero slides for a catalogue view (uploaded by the owner or catalogue editors in `/admin/products/banners`, as signed URLs,
- * with their size and focal point). Falls back to curated `public/` editorial slides when none are uploaded.
+ * with their size and focal point). Only that pool's own banners: All brands without banners of its own takes turns between
+ * the VESLA and Wonderwud ones. Nothing uploaded = no slides, and the hero draws a typographic panel for the brand. A stock
+ * photo never stands in for a brand.
  */
-export async function getHeroBannerSlides(view: BrandView): Promise<{ slides: HeroSlide[]; delayMs: number; isCustom: boolean }> {
+export async function getHeroBannerSlides(view: BrandView): Promise<{ slides: HeroSlide[]; delayMs: number }> {
   const normalized = normalizeHeroBanners(await readHeroSetting());
-  const stored = normalized[view];
-
-  if (stored.length > 0) {
-    const signed: HeroSlide[] = (await signHeroSlides(stored)).map(({ url, kind, posterUrl, w, h, fx, fy }) => ({ url, kind: kind ?? 'image', posterUrl, w, h, fx, fy }));
-    if (signed.length > 0) return { slides: signed, delayMs: normalized.delayMs, isCustom: true };
+  let stored = normalized[view];
+  if (view === 'BOTH' && !stored.length) {
+    const { WESTLA: a, WONDERWOOD: b } = normalized;
+    stored = Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [a[i], b[i]]).flat().filter(Boolean).slice(0, MAX_HERO_SLIDES);
   }
-
-  return {
-    slides: DEFAULT_PUBLIC_SLIDES.map((p) => ({ url: encodeURI(p), kind: 'image' as const, posterUrl: null, w: 1400, h: 1000, fx: 50, fy: 60 })),
-    delayMs: normalized.delayMs,
-    isCustom: false,
-  };
+  const slides: HeroSlide[] = stored.length
+    ? (await signHeroSlides(stored)).map(({ url, kind, posterUrl, w, h, fx, fy }) => ({ url, kind: kind ?? 'image', posterUrl, w, h, fx, fy }))
+    : [];
+  return { slides, delayMs: normalized.delayMs };
 }
 
-/** Convenience wrapper returning the primary hero banner URL when a custom banner is set. */
+/** The first banner as a still picture, or null when the pool has none. */
 export async function getHeroBannerUrl(view: BrandView): Promise<string | null> {
-  const res = await getHeroBannerSlides(view);
-  const first = res.slides[0];
-  return res.isCustom && first ? (first.kind === 'video' ? first.posterUrl : first.url) : null;
+  const first = (await getHeroBannerSlides(view)).slides[0];
+  return first ? (first.kind === 'video' ? first.posterUrl : first.url) : null;
 }

@@ -33,7 +33,7 @@ export default async function LookbookPage({ searchParams }: { searchParams: Pro
     loadRecentPublicProducts(8),
   ]);
 
-  // If explicit ?ids= came in (e.g. Compare tray), keep those IDs; otherwise prefill from customer's visits / drafts.
+  // If explicit ?ids= came in (e.g. from the shortlist), keep those IDs; otherwise prefill from customer's visits / drafts.
   const initialProducts = urlIds.length > 0 ? explicitProducts : (customerCtx?.products ?? []);
   const customerPrefill: LookbookCustomerPrefill | null =
     customerCtx?.customer ??
@@ -58,15 +58,15 @@ export default async function LookbookPage({ searchParams }: { searchParams: Pro
             <ArrowLeft className="size-4" aria-hidden />
             {customerPrefill && sp.customerId ? `Back to ${customerPrefill.displayName}` : 'Catalogue'}
           </Link>
-          <h1 className="page-title">WhatsApp Lookbook PDF</h1>
+          <h1 className="page-title">Lookbook PDF</h1>
           <p className="mt-1.5 max-w-2xl text-sm text-muted">
-            Curate up to {LOOKBOOK_MAX_PRODUCTS} pieces into an editorial lookbook PDF with photos, colour swatches, and specifications — ready to share directly on WhatsApp.
+            Up to {LOOKBOOK_MAX_PRODUCTS} pieces with photos, colours and specifications, in one PDF for WhatsApp.
           </p>
         </div>
 
         <div className="inline-flex items-center gap-1.5 rounded-full border border-ok/30 bg-ok/[0.08] px-3 py-1.5 text-xs font-semibold text-ok">
           <ShieldCheck className="size-3.5 shrink-0" aria-hidden />
-          <span>100% Price-Free PDF</span>
+          <span>No prices in this PDF</span>
         </div>
       </div>
 
@@ -76,6 +76,7 @@ export default async function LookbookPage({ searchParams }: { searchParams: Pro
         hasCustomerParam={Boolean(sp.customerId)}
         customerPrefill={customerPrefill}
         suggestions={recentProducts}
+        saveTo={canManageCustomers && viewer.customer ? viewer.customer.business_name || viewer.customer.full_name : null}
       />
     </div>
   );

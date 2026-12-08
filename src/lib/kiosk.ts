@@ -115,7 +115,7 @@ async function productSlides(): Promise<KioskSlide[]> {
   });
 }
 
-/** Uploaded Home banners (never the stock placeholders) spread between the products. */
+/** Uploaded Home banners spread between the products. */
 export async function getKioskSlides(): Promise<KioskSlide[]> {
   const [products, bothHero, westlaHero, wonderwoodHero] = await Promise.all([
     productSlides(),
@@ -127,7 +127,6 @@ export async function getKioskSlides(): Promise<KioskSlide[]> {
   const banners: KioskSlide[] = [];
   const seenUrls = new Set<string>();
   const addCustom = (hero: Awaited<ReturnType<typeof getHeroBannerSlides>>, brand: Brand, prefix: string) => {
-    if (!hero.isCustom) return;
     hero.slides.forEach((s, i) => {
       if (seenUrls.has(s.url)) return;
       seenUrls.add(s.url);
@@ -144,9 +143,10 @@ export async function getKioskSlides(): Promise<KioskSlide[]> {
     });
   };
 
-  addCustom(bothHero, 'GENERAL', 'all');
+  // Brand pools first: All brands may repeat their banners, which then keep the brand's own label.
   addCustom(westlaHero, 'WESTLA', 'vesla');
   addCustom(wonderwoodHero, 'WONDERWOOD', 'wonderwud');
+  addCustom(bothHero, 'GENERAL', 'all');
 
   const slides: KioskSlide[] = [];
   let next = 0;

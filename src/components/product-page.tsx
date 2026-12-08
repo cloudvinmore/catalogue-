@@ -19,7 +19,7 @@ import { specRows } from '@/lib/specs';
  */
 async function quoteTargetFor(viewer: Viewer, productId: string): Promise<QuoteTarget | undefined> {
   const c = viewer.customer;
-  if (!c || !viewer.priced || !canAccess(viewer.profile, 'create_orders')) return undefined;
+  if (viewer.present || !c || !viewer.priced || !canAccess(viewer.profile, 'create_orders')) return undefined;
   if (!isMrpOnlySegment(c.segment) && viewer.priceMode !== 'dealer') return undefined;
   const draft = await draftLinesFor(c.customerId, productId);
   return { productId, draftId: draft.draftId, inDraft: draft.variantIds };
@@ -28,7 +28,8 @@ async function quoteTargetFor(viewer: Viewer, productId: string): Promise<QuoteT
 /** Shared body for /products/[id] and /p/[sku]. `detail` is already role-projected. */
 export async function ProductPage({ viewer, detail, initialSku }: { viewer: Viewer; detail: ProductDetail; initialSku: string | null }) {
   // 'admin' adds the Edit product button: the owner and catalogue editors (manage_products always comes with prices).
-  const mode = !viewer.priced ? 'warehouse' : canAccess(viewer.profile, 'manage_products') ? 'admin' : 'sales';
+  const presenting = viewer.present !== null; // facing a customer: no product code, price switch or edit button
+  const mode = !viewer.priced ? 'warehouse' : !presenting && canAccess(viewer.profile, 'manage_products') ? 'admin' : 'sales';
   // Structured specs first in a fixed order (frame, legs / base, size, finish, weight, warranty), then custom details A to Z.
   // The same table for every role: specs never hold prices (the product form refuses them).
   const specs = specRows(detail.specs);
@@ -46,7 +47,7 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
   // Last check at the client boundary: price-free viewers get no price key at all, MRP-only viewers no DP key.
   const showcase = guardPricePayload(showcaseProps, payloadAccess(viewer), 'showcase');
   const quote = await quoteTargetFor(viewer, detail.id);
-  const showPriceToggle = Boolean(viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
+  const showPriceToggle = Boolean(!presenting && viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-8">
@@ -71,6 +72,7 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
         initialSku={initialSku}
         mode={mode}
         {...(quote ? { quote } : {})}
+        {...(presenting ? { presenting } : {})}
       />
 
       <section className="grid gap-8 border-t border-line pt-8 md:grid-cols-2 md:gap-12">
@@ -80,9 +82,11 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
           </h2>
           <table aria-labelledby="specs-h" className="w-full text-sm">
             <tbody className="divide-y divide-line border-t border-line">
-              <SpecRow label="Product code">
-                <span className="tracking-[0.04em] tabular-nums">{detail.sku_code}</span>
-              </SpecRow>
+              {presenting ? null : (
+                <SpecRow label="Product code">
+                  <span className="tracking-[0.04em] tabular-nums">{detail.sku_code}</span>
+                </SpecRow>
+              )}
               {detail.pieces_per_set > 1 ? (
                 <SpecRow label="Pieces per set">
                   <span className="tabular-nums">{detail.pieces_per_set}</span>

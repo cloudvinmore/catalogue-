@@ -3,12 +3,15 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronDown, LayoutGrid, MonitorPlay } from 'lucide-react';
+import { ChevronDown, EyeOff, LayoutGrid, MonitorPlay, Presentation } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
+import { setPresentMode } from '@/app/(internal)/actions';
+import { showFlash } from '@/components/flash';
 import { SETTLE } from '@/components/motion/presets';
 import { NavIcon } from '@/components/nav-links';
 import { autoKioskOn, KIOSK_RETURN_KEY, setAutoKiosk } from '@/lib/kiosk-shared';
 import { isActive, type NavItem } from '@/lib/nav';
+import { presentAllows, type PresentPrices } from '@/lib/present-shared';
 import { cn } from '@/lib/utils';
 
 /**
@@ -16,8 +19,9 @@ import { cn } from '@/lib/utils';
  * and the "Manage" pages (admin for the owner; Products, QR stickers and Staff photos for catalogue and media editors). Same on
  * every screen size, since the sidebar is gone. Lists only what `navPlacement` puts here, which already follows the person's flags.
  * With `kiosk` (view_catalogue) it also launches the Showroom Kiosk and holds this device's auto-start switch.
+ * With `present` (view_mrp too) it starts Present mode, with MRP or without prices.
  */
-export function ShellMenu({ more, manage, kiosk = false }: { more: NavItem[]; manage: NavItem[]; kiosk?: boolean }) {
+export function ShellMenu({ more, manage, kiosk = false, present = false }: { more: NavItem[]; manage: NavItem[]; kiosk?: boolean; present?: boolean }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -94,11 +98,52 @@ export function ShellMenu({ more, manage, kiosk = false }: { more: NavItem[]; ma
             className="absolute top-full right-0 z-50 mt-2 max-h-[70dvh] w-64 origin-top-right divide-y divide-line overflow-y-auto overscroll-contain rounded-card border border-line bg-surface p-1.5 shadow-float"
           >
             {group(more.length || kiosk ? 'Manage' : null, manage)}
+            {present ? <PresentGroup /> : null}
             {kiosk ? <KioskGroup /> : null}
             {group(manage.length || kiosk ? 'Go to' : null, more)}
           </m.div>
         ) : null}
       </AnimatePresence>
+    </div>
+  );
+}
+
+const PRESENT_CHOICES: { prices: PresentPrices; label: string; Icon: typeof EyeOff }[] = [
+  { prices: 'mrp', label: 'Present with MRP', Icon: Presentation },
+  { prices: 'none', label: 'Present without prices', Icon: EyeOff },
+];
+
+/** Turn the screen to the customer. A full page load afterwards, so nothing loaded for staff stays in the browser's router. */
+function PresentGroup() {
+  const [busy, setBusy] = useState(false);
+
+  async function present(prices: PresentPrices) {
+    setBusy(true);
+    try {
+      const res = await setPresentMode(true, prices);
+      if (!res.ok) throw new Error(res.error);
+      window.location.replace(presentAllows(window.location.pathname) ? window.location.pathname + window.location.search : '/catalogue');
+    } catch {
+      setBusy(false);
+      showFlash('Could not start Present mode. Check the connection and try again.');
+    }
+  }
+
+  return (
+    <div className="py-1">
+      <p className="micro px-3 pt-1.5 pb-1 text-muted">Present mode</p>
+      {PRESENT_CHOICES.map(({ prices, label, Icon }) => (
+        <button
+          key={prices}
+          type="button"
+          disabled={busy}
+          onClick={() => void present(prices)}
+          className="flex min-h-11 w-full items-center gap-3 rounded-field px-3 text-left text-sm font-medium text-ink-2 transition-colors hover:bg-tint/70 hover:text-ink disabled:opacity-60"
+        >
+          <Icon className="size-[18px]" strokeWidth={1.6} aria-hidden />
+          {label}
+        </button>
+      ))}
     </div>
   );
 }

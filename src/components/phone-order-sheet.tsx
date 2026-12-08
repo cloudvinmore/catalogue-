@@ -34,7 +34,7 @@ type SessionChannel = (typeof SESSION_CHANNELS)[number]['id'];
 const fmtDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 
 /** What was typed: a mobile (+91, spaces and a leading 0 dropped), a GSTIN, or a name. */
-function read(query: string): { kind: 'mobile' | 'gstin' | 'name' | 'none'; value: string } {
+export function readCustomerQuery(query: string): { kind: 'mobile' | 'gstin' | 'name' | 'none'; value: string } {
   const text = query.trim();
   const compact = text.replace(/[\s-]/g, '');
   const digits = compact.replace(/^\+91/, '').replace(/^0/, '');
@@ -87,7 +87,7 @@ export function CallerPanel({
   );
   const label = anyChannel ? 'Customer name, mobile or GSTIN' : "Caller's mobile, GSTIN or name";
   const sequence = useRef(0);
-  const typed = read(query);
+  const typed = readCustomerQuery(query);
   const key = `${typed.kind}|${typed.value}`;
 
   useEffect(() => {

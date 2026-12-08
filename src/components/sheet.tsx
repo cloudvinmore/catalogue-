@@ -54,7 +54,9 @@ export function Sheet({
       ref={ref}
       aria-labelledby={titleId}
       aria-describedby={note ? noteId : undefined}
-      onClose={onClose}
+      onClose={(e) => {
+        if (e.target === e.currentTarget) onClose(); // not a sheet opened from inside this one (React bubbles `close`)
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose(); // a tap on the backdrop
       }}

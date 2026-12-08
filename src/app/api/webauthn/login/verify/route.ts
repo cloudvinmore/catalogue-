@@ -7,6 +7,7 @@ import { parsePortal, roleAllowedInPortal } from '@/lib/auth/portal';
 import { effectivePermissions, getHomeRouteForUser } from '@/lib/auth/permissions';
 import type { UserRole } from '@/lib/types';
 import { deactivateVisit } from '@/lib/customer-session';
+import { clearPresentMode } from '@/lib/present';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
@@ -113,6 +114,7 @@ export async function POST(req: Request) {
     return fail('Could not start your session. Use your password instead.', 500);
   }
   await deactivateVisit(); // never inherit the previous person's active customer on a shared device
+  await clearPresentMode();
   const role = profile.role as UserRole;
   const home = getHomeRouteForUser({ role, permissions: effectivePermissions(role, profile.department, profile.permissions) });
   let target = next ? safeNextPath(next, home) : home;

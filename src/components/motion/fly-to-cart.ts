@@ -1,30 +1,33 @@
 /**
  * The add-to-quote flight: a small luminous orb leaves the button and arcs into the draft counter in the customer strip
- * (`[data-cart-target]`), then `indfurn:cart-land` fires so the counter can glow. Web Animations API on a throwaway element:
+ * (`[data-cart-target]`), then `indfurn:cart-land` fires so the counter can glow. The shortlist uses the same flight into
+ * its own count (`SHORTLIST_TARGET`), which does not fire the draft counter's event. Web Animations API on a throwaway element:
  * no bundle, no React render, transform and opacity only. The orb takes the button's own palette (VESLA terracotta, Wonderwud
  * forest and brass). Reduced motion, or no visible counter, skips the flight and only fires the landing.
  */
 export const CART_LAND_EVENT = 'indfurn:cart-land';
+export const SHORTLIST_TARGET = '[data-shortlist-target]';
+const CART_TARGET = '[data-cart-target]';
 
 const FLIGHT_MS = 560;
 const ORB = 18;
 
-function land() {
-  window.dispatchEvent(new CustomEvent(CART_LAND_EVENT));
+function land(selector: string) {
+  if (selector === CART_TARGET) window.dispatchEvent(new CustomEvent(CART_LAND_EVENT));
 }
 
-function visibleTarget(): DOMRect | null {
-  for (const el of document.querySelectorAll<HTMLElement>('[data-cart-target]')) {
+function visibleTarget(selector: string): DOMRect | null {
+  for (const el of document.querySelectorAll<HTMLElement>(selector)) {
     const r = el.getBoundingClientRect();
     if (r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight) return r;
   }
   return null;
 }
 
-export function flyToCart(from: HTMLElement | null) {
-  if (!from || typeof from.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return land();
-  const target = visibleTarget();
-  if (!target) return land();
+export function flyToCart(from: HTMLElement | null, selector: string = CART_TARGET) {
+  if (!from || typeof from.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return land(selector);
+  const target = visibleTarget(selector);
+  if (!target) return land(selector);
 
   const a = from.getBoundingClientRect();
   const x0 = a.left + a.width / 2 - ORB / 2;
@@ -70,7 +73,7 @@ export function flyToCart(from: HTMLElement | null) {
   const flight = orb.animate(frames, { duration: FLIGHT_MS, easing: 'cubic-bezier(0.45, 0, 0.25, 1)', fill: 'forwards' });
   const done = () => {
     orb.remove();
-    land();
+    land(selector);
   };
   flight.onfinish = done;
   flight.oncancel = done;

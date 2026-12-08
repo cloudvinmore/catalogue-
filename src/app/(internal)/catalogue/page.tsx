@@ -6,7 +6,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { brandSplitAllowed, getBrandView, getCategoryChips, getHeroBannerUrl, getViewer, listCatalogue, type Viewer } from '@/lib/catalogue';
 import { canAccess } from '@/lib/auth/permissions';
 import { canOpen } from '@/lib/nav';
-import { BRAND_VIEW_LABEL, themeForView, type BrandView, type CatalogueSort } from '@/lib/catalogue-shared';
+import { BRAND_SWITCH_ITEMS, BRAND_VIEW_LABEL, themeForView, type BrandView, type CatalogueSort } from '@/lib/catalogue-shared';
 import { BrandSwitcher } from '@/components/brand-switcher';
 import { BrandThemeSync } from '@/components/brand-theme-sync';
 import { CatalogueChooser, type ChooserPreview } from '@/components/catalogue-chooser';
@@ -22,34 +22,23 @@ export const dynamic = 'force-dynamic';
 
 const PAGE = 36;
 
-/** VESLA and Wonderwud views always include General (agency) products; General only is its own view. */
-const VIEWS: { view: BrandView; dot?: string }[] = [
-  { view: 'BOTH' },
-  { view: 'WESTLA', dot: 'bg-brand-vesla' },
-  { view: 'WONDERWOOD', dot: 'bg-brand-wonderwud' },
-  { view: 'GENERAL', dot: 'bg-brand-general' },
-];
-
 type Search = { brand?: string; q?: string; cat?: string; show?: string; sort?: string };
 
-const CHOOSER_VIEWS = ['WESTLA', 'WONDERWOOD', 'BOTH', 'GENERAL'] as const satisfies readonly BrandView[];
+const CHOOSER_VIEWS = ['WESTLA', 'WONDERWOOD', 'GENERAL'] as const satisfies readonly BrandView[];
 
 /**
- * Photos and counts for the chooser: the owner's hero banner for VESLA / Wonderwud when one is set, else the collection's first
- * product photo; three product photos per tile; piece counts from the category RPC. Only image URLs and counts leave this
- * function (listCatalogue already runs the price guard; no price is passed on).
+ * Photos and counts for the chooser's three portals: the pool's own Home banner when one is set, else its first product photo;
+ * piece counts from the category RPC. Only image URLs and counts leave this function (listCatalogue already runs the price
+ * guard; no price is passed on).
  */
-async function chooserPreviews(viewer: Viewer, allBrands: ReturnType<typeof listCatalogue>): Promise<Record<(typeof CHOOSER_VIEWS)[number], ChooserPreview>> {
-  const [banners, lists, chips] = await Promise.all([
-    Promise.all([getHeroBannerUrl('WESTLA'), getHeroBannerUrl('WONDERWOOD')]),
-    // The All brands tile is the first pieces of the list shown below the chooser: not read a second time.
-    Promise.all(CHOOSER_VIEWS.map((v) => (v === 'BOTH' ? allBrands : listCatalogue(viewer, { view: v, limit: 4 })))),
-    Promise.all(CHOOSER_VIEWS.map((v) => getCategoryChips(v))),
-  ]);
-  const entries = CHOOSER_VIEWS.map((v, i) => {
-    const photos = lists[i].cards.map((c) => c.heroUrl).filter((u): u is string => Boolean(u));
-    return [v, { image: (i < 2 ? banners[i] : null) ?? photos[0] ?? null, thumbs: photos.slice(0, 3), count: chips[i].reduce((n, c) => n + c.products, 0) }] as const;
-  });
+async function chooserPreviews(viewer: Viewer): Promise<Record<(typeof CHOOSER_VIEWS)[number], ChooserPreview>> {
+  const entries = await Promise.all(
+    CHOOSER_VIEWS.map(async (v) => {
+      const [banner, list, chips] = await Promise.all([getHeroBannerUrl(v), listCatalogue(viewer, { view: v, limit: 4 }), getCategoryChips(v)]);
+      const image = banner ?? list.cards.find((c) => c.heroUrl)?.heroUrl ?? null;
+      return [v, { image, count: chips.reduce((n, c) => n + c.products, 0) }] as const;
+    }),
+  );
   return Object.fromEntries(entries) as Record<(typeof CHOOSER_VIEWS)[number], ChooserPreview>;
 }
 
@@ -69,11 +58,14 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
   // A search, the list under the chooser or "View all" must not hide new stock behind a remembered brand: all brands
   // unless one is in the address.
   const listView: BrandView = !sp.brand && (q || choosing || (sp.sort && !viewer.customer)) ? 'BOTH' : view;
-  // While choosing, listView is BOTH with no search or category, newest first: the same rows the All brands tile shows.
-  const list = listCatalogue(viewer, { view: listView, q, category: cat, limit, sort });
-  const [{ cards, hasMore }, categories, previews] = await Promise.all([list, getCategoryChips(listView), choosing ? chooserPreviews(viewer, list) : null]);
-  const showPriceToggle = Boolean(viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
-  const showVisitHint = Boolean(!viewer.customer && canOpen(viewer.profile, '/customers/new'));
+  const [{ cards, hasMore }, categories, previews] = await Promise.all([
+    listCatalogue(viewer, { view: listView, q, category: cat, limit, sort }),
+    getCategoryChips(listView),
+    choosing ? chooserPreviews(viewer) : null,
+  ]);
+  const presenting = viewer.present !== null;
+  const showPriceToggle = Boolean(!presenting && viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
+  const showVisitHint = Boolean(!presenting && !viewer.customer && canOpen(viewer.profile, '/customers/new'));
   const heading = !split ? 'All products' : choosing ? 'Catalogue' : BRAND_VIEW_LABEL[listView];
 
   const href = (patch: Partial<Search>) => {
@@ -104,12 +96,14 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href={viewer.customer ? `/catalogue/lookbook?customerId=${viewer.customer.customerId}` : '/catalogue/lookbook'}
-            className={buttonVariants({ variant: 'outline', size: 'sm' })}
-          >
-            <BookOpen className="size-4" aria-hidden /> Lookbook PDF
-          </Link>
+          {presenting ? null : (
+            <Link
+              href={viewer.customer ? `/catalogue/lookbook?customerId=${viewer.customer.customerId}` : '/catalogue/lookbook'}
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            >
+              <BookOpen className="size-4" aria-hidden /> Lookbook PDF
+            </Link>
+          )}
           {showPriceToggle && viewer.priceMode ? (
             <PriceModeToggle mode={viewer.priceMode} lockReason={viewer.lockReason} segment={viewer.customer?.segment} />
           ) : null}
@@ -120,7 +114,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
         <CatalogueChooser current={view} previews={previews} />
       ) : (
         <div className="flex flex-col gap-2">
-          <BrandSwitcher current={listView} items={VIEWS.map((v) => ({ view: v.view, label: BRAND_VIEW_LABEL[v.view], href: href({ brand: v.view }), dot: v.dot }))} />
+          <BrandSwitcher current={listView} items={BRAND_SWITCH_ITEMS.map((v) => ({ view: v.view, label: BRAND_VIEW_LABEL[v.view], href: href({ brand: v.view }), dot: v.dot }))} />
           {listView === 'WESTLA' || listView === 'WONDERWOOD' ? (
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
               {listView === 'WESTLA' ? (
@@ -177,7 +171,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
                 <Link href={href({ q: undefined })} className={buttonVariants()}>
                   Clear search
                 </Link>
-                {canOpen(viewer.profile, '/scan') ? (
+                {!presenting && canOpen(viewer.profile, '/scan') ? (
                   <Link href="/scan" className={buttonVariants({ variant: 'outline' })}>
                     <ScanLine aria-hidden /> Scan QR
                   </Link>
@@ -216,7 +210,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
             icon={<PackageOpen />}
             title="No products here yet"
             actions={
-              canOpen(viewer.profile, '/admin/products/new') ? (
+              !presenting && canOpen(viewer.profile, '/admin/products/new') ? (
                 <Link href="/admin/products/new" className={buttonVariants()}>
                   Add a product
                 </Link>

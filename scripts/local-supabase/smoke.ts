@@ -2560,16 +2560,15 @@ async function main() {
       check('P2 retail add to draft stores tier MRP and the MRP price, with a dealer cookie set', added.res.status === 200 && addedOrder?.pricing_tier === 'MRP' && Number(addedLine?.base_unit_price) === mrpBase, { status: added.res.status, addedOrder, addedLine });
       await svc.from('orders_quotes').update({ status: 'CANCELLED' }).eq('id', added.out.orderId ?? '');
 
-      // customer view is retired: no entry point, and a leftover cookie changes nothing and is dropped
-      const leftover = `${salesCk}; ${b2bVisit}; indfurn_present=old.cookie.value.sig`;
-      const leftoverRes = await call('/catalogue?brand=BOTH', { cookie: leftover });
-      const leftoverHtml = await leftoverRes.text();
-      const leftoverOrders = await call('/orders', { cookie: leftover });
+      // Present mode (Batch 3B): an unsigned cookie changes no price view; a cookie of its shape only closes staff doors
+      const forged = `${salesCk}; ${b2bVisit}; indfurn_present=present:mrp:4102444800.forged`;
+      const forgedRes = await call('/catalogue?brand=BOTH', { cookie: forged });
+      const forgedHtml = await forgedRes.text();
+      const forgedOrders = await call('/orders', { cookie: forged });
       check(
-        'P2 customer view is gone: no "Customer view" control, a leftover indfurn_present cookie is dropped and /orders still opens',
-        leftoverHtml.includes('aria-label="Price view"') && !leftoverHtml.includes('Customer view') && !leftoverHtml.includes('Staff exit') &&
-          leftoverRes.headers.getSetCookie().some((c) => c.startsWith('indfurn_present=;')) && leftoverOrders.status === 200,
-        { cookies: leftoverRes.headers.getSetCookie(), orders: leftoverOrders.status },
+        'P2 an unsigned present cookie never presents (price switch stays) and can only close /orders',
+        forgedHtml.includes('aria-label="Price view"') && !forgedHtml.includes('Stop presenting') && forgedOrders.status >= 300 && forgedOrders.status < 400,
+        { orders: forgedOrders.status },
       );
     }
 

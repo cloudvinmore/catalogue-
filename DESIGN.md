@@ -173,14 +173,13 @@ Each action has one obvious home per viewport:
 
 - **Buttons**: pill-shaped, `primary` fill or `surface` outline, 44px tall (36px `sm` only inside dense rows), press scales to 0.97 (0.98 for `lg`).
 - **Chips and filter pills**: pill-shaped; the active one carries the `primary` fill on a gliding indicator (one `layoutId` per row).
-- **Brand switcher**: one segmented rail (`surface`, hairline, `shadow-contact`) with a gliding `primary` pill; scrolls sideways on a phone and keeps the active segment centred.
-- **Catalogue chooser** (quick reference, no visit): VESLA and Wonderwud as two tall photographic portals (300px, 380px from `sm`,
-  460px from `lg`; `gallery` radius; each in its own palette). The photo is the collection's Home banner, else its first product photo,
-  else a light study in the palette's primary and gold; a bottom scrim keeps the serif name (VESLA spaced caps, Wonderwud lowercase
-  serif), the tagline and "Includes General" on `on-scrim` at AA. A `glass-scrim` piece count sits top left, a `glass-scrim` Explore
-  pill bottom right. Hover: the card lifts 6px and glows in its accent (terracotta, or brass for Wonderwud), the photo zooms to 105%
-  over 1.4s, the ring turns the accent, title and pill rise. All brands and General collection sit below as white panel cards with
-  three overlapping thumbnails, the serif name, the piece count and an arrow that glides. Data passed in: photo URLs and counts only, never a price.
+- **Brand switcher**: one segmented rail (`surface`, hairline, `shadow-contact`) with a gliding `primary` pill; scrolls sideways on a phone and keeps the active segment centred. Home and the catalogue use the same rail, the same labels and order (`BRAND_SWITCH_ITEMS`), all in Plus Jakarta; no per-brand lettering.
+- **Catalogue chooser** (quick reference, no visit): three photographic portals, `gallery` radius, each in its own palette. VESLA and
+  Wonderwud stand side by side at every width, 375px included (270px tall, 380px from `sm`, 460px from `lg`); General lies full width
+  below (180 / 220 / 260px). No "All brands" tile. The photo is the collection's Home banner, else a product photo, else a light study in
+  the palette; a bottom scrim keeps the serif name (VESLA spaced caps, Wonderwud serif) and tagline on `on-scrim` at AA. A `glass-scrim`
+  piece count sits top left, an Explore pill at the foot. Hover: lift 6px, accent glow, photo to 105% over 1.4s. Photo URLs and counts
+  only, never a price.
 - **Sign-in doors**: the INDFURN wordmark, caption and card arrive once (`door-in`); the owner door's double mat is brass (`gold` 45% / 25%), the staff door's a neutral hairline.
 - **Dock**: `glass` + `shadow-float`, `gallery` radius, inset 12px from the screen edges (a centred pill from `lg`). The active tab sits on a soft capsule
   (`primary` at 9% + `shadow-sheen`) that glides between tabs; its icon takes `primary`, its label stays `ink` (AA over any content).
@@ -192,8 +191,15 @@ Each action has one obvious home per viewport:
   buttons, selects, summaries, `label[for]`, checkbox and radio inputs, `.cursor-pointer`, `[data-cursor]`): a classic white gloved
   hand with a thick black outline, a white halo and three lines on the back. Text fields keep the I-beam, disabled controls
   `not-allowed`, and other cursor utilities (crosshair) win. No JavaScript, no motion, no hover states beyond the swap.
-- **Hero controls**: `glass-scrim` pill (Explore collection) and dots on phones; on tablets and desktop a small `glass-scrim` capsule
-  holds the slide progress (light fill on a faint track).
+- **Hero controls**: one `glass-scrim` **Explore** pill on every screen size (to `/catalogue?brand=<view>`), swipe, and dots on phones or
+  a small `glass-scrim` progress capsule from `md`. No arrow buttons and no slide counter. A pool shows only its own banners (BOTH with
+  none of its own mixes VESLA and Wonderwud); with none, a typographic panel in that brand's palette, also on Home. No stock photo ever
+  stands in for a brand.
+- **Photo lightbox** (`product-lightbox.tsx`): a native `<dialog>` on `scrim`: counter, zoom and close on top, the photo, thumbnails below.
+  Swipe, double tap to 2.5x, pinch to 4x, pan while zoomed, arrow keys and Escape.
+- **Shortlist** (`shortlist.tsx`): one floating `glass` bar above the dock (count, Compare, Lookbook PDF, Make quotation); two rows on a
+  phone, one from `sm`, with room kept under the page. From `md` a count also sits in the top bar. The orb flies to the visible count.
+- **Present mode**: brand mark and one `primary` **Stop presenting** pill; no dock, customer strip, search, codes or actions.
 - **Product cards** (`data-cursor="view"`): a square photo cropped low (`object-[50%_82%]`: brochure shots carry their headline at the top) on a `tint` mat with a neutral 10% black inset photo edge (gold on hover), then the name (two lines max), the price (DP with MRP beside it for dealers) and finish dots. In the All brands view a `glass` `BrandBadge` sits top left on the photo. No arrow chip. Hover: the tile lifts 6px, the photo
   zooms to 106% over 500ms and its shadow blooms from `contact` to `lift`.
 - **Ledgers** (orders, customers, claims; `LedgerPanel` in `src/components/ledger.tsx`): one `surface` panel, `panel` radius, a quiet `micro` month caption on a `tint` band over each group, rows split by `line` hairlines. The document number (customer name on Customers) is the anchor in bold; amounts sit right-aligned in `tabular-nums`; metadata is muted. Statuses are a small dot and the word (`StatusDot`); only **PI locked** and **Paid in full** are filled badges. Never a stack of separately bordered boxes.
@@ -202,10 +208,8 @@ Each action has one obvious home per viewport:
   counts, a "Showing x of y" line with Reset filters, and an `EmptyState` with a clear button. Products renders 40 rows at a time.
 - **Staff photos studio**: a contact sheet of 4:5 portraits (`PortraitFrame`, the ID card's proportion, faces kept high), a dashed initials frame for a missing photo, name, Staff ID and a photo status dot under each; tapping opens the `Sheet`.
 - **Staff credential** (`Credential` in `src/components/staff/credential.tsx`): the public `/id/<token>` page and the `/account` preview render the same card, so staff see what outsiders see. Frosted `glass` on a soft CSS backdrop (`credential-backdrop`: alabaster with brass and shade light pools), `gallery` radius, brass hairline plus an inner brass mat, 4:5 portrait, details in a hairline list. One brass-tinted light sweep (900ms) on the public page only. It never links into the app.
-- **Quote card** (product page): in the normal flow, never fixed or sticky. Unit, quantity stepper and line total in one row, Discount as an in-flow disclosure, then the full-width "Add to draft" button.
-  A save turns it `ok` green with "Added to quote" / "Quote updated" for 1.6s and sends the orb to the draft counter (`CartCount`, the
-  bag pill in the customer strip, `data-cart-target`).
-- **Home quick start**: one bar with a Walk-in | Phone call segmented pill; Phone call shows the caller panel inline (continue draft, start phone order, repeat a recent order, call or WhatsApp).
+- **Add to quote** (product page): a button beside Add to shortlist, only with a customer in session; it sends the orb to the draft counter (`CartCount`, `data-cart-target`).
+- **Home quick start**: one customer search; the matched card asks Showroom / Phone / Expo and starts the session.
 - **Password fields**: `PasswordInput` everywhere (eye / eye-off toggle on the right, 44px target, `aria-pressed`).
 - **Inputs**: 44px, 12px radius, `field` outline, `primary` focus ring at 14% opacity.
 - **Strips and sheets**: the account menu, sheets and install sheet float on `surface` with `shadow-float`.

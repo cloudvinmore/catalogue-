@@ -15,6 +15,7 @@ export async function POST(req: Request) {
   if (!parsed.success) return json({ ok: false, error: 'Check the quantity and discount.' }, 400);
   const viewer = await getViewer();
   if (!viewer) return json({ ok: false, error: 'Your session has ended. Sign in again.' }, 401);
+  if (viewer.present) return json({ ok: false, error: 'Stop presenting before adding to a quote.' }, 403);
   try {
     // The response carries no prices: a dealer price must never travel back to a screen the customer may be watching.
     const r = await addItemToDraft(viewer, parsed.data);

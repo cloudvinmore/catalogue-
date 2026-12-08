@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { DRAFT_KEPT_MESSAGE, LOCK_MESSAGE, type ExitReason } from '@/lib/idle';
 import { DRAFT_FLAG, anyDraft } from '@/lib/form-draft';
+import { clearShortlist } from '@/lib/shortlist-storage';
 
 /**
- * On both sign-in doors: forgets old activity times (so a fresh sign-in starts a fresh clock), says why the screen locked,
+ * On both sign-in doors: forgets old activity times (so a fresh sign-in starts a fresh clock) and the last person's shortlist, says why the screen locked,
  * and when a form draft was kept on this device, that it will come back for the same person. Drafts themselves are NOT read
  * or purged here: the app shell purges other people's drafts once the next person is signed in (src/lib/form-draft.ts).
  */
@@ -16,6 +17,7 @@ export function LockedNote({ reason }: { reason: ExitReason | null }) {
     for (const key of Object.keys(sessionStorage)) if (key.startsWith('indfurn_last_active:')) sessionStorage.removeItem(key);
     if (reason && sessionStorage.getItem(DRAFT_FLAG) && anyDraft(sessionStorage)) setKept(true);
     sessionStorage.removeItem(DRAFT_FLAG);
+    clearShortlist();
   }, [reason]);
   if (!reason) return null;
   return (

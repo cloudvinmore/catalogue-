@@ -8,7 +8,8 @@ import { getPendingCounts } from '@/lib/pending';
 import { NO_PENDING } from '@/lib/pending-shared';
 import { buttonVariants } from '@/components/ui/button';
 import { brandSplitAllowed, getBrandView, getCategoryChips, getHeroBannerSlides, getViewer, listCatalogue, type Viewer } from '@/lib/catalogue';
-import { BRAND_VIEW_LABEL, categoryHref, type BrandView } from '@/lib/catalogue-shared';
+import { BRAND_SWITCH_ITEMS, BRAND_VIEW_LABEL, categoryHref, type BrandView } from '@/lib/catalogue-shared';
+import { BrandSwitcher } from '@/components/brand-switcher';
 import { getCustomerBarFacts, listHandedVisits } from '@/lib/customers';
 import { listTodayFollowups } from '@/lib/followups';
 import { getDailyPulse } from '@/lib/pulse';
@@ -52,11 +53,14 @@ const manage: Action[] = [
   { href: '/admin/settings', label: 'Settings', icon: Settings, cap: 'manageSettings' },
 ];
 
-const QUICK_BRANDS: { view: BrandView; label: string }[] = [
-  { view: 'WESTLA', label: BRAND_VIEW_LABEL.WESTLA },
-  { view: 'WONDERWOOD', label: BRAND_VIEW_LABEL.WONDERWOOD },
-  { view: 'BOTH', label: 'All' },
-];
+/** The same rail, order and labels as the catalogue's switcher. */
+function HomeBrandSwitcher({ view }: { view: BrandView }) {
+  return (
+    <div className="max-w-full min-w-0">
+      <BrandSwitcher current={view} items={BRAND_SWITCH_ITEMS.map((b) => ({ view: b.view, label: BRAND_VIEW_LABEL[b.view], href: `/catalogue?brand=${b.view}`, dot: b.dot }))} />
+    </div>
+  );
+}
 
 function greeting(): string {
   const hour = Number(new Intl.DateTimeFormat('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date())) % 24;
@@ -144,9 +148,26 @@ function ToolPill({ action }: { action: Action }) {
   );
 }
 
+/** Present mode: the furniture only. No names, queues, customers, figures or tools. */
+async function PresentingHome({ viewer }: { viewer: Viewer }) {
+  if (!can(viewer.profile, 'catalogue')) return null;
+  const view = await getBrandView();
+  const hero = await getHeroBannerSlides(view);
+  return (
+    <div className="flex flex-col gap-6">
+      {brandSplitAllowed(viewer) ? <HomeBrandSwitcher view={view} /> : null}
+      <HomeHero view={view} slides={hero.slides} delayMs={hero.delayMs} />
+      <Suspense fallback={<RecentSkeleton />}>
+        <RecentSection viewer={viewer} />
+      </Suspense>
+    </div>
+  );
+}
+
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {
   const [{ denied }, viewer] = await Promise.all([searchParams, getViewer()]);
   if (!viewer) redirect('/login');
+  if (viewer.present) return <PresentingHome viewer={viewer} />;
   const { profile } = viewer;
   const first = profile.full_name.split(/\s+/)[0];
   const roleSubtitle = profile.designation ?? ROLE_LABEL[profile.role];
@@ -215,7 +236,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
         {deniedNote}
 
-        {hero ? <HomeHero view={view} slides={hero.slides} delayMs={hero.delayMs} isCustom={hero.isCustom} href="/catalogue" /> : null}
+        {hero ? <HomeHero view={view} slides={hero.slides} delayMs={hero.delayMs} /> : null}
 
         <PendingBanner counts={waiting} />
 
@@ -273,7 +294,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   const [waiting, hero] = await Promise.all([pendingRead, browse ? getHeroBannerSlides(view) : null]);
 
-  const exploreHref = viewer.customer ? `/catalogue?brand=${view}` : '/catalogue';
+  const catalogueHref = viewer.customer ? `/catalogue?brand=${view}` : '/catalogue';
 
   // "Add customer" sits in the customer bar below the hero, so it is not repeated in the quick links.
   const quickTools = placed(tools.filter((a) => can(profile, a.cap) && !(canCustomers && a.href === '/customers/new')));
@@ -296,25 +317,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
 
         {browse ? (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            {brandSplitAllowed(viewer) ? (
-              <div translate="no" className="flex items-center gap-1.5">
-                {QUICK_BRANDS.map((b) => (
-                  <Link
-                    key={b.view}
-                    href={`/catalogue?brand=${b.view}`}
-                    className={cn(
-                      'press hit-44 inline-flex h-10 items-center rounded-full border px-4 text-[13px]',
-                      view === b.view
-                        ? 'border-primary bg-primary font-semibold text-on-primary'
-                        : 'border-line bg-surface font-medium text-ink-2 hover:bg-tint hover:text-ink',
-                    )}
-                  >
-                    {b.label}
-                  </Link>
-                ))}
-              </div>
-            ) : null}
+          <div className="flex max-w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+            {brandSplitAllowed(viewer) ? <HomeBrandSwitcher view={view} /> : null}
             <ToolPill action={{ href: '/kiosk', label: 'Showroom Kiosk', icon: MonitorPlay, cap: 'catalogue' }} />
           </div>
         ) : null}
@@ -329,7 +333,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       ) : null}
 
       {browse && hero ? (
-        <HomeHero view={view} slides={hero.slides} delayMs={hero.delayMs} isCustom={hero.isCustom} href={exploreHref} />
+        <HomeHero view={view} slides={hero.slides} delayMs={hero.delayMs} />
       ) : (
         <h1 className="page-title">{roleSubtitle}</h1>
       )}
@@ -386,7 +390,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       {canCustomers ? (
         <Suspense fallback={<CustomerBarSkeleton />}>
-          <CustomerBarSection viewer={viewer} catalogueHref={exploreHref} />
+          <CustomerBarSection viewer={viewer} catalogueHref={catalogueHref} />
         </Suspense>
       ) : null}
 

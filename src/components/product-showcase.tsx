@@ -5,8 +5,9 @@ import Link from 'next/link';
 import { ImageOff, Pencil } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { AddToQuote, type QuoteTarget } from '@/components/add-to-quote';
-import { CompareToggle } from '@/components/compare-tray';
 import { EASE_ARCH, GLIDE } from '@/components/motion/presets';
+import { ProductLightbox } from '@/components/product-lightbox';
+import { ShortlistToggle } from '@/components/shortlist';
 import { formatBrandLabel, type DetailVariant, type Price, type ProductDetail } from '@/lib/catalogue-shared';
 import { formatINR, gstBasisLabel } from '@/lib/money';
 import { buttonVariants } from '@/components/ui/button';
@@ -18,6 +19,8 @@ type Props = {
   mode: 'warehouse' | 'sales' | 'admin';
   /** Order handlers with a customer in session only (otherwise the key is simply absent). */
   quote?: QuoteTarget;
+  /** Present mode: product and colour codes stay off the screen. */
+  presenting?: boolean;
 };
 
 /**
@@ -28,7 +31,7 @@ type Props = {
  * new photos crossfade in over 300ms while settling from 101.5% to 100%, and the finish name and price swap with a soft fade.
  * Under reduced motion the ring jumps and the photos only crossfade (MotionConfig reducedMotion="user").
  */
-export function ProductShowcase({ product, initialSku, mode, quote }: Props) {
+export function ProductShowcase({ product, initialSku, mode, quote, presenting = false }: Props) {
   const startIndex = Math.max(0, product.variants.findIndex((v) => v.variant_sku === initialSku));
   const [index, setIndex] = useState(startIndex);
   const active: DetailVariant | undefined = product.variants[index];
@@ -61,7 +64,7 @@ export function ProductShowcase({ product, initialSku, mode, quote }: Props) {
         <div className="flex flex-col gap-6 md:pt-1">
           <div className="flex flex-col gap-2.5">
             <p className="text-xs font-medium tracking-[0.02em] text-muted tabular-nums" translate="no">
-              {`${formatBrandLabel(product.brand)} · ${sku}`}
+              {presenting ? formatBrandLabel(product.brand) : `${formatBrandLabel(product.brand)} · ${sku}`}
             </p>
             <h1 className="font-display text-3xl leading-[1.02] font-bold tracking-[-0.03em] text-ink sm:text-4xl">{product.name}</h1>
           </div>
@@ -83,7 +86,7 @@ export function ProductShowcase({ product, initialSku, mode, quote }: Props) {
                     type="button"
                     role="radio"
                     aria-checked={i === index}
-                    aria-label={`${v.color_name} (${v.variant_sku})`}
+                    aria-label={presenting ? v.color_name : `${v.color_name} (${v.variant_sku})`}
                     title={v.color_name}
                     onClick={() => pick(i)}
                     className={cn('press-sm relative size-12 rounded-card ring-1 ring-ink/15 transition-shadow duration-200', i !== index && 'hover:ring-gold/50')}
@@ -104,7 +107,7 @@ export function ProductShowcase({ product, initialSku, mode, quote }: Props) {
           ) : null}
 
           <div className="flex flex-wrap gap-2.5 pt-1 empty:hidden">
-            <CompareToggle
+            <ShortlistToggle
               variant="button"
               item={{
                 id: product.id,
@@ -112,6 +115,7 @@ export function ProductShowcase({ product, initialSku, mode, quote }: Props) {
                 name: product.name,
                 brand: product.brand,
                 heroUrl: (product.variants.find((v) => v.is_hero && v.images.length) ?? product.variants.find((v) => v.images.length))?.images[0] ?? null,
+                variantId: active?.id,
               }}
             />
             {quote && active ? <AddToQuote key={active.id} target={quote} variantId={active.id} /> : null}
@@ -154,10 +158,14 @@ function PriceBlock({ price, gstRate }: { price: Price; gstRate?: number }) {
   );
 }
 
-/** Swipeable multi-angle gallery: scroll-snap track, dots, and thumbnails. Whole photo is always visible; with a mouse, hovering zooms to 160% around the pointer. */
+/**
+ * Swipeable multi-angle gallery: scroll-snap track, dots, and thumbnails. Whole photo is always visible; with a mouse, hovering
+ * zooms to 160% around the pointer. A tap or click opens the same colour's photos full screen (`ProductLightbox`).
+ */
 function Gallery({ images, alt, ringId }: { images: string[]; alt: string; /** One per colour, so the ring never glides across two galleries mid-crossfade. */ ringId: string }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(0);
+  const [open, setOpen] = useState<number | null>(null);
 
   if (images.length === 0) {
     return (
@@ -198,7 +206,14 @@ function Gallery({ images, alt, ringId }: { images: string[]; alt: string; /** O
         >
           {images.map((src, i) => (
             // Each slide clips its own zoom, so a scaled photo never widens the scroll track.
-            <span key={src} className="group/slide size-full shrink-0 snap-center overflow-hidden">
+            <button
+              key={src}
+              type="button"
+              onClick={() => setOpen(i)}
+              aria-label={`Open photo ${i + 1} full screen`}
+              aria-haspopup="dialog"
+              className="group/slide size-full shrink-0 cursor-zoom-in snap-center overflow-hidden focus-visible:-outline-offset-4"
+            >
               <img
                 src={src}
                 alt={`${alt}, photo ${i + 1} of ${images.length}`}
@@ -206,7 +221,7 @@ function Gallery({ images, alt, ringId }: { images: string[]; alt: string; /** O
                 decoding="async"
                 className="size-full origin-[var(--zx,50%)_var(--zy,50%)] object-contain transition-transform duration-500 ease-[var(--ease-arch)] motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover/slide:scale-[1.6]"
               />
-            </span>
+            </button>
           ))}
         </div>
         {images.length > 1 ? (
@@ -235,6 +250,19 @@ function Gallery({ images, alt, ringId }: { images: string[]; alt: string; /** O
             </button>
           ))}
         </div>
+      ) : null}
+      {open !== null ? (
+        <ProductLightbox
+          images={images}
+          alt={alt}
+          start={open}
+          onClose={(i) => {
+            setOpen(null);
+            // The strip underneath follows to the photo last looked at.
+            const el = trackRef.current;
+            if (el) el.scrollTo({ left: i * el.clientWidth, behavior: 'instant' });
+          }}
+        />
       ) : null}
     </div>
   );
