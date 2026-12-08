@@ -1,19 +1,17 @@
 import Link from 'next/link';
-import { Activity, ArrowUpRight, Clock3, Flame, MessageCircle, TrendingUp, Users } from 'lucide-react';
+import { Activity, ArrowUpRight, Clock3, Flame, MessageCircle, Users } from 'lucide-react';
 import { brandDot } from '@/components/ui/badge';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
-import { formatINR, whatsappLink } from '@/lib/money';
+import { whatsappLink } from '@/lib/money';
 import type { DailyPulseData } from '@/lib/pulse';
 import { cn } from '@/lib/utils';
 
 export function DailyPulseStrip({
   pulse,
-  canViewMrp,
   canCreateOrders,
   canOpenOrders,
 }: {
   pulse: DailyPulseData;
-  canViewMrp: boolean;
   canCreateOrders: boolean;
   canOpenOrders: boolean;
 }) {
@@ -39,7 +37,7 @@ export function DailyPulseStrip({
         </span>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         {/* 1. Today's visits */}
         <article className="flex flex-col justify-between gap-3 rounded-card border border-line bg-surface p-4">
           <div className="flex items-center justify-between gap-2 text-muted">
@@ -59,33 +57,7 @@ export function DailyPulseStrip({
           </div>
         </article>
 
-        {/* 2. Quote -> PI conversions this week */}
-        <article className="flex flex-col justify-between gap-3 rounded-card border border-line bg-surface p-4">
-          <div className="flex items-center justify-between gap-2 text-muted">
-            <span className="micro">PI conversions (week)</span>
-            <TrendingUp className="size-4 shrink-0 text-ok" strokeWidth={1.7} aria-hidden />
-          </div>
-          <div>
-            <p className="font-display text-3xl leading-none font-bold tracking-[-0.03em] text-ink tabular-nums">
-              {pulse.conversionsWeek.count}
-            </p>
-            <p className="mt-1 text-xs text-muted">
-              {pulse.conversionsWeek.count === 1 ? 'locked PI this week' : 'locked PIs this week'}
-            </p>
-          </div>
-          <div className="border-t border-line pt-2.5">
-            {canViewMrp && pulse.conversionsWeek.totalAmount != null ? (
-              <p className="text-sm font-semibold text-ink tabular-nums">
-                {formatINR(pulse.conversionsWeek.totalAmount, { whole: true })}{' '}
-                <span className="text-xs font-normal text-muted">booked</span>
-              </p>
-            ) : (
-              <p className="text-xs text-muted">Price totals restricted</p>
-            )}
-          </div>
-        </article>
-
-        {/* 3. Idle open drafts (> 3 days old) */}
+        {/* 2. Idle open drafts (> 3 days old) */}
         <article className="flex flex-col gap-2.5 rounded-card border border-line bg-surface p-4">
           <div className="flex items-center justify-between gap-2 text-muted">
             <span className="micro">Idle drafts (&gt; 3d)</span>
@@ -136,7 +108,7 @@ export function DailyPulseStrip({
           )}
         </article>
 
-        {/* 4. Top 5 most active / quoted products this week */}
+        {/* 3. Top 5 most active / quoted products this week */}
         <article className="flex flex-col gap-2.5 rounded-card border border-line bg-surface p-4">
           <div className="flex items-center justify-between gap-2 text-muted">
             <span className="micro">Top products (week)</span>

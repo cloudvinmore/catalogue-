@@ -28,17 +28,17 @@ export function DiscountCapsForm({ initial }: { initial: DiscountCapsInput }) {
     >
       <Card>
         <CardHeader>
-          <CardTitle>Discount Approval Limits</CardTitle>
+          <CardTitle>Discount limits</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <p className="text-sm text-muted">
-            A bigger discount on any line needs approval before the PI can be locked. The reporting manager can approve up to the manager limit; above it, only you can. You have no limit.
+            The most each person can discount a line. A bigger one is refused when it is added. You have no limit.
           </p>
           <div className="grid gap-4 sm:grid-cols-2 sm:items-end">
-            <Field label="Sales Staff max discount without approval (%)" error={e.sales_max_pct?.message}>
+            <Field label="Sales staff max discount (%)" error={e.sales_max_pct?.message}>
               <Input type="number" inputMode="decimal" autoComplete="off" step="0.5" min="0" max="100" {...register('sales_max_pct', { valueAsNumber: true })} />
             </Field>
-            <Field label="Manager max discount without approval (%)" error={e.manager_max_pct?.message}>
+            <Field label="Manager max discount (%)" error={e.manager_max_pct?.message}>
               <Input type="number" inputMode="decimal" autoComplete="off" step="0.5" min="0" max="100" {...register('manager_max_pct', { valueAsNumber: true })} />
             </Field>
           </div>

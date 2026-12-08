@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { ArrowRight, ClipboardList, MessageCircle, Phone, Search, SearchX } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { canOpen } from '@/lib/nav';
@@ -15,67 +14,33 @@ import { getActiveCustomer } from '@/lib/customer-session';
 import { getCustomerDetail } from '@/lib/customers';
 import { formatRupees } from '@/lib/money';
 import { cn } from '@/lib/utils';
-import { groupByMonth, LedgerPanel, ledgerRow, StatusDot } from '@/components/ledger';
-import { countPendingPaymentVerifications, listOrders, listPaymentsToVerify, ORDER_GROUPS } from '@/lib/orders';
-import { ExportVerifiedPisButton, PaymentsToVerifyView } from './payments-verify-panel';
+import { groupByMonth, LedgerPanel, ledgerRow } from '@/components/ledger';
+import { listOrders, ORDER_GROUPS } from '@/lib/orders';
 
 export const metadata: Metadata = { title: 'Orders' };
 
-/** `?doc=` values (orders_quotes.doc_type) and their pill labels; '' = every document. */
-const DOC_TYPES = [
-  ['', 'All'],
-  ['DRAFT', 'Draft'],
-  ['QUOTATION', 'Quotation'],
-  ['PI', 'Proforma invoice'],
-] as const;
-
-type Search = { group?: string; doc?: string; q?: string; all?: string; vstatus?: string };
+type Search = { group?: string; q?: string; all?: string };
 
 const when = (iso: string) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }).format(new Date(iso));
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<Search> }) {
-  const profile = await requirePermission(['create_orders', 'verify_stock', 'verify_payments']); // warehouse is sent home
+  const profile = await requirePermission('create_orders'); // everyone else is sent home
   const sp = await searchParams;
   const activeCustomer = await getActiveCustomer();
   const showAll = sp.all === '1';
-  const canCreateOrders = canAccess(profile, 'create_orders');
-  const canVerifyPayments = canAccess(profile, 'verify_payments');
   const isolated = Boolean(activeCustomer && !showAll);
 
-  // Accounts land on the payments waiting for them: no filter in the address and something to verify means go straight there.
-  const isAccountsDesk = profile.role === 'accounts_staff' || /account/i.test(profile.department ?? '');
-  if (canVerifyPayments && isAccountsDesk && !sp.group && !sp.doc && !sp.q && !sp.all && !sp.vstatus && (await countPendingPaymentVerifications()) > 0) {
-    redirect('/orders?group=verify');
-  }
-
-  const isVerifyTab = canVerifyPayments && sp.group === 'verify';
-  const vstatus = sp.vstatus === 'VERIFIED' || sp.vstatus === 'REJECTED' || sp.vstatus === 'ALL' ? sp.vstatus : 'PENDING';
-  const group = isVerifyTab ? 'verify' : sp.group && ORDER_GROUPS[sp.group] ? sp.group : '';
-  const doc = sp.doc && DOC_TYPES.some(([k]) => k === sp.doc) ? sp.doc : '';
-  const [rows, activeDetail, pendingVerifyCount, verifyItems] = await Promise.all([
-    isVerifyTab
-      ? Promise.resolve([])
-      : listOrders(
-          {
-            group,
-            docType: doc || undefined,
-            q: sp.q,
-            ...(isolated && activeCustomer ? { customerId: activeCustomer.customerId } : {}),
-          },
-          canCreateOrders ? { canViewDp: canAccess(profile, 'view_dp') } : undefined,
-        ),
+  const group = sp.group && ORDER_GROUPS[sp.group] ? sp.group : '';
+  const [rows, activeDetail] = await Promise.all([
+    listOrders({ group, q: sp.q, ...(isolated && activeCustomer ? { customerId: activeCustomer.customerId } : {}) }, { canViewDp: canAccess(profile, 'view_dp') }),
     isolated && activeCustomer && canAccess(profile, 'manage_customers')
       ? getCustomerDetail(activeCustomer.customerId)
       : Promise.resolve(null),
-    canVerifyPayments ? countPendingPaymentVerifications() : Promise.resolve(0),
-    isVerifyTab ? listPaymentsToVerify(vstatus) : Promise.resolve([]),
   ]);
 
-  const href = (g: string, override?: { all?: string; doc?: string }) => {
+  const href = (g: string, override?: { all?: string }) => {
     const p = new URLSearchParams();
     if (g) p.set('group', g);
-    const d = override && 'doc' in override ? override.doc : doc;
-    if (d) p.set('doc', d);
     if (sp.q) p.set('q', sp.q);
     const allVal = override ? override.all : showAll ? '1' : undefined;
     if (allVal) p.set('all', allVal);
@@ -85,7 +50,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
 
   const activeName = activeCustomer ? activeCustomer.business_name || activeCustomer.full_name : '';
   const cust = activeDetail?.customer ?? null;
-  const emptyCustomerOrders = Boolean(isolated && activeCustomer && rows.length === 0 && !group && !doc && !sp.q);
+  const emptyCustomerOrders = Boolean(isolated && activeCustomer && rows.length === 0 && !group && !sp.q);
 
   return (
     <div className="flex flex-col gap-6 pb-24 lg:pb-10">
@@ -99,23 +64,20 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
           ) : null}
         </div>
         {/* The empty state below carries its own "Open catalogue" and "Show all orders", so the header leaves them out then. */}
-        {emptyCustomerOrders && !isVerifyTab ? null : (
+        {emptyCustomerOrders ? null : (
         <div className="flex flex-wrap items-center gap-2">
-          {canVerifyPayments ? <ExportVerifiedPisButton /> : null}
-          {isolated && !isVerifyTab ? (
+          {isolated ? (
             <Link href={href(group, { all: '1' })} className={buttonVariants({ variant: 'ghost' })}>
               Show all orders
             </Link>
-          ) : activeCustomer && !isVerifyTab ? (
+          ) : activeCustomer ? (
             <Link href={href(group, { all: undefined })} className={buttonVariants({ variant: 'ghost' })}>
               Filter to {activeName}
             </Link>
           ) : null}
-          {canCreateOrders ? (
-            <Link href="/catalogue" className={buttonVariants({ variant: 'outline' })}>
-              Add products
-            </Link>
-          ) : null}
+          <Link href="/catalogue" className={buttonVariants({ variant: 'outline' })}>
+            Add products
+          </Link>
         </div>
         )}
       </div>
@@ -148,7 +110,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
 
           <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
             <ClipboardList className="size-6 text-muted" strokeWidth={1.5} aria-hidden />
-            <p className="font-display text-2xl font-bold tracking-[-0.02em] text-ink">No drafts or PIs for {activeName} yet</p>
+            <p className="font-display text-2xl font-bold tracking-[-0.02em] text-ink">No drafts or quotations for {activeName} yet</p>
             <p className="max-w-md text-sm text-muted">
               Open the catalogue to present furniture and add items straight into {activeName}&apos;s draft.
             </p>
@@ -192,73 +154,36 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
             </section>
           ) : null}
 
-          {/* One filter bar: document type (segmented) and search on one line from tablet up, status chips under it. All of it is plain links + GET, so the URL keeps group / doc / q / all. */}
-          <div className="flex flex-col gap-3">
-            {!isVerifyTab ? (
-              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                <PillLinks
-                  variant="segmented"
-                  label="Document type"
-                  layoutId="orders-doc-pill"
-                  current={doc}
-                  items={DOC_TYPES.map(([k, label]) => ({ key: k, label, href: href(group, { doc: k }) }))}
-                />
-                <form method="get" role="search" className="relative min-w-0 md:w-80 lg:w-96">
-                  {group ? <input type="hidden" name="group" value={group} /> : null}
-                  {doc ? <input type="hidden" name="doc" value={doc} /> : null}
-                  {showAll ? <input type="hidden" name="all" value="1" /> : null}
-                  <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" aria-hidden />
-                  <Input
-                    type="search"
-                    name="q"
-                    defaultValue={sp.q}
-                    enterKeyHint="search"
-                    placeholder={isolated ? 'Search QT / PI number…' : 'Customer, business or mobile…'}
-                    aria-label={isolated ? 'Search by document number' : 'Search by customer'}
-                    className="h-12 rounded-full pl-11"
-                  />
-                </form>
-              </div>
-            ) : null}
+          {/* One filter bar: status chips and search. Plain links + GET, so the URL keeps group / q / all. */}
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <PillLinks
               label="Order status"
               layoutId="orders-status-pill"
               current={group}
-              items={[
-                { key: '', label: 'All statuses', href: isAccountsDesk ? '/orders?group=all' : href('') },
-                ...(canVerifyPayments
-                  ? [
-                      {
-                        key: 'verify',
-                        label: pendingVerifyCount > 0 ? `Payments to Verify (${pendingVerifyCount})` : 'Payments to Verify',
-                        href: '/orders?group=verify',
-                      },
-                    ]
-                  : []),
-                ...Object.entries(ORDER_GROUPS).map(([k, v]) => ({ key: k, label: v.label, href: href(k) })),
-              ]}
+              items={[{ key: '', label: 'All', href: href('') }, ...Object.entries(ORDER_GROUPS).map(([k, v]) => ({ key: k, label: v.label, href: href(k) }))]}
             />
+            <form method="get" role="search" className="relative min-w-0 md:w-72 lg:w-96">
+              {group ? <input type="hidden" name="group" value={group} /> : null}
+              {showAll ? <input type="hidden" name="all" value="1" /> : null}
+              <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" aria-hidden />
+              <Input
+                type="search"
+                name="q"
+                defaultValue={sp.q}
+                enterKeyHint="search"
+                placeholder={isolated ? 'Search QT / PI number…' : 'Customer, business or mobile…'}
+                aria-label={isolated ? 'Search by document number' : 'Search by customer'}
+                className="h-12 rounded-full pl-11"
+              />
+            </form>
           </div>
 
-          {canVerifyPayments && !isVerifyTab && pendingVerifyCount > 0 ? (
-            <Link href="/orders?group=verify" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-primary/35 bg-gold-soft/70 px-4 py-3 text-sm font-semibold text-ink shadow-contact">
-              <span>
-                {pendingVerifyCount} {pendingVerifyCount === 1 ? 'payment is' : 'payments are'} waiting for Accounts verification
-              </span>
-              <span className="inline-flex items-center gap-1 text-primary">
-                Verify Payments <ArrowRight className="size-4" aria-hidden />
-              </span>
-            </Link>
-          ) : null}
-
-          {isVerifyTab ? (
-            <PaymentsToVerifyView items={verifyItems} vstatus={vstatus} />
-          ) : rows.length === 0 ? (
+          {rows.length === 0 ? (
             isolated && activeCustomer ? (
               <div className="flex flex-col items-center gap-3 rounded-panel border border-line bg-surface px-6 py-12 text-center">
                 <ClipboardList className="size-6 text-muted" strokeWidth={1.5} aria-hidden />
                 <p className="font-display text-2xl font-bold tracking-[-0.02em] text-ink">No matching orders for {activeName}</p>
-                <p className="max-w-md text-sm text-muted">Clear the status or document filters above, or use Add products to start a draft.</p>
+                <p className="max-w-md text-sm text-muted">Clear the filters above, or use Add products to start a draft.</p>
                 <div className="mt-2 flex flex-wrap items-center justify-center gap-2.5">
                   <Link href="/orders" className={buttonVariants({ variant: 'outline' })}>
                     Clear filters
@@ -266,7 +191,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                 </div>
               </div>
             ) : (
-              group || sp.q || doc ? (
+              group || sp.q ? (
                 <EmptyState
                   icon={<SearchX />}
                   title={sp.q ? `No orders match “${sp.q}”.` : 'No orders with these filters'}
@@ -276,12 +201,12 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                     </Link>
                   }
                 >
-                  Search by PI or quotation number, or the customer&apos;s name. Try one filter at a time.
+                  Search by document number or the customer&apos;s name. Try one filter at a time.
                 </EmptyState>
               ) : (
                 <EmptyState
                   icon={<ClipboardList />}
-                  title="No quotations or PIs yet"
+                  title="No quotations yet"
                   actions={
                     canOpen(profile, '/customers/new') ? (
                       <Link href="/customers/new" className={buttonVariants()}>
@@ -290,7 +215,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                     ) : null
                   }
                 >
-                  {canOpen(profile, '/customers/new') ? 'Start a visit, then use Add to draft on any product. Drafts and PIs appear here.' : 'Drafts and PIs appear here as soon as the sales team creates them.'}
+                  {canOpen(profile, '/customers/new') ? 'Start a visit, then use Add to draft on any product. Drafts and quotations appear here.' : 'Drafts and quotations appear here as soon as the sales team creates them.'}
                 </EmptyState>
               )
             )
@@ -320,7 +245,6 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                         Outdated prices
                       </span>
                     ) : null}
-                    {r.deliveredAt ? <StatusDot dot="bg-ok">Delivered {when(r.deliveredAt)}</StatusDot> : null}
                   </div>
                 </Link>
               )}

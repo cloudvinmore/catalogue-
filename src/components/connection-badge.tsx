@@ -86,7 +86,7 @@ export function OfflineStrip() {
   return (
     <div role="status" className="mb-5 flex flex-col gap-3 rounded-card border border-gold/40 bg-gold-soft/60 p-3.5 text-sm text-ink sm:flex-row sm:items-center">
       <p className="min-w-0 flex-1 text-pretty">
-        <span className="font-semibold">You’re offline.</span> Photos and details already on screen stay visible; saving drafts, searching and payments will resume when Wi-Fi returns.
+        <span className="font-semibold">You’re offline.</span> Photos and details already on screen stay visible; saving drafts and searching will resume when Wi-Fi returns.
         {still ? <span className="mt-1 block text-[13px] text-ink-2">Still no connection. Check the Wi-Fi, then try again.</span> : null}
       </p>
       <button

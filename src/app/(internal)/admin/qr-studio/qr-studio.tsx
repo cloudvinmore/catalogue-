@@ -84,7 +84,7 @@ export function QrStudio({ products }: { products: StudioProduct[] }) {
     for (const p of products) {
       const pChecked = selected.has(`p:${p.id}`);
       const chosen = p.variants.filter((v) => selected.has(`v:${v.id}`));
-      // Same price-free label as orders and claims (src/lib/qr/product-labels.ts).
+      // Same price-free label as orders (src/lib/qr/product-labels.ts).
       const make = (sku: string, colour?: string): Sticker =>
         productLabelSticker({ sku, name: p.name, brand: p.brand, subBrand: p.sub_brand, color: colour, piecesPerSet: p.pieces_per_set }, { setLabel, extraLine });
       if (mode === 'product' || p.variants.length === 0) {

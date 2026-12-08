@@ -12,13 +12,12 @@ import { getDiscountCaps } from '@/lib/discounts';
 import { discountCapFor } from '@/lib/discounts-shared';
 import { draftLinesFor } from '@/lib/orders';
 import { guardPricePayload } from '@/lib/price-guard';
-import { canAccess, canRequestStockCheck } from '@/lib/auth/permissions';
-import { canOpen } from '@/lib/nav';
+import { canAccess } from '@/lib/auth/permissions';
 import { specRows } from '@/lib/specs';
 
 /** Shared body for /products/[id] and /p/[sku]. `detail` is already role-projected. */
 /**
- * What the add-to-draft strip may show. Sales and owner only: warehouse gets nothing, not even a key.
+ * What the add-to-draft strip may show. Order handlers only: everyone else gets nothing, not even a key.
  * Dealer price is offered only for a B2B customer while the screen is in B2B view; retail and architects are MRP-only.
  */
 async function negotiationFor(viewer: Viewer, productId: string, returnTo: string): Promise<NegotiationData | undefined> {
@@ -30,8 +29,7 @@ async function negotiationFor(viewer: Viewer, productId: string, returnTo: strin
   if (!mrpOnly && viewer.priceMode !== 'dealer') return { state: 'dealer_hidden', customerName: name };
   const [draft, caps] = await Promise.all([draftLinesFor(c.customerId, productId), getDiscountCaps()]);
   const cap = discountCapFor(viewer.profile, caps);
-  const limit = cap === null ? null : { cap, managerMaxPct: caps.managerMaxPct, role: viewer.profile.role };
-  return { state: 'ready', tier: mrpOnly ? 'MRP' : 'DP', customerName: name, productId, draftId: draft.draftId, itemCount: draft.itemCount, lines: draft.lines, limit };
+  return { state: 'ready', tier: mrpOnly ? 'MRP' : 'DP', customerName: name, productId, draftId: draft.draftId, itemCount: draft.itemCount, lines: draft.lines, cap };
 }
 
 export async function ProductPage({ viewer, detail, initialSku, returnTo }: { viewer: Viewer; detail: ProductDetail; initialSku: string | null; returnTo?: string }) {
@@ -78,8 +76,6 @@ export async function ProductPage({ viewer, detail, initialSku, returnTo }: { vi
         product={showcase}
         initialSku={initialSku}
         mode={mode}
-        canClaim={canOpen(viewer.profile, '/claims/new')}
-        canAskStock={detail.is_active && canRequestStockCheck(viewer.profile)}
         {...(negotiation ? { negotiation } : {})}
       />
 

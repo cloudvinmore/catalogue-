@@ -17,11 +17,11 @@ Schema reference: `docs/DB_SCHEMA.md`. Update TASKS.md (`- [x]`) as work lands.
 - Tailwind v4 (CSS-first tokens in `src/app/globals.css`) + shadcn-style components in `src/components/ui`, lucide-react
 - Supabase: Postgres + Auth + Storage via `@supabase/ssr`. No ORM, no generated types (domain types in `src/lib/types.ts`)
 - Zod 4 (shared client/server schemas in `src/lib/validation`) + React Hook Form
-- `jspdf` + `qrcode` (sticker/ID/order PDFs), `html5-qrcode` (scanner), `xlsx` (SheetJS CDN build), `browser-image-compression`; Sandbox.co.in GSP + Razorpay Payment Links behind `GST_MOCK_MODE` / `PAYMENT_MOCK_MODE`
+- `jspdf` + `qrcode` (sticker/ID/order PDFs), `html5-qrcode` (scanner), `xlsx` (SheetJS CDN build), `browser-image-compression`; Sandbox.co.in GSP behind `GST_MOCK_MODE`
 
 ## Folder map
 ```
-supabase/migrations/   001 schema+functions, 002 RLS+views+storage, 003 search+claims, 004 staff card fields, 005 passkeys, 006 customer visits (M4 RPCs), 007 orders, 008 manager hierarchy + permissions, 009 catalogue editors + claim video + fuzzy search, 010 delivered-order claims, 011 launch hardening + expo flows, 012 hero banner videos, 013 Digital Marketing role + media rights, 014 public staff ID card, 015 own card details + 192-bit links, 016 staff photos & IDs studio, 017 who may change profile photos, 018 pending verification + staff photo lock, 019 publish always switches a product on; seed.sql
+supabase/migrations/   001 schema+functions, 002 RLS+views+storage, 003 search+claims, 004 staff card fields, 005 passkeys, 006 customer visits (M4 RPCs), 007 orders, 008 manager hierarchy + permissions, 009 catalogue editors + claim video + fuzzy search, 010 delivered-order claims, 011 launch hardening + expo flows, 012 hero banner videos, 013 Digital Marketing role + media rights, 014 public staff ID card, 015 own card details + 192-bit links, 016 staff photos & IDs studio, 017 who may change profile photos, 018 pending verification + staff photo lock, 019 publish always switches a product on, 020-027 (follow-ups, then the modules later retired), 028 lean core; seed.sql
 supabase/cloud_setup/  GENERATED Cloud SQL Editor bundle (`npm run cloud:sql` = scripts/build-cloud-sql.ts): 01 extensions+enums+grants, 02 schema (= 001), 03 = 002…last + seed + a check row. Paste in order, each as its own query
 scripts/local-supabase/ zero-Docker local Supabase (PGlite + Auth/REST/Storage shim), dev seeds, `dev:local` runner. Dev tooling only: the only src/ code aware of it is `src/lib/supabase/local-proxy.ts` (no-op with a real Supabase URL)
 scripts/create-admin.ts, scripts/import-staff-excel.ts (`npm run import:staff`), src/middleware.ts  bootstrap first super_admin; session refresh + redirect unauthenticated → /login (covers /p/[sku])
@@ -34,25 +34,25 @@ src/lib/customers.ts, leads.ts  sales/admin reads: returning lookup, directory, 
 src/lib/gst/            types + rateGstHealth, deterministic mock, adapter (Sandbox.co.in + 30-day gst_cache via service role)
 src/lib/specs.ts        structured product specs (fields, labels, order, no-price rule), shared by the form, import and product page
 src/lib/validation/, images/, qr/  zod schemas shared by forms/actions/import; WebP compression + watermark (client); QR payloads + sticker PDFs
-src/lib/orders.ts, money.ts, payments/adapter.ts, pdf/order-pdf.ts  M5: server order logic, paise maths (shared with the browser preview), Razorpay + mock, A4 PDFs
+src/lib/orders.ts, money.ts, discounts*.ts, pdf/order-pdf.ts  server order logic, paise maths (shared with the browser preview), discount limits, A4 PDFs
 src/lib/webauthn/       passkeys: rp.ts (rpID/origin from the host, allowlisted), store.ts (service role), client.ts (browser)
 src/app/login/          STAFF portal (managers + all operational roles): scan ID card barcode or QR / typed ID, then Face ID / fingerprint or password
 src/app/owner/login/    OWNER portal (super_admin only, unlisted, noindex): ID + password or 1-tap Face ID / fingerprint, no scanner; layout.tsx links the owner manifest + icons
 src/app/manifest.webmanifest/route.ts, src/app/owner/manifest.webmanifest/route.ts, public/sw.js, public/offline.html, public/icons/  the two installable apps (see PWA below); `npm run icons` redraws the icons
-src/app/(internal)/     authenticated shell: catalogue, products/[id], p/[sku], scan, claims, customers (new, [id]); orders (list, [id]); team (owner + managers with manage_team: add staff, switches, reset password, ID cards); admin/products/* (incl. import, banners) + admin/qr-studio = owner or manage_products; admin/staff-media = owner or media rights (023); pending (+ pending/products/[id]) = anyone with a queue; every other admin/* = super_admin only (admin/leads = expo leads + .xlsx; admin/scoreboard = expo day + B2B price audit, 026; src/app/kiosk is outside this shell, see Showroom Kiosk)
-src/app/api/            auth/employee-lookup, webauthn/*, customers/{lookup,search} (POST only, PII never in URLs), gst/verify (sales/admin, rate limited), search, orders/{items,[id]}, docs/[id]/pdf, payments/{create-link,mock-pay}, webhooks/razorpay (public, HMAC), pending/counts (badge numbers), stock-checks (price-free stock pings, 026)
+src/app/(internal)/     authenticated shell: catalogue, products/[id], p/[sku], scan, customers (new, [id]); orders (list, [id]); team (owner + managers with manage_team: add staff, switches, reset password, ID cards); admin/products/* (incl. import, banners) + admin/qr-studio = owner or manage_products; admin/staff-media = owner or media rights (023); pending (+ pending/products/[id]) = anyone with a queue; every other admin/* = super_admin only (admin/leads = expo leads + .xlsx; admin/scoreboard = expo day + B2B price audit, 026; src/app/kiosk is outside this shell, see Showroom Kiosk)
+src/app/api/            auth/employee-lookup, webauthn/*, customers/{lookup,search} (POST only, PII never in URLs), gst/verify (sales/admin, rate limited), search, orders/{items,[id]}, docs/[id]/pdf, pending/counts (badge numbers)
 ```
 
 ## Non-negotiable rules
-1. **Warehouse sees zero prices.** `warehouse_staff`, `production_staff` and anyone in a Warehouse/Production department never hold
-   `view_mrp`/`view_dp` (SQL ceiling) and must never receive `dp_price`, `mrp_price`, `price_delta` or any computed price in any payload
+1. **Price-free means zero prices.** Digital Marketing (`marketing_staff`), anyone without `view_mrp`, and anyone in a Warehouse/Production department
+   never hold `view_mrp`/`view_dp` where the SQL ceiling forbids it and must never receive `dp_price`, `mrp_price`, `price_delta` or any computed price in any payload
    (RSC props, JSON, action results). Without `view_mrp`, code reads ONLY `products_public` / `product_variants_public` (all reads go through
    `src/lib/catalogue.ts`, which runs `guardPricePayload`). RLS: `products` (has dp_price) needs `view_dp`; `products_mrp` (view, no dp_price)
    and `product_variants` need `view_mrp`. Never pass `key: undefined` for a price to a client component: the key is still serialized.
 2. **DP is B2B-only.** Never ship `dp_price` to the client "hidden". `getViewer()` decides: active RETAIL/ARCHITECT_DESIGNER visit => server selects
    MRP-only columns and the DP toggle is locked (the `indfurn_price_mode` cookie is ignored, `setPriceMode` refuses 'dealer'); active B2B visit => DP + MRP
    (cookie may drop to MRP for presenting); no active customer => cookie-driven, default MRP only. No `view_dp` => always MRP (`products_mrp`), no toggle,
-   B2B orders refused. Warehouse never resolves a customer.
+   B2B orders refused. A person without `manage_customers` never resolves a customer.
    `dealer_staff` (Phase 2) reads `products_dealer` where `dp_price` is NULL and only `marked_up_price` is set.
 3. **A scan never authenticates.** The ID card barcode (Staff ID only) and QR (full details) only fill in the employee code.
    Sign-in always needs the password OR a verified passkey (Face ID / fingerprint, user verification required). Never read
@@ -61,47 +61,49 @@ src/app/api/            auth/employee-lookup, webauthn/*, customers/{lookup,sear
 4. **Every server action / route handler** calls `requireRole(...)` (or `requireSession`) before doing work and
    validates input with Zod. Never trust client-provided role, price or totals.
 5. **Service role key is server-only** (`src/lib/supabase/admin.ts` imports `server-only`). Use it only for
-   auth admin (create/reset staff, minting the session after a verified passkey), passkey/challenge storage, gst_cache, payment links + the signed webhook, and moving / deleting a reviewed staff request's portrait (018). Everything else uses the user's session so RLS applies.
+   auth admin (create/reset staff, minting the session after a verified passkey), passkey/challenge storage, gst_cache, and moving / deleting a reviewed staff request's portrait (018). Everything else uses the user's session so RLS applies.
 6. **Locked PIs are immutable** (DB triggers `guard_locked_order` / `guard_locked_items` + API guard). Revisions = new document.
 7. **GENERAL brand is always included** in Westla/Wonderwood/Both views.
 8. **No public data** (one exception: the staff ID card, see Migration 014). anon has no other grants; all buckets private (signed URLs). The service worker caches static files only (never pages, RSC or API, see PWA below); never dealer roles.
 9. Secrets never use `NEXT_PUBLIC_`; `.env*` is git-ignored (except `.env.example`). 10. Money: `numeric` in DB, rounded in one place (`src/lib/money.ts`), shown in `en-IN` ₹.
 
 ## Customers, visits and GST (Milestone 4)
-- Customer data (`customers`, `customer_visits`, visiting cards, `gst_cache`) is **sales/admin only**: warehouse is blocked at the page (`requireRole`), the API
-  (`authorize` -> 403) and RLS; `/admin/leads` is `super_admin` only; Customers is hidden from warehouse in `src/lib/nav.ts`.
+- Customer data (`customers`, `customer_visits`, visiting cards, `gst_cache`) is **`manage_customers` only**: others are blocked at the page (`requirePermission`), the API
+  (`authorize` -> 403) and RLS; `/admin/leads` is `super_admin` only; the nav hides Customers from everyone else (`src/lib/nav.ts`).
 - Onboarding and "Start new visit" use the RPCs `create_customer_with_visit` / `start_customer_visit` (atomic, security invoker), then `activateVisit` sets the
   visit cookie + brand pool. Lookup is GSTIN first, then mobile; duplicates are blocked and point to the returning-visit card. Mobile/GSTIN travel in POST bodies only.
 - The visit cookie is cleared on sign-in, sign-out and passkey sign-in, and `getActiveCustomer` only honours a visit whose `handled_by` is the signed-in user (shared tablets).
 - GST health is computed server-side (cache-first), never trusted from the client, never blocks saving. `GST_MOCK_MODE` defaults to true (`32AABCH1234A1Z5` healthy,
   `32CAUTN1234A1Z5` caution, `32RISKY1234A1Z5` high risk). The Sandbox.co.in endpoints in `src/lib/gst/adapter.ts` are unverified against live credentials.
 
-## Orders, quotations, PIs and payments (Milestone 5)
-- Sales/owner only (warehouse: 403 on every route, redirect on pages, no Orders tab). Mutations are JSON routes (`/api/orders/items`, `PATCH /api/orders/[id]`, one `op` per call).
+## Orders: drafts and quotations (slim since 028)
+- `create_orders` only (others: 403 on every route, redirect on pages, no Orders tab). Mutations are JSON routes (`/api/orders/items`, `PATCH /api/orders/[id]`, one `op` per call).
 - Prices are GST-EXCLUSIVE. All figures come from `src/lib/money.ts` in paise; the server recomputes from the DB and the segment (B2B = DP, retail/architect = MRP, DP never selected for them).
   A client sends product, colour, qty and discount only: never a price, tier or total (extra keys are dropped). `line_total = net × qty`, GST per line, `grand = Σ line + GST`.
-- Lifecycle is enforced in SQL (`007_orders_workflow.sql`): status machine trigger, items editable only in DRAFT, PI lock needs `STOCK_VERIFIED`, locked PIs immutable even for admin. Revisions are NEW drafts.
-- Advance: `apply_advance` (atomic, idempotent per payment id): discount = `round2(advance_paid × rate/100)`, balance = `max(0, total − advance − discount)`; overpayment refused; "Full settlement" = max advance with balance 0.
-- Webhook `/api/webhooks/razorpay` is public but trusts only the HMAC-SHA256 of the raw body (constant-time). `PAYMENT_MOCK_MODE` must be exactly `true` to mock; "Simulate payment" posts a SIGNED event to that same route.
+- Flow: Draft → Quotation → Revise (a NEW draft) / Cancel (`nextSteps` in `orders-shared.ts`, status trigger in SQL). PIs issued earlier are read-only with their PDF; locked PIs stay immutable.
+  An order left in the old stock check can only go back to draft or be cancelled.
+- **Discount limit**: every line write checks `app_settings.discount_caps` through `discountCapFor` / `effectiveDiscountPct` in `src/lib/orders.ts` (owner: no limit; a discount already on a line may stay).
+  This check is in the app server, not in the database.
+- **Price drift** (`loadPriceDrift` / `repriceDraftOrder`): pre-lock statuses only; a draft is repriced in place, a quotation gets a revision. Every line written carries today's catalogue rate (`app.guard_item_tier`).
 
-## Roles and permissions (Phase A, migration 008)
-Owner → Managers → feature-controlled staff. Roles: `super_admin` (owner, everything) · `manager` (own team via `manager_id`) · `sales_staff` · `warehouse_staff` ·
-`accounts_staff` · `production_staff` · `marketing_staff` (Digital Marketing, 013) · `security_staff` (Gate portal ONLY, 021) · Phase 2: `dealer_owner`, `dealer_staff`. A role counts only when `profiles.is_active` and `approval_status = 'APPROVED'`.
-- `profiles.permissions` jsonb flags: view_catalogue, view_mrp, view_dp, manage_customers, create_orders, verify_stock, log_claims, manage_products, manage_team, manage_media, verify_payments, manage_despatch, gate_security.
+## Roles and permissions (008, lean since 028)
+Owner → Managers → feature-controlled staff. Internal roles: `super_admin` (owner, everything) · `manager` (own team via `manager_id`) · `sales_staff` ·
+`marketing_staff` (Digital Marketing, 013). Phase 2: `dealer_owner`, `dealer_staff`. A role counts only when `profiles.is_active` and `approval_status = 'APPROVED'`.
+- `profiles.permissions` jsonb flags, 8 keys: view_catalogue, view_mrp, view_dp, manage_customers, create_orders, manage_products, manage_team, manage_media.
   Empty on insert (or a role change that leaves flags alone) = role defaults. The trigger `app.guard_profile_write` validates keys, applies ceilings and stores the result.
-- Ceilings (SQL `app.effective_permissions`, TS `effectivePermissions` must match; smoke checks 192 cases): view_dp needs view_mrp; create_orders/verify_stock/verify_payments need view_mrp;
-  manage_products needs view_dp; warehouse/production roles and Warehouse/Production departments get no prices, customers or orders; security_staff ONLY holds `gate_security`; manage_team only for managers.
+- Ceilings (SQL `app.effective_permissions`, TS `effectivePermissions` must match; smoke checks parity): view_dp needs view_mrp; create_orders needs view_mrp;
+  manage_products needs view_dp; Warehouse/Production departments get no prices, customers or orders; Digital Marketing never holds prices; manage_team only for managers.
 - Gate with flags, not role lists: `requirePermission` / `authorizePermission` / `canAccess`; RLS uses `app.has_permission(text)`, `app.can_manage_customers()`,
-  `app.can_work_orders()`. `app.is_sales_or_admin()` is kept for the M4/M5 RPCs (= owner or customer/order handler). Owner-only pages stay `requireRole(['super_admin'])`.
+  `app.can_work_orders()`. `app.is_sales_or_admin()` is kept for the order and visit RPCs. Owner-only pages stay `requireRole(['super_admin'])`.
 - Managers write `profiles` with THEIR session (never the service role), so RLS + trigger apply: only `manager_id = auth.uid()`, only TEAM_ROLES, never a flag they lack.
   Product writes follow `manage_products` since Update 3 (see below).
 
 ## Control panels (Phase B)
-- **Pages and APIs are gated by flags on the server**, not by hidden buttons: catalogue, `/products/[id]`, `/p/[sku]`, `/scan`, `/api/search` need `view_catalogue`; customers `manage_customers`; orders `create_orders`/`verify_stock`; claims `log_claims`; `/admin/products/*` + `/admin/qr-studio` `manage_products`, every other `/admin/*` owner; `/team` owner or a manager with `manage_team`. A refused page redirects to `/?denied=1` (pages with a `loading.tsx` send it as an in-stream redirect, no data), a refused API answers 403 (401 only when the session ended). Nav, Home cards and the top-bar search/scan come from the same flags (`src/lib/nav.ts`, `can()` in `roles.ts`).
+- **Pages and APIs are gated by flags on the server**, not by hidden buttons: catalogue, `/products/[id]`, `/p/[sku]`, `/scan`, `/api/search` need `view_catalogue`; customers `manage_customers`; orders `create_orders`; `/admin/products/*` + `/admin/qr-studio` `manage_products`, every other `/admin/*` owner; `/team` owner or a manager with `manage_team`. A refused page redirects to `/?denied=1` (pages with a `loading.tsx` send it as an in-stream redirect, no data), a refused API answers 403 (401 only when the session ended). Nav, Home cards and the top-bar search/scan come from the same flags (`src/lib/nav.ts`, `can()` in `roles.ts`).
 - `/admin/employees` (owner): department + status pills, search, one-tap Active switch, per-person feature switches, role, department and `manager_id` pickers. `/team` (manager): only `manager_id = me` and team roles; the owner opens any manager's team with `?manager=<id>`. Both use `PermissionSwitches` (`permissionStates` / `togglePermission` in `permissions.ts`: locked when a ceiling or the manager's own flags forbid it; turning MRP off cascades). Postgres re-checks every write.
 - `/team` actions (`team/actions.ts`) write profiles with the caller's session; the service role only creates / bans / resets the Auth login, after membership is proven. A manager's new hire starts from role defaults AND-ed with the manager's own flags.
 - Roster import: `npm run import:staff [-- --file <path>] [-- --dry-run] [-- --password <temp>] [-- --yes]`; two-pass, idempotent, never touches an existing password; new people's one-time passwords go to `.local-supabase/staff-initial-passwords.csv`. Department -> manager/role rules live in `DEPT_RULES`. `staff-data/`, `*Staff*.xlsx` and `.local-supabase/` are git-ignored (real PII).
-- Dev seed: IN1026 (warehouse manager, no prices), VN1004 (sales manager), IN1032, IN1027, IN1001 (inactive) mirror real roster IDs; EMP-004 / EMP-005 are the no-DP manager + accounts. Local dev passwords: owner EMP-001 `admin@123`, everyone else `pass@123` (`DEV_OWNER_PASSWORD` / `DEV_STAFF_PASSWORD` in `scripts/local-supabase/config.ts`; an old local DB still on a previous seed password is moved over on the next start). A local `import:staff` gives new people `pass@123` with no forced change; a non-local import keeps random one-time passwords + `must_change_password`. After pulling these changes run `npm run local:reset` (stop dev:local first), or the old VN1001/VN1002 seeds stay.
+- Dev seed: IN1026 (a Warehouse-department manager, no prices), VN1004 (sales manager), IN1032, IN1027, IN1001 (inactive) mirror real roster IDs; EMP-004 / EMP-005 are the no-DP manager + accounts. Local dev passwords: owner EMP-001 `admin@123`, everyone else `pass@123` (`DEV_OWNER_PASSWORD` / `DEV_STAFF_PASSWORD` in `scripts/local-supabase/config.ts`; an old local DB still on a previous seed password is moved over on the next start). A local `import:staff` gives new people `pass@123` with no forced change; a non-local import keeps random one-time passwords + `must_change_password`. After pulling these changes run `npm run local:reset` (stop dev:local first), or the old VN1001/VN1002 seeds stay.
 - Smoke checks that `/login` has no owner/admin door reference; the password sign-in server action itself is not driven over HTTP (the door rule `roleAllowedInPortal`, lookup and passkey routes are).
 
 ## Sign-in doors and passkeys
@@ -139,19 +141,14 @@ Design for tablets and phones first (presentations); desktop is mainly back-end 
 - **Top bar**: `PresentationControls` hides the "Start a customer visit" prompt on Home and shows the D2C / B2B price switch (needs `view_dp`) only on catalogue and product screens.
 - **Banners**: `/admin/products/banners` (owner or `manage_products`; `/admin/settings` links to it) → `banner-manager.tsx` uploads `banners/<view>-<stamp>.webp` to `product-images` from the browser, then `saveHeroBanner` / `removeHeroBanner` record or clear the path in `app_settings.hero_banners` (the one settings key an editor may write).
 
-## Catalogue editors, claim video, structured specs (Update 3, migration 009)
-- **`manage_products` is a real delegation** (digital marketing / catalogue editor; needs `view_dp`, so never warehouse/production by the 008 ceiling). Holders write `products` and
+## Catalogue editors and structured specs (Update 3, migration 009)
+- **`manage_products` is a real delegation** (digital marketing / catalogue editor; needs `view_dp`, so never a price-free account). Holders write `products` and
   `product_variants` (RLS `*_editor_*`), call `admin_upsert_products`, upload / replace / delete `product-images` under `products/` and `banners/` only, and write ONLY the `hero_banners`
-  key of `app_settings` (every internal role may read that key). Nothing else opens: profiles, customers, orders, claim review, company / bank / terms settings keep the owner rules.
+  key of `app_settings` (every internal role may read that key). Nothing else opens: profiles, customers, orders, company / bank / terms settings keep the owner rules.
 - **Gates**: middleware allowlist (`/admin/products`, `/admin/qr-studio` → owner or the flag; any other `/admin` path, future ones included, owner only). The `/admin` layout admits
-  `manage_products`, so EVERY owner page (`employees`, `leads`, `claims`, `settings`) calls `requireRole(['super_admin'])` itself and owner actions keep `authorize(['super_admin'])`;
+  `manage_products`, so EVERY owner page (`employees`, `leads`, `settings`) calls `requireRole(['super_admin'])` itself and owner actions keep `authorize(['super_admin'])`;
   product / QR / banner pages and actions use `requirePermission` / `authorizePermission('manage_products')`. `AdminNav` and `manageNav` show an editor only Products and QR stickers;
   a pure editor lands on `/admin/products` and gets a Products tab. Dev seed EMP-006 (`pass@123`) is a sales_staff catalogue editor with no customers or orders.
-- **Claim video**: `damage_claims.video_path` (format CHECK) in the private bucket `claim-videos` (15 MB, mp4 / webm / quicktime), uploaded by the browser into `claims/<own uid>/`
-  (needs `log_claims`; claim photo uploads need it too now). Trigger `app.guard_claim_evidence`: photos and clip must sit in the logger's folder. `createClaim` re-checks the path and the
-  STORED size / type (`storage.list` metadata); `discardClaimVideo` removes abandoned clips (service role, unreferenced only). `ClaimVideo` plays it on `/claims` and `/admin/claims` (signed, 1 h). No re-encoding.
-- **Claim product picker**: name search (`/api/search?colours=1` adds each hit's colours; falls back to `search_products_fuzzy`, pg_trgm word similarity ≥ 0.45, when nothing matches),
-  then a colour swatch tap = the colour SKU the claim is saved with (required when a product has 2+ colours). Scan shortcut `/scan?then=claim` returns to `/claims/new?sku=`; typing a SKU still works.
 - **Specs**: `products.specs` is flat jsonb: `frame_material`, `leg_base`, `dimensions`, `finish`, `weight`, `warranty` + custom details by name (`src/lib/specs.ts`). An old `material` key reads as
   Frame material. Shown to every role (warehouse too) as a table, so `specPriceProblem` refuses ₹ / Rs / price-like names. Excel columns frame_material, leg_base, finish (old `material` still accepted).
 - **Local dev**: the local proxy needs `middlewareClientMaxBodySize` (set in next.config.ts only when Supabase is local; Next cuts proxied bodies at 10 MB) and the storage shim serves byte ranges (video playback).
@@ -191,11 +188,6 @@ before any SQL/RLS change. New screens: frontend-design while building, then web
 - `/team` offers Digital Marketing only in a Sales & Marketing team to someone holding media rights (`canAddMarketing`). The roster import keeps an existing `marketing_staff` person's role and flags.
 - Defaults: VN1004 has `manage_products` + `manage_media`; dev seed EMP-007 (`pass@123`) is Digital Marketing on VN1004's team.
 
-## Delivered-order claims (Migration 010)
-- **Delivery gate**: Claims on `public.damage_claims` MUST link to a locked, delivered PI order (`order_id`, `order_item_id`, `quantity`, `customer_id`). Enforced in SQL (`app.guard_claim_order`, `orders_guard_delivery`, RLS `claims_internal_insert`) and `createClaim`.
-- **Delivery confirmation**: `public.mark_order_delivered(p_order)` / `PATCH /api/orders/[id]` (`{ op: 'mark_delivered' }`) stamps `orders_quotes.delivered_at` + `delivered_by` for locked PIs (sales/admin/stock verifiers only; warehouse denied). Once delivered, PIs cannot be cancelled or altered.
-- **Warehouse zero-price lookup**: `public.search_claimable_orders(...)` (011; `SECURITY DEFINER`, revoked from `anon`/`public`, Recent list scoped per role, keyset-paged) and `GET /api/claims/eligible-orders` expose ONLY price-free order/item snapshots (`order_id`, `doc_number`, `delivered_at`, `customer_id`, `customer_name`, `business_name`, `items`) for `log_claims` roles.
-
 ## Installable apps (PWA): staff and owner, two manifests
 - An installed app has no address bar, so the owner could never type the unlisted `/owner/login` into the staff app. Two manifests fix it:
   **staff** `src/app/manifest.webmanifest/route.ts` -> `/manifest.webmanifest` (`id`/`start_url` `/`, "INDFURN", alabaster `#F4F4F2`, linked by the root layout on every page) and
@@ -217,15 +209,13 @@ before any SQL/RLS change. New screens: frontend-design while building, then web
 - Visits carry a `channel`; retail and architect visits are always stored as `BOTH`. Handover, customer-view, idle lock and the sign-in limiter have their DB side only until their phases in `docs/LAUNCH_EXECUTION_PLAN.md` land.
 - The database refuses dealer price for retail and architects (`orders_guard_tier`, `order_items_guard_tier`). A revision may keep the earlier MRP of the same customer's MRP document.
 - `auth_attempts`, `auth_fail*` and `profiles.must_change_password` are service-role only.
-- `loadClaimLinkMeta` uses `claim_link_labels` with the user's session (no service-role reads in `src/lib/claims.ts`). Details: `docs/DB_SCHEMA.md`.
 
 ## Links and brand split (Launch plan Phase 2)
 - **No dead ends**: show a cross-feature link only when `canOpen(profile, href)` (`src/lib/nav.ts`, `ROUTE_PERMISSION` mirrors the page guards and the middleware gates; change them together). `requirePermission` denies to `/?denied=<flag>`; Home names the missing switch. Visit actions return `{ data: { redirect } }` through `safeNextPath(next, '/catalogue')`.
 - **Brand split is a dealer choice**: `brandSplitAllowed(viewer)`; a retail or architect visit always shows BOTH (`getBrandView` ignores `?brand=` and the cookie). `Viewer.lockReason` drives the "Retail · MRP locked" chip.
 - **Customer view is retired** (Update 4: tablets are never handed to customers). No `viewer.presenting`, no PIN. Middleware just drops a leftover `indfurn_present` cookie (`RETIRED_COOKIES`). The visit cookie's HMAC helpers live in `src/lib/cookie-sign.ts`.
 
-## Claim search and Home hero (Launch plan Phase 3)
-- **Claim search contract**: `POST /api/claims/eligible-orders` only (never PII or search text in a URL), body `claimSearchSchema` (`orderId`, `customerId`, `q`, `sku`, `mobile`, `from`, `to`, `cursor`), answers `{ orders, nextCursor }`, 15 per page, `private, no-store`. The server reads through `searchClaimableOrders`; the form never displays a matched mobile.
+## Home hero (Launch plan Phase 3)
 - **Hero slides** are `{ path, w, h, fx, fy }` in `app_settings.hero_banners` (bare strings still read as 1600 x 900 centred). Accepted 1:1 to 3:1, 320 to 6000 px (`HERO_LIMITS`); recommended `HERO_RECOMMENDED`. `heroFrame()` shapes Home and the admin preview through CSS variables; `focalPosition()` sets `object-position`. Uploads compress to 2400 px / 0.6 MB (bucket limit 1 MB). A slide may be a video (012): `{ path, kind: 'video', posterPath, w, h, fx, fy }`, clip in the private `hero-videos` bucket (MP4 / WebM, 25 MB), WebP poster in `product-images`; `signHeroSlides` signs both. `HomeHero` plays only the slide on screen (IntersectionObserver, hidden tab, reduced motion = poster), advances a video on `ended`, and keeps phone media clear (one glass Explore pill + dots).
 
 ## Expo flows (Launch plan Phase 4)
@@ -234,7 +224,6 @@ before any SQL/RLS change. New screens: frontend-design while building, then web
 - **Repeat** (`repeatOrderToDraft` in `src/app/(internal)/orders/actions.ts`, create_orders + manage_customers): starts a PHONE visit, then copies product, colour and qty (no discounts) through `addItemToDraft` into the open draft, else a fresh one, at today's price for the stored segment (retail / architect stay MRP; DB tier triggers re-check). Skips discontinued lines.
 - **Quick capture** `/customers/new?quick=1[&channel=]` (`quickCustomerSchema`, `profile_complete: false`, note in `customers.notes`); `completeCustomerProfile` finishes it with the staff session.
 - **Handover**: `listHandoverTargets` / `handOverVisit` (ends the giver's visit) / `resumeHandedVisit`; drafts follow the customer, `created_by` stays the giver.
-- **Payment probe**: `GET /api/orders/[id]` returns `{ status, linkStatus, linkExpiresAt, version }`, never money; the panel polls every 5 s only while a link is open and the tab visible (30 min).
 
 ## Launch hardening (Phase 5)
 - **Client IP**: `clientIp()` takes the `TRUSTED_PROXY_HOPS`-th X-Forwarded-For entry from the right (default 1; `x-vercel-forwarded-for` only on Vercel). With 0 hops, `x-forwarded-host/proto` are ignored too.
@@ -265,12 +254,11 @@ before any SQL/RLS change. New screens: frontend-design while building, then web
 - **Graphics** = effective `manage_media` without `manage_products`, never the owner or a manager (`isGraphics`, SQL `app.is_graphics`). Catalogue editors and managers with media rights are not Graphics.
 - **Product status** (`products.publish_status`, `src/lib/publish.ts`): only `PUBLISHED` + active is in the catalogue (views, base-table reads in `catalogue.ts`). `PENDING_MEDIA` (new product saved without photos) -> Graphics adds one -> `confirm_product_media` -> live. `PENDING_PRICING` (`create_product_draft`, price 0) -> `manage_products` sets MRP / DP / GST on `/pending/products/[id]` -> Verify & Publish (no photo left: `PENDING_MEDIA`), or Send Back -> `CHANGES_REQUESTED` -> `resubmit_product_draft`. A 0 price is allowed only on those last two, hidden.
 - Graphics code paths use only the price-free functions. Never select a price column on a Graphics path, and never add one to `list_products_for_media` / `get_product_for_media`.
-- **Security accounts** (024): role `security_staff` + department `Security`, no manager; the owner's add / edit forms set the pair together and lock the gate switch on. Managers cannot create them (not in `TEAM_ROLES`). Graphics may send one (`REQUEST_ROLES`): it names no manager and only the owner approves it. Import: `SECURITY_IDS` (IN1039, IN1040); an import never changes whether a gate account is active.
 - **Staff requests** (`staff_requests`): Graphics submits (photo at `staff-avatars/requests/<id>.webp`, no account yet) -> the named manager or the owner approves (`pending/actions.ts`: createUser, profile with the approver's session, portrait moved by service role, `complete_staff_request`) or rejects (file deleted). Role and switches stay within the approver's ceiling; the department is the manager's.
 - Any active non-owner profile without a photo is on "Staff Awaiting ID Photo" for the owner and **everyone with media rights** (023, Graphics or not); team and staff consoles create people with `avatar_path = null`. Never gate the photo queue on `isGraphics`.
 - **`/pending`**: tabs from `pendingTabs(profile)`. Needs Photos and Staff Photos = owner + anyone with media rights (023); Waiting on Graphics = owner + people without media rights who manage a team or are managers with `manage_products`; My Submissions (and sending new-staff requests, `canSubmitStaffRequests`) stays Graphics + owner. `getPendingCounts(profile)` (`src/lib/pending.ts`) takes the action numbers from `get_pending_verification_counts()` and counts photos / waiting / mine from `list_products_for_media(true)` (price-free); `total` counts each waiting item once. Live badge in `components/pending-count.tsx` (the `indfurn:pending-refresh` event, tab shown after 30 s, every 60 s; never on page change). Server actions that change a queue call `revalidatePath('/', 'layout')`.
 - Graphics exists only if someone has role Digital Marketing (or media rights without `manage_products`, below manager). Without one, staff-photo and new-staff work falls to the owner.
-- SQL order: run 018 after 017, and again if 002, 003, 008, 009 or 013-017 are ever re-run. Then 019. After re-running 016 run 022 and 023 again (it brings back the older `list_staff_for_media` and photo rules); after 022, run 023. After re-running 018 run 021, 022, 023 and 024: 018 also brings back the ten-flag `effective_permissions` (it strips Verify payments, Despatch and the gate flag on the next write) and refuses Security requests. Re-running 021 also switches Verify payments / Despatch back on for Accounts and Warehouse accounts.
+- SQL order: run 018 after 017, and again if 002, 003, 008, 009 or 013-017 are ever re-run. Then 019. After re-running 016 run 022 and 023 again (it brings back the older `list_staff_for_media` and photo rules); after 022, run 023. Re-running any of 007-027 brings back retired functions, flags or rules: run the later files again and **028 last**.
 - **Publishing turns a product on** (019 trigger); `ProductForm` also resets its switch after publishing. Catalogue, Home strip and search list the most recently added / updated first (`?sort=name` for A to Z).
 
 ## Staff photos & IDs studio (Migration 016)
@@ -278,25 +266,15 @@ before any SQL/RLS change. New screens: frontend-design while building, then web
 - Reads only `list_staff_for_media()`, writes only `update_staff_media_profile()` (six card columns, never the owner) with the person's session. Never add a profiles write policy for media people, and never add a field to either RPC without checking it is safe for them.
 - Cards printed from the studio omit joining date, blood group and emergency number (the RPC does not return them); the owner prints full cards from Staff.
 
-## Accounts verification, Warehouse Despatch & Security Gate (Migration 021)
-- **Payment verification (`verify_payments`)**: `accounts_staff`, Accounts managers (`IN1037`), and `super_admin` verify or reject offline advances (`order_payments.verified_status`) via `verify_order_payment` in `/orders?group=verify` and `/orders/[id]`, and export verified PIs to `.xlsx` (`/api/orders/export-verified`). Online `PAYMENT_LINK` advances auto-verify.
-- **Warehouse Despatch (`/despatch`, `manage_despatch`)**: Price-free queue (`list_warehouse_despatches`) auto-unlocked when a locked PI has a verified payment. Loading Sheet ticks packed items, records vehicle/driver, issues Gate Pass QR (`INDFURN-GP:<gate_token>`), prints price-free Gate Pass Slip PDF (`src/lib/pdf/gate-pass.ts`), and shows read-only Gate Vehicle Photo Logs.
-- **Security Gate (`/gate`, `gate_security`)**: `security_staff` lands directly on `/gate` (`getHomeRouteForUser` + Home redirect) and sees ONLY `/gate` and `/account`. Captures incoming/outgoing number plate photos (< 150 KB WebP via `compressToWebp`) into private `gate-photos` bucket (`<uid>/<uuid>.<ext>`), scans `INDFURN-GP:<token>` via `QrScanner` + `lookup_gate_pass_by_token`, and atomically confirms exit (`confirm_gate_despatch_exit` -> `EXITED_GATE` + `delivered_at`). Both `/despatch` and `/gate` pass all loaded structures through `assertPriceFree`.
-
-## Discount approvals and price drift (Migration 025)
-- **Limits** are `app_settings.discount_caps` (owner only, `/admin/settings`): staff 5 %, manager 10 % by default; owner none. TS mirror: `src/lib/discounts-shared.ts` + `effectiveDiscountPct` (money.ts); reads and RPC calls: `src/lib/discounts.ts`.
-- **The database is the gate**: the PI lock trigger refuses a discount above the caller's limit without a covering approval; the approval columns change only through `request_discount_approval` / `review_discount_approval` (never a direct update); a raised discount reopens the approval. Quotations are not blocked.
-- **Every order line written must carry today's catalogue rate** (`app.guard_item_tier`): never write `base_unit_price` from anything but a fresh catalogue read.
-- **Approvals are money**: `/pending?tab=discounts`, `list_discount_approvals` and the `discount_approvals` count are for `canReviewDiscounts` only (owner, or manager with view_mrp + create_orders). Never for warehouse, production, Graphics, Security or sales staff.
-- **Price drift** (`loadPriceDrift` / `repriceDraftOrder` in `orders.ts`): pre-lock statuses only (`PRE_LOCK_STATUSES`); a draft is repriced in place, stock check reopens first, a quotation gets a revision; locked PIs are never compared or changed.
-- SQL order: run 025 after 024, and again after re-running 007, 011, 018, 022 or 023.
-
-## Stock pings, expo scoreboard and price audit (Migration 026)
-- **Stock pings** (`stock_checks`, `src/lib/stock-checks*.ts`) carry no price and have no direct table access. Ask = `canRequestStockCheck` (owner, `create_orders`, `manage_customers`); answer = `canAnswerStockChecks` (owner, `manage_despatch`, `warehouse_staff`). Cards pass `assertPriceFree`; the customer label is read from the active visit on the server (a name, never mobile / GSTIN); free text with a phone, GSTIN or price is refused in TS and SQL. Never add a price or contact field to a ping.
-- UI: `AskWarehouse` (product page, 5 s poll of `/api/stock-checks/[id]` while waiting), `StockPingList` on `/despatch?tab=pings`, `StockPingAlert` on `/scan`. The count is `stockPings` in `PendingCounts` (counted even for people with no Pending page; Despatch dock badge, 20 s poll).
+## Expo scoreboard and price audit (Migration 026)
 - **Price audit** (`price_audit_logs`, append-only, owner reads): `logPriceAudit` (`src/lib/price-audit.ts`, runs in `after()`) from `setPriceMode('dealer')` and dealer-mode `getProductDetail`. Any new screen that opens one product with DP should call it. Never add an update or delete policy.
-- **`/admin/scoreboard`** is `super_admin` only (page `requireRole`, middleware, `ROUTE_PERMISSION`, `get_expo_scoreboard` raises 42501). Quotation dates come from `orders_quotes.quoted_at`.
-- SQL order: run 026 after 025, and again after re-running 018, 022, 023 or 025.
+- **`/admin/scoreboard`** is `super_admin` only (page `requireRole`, middleware, `ROUTE_PERMISSION`, `get_expo_scoreboard` raises 42501). Quotation dates come from `orders_quotes.quoted_at`. Its locked-PI figures stay at zero for days after 028.
+
+## Lean core (028)
+- Retired: the Warehouse, Production, Accounts and Security roles; Despatch, Security Gate, stock pings, stock verification, payment links and verification, verified-PI export, PI lock / advance / delivery and sales-side claims (claims move to the Phase 2 dealer app).
+- Their tables, enum values and storage buckets stay, frozen: history is kept and execute on their functions is revoked. Never drop or rename an enum value.
+- 028 deactivates retired-role accounts and the managers of Warehouse, Production, Accounts and Security departments. Retired roles stay inactive (constraint `profiles_retired_roles_inactive`); `ROLE_LABEL` keeps "(retired)" labels for history. The staff console does not list them.
+- `products.specs` may hold up to 40 keys.
 
 ## Showroom Kiosk (`/kiosk`)
 - Full-screen, auto-advancing display of uploaded Home banners and the newest product photos. **Price-free for every role, the owner included**: `src/lib/kiosk.ts` reads only `products_public` / `product_variants_public` + `getHeroBannerSlides`, then `assertPriceFree`. Never add a price, customer or `getViewer` read to it, and no link from it into the app except Exit.

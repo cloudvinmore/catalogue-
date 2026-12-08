@@ -9,7 +9,7 @@ import type { UserRole } from '@/lib/types';
 export type Portal = 'staff' | 'owner';
 
 const PORTAL_ROLES: Record<Portal, readonly UserRole[]> = {
-  staff: ['manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff', 'marketing_staff', 'security_staff'],
+  staff: ['manager', 'sales_staff', 'marketing_staff'],
   owner: ['super_admin'],
 };
 

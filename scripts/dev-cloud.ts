@@ -51,20 +51,13 @@ const ROLE: Record<string, string> = {
   super_admin: 'Owner',
   manager: 'Manager',
   sales_staff: 'Sales',
-  warehouse_staff: 'Warehouse',
-  accounts_staff: 'Accounts',
-  production_staff: 'Production',
   marketing_staff: 'Digital Marketing',
 };
 
-const GROUPS = ['Sales & Marketing', 'Warehouse & Logistics', 'Accounts & Admin', 'Production', 'Other'] as const;
+const GROUPS = ['Sales & Marketing', 'Other'] as const;
 
 function groupOf(s: Staff): (typeof GROUPS)[number] {
-  const text = `${s.department ?? ''} ${s.role}`;
-  if (/production/i.test(text)) return 'Production';
-  if (/warehouse|logistic/i.test(text)) return 'Warehouse & Logistics';
-  if (/account|admin(?!_)|finance|hr/i.test(`${s.department ?? ''}`) || s.role === 'accounts_staff') return 'Accounts & Admin';
-  if (/sales|marketing/i.test(text)) return 'Sales & Marketing';
+  if (/sales|marketing/i.test(`${s.department ?? ''} ${s.role}`)) return 'Sales & Marketing';
   return 'Other';
 }
 

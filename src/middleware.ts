@@ -13,9 +13,9 @@ const PUBLIC_PICTURE = /^\/[^/]+\.(jpe?g|png|webp)$/i;
 const RETIRED_COOKIES = ['indfurn_present'];
 
 // Public on purpose: both sign-in doors (/owner/login is unlisted and matched exactly), the pre-login greeting, the passkey
-// sign-in endpoints (they verify a signed WebAuthn assertion themselves) payment webhooks and /id/<token> (public ID card). Everything else needs a session;
+// sign-in endpoints (they verify a signed WebAuthn assertion themselves) and /id/<token> (public ID card). Everything else needs a session;
 // /admin/* and /team/* also need the right role or flag. (The dev-only local Supabase proxy never reaches middleware: see `config`.)
-const PUBLIC_PATHS = ['/login', '/owner/login', '/api/auth/employee-lookup', '/api/webauthn/login/', '/api/webhooks/', '/id/'];
+const PUBLIC_PATHS = ['/login', '/owner/login', '/api/auth/employee-lookup', '/api/webauthn/login/', '/id/'];
 
 /**
  * Installable-app files a browser fetches without the session (they hold no data: names, colours, icons, a static offline page and
@@ -26,9 +26,9 @@ const PUBLIC_APP_FILES = ['/manifest.webmanifest', '/owner/manifest.webmanifest'
 
 /**
  * Role / flag gates, checked here as well as in the server layouts, pages and actions (defence in depth). First match wins, so
- * the narrower prefixes come before /admin: a catalogue editor (manage_products, never warehouse or production: SQL
+ * the narrower prefixes come before /admin: a catalogue editor (manage_products, never Digital Marketing: SQL
  * ceiling) opens products, bulk import, Home banners and QR stickers; media rights open products, banners and staff photos; every
- * other /admin page (staff, leads, claims, settings, anything added later) stays the owner's. Layouts also check manage_team for /team.
+ * other /admin page (staff, leads, settings, anything added later) stays the owner's. Layouts also check manage_team for /team.
  */
 type Gate = { prefix: string; roles: readonly string[]; permission?: readonly Permission[] };
 const ROLE_GATES: Gate[] = [
@@ -43,8 +43,6 @@ const ROLE_GATES: Gate[] = [
   { prefix: '/admin/scoreboard', roles: ['super_admin'] },
   { prefix: '/admin', roles: ['super_admin'] },
   { prefix: '/team', roles: ['super_admin', 'manager'] },
-  { prefix: '/despatch', roles: ['super_admin'], permission: ['manage_despatch'] },
-  { prefix: '/gate', roles: ['super_admin'], permission: ['gate_security'] },
 ];
 
 function gateFor(pathname: string) {

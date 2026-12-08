@@ -11,7 +11,7 @@ import { AdminNav } from './admin-nav';
  * Shared shell for /admin. The owner holds every flag; a catalogue editor (manage_products) gets in for the product pages and
  * QR stickers only, Graphics (manage_media) for the product list, photo editor, Home banners and
  * staff photos & IDs. Middleware already keeps editors to /admin/products/* and /admin/qr-studio, and every owner page
- * (staff, leads, claims, settings) and action checks requireRole / authorize(['super_admin']) itself, so this layout is not
+ * (staff, leads, settings) and action checks requireRole / authorize(['super_admin']) itself, so this layout is not
  * the only gate for any page.
  */
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -22,7 +22,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <div className="flex flex-col gap-5">
       {counts?.total ? (
         <Link
-          href={counts.discountApprovals ? '/pending?tab=discounts' : '/pending'}
+          href="/pending"
           className="press flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 rounded-card border border-primary/35 bg-gold-soft/70 px-4 py-2.5 text-sm text-ink"
         >
           <CountBadge n={counts.total} className="h-6 min-w-6 text-[13px]" />

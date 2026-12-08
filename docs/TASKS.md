@@ -441,3 +441,10 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Diagnosed on Cloud (read-only): the order had no request stored (status NONE); counts, scoping and RPCs correct, no migration needed
 - [x] Wording says a discount is not sent until "Request Discount Approval" is tapped; Home banner "Review now"; pending banner on /admin pages; admin refresh after request / review
 - [ ] Retest on Cloud: open the draft, send the request, check the Owner sees it
+
+## Standalone reset, Batch 1: lean core (Migration 028, 2026-12-08)
+- [x] Four internal roles and eight permission keys; retired Despatch, Gate, stock pings, payments, claims and PI locking
+- [x] Slim quotation flow (Draft → Quotation → Revise / Cancel), earlier PIs read-only, discount limit checked by the server
+- [x] typecheck, lint, build, `cloud:sql`
+- [ ] Run the 028 preview query, then paste `028_lean_core_roles.sql` in the Cloud SQL Editor
+- [ ] Not verified: signed-in screens, and the 028 SQL against a database

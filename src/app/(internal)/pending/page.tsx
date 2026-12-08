@@ -8,11 +8,9 @@ import { PillLinks } from '@/components/pill-links';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { ErrorNotice } from '@/components/ui/notice';
 import { SkeletonListPanel } from '@/components/ui/skeleton';
 import { MEDIA_ACCESS, canAccess, pendingTabs, type PendingTab, type RequestRole } from '@/lib/auth/permissions';
 import { requireSession } from '@/lib/auth/session';
-import { listDiscountApprovals } from '@/lib/discounts';
 import { awaitsPhotos, getPendingCounts } from '@/lib/pending';
 import type { PendingCounts } from '@/lib/pending-shared';
 import { listProductsForMedia, signImagePaths, type MediaListItem } from '@/lib/products';
@@ -22,7 +20,6 @@ import { createClient } from '@/lib/supabase/server';
 import type { SessionProfile, UserRole } from '@/lib/types';
 import { ROLE_LABEL } from '@/lib/types';
 import type { MediaStaff } from '../admin/staff-media/staff-media-view';
-import { DiscountQueue } from './discount-queue';
 import { PendingInbox, type SentStaffRequest } from './pending-inbox';
 import type { PendingStaffRequest } from './staff-requests';
 
@@ -30,7 +27,6 @@ export const metadata: Metadata = { title: 'Pending' };
 export const dynamic = 'force-dynamic';
 
 const TAB: Record<PendingTab, { label: string; heading: string; count: (c: PendingCounts) => number }> = {
-  discounts: { label: 'Discounts', heading: 'Discounts Awaiting Approval', count: (c) => c.discountApprovals },
   photos: { label: 'Needs Photos', heading: 'Products Awaiting Photos', count: (c) => c.productsNeedMedia },
   pricing: { label: 'To Price', heading: 'Products Awaiting Pricing', count: (c) => c.productsNeedPricing },
   'staff-photo': { label: 'Staff Photos', heading: 'Staff Awaiting ID Photo', count: (c) => c.staffNeedPhoto },
@@ -41,8 +37,7 @@ const TAB: Record<PendingTab, { label: string; heading: string; count: (c: Pendi
 
 /**
  * Everything waiting for this person, one queue per tab. The tabs follow the person's rights (pendingTabs, mirrored by the
- * database functions each queue reads through). Only the Discounts queue carries money, and only reviewers (owner, or a
- * manager who sees MRP and creates orders) get that tab or its read; no other queue selects a price.
+ * database functions each queue reads through). No queue selects a price.
  */
 export default async function PendingPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const [profile, { tab: asked }] = await Promise.all([requireSession(), searchParams]);
@@ -54,20 +49,7 @@ export default async function PendingPage({ searchParams }: { searchParams: Prom
   return (
     <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4 pb-24 lg:pb-10">
       <h1 className="page-title">Pending</h1>
-      {counts.stockPings ? (
-        // Stock pings are answered on Despatch, not in a list here.
-        <Link
-          href={canAccess(profile, 'manage_despatch') ? '/despatch?tab=pings' : '/scan'}
-          className="press flex min-h-14 items-center justify-between gap-3 rounded-card border border-accent/30 bg-accent/[0.08] px-4 py-3 text-sm font-semibold text-ink"
-        >
-          <span className="flex items-center gap-2">
-            Stock pings waiting <CountBadge n={counts.stockPings} />
-          </span>
-          <span className="shrink-0 text-primary">Reply</span>
-        </Link>
-      ) : null}
-      {/* Discounts keeps its tab even as the only list, with nothing waiting: the reviewer sees where requests will arrive. */}
-      {tabs.length > 1 || tabs[0] === 'discounts' ? (
+      {tabs.length > 1 ? (
         <PillLinks
           variant="segmented"
           label="Pending lists"
@@ -82,11 +64,6 @@ export default async function PendingPage({ searchParams }: { searchParams: Prom
             {TAB[tab].heading}
             <CountBadge n={TAB[tab].count(counts)} className="font-sans" />
           </h2>
-          {tab === 'discounts' && profile.role === 'super_admin' ? (
-            <Link href="/admin/settings" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary underline-offset-4 hover:underline">
-              Discount Approval Limits
-            </Link>
-          ) : null}
         </div>
         {/* The tabs paint first; the list under them follows. */}
         <Suspense key={tab} fallback={<SkeletonListPanel rows={4} thumb />}>
@@ -113,15 +90,6 @@ async function productList(filter: (p: MediaListItem) => boolean, pendingOnly = 
 
 // Each PendingInbox is keyed by tab: a search typed on one tab does not follow to the next.
 async function Queue({ tab, profile }: { tab: PendingTab; profile: SessionProfile }) {
-  if (tab === 'discounts') {
-    // `tab` comes from pendingTabs(profile), so only a reviewer gets here; the database function refuses everyone else.
-    const rows = await listDiscountApprovals();
-    if (!rows) {
-      return <ErrorNotice title="Discount approvals could not be loaded">Reload the page. If it keeps failing, check that migration 025 has been run in the Supabase SQL Editor.</ErrorNotice>;
-    }
-    return rows.length ? <DiscountQueue key={tab} rows={rows} /> : <Done title="No discount approvals waiting">Requests above a discount limit appear here.</Done>;
-  }
-
   if (tab === 'photos') {
     const { products, urls } = await productList(awaitsPhotos);
     return products.length ? <PendingInbox key={tab} kind="products" products={products} urls={urls} /> : <Done title="No product is waiting for photos" />;
@@ -227,7 +195,7 @@ async function staffRequests(managerId: string | null): Promise<PendingStaffRequ
   const rows = data ?? [];
   if (!rows.length) return [];
 
-  // Security requests name no manager (024): only the owner sees them.
+  // An old request can name no manager: only the owner sees it.
   const leaderIds = [...new Set(rows.flatMap((r) => (r.target_manager_id ? [r.target_manager_id as string] : [])))];
   const [{ data: leaders }, urls] = await Promise.all([
     supabase.from('profiles').select('id, full_name, department').in('id', leaderIds),

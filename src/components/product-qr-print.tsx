@@ -27,7 +27,7 @@ export function ProductQrPrint({
 }: {
   items: QrPrintItem[];
   trigger?: string;
-  /** A small text-sized trigger (claim cards) instead of an outline button. */
+  /** A small text-sized trigger (compact rows) instead of an outline button. */
   compact?: boolean;
   fileStem: string;
 }) {

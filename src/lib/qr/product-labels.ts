@@ -16,7 +16,7 @@ export type ProductLabel = {
   piecesPerSet?: number | null;
 };
 
-/** Formats offered outside the QR studio (orders, claims). */
+/** Formats offered outside the QR studio (orders). */
 export const QUICK_LABEL_FORMATS = [
   { value: 'A4_24', label: 'A4 grid', hint: '24 per sheet' },
   { value: 'T50x25', label: 'Thermal 50×25', hint: 'mm roll' },

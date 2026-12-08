@@ -84,12 +84,6 @@ function Board({ board }: { board: Scoreboard }) {
         <Tile label="Locked PI value" value={whole(s.lockedPiValue)} note="Including GST" />
       </dl>
 
-      {s.pendingStockPings ? (
-        <Link href="/despatch?tab=pings" className="press flex min-h-14 items-center justify-between gap-3 rounded-card border border-accent/30 bg-accent/[0.08] px-4 py-3 text-sm font-semibold text-ink">
-          <span className="tabular-nums">{s.pendingStockPings === 1 ? '1 stock ping waiting now' : `${s.pendingStockPings} stock pings waiting now`}</span>
-          <span className="shrink-0 text-primary">Open Stock Pings</span>
-        </Link>
-      ) : null}
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <section aria-labelledby="leaders-h" className="flex flex-col gap-3">

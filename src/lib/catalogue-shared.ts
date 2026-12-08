@@ -53,7 +53,7 @@ export const BRAND_VIEW_LABEL: Record<BrandView, string> = {
 
 /**
  * The only screens that wear a brand palette: the catalogue and product pages (`/catalogue`, `/products/*`, `/p/*`).
- * Home, customers, orders, claims, admin, team, account and the sign-in doors always stay on the app palette.
+ * Home, customers, orders, admin, team, account and the sign-in doors always stay on the app palette.
  */
 export function isBrandThemedPath(pathname: string): boolean {
   return pathname === '/catalogue' || ['/catalogue/', '/products/', '/p/'].some((p) => pathname.startsWith(p));

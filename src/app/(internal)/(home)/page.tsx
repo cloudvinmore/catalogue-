@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
-import { ArrowRight, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, IdCard, ImageIcon, Inbox, MonitorPlay, Percent, QrCode, ScanLine, Settings, Shield, ShieldAlert, TriangleAlert, Trophy, Truck, UserPlus, Users, UsersRound } from 'lucide-react';
+import { ArrowRight, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, IdCard, ImageIcon, Inbox, MonitorPlay, QrCode, ScanLine, Settings, ShieldAlert, Trophy, UserPlus, Users, UsersRound } from 'lucide-react';
 import { can, type Capability } from '@/lib/auth/roles';
-import { canAccess, canAnswerStockChecks, getStartScreenForUser, isGraphics, PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
+import { canAccess, getStartScreenForUser, isGraphics, PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
 import { getPendingCounts } from '@/lib/pending';
 import { NO_PENDING } from '@/lib/pending-shared';
 import { buttonVariants } from '@/components/ui/button';
@@ -20,8 +20,7 @@ import { Avatar } from '@/components/avatar';
 import { HomeHero } from '@/components/home-hero';
 import { cn } from '@/lib/utils';
 import { DailyPulseStrip } from './daily-pulse';
-import { GraphicsCards, PaymentsToVerifyBanner, PendingBanner } from './pending-home';
-import { countPendingPaymentVerifications } from '@/lib/orders';
+import { GraphicsCards, PendingBanner } from './pending-home';
 import { RecentStrip } from './recent-strip';
 import { CustomerBarSkeleton, PulseSkeleton, RecentSkeleton } from './home-skeletons';
 import { TodayFollowupsCard } from './today-followups';
@@ -34,19 +33,12 @@ const tools: Action[] = [
   { href: '/customers/new', label: 'New customer visit', icon: UserPlus, cap: 'customers' },
   { href: '/scan', label: 'Scan QR', icon: ScanLine, cap: 'scan' },
   { href: '/orders', label: 'Orders', icon: ClipboardList, cap: 'orders' },
-  { href: '/despatch', label: 'Despatch & Gate Pass', icon: Truck, cap: 'despatch' },
-  { href: '/gate', label: 'Security Gate', icon: Shield, cap: 'gate' },
   { href: '/customers', label: 'Customers', icon: Contact, cap: 'customers' },
-  { href: '/claims/new', label: 'Log a claim', icon: TriangleAlert, cap: 'claims' },
-  { href: '/claims', label: 'My claims', icon: ClipboardList, cap: 'claims' },
-  { href: '/admin/claims', label: 'Review claims', icon: ClipboardList, cap: 'resolveClaims' },
   { href: '/team', label: 'My team', icon: UsersRound, cap: 'team' },
 ];
 
 const manage: Action[] = [
   { href: '/admin/scoreboard', label: 'Scoreboard & Audit', icon: Trophy, cap: 'scoreboard' },
-  // manageSettings = owner only; a manager reaches their approvals from the Pending tab
-  { href: '/pending?tab=discounts', label: 'Discount approvals', icon: Percent, cap: 'manageSettings' },
   { href: '/pending', label: 'Pending', icon: Inbox, cap: 'pending' },
   { href: '/admin/leads', label: 'Expo leads', icon: ArrowRightFromLine, cap: 'leads' },
   { href: '/admin/products', label: 'Products', icon: Boxes, cap: 'manageMedia' },
@@ -97,7 +89,6 @@ async function PulseSection({ viewer }: { viewer: Viewer }) {
   return pulse ? (
     <DailyPulseStrip
       pulse={pulse}
-      canViewMrp={canAccess(profile, 'view_mrp')}
       canCreateOrders={canAccess(profile, 'create_orders')}
       canOpenOrders={canOpen(profile, '/orders')}
     />
@@ -107,10 +98,6 @@ async function PulseSection({ viewer }: { viewer: Viewer }) {
 async function FollowupsSection({ viewerId }: { viewerId: string }) {
   const followups = await listTodayFollowups();
   return <TodayFollowupsCard initialItems={followups.due} upcomingCount={followups.upcomingCount} viewerId={viewerId} />;
-}
-
-async function PaymentsBannerSection() {
-  return <PaymentsToVerifyBanner count={await countPendingPaymentVerifications()} />;
 }
 
 async function CustomerBarSection({ viewer, catalogueHref }: { viewer: Viewer; catalogueHref: string }) {
@@ -183,18 +170,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             Go to my start screen
           </Link>
         ) : null}
-        {profile.role !== 'security_staff' ? (
-          <Link href="/" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-            Dismiss
-          </Link>
-        ) : null}
+        <Link href="/" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+          Dismiss
+        </Link>
       </div>
     </div>
   ) : null;
-  if (profile.role === 'security_staff') {
-    if (!denied) redirect('/gate');
-    return <div className="flex flex-col gap-6 pb-24 lg:pb-10">{deniedNote}</div>;
-  }
   // Shortcuts never repeat the nav: left out when the bottom bar has the page, hidden from 1024px when only the sidebar has it.
   const placed = (list: Action[]) =>
     list.flatMap((a) => {
@@ -203,27 +184,20 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     });
   const sideOnly = (list: Action[]) => list.length > 0 && list.every((a) => a.className === 'lg:hidden');
 
-  // What is waiting for this person (0 for anyone without a queue or stock pings to answer); started here, awaited with the hero.
-  const pendingRead = can(profile, 'pending') || canAnswerStockChecks(profile) ? getPendingCounts(profile) : Promise.resolve(NO_PENDING);
-  const pingsHref = canAccess(profile, 'manage_despatch') ? '/despatch?tab=pings' : '/scan';
+  // What is waiting for this person (0 for anyone without a queue); started here, awaited with the hero.
+  const pendingRead = can(profile, 'pending') ? getPendingCounts(profile) : Promise.resolve(NO_PENDING);
   const graphics = isGraphics(profile);
 
-  // Price-free roles (warehouse, production, Digital Marketing): scan strip + price-free pieces + categories + permitted tools, zero prices.
+  // Price-free viewers (Digital Marketing, or MRP switched off): price-free pieces, categories and permitted tools, zero prices.
   if (!viewer.priced) {
     const browse = can(profile, 'catalogue');
     const view = await getBrandView();
     // Banners are photos and clips only (no product data), so the hero is the same price-free one everyone sees.
     const [waiting, categories, hero] = await Promise.all([pendingRead, browse ? getCategoryChips(view) : [], browse ? getHeroBannerSlides(view) : null]);
-    const cards = placed(tools.filter((a) => (a.href === '/team' || a.href === '/claims') && can(profile, a.cap)));
-    // Everyone lands on Home now, so the warehouse's three daily jobs are one tap away right here.
-    const daily = [
-      can(profile, 'despatch') ? { href: '/despatch', label: 'Despatch & Gate Pass', note: 'Packing sheets and Gate Pass QR', icon: Truck } : null,
-      can(profile, 'scan') ? { href: '/scan', label: 'Scan QR', note: 'Open a product from its sticker', icon: ScanLine } : null,
-      can(profile, 'claims') ? { href: '/claims/new', label: 'Log a claim', note: 'Damage or return on a delivered order', icon: TriangleAlert } : null,
-      can(profile, 'gate') ? { href: '/gate', label: 'Security Gate', note: 'Vehicle plate log and exit QR', icon: Shield } : null,
-      browse ? { href: '/catalogue', label: 'Browse catalogue', note: 'Specs and photos, no prices', icon: Boxes } : null,
-      browse ? { href: '/kiosk', label: 'Showroom Kiosk', note: 'Full-screen display, no prices', icon: MonitorPlay } : null,
-    ].filter((a): a is NonNullable<typeof a> => a !== null && canOpen(profile, a.href));
+    const cards = placed([
+      ...tools.filter((a) => can(profile, a.cap)),
+      ...(browse ? [{ href: '/kiosk', label: 'Showroom Kiosk', icon: MonitorPlay, cap: 'catalogue' as const }] : []),
+    ]);
 
     return (
       <div className="flex flex-col gap-6 pb-24 lg:pb-10">
@@ -241,12 +215,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
         {hero ? <HomeHero view={view} slides={hero.slides} delayMs={hero.delayMs} isCustom={hero.isCustom} href="/catalogue" /> : null}
 
-        {can(profile, 'verifyPayments') ? (
-          <Suspense fallback={null}>
-            <PaymentsBannerSection />
-          </Suspense>
-        ) : null}
-        <PendingBanner counts={waiting} pingsHref={pingsHref} />
+        <PendingBanner counts={waiting} />
 
         {browse ? (
           <Suspense fallback={<RecentSkeleton />}>
@@ -255,27 +224,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         ) : null}
 
         {graphics ? <GraphicsCards waiting={waiting.total} /> : null}
-
-        {daily.length ? (
-          <nav aria-label="Daily jobs" className="grid grid-cols-1 gap-2.5 min-[480px]:grid-cols-2 lg:grid-cols-4">
-            {daily.map(({ href, label, note, icon: Icon }, i) => (
-              <Link
-                key={href}
-                href={href}
-                className={cn(
-                  'press flex min-h-16 items-center gap-3 rounded-card border px-4 py-3 transition-colors',
-                  i === 0 && !graphics ? 'border-primary bg-primary text-on-primary hover:bg-primary-hover' : 'border-line bg-surface text-ink hover:bg-tint',
-                )}
-              >
-                <Icon className="size-5 shrink-0" strokeWidth={1.7} aria-hidden />
-                <span className="min-w-0">
-                  <span className="block text-[15px] font-semibold">{label}</span>
-                  <span className={cn('block text-xs', i === 0 && !graphics ? 'text-on-primary/80' : 'text-muted')}>{note}</span>
-                </span>
-              </Link>
-            ))}
-          </nav>
-        ) : null}
 
         {cards.length ? (
           <section className={cn(sideOnly(cards) && 'lg:hidden')}>
@@ -309,7 +257,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </section>
         ) : null}
 
-        {!browse && !cards.length && !daily.length ? <p className="text-muted">Nothing is switched on for your account yet. Ask your manager.</p> : null}
+        {!browse && !cards.length ? <p className="text-muted">Nothing is switched on for your account yet. Ask your manager.</p> : null}
       </div>
     );
   }
@@ -326,7 +274,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const exploreHref = viewer.customer ? `/catalogue?brand=${view}` : '/catalogue';
 
   // "New customer visit" sits in the customer bar below the hero, so it is not repeated in the quick links.
-  const quickTools = placed(tools.filter((a) => can(profile, a.cap) && !(profile.role === 'super_admin' && a.href === '/claims') && !(canCustomers && a.href === '/customers/new')));
+  const quickTools = placed(tools.filter((a) => can(profile, a.cap) && !(canCustomers && a.href === '/customers/new')));
   const manageActions = graphics ? [] : placed(manage.filter((a) => can(profile, a.cap)));
   const manageTitle = manageActions.some((a) => a.cap !== 'manageProducts' && a.cap !== 'manageMedia' && a.cap !== 'qrStudio') ? 'Manage the catalogue and team' : 'Manage the catalogue';
   // The owner lands on Home too: their console is the first thing under the hero, every link one tap (never hidden by the nav).
@@ -384,12 +332,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <h1 className="page-title">{roleSubtitle}</h1>
       )}
 
-      {can(profile, 'verifyPayments') ? (
-        <Suspense fallback={null}>
-          <PaymentsBannerSection />
-        </Suspense>
-      ) : null}
-      <PendingBanner counts={waiting} pingsHref={pingsHref} />
+      <PendingBanner counts={waiting} />
 
       {ownerConsole.length ? (
         <section aria-labelledby="console-h" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 sm:p-5">

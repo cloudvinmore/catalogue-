@@ -7,16 +7,14 @@ import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, Input, Textarea } from '@/components/ui/form';
-import { formatINR } from '@/lib/money';
 import { settingsSchema, type SettingsInput } from '@/lib/validation/employee';
 import { saveSettings } from './actions';
 
 export function SettingsForm({ initial }: { initial: SettingsInput }) {
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const { register, handleSubmit, watch, formState } = useForm<SettingsInput>({ resolver: zodResolver(settingsSchema), defaultValues: initial });
+  const { register, handleSubmit, formState } = useForm<SettingsInput>({ resolver: zodResolver(settingsSchema), defaultValues: initial });
   const e = formState.errors;
-  const rate = Number(watch('default_advance_discount_rate')) || 0;
 
   return (
     <form
@@ -28,22 +26,6 @@ export function SettingsForm({ initial }: { initial: SettingsInput }) {
         }),
       )}
     >
-      <Card>
-        <CardHeader>
-          <CardTitle>Advance payment discount</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-[200px_1fr] sm:items-start">
-          <Field label="Discount on advance (%)" error={e.default_advance_discount_rate?.message}>
-            <Input type="number" step="0.5" min="0" max="50" {...register('default_advance_discount_rate', { valueAsNumber: true })} />
-          </Field>
-          <p className="text-sm text-muted sm:pt-7">
-            Applied only to the advance actually paid. Example on an order of {formatINR(100000, { whole: true })}: an advance of{' '}
-            {formatINR(50000, { whole: true })} earns {formatINR((50000 * rate) / 100, { whole: true })} off, leaving{' '}
-            {formatINR(100000 - 50000 - (50000 * rate) / 100, { whole: true })} to pay.
-          </p>
-        </CardContent>
-      </Card>
-
       <Card>
         <CardHeader>
           <CardTitle>Company details on PDFs</CardTitle>

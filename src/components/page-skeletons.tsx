@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
  * Shapes only: nothing here knows who is signed in or what they may see.
  */
 
-/** Title, filter pills and one list panel: queues, team, claims review, leads. */
+/** Title, filter pills and one list panel: queues, team, leads. */
 export function ListPageSkeleton({ label, narrow = false, thumb = false }: { label: string; narrow?: boolean; thumb?: boolean }) {
   return (
     <LoadingRegion label={label} className={cn('flex flex-col gap-4 pb-24 lg:pb-10', narrow && 'mx-auto w-full max-w-3xl')}>
@@ -17,7 +17,7 @@ export function ListPageSkeleton({ label, narrow = false, thumb = false }: { lab
   );
 }
 
-/** Title and a few stacked cards: account, despatch, gate, settings, scan. */
+/** Title and a few stacked cards: account, settings, scan. */
 export function CardPageSkeleton({ label, cards = 3 }: { label: string; cards?: number }) {
   return (
     <LoadingRegion label={label} className="mx-auto flex w-full max-w-3xl flex-col gap-5 pb-24 lg:pb-10">

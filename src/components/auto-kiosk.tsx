@@ -10,7 +10,7 @@ import {
   KIOSK_RETURN_KEY,
 } from '@/lib/kiosk-shared';
 
-const EXEMPT_PREFIXES = ['/kiosk', '/login', '/owner/login', '/change-password', '/gate', '/despatch', '/scan', '/admin'] as const;
+const EXEMPT_PREFIXES = ['/kiosk', '/login', '/owner/login', '/change-password', '/scan', '/admin'] as const;
 
 function isAutoKioskExemptPath(pathname: string): boolean {
   return EXEMPT_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
@@ -41,8 +41,8 @@ function isPaused(pathname: string): boolean {
  * Watches for 5 minutes (300_000 ms) of zero user activity and launches the price-free Showroom Kiosk (/kiosk),
  * saving the current pathname + query so Exit returns staff straight back to where they were.
  *
- * Mounted ONLY for users who hold `view_catalogue` (never `security_staff`). Pauses cleanly while editing forms,
- * viewing modals/sheets, working in `/admin/*`, `/gate`, `/despatch`, `/scan`, `/kiosk`, or when the tab is hidden.
+ * Mounted ONLY for users who hold `view_catalogue`. Pauses cleanly while editing forms,
+ * viewing modals/sheets, working in `/admin/*`, `/scan`, `/kiosk`, or when the tab is hidden.
  */
 export function AutoKiosk() {
   const pathname = usePathname();

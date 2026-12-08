@@ -17,6 +17,15 @@ claim photo uploads need `log_claims`, `search_products_fuzzy`). Blocks `009:cla
 New enum values are compared as text in 008 because Postgres refuses to use an enum value in the transaction that added it (the SQL editor runs a file as one transaction).
 All files are idempotent; run 001 → … → 024 in order (if you re-run any of 002–009 later, re-run 010, 011 and 013 afterward; after re-running 012 re-run 013; after 008, 013 or 015 re-run 016; after 002, 014, 015 or 016 re-run 017; after any of 002, 003, 008, 009, 013–017 re-run 018 and 020; after 016 (also when one of the rules above sends you to it) re-run 022 and 023, because it brings back the 12-column `list_staff_for_media` and the older photo write rules; after 018 re-run 021, 022, 023 and 024, because it also brings back the ten-flag `effective_permissions` (strips `verify_payments`, `manage_despatch`, `gate_security` on the next write) and the request functions without Security (021 also switches Verify payments / Despatch back on for Accounts and Warehouse accounts); after 022 re-run 023; 002 on its own needs 001 first, because it grants on the older function signatures). Latest: `024_security_staff_requests.sql`. Keep this file in sync.
 
+## Lean core (028): what is retired
+- `user_role` keeps `warehouse_staff`, `accounts_staff`, `production_staff`, `security_staff` for history only: those accounts are inactive and the constraint `profiles_retired_roles_inactive` keeps them so. Internal roles: super_admin, manager, sales_staff, marketing_staff.
+- Permission keys are 8: view_catalogue, view_mrp, view_dp, manage_customers, create_orders, manage_products, manage_team, manage_media. verify_stock, log_claims, verify_payments, manage_despatch and gate_security were stripped from every profile.
+- Frozen (kept, no longer written by the app): `order_payments`, `payment_links`, `despatch_passes`, `gate_vehicle_logs`, `stock_checks`, `damage_claims`, their buckets, and the PI / stock / delivery columns on `orders_quotes`. Execute is revoked from public, anon and authenticated on: request_stock_check, confirm_stock_verified, lock_pi, apply_advance, verify_order_payment, send_order_to_warehouse, get_order_despatch_status, list_warehouse_despatches, update_warehouse_despatch, lookup_gate_pass_by_token, confirm_gate_despatch_exit, list_stock_checks, get_stock_check, respond_stock_check, mark_order_delivered, search_claimable_orders.
+- Still callable: `finalize_quotation`, `create_order_revision`, `reopen_draft`.
+- Staff requests name a manager and a team role (sales_staff, marketing_staff). Pending requests for retired roles were rejected.
+- `app.valid_product_specs` allows 40 keys (was 26).
+- The sections below describe each migration as written; where they mention a retired role, flag or module, 028 supersedes them.
+
 ## Enums (schema `public`)
 | Enum | Values |
 |---|---|

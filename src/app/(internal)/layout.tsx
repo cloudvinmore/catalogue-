@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { can, isInternalRole } from '@/lib/auth/roles';
-import { canAccess, canAnswerStockChecks, pendingTabs } from '@/lib/auth/permissions';
+import { canAccess, pendingTabs } from '@/lib/auth/permissions';
 import { IdleLock } from '@/components/idle-lock';
 import { AutoKiosk } from '@/components/auto-kiosk';
 import { Flash } from '@/components/flash';
@@ -27,12 +27,11 @@ export default async function InternalLayout({ children }: { children: React.Rea
   if (viewer.profile.mustChangePassword) redirect('/change-password');
   const { profile } = viewer;
   const canViewCatalogue = canAccess(profile, 'view_catalogue');
-  const answersPings = canAnswerStockChecks(profile);
-  // Orders badge: items in the active customer's open draft. Only people who create orders reach that query (never warehouse).
+  // Orders badge: items in the active customer's open draft. Only people who create orders reach that query (never Digital Marketing).
   const [categories, draftCount, pending] = await Promise.all([
     canViewCatalogue ? getCategoryChips(brand) : [],
     canAccess(profile, 'create_orders') && viewer.customer ? draftItemCount(viewer.customer.customerId) : 0,
-    pendingTabs(profile).length || answersPings ? getPendingCounts(profile) : null,
+    pendingTabs(profile).length ? getPendingCounts(profile) : null,
   ]);
   const withBadge = (items: ReturnType<typeof primaryNav>) => items.map((i) => (i.icon === 'orders' && draftCount ? { ...i, badge: draftCount } : i));
   const main = withBadge(primaryNav(profile));
@@ -44,7 +43,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
   return (
     <BrandThemeScope view={brand} lockView={!brandSplitAllowed(viewer)} className="min-h-dvh bg-paper transition-colors duration-300">
       <NavProgress />
-      <PendingCountProvider initial={pending ? { total: pending.total, stockPings: pending.stockPings } : null} answersPings={answersPings}>
+      <PendingCountProvider initial={pending ? pending.total : null}>
         <CompareProvider enabled={canViewCatalogue}>
           <div className="flex min-h-dvh flex-col">
             <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} customer={viewer.customer} brand={brand} priceLocked={viewer.priceLocked} draftCount={draftCount} ordersPlacement={ordersPlacement} more={more} manage={manage} />
@@ -62,7 +61,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
       </PendingCountProvider>
       <Flash />
       <IdleLock userId={profile.id} />
-      {canViewCatalogue && profile.role !== 'security_staff' ? <AutoKiosk /> : null}
+      {canViewCatalogue ? <AutoKiosk /> : null}
     </BrandThemeScope>
   );
 }

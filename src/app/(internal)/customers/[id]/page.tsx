@@ -4,7 +4,6 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft, BookOpen, MessageCircle, Phone } from 'lucide-react';
 import { EndCustomerVisitButton } from '@/components/attending-actions';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
-import { ClaimStatusBadge } from '@/components/claim-status-badge';
 import { CustomerFollowupsPanel } from '@/components/followup-scheduler';
 import { buttonVariants } from '@/components/ui/button';
 import { canWorkOrders } from '@/lib/auth/permissions';
@@ -25,7 +24,6 @@ import { CustomerGst, StartVisitButton } from './detail-actions';
 export const metadata: Metadata = { title: 'Customer' };
 
 const fmt = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-const CLAIM_LABEL: Record<string, string> = { MANUFACTURING_DEFECT: 'Manufacturing defect', TRANSIT_DAMAGE: 'Transit damage', MISSING_PART: 'Missing part', CUSTOMER_RETURN: 'Customer return' };
 
 export default async function CustomerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ next?: string }> }) {
   const profile = await requirePermission('manage_customers');
@@ -38,7 +36,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const [detail, activeCustomer, followups] = await Promise.all([getCustomerDetail(id), getActiveCustomer(), listCustomerFollowups(id)]);
   if (!detail) notFound();
-  const { customer: c, visits, claims, drafts, cardFront, cardBack } = detail;
+  const { customer: c, visits, drafts, cardFront, cardBack } = detail;
   // Service-role read of the cache, only after requirePermission above (RLS makes gst_cache admin-only for sessions).
   const gst = c.gstin ? await peekGstProfile(c.gstin) : null;
   const executives = c.profile_complete === false ? await listSalesExecutives() : [];
@@ -238,29 +236,19 @@ export default async function CustomerPage({ params, searchParams }: { params: P
 
       {drafts.length ? (
         <section className="overflow-hidden rounded-card border border-line bg-surface">
-          <h2 className="border-b border-line px-5 py-4 font-display text-[22px] leading-tight font-medium tracking-[-0.01em] sm:px-6">Drafts and PIs</h2>
+          <h2 className="border-b border-line px-5 py-4 font-display text-[22px] leading-tight font-medium tracking-[-0.01em] sm:px-6">Drafts and quotations</h2>
           <ul className="divide-y divide-line text-sm">
             {drafts.map((d) => (
               <li key={d.id}>
                 {showOrders ? (
                   <Link href={`/orders/${d.id}`} className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-tint/40 sm:px-6">
                     <span className="font-semibold text-ink tabular-nums">{d.doc_number ?? `${d.doc_type.toLowerCase()} draft`}</span>
-                    <span className="flex items-center gap-1.5">
-                      <span className="rounded-full border border-line bg-tint/70 px-2.5 py-0.5 text-xs font-medium text-ink-2 capitalize">{d.status.replaceAll('_', ' ').toLowerCase()}</span>
-                      {d.delivered_at ? (
-                        <span className="rounded-full border border-ok/30 bg-ok/[0.08] px-2.5 py-0.5 text-xs font-medium text-ok">Delivered</span>
-                      ) : null}
-                    </span>
+                    $1
                   </Link>
                 ) : (
                   <div className="flex items-center justify-between gap-3 px-5 py-3.5 sm:px-6">
                     <span className="font-semibold text-ink tabular-nums">{d.doc_number ?? `${d.doc_type.toLowerCase()} draft`}</span>
-                    <span className="flex items-center gap-1.5">
-                      <span className="rounded-full border border-line bg-tint/70 px-2.5 py-0.5 text-xs font-medium text-ink-2 capitalize">{d.status.replaceAll('_', ' ').toLowerCase()}</span>
-                      {d.delivered_at ? (
-                        <span className="rounded-full border border-ok/30 bg-ok/[0.08] px-2.5 py-0.5 text-xs font-medium text-ok">Delivered</span>
-                      ) : null}
-                    </span>
+                    $1
                   </div>
                 )}
               </li>
@@ -269,32 +257,6 @@ export default async function CustomerPage({ params, searchParams }: { params: P
         </section>
       ) : null}
 
-      {claims.length ? (
-        <section className="overflow-hidden rounded-card border border-line bg-surface">
-          <h2 className="border-b border-line px-5 py-4 font-display text-[22px] leading-tight font-medium tracking-[-0.01em] sm:px-6">Claims linked to this customer</h2>
-          <ul className="divide-y divide-line text-sm">
-            {claims.map((cl) => (
-              <li key={cl.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 sm:px-6">
-                <span className="min-w-0">
-                  <span className="font-semibold text-ink">{CLAIM_LABEL[cl.claim_type] ?? cl.claim_type}</span>
-                  <span className="ml-2 text-muted tabular-nums tracking-[0.04em]">{cl.sku_scanned ?? ''}</span>
-                  <span className="ml-2 text-xs text-muted tabular-nums">Qty {cl.quantity}</span>
-                  {cl.order_id && cl.order_doc_number ? (
-                    showOrders ? (
-                      <Link href={`/orders/${cl.order_id}`} className="ml-2 text-xs font-semibold text-primary underline underline-offset-4 tabular-nums">
-                        {cl.order_doc_number}
-                      </Link>
-                    ) : (
-                      <span className="ml-2 text-xs font-medium text-muted tabular-nums">{cl.order_doc_number}</span>
-                    )
-                  ) : null}
-                </span>
-                <ClaimStatusBadge status={cl.status as never} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
     </div>
   );
 }

@@ -2,7 +2,7 @@
  * Reversible realistic Kerala showroom DEMO dataset for Supabase Cloud.
  *
  *   npx tsx scripts/seed-cloud-demo.ts             Dry run: resolves Cloud staff & real products, prints plan (no writes)
- *   npx tsx scripts/seed-cloud-demo.ts --yes       Idempotently seeds demo customers, visits, follow-ups, orders, payments, despatch passes & claim
+ *   npx tsx scripts/seed-cloud-demo.ts --yes       Idempotently seeds demo customers, visits, follow-ups, drafts and a quotation
  *   npx tsx scripts/seed-cloud-demo.ts --remove    Deletes ONLY deterministic demo rows (`de000000-0000-4000-8000-000000000xxx`), leaving real data untouched
  *
  * SAFETY:
@@ -11,7 +11,7 @@
  */
 import { config } from 'dotenv';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { advanceFigures, lineFigures, maxAdditionalAdvance, orderTotals, presetAdvance, round2, type GstType } from '../src/lib/money';
+import { lineFigures, orderTotals, round2, type GstType } from '../src/lib/money';
 import { lastTwelvePeriods, rateGstHealth, type FilingState, type GstStatus, type MonthFiling } from '../src/lib/gst/types';
 import type { BrandView } from '../src/lib/catalogue-shared';
 import type { Segment, VisitChannel } from '../src/lib/customer-shared';
@@ -22,8 +22,8 @@ const DEMO_PREFIX = 'de000000-0000-4000-8000-000000000';
 const demoId = (n: number) => `${DEMO_PREFIX}${String(n).padStart(3, '0')}`;
 const DEMO_RANGE_MIN = demoId(0);
 const DEMO_RANGE_MAX = `${DEMO_PREFIX}fff`;
-const DEMO_TOKEN = (n: number) => `de000000000040008000000000000${String(n).padStart(3, '0')}`;
 
+// payments, passes, claims and the PI order ids are no longer seeded (028); `--remove` still clears ones seeded earlier.
 const IDS = {
   customers: [demoId(1), demoId(2), demoId(3), demoId(4), demoId(5), demoId(6), demoId(7), demoId(8)],
   visits: [demoId(101), demoId(102), demoId(103), demoId(104), demoId(105), demoId(106)],
@@ -67,8 +67,6 @@ type StaffResolved = {
   salesManager: StaffRow;
   sales1: StaffRow;
   sales2: StaffRow;
-  accounts: StaffRow;
-  warehouse: StaffRow;
 };
 
 type LineSpec = { itemId: number; pick: PickedSku; qty: number; discountPct?: number };
@@ -97,15 +95,6 @@ function isoHoursAgo(hours: number, now = new Date()): string {
 
 function isoDaysAgo(days: number, now = new Date()): string {
   return new Date(now.getTime() - days * 86_400_000).toISOString();
-}
-
-/** Most recent Monday 00:00 IST, so weekly metrics include recent PIs even early in the week. */
-function recentThisWeekIso(hoursPreferAgo: number, now = new Date()): string {
-  const ist = new Date(now.getTime() + IST_OFFSET_MS);
-  const dow = (ist.getUTCDay() + 6) % 7; // Mon = 0
-  const monMidnightIstMs = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() - dow, 0, 0, 0) - IST_OFFSET_MS;
-  const targetMs = Math.max(monMidnightIstMs + 15 * 60_000, now.getTime() - hoursPreferAgo * 3600_000);
-  return new Date(Math.min(targetMs, now.getTime() - 5 * 60_000)).toISOString();
 }
 
 function buildFilings(mode: 'HEALTHY' | 'HIGH_RISK' | 'CAUTION', now = new Date()): MonthFiling[] {
@@ -156,18 +145,7 @@ async function resolveStaff(db: DbClient): Promise<StaffResolved> {
     (r) => r.role === 'sales_staff' && r.id !== sales1.id,
     'Sales Executive #2',
   );
-  const accounts = pick(
-    'IN1037',
-    (r) => (r.role === 'manager' || r.role === 'accounts_staff') && (Boolean(r.permissions?.verify_payments) || /account/i.test(r.department ?? '')),
-    'Accounts Manager',
-  );
-  const warehouse = pick(
-    'IN1026',
-    (r) => (r.role === 'manager' || r.role === 'warehouse_staff') && (Boolean(r.permissions?.manage_despatch) || /warehouse/i.test(r.department ?? '')),
-    'Warehouse Manager',
-  );
-
-  return { owner, salesManager, sales1, sales2, accounts, warehouse };
+  return { owner, salesManager, sales1, sales2 };
 }
 
 async function resolveRealProducts(db: DbClient): Promise<{ byBrand: Record<'WESTLA' | 'WONDERWOOD' | 'GENERAL', PickedSku[]>; all: PickedSku[] }> {
@@ -262,9 +240,7 @@ async function seedOrderWithItems(
     tier: 'DP' | 'MRP';
     gstType: GstType;
     lines: LineSpec[];
-    verifiedQtySynced?: boolean;
     notes: string;
-    stockNotes?: string;
     createdAt: string;
     updatedAt: string;
   },
@@ -295,7 +271,6 @@ async function seedOrderWithItems(
     grand_total: calc.totals.grandTotal,
     balance_payable: calc.totals.grandTotal,
     notes: opts.notes,
-    stock_notes: opts.stockNotes ?? null,
     created_at: opts.createdAt,
     updated_at: opts.updatedAt,
   });
@@ -311,7 +286,7 @@ async function seedOrderWithItems(
     color_snapshot: l.s.pick.variant.color_name,
     image_snapshot: l.s.pick.imagePath || null,
     requested_qty: l.s.qty,
-    verified_qty: opts.verifiedQtySynced ? l.s.qty : null,
+    verified_qty: null,
     base_unit_price: l.base,
     discount_type: l.discountType,
     discount_value: l.discountValue,
@@ -324,27 +299,6 @@ async function seedOrderWithItems(
   if (iErr) throw new Error(`Insert items for ${opts.id} failed: ${iErr.message}`);
 
   return { alreadyExisted: false, ...calc, existingStatus: 'DRAFT' };
-}
-
-async function transitionToLockedPi(
-  db: DbClient,
-  opts: {
-    id: string;
-    docNumber: string;
-    verifiedBy: string;
-    verifiedAt: string;
-    lockedAt: string;
-  },
-) {
-  const steps: Array<{ label: string; patch: Record<string, unknown> }> = [
-    { label: 'PENDING_STOCK_CHECK', patch: { doc_type: 'PI', status: 'PENDING_STOCK_CHECK' } },
-    { label: 'STOCK_VERIFIED', patch: { status: 'STOCK_VERIFIED', verified_by: opts.verifiedBy, verified_at: opts.verifiedAt } },
-    { label: 'PI_LOCKED', patch: { doc_type: 'PI', doc_number: opts.docNumber, status: 'PI_LOCKED', locked_at: opts.lockedAt } },
-  ];
-  for (const step of steps) {
-    const { error } = await db.from('orders_quotes').update(step.patch).eq('id', opts.id);
-    if (error) throw new Error(`Order ${opts.id} -> ${step.label} failed: ${error.message}`);
-  }
 }
 
 async function seedDataset(db: DbClient, staff: StaffResolved, dryRun: boolean) {
@@ -424,7 +378,7 @@ async function seedDataset(db: DbClient, staff: StaffResolved, dryRun: boolean) 
       visit_count: 1,
       last_visited_at: isoDaysAgo(2, now),
       profile_complete: true,
-      notes: 'DEMO: GST registration Cancelled/Suspended with missed returns — advance payment / cash only.',
+      notes: 'DEMO: GST registration Cancelled/Suspended with missed returns.',
       created_by: staff.salesManager.id,
       created_at: isoDaysAgo(14, now),
     },
@@ -544,7 +498,7 @@ async function seedDataset(db: DbClient, staff: StaffResolved, dryRun: boolean) 
       visit_count: 4,
       last_visited_at: istTodayIso(0.85, now),
       profile_complete: true,
-      notes: 'DEMO: Returning VIP dealer with pending payment PI, verified PIs, and delivered history.',
+      notes: 'DEMO: Returning VIP dealer.',
       created_by: staff.salesManager.id,
       created_at: isoDaysAgo(60, now),
     },
@@ -717,8 +671,6 @@ async function seedDataset(db: DbClient, staff: StaffResolved, dryRun: boolean) 
   console.log(`  Owner            : ${staff.owner.employee_code} · ${staff.owner.full_name}`);
   console.log(`  Sales Manager    : ${staff.salesManager.employee_code} · ${staff.salesManager.full_name}`);
   console.log(`  Sales #1 / #2    : ${staff.sales1.employee_code} · ${staff.sales1.full_name} / ${staff.sales2.employee_code} · ${staff.sales2.full_name}`);
-  console.log(`  Accounts Manager : ${staff.accounts.employee_code} · ${staff.accounts.full_name}`);
-  console.log(`  Warehouse Manager: ${staff.warehouse.employee_code} · ${staff.warehouse.full_name}`);
   console.log(`Real products selected (${byBrand.WESTLA.length} WESTLA, ${byBrand.WONDERWOOD.length} WONDERWOOD, ${byBrand.GENERAL.length} GENERAL available):`);
   for (const p of [p1, p2, p3, p4, p5, p6]) {
     console.log(`  [${p.product.brand}] ${p.variant.variant_sku} · ${p.product.name} (${p.variant.color_name}) DP ₹${p.product.dp_price} / MRP ₹${p.product.mrp_price}`);
@@ -726,9 +678,7 @@ async function seedDataset(db: DbClient, staff: StaffResolved, dryRun: boolean) 
   console.log('Demo records planned:');
   console.log(`  Customers : ${customers.length} (${customers.map((c) => `${c.business_name || c.full_name} [${c.segment}${c.gstin ? `/${c.gst_health_status}` : ''}${!c.profile_complete ? '/Incomplete' : ''}]`).join(', ')})`);
   console.log(`  Visits    : ${visits.length} across SHOWROOM, PHONE, EXPO, FIELD`);
-  console.log('  Orders/PIs: 2 Idle Drafts (6d, 4d), 1 Fresh Quotation (QT-2026-9001), 4 Locked/Delivered PIs (PI-2026-9001..9004)');
-  console.log('  Despatch  : GP-2026-9001 (READY_FOR_PACKING), GP-2026-9002 (LOADED_GATE_PASS_ISSUED), GP-2026-9003 (EXITED_GATE)');
-  console.log('  Claim     : 1 OPEN TRANSIT_DAMAGE claim against PI-2026-9004');
+  console.log('  Orders    : 2 Idle Drafts (6d, 4d), 1 Fresh Quotation (QT-2026-9001)');
   console.log(`  Follow-ups: ${followups.length} OPEN (1 overdue, 2 due today, 1 due in 2 days)`);
 
   if (dryRun) {
@@ -752,7 +702,7 @@ async function seedDataset(db: DbClient, staff: StaffResolved, dryRun: boolean) 
     if (error) throw new Error(`Upsert visit ${v.id} failed: ${error.message}`);
   }
 
-  // 3. Orders & PIs
+  // 3. Orders
   // 3a. Idle Draft #1 (6 days old - B2B DP)
   await seedOrderWithItems(db, {
     id: IDS.orders.idleDraftB2b,
@@ -812,324 +762,7 @@ async function seedDataset(db: DbClient, staff: StaffResolved, dryRun: boolean) 
     if (error) throw new Error(`Finalize demo quotation failed: ${error.message}`);
   }
 
-  // 3d. Locked PI #1 (Pending Payment Verification - B2B DP)
-  const pi1 = await seedOrderWithItems(db, {
-    id: IDS.orders.lockedPiPendingPay,
-    customerId: IDS.customers[7],
-    visitId: IDS.visits[3],
-    createdBy: staff.salesManager.id,
-    tier: 'DP',
-    gstType: 'INTRA_STATE',
-    lines: [
-      { itemId: 8, pick: p1, qty: 3 },
-      { itemId: 9, pick: p4, qty: 2 },
-    ],
-    verifiedQtySynced: true,
-    notes: 'DEMO PI #1: Offline NEFT advance waiting for Accounts verification.',
-    stockNotes: 'All 5 units verified in Rack B2.',
-    createdAt: recentThisWeekIso(30, now),
-    updatedAt: recentThisWeekIso(26, now),
-  });
-  if (!pi1.alreadyExisted) {
-    await transitionToLockedPi(db, {
-      id: IDS.orders.lockedPiPendingPay,
-      docNumber: 'PI-2026-9001',
-      verifiedBy: staff.warehouse.id,
-      verifiedAt: recentThisWeekIso(24, now),
-      lockedAt: recentThisWeekIso(22, now),
-    });
-    const advAmt1 = presetAdvance(pi1.totals.grandTotal, 0, 10, 25);
-    const advFig1 = advanceFigures(pi1.totals.grandTotal, 0, advAmt1, 10);
-    const { error: pErr1 } = await db.from('order_payments').upsert(
-      {
-        id: IDS.payments.pendingOffline,
-        order_id: IDS.orders.lockedPiPendingPay,
-        mode: 'BANK_TRANSFER',
-        amount: advAmt1,
-        reference: 'NEFTHDFC2026DEMO01',
-        utr_number: 'HDFCR520261205001',
-        payment_method: 'NEFT',
-        recorded_by: staff.salesManager.id,
-        verified_status: 'PENDING',
-        created_at: recentThisWeekIso(2, now),
-      },
-      { onConflict: 'id' },
-    );
-    if (pErr1) throw new Error(`Insert payment 401 failed: ${pErr1.message}`);
-    const { error: uErr1 } = await db
-      .from('orders_quotes')
-      .update({
-        advance_paid: advFig1.advancePaid,
-        advance_discount_amount: advFig1.discount,
-        balance_payable: advFig1.balance,
-        advance_payment_mode: 'BANK_TRANSFER',
-        status: advFig1.status,
-      })
-      .eq('id', IDS.orders.lockedPiPendingPay);
-    if (uErr1) throw new Error(`Advance update PI #1 failed: ${uErr1.message}`);
-  }
-
-  // 3e. Locked PI #2 (Payment Verified -> Warehouse Ready to Load - B2B DP)
-  const pi2 = await seedOrderWithItems(db, {
-    id: IDS.orders.lockedPiReadyLoad,
-    customerId: IDS.customers[0],
-    visitId: IDS.visits[0],
-    createdBy: staff.salesManager.id,
-    tier: 'DP',
-    gstType: 'INTRA_STATE',
-    lines: [
-      { itemId: 10, pick: p2, qty: 2 },
-      { itemId: 11, pick: p6, qty: 3 },
-    ],
-    verifiedQtySynced: true,
-    notes: 'DEMO PI #2: Payment verified by Accounts — ready in Warehouse /despatch.',
-    stockNotes: 'Stock inspected & reserved for Manjeri dispatch.',
-    createdAt: recentThisWeekIso(20, now),
-    updatedAt: recentThisWeekIso(18, now),
-  });
-  if (!pi2.alreadyExisted) {
-    await transitionToLockedPi(db, {
-      id: IDS.orders.lockedPiReadyLoad,
-      docNumber: 'PI-2026-9002',
-      verifiedBy: staff.warehouse.id,
-      verifiedAt: recentThisWeekIso(16, now),
-      lockedAt: recentThisWeekIso(15, now),
-    });
-    const advAmt2 = presetAdvance(pi2.totals.grandTotal, 0, 10, 50);
-    const advFig2 = advanceFigures(pi2.totals.grandTotal, 0, advAmt2, 10);
-    // Insert deterministic despatch pass BEFORE verified payment so trigger reuses it cleanly.
-    const { error: dpErr1 } = await db.from('despatch_passes').upsert(
-      {
-        id: IDS.passes.readyLoad,
-        order_id: IDS.orders.lockedPiReadyLoad,
-        pass_number: 'GP-2026-9001',
-        gate_token: DEMO_TOKEN(501),
-        status: 'READY_FOR_PACKING',
-        packed_items: {},
-        warehouse_note: 'Ready at Bay A — scheduled for Manjeri afternoon lorry.',
-        created_at: recentThisWeekIso(6, now),
-      },
-      { onConflict: 'id' },
-    );
-    if (dpErr1) throw new Error(`Insert despatch_pass 501 failed: ${dpErr1.message}`);
-    const { error: pErr2 } = await db.from('order_payments').upsert(
-      {
-        id: IDS.payments.verifiedReadyLoad,
-        order_id: IDS.orders.lockedPiReadyLoad,
-        mode: 'BANK_TRANSFER',
-        amount: advAmt2,
-        reference: 'RTGSSBI2026DEMO02',
-        utr_number: 'SBINR520261205002',
-        payment_method: 'RTGS',
-        recorded_by: staff.salesManager.id,
-        verified_status: 'VERIFIED',
-        verified_by: staff.accounts.id,
-        verified_at: recentThisWeekIso(6, now),
-        verification_note: 'Credited in INDFURN Federal Bank A/C.',
-        created_at: recentThisWeekIso(8, now),
-      },
-      { onConflict: 'id' },
-    );
-    if (pErr2) throw new Error(`Insert payment 402 failed: ${pErr2.message}`);
-    const { error: uErr2 } = await db
-      .from('orders_quotes')
-      .update({
-        advance_paid: advFig2.advancePaid,
-        advance_discount_amount: advFig2.discount,
-        balance_payable: advFig2.balance,
-        advance_payment_mode: 'BANK_TRANSFER',
-        status: advFig2.status,
-      })
-      .eq('id', IDS.orders.lockedPiReadyLoad);
-    if (uErr2) throw new Error(`Advance update PI #2 failed: ${uErr2.message}`);
-  }
-
-  // 3f. Locked PI #3 (Gate Pass Issued -> Ready for Security Scan - B2B DP)
-  const pi3 = await seedOrderWithItems(db, {
-    id: IDS.orders.lockedPiGateIssued,
-    customerId: IDS.customers[3],
-    visitId: IDS.visits[3],
-    createdBy: staff.sales2.id,
-    tier: 'DP',
-    gstType: 'INTRA_STATE',
-    lines: [
-      { itemId: 12, pick: p3, qty: 4 },
-      { itemId: 13, pick: p5, qty: 2 },
-    ],
-    verifiedQtySynced: true,
-    notes: 'DEMO PI #3: Loaded & Gate Pass QR issued for KL10AB4455.',
-    stockNotes: 'Loaded onto tempo KL10AB4455.',
-    createdAt: recentThisWeekIso(18, now),
-    updatedAt: recentThisWeekIso(14, now),
-  });
-  if (!pi3.alreadyExisted) {
-    await transitionToLockedPi(db, {
-      id: IDS.orders.lockedPiGateIssued,
-      docNumber: 'PI-2026-9003',
-      verifiedBy: staff.warehouse.id,
-      verifiedAt: recentThisWeekIso(12, now),
-      lockedAt: recentThisWeekIso(10, now),
-    });
-    const advAmt3 = presetAdvance(pi3.totals.grandTotal, 0, 10, 50);
-    const advFig3 = advanceFigures(pi3.totals.grandTotal, 0, advAmt3, 10);
-    const { error: dpErr2 } = await db.from('despatch_passes').upsert(
-      {
-        id: IDS.passes.gateIssued,
-        order_id: IDS.orders.lockedPiGateIssued,
-        pass_number: 'GP-2026-9002',
-        gate_token: DEMO_TOKEN(502),
-        status: 'LOADED_GATE_PASS_ISSUED',
-        packed_items: { [IDS.items(12)]: true, [IDS.items(13)]: true },
-        vehicle_number: 'KL10AB4455',
-        driver_name: 'Salim K',
-        driver_phone: '9000020011',
-        warehouse_note: 'All 6 packages strapped and tarpaulin sealed.',
-        issued_by: staff.warehouse.id,
-        issued_at: recentThisWeekIso(3, now),
-        created_at: recentThisWeekIso(5, now),
-      },
-      { onConflict: 'id' },
-    );
-    if (dpErr2) throw new Error(`Insert despatch_pass 502 failed: ${dpErr2.message}`);
-    const { error: pErr3 } = await db.from('order_payments').upsert(
-      {
-        id: IDS.payments.verifiedGateIssued,
-        order_id: IDS.orders.lockedPiGateIssued,
-        mode: 'CASH',
-        amount: advAmt3,
-        reference: 'CASH-RCV-9003',
-        payment_method: 'CASH',
-        recorded_by: staff.sales2.id,
-        verified_status: 'VERIFIED',
-        verified_by: staff.accounts.id,
-        verified_at: recentThisWeekIso(5, now),
-        verification_note: 'Cash receipt verified by Accounts.',
-        created_at: recentThisWeekIso(7, now),
-      },
-      { onConflict: 'id' },
-    );
-    if (pErr3) throw new Error(`Insert payment 403 failed: ${pErr3.message}`);
-    const { error: uErr3 } = await db
-      .from('orders_quotes')
-      .update({
-        advance_paid: advFig3.advancePaid,
-        advance_discount_amount: advFig3.discount,
-        balance_payable: advFig3.balance,
-        advance_payment_mode: 'CASH',
-        status: advFig3.status,
-      })
-      .eq('id', IDS.orders.lockedPiGateIssued);
-    if (uErr3) throw new Error(`Advance update PI #3 failed: ${uErr3.message}`);
-  }
-
-  // 3g. Delivered PI #4 (Delivered 3 days ago + Open Damage Claim)
-  const pi4 = await seedOrderWithItems(db, {
-    id: IDS.orders.deliveredPiClaim,
-    customerId: IDS.customers[7],
-    visitId: IDS.visits[3],
-    createdBy: staff.salesManager.id,
-    tier: 'DP',
-    gstType: 'INTRA_STATE',
-    lines: [
-      { itemId: 14, pick: p1, qty: 2 },
-      { itemId: 15, pick: p2, qty: 2 },
-    ],
-    verifiedQtySynced: true,
-    notes: 'DEMO PI #4: Delivered to Palakkad 3 days ago; 1 transit claim logged.',
-    stockNotes: 'Dispatched cleanly via KL09CC7788.',
-    createdAt: isoDaysAgo(5, now),
-    updatedAt: isoDaysAgo(5, now),
-  });
-  if (!pi4.alreadyExisted) {
-    await transitionToLockedPi(db, {
-      id: IDS.orders.deliveredPiClaim,
-      docNumber: 'PI-2026-9004',
-      verifiedBy: staff.warehouse.id,
-      verifiedAt: isoDaysAgo(4, now),
-      lockedAt: isoDaysAgo(4, now),
-    });
-    const fullAmt4 = maxAdditionalAdvance(pi4.totals.grandTotal, 0, 10);
-    const advFig4 = advanceFigures(pi4.totals.grandTotal, 0, fullAmt4, 10);
-    const exitedAt = isoDaysAgo(3, now);
-    const { error: dpErr3 } = await db.from('despatch_passes').upsert(
-      {
-        id: IDS.passes.exitedDelivered,
-        order_id: IDS.orders.deliveredPiClaim,
-        pass_number: 'GP-2026-9003',
-        gate_token: DEMO_TOKEN(503),
-        status: 'EXITED_GATE',
-        packed_items: { [IDS.items(14)]: true, [IDS.items(15)]: true },
-        vehicle_number: 'KL09CC7788',
-        driver_name: 'Hameed M',
-        driver_phone: '9000020012',
-        warehouse_note: 'Delivered to Palakkad depot.',
-        issued_by: staff.warehouse.id,
-        issued_at: isoDaysAgo(3, now),
-        exited_by: staff.owner.id,
-        exited_at: exitedAt,
-        created_at: isoDaysAgo(4, now),
-      },
-      { onConflict: 'id' },
-    );
-    if (dpErr3) throw new Error(`Insert despatch_pass 503 failed: ${dpErr3.message}`);
-    const { error: pErr4 } = await db.from('order_payments').upsert(
-      {
-        id: IDS.payments.verifiedDeliveredFull,
-        order_id: IDS.orders.deliveredPiClaim,
-        mode: 'PAYMENT_LINK',
-        amount: fullAmt4,
-        reference: 'PAYLINK-DEMO-9004',
-        utr_number: 'PAY9004DEMO',
-        payment_method: 'upi',
-        recorded_by: staff.salesManager.id,
-        verified_status: 'VERIFIED',
-        verified_by: staff.accounts.id,
-        verified_at: isoDaysAgo(4, now),
-        verification_note: 'Online payment link settled.',
-        created_at: isoDaysAgo(4, now),
-      },
-      { onConflict: 'id' },
-    );
-    if (pErr4) throw new Error(`Insert payment 404 failed: ${pErr4.message}`);
-    const { error: uErr4 } = await db
-      .from('orders_quotes')
-      .update({
-        advance_paid: advFig4.advancePaid,
-        advance_discount_amount: advFig4.discount,
-        balance_payable: advFig4.balance,
-        advance_payment_mode: 'PAYMENT_LINK',
-        status: 'FULLY_PAID',
-        delivered_at: exitedAt,
-        delivered_by: staff.warehouse.id,
-      })
-      .eq('id', IDS.orders.deliveredPiClaim);
-    if (uErr4) throw new Error(`Deliver update PI #4 failed: ${uErr4.message}`);
-  }
-
-  // 4. Open Damage Claim against Delivered PI #4
-  const { data: existingClaim } = await db.from('damage_claims').select('id').eq('id', IDS.claims.openTransit).maybeSingle();
-  if (!existingClaim) {
-    const { error: cErr } = await db.from('damage_claims').insert({
-      id: IDS.claims.openTransit,
-      order_id: IDS.orders.deliveredPiClaim,
-      order_item_id: IDS.items(14),
-      customer_id: IDS.customers[7],
-      product_id: p1.product.id,
-      variant_id: p1.variant.id,
-      sku_scanned: p1.variant.variant_sku,
-      quantity: 1,
-      claim_type: 'TRANSIT_DAMAGE',
-      photos: [],
-      video_path: null,
-      notes: 'DEMO Claim: Right armrest edge scuff reported at Palakkad unloading.',
-      status: 'OPEN',
-      logged_by: staff.sales1.id,
-      created_at: isoDaysAgo(2, now),
-    });
-    if (cErr) throw new Error(`Insert damage_claim 601 failed: ${cErr.message}`);
-  }
-
-  // 5. Sales Follow-Up Reminders
+  // 4. Sales Follow-Up Reminders
   for (const f of followups) {
     const { error } = await db.from('customer_followups').upsert(f, { onConflict: 'id' });
     if (error) throw new Error(`Upsert followup ${f.id} failed: ${error.message}`);
@@ -1140,14 +773,10 @@ async function seedDataset(db: DbClient, staff: StaffResolved, dryRun: boolean) 
   for (const c of customers) {
     console.log(`    - ${c.business_name || c.full_name} (${c.segment}${c.gstin ? `, GSTIN ${c.gstin}, ${c.gst_health_status}` : ''}${!c.profile_complete ? ', INCOMPLETE' : ''})`);
   }
-  console.log('  Orders / Quotations / PIs:');
+  console.log('  Orders / Quotations:');
   console.log(`    - Draft (6d idle)  : ${IDS.orders.idleDraftB2b} · ₹${(await seedOrderTotalRead(db, IDS.orders.idleDraftB2b)).toFixed(2)}`);
   console.log(`    - Draft (4d idle)  : ${IDS.orders.idleDraftRetail} · ₹${(await seedOrderTotalRead(db, IDS.orders.idleDraftRetail)).toFixed(2)}`);
   console.log(`    - QT-2026-9001     : ${IDS.orders.freshQuotationArch} · Quotation (Architect MRP)`);
-  console.log(`    - PI-2026-9001     : ${IDS.orders.lockedPiPendingPay} · Pending Accounts payment verification`);
-  console.log(`    - PI-2026-9002     : ${IDS.orders.lockedPiReadyLoad} · GP-2026-9001 (READY_FOR_PACKING)`);
-  console.log(`    - PI-2026-9003     : ${IDS.orders.lockedPiGateIssued} · GP-2026-9002 (LOADED_GATE_PASS_ISSUED · Token INDFURN-GP:${DEMO_TOKEN(502)})`);
-  console.log(`    - PI-2026-9004     : ${IDS.orders.deliveredPiClaim} · GP-2026-9003 (EXITED_GATE · Delivered + 1 OPEN damage claim)`);
   console.log(`  Follow-ups           : ${followups.length} OPEN (${followups.map((f) => f.due_date).join(', ')})`);
 }
 

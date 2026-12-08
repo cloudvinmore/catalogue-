@@ -2,9 +2,8 @@
 
 import { useRef, useState } from 'react';
 import Link from 'next/link';
-import { ImageOff, Pencil, TriangleAlert } from 'lucide-react';
+import { ImageOff, Pencil } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import { AskWarehouse } from '@/components/ask-warehouse';
 import { CompareToggle } from '@/components/compare-tray';
 import { EASE_ARCH, GLIDE } from '@/components/motion/presets';
 import { formatBrandLabel, type DetailVariant, type Price, type ProductDetail } from '@/lib/catalogue-shared';
@@ -19,10 +18,6 @@ type Props = {
   mode: 'warehouse' | 'sales' | 'admin';
   /** Sales/owner only. Never passed for warehouse (the key is simply absent). */
   negotiation?: NegotiationData;
-  /** The person may open /claims/new (never a dead-end button). */
-  canClaim: boolean;
-  /** Sales, managers and the owner may ask Warehouse about stock (never Warehouse or Graphics). */
-  canAskStock: boolean;
 };
 
 /**
@@ -33,12 +28,11 @@ type Props = {
  * new photos crossfade in over 300ms while settling from 101.5% to 100%, and the finish name and price swap with a soft fade.
  * Under reduced motion the ring jumps and the photos only crossfade (MotionConfig reducedMotion="user").
  */
-export function ProductShowcase({ product, initialSku, mode, negotiation, canClaim, canAskStock }: Props) {
+export function ProductShowcase({ product, initialSku, mode, negotiation }: Props) {
   const startIndex = Math.max(0, product.variants.findIndex((v) => v.variant_sku === initialSku));
   const [index, setIndex] = useState(startIndex);
   const active: DetailVariant | undefined = product.variants[index];
   const sku = active?.variant_sku ?? product.sku_code;
-  const big = mode === 'warehouse';
 
   function pick(i: number) {
     setIndex(i);
@@ -109,8 +103,6 @@ export function ProductShowcase({ product, initialSku, mode, negotiation, canCla
             </p>
           ) : null}
 
-          {canAskStock ? <AskWarehouse productId={product.id} productName={product.name} variant={active} /> : null}
-
           {negotiation ? <NegotiationStrip data={negotiation} variant={active} gstRate={product.gst_rate ?? 18} /> : null}
 
           <div className="flex flex-wrap gap-2.5 pt-1 empty:hidden">
@@ -124,14 +116,6 @@ export function ProductShowcase({ product, initialSku, mode, negotiation, canCla
                 heroUrl: (product.variants.find((v) => v.is_hero && v.images.length) ?? product.variants.find((v) => v.images.length))?.images[0] ?? null,
               }}
             />
-            {canClaim ? (
-              <Link
-                href={`/claims/new?sku=${encodeURIComponent(sku)}`}
-                className={cn(buttonVariants({ variant: big ? 'default' : 'outline', size: big ? 'lg' : 'default' }), big && 'w-full sm:w-auto')}
-              >
-                <TriangleAlert /> Log a return claim
-              </Link>
-            ) : null}
             {mode === 'admin' ? (
               <Link href={`/admin/products/${product.id}`} className={buttonVariants()}>
                 <Pencil /> Edit product

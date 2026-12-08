@@ -19,7 +19,6 @@ import { BRAND_VIEW_LABEL, formatBrandLabel, parseBrand, parseBrandView, themeFo
 import { planImport } from '../../src/lib/validation/import';
 import { specRows } from '../../src/lib/specs';
 import { emptySpecs, productSchema, specsFromJson } from '../../src/lib/validation/product';
-import { CLAIM_VIDEO_BUCKET, MAX_CLAIM_VIDEO_BYTES, checkClaimVideo } from '../../src/lib/validation/claim';
 import { parseRange } from './storage';
 import { LAUNCH_SEED } from './seed-dev';
 import { IDLE_MS, LOCK_MESSAGE, isIdleExempt, lockTarget, parseExitReason, parseLockReason } from '../../src/lib/idle';
@@ -29,7 +28,10 @@ import { DRAFT_PREFIX, DRAFT_TTL_MS, anyDraft, draftKey, loadDraft, purgeOtherUs
 import { alternateSearch, gstinCompact, mobileDigits, tidySearch } from '../../src/lib/search-normalize';
 import { clampLabelCount, productLabelSticker } from '../../src/lib/qr/product-labels';
 import { getQrBaseUrl } from '../../src/lib/qr/base-url';
-import { claimRef } from '../../src/lib/validation/claim';
+
+// The claims UI is retired (028); its bucket stays in the database, so these checks keep their own constants.
+const CLAIM_VIDEO_BUCKET = 'claim-videos';
+const MAX_CLAIM_VIDEO_BYTES = 15 * 1024 * 1024;
 
 let failures = 0;
 function check(name: string, ok: boolean, detail?: unknown) {
@@ -386,7 +388,7 @@ async function checks013({ warehouse, svc }: { warehouse: Client; svc: ReturnTyp
   const forcedAll = await svc.from('profiles').update({ permissions: Object.fromEntries(PERMISSIONS.map((k) => [k, true])) }).eq('id', mk7Id).select('permissions').single();
   const f = (forcedAll.data?.permissions ?? {}) as Record<string, boolean>;
   const ts = effectivePermissions('marketing_staff', 'Sales & Marketing', Object.fromEntries(PERMISSIONS.map((k) => [k, true])));
-  check('013 marketing_staff ceiling (SQL = TS): claims allowed; never MRP, DP, products, customers, orders, stock or team', !f.view_mrp && f.log_claims && f.manage_media && !f.view_dp && !f.manage_products && !f.manage_customers && !f.create_orders && !f.verify_stock && !f.manage_team && PERMISSIONS.every((k) => f[k] === ts[k]), { sql: f, ts, error: forcedAll.error });
+  check('013 marketing_staff ceiling (SQL = TS): never MRP, DP, products, customers, orders or team', !f.view_mrp && f.manage_media && !f.view_dp && !f.manage_products && !f.manage_customers && !f.create_orders && !f.manage_team && PERMISSIONS.every((k) => f[k] === ts[k]), { sql: f, ts, error: forcedAll.error });
   await svc.from('profiles').update({ permissions: flags }).eq('id', mk7Id);
   const team = await vm.from('profiles').select('role').eq('id', mk7Id).eq('manager_id', user('VN1004').id);
   const dp = await vm.from('profiles').update({ permissions: { ...flags, view_mrp: true, view_dp: true } }).eq('id', mk7Id).select('permissions');
@@ -772,6 +774,7 @@ async function main() {
     const m025 = read('025_discount_approval_and_reprice.sql');
     const m026 = read('026_stock_pings_audit_scoreboard.sql');
     const m027 = read('027_accounts_verify_send_to_warehouse.sql');
+    const m028 = read('028_lean_core_roles.sql');
     const m001 = read('001_initial_schema.sql');
     const m002 = read('002_rls_policies.sql');
     const blockOf = (src: string, tag: string) => {
@@ -799,6 +802,7 @@ async function main() {
       ['025:schema', m025, m001], ['025:access', m025, m002],
       ['026:schema', m026, m001], ['026:access', m026, m002],
       ['027:schema', m027, m001], ['027:access', m027, m002],
+      ['028:schema', m028, m001], ['028:access', m028, m002],
     ];
     for (const [tag, source, mirror] of mirrors) {
       const src = blockOf(source, tag);
@@ -832,9 +836,11 @@ async function main() {
     const pid = probe.data.user!.id;
     await svc.from('profiles').insert({ id: pid, employee_code: 'SMK-PERM', full_name: 'Smoke perm', role: 'sales_staff', is_active: true, approval_status: 'APPROVED' });
     const allTrue = Object.fromEntries(PERMISSIONS.map((k) => [k, true]));
-    const flagSets: Record<string, boolean>[] = [allTrue, {}, { view_dp: true }, { view_mrp: true, create_orders: true, verify_stock: true }, { view_mrp: true, view_dp: true, manage_products: true, manage_team: true }, { view_catalogue: true, manage_media: true }];
+    const flagSets: Record<string, boolean>[] = [allTrue, {}, { view_dp: true }, { view_mrp: true, create_orders: true, manage_customers: true }, { view_mrp: true, view_dp: true, manage_products: true, manage_team: true }, { view_catalogue: true, manage_media: true }];
     const mismatches: unknown[] = [];
     let cases = 0;
+    // 028: the retired roles can only be written while inactive, so the probe is switched off first.
+    await svc.from('profiles').update({ is_active: false }).eq('id', pid);
     for (const role of ['super_admin', 'manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff', 'marketing_staff', 'security_staff']) {
       for (const department of ['Sales', 'Warehouse & Logistics', 'Production', null]) {
         await svc.from('profiles').update({ role, department }).eq('id', pid);
@@ -948,59 +954,39 @@ async function main() {
     const plan = planStaff(parsed.rows);
     const of = (code: string) => plan.people.find((p) => p.row.employee_code === code)!;
     const countBy = (dept: string) => plan.people.filter((p) => p.row.department === dept).length;
-    check('plan: Sales 10, Warehouse 13, Production 11, Accounts 7, Security 2 (43 in all) and no problems', plan.errors.length === 0 && countBy('Sales & Marketing') === 10 && countBy('Warehouse & Logistics') === 13 && countBy('Production') === 11 && countBy('Accounts & Admin') === 7 && countBy('Security') === 2, plan.errors);
+    check('plan: only the 10 Sales & Marketing people are planned; the 33 in retired departments are reported and skipped', plan.errors.length === 0 && plan.people.length === 10 && countBy('Sales & Marketing') === 10 && plan.warnings.filter((w) => /retired department/.test(w)).length === 33, plan.errors);
     check(
-      'plan: exactly four managers (VN1004, IN1026, IN1002, IN1037) and everyone else reports to their own department manager',
-      eq(plan.people.filter((p) => p.role === 'manager').map((p) => p.row.employee_code).sort(), ['IN1002', 'IN1026', 'IN1037', 'VN1004']) &&
-        plan.people.filter((p) => !p.isManager).every((p) => p.managerCode === (DEPT_RULES.find((r) => r.department === p.row.department)?.manager ?? null)),
-    );
-    check('plan: sales team is sales_staff, warehouse is warehouse_staff, production is production_staff, accounts executives are accounts_staff', of('IN1027').role === 'sales_staff' && of('VN1013').role === 'sales_staff' && of('IN1032').role === 'warehouse_staff' && of('VN1010').role === 'production_staff' && of('VN1008').role === 'accounts_staff');
-    const inactive = plan.people.filter((p) => !p.active).map((p) => p.row.employee_code).sort();
-    check(
-      'plan: all 10 production staff and the cook, housekeeping and security (IN1001, VN1007, IN1039, IN1040) are inactive; every manager and warehouse person is active',
-      inactive.length === 14 &&
-        ['IN1001', 'VN1007', 'IN1039', 'IN1040'].every((c) => inactive.includes(c)) &&
-        plan.people.filter((p) => p.row.department === 'Production' && !p.isManager).every((p) => !p.active) &&
-        plan.people.filter((p) => p.isManager || p.row.department === 'Warehouse & Logistics').every((p) => p.active),
-      inactive,
+      'plan: one manager (VN1004); everyone else is sales_staff reporting to them',
+      eq(plan.people.filter((p) => p.role === 'manager').map((p) => p.row.employee_code), ['VN1004']) &&
+        of('IN1027').role === 'sales_staff' &&
+        plan.people.filter((p) => !p.isManager).every((p) => p.managerCode === DEPT_RULES[0].manager),
     );
     const flagList = (code: string) => PERMISSIONS.filter((k) => of(code).effective[k]);
-    check('plan: warehouse manager IN1026 has manage_team, view_catalogue, log_claims and NO view_mrp / view_dp (verify_stock is clamped off: it needs prices)', eq(flagList('IN1026'), ['view_catalogue', 'log_claims', 'manage_team']) && of('IN1026').clamped.includes('verify_stock'), { flags: flagList('IN1026'), clamped: of('IN1026').clamped });
-    check(
-      'plan: sales manager VN1004, accounts manager IN1037 and production manager IN1002 get exactly the flags in the brief',
-      eq(flagList('VN1004'), ['view_catalogue', 'view_mrp', 'view_dp', 'manage_customers', 'create_orders', 'verify_stock', 'log_claims', 'manage_products', 'manage_team', 'manage_media']) &&
-        eq(flagList('IN1037'), ['view_catalogue', 'view_mrp', 'view_dp', 'verify_stock', 'manage_team']) &&
-        eq(flagList('IN1002'), ['view_catalogue', 'log_claims', 'manage_team']),
-    );
-    check('plan: nobody in Warehouse or Production ends up with any price, customer or order flag', plan.people.filter((p) => ['Warehouse & Logistics', 'Production'].includes(p.row.department)).every((p) => !p.effective.view_mrp && !p.effective.view_dp && !p.effective.manage_customers && !p.effective.create_orders && !p.effective.manage_products));
-    check('plan: cook and housekeeping get no features at all', ['IN1001', 'VN1007'].every((c) => flagList(c).length === 0));
-    check('plan: IN1039 and IN1040 are Security with the gate portal only, reporting to the owner', ['IN1039', 'IN1040'].every((c) => of(c).role === 'security_staff' && of(c).row.department === 'Security' && of(c).managerCode === null && eq(flagList(c), ['gate_security'])));
+    check('plan: sales manager VN1004 gets every feature', eq(flagList('VN1004'), [...PERMISSIONS]), flagList('VN1004'));
     const realFile = path.join(process.cwd(), 'staff-data', 'Staff List (1).xlsx');
     if (fs.existsSync(realFile)) {
       const real = parseStaffFile(realFile);
       const realPlan = planStaff(real.rows);
       check(
-        'the real roster in staff-data/ parses to 43 people with no errors and the same 10 / 13 / 11 / 7 / 2 split',
-        real.errors.length === 0 && realPlan.errors.length === 0 && real.rows.length === 43 && ['Sales & Marketing', 'Warehouse & Logistics', 'Production', 'Accounts & Admin', 'Security'].map((d) => realPlan.people.filter((p) => p.row.department === d).length).join() === '10,13,11,7,2',
+        'the real roster in staff-data/ parses to 43 people with no errors, 10 of them planned',
+        real.errors.length === 0 && realPlan.errors.length === 0 && real.rows.length === 43 && realPlan.people.length === 10,
         { errors: [...real.errors, ...realPlan.errors], rows: real.rows.length },
       );
     } else console.log('NOTE  staff-data/Staff List (1).xlsx not found; skipping the real-roster parse check');
-    check('the department filter pills are the four brief departments plus Security', eq([...DEPARTMENTS], ['Sales & Marketing', 'Warehouse & Logistics', 'Production', 'Accounts & Admin', 'Security']));
+    check('the department filter pills are the two remaining departments', eq([...DEPARTMENTS], ['Sales & Marketing', 'Management']));
 
     // doors: the same role rule the sign-in action, lookup and passkey routes use
     const ALL_ROLES = ['super_admin', 'manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff', 'marketing_staff', 'security_staff', 'dealer_owner', 'dealer_staff'];
-    check('/login (staff door) refuses super_admin and dealers; /owner/login admits only super_admin', ALL_ROLES.filter((r) => roleAllowedInPortal('staff', r)).join() === 'manager,sales_staff,warehouse_staff,accounts_staff,production_staff,marketing_staff,security_staff' && ALL_ROLES.filter((r) => roleAllowedInPortal('owner', r)).join() === 'super_admin');
+    check('/login (staff door) refuses super_admin and dealers; /owner/login admits only super_admin', ALL_ROLES.filter((r) => roleAllowedInPortal('staff', r)).join() === 'manager,sales_staff,marketing_staff' && ALL_ROLES.filter((r) => roleAllowedInPortal('owner', r)).join() === 'super_admin');
 
     // switches: what the owner / manager UI shows and allows
-    const guard = permissionStates('security_staff', 'Security', defaultPermissions('security_staff'));
-    check('switches: a Security account has the gate switch on and locked, and every other switch off and locked', guard.gate_security.checked && guard.gate_security.disabled && PERMISSIONS.filter((k) => k !== 'gate_security').every((k) => !guard[k].checked && guard[k].disabled));
     const sw = permissionStates('warehouse_staff', 'Warehouse & Logistics', defaultPermissions('warehouse_staff'));
-    check('switches: for warehouse staff every price, customer and order switch is locked off', !sw.view_mrp.checked && sw.view_mrp.disabled && sw.view_dp.disabled && sw.manage_customers.disabled && sw.create_orders.disabled && !sw.log_claims.disabled);
+    check('switches: for a retired role every price, customer and order switch is locked off', !sw.view_mrp.checked && sw.view_mrp.disabled && sw.view_dp.disabled && sw.manage_customers.disabled && sw.create_orders.disabled);
     const noMrp = permissionStates('sales_staff', 'Sales & Marketing', { view_catalogue: true, view_mrp: false });
-    check('switches: with MRP off, dealer price, orders and stock verification cannot be switched on', noMrp.view_dp.disabled && noMrp.create_orders.disabled && noMrp.verify_stock.disabled && !noMrp.view_mrp.disabled);
+    check('switches: with MRP off, dealer price and orders cannot be switched on', noMrp.view_dp.disabled && noMrp.create_orders.disabled && !noMrp.view_mrp.disabled);
     check('switches: turning MRP off also turns off dealer price and orders (cascade)', (() => {
       const next = togglePermission('sales_staff', 'Sales & Marketing', defaultPermissions('sales_staff'), 'view_mrp', false);
-      return !next.view_mrp && !next.view_dp && !next.create_orders && !next.verify_stock && next.view_catalogue;
+      return !next.view_mrp && !next.view_dp && !next.create_orders && next.view_catalogue;
     })());
     const noDp = permissionStates('sales_staff', 'Sales & Marketing', { view_catalogue: true, view_mrp: true }, { ...defaultPermissions('manager'), view_dp: false });
     check('switches: a manager without dealer price cannot switch it on for staff, but can switch on what they hold', noDp.view_dp.disabled && !noDp.view_mrp.disabled && noDp.view_dp.reason === 'You do not have this yourself');
@@ -2828,7 +2814,6 @@ async function main() {
         tidySearch('  GN–CAF   alexa ') === 'GN-CAF alexa' && alternateSearch('GN CAF ALEXA') === 'GN-CAF-ALEXA' && alternateSearch('sofa-set') === 'sofa set' && alternateSearch('lounge chair with arms extra') === null &&
           mobileDigits('+91 98470 12345') === '9847012345' && mobileDigits('098470-12345') === '9847012345' && mobileDigits('12345') === null && gstinCompact('32aabch 1234a1z5') === '32AABCH1234A1Z5',
       );
-      check('U5 claim reference is short and stable', claimRef('3f9a21c0-1111-4000-8000-000000000000') === 'CLM-3F9A21C0');
 
       // optional product QR stickers (locked PIs, claims): fields picked one by one, so extra keys on the input never print
       const smuggled = { sku: 'gn-caf-alexa-gry', name: 'Alexa chair', brand: 'GENERAL', color: 'Grey', piecesPerSet: 4, mrp_price: 12999, dp_price: 9999, total: 51996, mobile: '9847012345' } as Parameters<typeof productLabelSticker>[0];
@@ -3071,7 +3056,6 @@ async function main() {
   check('staff cannot delete a submitted clip (owner and server only)', (wDel.data?.length ?? 0) === 0, wDel.data);
   await svc.storage.from(CLAIM_VIDEO_BUCKET).remove([mp4, mov, ...(at15.data?.path ? [at15.data.path] : [])]);
   check('range parser: start-end, open end, suffix, clamped end, unsatisfiable', JSON.stringify([parseRange('bytes=0-9', 100), parseRange('bytes=90-', 100), parseRange('bytes=-5', 100), parseRange('bytes=95-500', 100), parseRange('bytes=100-', 100), parseRange('items=0-1', 100)]) === JSON.stringify([{ start: 0, end: 9 }, { start: 90, end: 99 }, { start: 95, end: 99 }, { start: 95, end: 99 }, null, null]));
-  check('client video check: mp4 / webm / mov under 15 MB pass; other types, empty files and 15 MB + 1 byte are refused', checkClaimVideo({ type: 'video/mp4', size: 5e6 }).ok && checkClaimVideo({ type: 'video/quicktime', size: 1 }).ok && checkClaimVideo({ type: 'video/webm', size: MAX_CLAIM_VIDEO_BYTES }).ok && !checkClaimVideo({ type: 'video/x-msvideo', size: 10 }).ok && !checkClaimVideo({ type: 'video/mp4', size: 0 }).ok && !checkClaimVideo({ type: 'video/mp4', size: MAX_CLAIM_VIDEO_BYTES + 1 }).ok);
 
   // the Update 3 test product goes last (the app checks above use it)
   if (zzId) await svc.from('products').delete().eq('id', zzId);

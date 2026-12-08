@@ -6,10 +6,8 @@ import { pendingSummary, type PendingCounts } from '@/lib/pending-shared';
 import { cn } from '@/lib/utils';
 
 /** Below the hero whenever something is waiting for this person: an unmistakable Request Pending alert + one tap to the queue. */
-export function PendingBanner({ counts, pingsHref }: { counts: PendingCounts; pingsHref: string }) {
+export function PendingBanner({ counts }: { counts: PendingCounts }) {
   if (!counts.total) return null;
-  // Only stock pings (Warehouse has no Pending page): the alert goes straight to them.
-  const onlyPings = counts.total === counts.stockPings;
   return (
     <section
       aria-labelledby="pending-h"
@@ -20,16 +18,16 @@ export function PendingBanner({ counts, pingsHref }: { counts: PendingCounts; pi
           <Inbox className="size-5" aria-hidden />
         </span>
         <div className="min-w-0">
-          <p className="micro text-primary">{onlyPings ? 'Stock Pings' : 'Request Pending'}</p>
+          <p className="micro text-primary">Request Pending</p>
           <h2 id="pending-h" className="mt-0.5 flex flex-wrap items-center gap-2 text-base font-semibold text-ink">
-            <span>{onlyPings ? 'Waiting on Warehouse' : 'Pending Verification'}</span>
+            <span>Pending Verification</span>
             <CountBadge n={counts.total} className="h-7 min-w-7 px-2 text-[15px]" />
           </h2>
           <p className="mt-0.5 text-[13px] text-pretty text-ink-2">{pendingSummary(counts).join(' · ')}</p>
         </div>
       </div>
-      <Link href={onlyPings ? pingsHref : counts.discountApprovals ? '/pending?tab=discounts' : '/pending'} className={cn(buttonVariants(), 'sm:shrink-0')}>
-        {onlyPings ? 'Reply' : counts.discountApprovals ? 'Review now' : 'Review & Upload'} <ArrowRight aria-hidden />
+      <Link href="/pending" className={cn(buttonVariants(), 'sm:shrink-0')}>
+        Review & Upload <ArrowRight aria-hidden />
       </Link>
     </section>
   );
@@ -65,27 +63,5 @@ export function GraphicsCards({ waiting }: { waiting: number }) {
         </Link>
       ))}
     </nav>
-  );
-}
-
-/** Accounts and the owner: offline advances waiting for verification, with one tap to the list. Renders nothing when none wait. */
-export function PaymentsToVerifyBanner({ count }: { count: number }) {
-  if (count <= 0) return null;
-  return (
-    <section aria-labelledby="pay-verify-h" className="flex flex-col gap-3 rounded-card border border-primary/35 bg-gold-soft/70 p-4 shadow-contact sm:flex-row sm:items-center sm:gap-4">
-      <div className="min-w-0 flex-1">
-        <p className="micro text-primary">Accounts</p>
-        <h2 id="pay-verify-h" className="mt-0.5 flex flex-wrap items-center gap-2 text-base font-semibold text-ink">
-          <span>
-            {count} {count === 1 ? 'payment' : 'payments'} waiting for Accounts verification
-          </span>
-          <CountBadge n={count} className="h-7 min-w-7 px-2 text-[15px]" />
-        </h2>
-        <p className="mt-0.5 text-[13px] text-pretty text-ink-2">Verify an advance and its PI goes to the warehouse at once.</p>
-      </div>
-      <Link href="/orders?group=verify" className={cn(buttonVariants(), 'sm:shrink-0')}>
-        Verify Payments <ArrowRight aria-hidden />
-      </Link>
-    </section>
   );
 }

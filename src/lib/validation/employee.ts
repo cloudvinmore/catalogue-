@@ -110,7 +110,6 @@ export const teamMemberSchema = z.object({
 export type TeamMemberInput = z.input<typeof teamMemberSchema>;
 
 export const settingsSchema = z.object({
-  default_advance_discount_rate: z.number().min(0).max(50),
   company_profile: z.object({
     name: z.string().trim().min(1).max(120),
     gstin: z
@@ -139,16 +138,13 @@ export type SettingsInput = z.input<typeof settingsSchema>;
 
 const discountPct = z.number({ error: 'Enter a number from 0 to 100' }).min(0, 'Enter a number from 0 to 100').max(100, 'Enter a number from 0 to 100');
 
-/** The discount approval limits (`app_settings.discount_caps`, owner only). */
+/** The discount limits (`app_settings.discount_caps`, owner only). */
 export const discountCapsSchema = z
   .strictObject({ sales_max_pct: discountPct, manager_max_pct: discountPct })
   .refine((c) => c.manager_max_pct >= c.sales_max_pct, { path: ['manager_max_pct'], message: 'The manager limit cannot be below the sales limit' });
 export type DiscountCapsInput = z.input<typeof discountCapsSchema>;
 
-/**
- * Graphics submitting a new person (submit_staff_request, 018 / 024): no account exists until their manager approves.
- * A Security request names no manager; the owner approves it.
- */
+/** Graphics submitting a new person (submit_staff_request, 028): no account exists until their manager approves. */
 export const staffRequestSchema = z
   .strictObject({
     id: z.string().uuid(),
@@ -156,14 +152,13 @@ export const staffRequestSchema = z
     full_name: employeeSchema.shape.full_name,
     designation: z.string().trim().max(60).default(''),
     organisation: z.enum(ORGANISATIONS, { error: 'Choose the organisation' }),
-    target_manager_id: z.union([z.string().uuid(), z.literal('')], { error: 'Choose a reporting manager' }),
+    target_manager_id: z.string({ error: 'Choose a reporting manager' }).uuid('Choose a reporting manager'),
     target_role: z.enum(REQUEST_ROLES, { error: 'Choose a role' }),
     phone: mobile,
     show_phone_on_card: z.boolean(),
     avatar_path: z.string().max(80),
   })
-  .refine((r) => r.avatar_path === `requests/${r.id}.webp`, { path: ['avatar_path'], message: 'Add the ID photo' })
-  .refine((r) => (r.target_role === 'security_staff') === (r.target_manager_id === ''), { path: ['target_manager_id'], message: 'Choose a reporting manager' });
+  .refine((r) => r.avatar_path === `requests/${r.id}.webp`, { path: ['avatar_path'], message: 'Add the ID photo' });
 export type StaffRequestInput = z.input<typeof staffRequestSchema>;
 
 /** The manager's side: role, switches and the starting password. Everything else comes from the stored request. */

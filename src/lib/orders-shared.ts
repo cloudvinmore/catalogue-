@@ -1,4 +1,4 @@
-// Shared (client + server) order types and labels. No server imports here. Warehouse never receives any of this.
+// Shared (client + server) order types and labels. No server imports here. Digital Marketing never receives any of this.
 import type { DiscountType, GstType, OrderTotals } from '@/lib/money';
 import type { Segment } from '@/lib/customer-shared';
 
@@ -10,8 +10,9 @@ export type DocType = (typeof DOC_TYPES)[number];
 export const STATUS_LABEL: Record<OrderStatus, string> = {
   DRAFT: 'Draft',
   QUOTATION_SENT: 'Quotation',
-  PENDING_STOCK_CHECK: 'Checking stock',
-  STOCK_VERIFIED: 'Stock verified',
+  // The stock-check, PI and payment stages are no longer used (028); these label what is already on record.
+  PENDING_STOCK_CHECK: 'Old stock check',
+  STOCK_VERIFIED: 'Old stock check',
   PI_LOCKED: 'PI locked',
   ADVANCE_PAID: 'Advance paid',
   FULLY_PAID: 'Paid in full',
@@ -21,14 +22,13 @@ export const STATUS_LABEL: Record<OrderStatus, string> = {
 export const DOC_TYPE_LABEL: Record<DocType, string> = { DRAFT: 'Draft', QUOTATION: 'Quotation', PI: 'Proforma invoice' };
 
 export const isLockedStatus = (s: OrderStatus) => s === 'PI_LOCKED' || s === 'ADVANCE_PAID' || s === 'FULLY_PAID';
-/** Drafts, quotations and PIs still in stock check: not locked and not cancelled, so prices and discounts can still change. */
+/** Not locked and not cancelled, so prices and discounts can still change. */
 export const PRE_LOCK_STATUSES: readonly OrderStatus[] = ['DRAFT', 'QUOTATION_SENT', 'PENDING_STOCK_CHECK', 'STOCK_VERIFIED'];
 
 /** A line saved at a rate that is no longer today's; `newRate` null = no longer offered. */
 export type PriceDrift = { itemId: string; name: string; color: string | null; oldRate: number; newRate: number | null };
 /** Statuses where the quantities on the document are the verified ones. */
 export const usesVerifiedQty = (s: OrderStatus) => s === 'STOCK_VERIFIED' || isLockedStatus(s);
-export const canCollectAdvance = (s: OrderStatus) => s === 'PI_LOCKED' || s === 'ADVANCE_PAID';
 export const effectiveQty = (requested: number, verified: number | null, status: OrderStatus) => (usesVerifiedQty(status) ? (verified ?? requested) : requested);
 
 export type OrderLine = {
@@ -51,90 +51,6 @@ export type OrderLine = {
   lineTotal: number;
 };
 
-export type PaymentVerificationStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
-
-export type DespatchPassStatus = 'READY_FOR_PACKING' | 'PACKING' | 'LOADED_GATE_PASS_ISSUED' | 'EXITED_GATE';
-
-export const DESPATCH_STATUS_LABEL: Record<DespatchPassStatus, string> = {
-  READY_FOR_PACKING: 'Ready to load',
-  PACKING: 'Packing',
-  LOADED_GATE_PASS_ISSUED: 'Gate pass issued',
-  EXITED_GATE: 'Exited gate',
-};
-
-export type PaymentRow = {
-  id: string;
-  mode: 'PAYMENT_LINK' | 'CASH' | 'BANK_TRANSFER';
-  amount: number;
-  reference: string | null;
-  utr: string | null;
-  method: string | null;
-  at: string;
-  verifiedStatus: PaymentVerificationStatus;
-  verifiedByName: string | null;
-  verifiedAt: string | null;
-  verificationNote: string | null;
-};
-
-export type OrderDespatchSummary = {
-  passId: string;
-  passNumber: string;
-  status: DespatchPassStatus;
-  vehicleNumber: string | null;
-  issuedAt: string | null;
-  exitedAt: string | null;
-};
-
-export type PendingPaymentItem = {
-  paymentId: string;
-  orderId: string;
-  docNumber: string;
-  orderStatus: OrderStatus;
-  customerName: string;
-  customerBusiness: string | null;
-  mode: PaymentRow['mode'];
-  amount: number;
-  reference: string | null;
-  utr: string | null;
-  method: string | null;
-  recordedByName: string | null;
-  recordedAt: string;
-  verifiedStatus: PaymentVerificationStatus;
-  verifiedByName: string | null;
-  verifiedAt: string | null;
-  verificationNote: string | null;
-};
-
-export type VerifiedPiExportRow = {
-  piNumber: string;
-  piStatus: OrderStatus;
-  lockedAt: string | null;
-  customerName: string;
-  customerBusiness: string | null;
-  customerGstin: string | null;
-  grandTotal: number;
-  verifiedAmount: number;
-  advancePaid: number;
-  balancePayable: number;
-  latestMode: string;
-  latestReference: string;
-  verifiedAt: string | null;
-  verifiedBy: string | null;
-  despatchPassNumber: string | null;
-  despatchStatus: string | null;
-};
-
-export type LinkRow = {
-  id: string;
-  shortUrl: string | null;
-  amount: number;
-  status: 'ACTIVE' | 'PAID' | 'EXPIRED' | 'CANCELLED';
-  expiresAt: string;
-  createdAt: string;
-  gateway: 'RAZORPAY' | 'CASHFREE' | 'MOCK';
-  utr: string | null;
-};
-
 export type OrderCustomer = {
   id: string;
   name: string;
@@ -147,18 +63,6 @@ export type OrderCustomer = {
   segment: Segment;
 };
 
-export type OrderClaimSummary = {
-  id: string;
-  claimType: string;
-  status: string;
-  skuScanned: string | null;
-  productName: string | null;
-  quantity: number;
-  notes: string | null;
-  loggedByName: string | null;
-  createdAt: string;
-};
-
 export type OrderView = {
   id: string;
   docType: DocType;
@@ -167,23 +71,16 @@ export type OrderView = {
   pricingTier: 'DP' | 'MRP';
   gstType: GstType;
   notes: string | null;
-  stockNotes: string | null;
   createdAt: string;
   updatedAt: string;
   lockedAt: string | null;
-  verifiedAt: string | null;
-  verifiedBy: string | null;
-  deliveredAt: string | null;
-  deliveredBy: string | null;
   revisionOfId: string | null;
   revisionOfNumber: string | null;
   customer: OrderCustomer;
   items: OrderLine[];
   totals: OrderTotals;
-  advance: { rate: number; paid: number; discount: number; balance: number; mode: PaymentRow['mode'] | null };
-  payments: PaymentRow[];
-  links: LinkRow[];
-  despatchPass: OrderDespatchSummary | null;
+  /** Only an earlier PI can carry these (028 retired advances); shown on its page and PDF as recorded. */
+  advance: { rate: number; paid: number; discount: number; balance: number };
 };
 
 export type OrderListRow = {
@@ -198,26 +95,20 @@ export type OrderListRow = {
   /** A saved rate is no longer today's (drafts and quotations, for people who create orders). */
   outdatedPrices?: boolean;
   grandTotal: number;
-  balance: number;
-  deliveredAt: string | null;
   updatedAt: string;
 };
 
-/** Which output path is open for an order in this status. */
-export function nextSteps(status: OrderStatus, deliveredAt?: string | null) {
-  const isDelivered = Boolean(deliveredAt);
+/** What can still happen to an order in this status: Draft → Quotation → Revise / Cancel. An earlier PI is read-only. */
+export function nextSteps(status: OrderStatus) {
+  const oldStockCheck = status === 'PENDING_STOCK_CHECK' || status === 'STOCK_VERIFIED';
   return {
     canEdit: status === 'DRAFT',
     canQuote: status === 'DRAFT',
-    canRequestStock: status === 'DRAFT',
-    isStockCheck: status === 'PENDING_STOCK_CHECK',
-    canLock: status === 'STOCK_VERIFIED',
-    canRevise: status === 'QUOTATION_SENT' || status === 'PI_LOCKED',
-    canCancel: !isDelivered && (status === 'DRAFT' || status === 'QUOTATION_SENT' || status === 'PENDING_STOCK_CHECK' || status === 'STOCK_VERIFIED' || status === 'PI_LOCKED'),
+    canReopen: oldStockCheck,
+    canRevise: status === 'QUOTATION_SENT',
+    canCancel: status === 'DRAFT' || status === 'QUOTATION_SENT' || oldStockCheck,
+    canEditNotes: status === 'DRAFT' || status === 'QUOTATION_SENT',
     hasPdf: status === 'QUOTATION_SENT' || isLockedStatus(status),
-    canCollect: canCollectAdvance(status),
-    canMarkDelivered: isLockedStatus(status) && !isDelivered,
-    isDelivered,
   };
 }
 

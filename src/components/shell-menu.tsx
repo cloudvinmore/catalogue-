@@ -12,7 +12,7 @@ import { isActive, type NavItem } from '@/lib/nav';
 import { cn } from '@/lib/utils';
 
 /**
- * The top bar's menu for every destination the five-tab dock has no room for: "More" pages (Claims, Team, Customers for the owner)
+ * The top bar's menu for every destination the five-tab dock has no room for: "More" pages (Team, Customers for the owner)
  * and the "Manage" pages (admin for the owner; Products, QR stickers and Staff photos for catalogue and media editors). Same on
  * every screen size, since the sidebar is gone. Lists only what `navPlacement` puts here, which already follows the person's flags.
  * With `kiosk` (view_catalogue) it also launches the Showroom Kiosk and holds this device's auto-start switch.

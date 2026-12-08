@@ -16,7 +16,6 @@ export type ScoreSummary = {
   quotationsCount: number;
   lockedPiCount: number;
   lockedPiValue: number;
-  pendingStockPings: number;
 };
 export type ScoreStaff = { staffId: string; employeeCode: string | null; fullName: string; visitsCount: number; quotationsCount: number; lockedPiCount: number; lockedPiValue: number };
 export type ScoreProduct = { productId: string; name: string; sku: string; brand: string; viewsCount: number; quotedQty: number };

@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { Field, Input, Select } from '@/components/ui/form';
 import { Switch } from '@/components/ui/switch';
-import { REQUEST_ROLES, SECURITY_DEPARTMENT, canAddMarketing, suggestedRole, type RequestRole } from '@/lib/auth/permissions';
+import { DEFAULT_TEAM_ROLE, REQUEST_ROLES, canAddMarketing, type RequestRole } from '@/lib/auth/permissions';
 import { uploadRequestPhoto } from '@/lib/images/staff-photo';
 import { ROLE_LABEL } from '@/lib/types';
 import { upperCaseInput } from '@/lib/utils';
@@ -20,11 +20,11 @@ export type ManagerOption = { id: string; full_name: string; department: string 
 
 /**
  * Graphics' new person: photo and card details. It creates no account. The chosen manager (or the owner) approves it on their
- * Pending page, sets the role's switches and the first password. A Security request names no manager and goes to the owner.
+ * Pending page, sets the role's switches and the first password.
  */
 export function NewRequestSheet({ open, managers, onClose, onSent }: { open: boolean; managers: ManagerOption[]; onClose: () => void; onSent: () => void }) {
   return (
-    <Sheet open={open} onClose={onClose} title="New staff request" note="Their manager approves it before the account exists. Security goes to the owner." focusField={false} className="lg:w-[34rem]">
+    <Sheet open={open} onClose={onClose} title="New staff request" note="Their manager approves it before the account exists." focusField={false} className="lg:w-[34rem]">
       <RequestForm managers={managers} onSent={onSent} />
     </Sheet>
   );
@@ -53,7 +53,6 @@ function RequestForm({ managers, onSent }: { managers: ManagerOption[]; onSent: 
 
   const manager = managers.find((m) => m.id === form.target_manager_id);
   const roles = REQUEST_ROLES.filter((r) => r !== 'marketing_staff' || canAddMarketing(manager?.department));
-  const gate = form.target_role === 'security_staff';
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -138,10 +137,7 @@ function RequestForm({ managers, onSent }: { managers: ManagerOption[]; onSent: 
         <Select
           name="target_role"
           value={form.target_role}
-          onChange={(e) => {
-            const target_role = e.target.value as RequestRole;
-            set(target_role === 'security_staff' ? { target_role, target_manager_id: '' } : { target_role });
-          }}
+          onChange={(e) => set({ target_role: e.target.value as RequestRole })}
         >
           {roles.map((r) => (
             <option key={r} value={r}>
@@ -150,32 +146,21 @@ function RequestForm({ managers, onSent }: { managers: ManagerOption[]; onSent: 
           ))}
         </Select>
       </Field>
-      {gate ? (
-        <p className="text-sm text-muted">Department {SECURITY_DEPARTMENT}. The owner approves this request; it has no reporting manager.</p>
-      ) : (
-        <Field
-          label="Reporting manager"
-          error={errors.target_manager_id}
-          hint={manager ? `Department: ${manager.department ?? 'not set'}` : managers.length ? 'The department comes from the manager.' : 'There is no manager yet. The owner adds managers under Staff.'}
-        >
-          <Select
-            name="target_manager_id"
-            value={form.target_manager_id}
-            onChange={(e) => {
-              const picked = managers.find((m) => m.id === e.target.value);
-              set({ target_manager_id: e.target.value, target_role: suggestedRole(picked?.department) });
-            }}
-          >
-            <option value="">Choose a manager</option>
-            {managers.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.full_name}
-                {m.department ? ` · ${m.department}` : ''}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      )}
+      <Field
+        label="Reporting manager"
+        error={errors.target_manager_id}
+        hint={manager ? `Department: ${manager.department ?? 'not set'}` : managers.length ? 'The department comes from the manager.' : 'There is no manager yet. The owner adds managers under Staff.'}
+      >
+        <Select name="target_manager_id" value={form.target_manager_id} onChange={(e) => set({ target_manager_id: e.target.value, target_role: DEFAULT_TEAM_ROLE })}>
+          <option value="">Choose a manager</option>
+          {managers.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.full_name}
+              {m.department ? ` · ${m.department}` : ''}
+            </option>
+          ))}
+        </Select>
+      </Field>
       <Field label="Work phone (optional)" error={errors.phone}>
         <Input name="phone" type="tel" inputMode="tel" autoComplete="off" value={form.phone} onChange={(e) => set({ phone: e.target.value })} />
       </Field>
@@ -186,7 +171,7 @@ function RequestForm({ managers, onSent }: { managers: ManagerOption[]; onSent: 
 
       {error ? <Alert tone="error">{error}</Alert> : null}
       <Button type="submit" disabled={sending}>
-        {sending ? <Loader2 className="animate-spin" aria-hidden /> : null} {sending ? 'Sending…' : gate ? 'Send to owner' : 'Send to manager'}
+        {sending ? <Loader2 className="animate-spin" aria-hidden /> : null} {sending ? 'Sending…' : 'Send to manager'}
       </Button>
     </form>
   );

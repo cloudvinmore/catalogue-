@@ -23,7 +23,7 @@ import { PermissionSwitches } from '@/components/staff/permission-switches';
 import { Portrait } from '@/app/(internal)/admin/staff-media/portrait';
 import { compressToWebp } from '@/lib/images/compress';
 import { uploadStaffPhoto } from '@/lib/images/staff-photo';
-import { TEAM_ROLES, canAddMarketing, defaultPermissions, effectivePermissions, suggestedRole, PERMISSIONS, type PermissionSet } from '@/lib/auth/permissions';
+import { DEFAULT_TEAM_ROLE, TEAM_ROLES, canAddMarketing, defaultPermissions, effectivePermissions, PERMISSIONS, type PermissionSet } from '@/lib/auth/permissions';
 import { BLOOD_GROUPS, teamMemberSchema, type TeamMemberInput } from '@/lib/validation/employee';
 import { ROLE_LABEL, type EmployeeRow } from '@/lib/types';
 import { cn, upperCaseInput } from '@/lib/utils';
@@ -167,7 +167,7 @@ function AddMember({
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoKb, setPhotoKb] = useState<number | null>(null);
   const [compressing, setCompressing] = useState(false);
-  const firstRole = suggestedRole(department);
+  const firstRole = DEFAULT_TEAM_ROLE;
   const { register, handleSubmit, formState, reset, watch } = useForm<TeamMemberInput>({
     resolver: zodResolver(teamMemberSchema),
     defaultValues: {

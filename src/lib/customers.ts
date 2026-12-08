@@ -194,20 +194,14 @@ export async function getCustomerDetail(id: string) {
     .maybeSingle();
   if (!c) return null;
 
-  const [{ data: visits }, { data: claims }, { data: drafts }] = await Promise.all([
+  const [{ data: visits }, { data: drafts }] = await Promise.all([
     supabase.from('customer_visits').select('id, visited_at, event_tag, brand_presented, channel, interested_categories, interested_product_ids, handler:profiles!handled_by(full_name)').eq('customer_id', id).order('visited_at', { ascending: false }).limit(50),
-    supabase.from('damage_claims').select('id, claim_type, status, sku_scanned, quantity, order_id, created_at').eq('customer_id', id).order('created_at', { ascending: false }).limit(20),
-    supabase.from('orders_quotes').select('id, doc_type, doc_number, status, grand_total, delivered_at, created_at').eq('customer_id', id).order('created_at', { ascending: false }).limit(20),
+    supabase.from('orders_quotes').select('id, doc_type, doc_number, status, grand_total, created_at').eq('customer_id', id).order('created_at', { ascending: false }).limit(20),
   ]);
 
-  const claimOrderIds = [...new Set((claims ?? []).map((cl) => cl.order_id as string | null).filter((x): x is string => Boolean(x)))];
   const productIds = [...new Set((visits ?? []).flatMap((v) => v.interested_product_ids ?? []))];
-  const [{ data: products }, { data: claimOrders }] = await Promise.all([
-    productIds.length ? supabase.from('products_public').select('id, name').in('id', productIds.slice(0, 200)) : Promise.resolve({ data: [] }),
-    claimOrderIds.length ? supabase.from('orders_quotes').select('id, doc_number').in('id', claimOrderIds) : Promise.resolve({ data: [] }),
-  ]);
+  const { data: products } = productIds.length ? await supabase.from('products_public').select('id, name').in('id', productIds.slice(0, 200)) : { data: [] };
   const nameOf = new Map((products ?? []).map((p) => [p.id, p.name as string]));
-  const docOf = new Map((claimOrders ?? []).map((o) => [o.id as string, (o.doc_number as string | null) ?? null]));
 
   const cardPaths = [c.card_front_url, c.card_back_url].filter((p): p is string => !!p);
   const cardUrls = await signPrivatePaths('visiting-cards', cardPaths, 15 * 60); // per-user short-lived URLs, never the shared cache
@@ -226,17 +220,7 @@ export async function getCustomerDetail(id: string) {
   return {
     customer: c as typeof c & { salesman: { full_name: string; employee_code: string | null } | null },
     visits: visitRows,
-    claims: (claims ?? []).map((cl) => ({
-      id: cl.id as string,
-      claim_type: cl.claim_type as string,
-      status: cl.status as string,
-      sku_scanned: (cl.sku_scanned as string | null) ?? null,
-      quantity: Math.max(1, Number(cl.quantity ?? 1)),
-      order_id: (cl.order_id as string | null) ?? null,
-      order_doc_number: cl.order_id ? (docOf.get(cl.order_id as string) ?? null) : null,
-      created_at: cl.created_at as string,
-    })),
-    drafts: (drafts ?? []) as { id: string; doc_type: string; doc_number: string | null; status: string; grand_total: number | null; delivered_at: string | null; created_at: string }[],
+    drafts: (drafts ?? []) as { id: string; doc_type: string; doc_number: string | null; status: string; grand_total: number | null; created_at: string }[],
     cardFront: c.card_front_url ? (cardUrls[c.card_front_url] ?? null) : null,
     cardBack: c.card_back_url ? (cardUrls[c.card_back_url] ?? null) : null,
   };

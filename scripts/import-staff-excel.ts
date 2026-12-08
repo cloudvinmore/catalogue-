@@ -2,8 +2,10 @@
  * npm run import:staff [-- --file <path>] [-- --dry-run] [-- --password <temp>] [-- --yes]
  *
  * Imports the real staff roster (default `staff-data/Staff List (1).xlsx`) into profiles + Auth, idempotently:
- *   pass 1  the four department managers (their UUIDs are needed first)
- *   pass 2  everyone else, with manager_id pointing at their department manager
+ *   pass 1  the Sales & Marketing manager (their UUID is needed first)
+ *   pass 2  everyone else, with manager_id pointing at that manager
+ * Warehouse, Production, Accounts and Security were retired in 028: their rows are reported and skipped, and an account that
+ * already has a retired role is never touched.
  * Re-running updates names, roles, flags and reporting lines but never touches an existing person's password.
  * New people get a one-time temporary password, written to `.local-supabase/staff-initial-passwords.csv` (git-ignored), and
  * must change it at first sign-in. Against the LOCAL Supabase (dev:local) everyone new gets the shared dev password pass@123
@@ -18,7 +20,8 @@ import { config } from 'dotenv';
 import { createClient } from '@supabase/supabase-js';
 import * as XLSX from 'xlsx';
 import { employeeEmail } from '../src/lib/auth/employee';
-import { DEPARTMENTS, PERMISSIONS, SECURITY_DEPARTMENT, defaultPermissions, effectivePermissions, sameDepartment, type Permission, type PermissionSet } from '../src/lib/auth/permissions';
+import { DEPARTMENTS, PERMISSIONS, defaultPermissions, effectivePermissions, sameDepartment, type Permission, type PermissionSet } from '../src/lib/auth/permissions';
+import { RETIRED_ROLES } from '../src/lib/types';
 import { BLOOD_GROUPS, normalizeBloodGroup, normalizePhone, password as staffPasswordSchema } from '../src/lib/validation/employee';
 import { DEV_STAFF_PASSWORD } from './local-supabase/config';
 
@@ -182,11 +185,9 @@ type DeptRule = {
   manager: string;
   /** Flags the manager is meant to have (true list). The database clamps anything a ceiling forbids. */
   managerFlags: readonly Permission[];
-  teamRole: 'sales_staff' | 'warehouse_staff' | 'production_staff' | 'accounts_staff';
+  teamRole: 'sales_staff';
   /** When set, only these IDs are active office staff; everyone else in the department is imported switched off. */
   activeTeam?: readonly string[];
-  /** Whole team starts switched off (production). */
-  teamInactive?: boolean;
 };
 
 export const DEPT_RULES: readonly DeptRule[] = [
@@ -194,43 +195,22 @@ export const DEPT_RULES: readonly DeptRule[] = [
     department: 'Sales & Marketing',
     manager: 'VN1004',
     // The Sales Manager adds products and sets prices, and hands photo / banner work to marketing.
-    managerFlags: ['manage_team', 'view_catalogue', 'view_mrp', 'view_dp', 'manage_customers', 'create_orders', 'verify_stock', 'log_claims', 'manage_products', 'manage_media'],
+    managerFlags: ['manage_team', 'view_catalogue', 'view_mrp', 'view_dp', 'manage_customers', 'create_orders', 'manage_products', 'manage_media'],
     teamRole: 'sales_staff',
     activeTeam: ['IN1027', 'IN1022', 'IN1008', 'IN1029', 'IN1007', 'VN1013', 'IN1031', 'VN1011', 'IN1025'],
   },
-  {
-    // The Warehouse department ceiling removes prices, customers and orders from everyone here, including verify_stock (it needs MRP).
-    department: 'Warehouse & Logistics',
-    manager: 'IN1026',
-    managerFlags: ['manage_team', 'view_catalogue', 'verify_stock', 'log_claims'],
-    teamRole: 'warehouse_staff',
-  },
-  {
-    department: 'Production',
-    manager: 'IN1002',
-    managerFlags: ['manage_team', 'view_catalogue', 'log_claims'],
-    teamRole: 'production_staff',
-    teamInactive: true,
-  },
-  {
-    department: 'Accounts & Admin',
-    manager: 'IN1037',
-    managerFlags: ['manage_team', 'view_catalogue', 'view_mrp', 'view_dp', 'verify_stock'],
-    teamRole: 'accounts_staff',
-    activeTeam: ['IN1016', 'VN1008', 'VN1005', 'VN1002'],
-  },
 ];
 
-/** Gate guards, whatever department the sheet lists them under. Anyone the sheet puts in "Security" counts too. */
-export const SECURITY_IDS: readonly string[] = ['IN1039', 'IN1040'];
+/** Departments the app no longer has (028). A roster row under one of them is reported and left out. */
+export const RETIRED_DEPARTMENT = /(warehouse|logistic|production|account|security)/i;
 
 export type PlannedPerson = {
   row: StaffRow;
-  role: 'manager' | 'security_staff' | DeptRule['teamRole'];
+  role: 'manager' | DeptRule['teamRole'];
   isManager: boolean;
   managerCode: string | null;
   active: boolean;
-  /** Requested flags (all nine keys). `effective` is what Postgres will keep. */
+  /** Requested flags (every key). `effective` is what Postgres will keep. */
   flags: PermissionSet;
   effective: PermissionSet;
   clamped: Permission[];
@@ -247,10 +227,8 @@ export function planStaff(rows: readonly StaffRow[]): Plan {
     if (!byCode.has(rule.manager)) plan.errors.push(`${rule.department}: manager ${rule.manager} is not in the sheet.`);
   }
   for (const row of rows) {
-    if (SECURITY_IDS.includes(row.employee_code) || sameDepartment(row.department, SECURITY_DEPARTMENT)) {
-      // Gate portal only, reporting to the owner. New accounts start switched off; the owner turns them on in the console.
-      const flags = defaultPermissions('security_staff');
-      plan.people.push({ row: { ...row, department: SECURITY_DEPARTMENT }, role: 'security_staff', isManager: false, managerCode: null, active: false, flags, effective: effectivePermissions('security_staff', SECURITY_DEPARTMENT, flags), clamped: [] });
+    if (RETIRED_DEPARTMENT.test(row.department)) {
+      plan.warnings.push(`${row.employee_code}: skipped, "${row.department}" is a retired department.`);
       continue;
     }
     const rule = DEPT_RULES.find((r) => sameDepartment(r.department, row.department));
@@ -264,9 +242,6 @@ export function planStaff(rows: readonly StaffRow[]): Plan {
     let requested: PermissionSet;
     if (isManager) {
       requested = flagSet(rule.managerFlags);
-    } else if (rule.teamInactive) {
-      active = false;
-      requested = defaultPermissions(role);
     } else if (rule.activeTeam && !rule.activeTeam.includes(row.employee_code)) {
       // Cook, housekeeping: no app features at all, and switched off until someone decides otherwise.
       active = false;
@@ -356,18 +331,9 @@ export async function runImport(opts: {
         ids.set(code, existing.id);
         return;
       }
-      // Gate accounts: contact details come from the sheet, but whether they may sign in is the owner's switch, so an
-      // import never turns one on or off. Someone made Security in the console stays Security, whatever the sheet says.
-      if (existing.role === 'security_staff' || p.role === 'security_staff') {
-        const sheet = details(p, null);
-        const contact = { ...sheet, is_active: undefined, role: undefined, department: undefined, manager_id: undefined }; // undefined is not sent
-        const change = existing.role === 'security_staff' ? contact : { ...contact, role: sheet.role, department: sheet.department, manager_id: null };
-        // A role change makes the trigger reset the flags to the gate-only default.
-        const kept = await db.from('profiles').update(change).eq('id', existing.id);
-        if (kept.error) throw new Error(`${code}: ${kept.error.message}`);
-        ids.set(code, existing.id);
-        out.updated.push(code);
-        opts.log(`  update  ${code}  security_staff (active setting kept)`);
+      if ((RETIRED_ROLES as readonly string[]).includes(existing.role)) {
+        out.skipped.push(code);
+        opts.log(`  skip    ${code}: has a retired role, left alone`);
         return;
       }
       // Someone the owner or manager moved to Digital Marketing stays there: the sheet has no column for it, and putting

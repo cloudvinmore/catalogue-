@@ -4,7 +4,7 @@ import { getOrderSettings, loadOrder } from '@/lib/orders';
 import { nextSteps } from '@/lib/orders-shared';
 import { buildOrderPdf } from '@/lib/pdf/order-pdf';
 
-/** Quotation or locked-PI PDF. Sales and owner only (warehouse 403, signed-out 401). Drafts have no document number, so no PDF. */
+/** Quotation (or earlier PI) PDF. Order handlers only (others 403, signed-out 401). Drafts have no document number, so no PDF. */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const g = await guardSalesRoute(req, { bucket: 'doc-pdf', limit: 60, needsJson: false });
   if (!g.ok) return g.res;
@@ -13,7 +13,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
   const order = await loadOrder(id);
   if (!order) return json({ ok: false, error: 'Document not found.' }, 404);
-  if (!nextSteps(order.status).hasPdf || !order.docNumber) return json({ ok: false, error: 'Create the quotation or lock the PI first.' }, 409);
+  if (!nextSteps(order.status).hasPdf || !order.docNumber) return json({ ok: false, error: 'Create the quotation first.' }, 409);
 
   const { bytes, filename } = await buildOrderPdf(order, await getOrderSettings());
   return new NextResponse(Buffer.from(bytes), {

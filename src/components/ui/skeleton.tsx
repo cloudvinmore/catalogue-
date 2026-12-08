@@ -46,7 +46,7 @@ export function SkeletonHeader({ wide = false }: { wide?: boolean }) {
   );
 }
 
-/** The single list panel used by orders, customers and claims. */
+/** The single list panel used by orders and customers. */
 export function SkeletonListPanel({ rows = 6, thumb = false }: { rows?: number; thumb?: boolean }) {
   return (
     <div className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">

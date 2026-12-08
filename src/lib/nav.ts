@@ -2,7 +2,7 @@ import { can } from '@/lib/auth/roles';
 import { MEDIA_ACCESS, canAccess, canManageStaffPhotos, canManageTeam, isGraphics, pendingTabs, type Permission } from '@/lib/auth/permissions';
 import type { SessionProfile } from '@/lib/types';
 
-export type IconKey = 'home' | 'catalogue' | 'scan' | 'claims' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders' | 'idcard' | 'pending' | 'banners' | 'despatch' | 'gate' | 'scoreboard';
+export type IconKey = 'home' | 'catalogue' | 'scan' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders' | 'idcard' | 'pending' | 'banners' | 'scoreboard';
 
 export type NavItem = {
   href: string;
@@ -24,9 +24,6 @@ const CATALOGUE: NavItem = { href: '/catalogue', label: 'Catalogue', icon: 'cata
 const SCAN: NavItem = { href: '/scan', label: 'Scan', icon: 'scan', prefixes: ['/scan'] };
 const CUSTOMERS: NavItem = { href: '/customers', label: 'Customers', icon: 'customers', prefixes: ['/customers'] };
 const ORDERS: NavItem = { href: '/orders', label: 'Orders', icon: 'orders', prefixes: ['/orders'] };
-const DESPATCH: NavItem = { href: '/despatch', label: 'Despatch', icon: 'despatch', prefixes: ['/despatch'] };
-const GATE: NavItem = { href: '/gate', label: 'Gate', icon: 'gate', prefixes: ['/gate'] };
-const CLAIMS: NavItem = { href: '/claims', label: 'Claims', icon: 'claims', prefixes: ['/claims'] };
 const STAFF_MEDIA: NavItem = { href: '/admin/staff-media', label: 'Staff photos & IDs', icon: 'idcard', prefixes: ['/admin/staff-media'] };
 const TEAM: NavItem = { href: '/team', label: 'Team', icon: 'staff', prefixes: ['/team'] };
 /** A catalogue editor's way into the product pages (bottom bar); the owner reaches them through the Admin tab. */
@@ -40,12 +37,11 @@ const GRAPHICS_JOBS: NavItem[] = [
 
 /**
  * The few places staff go all day (five tabs at most so labels stay readable at 375px), from the person's effective
- * permissions. Customers and Orders need their flags, which warehouse / production can never hold, so they never see them.
+ * permissions. Customers and Orders need their flags, which Digital Marketing can never hold.
  * Graphics: Home, Pending, Products, Banners, Staff IDs. Anyone else with a Pending list (owner, managers, catalogue editors)
  * gets Pending as the second tab, and what no longer fits moves to the top bar's menu.
  */
 export function primaryNav(profile: NavProfile): NavItem[] {
-  if (profile.role === 'security_staff') return [GATE];
   if (isGraphics(profile)) return [HOME, PENDING, ...GRAPHICS_JOBS];
   const pending = can(profile, 'pending');
   const items: NavItem[] = pending ? [HOME, PENDING] : [HOME];
@@ -62,11 +58,8 @@ export function primaryNav(profile: NavProfile): NavItem[] {
     can(profile, 'team') ? TEAM : null,
     can(profile, 'customers') ? CUSTOMERS : null,
     can(profile, 'orders') ? ORDERS : null,
-    can(profile, 'despatch') ? DESPATCH : null,
-    can(profile, 'gate') ? GATE : null,
     pending ? scan : null,
     can(profile, 'manageMedia') ? PRODUCTS_EDITOR : null,
-    can(profile, 'claims') ? CLAIMS : null,
   ];
   items.push(...extra.filter((i): i is NavItem => !!i).slice(0, 5 - items.length));
   return items;
@@ -74,22 +67,16 @@ export function primaryNav(profile: NavProfile): NavItem[] {
 
 /** The top bar's "More" group: destinations that do not fit the five dock tabs (every screen size). */
 export function sideExtraNav(profile: NavProfile): NavItem[] {
-  if (profile.role === 'security_staff') return [];
   const shown = new Set(primaryNav(profile).map((i) => i.href));
   const candidates: NavItem[] = [];
   if (can(profile, 'catalogue')) candidates.push(CATALOGUE);
   if (can(profile, 'scan')) candidates.push(SCAN);
   if (profile.role === 'super_admin') {
     candidates.push(CUSTOMERS); // the owner manages people from /admin/employees
-    candidates.push(DESPATCH);
-    candidates.push(GATE);
   } else {
     if (can(profile, 'team')) candidates.push(TEAM);
     if (can(profile, 'customers')) candidates.push(CUSTOMERS);
     if (can(profile, 'orders')) candidates.push(ORDERS);
-    if (can(profile, 'despatch')) candidates.push(DESPATCH);
-    if (can(profile, 'gate')) candidates.push(GATE);
-    if (can(profile, 'claims')) candidates.push(CLAIMS);
   }
   return candidates.filter((i) => !shown.has(i.href));
 }
@@ -111,7 +98,6 @@ export function manageNav(profile: NavProfile): NavItem[] {
     { href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products'], exclude: ['/admin/products/import'] },
     { href: '/admin/products/import', label: 'Bulk import', icon: 'import', prefixes: ['/admin/products/import'] },
     { href: '/admin/leads', label: 'Expo leads', icon: 'leads', prefixes: ['/admin/leads'] },
-    { href: '/admin/claims', label: 'Claims', icon: 'claims', prefixes: ['/admin/claims', '/claims'] },
     { href: '/admin/qr-studio', label: 'QR stickers', icon: 'qr', prefixes: ['/admin/qr-studio'] },
     { href: '/admin/employees', label: 'Staff', icon: 'staff', prefixes: ['/admin/employees'] },
     STAFF_MEDIA,
@@ -152,10 +138,7 @@ export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Per
   { prefix: '/p', need: 'view_catalogue' },
   { prefix: '/scan', need: 'view_catalogue' },
   { prefix: '/customers', need: 'manage_customers' },
-  { prefix: '/orders', need: ['create_orders', 'verify_stock', 'verify_payments'] },
-  { prefix: '/despatch', need: 'manage_despatch' },
-  { prefix: '/gate', need: 'gate_security' },
-  { prefix: '/claims', need: 'log_claims' },
+  { prefix: '/orders', need: 'create_orders' },
   { prefix: '/admin/products/new', need: 'manage_products' },
   { prefix: '/admin/products/import', need: 'manage_products' },
   { prefix: '/admin/products', need: MEDIA_ACCESS },

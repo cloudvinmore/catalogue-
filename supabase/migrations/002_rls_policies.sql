@@ -1189,3 +1189,33 @@ grant execute on function public.send_order_to_warehouse(uuid, text) to authenti
 revoke all on function public.get_order_despatch_status(uuid) from public, anon;
 grant execute on function public.get_order_despatch_status(uuid) to authenticated;
 -- <<< 027:access
+
+-- >>> 028:access
+revoke all on all functions in schema app from public, anon;
+grant execute on all functions in schema app to authenticated, service_role;
+
+revoke all on function public.submit_staff_request(jsonb) from public, anon;
+grant execute on function public.submit_staff_request(jsonb) to authenticated;
+
+-- Freeze the retired ERP functions: every overload, found by name. Nothing is dropped, so the records stay readable
+-- to the database owner and a later phase can bring them back.
+do $$
+declare
+  f record;
+begin
+  for f in
+    select p.oid::regprocedure as signature
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public'
+       and p.proname in (
+         'request_stock_check','confirm_stock_verified','lock_pi','apply_advance','verify_order_payment',
+         'send_order_to_warehouse','get_order_despatch_status','list_warehouse_despatches','update_warehouse_despatch',
+         'lookup_gate_pass_by_token','confirm_gate_despatch_exit','list_stock_checks','get_stock_check','respond_stock_check',
+         'mark_order_delivered','search_claimable_orders'
+       )
+  loop
+    execute format('revoke execute on function %s from public, anon, authenticated', f.signature);
+  end loop;
+end $$;
+-- <<< 028:access

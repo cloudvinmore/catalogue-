@@ -12,7 +12,6 @@ const OWNER_LINKS = [
   { href: '/admin/products/banners', label: 'Home banners', exact: false },
   { href: '/admin/qr-studio', label: 'QR stickers', exact: false },
   { href: '/admin/leads', label: 'Expo leads', exact: false },
-  { href: '/admin/claims', label: 'Claims', exact: false },
   { href: '/admin/employees', label: 'Staff', exact: false },
   { href: '/admin/staff-media', label: 'Staff photos & IDs', exact: false },
   { href: '/admin/settings', label: 'Settings', exact: false },

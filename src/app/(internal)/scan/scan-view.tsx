@@ -20,11 +20,10 @@ import { tidySearch } from '@/lib/search-normalize';
 const looksLikeSku = (v: string) => /^[A-Z0-9]+(-[A-Z0-9]+)+$/i.test(v);
 
 /**
- * `then="claim"`: the scanned SKU goes back to the claim form instead of opening the product page.
  * When the camera cannot run (permission off, plain-http network link, no camera) a typed lookup opens straight away:
  * product code or name, through the same price-free search the top bar uses (no prices, any role with the catalogue).
  */
-export function ScanView({ then = null }: { then?: 'claim' | null }) {
+export function ScanView() {
   const router = useRouter();
   const [rejected, setRejected] = useState(false); // last scan was not an INDFURN code: camera off, notice shown
   const [camera, setCamera] = useState<'starting' | 'scanning' | ErrorKind>('starting');
@@ -39,7 +38,7 @@ export function ScanView({ then = null }: { then?: 'claim' | null }) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const term = tidySearch(q);
-  const skuHref = (sku: string) => (then === 'claim' ? `/claims/new?sku=${encodeURIComponent(sku)}` : `/p/${encodeURIComponent(sku)}`);
+  const skuHref = (sku: string) => `/p/${encodeURIComponent(sku)}`;
 
   /** Our sticker host plus the one this page is served from (LAN IP, tunnel). Any other website is not ours. */
   const parse = (text: string) => parseProductQr(text, typeof window === 'undefined' ? [] : [window.location.host]);
@@ -89,7 +88,7 @@ export function ScanView({ then = null }: { then?: 'claim' | null }) {
     const parsed = parse(term);
     // A whole code typed in: open it directly. A name: open the single match, else let the list below do the work.
     if (parsed && looksLikeSku(parsed)) return router.push(skuHref(parsed));
-    if (hits.length === 1) router.push(hits[0].matchedVariant ? skuHref(hits[0].matchedVariant) : then === 'claim' ? skuHref(hits[0].sku_code) : `/products/${hits[0].id}`);
+    if (hits.length === 1) router.push(hits[0].matchedVariant ? skuHref(hits[0].matchedVariant) : `/products/${hits[0].id}`);
   }
 
   return (
@@ -164,7 +163,7 @@ export function ScanView({ then = null }: { then?: 'claim' | null }) {
                 {hits.map((h) => (
                   <li key={h.id}>
                     <Link
-                      href={h.matchedVariant ? skuHref(h.matchedVariant) : then === 'claim' ? skuHref(h.sku_code) : `/products/${h.id}`}
+                      href={h.matchedVariant ? skuHref(h.matchedVariant) : `/products/${h.id}`}
                       className="flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-tint/50"
                     >
                       <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-panel bg-tint">

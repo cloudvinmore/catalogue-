@@ -7,7 +7,7 @@ type Who = { role: UserRole; permissions: PermissionSet } | null | undefined;
  * Capability map for nav and home tiles, driven by the person's effective permissions (owner-only pages stay owner-only).
  * UI hints only: the database (RLS, views, triggers) and requireRole / requirePermission are the real gates.
  * Products (with bulk import and Home banners) and QR stickers follow manage_products, which the owner always holds and a
- * catalogue editor can be given (it needs dealer price, so never warehouse / production). Everything else under /admin is the owner's.
+ * catalogue editor can be given (it needs dealer price, so never Digital Marketing). Everything else under /admin is the owner's.
  */
 export const CAPABILITIES = {
   manageProducts: (p: Who) => canAccess(p, 'manage_products'),
@@ -16,7 +16,6 @@ export const CAPABILITIES = {
   manageEmployees: (p: Who) => p?.role === 'super_admin',
   manageSettings: (p: Who) => p?.role === 'super_admin',
   qrStudio: (p: Who) => canAccess(p, 'manage_products'),
-  resolveClaims: (p: Who) => p?.role === 'super_admin',
   leads: (p: Who) => p?.role === 'super_admin',
   scoreboard: (p: Who) => p?.role === 'super_admin',
   team: (p: Who) => canManageTeam(p),
@@ -28,11 +27,7 @@ export const CAPABILITIES = {
   viewPrices: (p: Who) => canAccess(p, 'view_mrp'),
   customers: (p: Who) => canAccess(p, 'manage_customers'),
   orders: (p: Who) => canWorkOrders(p),
-  verifyPayments: (p: Who) => canAccess(p, 'verify_payments'),
-  despatch: (p: Who) => canAccess(p, 'manage_despatch'),
-  gate: (p: Who) => canAccess(p, 'gate_security'),
   scan: (p: Who) => canAccess(p, 'view_catalogue'),
-  claims: (p: Who) => canAccess(p, 'log_claims'),
 } as const satisfies Record<string, (p: Who) => boolean>;
 
 export type Capability = keyof typeof CAPABILITIES;

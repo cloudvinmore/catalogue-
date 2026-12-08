@@ -1,4 +1,4 @@
-// Browser-side helper for the order and payment JSON routes. Every call sends JSON; the server decides every figure.
+// Browser-side helper for the order JSON routes. Every call sends JSON; the server decides every figure.
 export type ApiResult<T = Record<string, unknown>> = { ok: true; data: T } | { ok: false; error: string };
 
 export async function callApi<T = Record<string, unknown>>(url: string, method: 'POST' | 'PATCH', body: unknown): Promise<ApiResult<T>> {

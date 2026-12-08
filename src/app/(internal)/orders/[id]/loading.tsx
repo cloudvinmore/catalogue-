@@ -1,6 +1,6 @@
 import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 
-/** Order: back link, document title + status, line items, then the summary and payments cards. */
+/** Order: back link, document title + status, line items, then the summary cards. */
 export default function OrderLoading() {
   return (
     <LoadingRegion label="Loading order" className="flex flex-col gap-6 pb-24 lg:pb-10">

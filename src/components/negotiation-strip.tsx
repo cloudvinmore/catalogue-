@@ -10,7 +10,7 @@ import { IconSwap } from '@/components/motion/icon-swap';
 import { settle } from '@/components/motion/settle';
 import { flyToCart } from '@/components/motion/fly-to-cart';
 import type { DetailVariant } from '@/lib/catalogue-shared';
-import { approverFor, formatPct } from '@/lib/discounts-shared';
+import { formatPct } from '@/lib/discounts-shared';
 import { discountError, effectiveDiscountPct, formatRupees, lineFigures, type DiscountType } from '@/lib/money';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { fetchJson } from '@/lib/net';
@@ -32,7 +32,7 @@ export type NegotiationData =
       /** Lines already in the open draft for this product, by colour (quantity and discount only, never a price). */
       lines: Record<string, { qty: number; discountType: DiscountType | null; discountValue: number }>;
       /** This person's discount limit in percent; null = no limit (the owner). */
-      limit: { cap: number; managerMaxPct: number; role: string } | null;
+      cap: number | null;
     };
 
 /**
@@ -138,13 +138,10 @@ function Ready({ data, variant, base, gstRate }: { data: Extract<NegotiationData
   const draftHref = done ? `/orders/${done.orderId}` : data.draftId ? `/orders/${data.draftId}` : null;
   const discountActive = discount > 0 && !problem;
   const discountLabel = discountActive ? (type === 'PERCENT' ? `${discount}% off` : `${formatRupees(discount)} off`) : 'None';
-  // A bigger discount can still be added to the draft: only locking the PI waits for approval.
+  // The server refuses a discount above the limit (a discount already on the line may stay); say so before the tap.
   const pct = discountActive ? effectiveDiscountPct(base, type, discount) : 0;
-  const limit = data.limit;
   const overLimit =
-    limit && pct > limit.cap
-      ? `Above your ${formatPct(limit.cap)} limit. Adding it does not send a request: open the draft and tap Request Discount Approval (${approverFor(pct, limit, { salesMaxPct: limit.cap, managerMaxPct: limit.managerMaxPct })} decides).`
-      : null;
+    data.cap !== null && pct > data.cap ? `Above your ${formatPct(data.cap)} limit. Ask your manager or the owner for anything above it.` : null;
 
   // In the normal flow (never fixed or sticky): opening the discount pushes the button down instead of covering anything,
   // and the page's own bottom padding keeps it clear of the bottom bar.

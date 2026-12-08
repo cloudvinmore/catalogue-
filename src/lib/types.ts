@@ -2,10 +2,13 @@ import type { PublishStatus } from '@/lib/publish';
 import type { PermissionSet } from '@/lib/auth/permissions';
 
 /** Owner → Managers → feature-controlled staff. Order = the order roles are offered in pickers. */
-export const INTERNAL_ROLES = ['super_admin', 'manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff', 'marketing_staff', 'security_staff'] as const;
+export const INTERNAL_ROLES = ['super_admin', 'manager', 'sales_staff', 'marketing_staff'] as const;
+/** Retired in Phase 1 (028): no sign-in and no rights. Kept so old records still read correctly. */
+export const RETIRED_ROLES = ['warehouse_staff', 'production_staff', 'accounts_staff', 'security_staff'] as const;
 export const DEALER_ROLES = ['dealer_owner', 'dealer_staff'] as const;
 export type InternalRole = (typeof INTERNAL_ROLES)[number];
-export type UserRole = InternalRole | (typeof DEALER_ROLES)[number];
+export type RetiredRole = (typeof RETIRED_ROLES)[number];
+export type UserRole = InternalRole | RetiredRole | (typeof DEALER_ROLES)[number];
 
 /** Stored brand values (Postgres enum). Never rename these; the names people read come from `formatBrandLabel` in catalogue-shared.ts. */
 export const BRANDS = ['WESTLA', 'WONDERWOOD', 'GENERAL'] as const;
@@ -15,11 +18,11 @@ export const ROLE_LABEL: Record<UserRole, string> = {
   super_admin: 'Owner',
   manager: 'Manager',
   sales_staff: 'Sales',
-  warehouse_staff: 'Warehouse',
-  accounts_staff: 'Accounts',
-  production_staff: 'Production',
   marketing_staff: 'Digital Marketing',
-  security_staff: 'Security',
+  warehouse_staff: 'Warehouse (retired)',
+  accounts_staff: 'Accounts (retired)',
+  production_staff: 'Production (retired)',
+  security_staff: 'Security (retired)',
   dealer_owner: 'Dealer owner',
   dealer_staff: 'Dealer staff',
 };

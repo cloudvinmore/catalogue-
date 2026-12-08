@@ -25,7 +25,7 @@ export type PendingStaffRequest = {
   full_name: string;
   designation: string | null;
   organisation: string | null;
-  /** The reporting manager's department: the new person joins it. "Security" for a gate account. */
+  /** The reporting manager's department: the new person joins it. */
   department: string | null;
   target_role: RequestRole;
   managerName: string;
@@ -88,8 +88,7 @@ export function StaffRequests({ requests, holder }: { requests: PendingStaffRequ
 }
 
 function Review({ request: r, holder, onDone }: { request: PendingStaffRequest; holder?: PermissionSet; onDone: (message: string) => void }) {
-  // A Security request is approved as Security (by the owner, the only one who sees it); no other request can become one.
-  const roles: readonly RequestRole[] = r.target_role === 'security_staff' ? ['security_staff'] : TEAM_ROLES.filter((x) => x !== 'marketing_staff' || canAddMarketing(r.department, holder));
+  const roles: readonly RequestRole[] = TEAM_ROLES.filter((x) => x !== 'marketing_staff' || canAddMarketing(r.department, holder));
   const first = roles.includes(r.target_role) ? r.target_role : roles[0];
   const [role, setRole] = useState<RequestRole>(first);
   const [flags, setFlags] = useState<PermissionSet>(() => startingFlags(first, r.department, holder));

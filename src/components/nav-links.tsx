@@ -3,11 +3,11 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { IdCard, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, House, Images, Inbox, LayoutGrid, QrCode, ScanLine, Settings, Shield, ShieldCheck, TriangleAlert, Trophy, Truck, Users } from 'lucide-react';
+import { IdCard, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, House, Images, Inbox, LayoutGrid, QrCode, ScanLine, Settings, ShieldCheck, Trophy, Users } from 'lucide-react';
 import { m } from 'motion/react';
 import { CountBadge } from '@/components/count-badge';
 import { GLIDE } from '@/components/motion/presets';
-import { usePendingTotal, useStockPingCount } from '@/components/pending-count';
+import { usePendingTotal } from '@/components/pending-count';
 import { isActive, type IconKey, type NavItem } from '@/lib/nav';
 import { cn } from '@/lib/utils';
 
@@ -15,7 +15,6 @@ const ICONS: Record<IconKey, typeof House> = {
   home: House,
   catalogue: LayoutGrid,
   scan: ScanLine,
-  claims: TriangleAlert,
   admin: ShieldCheck,
   products: Boxes,
   import: FileUp,
@@ -28,8 +27,6 @@ const ICONS: Record<IconKey, typeof House> = {
   orders: ClipboardList,
   pending: Inbox,
   banners: Images,
-  despatch: Truck,
-  gate: Shield,
   scoreboard: Trophy,
 };
 
@@ -59,7 +56,6 @@ function Badge({ n, className }: { n?: number; className?: string }) {
 export function BottomNav({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
   const waiting = usePendingTotal();
-  const pings = useStockPingCount();
   const [tapped, setTapped] = useState<string | null>(null);
   // The address has caught up (or went elsewhere): the real page decides the highlight again.
   useEffect(() => setTapped(null), [pathname]);
@@ -92,10 +88,10 @@ export function BottomNav({ items }: { items: NavItem[] }) {
                 <span className="relative flex items-center justify-center transition-transform duration-300 ease-[var(--ease-arch)] lg:group-hover:-translate-y-1 lg:group-hover:scale-[1.12] motion-reduce:transition-none motion-reduce:lg:group-hover:translate-y-0 motion-reduce:lg:group-hover:scale-100">
                   {/* Active: the palette colour on the icon, ink on the label (terracotta text would dip under 4.5:1 over dark content). */}
                   <Icon className={cn('size-5 lg:size-[22px]', active && 'text-primary')} strokeWidth={active ? 2 : 1.6} />
-                  {item.icon === 'pending' || item.icon === 'despatch' ? (
+                  {item.icon === 'pending' ? (
                     <span className="absolute -top-1.5 -right-3 flex">
-                      <CountBadge n={item.icon === 'despatch' ? pings : waiting} className="ring-2 ring-surface" />
-                      {(item.icon === 'despatch' ? pings : waiting) ? <span className="sr-only"> waiting</span> : null}
+                      <CountBadge n={waiting} className="ring-2 ring-surface" />
+                      {waiting ? <span className="sr-only"> waiting</span> : null}
                     </span>
                   ) : (
                     <Badge n={item.badge} className="absolute -top-1.5 -right-3 ring-2 ring-surface" />

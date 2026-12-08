@@ -7,7 +7,7 @@ import { discountCapsSchema, settingsSchema } from '@/lib/validation/employee';
 import type { ActionResult } from '@/lib/utils';
 
 /**
- * Owner only: company profile, bank details, terms and the advance rate (RLS: settings_admin_write).
+ * Owner only: company profile, bank details and terms (RLS: settings_admin_write).
  * The Home banners live in /admin/products/banners (catalogue editors may change those, and only those).
  */
 export async function saveSettings(input: unknown): Promise<ActionResult> {
