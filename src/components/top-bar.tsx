@@ -14,7 +14,7 @@ import { canAccess, pendingTabs } from '@/lib/auth/permissions';
 import { canOpen, type NavItem } from '@/lib/nav';
 import { TopBarMark } from '@/components/top-bar-mark';
 import { parseBrandView, type CategoryChip, type PriceMode } from '@/lib/catalogue-shared';
-import { isMrpOnlySegment, type ActiveCustomer } from '@/lib/customer-shared';
+import type { ActiveCustomer } from '@/lib/customer-shared';
 import { ROLE_LABEL, type SessionProfile } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -94,7 +94,7 @@ export function TopBar({
             kiosk={profile.permissions.view_catalogue}
             present={profile.permissions.view_catalogue && canAccess(profile, 'view_mrp')}
             presentPool={parseBrandView(brand) ?? 'BOTH'}
-            poolFixed={customer ? isMrpOnlySegment(customer.segment) : false}
+            poolFixed={customer !== null}
           />
           <AccountMenu avatarUrl={profile.avatarUrl} fullName={profile.full_name} role={ROLE_LABEL[profile.role]} department={profile.department} />
           <form action={signOut}>

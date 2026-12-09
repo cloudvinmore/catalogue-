@@ -118,7 +118,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
             </p>
           ) : null}
           <div className="flex flex-wrap items-center gap-2.5">
-            <StartVisitButton customerId={c.id} defaultBrand={c.default_brand_view} segment={c.segment as Segment} next={next} />
+            <StartVisitButton customerId={c.id} defaultBrand={c.default_brand_view} next={next} />
             {canLookbook ? (
               <Link href={`/catalogue/lookbook?customerId=${c.id}`} className={buttonVariants({ variant: 'outline' })}>
                 <BookOpen className="size-4" aria-hidden /> Share Shortlist Lookbook (PDF)

@@ -1,7 +1,7 @@
 // Shared (client + server) catalogue constants and payload types. No server imports here.
 import type { Brand } from '@/lib/types';
 
-/** Brand views. GENERAL (agency brands) is always included in WESTLA / WONDERWOOD / BOTH. */
+/** Brand views. Each single view (WESTLA, WONDERWOOD, GENERAL) shows only its own brand; BOTH is all three (see `brandsForView`). */
 export const BRAND_VIEWS = ['WESTLA', 'WONDERWOOD', 'BOTH', 'GENERAL'] as const;
 export type BrandView = (typeof BRAND_VIEWS)[number];
 export const DEFAULT_BRAND_VIEW: BrandView = 'BOTH';
@@ -80,12 +80,16 @@ export const BRAND_VIEW_HERO: Record<BrandView, { badge: string; headline: strin
   GENERAL: { badge: BRAND_DISPLAY.GENERAL.name, headline: 'INDFURN Smart Collection', tagline: null },
 };
 
+/**
+ * THE one rule for which brands a catalogue view may show (every list, search, product page, count, kiosk and showcase goes
+ * through it). A single brand shows ONLY that brand: nothing rides along. Only BOTH (All brands) shows all three.
+ */
 export function brandsForView(view: BrandView): Brand[] {
   switch (view) {
     case 'WESTLA':
-      return ['WESTLA', 'GENERAL'];
+      return ['WESTLA'];
     case 'WONDERWOOD':
-      return ['WONDERWOOD', 'GENERAL'];
+      return ['WONDERWOOD'];
     case 'GENERAL':
       return ['GENERAL'];
     default:
@@ -127,27 +131,47 @@ export const HERO_LIMITS = { minSide: 100, maxSide: 12000, minRatio: 0.25, maxRa
 export const HERO_RECOMMENDED = { w: 2400, h: 1350 } as const;
 
 export type HeroBreakpoint = 'phone' | 'tablet' | 'desktop';
+/** Height of the sticky top bar (h-14 + its 1px hairline). The desktop hero fills the screen below it. */
+export const HERO_TOPBAR_PX = 57;
 /**
  * The hero frame is fixed per screen size and never follows the photo, so every shape (portrait, square, panorama) crops
  * into the same stage and Home never jumps. The photo fills it with object-fit: cover around the saved focal point.
  * Phone < 768 px, tablet 768 to 1279 px, desktop 1280 px and up.
+ * Desktop is the whole screen under the top bar (`fill`): edge to edge and `100svh` less the bar, never shorter than `minH`.
+ * Its aspect is only the shape of a 1440 x 900 window, used when a width has to be turned into a height.
  */
-const FRAMES: Record<HeroBreakpoint, { aspect: number; minH: number; maxH: number; maxHUnit: 'vh' | 'px' }> = {
+const FRAMES: Record<HeroBreakpoint, { aspect: number; minH: number; maxH: number; maxHUnit: 'vh' | 'px'; fill?: boolean }> = {
   phone: { aspect: 4 / 3, minH: 220, maxH: 52, maxHUnit: 'vh' },
   tablet: { aspect: 16 / 9, minH: 300, maxH: 54, maxHUnit: 'vh' },
-  desktop: { aspect: 21 / 9, minH: 380, maxH: 480, maxHUnit: 'px' },
+  desktop: { aspect: 1440 / (900 - HERO_TOPBAR_PX), minH: 640, maxH: 100, maxHUnit: 'vh', fill: true },
 };
 
 /** The hero frame for a screen size. Pure: server, client and the banner preview share it. */
-export function heroFrame(bp: HeroBreakpoint): { aspect: number; minH: number; maxH: string; maxHUnit: 'vh' | 'px'; maxHValue: number } {
+export function heroFrame(bp: HeroBreakpoint): { aspect: number; minH: number; maxH: string; maxHUnit: 'vh' | 'px'; maxHValue: number; fill: boolean } {
   const f = FRAMES[bp];
-  return { aspect: f.aspect, minH: f.minH, maxH: `${f.maxH}${f.maxHUnit}`, maxHUnit: f.maxHUnit, maxHValue: f.maxH };
+  return { aspect: f.aspect, minH: f.minH, maxH: `${f.maxH}${f.maxHUnit}`, maxHUnit: f.maxHUnit, maxHValue: f.maxH, fill: f.fill === true };
 }
 
-/** CSS variables (`--hero-ar-*`, `--hero-min-*`, `--hero-max-*`) the hero stage reads at each breakpoint. */
+/** The stage height the real page gives a hero `width` px wide on a screen `viewportH` px tall (the banner preview draws exactly this). */
+export function heroStageHeight(bp: HeroBreakpoint, width: number, viewportH: number): number {
+  const f = heroFrame(bp);
+  if (f.fill) return Math.max(f.minH, viewportH - HERO_TOPBAR_PX);
+  const max = f.maxHUnit === 'vh' ? (viewportH * f.maxHValue) / 100 : f.maxHValue;
+  return Math.min(max, Math.max(f.minH, width / f.aspect));
+}
+
+/** Words on the desktop stage: a short eyebrow (brand, kind) and a gallery-title headline of two to four words. Never a price or a claim. */
+export const BRAND_VIEW_STAGE: Record<BrandView, { brand: string; kind: string; headline: string }> = {
+  WESTLA: { brand: BRAND_DISPLAY.WESTLA.name, kind: 'Edition', headline: 'Vividly modern' },
+  WONDERWOOD: { brand: BRAND_DISPLAY.WONDERWOOD.name, kind: 'Collection', headline: 'Furniture with natural character' },
+  BOTH: { brand: 'INDFURN', kind: 'Showroom', headline: 'INDFURN Smart Collection' },
+  GENERAL: { brand: BRAND_DISPLAY.GENERAL.name, kind: 'Collection', headline: 'INDFURN Smart Collection' },
+};
+
+/** CSS variables (`--hero-ar-*`, `--hero-min-*`, `--hero-max-*`) the hero stage reads on phone and tablet. Desktop is sized by CSS (the screen under the top bar). */
 export function heroFrameVars(): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const bp of ['phone', 'tablet', 'desktop'] as const) {
+  for (const bp of ['phone', 'tablet'] as const) {
     const f = heroFrame(bp);
     out[`--hero-ar-${bp}`] = String(f.aspect);
     out[`--hero-min-${bp}`] = `${f.minH}px`;

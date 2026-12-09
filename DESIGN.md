@@ -191,8 +191,18 @@ Each action has one obvious home per viewport:
   buttons, selects, summaries, `label[for]`, checkbox and radio inputs, `.cursor-pointer`, `[data-cursor]`): a classic white gloved
   hand with a thick black outline, a white halo and three lines on the back. Text fields keep the I-beam, disabled controls
   `not-allowed`, and other cursor utilities (crosshair) win. No JavaScript, no motion, no hover states beyond the swap.
-- **Hero controls**: one `glass-scrim` **Explore** pill on every screen size (to `/catalogue?brand=<view>`), swipe, and dots on phones or
-  a small `glass-scrim` progress capsule from `md`. No arrow buttons and no slide counter. A pool shows only its own banners (BOTH with
+- **Hero controls**: phones and tablets: one `glass-scrim` **Explore** pill (to `/catalogue?brand=<view>`), swipe, and dots on phones or
+  a progress line under the stage from `md`; no arrow buttons and no counter. **Desktop (1280px and up) is a full-screen stage**: the
+  hero breaks out of the canvas to the screen's edges and fills `100svh` less the 57px top bar (never under 640px); the layout's
+  `overflow-x-clip` keeps the bleed from ever scrolling sideways. Slides dissolve (900ms, the outgoing one stays solid until the incoming
+  one is) and a photo settles from 1.03 to 1 over its dwell. Copy sits in the lower-left third, `max-w-[560px]`, aligned to the page
+  gutter: a tracked 11px eyebrow (hairline, brand, brass dot, kind), a Cormorant headline of two to four words at
+  `clamp(3rem, 5.2vw, 5.5rem)`, and one luminous **Explore collection** pill (`bg-on-scrim`, 48px). The scrim is two feathered
+  radial gradients in the lower corners plus a floor gradient (`hero-scrim`; `hero-scrim-video` is lighter, and a video slide drops
+  the headline because the clip carries its own lettering). Everything on the stage stays 128px above the floor so the floating dock
+  never meets it. A mouse or trackpad (`hover` + `fine`) also gets one `glass-scrim` capsule bottom-right (previous, `01 / 04`, next, a 2px
+  rail on the glass); touch screens of any width never see arrows. A hairline **Scroll** cue at the bottom centre scrolls to the content. The
+  banner preview's Desktop tab draws this stage at 1440 x 900 with the scrim, copy and a dashed dock band. A pool shows only its own banners (BOTH with
   none of its own mixes VESLA and Wonderwud); with none, a typographic panel in that brand's palette, also on Home. No stock photo ever
   stands in for a brand.
 - **Photo lightbox** (`product-lightbox.tsx`): a native `<dialog>` on `scrim`: counter, zoom and close on top, the photo, thumbnails below.

@@ -7,8 +7,9 @@ import { canAccess, getStartScreenForUser, isGraphics, PERMISSION_LABEL, PERMISS
 import { getPendingCounts } from '@/lib/pending';
 import { NO_PENDING } from '@/lib/pending-shared';
 import { buttonVariants } from '@/components/ui/button';
-import { brandSplitAllowed, getBrandView, getCategoryChips, getHeroBannerSlides, getViewer, listCatalogue, type Viewer } from '@/lib/catalogue';
+import { brandSwitchAllowed, getBrandView, getCategoryChips, getHeroBannerSlides, getViewer, listCatalogue, type HeroSlide, type Viewer } from '@/lib/catalogue';
 import { BRAND_SWITCH_ITEMS, BRAND_VIEW_LABEL, categoryHref, type BrandView } from '@/lib/catalogue-shared';
+import { BrandLockBadge } from '@/components/brand-lock-badge';
 import { BrandSwitcher } from '@/components/brand-switcher';
 import { getCustomerBarFacts, listHandedVisits } from '@/lib/customers';
 import { listTodayFollowups } from '@/lib/followups';
@@ -65,17 +66,32 @@ function HomeBrandSwitcher({ view }: { view: BrandView }) {
   );
 }
 
+/**
+ * The hero's place on Home. From 1280px a banner hero is the first screen: it breaks out of the page canvas to the screen's edges
+ * (the layout clips the sideways overflow) and, unless a "switched off" notice has to be seen first, moves above the greeting and
+ * pulls up over the page's top padding so it meets the top bar. Everything else flows under it in the usual centred canvas.
+ * Below 1280px nothing changes. A typographic panel (no banners) stays inside the canvas.
+ */
+function HeroSlot({ view, hero, noticeFirst }: { view: BrandView; hero: { slides: HeroSlide[]; delayMs: number }; noticeFirst: boolean }) {
+  const stage = hero.slides.length > 0;
+  return (
+    <div className={cn(stage && 'xl:mx-[calc(50%-50vw)]', stage && !noticeFirst && 'xl:order-first xl:-mt-8')}>
+      <HomeHero view={view} slides={hero.slides} delayMs={hero.delayMs} />
+    </div>
+  );
+}
+
 function greeting(): string {
   const hour = Number(new Intl.DateTimeFormat('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date())) % 24;
   return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 }
 
 /**
- * New stock for the Home strip. All brands, so a new piece is never hidden by the remembered brand; a B2B presentation keeps
- * the dealer's chosen split. Prices follow the viewer exactly as in the catalogue (listCatalogue).
+ * New stock for the Home strip. All brands, so a new piece is never hidden by the remembered brand; an open customer visit keeps
+ * the catalogue chosen for it. Prices follow the viewer exactly as in the catalogue (listCatalogue).
  */
 async function latestStock(viewer: Viewer) {
-  const view: BrandView = viewer.customer && brandSplitAllowed(viewer) ? await getBrandView() : 'BOTH';
+  const view: BrandView = viewer.customer ? await getBrandView() : 'BOTH';
   const { cards } = await listCatalogue(viewer, { view, limit: 8, sort: 'newest' });
   return { cards, view };
 }
@@ -224,7 +240,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
         {deniedNote}
 
-        {hero ? <HomeHero view={view} slides={hero.slides} delayMs={hero.delayMs} /> : null}
+        {hero ? <HeroSlot view={view} hero={hero} noticeFirst={Boolean(denied)} /> : null}
 
         <PendingBanner counts={waiting} />
 
@@ -282,7 +298,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   const [waiting, hero] = await Promise.all([pendingRead, browse ? getHeroBannerSlides(view) : null]);
 
-  const catalogueHref = viewer.customer ? `/catalogue?brand=${view}` : '/catalogue';
+  const catalogueHref = '/catalogue'; // an open visit's catalogue is locked to its own brand; with none, the chooser asks
 
   // "Add customer" sits in the customer bar below the hero, so it is not repeated in the quick links.
   const quickTools = placed(tools.filter((a) => can(profile, a.cap) && !(canCustomers && a.href === '/customers/new')));
@@ -306,7 +322,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
         {browse ? (
           <div className="flex max-w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-            {brandSplitAllowed(viewer) ? <HomeBrandSwitcher view={view} /> : null}
+            {brandSwitchAllowed(viewer) ? (
+              <HomeBrandSwitcher view={view} />
+            ) : viewer.customer ? (
+              <BrandLockBadge brand={view} customerName={viewer.customer.business_name || viewer.customer.full_name} />
+            ) : null}
             <ToolPill action={{ href: '/kiosk', label: 'Showroom Kiosk', icon: MonitorPlay, cap: 'catalogue' }} />
           </div>
         ) : null}
@@ -321,7 +341,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       ) : null}
 
       {browse && hero ? (
-        <HomeHero view={view} slides={hero.slides} delayMs={hero.delayMs} />
+        <HeroSlot view={view} hero={hero} noticeFirst={Boolean(denied)} />
       ) : (
         <h1 className="page-title">{roleSubtitle}</h1>
       )}

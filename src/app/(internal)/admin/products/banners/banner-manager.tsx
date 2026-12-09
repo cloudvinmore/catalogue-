@@ -323,7 +323,7 @@ export function BannerManager({
       </div>
 
       <section id="banner-panel" role="tabpanel" aria-labelledby={`banner-tab-${view}`} className="flex min-w-0 flex-col gap-5 rounded-card border border-line bg-surface p-4 sm:p-5">
-        {current ? <BannerPreview slide={current} name={view === 'BOTH' ? 'INDFURN' : label} index={selectedIndex} total={slides.length} onSave={saveFocus} /> : null}
+        {current ? <BannerPreview slide={current} view={view} name={view === 'BOTH' ? 'INDFURN' : label} index={selectedIndex} total={slides.length} onSave={saveFocus} /> : null}
 
         {slides.length > 0 ? (
           <ul aria-label={`${label} slides`} className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pt-1 pb-2">

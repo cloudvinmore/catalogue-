@@ -32,7 +32,7 @@ All files are idempotent; run 001 → … → 024 in order (if you re-run any of
 | user_role | super_admin, sales_staff, warehouse_staff, dealer_owner, dealer_staff, manager, accounts_staff, production_staff (008), marketing_staff = Digital Marketing (013) |
 | approval_status | APPROVED, PENDING, REJECTED |
 | brand_pool | WESTLA, WONDERWOOD, GENERAL |
-| brand_view | WESTLA, WONDERWOOD, BOTH |
+| brand_view | WESTLA, WONDERWOOD, BOTH, GENERAL (GENERAL added by 035) |
 | markup_type / discount_type | PERCENT, FIXED |
 | customer_segment | B2B_REGISTERED, B2B_UNREGISTERED, RETAIL, ARCHITECT_DESIGNER |
 | gst_health | HEALTHY, CAUTION, HIGH_RISK, NOT_CHECKED |
@@ -95,7 +95,7 @@ All files are idempotent; run 001 → … → 024 in order (if you re-run any of
 | app.dealer_org_id() → uuid | caller's dealer org (approved dealer roles only) |
 | public.next_doc_number(prefix) → text | `PI-2026-0001`; Asia/Kolkata year; sales/admin or service role |
 | public.catalogue_categories(brands brand_pool[] = null) → (category, products) | category chips with counts, read from products_public (security invoker, internal only) |
-| public.create_customer_with_visit(p_customer jsonb, p_brand brand_view) → jsonb `{customer_id, visit_id}` | M4. Atomic: customer row (created_by = caller, default_brand_view = brand) + first `customer_visits` row. Security invoker; raises 42501 unless sales/admin; the GSTIN unique constraint rejects duplicates |
+| public.create_customer_with_visit(p_customer jsonb, p_brand brand_view) → jsonb `{customer_id, visit_id}` | M4. Atomic: (035: the brand passed is saved for every segment, no Retail / Architect override) customer row (created_by = caller, default_brand_view = brand) + first `customer_visits` row. Security invoker; raises 42501 unless sales/admin; the GSTIN unique constraint rejects duplicates |
 | public.start_customer_visit(p_customer uuid, p_brand brand_view) → uuid | M4. Returning visitor: `visit_count + 1`, `last_visited_at = now()`, remembers the brand, inserts a visit (returns its id). No duplicate profile. Sales/admin only |
 | public.record_visit_interest(p_visit uuid, p_product uuid, p_categories text[]) → void | M4. Appends the product id and its categories to a visit, de-duplicated. Sales/admin only |
 | app.product_search_text(sku, name, sub_brand, categories, tags) → text | builds `products.search_text` |
@@ -398,3 +398,10 @@ Blocks `034:schema` (mirrored into `001_initial_schema.sql`) and `034:access` (m
 **Complaint media (SEC-03)**: `app.complaint_media_referenced(name)` (definer) = the path is a complaint's `voice_path`, `pickup_photo_path` or in `photos`, or in an inspection's `photos`. The policy `complaint media: delete own` adds `not app.complaint_media_referenced(name)`.
 
 **Limiter (SEC-04)**: `public.auth_fail_count_ip(key, ip, window_seconds = 900)`, service role only. The app locks one account from one address at 10 failures and the account everywhere at 50 (15 min), and never locks the person's own registered device.
+
+## `035_strict_customer_brand_lock.sql`
+**Enum**: `brand_view` gains `GENERAL` (`alter type … add value if not exists`, a standalone statement; in the Cloud bundle it runs in step 1). `customer_visits.brand_presented` and `customers.default_brand_view` can now hold `WESTLA`, `WONDERWOOD`, `GENERAL` or `BOTH`.
+
+**Visit RPCs**: `create_customer_with_visit(jsonb, brand_view, visit_channel)` and `start_customer_visit(uuid, brand_view, visit_channel)` are the 011 bodies without the rule that turned a Retail or Architect brand into `BOTH`: the brand passed is stored for every segment. Security invoker, same checks and grants. Existing customers keep what they were saved with (Retail and Architect rows stay `BOTH` until a brand is picked).
+
+**What the catalogue shows is the app's job**: while a visit is open the server reads `customer_visits.brand_presented` with the visit (`getActiveCustomer`) and filters every read with `brandsForView` (one brand = only that brand). No new policy or column. The check row at the bottom of 035 reads back `general_in_brand_view_expect_1`, `visit_functions_without_override_expect_2`, `visit_functions_signed_in_only_expect_2`.

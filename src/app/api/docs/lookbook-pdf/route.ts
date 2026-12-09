@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { authorizePermission } from '@/lib/auth/session';
+import { getViewer, lockedBrands } from '@/lib/catalogue';
 import { loadLookbookProducts } from '@/lib/lookbook';
 import { LOOKBOOK_MAX_PRODUCTS } from '@/lib/lookbook-shared';
 import { buildLookbookPdf } from '@/lib/pdf/lookbook-pdf';
@@ -54,8 +55,9 @@ export async function POST(req: Request) {
   }
 
   const supabase = await createClient();
+  const brands = lockedBrands(await getViewer()); // an open visit's catalogue: another brand's id is simply not found
   const [products, { data: callerProfile }] = await Promise.all([
-    loadLookbookProducts(dedupedIds),
+    loadLookbookProducts(dedupedIds, brands),
     supabase.rpc('my_profile').select('full_name, phone').maybeSingle(), // phone is a private column (034)
   ]);
 

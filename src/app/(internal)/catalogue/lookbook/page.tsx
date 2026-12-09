@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import { BrandThemeSync } from '@/components/brand-theme-sync';
 import { canAccess, canWorkOrders } from '@/lib/auth/permissions';
-import { getViewer } from '@/lib/catalogue';
+import { getViewer, lockedBrands } from '@/lib/catalogue';
 import { loadCustomerLookbookContext, loadLookbookProducts, loadRecentPublicProducts } from '@/lib/lookbook';
 import { LOOKBOOK_MAX_PRODUCTS, type LookbookCustomerPrefill, type LookbookProduct } from '@/lib/lookbook-shared';
 import { LookbookBuilder } from './lookbook-builder';
@@ -27,14 +27,15 @@ export default async function LookbookPage({ searchParams }: { searchParams: Pro
       ? sp.customerId.trim()
       : viewer.customer?.customerId ?? null;
 
+  const brands = lockedBrands(viewer); // an open visit's catalogue: the lookbook holds nothing of another brand
   const [explicitProducts, customerCtx, recentProducts] = await Promise.all([
-    urlIds.length ? loadLookbookProducts(urlIds) : Promise.resolve([] as LookbookProduct[]),
+    urlIds.length ? loadLookbookProducts(urlIds, brands) : Promise.resolve([] as LookbookProduct[]),
     targetCustomerId ? loadCustomerLookbookContext(targetCustomerId, { canManageCustomers, canWorkOrders: canOrders }) : Promise.resolve(null),
-    loadRecentPublicProducts(8),
+    loadRecentPublicProducts(8, brands),
   ]);
 
   // If explicit ?ids= came in (e.g. from the shortlist), keep those IDs; otherwise prefill from customer's visits / drafts.
-  const initialProducts = urlIds.length > 0 ? explicitProducts : (customerCtx?.products ?? []);
+  const initialProducts = urlIds.length > 0 ? explicitProducts : (customerCtx?.products ?? []).filter((p) => !brands || brands.includes(p.brand));
   const customerPrefill: LookbookCustomerPrefill | null =
     customerCtx?.customer ??
     (viewer.customer

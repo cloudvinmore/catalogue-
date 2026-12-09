@@ -6,7 +6,7 @@ import { getSessionProfile } from '@/lib/auth/session';
 import { getActiveCustomer } from '@/lib/customer-session';
 import { getPresentMode } from '@/lib/present';
 import type { PresentState } from '@/lib/present-shared';
-import { isB2B, isMrpOnlySegment, type ActiveCustomer } from '@/lib/customer-shared';
+import { isB2B, type ActiveCustomer } from '@/lib/customer-shared';
 import { canAccess } from '@/lib/auth/permissions';
 import { assertPriceFree, guardPricePayload, type PriceAccess } from '@/lib/price-guard';
 import { logPriceAudit } from '@/lib/price-audit';
@@ -75,14 +75,15 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
   const present = await getPresentMode(profile.id);
   const canDp = canAccess(profile, 'view_dp'); // never true without view_mrp, never for warehouse / production (SQL ceiling)
   let priceMode: PriceMode | null = null;
-  let customer: ActiveCustomer | null = null;
+  // The visit is resolved for everyone the database lets see one (RLS), priced or not: the brand lock below must hold for them too.
+  const customer: ActiveCustomer | null = await customerRead;
   let priceLocked = false;
   let lockReason: Viewer['lockReason'] = null;
   if (priced) {
-    customer = await customerRead;
     const pref = (await cookies()).get(PRICE_MODE_COOKIE)?.value;
-    if (customer && isMrpOnlySegment(customer.segment)) {
-      // Rule 2: retail buyers and architects get MRP-only COLUMNS from the server (dp_price is never selected), not a hidden DP.
+    if (customer && !isB2B(customer.segment)) {
+      // Rule 2: anyone who is not a B2B customer (retail, architect) gets MRP-only COLUMNS from the server, whatever the cookie says
+      // and whatever the role is (the owner too): dp_price is never selected, so there is nothing to hide.
       priceMode = 'mrp';
       priceLocked = true;
       lockReason = 'segment';
@@ -107,22 +108,30 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
   return { profile, priced, priceMode, customer, priceLocked, lockReason, present };
 });
 
-/** The VESLA / Wonderwud split is a dealer choice: retail buyers and architects always see everything. */
-export function brandSplitAllowed(viewer: Viewer): boolean {
-  return !viewer.customer || isB2B(viewer.customer.segment);
+/**
+ * THE catalogue this request is locked to, or null when nothing is (quick reference with no customer: the person may browse any
+ * brand). Present mode's signed cookie wins; otherwise the open visit's own brand (`customer_visits.brand_presented`), for every
+ * customer type. `?brand=` and the remembered brand cookie have no say while this returns something.
+ */
+export function lockedBrandView(viewer: Viewer | null): BrandView | null {
+  return viewer?.present?.brand ?? viewer?.customer?.brand ?? null;
 }
 
-/** The brands a presented screen may show (its locked pool, General included where the pool says so), or undefined when nothing is locked. */
-export function presentBrands(viewer: Viewer | null): Brand[] | undefined {
-  return viewer?.present ? brandsForView(viewer.present.brand) : undefined;
+/** The brands a locked screen may show, or undefined when nothing is locked. The one filter every list, search and detail read applies. */
+export function lockedBrands(viewer: Viewer | null): Brand[] | undefined {
+  const view = lockedBrandView(viewer);
+  return view ? brandsForView(view) : undefined;
+}
+
+/** Brand switchers (rail, chooser, Home pills) are offered only while nothing is locked. */
+export function brandSwitchAllowed(viewer: Viewer): boolean {
+  return lockedBrandView(viewer) === null;
 }
 
 export async function getBrandView(param?: string): Promise<BrandView> {
   const viewer = await getViewer();
-  // Present mode: the pool the screen was locked to, whatever ?brand= or the remembered cookie say.
-  if (viewer?.present) return viewer.present.brand;
-  // Ignores ?brand= and the remembered cookie while a retail or architect visit is active.
-  if (viewer?.customer && isMrpOnlySegment(viewer.customer.segment)) return 'BOTH';
+  const locked = lockedBrandView(viewer);
+  if (locked) return locked; // a visit or Present mode: never ?brand= or the cookie
   return parseBrandView(param) ?? parseBrandView((await cookies()).get(BRAND_COOKIE)?.value) ?? DEFAULT_BRAND_VIEW;
 }
 
@@ -162,8 +171,8 @@ async function variantMatches(supabase: Awaited<ReturnType<typeof createClient>>
 }
 
 export const getCategoryChips = cache(async (askedView?: BrandView): Promise<CategoryChip[]> => {
-  // A presented screen counts categories of its locked pool only, whatever view was asked for.
-  const view = (await getViewer())?.present?.brand ?? askedView;
+  // A locked screen (open visit, Present mode) counts categories of its own catalogue only, whatever view was asked for.
+  const view = lockedBrandView(await getViewer()) ?? askedView;
   const supabase = await createClient();
   const { data } = await supabase.rpc('catalogue_categories', view ? { p_brands: brandsForView(view) } : {});
   return ((data ?? []) as { category: string; products: number }[]).map((r) => ({ category: r.category, products: Number(r.products) }));
@@ -176,8 +185,8 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
   const supabase = await createClient();
   const source = pricedSource(viewer);
   const cols = viewer.priced && viewer.priceMode ? `${CARD_COLS}, ${priceCols(viewer.priceMode)}` : CARD_COLS;
-  // Present mode: the locked pool, even if a caller asked for another one.
-  const view = viewer.present ? viewer.present.brand : query.view;
+  // An open visit or Present mode: the locked catalogue, even if a caller asked for another one.
+  const view = lockedBrandView(viewer) ?? query.view;
 
   const run = async (term: string) => {
     const matches = term ? await variantMatches(supabase, term) : [];
@@ -255,7 +264,8 @@ export async function getCompareProducts(viewer: Viewer, rawIds: string[]): Prom
     : 'id, sku_code, name, brand, sub_brand, categories, specs, pieces_per_set';
 
   let q = supabase.from(source).select(cols).in('id', ids);
-  if (viewer.present) q = q.in('brand', brandsForView(viewer.present.brand));
+  const locked = lockedBrands(viewer);
+  if (locked) q = q.in('brand', locked);
   if (source !== 'products_public') q = q.eq('is_active', true);
   if (source === 'products') q = q.eq('publish_status', 'PUBLISHED');
 
@@ -334,8 +344,10 @@ export async function getProductDetail(viewer: Viewer, productId: string): Promi
     : supabase.from('products_public').select(DETAIL_COLS).eq('id', productId);
   // A product still waiting for photos or a price is not a catalogue page for anyone, the owner included.
   if (priced && pricedSource(viewer) === 'products') productQuery = productQuery.eq('publish_status', 'PUBLISHED');
-  // Present mode: a product outside the locked pool is not found, so no row (and no photo or colour) of it is ever read for the screen.
-  if (viewer.present) productQuery = productQuery.in('brand', brandsForView(viewer.present.brand));
+  // An open visit or Present mode: a product outside the locked catalogue is not found, so no row (and no photo or colour) of it is
+  // ever read for the screen. This is what turns a typed /products/<id> or a scanned /p/<SKU> of another brand into a redirect.
+  const lockedPool = lockedBrands(viewer);
+  if (lockedPool) productQuery = productQuery.in('brand', lockedPool);
   const variantQuery = priced
     ? supabase.from('product_variants').select('id, variant_sku, color_name, color_hex, is_hero, images, is_active, price_delta').eq('product_id', productId)
     : supabase.from('product_variants_public').select('id, variant_sku, color_name, color_hex, is_hero, images, is_active').eq('product_id', productId);

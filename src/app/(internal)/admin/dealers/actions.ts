@@ -67,7 +67,8 @@ export async function createDealerInvite(input: z.input<typeof NewInvite>): Prom
     const { data } = await (await createClient()).from('customers').select('segment, default_brand_view').eq('id', customerId).maybeSingle();
     if (!data || !isB2B(data.segment as Segment)) return { ok: false, error: 'Only B2B customers can be invited as dealers.' };
     const view = data.default_brand_view;
-    brands = view === 'WESTLA' || view === 'WONDERWOOD' ? [view, 'GENERAL'] : DEALER_BRANDS.map((b) => b.value);
+    // Dealer firms keep General alongside the brand they were shown (their own catalogue rule, unlike a staff visit).
+    brands = view === 'WESTLA' || view === 'WONDERWOOD' ? [view, 'GENERAL'] : view === 'GENERAL' ? ['GENERAL'] : DEALER_BRANDS.map((b) => b.value);
   }
   const result = await issue({ p_kind: 'OWNER', p_firm: firm, p_name: name, p_mobile: mobile, p_brands: brands, p_customer: customerId ?? null });
   return result.ok ? { ok: true, data: { ...result.data, mobile, firm } } : result;

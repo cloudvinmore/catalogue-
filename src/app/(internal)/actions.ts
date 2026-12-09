@@ -12,7 +12,7 @@ import { employeeEmail } from '@/lib/auth/employee';
 import { isInternalRole } from '@/lib/auth/roles';
 import { PRESENT_EXIT_MAX_FAILURES, clearFailures, presentExitFailures, presentExitKey, recordPresentExitFailure } from '@/lib/auth/attempts';
 import { BRAND_VIEWS, PRICE_MODE_COOKIE, type BrandView, type PriceMode } from '@/lib/catalogue-shared';
-import { isMrpOnlySegment } from '@/lib/customer-shared';
+import { isB2B } from '@/lib/customer-shared';
 import { getViewer } from '@/lib/catalogue';
 import { SUPABASE_ANON_KEY, SUPABASE_URL, assertPublicEnv } from '@/lib/env';
 import { logPriceAudit } from '@/lib/price-audit';
@@ -28,6 +28,10 @@ export async function setPriceMode(mode: PriceMode): Promise<ActionResult> {
   if (mode !== 'mrp' && mode !== 'dealer') return { ok: false, error: 'Unknown price view.' };
   if (mode === 'dealer' && !canAccess(auth.profile, 'view_dp')) return { ok: false, error: 'Dealer price is not available for your account.' };
   const viewer = await getViewer();
+  // Dealer price is refused while a customer who is not B2B is in session (retail, architect), whatever the role, and in Present mode.
+  if (mode === 'dealer' && viewer?.customer && !isB2B(viewer.customer.segment)) {
+    return { ok: false, error: 'Dealer price is not shown to retail buyers and architects. Their visit is MRP only.' };
+  }
   if (viewer?.priceLocked && mode === 'dealer') {
     return { ok: false, error: viewer.lockReason === 'present' ? 'Exit Present mode to switch to dealer price.' : 'Dealer price is not shown to retail buyers and architects.' };
   }
@@ -47,10 +51,11 @@ export async function setPriceMode(mode: PriceMode): Promise<ActionResult> {
 const BeginPresenting = z.object({ brand: z.enum(BRAND_VIEWS), prices: z.enum(['mrp', 'none']) });
 
 /**
- * Turns the screen to a customer, locked to ONE brand pool (VESLA or Wonderwud with General, General alone, or all brands).
- * Needs view_catalogue and view_mrp. A retail or architect visit is always the whole catalogue (the split is a dealer choice).
- * It also drops the price view to MRP, so leaving never jumps straight back to dealer price. It refuses while a lock is already
- * on: the pool of a presented screen can never be widened from the screen itself. Leaving takes `exitPresentMode`.
+ * Turns the screen to a customer, locked to ONE catalogue (VESLA, Wonderwud or General alone, or all brands) and to MRP or no prices.
+ * Needs view_catalogue and view_mrp. With a customer in session the catalogue is the one chosen for that visit (the browser's
+ * `brand` is ignored); without one it is the catalogue on screen. It also drops the price view to MRP, so leaving never jumps
+ * straight back to dealer price. It refuses while a lock is already on: the catalogue of a presented screen can never be widened
+ * from the screen itself. Leaving takes `exitPresentMode`.
  */
 export async function beginPresenting(brand: BrandView, prices: PresentPrices = 'mrp'): Promise<ActionResult> {
   const auth = await authorizePermission('view_catalogue');
@@ -60,7 +65,7 @@ export async function beginPresenting(brand: BrandView, prices: PresentPrices = 
   if (!canAccess(auth.profile, 'view_mrp')) return { ok: false, error: 'Present mode is not available for your account.' };
   const viewer = await getViewer();
   if (viewer?.present) return { ok: false, error: 'This screen is already presenting. Exit first.' };
-  const pool: BrandView = viewer?.customer && isMrpOnlySegment(viewer.customer.segment) ? 'BOTH' : parsed.data.brand;
+  const pool: BrandView = viewer?.customer ? viewer.customer.brand : parsed.data.brand;
 
   await startPresentMode({ uid: auth.profile.id, brand: pool, prices: parsed.data.prices });
   (await cookies()).set(PRICE_MODE_COOKIE, 'mrp', { httpOnly: true, sameSite: 'lax', secure: await isHttpsRequest(), path: '/', maxAge: 12 * 60 * 60 });

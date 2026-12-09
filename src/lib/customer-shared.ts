@@ -14,14 +14,34 @@ export const SEGMENT_LABEL: Record<Segment, string> = {
 /** Short badge text for the pill and tables. */
 export const SEGMENT_SHORT: Record<Segment, string> = { B2B_REGISTERED: 'B2B', B2B_UNREGISTERED: 'B2B', RETAIL: 'Retail', ARCHITECT_DESIGNER: 'Architect' };
 
+/** Only a dealer (B2B) customer is ever shown or quoted dealer price (DP). */
 export const isB2B = (s: Segment) => s === 'B2B_REGISTERED' || s === 'B2B_UNREGISTERED';
-/** Retail buyers and architects never get dealer price (DP). Enforced on the server by selecting MRP-only columns. */
-export const isMrpOnlySegment = (s: Segment) => s === 'RETAIL' || s === 'ARCHITECT_DESIGNER';
+/** Everyone who is not B2B (retail buyers, architects) is MRP only: DP is never selected, sent, switched on or quoted for them. */
+export const isMrpOnlySegment = (s: Segment) => !isB2B(s);
 
-/** Brand pools a customer can be shown (General is always included by the catalogue rules). */
-export const SESSION_BRANDS = ['WESTLA', 'WONDERWOOD', 'BOTH'] as const satisfies readonly BrandView[];
+/** What the price rule is, in the words staff read on the customer type cards and chips. */
+export const SEGMENT_PRICE_NOTE: Record<Segment, string> = {
+  B2B_REGISTERED: 'B2B · MRP & DP',
+  B2B_UNREGISTERED: 'B2B · MRP & DP',
+  RETAIL: 'MRP only · DP locked',
+  ARCHITECT_DESIGNER: 'MRP only · DP locked',
+};
+
+/**
+ * The catalogue a visit is presented with, chosen when the customer is added or the visit starts, and kept for the whole visit
+ * (customer_visits.brand_presented). One brand shows only that brand; BOTH is all three. Same for every customer type.
+ */
+export const SESSION_BRANDS = ['WESTLA', 'WONDERWOOD', 'GENERAL', 'BOTH'] as const satisfies readonly BrandView[];
 export type SessionBrand = (typeof SESSION_BRANDS)[number];
-export const SESSION_BRAND_LABEL: Record<SessionBrand, string> = { WESTLA: BRAND_VIEW_LABEL.WESTLA, WONDERWOOD: BRAND_VIEW_LABEL.WONDERWOOD, BOTH: 'Both brands' };
+export const SESSION_BRAND_LABEL: Record<SessionBrand, string> = {
+  WESTLA: BRAND_VIEW_LABEL.WESTLA,
+  WONDERWOOD: BRAND_VIEW_LABEL.WONDERWOOD,
+  GENERAL: BRAND_VIEW_LABEL.GENERAL,
+  BOTH: 'All brands',
+};
+
+/** Cookie that names the active visit (signed, HttpOnly). Its name lives here so the middleware can tell a visit is open. */
+export const VISIT_COOKIE = 'indfurn_visit';
 
 export type HealthStatus = GstHealth | 'NOT_CHECKED';
 
@@ -56,6 +76,8 @@ export type CustomerMatch = {
 export type ActiveCustomer = {
   customerId: string;
   visitId: string;
+  /** The catalogue this visit is locked to (read from customer_visits.brand_presented, never from a cookie or ?brand=). */
+  brand: BrandView;
   full_name: string;
   business_name: string | null;
   segment: Segment;

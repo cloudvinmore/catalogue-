@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { z } from 'zod';
-import { getProductDetail, getViewer } from '@/lib/catalogue';
+import { getProductDetail, getViewer, lockedBrandView } from '@/lib/catalogue';
 import { themeForView } from '@/lib/catalogue-shared';
 import { canAccess } from '@/lib/auth/permissions';
 import { BrandThemeSync } from '@/components/brand-theme-sync';
@@ -20,13 +20,14 @@ export default async function ProductRoute({
   const [{ id }, { color }, viewer] = await Promise.all([params, searchParams, getViewer()]);
   if (!viewer) redirect('/login');
   if (!canAccess(viewer.profile, 'view_catalogue')) redirect('/?denied=1');
-  // A presented screen never shows a 404 or a product outside its locked pool: it goes back to its catalogue.
-  const missing: () => never = () => (viewer.present ? redirect('/catalogue') : notFound());
+  // A locked screen (open customer visit, Present mode) never shows a 404 or a product outside its catalogue: it goes back to it.
+  const locked = lockedBrandView(viewer);
+  const missing: () => never = () => (locked ? redirect('/catalogue') : notFound());
   if (!z.string().uuid().safeParse(id).success) missing();
 
   const detail = await getProductDetail(viewer, id);
   if (!detail) missing();
-  const theme = viewer.present ? themeForView(viewer.present.brand) : themeForView(detail.brand === 'WESTLA' ? 'WESTLA' : detail.brand === 'WONDERWOOD' ? 'WONDERWOOD' : 'BOTH');
+  const theme = themeForView(locked && (locked !== 'BOTH' || viewer.present) ? locked : detail.brand);
   return (
     <>
       <BrandThemeSync theme={theme} override />

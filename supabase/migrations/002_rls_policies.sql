@@ -1650,3 +1650,10 @@ grant execute on function public.list_sales_executives() to authenticated;
 revoke all on function public.auth_fail_count_ip(text, text, int) from public, anon, authenticated;
 grant execute on function public.auth_fail_count_ip(text, text, int) to service_role;
 -- <<< 034:access
+
+-- >>> 035:access
+revoke all on function public.create_customer_with_visit(jsonb, public.brand_view, public.visit_channel) from public, anon;
+grant execute on function public.create_customer_with_visit(jsonb, public.brand_view, public.visit_channel) to authenticated, service_role;
+revoke all on function public.start_customer_visit(uuid, public.brand_view, public.visit_channel) from public, anon;
+grant execute on function public.start_customer_visit(uuid, public.brand_view, public.visit_channel) to authenticated, service_role;
+-- <<< 035:access

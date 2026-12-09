@@ -8,7 +8,7 @@ import { IdleShowcase } from '@/components/idle-showcase';
 import { Flash } from '@/components/flash';
 import { DraftKeeper } from '@/components/draft-keeper';
 import { OfflineStrip } from '@/components/connection-badge';
-import { brandSplitAllowed, getBrandView, getCategoryChips, getViewer } from '@/lib/catalogue';
+import { brandSwitchAllowed, getBrandView, getCategoryChips, getViewer } from '@/lib/catalogue';
 import { manageNav, navPlacement, primaryNav, sideExtraNav } from '@/lib/nav';
 import { draftItemCount } from '@/lib/orders';
 import { BrandThemeScope } from '@/components/brand-theme-scope';
@@ -78,7 +78,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
   const ordersPlacement = can(profile, 'orders') ? navPlacement(profile, '/orders') : 'none';
 
   return (
-    <BrandThemeScope view={brand} lockView={!brandSplitAllowed(viewer)} className="min-h-dvh bg-paper transition-colors duration-300">
+    <BrandThemeScope view={brand} lockView={!brandSwitchAllowed(viewer)} className="min-h-dvh bg-paper transition-colors duration-300">
       <NavProgress />
       <PendingCountProvider initial={hasPendingList ? 0 : null}>
         {hasPendingList ? (
@@ -87,7 +87,8 @@ export default async function InternalLayout({ children }: { children: React.Rea
           </Suspense>
         ) : null}
         <ShortlistProvider enabled={canViewCatalogue}>
-          <div className="flex min-h-dvh flex-col">
+          {/* overflow-x-clip (not hidden: the sticky top bar keeps working): the desktop Home hero bleeds to the screen's edges, and a scrollbar's width must never become a sideways scroll. */}
+          <div className="flex min-h-dvh flex-col overflow-x-clip">
             <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} customer={viewer.customer} brand={brand} priceLocked={viewer.priceLocked} draftCount={draftCount} ordersPlacement={ordersPlacement} more={more} manage={manage} />
             <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 lg:px-12 lg:pb-32">
               <OfflineStrip />

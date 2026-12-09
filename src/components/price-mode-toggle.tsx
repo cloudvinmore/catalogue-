@@ -27,7 +27,7 @@ export function PriceModeToggle({ mode, lockReason = null, segment }: { mode: Pr
     return (
       <p role="status" className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line bg-tint px-4 text-xs font-semibold text-ink-2">
         <Lock className="size-3" aria-hidden />
-        {`${SEGMENT_SHORT[segment]} · MRP locked`}
+        {`${SEGMENT_SHORT[segment]} · MRP only`}
       </p>
     );
   }

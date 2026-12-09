@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
-import { getProductDetail, getViewer, resolveSku } from '@/lib/catalogue';
+import { getProductDetail, getViewer, lockedBrandView, resolveSku } from '@/lib/catalogue';
 import { themeForView } from '@/lib/catalogue-shared';
 import { canAccess } from '@/lib/auth/permissions';
 import { isDealerRole } from '@/lib/auth/roles';
@@ -22,8 +22,9 @@ export default async function SkuRoute({ params, searchParams }: { params: Promi
   if (isDealerRole(viewer.profile.role)) redirect(`/dealer/p/${encodeURIComponent(decodeURIComponent(raw))}`);
   if (!canAccess(viewer.profile, 'view_catalogue')) redirect('/?denied=1');
 
-  // A presented screen never shows a 404 or a product outside its locked pool: it goes back to its catalogue.
-  const missing: () => never = () => (viewer.present ? redirect('/catalogue') : notFound());
+  // A locked screen (open customer visit, Present mode) never shows a 404 or a product outside its catalogue: it goes back to it.
+  const locked = lockedBrandView(viewer);
+  const missing: () => never = () => (locked ? redirect('/catalogue') : notFound());
   const sku = decodeURIComponent(raw).trim().toUpperCase();
   if (!SKU_RE.test(sku)) missing();
 
@@ -31,7 +32,7 @@ export default async function SkuRoute({ params, searchParams }: { params: Promi
   if (!hit) missing();
   const detail = await getProductDetail(viewer, hit.productId);
   if (!detail) missing();
-  const theme = viewer.present ? themeForView(viewer.present.brand) : themeForView(detail.brand === 'WESTLA' ? 'WESTLA' : detail.brand === 'WONDERWOOD' ? 'WONDERWOOD' : 'BOTH');
+  const theme = themeForView(locked && (locked !== 'BOTH' || viewer.present) ? locked : detail.brand);
 
   return (
     <>

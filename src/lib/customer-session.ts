@@ -3,8 +3,8 @@ import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
 import { getSessionProfile } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
-import { BRAND_COOKIE, PRICE_MODE_COOKIE, type BrandView } from '@/lib/catalogue-shared';
-import type { ActiveCustomer, HealthStatus, Segment } from '@/lib/customer-shared';
+import { BRAND_COOKIE, PRICE_MODE_COOKIE, parseBrandView, type BrandView } from '@/lib/catalogue-shared';
+import { VISIT_COOKIE, isB2B, type ActiveCustomer, type HealthStatus, type Segment } from '@/lib/customer-shared';
 import { sign, verifies } from '@/lib/cookie-sign';
 
 /**
@@ -12,10 +12,10 @@ import { sign, verifies } from '@/lib/cookie-sign';
  * The cookie only NAMES the visit. Everything that matters (segment, name, whether the viewer may see it at all) is
  * re-read from the database through the viewer's own session on each request, so a forged, stale or foreign cookie
  * resolves to "no active customer" and a warehouse user can never resolve one (RLS returns nothing).
+ * The catalogue the visit is locked to is `customer_visits.brand_presented`, read with the visit: the single source of truth for
+ * the brand while a visit is open (the brand cookie and `?brand=` are ignored then).
  */
-export const VISIT_COOKIE = 'indfurn_visit';
 const MAX_AGE_S = 12 * 60 * 60;
-
 
 export function encodeVisitCookie(customerId: string, visitId: string, now = Date.now()): string {
   const body = `${customerId}.${visitId}.${Math.floor(now / 1000) + MAX_AGE_S}`;
@@ -56,7 +56,7 @@ export const getActiveCustomer = cache(async (): Promise<ActiveCustomer | null> 
   // check below, and a signed-out, blocked or foreign session gets nothing from them.
   const [profile, { data: visit }, { data: customer }] = await Promise.all([
     getSessionProfile(),
-    supabase.from('customer_visits').select('id, customer_id, handled_by').eq('id', parsed.visitId).maybeSingle(),
+    supabase.from('customer_visits').select('id, customer_id, handled_by, brand_presented').eq('id', parsed.visitId).maybeSingle(),
     supabase.from('customers').select('id, full_name, business_name, segment, gst_health_status').eq('id', parsed.customerId).maybeSingle(),
   ]);
   if (!profile) return null;
@@ -65,6 +65,7 @@ export const getActiveCustomer = cache(async (): Promise<ActiveCustomer | null> 
   return {
     customerId: customer.id,
     visitId: visit.id,
+    brand: parseBrandView(visit.brand_presented) ?? 'BOTH', // a visit saved without a brand shows everything, never a guess
     full_name: customer.full_name,
     business_name: customer.business_name,
     segment: customer.segment as Segment,
@@ -72,12 +73,18 @@ export const getActiveCustomer = cache(async (): Promise<ActiveCustomer | null> 
   };
 });
 
-/** Server actions only. Starts presenting to this customer: sets the visit cookie and the brand pool, resets the DP/MRP presentation choice. */
-export async function activateVisit(customerId: string, visitId: string, brand: BrandView) {
+/**
+ * Server actions only. Starts presenting to this customer: sets the visit cookie, remembers the brand (the visit row is what
+ * the server reads while the visit is open) and resets the DP/MRP presentation choice. A customer who is not B2B is written
+ * 'mrp' explicitly, so no earlier dealer-price choice of this device can survive into their visit.
+ */
+export async function activateVisit(customerId: string, visitId: string, brand: BrandView, segment: Segment) {
   const jar = await cookies();
+  const secure = await isHttpsRequest();
   jar.set(VISIT_COOKIE, encodeVisitCookie(customerId, visitId), await cookieOptions());
-  jar.set(BRAND_COOKIE, brand, { httpOnly: true, sameSite: 'lax', secure: await isHttpsRequest(), path: '/', maxAge: MAX_AGE_S });
-  jar.delete(PRICE_MODE_COOKIE); // a new customer starts from that segment's default (dealers: DP + MRP, retail/architect: MRP only)
+  jar.set(BRAND_COOKIE, brand, { httpOnly: true, sameSite: 'lax', secure, path: '/', maxAge: MAX_AGE_S });
+  if (isB2B(segment)) jar.delete(PRICE_MODE_COOKIE); // dealers start from DP + MRP
+  else jar.set(PRICE_MODE_COOKIE, 'mrp', { httpOnly: true, sameSite: 'lax', secure, path: '/', maxAge: MAX_AGE_S });
 }
 
 export async function deactivateVisit() {

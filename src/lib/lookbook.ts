@@ -93,27 +93,31 @@ async function hydratePublicProducts(productRows: RawRow[], orderedIds?: string[
  * Loads up to 12 curated products strictly from price-free public views (`products_public` + `product_variants_public`),
  * preserving requested order and passing `assertPriceFree` before leaving.
  */
-export async function loadLookbookProducts(rawIds: string[]): Promise<LookbookProduct[]> {
+export async function loadLookbookProducts(rawIds: string[], brands?: Brand[]): Promise<LookbookProduct[]> {
   const ids = dedupeUuids(rawIds);
   if (!ids.length) return [];
   const supabase = await createClient();
-  const { data } = await supabase
+  let query = supabase
     .from('products_public')
     .select('id, sku_code, name, brand, sub_brand, categories, description, specs, pieces_per_set')
     .in('id', ids);
+  if (brands) query = query.in('brand', brands); // a locked screen (open visit, Present mode) never prints another brand
+  const { data } = await query;
 
   return hydratePublicProducts((data ?? []) as RawRow[], ids);
 }
 
 /** Quick recent public products for easy 1-tap shortlist building (strictly price-free). */
-export async function loadRecentPublicProducts(limit = 8): Promise<LookbookProduct[]> {
+export async function loadRecentPublicProducts(limit = 8, brands?: Brand[]): Promise<LookbookProduct[]> {
   const supabase = await createClient();
-  const { data } = await supabase
+  let query = supabase
     .from('products_public')
     .select('id, sku_code, name, brand, sub_brand, categories, description, specs, pieces_per_set')
     .order('updated_at', { ascending: false })
     .order('name')
     .limit(limit);
+  if (brands) query = query.in('brand', brands);
+  const { data } = await query;
 
   return hydratePublicProducts((data ?? []) as RawRow[]);
 }

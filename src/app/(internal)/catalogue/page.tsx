@@ -3,10 +3,11 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { BookOpen, PackageOpen, ScanLine, SearchX, X } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
-import { brandSplitAllowed, getBrandView, getCategoryChips, getHeroBannerUrl, getViewer, listCatalogue, type Viewer } from '@/lib/catalogue';
+import { getBrandView, getCategoryChips, getHeroBannerUrl, getViewer, listCatalogue, lockedBrandView, type Viewer } from '@/lib/catalogue';
 import { canAccess } from '@/lib/auth/permissions';
 import { canOpen } from '@/lib/nav';
 import { BRAND_SWITCH_ITEMS, BRAND_VIEW_LABEL, themeForView, type BrandView, type CatalogueSort } from '@/lib/catalogue-shared';
+import { BrandLockBadge } from '@/components/brand-lock-badge';
 import { BrandSwitcher } from '@/components/brand-switcher';
 import { BrandThemeSync } from '@/components/brand-theme-sync';
 import { CatalogueChooser, type ChooserPreview } from '@/components/catalogue-chooser';
@@ -42,7 +43,7 @@ async function chooserPreviews(viewer: Viewer): Promise<Record<(typeof CHOOSER_V
   return Object.fromEntries(entries) as Record<(typeof CHOOSER_VIEWS)[number], ChooserPreview>;
 }
 
-/** The collection's own caption and, for VESLA and Wonderwud, the note that General products ride along. Nothing for the other pools. */
+/** The collection's own caption (VESLA and Wonderwud). Nothing for the other pools: a brand shows only its own products. */
 function BrandNote({ view }: { view: BrandView }) {
   if (view !== 'WESTLA' && view !== 'WONDERWOOD') return null;
   return (
@@ -56,7 +57,6 @@ function BrandNote({ view }: { view: BrandView }) {
           <span className="size-1.5 rounded-full bg-gold" aria-hidden /> Natural character
         </span>
       )}
-      <span>Includes General products.</span>
     </div>
   );
 }
@@ -71,14 +71,22 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
   const q = sp.q?.trim().slice(0, 60) || undefined;
   const cat = sp.cat?.trim().slice(0, 60) || undefined;
   const sort: CatalogueSort = sp.sort === 'name' ? 'name' : 'newest';
-  // A presented screen is locked to its pool (getBrandView already returned it): no chooser, no brand rail, ?brand= ignored.
+  // An open customer visit or Present mode locks the catalogue (getBrandView already returned it). No chooser, no brand rail, and a
+  // ?brand= in the address is dropped (a redirect), so the URL never claims another brand than the one on screen.
+  const locked = lockedBrandView(viewer);
+  if (locked && sp.brand) {
+    const keep = new URLSearchParams();
+    for (const [k, v] of Object.entries({ q: sp.q, cat: sp.cat, show: sp.show, sort: sp.sort })) if (v) keep.set(k, v);
+    const rest = keep.toString();
+    redirect(rest ? `/catalogue?${rest}` : '/catalogue');
+  }
   const presenting = viewer.present !== null;
   // Quick-reference mode: nobody is being presented to and no catalogue was picked or searched yet, so ask which one to browse.
-  const split = !presenting && brandSplitAllowed(viewer);
-  const choosing = split && !viewer.customer && !sp.brand && !sp.sort && !q && !cat;
+  const split = !locked;
+  const choosing = split && !sp.brand && !sp.sort && !q && !cat;
   // A search, the list under the chooser or "View all" must not hide new stock behind a remembered brand: all brands
-  // unless one is in the address. Never while presenting: the locked pool is the whole catalogue there.
-  const listView: BrandView = !presenting && !sp.brand && (q || choosing || (sp.sort && !viewer.customer)) ? 'BOTH' : view;
+  // unless one is in the address. Never while locked: the locked catalogue is the only one there.
+  const listView: BrandView = !locked && !sp.brand && (q || choosing || sp.sort) ? 'BOTH' : view;
   const [{ cards, hasMore }, categories, previews] = await Promise.all([
     listCatalogue(viewer, { view: listView, q, category: cat, limit, sort }),
     getCategoryChips(listView),
@@ -86,11 +94,12 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
   ]);
   const showPriceToggle = Boolean(!presenting && viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
   const showVisitHint = Boolean(!presenting && !viewer.customer && canOpen(viewer.profile, '/customers/new'));
-  const heading = presenting ? BRAND_VIEW_LABEL[listView] : !split ? 'All products' : choosing ? 'Catalogue' : BRAND_VIEW_LABEL[listView];
+  const heading = locked ? (listView === 'BOTH' ? 'All products' : BRAND_VIEW_LABEL[listView]) : choosing ? 'Catalogue' : BRAND_VIEW_LABEL[listView];
+  const customerName = viewer.customer ? viewer.customer.business_name || viewer.customer.full_name : null;
 
   const href = (patch: Partial<Search>) => {
     const next = new URLSearchParams();
-    const merged = { brand: presenting ? undefined : (listView as string), q, cat, sort: sort === 'name' ? sort : undefined, ...patch };
+    const merged = { brand: locked ? undefined : (listView as string), q, cat, sort: sort === 'name' ? sort : undefined, ...patch };
     for (const [k, v] of Object.entries(merged)) if (v) next.set(k, String(v));
     return `/catalogue?${next.toString()}`;
   };
@@ -130,9 +139,12 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
         </div>
       </div>
 
-      {presenting ? (
-        <BrandNote view={listView} />
-      ) : !split ? null : choosing ? (
+      {locked ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {customerName && !presenting ? <BrandLockBadge brand={locked} customerName={customerName} /> : null}
+          <BrandNote view={listView} />
+        </div>
+      ) : choosing ? (
         <CatalogueChooser current={view} previews={previews} />
       ) : (
         <div className="flex flex-col gap-2">

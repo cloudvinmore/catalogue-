@@ -35,12 +35,12 @@ export const presentBody = (c: Omit<PresentCookie, 'mac'>) => `present:${c.price
 /** What a verified cookie means for this request. `expired` still locks the screen; the shell then ends the session. */
 export type PresentState = { prices: PresentPrices; brand: BrandView; /** Unix seconds. */ expiresAt: number; expired: boolean };
 
-/** What the confirm shows: the pool exactly as the screen will lock to it (General always rides along with VESLA and Wonderwud). */
+/** What the confirm shows: the catalogue exactly as the screen will lock to it (one brand shows only that brand). */
 export const PRESENT_POOL_LABEL: Record<BrandView, string> = {
-  WESTLA: 'VESLA (+ General)',
-  WONDERWOOD: 'Wonderwud (+ General)',
+  WESTLA: 'VESLA only',
+  WONDERWOOD: 'Wonderwud only',
   BOTH: 'All brands',
-  GENERAL: 'General',
+  GENERAL: 'General only',
 };
 
 /**

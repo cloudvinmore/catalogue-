@@ -5,7 +5,7 @@ import { Loader2, Repeat2 } from 'lucide-react';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import type { CustomerMatch } from '@/lib/customer-shared';
+import { SESSION_BRAND_LABEL, type CustomerMatch, type SessionBrand } from '@/lib/customer-shared';
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -31,6 +31,7 @@ export function ReturningVisitorCard({ match, onStart, starting, error, next }: 
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
             <SegmentBadge segment={match.segment} />
             {match.segment === 'B2B_REGISTERED' || match.gstin ? <HealthBadge status={match.gst_health_status} /> : null}
+            <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-ink-2">Shows {SESSION_BRAND_LABEL[match.default_brand_view as SessionBrand] ?? 'All brands'}</span>
           </div>
         </div>
       </div>

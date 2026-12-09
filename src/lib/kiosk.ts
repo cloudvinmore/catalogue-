@@ -95,7 +95,7 @@ const MAX_SLIDES = 36;
  * Complete products only: active and published (the views hold nothing else), in `view`'s pool (null = every brand), with a
  * real photo AND real details. A product with just a picture, or just a name, is never returned.
  *   details = a real description, OR at least two facts among: a recorded spec, a category, a real (non-generic) colour.
- * The pool's own brand comes first; General (which rides along with VESLA and Wonderwud) after it. Price-free by construction.
+ * A single brand's pool holds only that brand (`brandsForView`). Price-free by construction.
  */
 async function completeProducts(view: BrandView | null, limit: number): Promise<ShowcaseSlide[]> {
   const supabase = await createClient();
@@ -148,7 +148,6 @@ async function completeProducts(view: BrandView | null, limit: number): Promise<
   if (!candidates.length) return [];
 
   const urls = await signImagePaths(candidates.map((c) => c.photo));
-  const rank = (b: Brand) => ((view === 'WESTLA' || view === 'WONDERWOOD') && b === 'GENERAL' ? 1 : 0);
   return candidates
     .flatMap((c): ShowcaseSlide[] => {
       const url = urls[c.photo];
@@ -168,8 +167,7 @@ async function completeProducts(view: BrandView | null, limit: number): Promise<
         },
       ];
     })
-    .sort((a, b) => rank(a.brand) - rank(b.brand)) // stable: newest first within each group
-    .slice(0, limit);
+    .slice(0, limit); // newest first
 }
 
 /**
@@ -181,18 +179,26 @@ export async function getShowcase(view: BrandView): Promise<ShowcasePayload> {
   return assertPriceFree({ view, slides }, 'showcase');
 }
 
-async function productSlides(): Promise<KioskSlide[]> {
-  const complete = await completeProducts(null, 48);
+const emptyHero: Awaited<ReturnType<typeof getHeroBannerSlides>> = { slides: [], delayMs: 0 };
+
+async function productSlides(view: BrandView | null): Promise<KioskSlide[]> {
+  const complete = await completeProducts(view, 48);
   return complete.map((p): KioskSlide => ({ kind: 'product', ...p }));
 }
 
-/** Uploaded Home banners spread between the products. */
-export async function getKioskSlides(): Promise<KioskSlide[]> {
-  const [products, bothHero, westlaHero, wonderwoodHero] = await Promise.all([
-    productSlides(),
-    getHeroBannerSlides('BOTH'),
-    getHeroBannerSlides('WESTLA'),
-    getHeroBannerSlides('WONDERWOOD'),
+/**
+ * Uploaded Home banners spread between the products. `view` is the catalogue the screen is locked to (an open customer visit, read
+ * by the page from the session through `lockedBrandView`): only that brand's products and banners play. null = nothing is locked, so
+ * every brand plays. The page passes a view, never the browser, so a kiosk cannot be asked for another brand.
+ */
+export async function getKioskSlides(view: BrandView | null = null): Promise<KioskSlide[]> {
+  const pool = view ?? 'BOTH';
+  const [products, bothHero, westlaHero, wonderwoodHero, generalHero] = await Promise.all([
+    productSlides(view),
+    pool === 'BOTH' ? getHeroBannerSlides('BOTH') : emptyHero,
+    pool === 'BOTH' || pool === 'WESTLA' ? getHeroBannerSlides('WESTLA') : emptyHero,
+    pool === 'BOTH' || pool === 'WONDERWOOD' ? getHeroBannerSlides('WONDERWOOD') : emptyHero,
+    pool === 'GENERAL' ? getHeroBannerSlides('GENERAL') : emptyHero,
   ]);
 
   const banners: KioskSlide[] = [];
@@ -218,6 +224,7 @@ export async function getKioskSlides(): Promise<KioskSlide[]> {
   addCustom(westlaHero, 'WESTLA', 'vesla');
   addCustom(wonderwoodHero, 'WONDERWOOD', 'wonderwud');
   addCustom(bothHero, 'GENERAL', 'all');
+  addCustom(generalHero, 'GENERAL', 'general');
 
   const slides: KioskSlide[] = [];
   let next = 0;

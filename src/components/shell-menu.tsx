@@ -23,8 +23,8 @@ import { cn } from '@/lib/utils';
  * every screen size, since the sidebar is gone. Lists only what `navPlacement` puts here, which already follows the person's flags.
  * With `kiosk` (view_catalogue) it also launches the Showroom Kiosk and holds this device's auto-start switch.
  * With `present` (view_mrp too) it starts Present mode, with MRP or without prices: a one-step confirm names the catalogue the
- * screen will be locked to (`presentPool`, or the `?brand=` on the catalogue page; `poolFixed` for a retail or architect visit, which
- * is always the whole catalogue) before anything is locked.
+ * screen will be locked to (`presentPool`, or the `?brand=` on the catalogue page; `poolFixed` while a customer visit is open: the
+ * catalogue is that visit's own, never the address's) before anything is locked.
  */
 export function ShellMenu({
   more,
@@ -48,7 +48,7 @@ export function ShellMenu({
   const [confirming, setConfirming] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   // The pool as the person sees it now: the catalogue's own ?brand= (the remembered cookie can lag a tap behind), else the remembered one.
-  const pool: BrandView = poolFixed ? 'BOTH' : (pathname === '/catalogue' ? parseBrandView(params.get('brand')) : null) ?? presentPool;
+  const pool: BrandView = poolFixed ? presentPool : (pathname === '/catalogue' ? parseBrandView(params.get('brand')) : null) ?? presentPool;
   const label = manage.length ? 'Manage' : 'More';
   const current = [...more, ...manage].some((i) => isActive(i, pathname));
 

@@ -9,7 +9,8 @@ import { findReturningCustomer, listSalesExecutives } from '@/lib/customers';
 import { getGstProfile } from '@/lib/gst/adapter';
 import { BRAND_COOKIE } from '@/lib/catalogue-shared';
 import { MAX_SHORTLIST } from '@/lib/shortlist-storage';
-import { isB2B, isMrpOnlySegment, SESSION_BRANDS, VISIT_CHANNELS, type SessionBrand, type VisitChannel } from '@/lib/customer-shared';
+import { isB2B, SESSION_BRANDS, VISIT_CHANNELS, type Segment, type SessionBrand, type VisitChannel } from '@/lib/customer-shared';
+import { getPresentMode } from '@/lib/present';
 import { cardPathFor, completeProfileSchema, onboardingSchema, quickCustomerSchema } from '@/lib/validation/customer';
 import type { BrandView } from '@/lib/catalogue-shared';
 import { createClient } from '@/lib/supabase/server';
@@ -43,7 +44,7 @@ export async function createCustomerAndStartVisit(input: unknown, next?: string)
     'profile_complete' in data0
       ? { ...data0, whatsapp_same: true, whatsapp_number: '', gstin: '', billing_address: '', shipping_same: true, shipping_address: '', assigned_salesman_id: '', card_front_url: '', card_back_url: '' }
       : data0;
-  const brand: SessionBrand = isMrpOnlySegment(c.segment) ? 'BOTH' : c.brand; // no brand split for retail and architects
+  const brand: SessionBrand = c.brand; // the catalogue chosen for this visit, for every customer type
 
   const ownCards = cardPathFor(auth.profile.id);
   for (const p of [c.card_front_url, c.card_back_url]) if (p && !ownCards.test(p)) return { ok: false, error: 'The visiting card upload is not valid. Take the photo again.' };
@@ -93,7 +94,7 @@ export async function createCustomerAndStartVisit(input: unknown, next?: string)
     return { ok: false, error: 'Could not save the visitor. Try again.' };
   }
   const ids = data as { customer_id: string; visit_id: string };
-  await activateVisit(ids.customer_id, ids.visit_id, brand);
+  await activateVisit(ids.customer_id, ids.visit_id, brand, c.segment);
   revalidatePath('/', 'layout');
   return { ok: true, data: { redirect: safeNextPath(next, '/catalogue') } };
 }
@@ -116,11 +117,11 @@ export async function startCustomerSession(
   const { data: customer } = await supabase.from('customers').select('id, segment, default_brand_view').eq('id', customerId).maybeSingle();
   if (!customer) return { ok: false, error: 'Customer not found.' };
   const asked = brand && SESSION_BRANDS.includes(brand) ? brand : (customer.default_brand_view as SessionBrand);
-  const use: SessionBrand = isMrpOnlySegment(customer.segment) ? 'BOTH' : asked;
+  const use: SessionBrand = SESSION_BRANDS.includes(asked) ? asked : 'BOTH'; // an older saved value outside the list shows everything
   const channel = z.enum(VISIT_CHANNELS).catch('SHOWROOM').parse(opts.channel);
   const { data: visitId, error } = await supabase.rpc('start_customer_visit', { p_customer: customerId, p_brand: use, p_channel: channel });
   if (error || !visitId) return { ok: false, error: 'Could not start the visit. Try again.' };
-  await activateVisit(customerId, visitId as string, use);
+  await activateVisit(customerId, visitId as string, use, customer.segment as Segment);
   revalidatePath('/', 'layout');
   return { ok: true, data: { redirect: safeNextPath(opts.next, '/catalogue') } };
 }
@@ -133,22 +134,19 @@ export async function endCustomerSession(): Promise<ActionResult> {
   return { ok: true };
 }
 
-/** Change the brand pool shown to the active customer (also remembered on the visit and as their default). */
+/**
+ * Remembers the catalogue to browse when NO customer is in session (quick reference). While a visit is open the catalogue is
+ * locked to the brand chosen for it: this refuses, so nothing can widen or swap it mid-session. To change it, end the visit and
+ * start a new one with the other brand (the customer's page: Start a new visit).
+ */
 export async function switchCustomerBrand(brand: SessionBrand): Promise<ActionResult> {
   const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
   if (!SESSION_BRANDS.includes(brand)) return { ok: false, error: 'Unknown brand.' };
-  const active = await getActiveCustomer();
-  if (active && isMrpOnlySegment(active.segment) && brand !== 'BOTH') return { ok: false, error: 'Retail buyers and architects see all products.' };
-  const jar = await cookies();
-  if (active) {
-    const supabase = await createClient();
-    await Promise.all([
-      supabase.from('customer_visits').update({ brand_presented: brand }).eq('id', active.visitId),
-      supabase.from('customers').update({ default_brand_view: brand }).eq('id', active.customerId),
-    ]);
-  }
-  jar.set(BRAND_COOKIE, brand, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 12 * 60 * 60 });
+  if (await getActiveCustomer()) return { ok: false, error: 'The catalogue is locked to this customer. Close the session to change it.' };
+  const present = await getPresentMode(auth.profile.id);
+  if (present) return { ok: false, error: 'Exit Present mode to change the catalogue.' };
+  (await cookies()).set(BRAND_COOKIE, brand, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 12 * 60 * 60 });
   revalidatePath('/', 'layout');
   return { ok: true };
 }
@@ -314,7 +312,9 @@ export async function resumeHandedVisit(visitId: string): Promise<ActionResult> 
   const { data: visit } = await supabase.from('customer_visits').select('id, customer_id, handled_by, handed_over_at, brand_presented').eq('id', visitId).maybeSingle();
   if (!visit || visit.handled_by !== auth.profile.id || !visit.handed_over_at) return { ok: false, error: 'That visit is no longer yours.' };
   if (Date.now() - new Date(visit.handed_over_at).getTime() > 12 * 60 * 60_000) return { ok: false, error: 'This visit has ended.' };
-  await activateVisit(visit.customer_id, visit.id, (visit.brand_presented as BrandView | null) ?? 'BOTH');
+  const { data: owner } = await supabase.from('customers').select('segment').eq('id', visit.customer_id).maybeSingle();
+  if (!owner) return { ok: false, error: 'Customer not found.' };
+  await activateVisit(visit.customer_id, visit.id, (visit.brand_presented as BrandView | null) ?? 'BOTH', owner.segment as Segment);
   revalidatePath('/', 'layout');
   return { ok: true };
 }

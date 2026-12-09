@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { MEDIA_ACCESS, effectivePermissions, type Permission } from '@/lib/auth/permissions';
 import { BRAND_COOKIE, parseBrandView } from '@/lib/catalogue-shared';
+import { VISIT_COOKIE } from '@/lib/customer-shared';
 import { safeNextPath } from '@/lib/utils';
 import { contentSecurityPolicy } from '@/lib/csp';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
@@ -199,9 +200,10 @@ async function handle(request: NextRequest): Promise<NextResponse> {
     }
   }
 
-  // Remember the presented brand pool so search/category links keep it (M4 sets it per customer). A presented screen is locked to
-  // its own pool and never changes the remembered one.
-  if (pathname === '/catalogue' && !presented) {
+  // Remember the browsed catalogue so search/category links keep it, but ONLY when nothing locks it. A presented screen, and any
+  // screen with a customer visit open (the visit cookie is present; the server then reads the visit's own brand), never lets
+  // `?brand=` rewrite the remembered brand.
+  if (pathname === '/catalogue' && !presented && !request.cookies.has(VISIT_COOKIE)) {
     const brand = parseBrandView(request.nextUrl.searchParams.get('brand')); // also takes ?brand=vesla / wonderwud; stored as the enum value
     if (brand && request.cookies.get(BRAND_COOKIE)?.value !== brand) {
       response.cookies.set(BRAND_COOKIE, brand, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 12 * 60 * 60 });

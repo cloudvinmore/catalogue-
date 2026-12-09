@@ -517,13 +517,23 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] SEC-03: complaint-media delete refused for files a complaint or inspection references (`app.complaint_media_referenced`)
 - [x] SEC-04: limiter per account + address (10) and per account (50), own registered device exempt (`isOwnDevice`); `auth_fail_count_ip`
 - [x] SEC-05: typed-ID employee lookup no longer returns the designation; SEC-07: localhost Server Action origins only outside production; SEC-09: `pair:all-failures` counts wrong codes only
-- [x] Mirrored into 001 / 002; Cloud check row updated; Batch B renumbered to 035
+- [x] Mirrored into 001 / 002; Cloud check row updated; Batch B renumbered to 035, then to 036 (035 is the strict customer brand lock)
 - [ ] 034 pasted on Supabase Cloud and its check row read back; everyone signs in once afterwards (older sessions were never registered)
 - [ ] Not verified (no browser pass): a flagged account through `/change-password`, `/team` and `/admin/employees` lists, customer salesperson picker, a direct Supabase sign-in reading nothing in `off` mode
 - [ ] `scripts/import-real-products.ts` and `scripts/replace-product-photos.ts` sign in straight against Supabase, so after 034 they read and write nothing in any mode (they need a service-role path if still wanted)
 
+## Strict customer brand lock + non-B2B MRP lock (Migration 035, 2026-12-09)
+- [x] 035: `brand_view` gains `GENERAL`; `create_customer_with_visit` / `start_customer_visit` save the chosen brand for EVERY segment (no Retail / Architect → BOTH override); mirrored into 001 / 002; Cloud check row unchanged (035 prints its own)
+- [x] `brandsForView`: one brand shows ONLY that brand (no General riding along); `lockedBrandView` / `lockedBrands` / `brandSwitchAllowed` in `catalogue.ts`; `getBrandView` ignores `?brand=` and the brand cookie while a visit or Present mode is open; the visit's brand is `customer_visits.brand_presented` (`ActiveCustomer.brand`)
+- [x] Guards: `listCatalogue`, `getCategoryChips`, `getCompareProducts`, `getProductDetail` (→ `/products/[id]`, `/p/[sku]` redirect to `/catalogue`), `/api/search`, `/kiosk` (`getKioskSlides(view)`), idle showcase; middleware leaves the brand cookie alone while the visit cookie exists; `/catalogue?brand=` is dropped by a redirect while locked
+- [x] UI: BrandSwitcher / CatalogueChooser / Home pills replaced by `BrandLockBadge` ("<Brand> · Locked to <Customer>") during a visit; `GENERAL` selectable in Add customer and Start a new visit (4 catalogues, every customer type); `switchCustomerBrand` refuses while a visit is open
+- [x] Non-B2B DP lock: `getViewer` forces MRP for any customer that is not B2B (owner included); `activateVisit(…, segment)` writes the price cookie `mrp` for them; `setPriceMode('dealer')` refused; toggle replaced by the "Retail · MRP only" chip; Add customer shows "MRP only · DP locked" vs "B2B · MRP & DP" on the type cards
+- [x] Present mode: the pool is the visit's brand when a customer is open (client value ignored), else the catalogue on screen; confirm names "VESLA only" etc.
+- [ ] 035 pasted on Supabase Cloud and its check row read back (`general_in_brand_view_expect_1`, `visit_functions_without_override_expect_2`, `visit_functions_signed_in_only_expect_2`)
+- [ ] Not verified (no browser pass): Wonderwud / VESLA / General / All brands visits for a dealer, a retail buyer and an architect; typed `/products/<other brand id>` and a scanned other-brand sticker during a visit; `/kiosk` and the idle showcase during a visit; Present mode start from a visit and password exit; owner on a retail visit never sees DP in cards, product page, shortlist, quote or PDF
+
 ## Phase 3 "Wow Wave" (plan: docs/PHASE3_WOW_PLAN.md)
 - [x] Batch A: expo print kit (tent cards, visitor scan-to-WhatsApp QR), Dec 10–11, no SQL. 2026-12-09: `src/lib/qr/tent-cards.ts` (A5 fold tent + A6 flat, embedded Cormorant Garamond SemiBold, zero prices), `loadTentFacts` in `label-info.ts`, QR studio "Expo tent cards" with target picker, number, event and message preview, `parseExpoWhatsappQr` wired only into staff `/scan`. `typecheck`, `lint`, `build` exit 0; parser checked with tsx.
 - [ ] Not verified (Batch A): the PDFs were not opened or printed (no browser pass yet): check A5 fold orientation, A6 layout, long names and many colours; scan with iPhone / Android cameras and staff `/scan`; text-search the PDF for ₹ / price / MRP / DP.
-- [ ] Batch B: dealer radar (owner only) + invite QR, January, migration 035 (`035_dealer_engagement.sql`; 034 is the security audit fixes)
+- [ ] Batch B: dealer radar (owner only) + invite QR, January, migration 036 (`036_dealer_engagement.sql`; 034 is the security audit fixes, 035 the strict customer brand lock)
 - [ ] Batch C: share cards, co-branded dealer lookbook, New / Similar, January, no SQL

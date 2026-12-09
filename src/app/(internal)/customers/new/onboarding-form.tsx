@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, ChevronRight, Loader2, Repeat2, ShieldCheck, X } from 'lucide-react';
+import { CheckCircle2, ChevronRight, Loader2, Lock, Repeat2, ShieldCheck, X } from 'lucide-react';
 import { DraftRestoredNote, useFormDraft } from '@/components/draft-keeper';
 import { showFlash } from '@/components/flash';
 import { ErrorNotice } from '@/components/ui/notice';
@@ -16,17 +16,25 @@ import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
 import { GSTIN_RE, MOCK_TEST_GSTINS, type GstVerifyResult } from '@/lib/gst/types';
-import { SEGMENT_LABEL, SEGMENTS, SESSION_BRAND_LABEL, SESSION_BRANDS, isB2B, PREFILL_MOBILE_KEY, type CustomerMatch, type Segment, type SessionBrand, type VisitChannel } from '@/lib/customer-shared';
+import { SEGMENT_LABEL, SEGMENT_PRICE_NOTE, SEGMENTS, SESSION_BRAND_LABEL, SESSION_BRANDS, isB2B, PREFILL_MOBILE_KEY, type CustomerMatch, type Segment, type SessionBrand, type VisitChannel } from '@/lib/customer-shared';
 import { normalizePhone } from '@/lib/validation/employee';
 import { onboardingSchema, quickCustomerSchema } from '@/lib/validation/customer';
 import { cn } from '@/lib/utils';
 import { createCustomerAndStartVisit, startCustomerSession } from '../actions';
 
 const SEGMENT_NOTE: Record<Segment, string> = {
-  B2B_REGISTERED: 'Has a GSTIN. Sees dealer price and MRP.',
-  B2B_UNREGISTERED: 'No GSTIN. Sees dealer price and MRP.',
-  RETAIL: 'Walk-in buyer. Sees MRP only.',
-  ARCHITECT_DESIGNER: 'Sees MRP only. Negotiate by discount.',
+  B2B_REGISTERED: 'Has a GSTIN.',
+  B2B_UNREGISTERED: 'No GSTIN.',
+  RETAIL: 'Walk-in buyer.',
+  ARCHITECT_DESIGNER: 'Negotiate by discount.',
+};
+
+/** What each catalogue shows, in the words under its button. */
+const BRAND_NOTE: Record<SessionBrand, string> = {
+  WESTLA: 'VESLA products only',
+  WONDERWOOD: 'Wonderwud products only',
+  GENERAL: 'General products only',
+  BOTH: 'All three brands',
 };
 
 type SearchSuggestion = { id: string; name: string; business: string | null; mobile: string; visit_count?: number };
@@ -220,7 +228,7 @@ export function OnboardingForm({
   function startExisting(id: string) {
     setMatchError(null);
     startReturning(async () => {
-      const res = await startCustomerSession(id, b2b ? brand || undefined : undefined, { next, channel });
+      const res = await startCustomerSession(id, brand || undefined, { next, channel });
       if (res.ok) {
         draft.done();
         showFlash('Session started');
@@ -235,7 +243,7 @@ export function OnboardingForm({
   function save() {
     setError(null);
     setExistingId(null);
-    const brandChoice = segment && !isB2B(segment) ? 'BOTH' : brand || undefined;
+    const brandChoice = brand || undefined; // the catalogue chosen for this visit, for every customer type
     const quickInput = { full_name: fullName, mobile_number: mobile, segment: segment || undefined, business_name: b2b ? business : '', brand: brandChoice, note, channel, profile_complete: false };
     const parsed = quick ? quickCustomerSchema.safeParse(quickInput) : onboardingSchema.safeParse({
       channel,
@@ -311,6 +319,15 @@ export function OnboardingForm({
               >
                 <span className="block text-[15px] font-semibold">{SEGMENT_LABEL[s]}</span>
                 <span className={cn('mt-0.5 block text-xs leading-relaxed', segment === s ? 'text-on-primary/80' : 'text-muted')}>{SEGMENT_NOTE[s]}</span>
+                <span
+                  className={cn(
+                    'mt-2 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
+                    segment === s ? 'bg-on-primary/15 text-on-primary' : isB2B(s) ? 'bg-tint text-ink-2' : 'bg-accent-soft text-primary',
+                  )}
+                >
+                  {isB2B(s) ? null : <Lock className="size-3" aria-hidden />}
+                  {SEGMENT_PRICE_NOTE[s]}
+                </span>
               </button>
             ))}
           </div>
@@ -480,16 +497,17 @@ export function OnboardingForm({
         </>
         )}
 
-        {b2b ? (
+        {segment ? (
         <fieldset className="flex flex-col gap-2.5">
-          <legend className="mb-1 text-[13px] font-semibold text-ink-2">Which brand are you showing?</legend>
+          <legend className="mb-1 text-[13px] font-semibold text-ink-2">Which catalogue are you showing?</legend>
+          <p className="-mt-1 text-xs text-muted">The visit is locked to it. To show another one, close the session and start a new visit.</p>
           <div
             role="radiogroup"
-            aria-label="Brand to show"
+            aria-label="Catalogue to show"
             aria-invalid={fieldErrors.brand ? true : undefined}
             aria-describedby={fieldErrors.brand ? 'brand-error' : undefined}
             tabIndex={fieldErrors.brand ? -1 : undefined}
-            className="grid grid-cols-3 gap-2 outline-none"
+            className="grid grid-cols-2 gap-2 outline-none sm:grid-cols-4"
           >
             {SESSION_BRANDS.map((b) => (
               <button
@@ -507,7 +525,7 @@ export function OnboardingForm({
                 )}
               >
                 {SESSION_BRAND_LABEL[b]}
-                <span className={cn('mt-0.5 block text-xs font-normal', brand === b ? 'text-on-primary/80' : 'text-muted')}>with General</span>
+                <span className={cn('mt-0.5 block text-xs font-normal', brand === b ? 'text-on-primary/80' : 'text-muted')}>{BRAND_NOTE[b]}</span>
               </button>
             ))}
           </div>
