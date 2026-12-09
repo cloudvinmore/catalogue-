@@ -21,6 +21,7 @@ import {
   PRICE_POLICY_LABEL,
   brandNames,
   type DealerBlock,
+  type DealerEnquiryRow,
   type DealerOverview,
   type DealerRecord,
   type DealerStaff,
@@ -52,7 +53,7 @@ const priceFact = (d: DealerRecord) => {
   return markup == null ? `Prices: ${PRICE_POLICY_LABEL[policy]}` : `Prices: dealer price plus ${markup}% (+ GST)`;
 };
 
-export function DealersView({ overview, isOwner }: { overview: DealerOverview; isOwner: boolean }) {
+export function DealersView({ overview, isOwner, enquiries }: { overview: DealerOverview; isOwner: boolean; enquiries: Record<string, DealerEnquiryRow[]> }) {
   const { dealers, salespeople, blocks } = overview;
   const [filter, setFilter] = useState<string>(DEALER_STATUS_LABEL.PENDING);
   const [msg, setMsg] = useState<Message>(null);
@@ -204,6 +205,24 @@ export function DealersView({ overview, isOwner }: { overview: DealerOverview; i
                           </ConfirmButton>
                         ) : null}
                       </div>
+                    ) : null}
+                    {(enquiries[d.id] ?? []).length ? (
+                      <Disclosure label={`Recent enquiries (${enquiries[d.id].length})`}>
+                        <ul className="divide-y divide-line">
+                          {enquiries[d.id].map((e) => (
+                            <li key={e.id} className="py-3 first:pt-0 last:pb-0">
+                              <p className="text-sm font-semibold break-words">
+                                {e.by} <span className="font-normal text-muted">· {when.format(new Date(e.at))} · to {e.target === 'SALESPERSON' ? 'salesperson' : 'firm owner'}</span>
+                              </p>
+                              <ul className="mt-1 text-sm break-words text-ink-2">
+                                {e.lines.map((l, i) => (
+                                  <li key={i}>{l}</li>
+                                ))}
+                              </ul>
+                            </li>
+                          ))}
+                        </ul>
+                      </Disclosure>
                     ) : null}
                     {/* `?? []`: before 031 the list has no team. */}
                     {(d.staff ?? []).length && d.status !== 'REVOKED' ? (

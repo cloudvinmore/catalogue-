@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { MessageCircle, Phone } from 'lucide-react';
+import { ListChecks, MessageCircle, Phone } from 'lucide-react';
 import { DEALER_GRID, DealerProductCard } from '@/components/dealer/dealer-card';
 import { PriceToggle } from '@/components/dealer/price-toggle';
 import { DealerWatermark } from '@/components/dealer/watermark';
@@ -29,7 +29,12 @@ export default async function DealerHomePage() {
           <h1 className="page-title break-words">{org.firm}</h1>
           <p className="mt-1 text-sm text-muted">Welcome, {me.full_name}</p>
         </div>
-        {viewer.hasPrices ? <PriceToggle hidden={viewer.hidden} /> : null}
+        <div className="flex items-center gap-2">
+          <Link href="/dealer/enquiry" className={buttonVariants({ variant: 'outline' })}>
+            <ListChecks aria-hidden /> Enquiry list
+          </Link>
+          {viewer.hasPrices ? <PriceToggle hidden={viewer.hidden} /> : null}
+        </div>
       </header>
 
       <nav aria-label="Your brands" className="grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]">

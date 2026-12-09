@@ -8,9 +8,9 @@ import type { Brand } from '@/lib/types';
 type RawRow = Record<string, unknown>;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CURRENCY_TEXT_RE = /₹|\b(rs|inr)\.?\s*\d/i;
+export const CURRENCY_TEXT_RE = /₹|\b(rs|inr)\.?\s*\d/i;
 
-function dedupeUuids(rawIds: string[]): string[] {
+export function dedupeUuids(rawIds: string[]): string[] {
   const out: string[] = [];
   for (const id of rawIds) {
     const clean = id.trim();
@@ -22,7 +22,7 @@ function dedupeUuids(rawIds: string[]): string[] {
   return out;
 }
 
-function sanitizeSpecs(raw: unknown): Record<string, string> {
+export function sanitizeSpecs(raw: unknown): Record<string, string> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {

@@ -1,0 +1,49 @@
+'use server';
+
+import { z } from 'zod';
+import { authorizeDealer } from '@/lib/auth/session';
+import { MAX_ENQUIRY_LINES, MAX_ENQUIRY_QTY } from '@/lib/dealer/enquiry-storage';
+import { rateLimit } from '@/lib/rate-limit';
+import { createClient } from '@/lib/supabase/server';
+import type { ActionResult } from '@/lib/utils';
+
+const Items = z
+  .array(
+    z.object({
+      productId: z.string().uuid(),
+      variantId: z.string().uuid().nullable(),
+      qty: z.number().int().min(1).max(MAX_ENQUIRY_QTY),
+    }),
+  )
+  .min(1, 'Add a product to the enquiry first.')
+  .max(MAX_ENQUIRY_LINES, `An enquiry holds up to ${MAX_ENQUIRY_LINES} products.`);
+
+export type EnquirySent = {
+  target: 'SALESPERSON' | 'DEALER_OWNER';
+  name: string | null;
+  phone: string;
+  items: { name: string; sku: string; colour: string | null; qty: number }[];
+};
+
+/**
+ * Logs the enquiry (the database checks every line against this firm's own catalogue and picks the recipient), then hands
+ * back the number and the validated lines for the WhatsApp text. A client sends ids and quantities only.
+ */
+export async function sendDealerEnquiry(input: z.input<typeof Items>): Promise<ActionResult<EnquirySent>> {
+  const auth = await authorizeDealer();
+  if (!auth.ok) return auth;
+  const parsed = Items.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  if (!rateLimit(`dealer-enquiry:${auth.profile.id}`, 20, 60_000).ok) return { ok: false, error: 'Too many enquiries. Wait a minute.' };
+
+  const { data, error } = await (await createClient()).rpc('log_dealer_enquiry', {
+    p_items: parsed.data.map((l) => ({ product_id: l.productId, variant_id: l.variantId, qty: l.qty })),
+  });
+  if (error) {
+    if (['42501', '22023'].includes(error.code ?? '')) return { ok: false, error: `${error.message}.` };
+    console.error('[dealer enquiry]', error.message);
+    return { ok: false, error: 'Could not send that. Try again.' };
+  }
+  const r = data as { target: EnquirySent['target']; name: string | null; phone: string; items: { name: string; sku: string; colour: string | null; qty: number }[] };
+  return { ok: true, data: { target: r.target, name: r.name, phone: r.phone, items: r.items.map((i) => ({ name: i.name, sku: i.sku, colour: i.colour, qty: i.qty })) } };
+}

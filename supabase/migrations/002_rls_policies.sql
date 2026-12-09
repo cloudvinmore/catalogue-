@@ -1468,3 +1468,47 @@ grant execute on function public.dealer_reset_staff_device(uuid, text, text, int
 revoke all on function public.dealer_request_seats(int) from public, anon;
 grant execute on function public.dealer_request_seats(int) to authenticated;
 -- <<< 031:access
+
+-- >>> 032:access
+-- ---------------------------------------------------------------------
+-- Enquiries and lookbook shares: written only by the two functions above.
+-- ---------------------------------------------------------------------
+alter table public.dealer_enquiries enable row level security;
+revoke all on public.dealer_enquiries from public, anon, authenticated;
+grant select on public.dealer_enquiries to authenticated;
+grant select, insert, update, delete on public.dealer_enquiries to service_role;
+
+drop policy if exists dealer_enquiries_internal_select on public.dealer_enquiries;
+create policy dealer_enquiries_internal_select on public.dealer_enquiries for select to authenticated using (
+  app.session_ok() and (
+    app.can_approve_dealers()
+    or exists (select 1 from public.dealer_orgs o
+                where o.id = dealer_enquiries.dealer_org_id and o.salesperson_id = (select auth.uid()))
+  )
+);
+
+alter table public.lookbook_shares enable row level security;
+revoke all on public.lookbook_shares from public, anon, authenticated;
+grant select on public.lookbook_shares to authenticated;
+grant select, insert, update, delete on public.lookbook_shares to service_role;
+
+drop policy if exists lookbook_shares_select on public.lookbook_shares;
+create policy lookbook_shares_select on public.lookbook_shares for select to authenticated using (
+  app.session_ok() and (app.role()::text = 'super_admin' or prepared_by = (select auth.uid()))
+);
+
+-- ---------------------------------------------------------------------
+-- Older security fix: these views run with their owner's rights and Postgres lets a simple view be written through, so
+-- a login without manage_products could insert, update or delete products here. Read only, for everyone.
+-- ---------------------------------------------------------------------
+revoke all on public.products_public, public.product_variants_public, public.products_mrp from public, anon, authenticated;
+grant select on public.products_public, public.product_variants_public, public.products_mrp to authenticated;
+
+-- ---------------------------------------------------------------------
+-- Function privileges
+-- ---------------------------------------------------------------------
+revoke all on function public.log_dealer_enquiry(jsonb) from public, anon;
+grant execute on function public.log_dealer_enquiry(jsonb) to authenticated;
+revoke all on function public.log_lookbook_share(uuid[], text, text) from public, anon;
+grant execute on function public.log_lookbook_share(uuid[], text, text) to authenticated;
+-- <<< 032:access

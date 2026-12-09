@@ -1,5 +1,5 @@
 import 'server-only';
-import { jsPDF } from 'jspdf';
+import { GState, jsPDF } from 'jspdf';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
 import type { LookbookProduct } from '@/lib/lookbook-shared';
 import { loadPdfThumbs } from '@/lib/pdf/pdf-images';
@@ -12,6 +12,12 @@ export type LookbookMeta = {
   note?: string | null;
   salespersonName?: string | null;
   salespersonPhone?: string | null;
+  /** LB-YYYY-NNNN from log_lookbook_share: printed on the cover and in every footer. */
+  ref?: string | null;
+  /** Who prepared it: "INDFURN" staff or a dealer login. Printed as "by <name>". */
+  preparedBy?: string | null;
+  /** Dealer lookbooks only: "<Firm> · <Mobile> · <Date>" repeated diagonally on every page (a deterrent, not a control). */
+  watermark?: string | null;
 };
 
 type Rgb = [number, number, number];
@@ -80,6 +86,9 @@ export async function buildLookbookPdf(
   const cleanNote = meta.note ? safeEditorialText(meta.note).slice(0, 300) : '';
   const cleanSalesName = meta.salespersonName ? safeEditorialText(meta.salespersonName).slice(0, 80) : '';
   const cleanSalesPhone = meta.salespersonPhone ? safeEditorialText(meta.salespersonPhone).slice(0, 24) : '';
+  const cleanRef = meta.ref && /^LB-[0-9]{4}-[0-9]{4}$/.test(meta.ref) ? meta.ref : '';
+  const cleanBy = safeEditorialText(meta.preparedBy ?? cleanSalesName).slice(0, 80);
+  const cleanMark = meta.watermark ? safeEditorialText(meta.watermark).slice(0, 120) : '';
 
   doc.setProperties({
     title: cleanCustomer ? `INDFURN Lookbook · ${cleanCustomer}` : 'INDFURN Furniture Lookbook',
@@ -104,44 +113,59 @@ export async function buildLookbookPdf(
     return 1;
   };
 
-  /* ---- Page 1 Editorial Masthead ---- */
-  let y = M;
+  /* ---- Cover ---- */
   doc.setFillColor(...MAT);
-  doc.rect(0, 0, W, 38, 'F');
+  doc.rect(0, 0, W, H, 'F');
+  doc.setFillColor(...GOLD);
+  doc.rect(M, 52, 18, 0.9, 'F');
+  txt('INDFURN', M, 46, { size: 30, bold: true, color: INK });
+  txt('CURATED FURNITURE LOOKBOOK', M, 66, { size: 9, bold: true, color: GOLD });
+  txt(`${products.length} ${products.length === 1 ? 'selected piece' : 'selected pieces'}`, M, 76, { size: 20, bold: true, color: INK });
 
-  txt('INDFURN', M, y + 6, { size: 22, bold: true, color: INK });
-  txt('CURATED FURNITURE LOOKBOOK', M, y + 12, { size: 8, bold: true, color: GOLD });
-
-  txt(dateDisplay, RIGHT, y + 5, { size: 9, bold: true, color: INK, align: 'right' });
-  txt(`${products.length} ${products.length === 1 ? 'Selected Piece' : 'Selected Pieces'}`, RIGHT, y + 10, {
-    size: 8.5,
-    color: MUTED,
-    align: 'right',
-  });
-  if (cleanSalesName) {
-    const contact = cleanSalesPhone ? `${cleanSalesName}  ·  ${cleanSalesPhone}` : cleanSalesName;
-    txt(`Shared by ${contact}`, RIGHT, y + 15, { size: 8, color: INK_2, align: 'right' });
-  }
-
-  y = 44;
+  let cy = 92;
   if (cleanCustomer) {
-    txt('PREPARED FOR', M, y, { size: 7.5, bold: true, color: MUTED });
-    y += 4.5;
-    y += txt(cleanCustomer, M, y, { size: 13, bold: true, color: INK, maxW: CONTENT_W }) * 5.2;
+    txt('PREPARED FOR', M, cy, { size: 7.5, bold: true, color: MUTED });
+    cy += 6;
+    cy += txt(cleanCustomer, M, cy, { size: 15, bold: true, color: INK, maxW: CONTENT_W }) * 6.4;
+  }
+  if (cleanBy) {
+    cy += 3;
+    txt('PREPARED BY', M, cy, { size: 7.5, bold: true, color: MUTED });
+    cy += 6;
+    cy += txt(cleanBy, M, cy, { size: 12, color: INK_2, maxW: CONTENT_W }) * 5.4;
+    if (cleanSalesPhone) {
+      txt(cleanSalesPhone, M, cy, { size: 9.5, color: MUTED });
+      cy += 5;
+    }
   }
   if (cleanNote) {
-    const noteCount = txt(cleanNote, M, y, { size: 8.8, color: INK_2, maxW: CONTENT_W });
-    y += noteCount * 4.2 + 1;
-  }
-  if (cleanCustomer || cleanNote) {
-    doc.setDrawColor(...HAIR);
-    doc.setLineWidth(0.25);
-    doc.line(M, y, RIGHT, y);
-    y += 6;
+    cy += 5;
+    cy += txt(cleanNote, M, cy, { size: 9.5, color: INK_2, maxW: CONTENT_W - 20 }) * 4.6;
   }
 
+  // Up to four photos of the selection along the lower half of the cover.
+  const tileSize = (CONTENT_W - 3 * 5) / 4;
+  const coverTiles = products.filter((p) => p.heroUrl && thumbs.get(p.heroUrl)).slice(0, 4);
+  coverTiles.forEach((p, i) => {
+    const tx = M + i * (tileSize + 5);
+    const ty = H - 78;
+    doc.setFillColor(...SURFACE);
+    doc.roundedRect(tx, ty, tileSize, tileSize, 2, 2, 'F');
+    try {
+      doc.addImage(thumbs.get(p.heroUrl as string) as Uint8Array, 'JPEG', tx, ty, tileSize, tileSize);
+    } catch {
+      /* a photo that will not decode leaves the white tile */
+    }
+    doc.setDrawColor(...HAIR_STRONG);
+    doc.setLineWidth(0.2);
+    doc.roundedRect(tx, ty, tileSize, tileSize, 2, 2, 'D');
+  });
+
+  txt(dateDisplay, M, H - 30, { size: 9, bold: true, color: INK });
+  if (cleanRef) txt(`Ref ${cleanRef}`, RIGHT, H - 30, { size: 9, bold: true, color: INK, align: 'right' });
+
   /* ---- 2 Editorial Product Cards Per Page ---- */
-  const FOOTER_RESERVED = 18;
+  const FOOTER_RESERVED = 20;
   const CARD_GAP = 8;
 
   const drawProductCard = (p: LookbookProduct, cardY: number, cardH: number) => {
@@ -313,19 +337,17 @@ export async function buildLookbookPdf(
 
   // Layout cards cleanly: up to 2 products per page
   for (let i = 0; i < products.length; i += 2) {
-    if (i > 0) {
-      doc.addPage();
-      y = M;
-      txt('INDFURN', M, y + 4, { size: 11, bold: true, color: INK });
-      txt('CURATED FURNITURE LOOKBOOK', M + 22, y + 4, { size: 7.5, bold: true, color: GOLD });
-      if (cleanCustomer) {
-        txt(`Prepared for ${cleanCustomer}`, RIGHT, y + 4, { size: 8, color: MUTED, align: 'right' });
-      }
-      doc.setDrawColor(...HAIR);
-      doc.setLineWidth(0.2);
-      doc.line(M, y + 7, RIGHT, y + 7);
-      y += 13;
+    let y = M;
+    doc.addPage();
+    txt('INDFURN', M, y + 4, { size: 11, bold: true, color: INK });
+    txt('CURATED FURNITURE LOOKBOOK', M + 22, y + 4, { size: 7.5, bold: true, color: GOLD });
+    if (cleanCustomer) {
+      txt(`Prepared for ${cleanCustomer}`, RIGHT, y + 4, { size: 8, color: MUTED, align: 'right' });
     }
+    doc.setDrawColor(...HAIR);
+    doc.setLineWidth(0.2);
+    doc.line(M, y + 7, RIGHT, y + 7);
+    y += 13;
 
     const availableH = H - FOOTER_RESERVED - y;
     const cardH = Math.min(118, (availableH - CARD_GAP) / 2);
@@ -336,20 +358,32 @@ export async function buildLookbookPdf(
     }
   }
 
-  /* ---- Page Footer (ZERO prices) ---- */
+  /* ---- Footer and watermark (ZERO prices) ---- */
   const totalPages = doc.getNumberOfPages();
+  const footerLine = [cleanCustomer ? `Prepared for ${cleanCustomer} by ${cleanBy || 'INDFURN'}` : `Prepared by ${cleanBy || 'INDFURN'}`, dateDisplay, cleanRef ? `Ref ${cleanRef}` : '']
+    .filter(Boolean)
+    .join(' · ');
   for (let page = 1; page <= totalPages; page++) {
     doc.setPage(page);
+    if (cleanMark) {
+      doc.saveGraphicsState();
+      doc.setGState(new GState({ opacity: 0.09 }));
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13);
+      doc.setTextColor(60, 56, 50);
+      for (let gy = -20; gy < H + 120; gy += 46) {
+        for (let gx = -60; gx < W + 20; gx += 112) doc.text(cleanMark, gx + ((gy / 46) % 2 === 0 ? 0 : 56), gy, { angle: 30 });
+      }
+      doc.restoreGraphicsState();
+    }
     doc.setDrawColor(...HAIR);
     doc.setLineWidth(0.2);
-    doc.line(M, H - 14, RIGHT, H - 14);
-    txt('INDFURN Smart Collection · Specifications & finishes for reference. Formal quotation shared separately.', M, H - 9, {
-      size: 7.5,
-      color: MUTED,
-    });
-    txt(`Page ${page} of ${totalPages}`, RIGHT, H - 9, { size: 7.5, color: MUTED, align: 'right' });
+    doc.line(M, H - 15, RIGHT, H - 15);
+    txt('Specifications and finishes for reference. A formal quotation is shared separately.', M, H - 11.5, { size: 7, color: MUTED });
+    txt(footerLine, M, H - 7.5, { size: 7.5, color: INK_2, maxW: CONTENT_W - 24 });
+    txt(`Page ${page} of ${totalPages}`, RIGHT, H - 7.5, { size: 7.5, color: MUTED, align: 'right' });
   }
 
   const bytes = new Uint8Array(doc.output('arraybuffer'));
-  return { bytes, filename: `INDFURN-Lookbook-${istDay}.pdf` };
+  return { bytes, filename: cleanRef ? `INDFURN-Lookbook-${cleanRef}.pdf` : `INDFURN-Lookbook-${istDay}.pdf` };
 }

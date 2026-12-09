@@ -2,6 +2,8 @@ import 'server-only';
 import { createClient } from '@/lib/supabase/server';
 import { assertPriceFree, guardPricePayload } from '@/lib/price-guard';
 import { sanitizeSearch } from '@/lib/products';
+import { CURRENCY_TEXT_RE, dedupeUuids, sanitizeSpecs } from '@/lib/lookbook';
+import type { LookbookProduct } from '@/lib/lookbook-shared';
 import { alternateSearch, searchFilter } from '@/lib/search-normalize';
 import type { DisplayPrice, SearchHit, Swatch } from '@/lib/catalogue-shared';
 import type { Brand } from '@/lib/types';
@@ -224,5 +226,54 @@ export async function searchDealerProducts(term: string, limit = 8): Promise<Sea
       };
     }),
     'dealer search',
+  );
+}
+
+/**
+ * The dealer's lookbook: up to 12 products from the dealer views only, in the order asked. No price column is selected,
+ * so the result is price-free by construction (and passes assertPriceFree before it leaves).
+ */
+export async function loadDealerLookbookProducts(rawIds: string[]): Promise<LookbookProduct[]> {
+  const ids = dedupeUuids(rawIds);
+  if (!ids.length) return [];
+  const supabase = await createClient();
+  const [{ data: rows, error }, { data: variantRows, error: variantError }] = await Promise.all([
+    supabase.from('dealer_products').select('id, sku_code, name, brand, sub_brand, categories, description, specs, pieces_per_set').in('id', ids),
+    supabase.from('dealer_variants').select('product_id, color_name, color_hex, images, is_hero').in('product_id', ids).order('is_hero', { ascending: false }).order('variant_sku'),
+  ]);
+  if (error || variantError) throw new Error((error ?? variantError)!.message);
+
+  const variants = new Map<string, { color_name: string; color_hex: string | null; images: string[]; is_hero: boolean }[]>();
+  for (const v of (variantRows ?? []) as unknown as { product_id: string; color_name: string; color_hex: string | null; images: string[]; is_hero: boolean }[]) {
+    variants.set(v.product_id, [...(variants.get(v.product_id) ?? []), v]);
+  }
+  const hero = (id: string) => {
+    const vs = variants.get(id) ?? [];
+    return (vs.find((v) => v.is_hero && v.images.length) ?? vs.find((v) => v.images.length))?.images[0] ?? null;
+  };
+  const byId = new Map(((rows ?? []) as unknown as Record<string, unknown>[]).map((r) => [String(r.id), r]));
+  const ordered = ids.map((id) => byId.get(id)).filter((r): r is Record<string, unknown> => Boolean(r));
+  const urls = await signDealerImages(ordered.map((r) => hero(String(r.id))).filter((p): p is string => !!p));
+
+  return assertPriceFree(
+    ordered.map((r): LookbookProduct => {
+      const id = String(r.id);
+      const path = hero(id);
+      const description = typeof r.description === 'string' ? r.description.trim() : '';
+      return {
+        id,
+        sku_code: String(r.sku_code ?? ''),
+        name: String(r.name ?? ''),
+        brand: String(r.brand ?? 'GENERAL') as Brand,
+        sub_brand: typeof r.sub_brand === 'string' && r.sub_brand ? r.sub_brand : null,
+        categories: Array.isArray(r.categories) ? (r.categories as unknown[]).map((c) => String(c)).filter(Boolean) : [],
+        description: description && !CURRENCY_TEXT_RE.test(description) ? description : null,
+        pieces_per_set: Math.max(1, Number(r.pieces_per_set ?? 1)),
+        heroUrl: path ? (urls[path] ?? null) : null,
+        swatches: (variants.get(id) ?? []).map((v) => ({ name: v.color_name, hex: v.color_hex })),
+        specs: sanitizeSpecs(r.specs),
+      };
+    }),
+    'dealerLookbookProducts',
   );
 }

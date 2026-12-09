@@ -361,3 +361,14 @@ Blocks `031:schema` (mirrored into `001_initial_schema.sql`) and `031:access` (m
 **Functions**: approvers: `admin_set_dealer_pricing` (`DP` owner only), `admin_decide_seat_request`, `admin_set_dealer_person_active`, `admin_list_dealers` (now with pricing, seat request and team). Firm login: `dealer_list_team`, `dealer_invite_staff`, `dealer_decide_staff`, `dealer_set_staff_pricing`, `dealer_set_staff_active`, `dealer_reset_staff_device`, `dealer_request_seats`. Service role: `dealer_reserve_staff_code`; `register_dealer_from_invite` now handles `STAFF` invites. Switching a login off deletes its `auth_device_sessions` rows.
 
 **Changes**: `app.guard_profile_write` lets a firm owner approve and switch their own team; dealers no longer use the staff own-card path. Policy `dealer_rules_owner_select` is dropped (it exposed `custom_markup_override`).
+
+## `032_dealer_enquiries_lookbook.sql`
+Blocks `032:schema` (mirrored into `001_initial_schema.sql`) and `032:access` (mirrored into `002_rls_policies.sql`). Run after 031; run 030, 031, 032 again after re-running any earlier file.
+
+**Table** `dealer_enquiries` (RLS on; authenticated may only select, no insert / update / delete): `dealer_org_id`, `sent_by`, `target` `SALESPERSON` | `DEALER_OWNER`, `recipient_id`, `items` jsonb (1 to 20 lines of `product_id`, `variant_id`, `sku`, `name`, `colour`, `qty`; no price), `item_count`, `created_at`. Policy `dealer_enquiries_internal_select`: `app.session_ok()` and (an approver, or the firm's assigned salesperson).
+
+**Table** `lookbook_shares` (RLS on; select only): `ref` (unique, `LB-YYYY-NNNN`, numbered through `doc_sequences` prefix `LB` by `app.next_internal_number`, year in IST), `prepared_by`, `dealer_org_id` (null for staff), `customer_name`, `note`, `product_ids` (1 to 12), `created_at`. Policy `lookbook_shares_select`: owner reads all, anyone else their own.
+
+**Functions** (security definer, `search_path = ''`, authenticated only): `log_dealer_enquiry(p_items jsonb)` needs a usable dealer login (`app.dealer_org_id()`), checks every line against `dealer_products` / `dealer_variants` (client names, SKUs and prices are never trusted), stores it, and returns `{ id, target, name, phone, items }`: a `dealer_owner` reaches the firm's assigned active salesperson, a `dealer_staff` the firm's active owner. `log_lookbook_share(p_product_ids uuid[], p_customer text, p_note text)` for staff with `view_catalogue` or a dealer login; returns `{ ref }`.
+
+**Security fix** (older open task): `products_public`, `product_variants_public` and `products_mrp` run with their owner's rights and Postgres lets a simple view be written through, so any signed-in login could have inserted, updated or deleted products. 032 revokes all from public, anon and authenticated and grants select to authenticated only. The check row reads back `product_views_writable_expect_false`.

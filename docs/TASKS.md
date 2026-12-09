@@ -491,3 +491,13 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] typecheck, lint, build, cloud:sql
 - [ ] 031 pasted on Supabase Cloud and its check row read back (SQL not yet run against any database)
 - [ ] Not verified: any screen in a browser; payloads for each price policy; the probe against Cloud; deactivation signing a person out
+
+## Phase 2 Batch 3: dealer enquiry list, lookbook share log (Migration 032, 2026-12-09)
+- [x] 032: `dealer_enquiries`, `lookbook_shares`, `log_dealer_enquiry`, `log_lookbook_share`; mirrored into 001 / 002
+- [x] **Security task resolved**: write privileges revoked on `products_public`, `product_variants_public`, `products_mrp` (select only; the 032 check row reads it back)
+- [x] `src/lib/dealer/{enquiry-storage,enquiry-text}.ts`, `components/dealer/{enquiry-actions,enquiry-list}.tsx`, `/dealer/enquiry`; Send enquiry (WhatsApp), Call salesperson, Add to enquiry list on the dealer product page; Home link
+- [x] Lookbook PDF: cover, footer "Prepared for X by Y · date · Ref LB-…", diagonal watermark for dealers; staff route logs first; new `/api/dealer/lookbook-pdf` (price-free, watermarked)
+- [x] Recent enquiries on each firm's card in `/admin/dealers`
+- [x] typecheck, lint, build, cloud:sql
+- [ ] 032 pasted on Supabase Cloud and its check row read back (SQL not yet run against any database)
+- [ ] Not verified: WhatsApp text on Android / iPhone; sub-staff reaching the owner's number; a dealer PDF's watermark and ref against the `lookbook_shares` row; the PDF layout by eye

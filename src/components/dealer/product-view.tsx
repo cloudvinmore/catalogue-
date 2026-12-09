@@ -1,12 +1,11 @@
 import Link from 'next/link';
-import { ArrowLeft, MessageCircle, Phone } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
+import { EnquiryActions } from '@/components/dealer/enquiry-actions';
 import { DealerWatermark } from '@/components/dealer/watermark';
 import { PriceToggle } from '@/components/dealer/price-toggle';
 import { ProductShowcase } from '@/components/product-showcase';
-import { buttonVariants } from '@/components/ui/button';
 import type { DealerProduct } from '@/lib/dealer/catalogue';
 import type { DealerViewer } from '@/lib/dealer/viewer';
-import { whatsappLink } from '@/lib/money';
 import { specRows } from '@/lib/specs';
 
 /** Shared body of /dealer/products/[id] and /dealer/p/[sku]. `product` is already projected for this login. */
@@ -39,21 +38,12 @@ export function DealerProductView({ viewer, product, initialSku }: { viewer: Dea
         mode="sales"
         overlay={viewer.showPrices ? <DealerWatermark viewer={viewer} place="lightbox" /> : null}
         actions={
-          phone ? (
-            <>
-              <a
-                href={whatsappLink(phone, `Hello, this is ${me.full_name} from ${org.firm} (${me.code}). I am asking about ${product.name} (${product.sku_code}).`)}
-                target="_blank"
-                rel="noreferrer"
-                className={buttonVariants({ size: 'lg' })}
-              >
-                <MessageCircle aria-hidden /> Ask on WhatsApp
-              </a>
-              <a href={`tel:${phone.replace(/[^\d+]/g, '')}`} className={buttonVariants({ variant: 'outline', size: 'lg' })}>
-                <Phone aria-hidden /> Call salesperson
-              </a>
-            </>
-          ) : null
+          <EnquiryActions
+            product={{ id: product.id, sku_code: product.sku_code, name: product.name, variants: product.variants.map((v) => ({ id: v.id, variant_sku: v.variant_sku, color_name: v.color_name })) }}
+            initialSku={initialSku}
+            sender={{ firm: org.firm, name: me.full_name, code: me.code }}
+            salespersonPhone={phone}
+          />
         }
       />
 

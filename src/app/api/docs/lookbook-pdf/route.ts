@@ -63,10 +63,25 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: 'No active catalogue products matched that selection.' }, { status: 404, headers: noStore });
   }
 
+  // Log first: the reference is printed on the PDF, so every PDF handed out has a row.
+  const { data: logged, error: logError } = await supabase.rpc('log_lookbook_share', {
+    p_product_ids: products.map((p) => p.id),
+    p_customer: parsed.data.customerName ?? null,
+    p_note: parsed.data.note ?? null,
+  });
+  const ref = (logged as { ref?: string } | null)?.ref;
+  if (logError || !ref) {
+    console.error('[lookbook] log', logError?.message);
+    return NextResponse.json({ ok: false, error: 'Could not number this lookbook. Try again.' }, { status: 500, headers: noStore });
+  }
+
+  const staffName = (callerProfile?.full_name as string | null) ?? auth.profile.full_name;
   const { bytes, filename } = await buildLookbookPdf(products, {
+    ref,
+    preparedBy: staffName,
     customerName: parsed.data.customerName,
     note: parsed.data.note,
-    salespersonName: (callerProfile?.full_name as string | null) ?? auth.profile.full_name,
+    salespersonName: staffName,
     salespersonPhone: (callerProfile?.phone as string | null) ?? null,
   });
 

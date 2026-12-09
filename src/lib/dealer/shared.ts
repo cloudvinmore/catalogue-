@@ -113,6 +113,15 @@ export type DealerBlock = {
   ip_hint: string | null;
   created_at: string;
 };
+/** One logged enquiry (032), as INDFURN reads it on the dealer's card. Price-free. */
+export type DealerEnquiryRow = {
+  id: string;
+  at: string;
+  by: string;
+  target: 'SALESPERSON' | 'DEALER_OWNER';
+  lines: string[];
+};
+
 export type DealerOverview = { dealers: DealerRecord[]; salespeople: { id: string; name: string }[]; blocks: DealerBlock[] };
 
 /** An invite as shown once to the person who made it. The token is never part of the link or the WhatsApp text. */

@@ -4,6 +4,7 @@ import { ShieldAlert } from 'lucide-react';
 import { readSession } from '@/lib/auth/session';
 import { getHomeRouteForUser } from '@/lib/auth/permissions';
 import { IOS_INSTALL_NOTE } from '@/components/device-notes';
+import { ForgetEnquiry } from '@/components/dealer/forget-enquiry';
 import { DealerDoor } from '@/components/dealer/door';
 import { DealerLoginForm } from './login-form';
 
@@ -24,6 +25,7 @@ export default async function DealerLoginPage({ searchParams }: { searchParams: 
           <p>You were signed out. Your access or this phone’s registration has changed. Sign in again, or contact your INDFURN salesperson.</p>
         </div>
       ) : null}
+      <ForgetEnquiry />
       <DealerLoginForm startWithCode={code === '1'} />
     </DealerDoor>
   );
