@@ -36,6 +36,34 @@ export async function recordFailure(key: string, ip: string): Promise<void> {
   if (error) console.error('[auth] attempt not recorded', error.message);
 }
 
+/**
+ * Wrong passwords typed at the Present-mode exit: 5 in 15 minutes end the session (fail-closed). Counted in the same table as
+ * the sign-in limiter, so a server restart or a second server never resets it. Per person, not per address: whoever holds the
+ * tablet is the one guessing.
+ */
+export const PRESENT_EXIT_MAX_FAILURES = 5;
+export const presentExitKey = (uid: string) => `present-exit:${uid}`;
+
+/** Wrong exit passwords in the window, or null when the limiter could not be read (the caller refuses rather than guesses). */
+export async function presentExitFailures(uid: string): Promise<number | null> {
+  const { data, error } = await createAdminClient().rpc('auth_fail_count', { p_key: presentExitKey(uid), p_window_seconds: WINDOW_S });
+  if (error) {
+    console.error('[auth] present exit count failed', error.message);
+    return null;
+  }
+  return Number(data ?? 0);
+}
+
+/** Counts one wrong exit password; returns how many there are now in the window (null when it could not be recorded). */
+export async function recordPresentExitFailure(uid: string, ip: string): Promise<number | null> {
+  const { data, error } = await createAdminClient().rpc('auth_fail', { p_key: presentExitKey(uid), p_ip: ip });
+  if (error) {
+    console.error('[auth] present exit failure not recorded', error.message);
+    return null;
+  }
+  return Number(data ?? 0);
+}
+
 /** Clears every address's failures for the account (a correct sign-in, or an owner / manager password reset). */
 export async function clearFailures(key: string): Promise<void> {
   const { error } = await createAdminClient().rpc('auth_fail_clear', { p_key: clip(key) });

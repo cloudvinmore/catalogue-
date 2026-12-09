@@ -1,4 +1,3 @@
-import { Suspense } from 'react';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { can, isDealerRole, isInternalRole } from '@/lib/auth/roles';
@@ -13,13 +12,13 @@ import { manageNav, navPlacement, primaryNav, sideExtraNav } from '@/lib/nav';
 import { draftItemCount } from '@/lib/orders';
 import { BrandThemeScope } from '@/components/brand-theme-scope';
 import { ShortlistBar, ShortlistProvider, ShortlistSpacer } from '@/components/shortlist';
-import { StopPresenting } from '@/components/stop-presenting';
-import { TopBarMark } from '@/components/top-bar-mark';
+import { PresentBar } from '@/components/present-bar';
 import { BottomNav } from '@/components/nav-links';
 import { NavProgress } from '@/components/nav-progress';
 import { PasskeyPrompt } from '@/components/passkey-prompt';
 import { PendingCountProvider } from '@/components/pending-count';
 import { getPendingCounts } from '@/lib/pending';
+import { PRESENT_EXPIRED_PATH } from '@/lib/present-shared';
 import { TopBar } from '@/components/top-bar';
 
 export const dynamic = 'force-dynamic';
@@ -36,24 +35,18 @@ export default async function InternalLayout({ children }: { children: React.Rea
   if (viewer.profile.mustChangePassword) redirect('/change-password');
   const { profile } = viewer;
   const canViewCatalogue = canAccess(profile, 'view_catalogue');
-  // Present mode: the screen faces a customer. Only the brand mark and "Stop presenting" around the page: no dock, customer
-  // strip, search, shortlist or counts (and nothing queried for them).
+  // Present mode: the screen faces a customer and is locked to one brand pool. Around the page there is only the present bar (the
+  // brand mark, a quiet note, search in that pool, Exit with a password): no dock, customer strip, price switch, shortlist, codes or
+  // account menu, and nothing queried for them. A presentation past its signed 4 hours ends the session (fail-closed).
   if (viewer.present) {
+    if (viewer.present.expired) redirect(PRESENT_EXPIRED_PATH);
+    const presentChips = canViewCatalogue ? await getCategoryChips(viewer.present.brand) : [];
     return (
-      <BrandThemeScope view={brand} lockView={!brandSplitAllowed(viewer)} className="min-h-dvh bg-paper transition-colors duration-300">
+      <BrandThemeScope view={brand} lockView className="min-h-dvh bg-paper transition-colors duration-300">
         <NavProgress />
         <PendingCountProvider initial={null}>
           <ShortlistProvider enabled={false}>
-            <header className="glass sticky top-0 z-30 border-b border-line/70">
-              <div className="mx-auto flex h-14 w-full max-w-[1440px] items-center justify-between gap-3 px-4 md:px-8 lg:px-12">
-                <div className="min-w-0 overflow-hidden">
-                  <Suspense fallback={null}>
-                    <TopBarMark view={brand} />
-                  </Suspense>
-                </div>
-                <StopPresenting />
-              </div>
-            </header>
+            <PresentBar brand={viewer.present.brand} prices={viewer.present.prices} categories={presentChips} expiresAt={viewer.present.expiresAt} />
             <main className="mx-auto w-full max-w-[1440px] px-4 pt-6 pb-16 md:px-8 md:pt-8 lg:px-12">
               <OfflineStrip />
               <DraftKeeper userId={profile.id} ownerDoor={profile.role === 'super_admin'}>

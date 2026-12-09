@@ -5,7 +5,7 @@ import { BRAND_COOKIE, parseBrandView } from '@/lib/catalogue-shared';
 import { safeNextPath } from '@/lib/utils';
 import { contentSecurityPolicy } from '@/lib/csp';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
-import { PRESENT_COOKIE, PRESENT_VALUE_RE, presentAllows } from '@/lib/present-shared';
+import { PRESENT_COOKIE, PRESENT_EXPIRED_PATH, parsePresentCookie, presentAllows } from '@/lib/present-shared';
 
 /** A picture file at the root of public/ (never a page or an API path). */
 const PUBLIC_PICTURE = /^\/[^/]+\.(jpe?g|png|webp)$/i;
@@ -157,14 +157,27 @@ async function handle(request: NextRequest): Promise<NextResponse> {
     return redirect;
   }
 
-  // Present mode: a screen facing a customer opens the catalogue and products only. The signature is checked where it counts
-  // (getViewer, on the server); here the cookie can only close doors, so its shape and expiry are enough.
-  const presented = userId ? PRESENT_VALUE_RE.exec(request.cookies.get(PRESENT_COOKIE)?.value ?? '') : null;
-  if (presented && Number(presented[2]) > Date.now() / 1000 && !presentAllows(pathname) && !isPublic(pathname) && !PUBLIC_PICTURE.test(pathname)) {
-    if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'Stop presenting to use this.' }, { status: 403 });
-    const redirect = redirectTo(request, '/catalogue');
-    response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
-    return redirect;
+  // Present mode: a screen facing a customer opens the catalogue, product pages and the search behind them, nothing else. The
+  // signature is checked where it counts (getViewer, on the server); here the cookie can only close doors, so its shape, its
+  // person (it names the user id it was made for) and its expiry are enough. Sign-in doors and pictures are public and skip this.
+  const cookie = userId ? parsePresentCookie(request.cookies.get(PRESENT_COOKIE)?.value) : null;
+  const presented = cookie && cookie.uid === userId ? cookie : null;
+  if (presented && !isPublic(pathname) && !PUBLIC_PICTURE.test(pathname)) {
+    // A Server Action is a POST to the page it was called from: allowed pages let it through, any other page refuses it as JSON.
+    const answersJson = pathname.startsWith('/api/') || request.headers.has('next-action');
+    if (presented.expiry <= Date.now() / 1000 && pathname !== PRESENT_EXPIRED_PATH) {
+      // Fail closed: a presentation past its 4 hours ends the session (the handler signs out) instead of unlocking the staff screens.
+      if (answersJson) return NextResponse.json({ error: 'Present mode ended. Sign in again.' }, { status: 401 });
+      const redirect = redirectTo(request, PRESENT_EXPIRED_PATH);
+      response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
+      return redirect;
+    }
+    if (!presentAllows(pathname)) {
+      if (answersJson) return NextResponse.json({ error: 'Exit Present mode to use this.' }, { status: 403 });
+      const redirect = redirectTo(request, '/catalogue');
+      response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
+      return redirect;
+    }
   }
 
   const gate = userId ? gateFor(pathname) : undefined;
@@ -186,8 +199,9 @@ async function handle(request: NextRequest): Promise<NextResponse> {
     }
   }
 
-  // Remember the presented brand pool so search/category links keep it (M4 sets it per customer).
-  if (pathname === '/catalogue') {
+  // Remember the presented brand pool so search/category links keep it (M4 sets it per customer). A presented screen is locked to
+  // its own pool and never changes the remembered one.
+  if (pathname === '/catalogue' && !presented) {
     const brand = parseBrandView(request.nextUrl.searchParams.get('brand')); // also takes ?brand=vesla / wonderwud; stored as the enum value
     if (brand && request.cookies.get(BRAND_COOKIE)?.value !== brand) {
       response.cookies.set(BRAND_COOKIE, brand, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 12 * 60 * 60 });

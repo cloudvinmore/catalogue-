@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getSessionProfile } from '@/lib/auth/session';
 import { getActiveCustomer } from '@/lib/customer-session';
 import { getPresentMode } from '@/lib/present';
-import type { PresentPrices } from '@/lib/present-shared';
+import type { PresentState } from '@/lib/present-shared';
 import { isB2B, isMrpOnlySegment, type ActiveCustomer } from '@/lib/customer-shared';
 import { canAccess } from '@/lib/auth/permissions';
 import { assertPriceFree, guardPricePayload, type PriceAccess } from '@/lib/price-guard';
@@ -57,15 +57,18 @@ export type Viewer = {
   priceLocked: boolean;
   /** Why it is locked: the customer's segment, no view_dp, or the screen is facing a customer. */
   lockReason: 'segment' | 'no_dp' | 'present' | null;
-  /** Present (mirror) mode: the screen is facing a customer, showing MRP or no price. Null in the normal staff view. */
-  present: PresentPrices | null;
+  /**
+   * Present (mirror) mode: the screen is facing a customer, locked to ONE brand pool and showing MRP or no price. Null in the
+   * normal staff view. Everything that reads the catalogue takes its pool from here, never from `?brand=` or the brand cookie.
+   */
+  present: PresentState | null;
 };
 
 export const getViewer = cache(async (): Promise<Viewer | null> => {
   const profile = await getSessionProfile();
   if (!profile) return null;
   let priced = canAccess(profile, 'view_mrp');
-  const present = await getPresentMode();
+  const present = await getPresentMode(profile.id);
   const canDp = canAccess(profile, 'view_dp'); // never true without view_mrp, never for warehouse / production (SQL ceiling)
   let priceMode: PriceMode | null = null;
   let customer: ActiveCustomer | null = null;
@@ -92,7 +95,7 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
   }
   // Present mode wins over everything above: MRP-only columns, or the price-free views, whatever the customer or cookie says.
   if (present) {
-    if (present === 'none') priced = false;
+    if (present.prices === 'none') priced = false;
     priceMode = priced ? 'mrp' : null;
     priceLocked = true;
     lockReason = 'present';
@@ -105,8 +108,15 @@ export function brandSplitAllowed(viewer: Viewer): boolean {
   return !viewer.customer || isB2B(viewer.customer.segment);
 }
 
+/** The brands a presented screen may show (its locked pool, General included where the pool says so), or undefined when nothing is locked. */
+export function presentBrands(viewer: Viewer | null): Brand[] | undefined {
+  return viewer?.present ? brandsForView(viewer.present.brand) : undefined;
+}
+
 export async function getBrandView(param?: string): Promise<BrandView> {
   const viewer = await getViewer();
+  // Present mode: the pool the screen was locked to, whatever ?brand= or the remembered cookie say.
+  if (viewer?.present) return viewer.present.brand;
   // Ignores ?brand= and the remembered cookie while a retail or architect visit is active.
   if (viewer?.customer && isMrpOnlySegment(viewer.customer.segment)) return 'BOTH';
   return parseBrandView(param) ?? parseBrandView((await cookies()).get(BRAND_COOKIE)?.value) ?? DEFAULT_BRAND_VIEW;
@@ -147,7 +157,9 @@ async function variantMatches(supabase: Awaited<ReturnType<typeof createClient>>
   return (data ?? []) as { product_id: string; variant_sku: string }[];
 }
 
-export const getCategoryChips = cache(async (view?: BrandView): Promise<CategoryChip[]> => {
+export const getCategoryChips = cache(async (askedView?: BrandView): Promise<CategoryChip[]> => {
+  // A presented screen counts categories of its locked pool only, whatever view was asked for.
+  const view = (await getViewer())?.present?.brand ?? askedView;
   const supabase = await createClient();
   const { data } = await supabase.rpc('catalogue_categories', view ? { p_brands: brandsForView(view) } : {});
   return ((data ?? []) as { category: string; products: number }[]).map((r) => ({ category: r.category, products: Number(r.products) }));
@@ -160,10 +172,12 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
   const supabase = await createClient();
   const source = pricedSource(viewer);
   const cols = viewer.priced && viewer.priceMode ? `${CARD_COLS}, ${priceCols(viewer.priceMode)}` : CARD_COLS;
+  // Present mode: the locked pool, even if a caller asked for another one.
+  const view = viewer.present ? viewer.present.brand : query.view;
 
   const run = async (term: string) => {
     const matches = term ? await variantMatches(supabase, term) : [];
-    let q = supabase.from(source).select(cols).in('brand', brandsForView(query.view)).limit(query.limit + 1);
+    let q = supabase.from(source).select(cols).in('brand', brandsForView(view)).limit(query.limit + 1);
     if (query.sort !== 'name') q = q.order('updated_at', { ascending: false }).order('created_at', { ascending: false });
     q = q.order('name').order('id'); // a bulk import shares one timestamp: keep "Show more" stable
     if (source !== 'products_public') q = q.eq('is_active', true);
@@ -237,6 +251,7 @@ export async function getCompareProducts(viewer: Viewer, rawIds: string[]): Prom
     : 'id, sku_code, name, brand, sub_brand, categories, specs, pieces_per_set';
 
   let q = supabase.from(source).select(cols).in('id', ids);
+  if (viewer.present) q = q.in('brand', brandsForView(viewer.present.brand));
   if (source !== 'products_public') q = q.eq('is_active', true);
   if (source === 'products') q = q.eq('publish_status', 'PUBLISHED');
 
@@ -315,6 +330,8 @@ export async function getProductDetail(viewer: Viewer, productId: string): Promi
     : supabase.from('products_public').select(DETAIL_COLS).eq('id', productId);
   // A product still waiting for photos or a price is not a catalogue page for anyone, the owner included.
   if (priced && pricedSource(viewer) === 'products') productQuery = productQuery.eq('publish_status', 'PUBLISHED');
+  // Present mode: a product outside the locked pool is not found, so no row (and no photo or colour) of it is ever read for the screen.
+  if (viewer.present) productQuery = productQuery.in('brand', brandsForView(viewer.present.brand));
   const variantQuery = priced
     ? supabase.from('product_variants').select('id, variant_sku, color_name, color_hex, is_hero, images, is_active, price_delta').eq('product_id', productId)
     : supabase.from('product_variants_public').select('id, variant_sku, color_name, color_hex, is_hero, images, is_active').eq('product_id', productId);
@@ -370,16 +387,18 @@ type HitRow = { id: string; sku_code: string; name: string; brand: Brand };
  * name, category, tag); when nothing does, a typo-tolerant pass runs (search_products_fuzzy: "Stanly" finds Stanley).
  * `colours: true` adds each hit's active colours (SKU, name, swatch, photo) so the claim form can pick one without a sticker.
  */
-export async function searchProducts(term: string, limit = 8, opts: { colours?: boolean } = {}): Promise<SearchHit[]> {
+export async function searchProducts(term: string, limit = 8, opts: { colours?: boolean; /** Only these brands (Present mode's locked pool). */ brands?: Brand[] } = {}): Promise<SearchHit[]> {
   let t = sanitizeSearch(term);
   if (t.length < 2) return [];
   const supabase = await createClient();
   const find = async (word: string) => {
     const found = await variantMatches(supabase, word);
-    const { data } = await supabase
+    let q = supabase
       .from('products_public')
       .select('id, sku_code, name, brand')
-      .or(searchFilter(word, found.map((m) => m.product_id)))
+      .or(searchFilter(word, found.map((m) => m.product_id)));
+    if (opts.brands) q = q.in('brand', opts.brands);
+    const { data } = await q
       // Newest first: only `limit` suggestions come back, and a just-published product must be among them.
       .order('updated_at', { ascending: false })
       .order('name')
@@ -397,8 +416,12 @@ export async function searchProducts(term: string, limit = 8, opts: { colours?: 
     }
   }
   if (!rows.length && t.length >= 3) {
-    const { data: fuzzy } = await supabase.rpc('search_products_fuzzy', { p_term: t, p_limit: limit });
-    rows = ((fuzzy ?? []) as HitRow[]).map(({ id, sku_code, name, brand }) => ({ id, sku_code, name, brand }));
+    // The function has no brand argument: with a locked pool ask for its maximum (20) and keep only the pool's own.
+    const { data: fuzzy } = await supabase.rpc('search_products_fuzzy', { p_term: t, p_limit: opts.brands ? 20 : limit });
+    rows = ((fuzzy ?? []) as HitRow[])
+      .filter((r) => !opts.brands || opts.brands.includes(r.brand))
+      .slice(0, limit)
+      .map(({ id, sku_code, name, brand }) => ({ id, sku_code, name, brand }));
   }
   if (!rows.length) return [];
 

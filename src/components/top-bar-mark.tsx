@@ -2,13 +2,48 @@
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { isBrandThemedPath, parseBrandView } from '@/lib/catalogue-shared';
+import { isBrandThemedPath, parseBrandView, type BrandTheme } from '@/lib/catalogue-shared';
 import { useBrandThemeOverride } from '@/components/brand-theme-sync';
 
 
 /**
- * Brand mark for the top bar: spaced-caps `VESLA` with a terracotta dot and its caption and `Wonderwud` with its brass dot
- * (both in the display serif), and the `INDFURN` wordmark (`font-wordmark`) elsewhere (every screen size: there is no sidebar logo).
+ * The mark itself: spaced-caps `VESLA` with a terracotta dot and its caption, `Wonderwud` with its brass dot (both in the display
+ * serif), and the `INDFURN` wordmark (`font-wordmark`) for everything else. `locked` (a presented screen) sends every mark to the
+ * plain catalogue, which is the only place a locked screen can go.
+ */
+export function BrandMark({ theme, locked = false }: { theme: BrandTheme; locked?: boolean }) {
+  if (theme === 'vesla') {
+    return (
+      <Link href={locked ? '/catalogue' : '/catalogue?brand=WESTLA'} translate="no" className="inline-flex h-11 items-center gap-2.5 text-ink" aria-label="VESLA collection">
+        <span className="size-2 shrink-0 rounded-full bg-primary" aria-hidden />
+        <span className="font-display text-[19px] font-semibold tracking-[0.24em] uppercase sm:text-xl">VESLA</span>
+        <span className="hidden border-l border-line pl-2.5 text-[10px] font-semibold tracking-[0.18em] text-ink-2 uppercase sm:inline">
+          Vividly Modern
+        </span>
+      </Link>
+    );
+  }
+  if (theme === 'wonderwud') {
+    return (
+      <Link href={locked ? '/catalogue' : '/catalogue?brand=WONDERWOOD'} translate="no" className="inline-flex h-11 items-center gap-2.5 text-ink" aria-label="Wonderwud collection">
+        <span className="size-2 shrink-0 rounded-full bg-gold" aria-hidden />
+        <span className="font-display text-[23px] font-semibold tracking-[-0.01em]">Wonderwud</span>
+        <span className="hidden border-l border-line pl-2.5 text-[10px] font-semibold tracking-[0.18em] text-ink-2 uppercase sm:inline">
+          Natural character
+        </span>
+      </Link>
+    );
+  }
+  return (
+    <Link href={locked ? '/catalogue' : '/'} translate="no" className="font-wordmark inline-flex h-11 items-center pl-[0.2em] text-[18px] text-ink max-[439px]:pl-0 max-[439px]:text-[15px] max-[439px]:tracking-[0.14em]" aria-label={locked ? 'INDFURN catalogue' : 'INDFURN home'}>
+      INDFURN
+    </Link>
+  );
+}
+
+/**
+ * Brand mark for the top bar: follows the screen's own brand theme (every screen size: there is no sidebar logo).
+ * The staff top bar only; a presented screen draws `BrandMark` straight from its locked pool.
  */
 export function TopBarMark({ view }: { view: string }) {
   const pathname = usePathname();
@@ -21,31 +56,5 @@ export function TopBarMark({ view }: { view: string }) {
     ? 'default'
     : override ?? ((fromUrl ?? view) === 'WESTLA' ? 'vesla' : (fromUrl ?? view) === 'WONDERWOOD' ? 'wonderwud' : 'default');
 
-  if (effectiveTheme === 'vesla') {
-    return (
-      <Link href="/catalogue?brand=WESTLA" translate="no" className="inline-flex h-11 items-center gap-2.5 text-ink" aria-label="VESLA collection">
-        <span className="size-2 shrink-0 rounded-full bg-primary" aria-hidden />
-        <span className="font-display text-[19px] font-semibold tracking-[0.24em] uppercase sm:text-xl">VESLA</span>
-        <span className="hidden border-l border-line pl-2.5 text-[10px] font-semibold tracking-[0.18em] text-ink-2 uppercase sm:inline">
-          Vividly Modern
-        </span>
-      </Link>
-    );
-  }
-  if (effectiveTheme === 'wonderwud') {
-    return (
-      <Link href="/catalogue?brand=WONDERWOOD" translate="no" className="inline-flex h-11 items-center gap-2.5 text-ink" aria-label="Wonderwud collection">
-        <span className="size-2 shrink-0 rounded-full bg-gold" aria-hidden />
-        <span className="font-display text-[23px] font-semibold tracking-[-0.01em]">Wonderwud</span>
-        <span className="hidden border-l border-line pl-2.5 text-[10px] font-semibold tracking-[0.18em] text-ink-2 uppercase sm:inline">
-          Natural character
-        </span>
-      </Link>
-    );
-  }
-  return (
-    <Link href="/" translate="no" className="font-wordmark inline-flex h-11 items-center pl-[0.2em] text-[18px] text-ink max-[439px]:pl-0 max-[439px]:text-[15px] max-[439px]:tracking-[0.14em]" aria-label="INDFURN home">
-      INDFURN
-    </Link>
-  );
+  return <BrandMark theme={effectiveTheme} />;
 }

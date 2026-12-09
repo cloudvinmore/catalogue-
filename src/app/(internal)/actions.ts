@@ -1,16 +1,24 @@
 'use server';
 
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
+import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { isHttpsRequest } from '@/lib/customer-session';
 import { revalidatePath } from 'next/cache';
-import { authorizePermission } from '@/lib/auth/session';
+import { lockSession } from '@/app/login/actions';
+import { authorizePermission, getSessionProfile } from '@/lib/auth/session';
 import { canAccess } from '@/lib/auth/permissions';
-import { PRICE_MODE_COOKIE, type PriceMode } from '@/lib/catalogue-shared';
+import { employeeEmail } from '@/lib/auth/employee';
+import { isInternalRole } from '@/lib/auth/roles';
+import { PRESENT_EXIT_MAX_FAILURES, clearFailures, presentExitFailures, presentExitKey, recordPresentExitFailure } from '@/lib/auth/attempts';
+import { BRAND_VIEWS, PRICE_MODE_COOKIE, type BrandView, type PriceMode } from '@/lib/catalogue-shared';
+import { isMrpOnlySegment } from '@/lib/customer-shared';
 import { getViewer } from '@/lib/catalogue';
+import { SUPABASE_ANON_KEY, SUPABASE_URL, assertPublicEnv } from '@/lib/env';
 import { logPriceAudit } from '@/lib/price-audit';
-import { clearPresentMode, startPresentMode } from '@/lib/present';
+import { clearPresentMode, getPresentMode, startPresentMode } from '@/lib/present';
 import type { PresentPrices } from '@/lib/present-shared';
+import { clientIp } from '@/lib/rate-limit';
 import type { ActionResult } from '@/lib/utils';
 
 /** Presentation toggle for people with view_mrp: MRP only (customer-safe) or DP + MRP (dealer view, needs view_dp). */
@@ -21,7 +29,7 @@ export async function setPriceMode(mode: PriceMode): Promise<ActionResult> {
   if (mode === 'dealer' && !canAccess(auth.profile, 'view_dp')) return { ok: false, error: 'Dealer price is not available for your account.' };
   const viewer = await getViewer();
   if (viewer?.priceLocked && mode === 'dealer') {
-    return { ok: false, error: viewer.lockReason === 'present' ? 'Stop presenting to switch to dealer price.' : 'Dealer price is not shown to retail buyers and architects.' };
+    return { ok: false, error: viewer.lockReason === 'present' ? 'Exit Present mode to switch to dealer price.' : 'Dealer price is not shown to retail buyers and architects.' };
   }
 
   (await cookies()).set(PRICE_MODE_COOKIE, mode, {
@@ -36,22 +44,89 @@ export async function setPriceMode(mode: PriceMode): Promise<ActionResult> {
   return { ok: true };
 }
 
+const BeginPresenting = z.object({ brand: z.enum(BRAND_VIEWS), prices: z.enum(['mrp', 'none']) });
+
 /**
- * Present (mirror) mode for a screen turned towards a customer. Starting needs view_mrp; anyone signed in on the tablet may
- * stop it (no PIN). Starting also drops the price view to MRP, so stopping never jumps straight back to dealer price.
+ * Turns the screen to a customer, locked to ONE brand pool (VESLA or Wonderwud with General, General alone, or all brands).
+ * Needs view_catalogue and view_mrp. A retail or architect visit is always the whole catalogue (the split is a dealer choice).
+ * It also drops the price view to MRP, so leaving never jumps straight back to dealer price. It refuses while a lock is already
+ * on: the pool of a presented screen can never be widened from the screen itself. Leaving takes `exitPresentMode`.
  */
-export async function setPresentMode(on: boolean, prices: PresentPrices = 'mrp'): Promise<ActionResult> {
+export async function beginPresenting(brand: BrandView, prices: PresentPrices = 'mrp'): Promise<ActionResult> {
   const auth = await authorizePermission('view_catalogue');
   if (!auth.ok) return auth;
-  const parsed = z.object({ on: z.boolean(), prices: z.enum(['mrp', 'none']) }).safeParse({ on, prices });
+  const parsed = BeginPresenting.safeParse({ brand, prices });
   if (!parsed.success) return { ok: false, error: 'Unknown presentation setting.' };
-  if (parsed.data.on) {
-    if (!canAccess(auth.profile, 'view_mrp')) return { ok: false, error: 'Present mode is not available for your account.' };
-    await startPresentMode(parsed.data.prices);
-    (await cookies()).set(PRICE_MODE_COOKIE, 'mrp', { httpOnly: true, sameSite: 'lax', secure: await isHttpsRequest(), path: '/', maxAge: 12 * 60 * 60 });
-  } else {
-    await clearPresentMode();
+  if (!canAccess(auth.profile, 'view_mrp')) return { ok: false, error: 'Present mode is not available for your account.' };
+  const viewer = await getViewer();
+  if (viewer?.present) return { ok: false, error: 'This screen is already presenting. Exit first.' };
+  const pool: BrandView = viewer?.customer && isMrpOnlySegment(viewer.customer.segment) ? 'BOTH' : parsed.data.brand;
+
+  await startPresentMode({ uid: auth.profile.id, brand: pool, prices: parsed.data.prices });
+  (await cookies()).set(PRICE_MODE_COOKIE, 'mrp', { httpOnly: true, sameSite: 'lax', secure: await isHttpsRequest(), path: '/', maxAge: 12 * 60 * 60 });
+  revalidatePath('/', 'layout');
+  return { ok: true };
+}
+
+export type ExitPresentResult =
+  | { ok: true }
+  | { ok: false; error: string; attemptsLeft?: number; signedOut?: undefined }
+  /** The session was ended (too many wrong passwords, or the presentation timed out): go to `redirectTo`. */
+  | { ok: false; error: string; signedOut: true; redirectTo: string };
+
+/** The session ends for this device only (like Lock now): present cookie, visit and registered session go; the next sign-in starts clean. */
+async function endPresentSession(uid: string, error: string): Promise<ExitPresentResult> {
+  await clearFailures(presentExitKey(uid));
+  const { redirect } = await lockSession('/', 'manual'); // clears the present cookie and the visit, ends this device's session, picks the right door
+  return { ok: false, error, signedOut: true, redirectTo: redirect };
+}
+
+/**
+ * Leaves Present mode. The person at the tablet types the password of the account that is signed in; it is checked against
+ * Supabase Auth on a throwaway client that stores no cookie, so the registered session (migration 034) is never touched. A wrong
+ * password is counted; the fifth in 15 minutes ends the session instead (fail-closed). A presentation past its 4 hours ends the
+ * session too, rather than silently handing the staff screens back.
+ */
+export async function exitPresentMode(password: string): Promise<ExitPresentResult> {
+  const profile = await getSessionProfile();
+  if (!profile || !isInternalRole(profile.role)) {
+    return { ok: false, error: 'Your session has ended. Sign in again.', signedOut: true, redirectTo: '/login?expired=1' };
   }
+  const present = await getPresentMode(profile.id);
+  if (!present) {
+    // Nothing is locked for this person (no cookie, or one that is not theirs): just make sure no stale one stays.
+    await clearPresentMode();
+    revalidatePath('/', 'layout');
+    return { ok: true };
+  }
+  if (present.expired) return endPresentSession(profile.id, 'The presentation time ran out. Sign in to continue.');
+
+  const typed = z.string().min(1).max(200).safeParse(password);
+  if (!typed.success) return { ok: false, error: 'Enter your password.' };
+  if (!profile.employee_code) return { ok: false, error: 'Your account has no employee ID. Ask the owner to reset your password.' };
+
+  const failures = await presentExitFailures(profile.id);
+  if (failures === null) return { ok: false, error: 'Could not check your password right now. Try again.' };
+  if (failures >= PRESENT_EXIT_MAX_FAILURES) return endPresentSession(profile.id, 'Too many wrong passwords. Sign in to continue.');
+
+  assertPublicEnv();
+  const check = createSupabaseClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  const { data, error } = await check.auth.signInWithPassword({ email: employeeEmail(profile.employee_code), password: typed.data });
+  const verified = !error && data.user?.id === profile.id;
+  // Discard the throwaway session (scope 'local' = that one session only; the person's own signed-in session is a different one).
+  if (data?.session) await check.auth.signOut({ scope: 'local' });
+
+  if (!verified) {
+    const used = (await recordPresentExitFailure(profile.id, clientIp(await headers()))) ?? failures + 1;
+    const left = PRESENT_EXIT_MAX_FAILURES - used;
+    if (left <= 0) return endPresentSession(profile.id, 'Too many wrong passwords. Sign in to continue.');
+    return { ok: false, error: 'Incorrect password', attemptsLeft: left };
+  }
+
+  await clearFailures(presentExitKey(profile.id));
+  await clearPresentMode();
   revalidatePath('/', 'layout');
   return { ok: true };
 }

@@ -2561,13 +2561,13 @@ async function main() {
       await svc.from('orders_quotes').update({ status: 'CANCELLED' }).eq('id', added.out.orderId ?? '');
 
       // Present mode (Batch 3B): an unsigned cookie changes no price view; a cookie of its shape only closes staff doors
-      const forged = `${salesCk}; ${b2bVisit}; indfurn_present=present:mrp:4102444800.forged`;
+      const forged = `${salesCk}; ${b2bVisit}; indfurn_present=present:mrp:BOTH:00000000-0000-4000-8000-000000000000:4102444800.forged`;
       const forgedRes = await call('/catalogue?brand=BOTH', { cookie: forged });
       const forgedHtml = await forgedRes.text();
       const forgedOrders = await call('/orders', { cookie: forged });
       check(
         'P2 an unsigned present cookie never presents (price switch stays) and can only close /orders',
-        forgedHtml.includes('aria-label="Price view"') && !forgedHtml.includes('Stop presenting') && forgedOrders.status >= 300 && forgedOrders.status < 400,
+        forgedHtml.includes('aria-label="Price view"') && !forgedHtml.includes('Exit Present mode') && forgedOrders.status >= 300 && forgedOrders.status < 400,
         { orders: forgedOrders.status },
       );
     }

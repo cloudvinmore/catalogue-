@@ -1,16 +1,54 @@
 // Present (mirror) mode: the parts the middleware, server and browser all read. No secrets and no Node imports.
+import { BRAND_VIEWS, type BrandView } from '@/lib/catalogue-shared';
 
 export const PRESENT_COOKIE = 'indfurn_present';
 export type PresentPrices = 'mrp' | 'none';
-export const PRESENT_MAX_AGE_S = 12 * 60 * 60;
+
+/** The signed expiry: after 4 hours the screen stops presenting by SIGNING THE PERSON OUT, never by quietly unlocking. */
+export const PRESENT_TTL_S = 4 * 60 * 60;
+/**
+ * How long the browser keeps the cookie. Longer than the signed expiry on purpose: a cookie the browser drops by itself would
+ * unlock the staff app without a password, while one that is kept but past its signed expiry is seen and ends the session.
+ */
+export const PRESENT_COOKIE_MAX_AGE_S = 30 * 24 * 60 * 60;
+
+/** Where an expired present cookie is ended (a route handler: it must clear cookies and sign out). */
+export const PRESENT_EXPIRED_PATH = '/auth/present-expired';
 
 /**
- * `present:<mrp|none>:<expiry>.<signature>`. Colons keep it unlike the visit cookie, so neither can ever pass as the other.
+ * `present:<mrp|none>:<brand pool>:<user id>:<expiry>.<signature>`. The colons keep it unlike the visit cookie, so neither can
+ * ever pass as the other. The user id ties it to the person who started it; the pool is the ONE catalogue the screen may show.
  */
-export const PRESENT_VALUE_RE = /^present:(mrp|none):(\d+)\.([\w-]+)$/;
+const PRESENT_VALUE_RE = new RegExp(`^present:(mrp|none):(${BRAND_VIEWS.join('|')}):([0-9a-f-]{36}):(\\d+)\\.([\\w-]+)$`);
 
-/** The screens a presented tablet may open. Everything else (orders, customers, admin, account, quotes) is closed. */
+export type PresentCookie = { prices: PresentPrices; brand: BrandView; uid: string; /** Unix seconds. */ expiry: number; mac: string };
+
+/** The cookie's parts by shape only (nothing is verified here: the server checks the signature, the middleware may only close doors). */
+export function parsePresentCookie(raw: string | undefined | null): PresentCookie | null {
+  const m = PRESENT_VALUE_RE.exec(raw ?? '');
+  return m ? { prices: m[1] as PresentPrices, brand: m[2] as BrandView, uid: m[3], expiry: Number(m[4]), mac: m[5] } : null;
+}
+
+/** The text that is signed. */
+export const presentBody = (c: Omit<PresentCookie, 'mac'>) => `present:${c.prices}:${c.brand}:${c.uid}:${c.expiry}`;
+
+/** What a verified cookie means for this request. `expired` still locks the screen; the shell then ends the session. */
+export type PresentState = { prices: PresentPrices; brand: BrandView; /** Unix seconds. */ expiresAt: number; expired: boolean };
+
+/** What the confirm shows: the pool exactly as the screen will lock to it (General always rides along with VESLA and Wonderwud). */
+export const PRESENT_POOL_LABEL: Record<BrandView, string> = {
+  WESTLA: 'VESLA (+ General)',
+  WONDERWOOD: 'Wonderwud (+ General)',
+  BOTH: 'All brands',
+  GENERAL: 'General',
+};
+
+/**
+ * The only screens a presented tablet may open: the catalogue, product pages (including a scanned sticker), the search behind
+ * the top bar and the page that ends an expired presentation. Everything else (Home, customers, orders, admin, account, scan,
+ * kiosk, complaints, pickup) closes. Sign-in doors and the static pictures are public and never reach this rule.
+ */
 export function presentAllows(pathname: string): boolean {
-  if (['/', '/catalogue', '/kiosk', '/login', '/owner/login', '/auth/device-check', '/change-password', '/api/search'].includes(pathname)) return true;
-  return ['/products/', '/p/', '/api/auth/', '/api/webauthn/'].some((p) => pathname.startsWith(p));
+  if (pathname === '/catalogue' || pathname === '/api/search' || pathname === PRESENT_EXPIRED_PATH) return true;
+  return pathname.startsWith('/products/') || pathname.startsWith('/p/');
 }

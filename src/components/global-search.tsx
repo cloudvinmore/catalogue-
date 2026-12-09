@@ -16,8 +16,10 @@ const catHref = (c: string) => `/catalogue?cat=${encodeURIComponent(c)}`;
 /**
  * Top-bar search. Focus shows category keyword chips; typing (≥2 chars) shows live matches
  * by name, SKU, colour SKU, category or tag. Enter opens the full catalogue results.
+ * `present` (a screen facing a customer): no product codes in the box or the list and no QR scanner shortcut; the server
+ * already limits the answers to the screen's locked brand pool.
  */
-export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
+export function GlobalSearch({ categories, present = false }: { categories: CategoryChip[]; present?: boolean }) {
   const router = useRouter();
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -122,7 +124,7 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
                   type="search"
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
-                  placeholder="Name, SKU, colour or category"
+                  placeholder={present ? 'Name, colour or category' : 'Name, SKU, colour or category'}
                   aria-label="Search products"
                   role="combobox"
                   aria-autocomplete="list"
@@ -147,14 +149,16 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
                   </button>
                 ) : null}
               </div>
-              <Link
-                href="/scan"
-                onClick={close}
-                aria-label="Scan a QR code"
-                className="flex size-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:bg-tint"
-              >
-                <ScanLine className="size-[18px]" strokeWidth={1.6} />
-              </Link>
+              {present ? null : (
+                <Link
+                  href="/scan"
+                  onClick={close}
+                  aria-label="Scan a QR code"
+                  className="flex size-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:bg-tint"
+                >
+                  <ScanLine className="size-[18px]" strokeWidth={1.6} />
+                </Link>
+              )}
             </div>
 
             <div id="global-search-results" className="mt-3 max-h-[60dvh] overflow-y-auto">
@@ -184,13 +188,15 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
                           >
                             Clear search
                           </button>
-                          <Link href="/scan" onClick={close} className="press inline-flex h-11 items-center gap-2 rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink hover:bg-tint">
-                            <ScanLine className="size-4" aria-hidden /> Scan QR
-                          </Link>
+                          {present ? null : (
+                            <Link href="/scan" onClick={close} className="press inline-flex h-11 items-center gap-2 rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink hover:bg-tint">
+                              <ScanLine className="size-4" aria-hidden /> Scan QR
+                            </Link>
+                          )}
                         </>
                       }
                     >
-                      Check the spelling, or try a SKU, colour or one of these categories.
+                      {present ? 'Check the spelling, or try a colour or one of these categories.' : 'Check the spelling, or try a SKU, colour or one of these categories.'}
                     </EmptyState>
                   ) : (
                     <ul className="divide-y divide-line">
@@ -207,7 +213,7 @@ export function GlobalSearch({ categories }: { categories: CategoryChip[] }) {
                             <span className="min-w-0 flex-1">
                               <span className="block truncate text-sm font-semibold text-ink">{h.name}</span>
                               <span className="block text-xs text-muted tabular-nums">
-                                {h.matchedVariant ?? h.sku_code} · {formatBrandLabel(h.brand)}
+                                {present ? formatBrandLabel(h.brand) : `${h.matchedVariant ?? h.sku_code} · ${formatBrandLabel(h.brand)}`}
                               </span>
                             </span>
                           </Link>

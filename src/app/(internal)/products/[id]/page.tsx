@@ -20,11 +20,13 @@ export default async function ProductRoute({
   const [{ id }, { color }, viewer] = await Promise.all([params, searchParams, getViewer()]);
   if (!viewer) redirect('/login');
   if (!canAccess(viewer.profile, 'view_catalogue')) redirect('/?denied=1');
-  if (!z.string().uuid().safeParse(id).success) notFound();
+  // A presented screen never shows a 404 or a product outside its locked pool: it goes back to its catalogue.
+  const missing: () => never = () => (viewer.present ? redirect('/catalogue') : notFound());
+  if (!z.string().uuid().safeParse(id).success) missing();
 
   const detail = await getProductDetail(viewer, id);
-  if (!detail) notFound();
-  const theme = themeForView(detail.brand === 'WESTLA' ? 'WESTLA' : detail.brand === 'WONDERWOOD' ? 'WONDERWOOD' : 'BOTH');
+  if (!detail) missing();
+  const theme = viewer.present ? themeForView(viewer.present.brand) : themeForView(detail.brand === 'WESTLA' ? 'WESTLA' : detail.brand === 'WONDERWOOD' ? 'WONDERWOOD' : 'BOTH');
   return (
     <>
       <BrandThemeSync theme={theme} override />

@@ -42,6 +42,25 @@ async function chooserPreviews(viewer: Viewer): Promise<Record<(typeof CHOOSER_V
   return Object.fromEntries(entries) as Record<(typeof CHOOSER_VIEWS)[number], ChooserPreview>;
 }
 
+/** The collection's own caption and, for VESLA and Wonderwud, the note that General products ride along. Nothing for the other pools. */
+function BrandNote({ view }: { view: BrandView }) {
+  if (view !== 'WESTLA' && view !== 'WONDERWOOD') return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+      {view === 'WESTLA' ? (
+        <span translate="no" className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.12em] text-primary uppercase">
+          <span className="size-1.5 rounded-full bg-primary" aria-hidden /> Vividly Modern
+        </span>
+      ) : (
+        <span translate="no" className="inline-flex items-center gap-1.5 rounded-full border border-gold/25 bg-gold-soft px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.12em] text-gold-ink uppercase">
+          <span className="size-1.5 rounded-full bg-gold" aria-hidden /> Natural character
+        </span>
+      )}
+      <span>Includes General products.</span>
+    </div>
+  );
+}
+
 export default async function CataloguePage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
   const [viewer, view] = await Promise.all([getViewer(), getBrandView(sp.brand)]);
@@ -52,25 +71,26 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
   const q = sp.q?.trim().slice(0, 60) || undefined;
   const cat = sp.cat?.trim().slice(0, 60) || undefined;
   const sort: CatalogueSort = sp.sort === 'name' ? 'name' : 'newest';
+  // A presented screen is locked to its pool (getBrandView already returned it): no chooser, no brand rail, ?brand= ignored.
+  const presenting = viewer.present !== null;
   // Quick-reference mode: nobody is being presented to and no catalogue was picked or searched yet, so ask which one to browse.
-  const split = brandSplitAllowed(viewer);
+  const split = !presenting && brandSplitAllowed(viewer);
   const choosing = split && !viewer.customer && !sp.brand && !sp.sort && !q && !cat;
   // A search, the list under the chooser or "View all" must not hide new stock behind a remembered brand: all brands
-  // unless one is in the address.
-  const listView: BrandView = !sp.brand && (q || choosing || (sp.sort && !viewer.customer)) ? 'BOTH' : view;
+  // unless one is in the address. Never while presenting: the locked pool is the whole catalogue there.
+  const listView: BrandView = !presenting && !sp.brand && (q || choosing || (sp.sort && !viewer.customer)) ? 'BOTH' : view;
   const [{ cards, hasMore }, categories, previews] = await Promise.all([
     listCatalogue(viewer, { view: listView, q, category: cat, limit, sort }),
     getCategoryChips(listView),
     choosing ? chooserPreviews(viewer) : null,
   ]);
-  const presenting = viewer.present !== null;
   const showPriceToggle = Boolean(!presenting && viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
   const showVisitHint = Boolean(!presenting && !viewer.customer && canOpen(viewer.profile, '/customers/new'));
-  const heading = !split ? 'All products' : choosing ? 'Catalogue' : BRAND_VIEW_LABEL[listView];
+  const heading = presenting ? BRAND_VIEW_LABEL[listView] : !split ? 'All products' : choosing ? 'Catalogue' : BRAND_VIEW_LABEL[listView];
 
   const href = (patch: Partial<Search>) => {
     const next = new URLSearchParams();
-    const merged = { brand: listView as string, q, cat, sort: sort === 'name' ? sort : undefined, ...patch };
+    const merged = { brand: presenting ? undefined : (listView as string), q, cat, sort: sort === 'name' ? sort : undefined, ...patch };
     for (const [k, v] of Object.entries(merged)) if (v) next.set(k, String(v));
     return `/catalogue?${next.toString()}`;
   };
@@ -110,26 +130,14 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
         </div>
       </div>
 
-      {!split ? null : choosing ? (
+      {presenting ? (
+        <BrandNote view={listView} />
+      ) : !split ? null : choosing ? (
         <CatalogueChooser current={view} previews={previews} />
       ) : (
         <div className="flex flex-col gap-2">
           <BrandSwitcher current={listView} items={BRAND_SWITCH_ITEMS.map((v) => ({ view: v.view, label: BRAND_VIEW_LABEL[v.view], href: href({ brand: v.view }), dot: v.dot }))} />
-          {listView === 'WESTLA' || listView === 'WONDERWOOD' ? (
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-              {listView === 'WESTLA' ? (
-                <span translate="no" className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.12em] text-primary uppercase">
-                  <span className="size-1.5 rounded-full bg-primary" aria-hidden /> Vividly Modern
-                </span>
-              ) : null}
-              {listView === 'WONDERWOOD' ? (
-                <span translate="no" className="inline-flex items-center gap-1.5 rounded-full border border-gold/25 bg-gold-soft px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.12em] text-gold-ink uppercase">
-                  <span className="size-1.5 rounded-full bg-gold" aria-hidden /> Natural character
-                </span>
-              ) : null}
-              <span>Includes General products.</span>
-            </div>
-          ) : null}
+          <BrandNote view={listView} />
         </div>
       )}
 

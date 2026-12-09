@@ -151,26 +151,11 @@ function ToolPill({ action }: { action: Action }) {
   );
 }
 
-/** Present mode: the furniture only. No names, queues, customers, figures or tools. */
-async function PresentingHome({ viewer }: { viewer: Viewer }) {
-  if (!can(viewer.profile, 'catalogue')) return null;
-  const view = await getBrandView();
-  const hero = await getHeroBannerSlides(view);
-  return (
-    <div className="flex flex-col gap-6">
-      {brandSplitAllowed(viewer) ? <HomeBrandSwitcher view={view} /> : null}
-      <HomeHero view={view} slides={hero.slides} delayMs={hero.delayMs} />
-      <Suspense fallback={<RecentSkeleton />}>
-        <RecentSection viewer={viewer} />
-      </Suspense>
-    </div>
-  );
-}
-
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {
   const [{ denied }, viewer] = await Promise.all([searchParams, getViewer()]);
   if (!viewer) redirect('/login');
-  if (viewer.present) return <PresentingHome viewer={viewer} />;
+  // A presented screen has no Home: it is locked to its catalogue (middleware sends it there; this is the second lock).
+  if (viewer.present) redirect('/catalogue');
   const { profile } = viewer;
   const first = profile.full_name.split(/\s+/)[0];
   const roleSubtitle = profile.designation ?? ROLE_LABEL[profile.role];

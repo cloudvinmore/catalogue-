@@ -2,16 +2,19 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { ChevronDown, EyeOff, LayoutGrid, MonitorPlay, Presentation } from 'lucide-react';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { ChevronDown, EyeOff, LayoutGrid, Loader2, MonitorPlay, Presentation } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import { setPresentMode } from '@/app/(internal)/actions';
+import { beginPresenting } from '@/app/(internal)/actions';
 import { showFlash } from '@/components/flash';
 import { SETTLE } from '@/components/motion/presets';
 import { NavIcon } from '@/components/nav-links';
+import { Sheet } from '@/components/sheet';
+import { Button } from '@/components/ui/button';
+import { parseBrandView, type BrandView } from '@/lib/catalogue-shared';
 import { autoKioskOn, KIOSK_RETURN_KEY, setAutoKiosk } from '@/lib/kiosk-shared';
 import { isActive, type NavItem } from '@/lib/nav';
-import { presentAllows, type PresentPrices } from '@/lib/present-shared';
+import { PRESENT_POOL_LABEL, type PresentPrices } from '@/lib/present-shared';
 import { cn } from '@/lib/utils';
 
 /**
@@ -19,12 +22,33 @@ import { cn } from '@/lib/utils';
  * and the "Manage" pages (admin for the owner; Products, QR stickers and Staff photos for catalogue and media editors). Same on
  * every screen size, since the sidebar is gone. Lists only what `navPlacement` puts here, which already follows the person's flags.
  * With `kiosk` (view_catalogue) it also launches the Showroom Kiosk and holds this device's auto-start switch.
- * With `present` (view_mrp too) it starts Present mode, with MRP or without prices.
+ * With `present` (view_mrp too) it starts Present mode, with MRP or without prices: a one-step confirm names the catalogue the
+ * screen will be locked to (`presentPool`, or the `?brand=` on the catalogue page; `poolFixed` for a retail or architect visit, which
+ * is always the whole catalogue) before anything is locked.
  */
-export function ShellMenu({ more, manage, kiosk = false, present = false }: { more: NavItem[]; manage: NavItem[]; kiosk?: boolean; present?: boolean }) {
+export function ShellMenu({
+  more,
+  manage,
+  kiosk = false,
+  present = false,
+  presentPool = 'BOTH',
+  poolFixed = false,
+}: {
+  more: NavItem[];
+  manage: NavItem[];
+  kiosk?: boolean;
+  present?: boolean;
+  presentPool?: BrandView;
+  poolFixed?: boolean;
+}) {
   const pathname = usePathname();
+  const params = useSearchParams();
   const [open, setOpen] = useState(false);
+  const [choice, setChoice] = useState<PresentPrices>('mrp');
+  const [confirming, setConfirming] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  // The pool as the person sees it now: the catalogue's own ?brand= (the remembered cookie can lag a tap behind), else the remembered one.
+  const pool: BrandView = poolFixed ? 'BOTH' : (pathname === '/catalogue' ? parseBrandView(params.get('brand')) : null) ?? presentPool;
   const label = manage.length ? 'Manage' : 'More';
   const current = [...more, ...manage].some((i) => isActive(i, pathname));
 
@@ -98,12 +122,21 @@ export function ShellMenu({ more, manage, kiosk = false, present = false }: { mo
             className="absolute top-full right-0 z-50 mt-2 max-h-[70dvh] w-64 origin-top-right divide-y divide-line overflow-y-auto overscroll-contain rounded-card border border-line bg-surface p-1.5 shadow-float"
           >
             {group(more.length || kiosk ? 'Manage' : null, manage)}
-            {present ? <PresentGroup /> : null}
+            {present ? (
+              <PresentGroup
+                onPick={(prices) => {
+                  setOpen(false);
+                  setChoice(prices);
+                  setConfirming(true);
+                }}
+              />
+            ) : null}
             {kiosk ? <KioskGroup /> : null}
             {group(manage.length || kiosk ? 'Go to' : null, more)}
           </m.div>
         ) : null}
       </AnimatePresence>
+      {present ? <PresentConfirm open={confirming} prices={choice} pool={pool} onClose={() => setConfirming(false)} /> : null}
     </div>
   );
 }
@@ -113,22 +146,8 @@ const PRESENT_CHOICES: { prices: PresentPrices; label: string; Icon: typeof EyeO
   { prices: 'none', label: 'Present without prices', Icon: EyeOff },
 ];
 
-/** Turn the screen to the customer. A full page load afterwards, so nothing loaded for staff stays in the browser's router. */
-function PresentGroup() {
-  const [busy, setBusy] = useState(false);
-
-  async function present(prices: PresentPrices) {
-    setBusy(true);
-    try {
-      const res = await setPresentMode(true, prices);
-      if (!res.ok) throw new Error(res.error);
-      window.location.replace(presentAllows(window.location.pathname) ? window.location.pathname + window.location.search : '/catalogue');
-    } catch {
-      setBusy(false);
-      showFlash('Could not start Present mode. Check the connection and try again.');
-    }
-  }
-
+/** The two ways to start. Each opens the confirm; nothing is locked until "Start presenting". */
+function PresentGroup({ onPick }: { onPick: (prices: PresentPrices) => void }) {
   return (
     <div className="py-1">
       <p className="micro px-3 pt-1.5 pb-1 text-muted">Present mode</p>
@@ -136,15 +155,54 @@ function PresentGroup() {
         <button
           key={prices}
           type="button"
-          disabled={busy}
-          onClick={() => void present(prices)}
-          className="flex min-h-11 w-full items-center gap-3 rounded-field px-3 text-left text-sm font-medium text-ink-2 transition-colors hover:bg-tint/70 hover:text-ink disabled:opacity-60"
+          onClick={() => onPick(prices)}
+          className="flex min-h-11 w-full items-center gap-3 rounded-field px-3 text-left text-sm font-medium text-ink-2 transition-colors hover:bg-tint/70 hover:text-ink"
         >
           <Icon className="size-[18px]" strokeWidth={1.6} aria-hidden />
           {label}
         </button>
       ))}
     </div>
+  );
+}
+
+/**
+ * The one-step confirm: it says exactly which catalogue the screen locks to, then turns it to the customer. A full page load
+ * afterwards (to the catalogue, the only place a locked screen starts), so nothing loaded for staff stays in the browser's router.
+ */
+function PresentConfirm({ open, prices, pool, onClose }: { open: boolean; prices: PresentPrices; pool: BrandView; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+
+  async function start() {
+    setBusy(true);
+    try {
+      const res = await beginPresenting(pool, prices);
+      if (!res.ok) throw new Error(res.error);
+      window.location.replace('/catalogue');
+    } catch {
+      setBusy(false);
+      showFlash('Could not start Present mode. Check the connection and try again.');
+    }
+  }
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={`Lock Present mode to ${PRESENT_POOL_LABEL[pool]}?`}
+      note={`The screen shows only this catalogue ${prices === 'mrp' ? 'with MRP' : 'without prices'}. Leaving needs your password.`}
+      focusField={false}
+    >
+      <div className="flex gap-2">
+        <Button variant="outline" className="flex-1" onClick={onClose} disabled={busy}>
+          Cancel
+        </Button>
+        <Button className="flex-1" onClick={() => void start()} disabled={busy}>
+          {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Presentation aria-hidden />}
+          Start presenting
+        </Button>
+      </div>
+    </Sheet>
   );
 }
 

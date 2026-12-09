@@ -13,8 +13,8 @@ import { PendingButton } from '@/components/pending-count';
 import { canAccess, pendingTabs } from '@/lib/auth/permissions';
 import { canOpen, type NavItem } from '@/lib/nav';
 import { TopBarMark } from '@/components/top-bar-mark';
-import type { CategoryChip, PriceMode } from '@/lib/catalogue-shared';
-import type { ActiveCustomer } from '@/lib/customer-shared';
+import { parseBrandView, type CategoryChip, type PriceMode } from '@/lib/catalogue-shared';
+import { isMrpOnlySegment, type ActiveCustomer } from '@/lib/customer-shared';
 import { ROLE_LABEL, type SessionProfile } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -88,7 +88,14 @@ export function TopBar({
               <MonitorPlay className="size-[18px]" strokeWidth={1.8} aria-hidden />
             </Link>
           ) : null}
-          <ShellMenu more={more} manage={manage} kiosk={profile.permissions.view_catalogue} present={profile.permissions.view_catalogue && canAccess(profile, 'view_mrp')} />
+          <ShellMenu
+            more={more}
+            manage={manage}
+            kiosk={profile.permissions.view_catalogue}
+            present={profile.permissions.view_catalogue && canAccess(profile, 'view_mrp')}
+            presentPool={parseBrandView(brand) ?? 'BOTH'}
+            poolFixed={customer ? isMrpOnlySegment(customer.segment) : false}
+          />
           <AccountMenu avatarUrl={profile.avatarUrl} fullName={profile.full_name} role={ROLE_LABEL[profile.role]} department={profile.department} />
           <form action={signOut}>
             <button type="submit" aria-label="Sign out" title="Sign out" className="press-sm flex size-11 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-tint/70 hover:text-ink">
