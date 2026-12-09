@@ -75,7 +75,7 @@ export async function saveHeroBanner(view: unknown, slide: unknown): Promise<Act
   if (!v.success) return { ok: false, error: 'Unknown banner.' };
   const parsed = heroSlideSchema.safeParse(slide);
   if (!parsed.success || !validPathFor(v.data, parsed.data.path) || (parsed.data.kind === 'video' && !validPathFor(v.data, parsed.data.posterPath))) {
-    return { ok: false, error: 'That file is not valid. Use a landscape image or video between 1:1 and 3:1.' };
+    return { ok: false, error: 'That file is not valid. Use a photo or video between 100 and 12000 px, not thinner than 1:4 or wider than 6:1.' };
   }
   const meta: HeroSlideMeta = parsed.data;
   const { path } = meta;

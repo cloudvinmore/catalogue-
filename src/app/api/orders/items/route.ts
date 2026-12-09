@@ -9,11 +9,12 @@ import { addItemSchema } from '@/lib/validation/order';
  * derived on the server from the database and the customer's segment. Extra keys (even a forged price) are dropped.
  */
 export async function POST(req: Request) {
-  const g = await guardSalesRoute(req, { bucket: 'order-items', limit: 120 });
+  // The permission check, the viewer (session + active customer) and the body read start together; getViewer shares the cached
+  // session read with the guard, so this is one round trip instead of two. The guard's answer still comes first.
+  const [g, viewer, body] = await Promise.all([guardSalesRoute(req, { bucket: 'order-items', limit: 120 }), getViewer(), req.json().catch(() => null)]);
   if (!g.ok) return g.res;
-  const parsed = addItemSchema.safeParse(await req.json().catch(() => null));
+  const parsed = addItemSchema.safeParse(body);
   if (!parsed.success) return json({ ok: false, error: 'Check the quantity and discount.' }, 400);
-  const viewer = await getViewer();
   if (!viewer) return json({ ok: false, error: 'Your session has ended. Sign in again.' }, 401);
   if (viewer.present) return json({ ok: false, error: 'Stop presenting before adding to a quote.' }, 403);
   try {

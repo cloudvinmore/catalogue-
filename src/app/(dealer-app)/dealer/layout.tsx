@@ -6,6 +6,7 @@ import { getDealerContext } from '@/lib/dealer/context';
 import { DEALER_METADATA } from '@/lib/dealer/metadata';
 import { DEALER_TERMS_VERSION } from '@/lib/dealer/shared';
 import { DealerDock } from '@/components/dealer/dock';
+import { NavProgress } from '@/components/nav-progress';
 import { Button } from '@/components/ui/button';
 import { dealerSignOut } from './actions';
 
@@ -21,6 +22,7 @@ export default async function DealerAppLayout({ children }: { children: React.Re
 
   return (
     <div className="min-h-dvh bg-paper">
+      <NavProgress />
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-surface focus:px-4 focus:py-2">
         Skip to content
       </a>

@@ -1,43 +1,64 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, ChevronLeft, ChevronRight, Loader2, Move } from 'lucide-react';
 import { focalPosition, heroFrame, type HeroBreakpoint } from '@/lib/catalogue-shared';
 import { cn } from '@/lib/utils';
 import type { BannerSlideItem } from './banner-manager';
 
-/** A typical screen for each size: the hero's width there and its height limits in pixels (68vh, 56vh, 520px). */
-const SCREENS: { bp: HeroBreakpoint; label: string; width: number; maxPx: number; preview: string }[] = [
-  { bp: 'phone', label: 'Phone', width: 343, maxPx: 552, preview: 'max-w-[260px]' },
-  { bp: 'tablet', label: 'Tablet', width: 704, maxPx: 573, preview: 'max-w-full' },
-  { bp: 'desktop', label: 'Desktop', width: 525, maxPx: 520, preview: 'max-w-[420px]' },
+/**
+ * A typical screen per size: the hero's width there and the viewport height its `vh` limits read from.
+ * Tablet is a portrait iPad, desktop a 1280 px window.
+ */
+const SCREENS: { bp: HeroBreakpoint; label: string; width: number; viewportH: number; wrap: string }[] = [
+  { bp: 'tablet', label: 'Tablet', width: 704, viewportH: 1024, wrap: 'w-full' },
+  { bp: 'desktop', label: 'Desktop', width: 1232, viewportH: 800, wrap: 'w-full' },
+  { bp: 'phone', label: 'Phone', width: 343, viewportH: 812, wrap: 'w-full max-w-[300px]' },
 ];
-const clamp = (n: number) => Math.min(100, Math.max(0, Math.round(n)));
+/** The slim bar under the stage on tablet and desktop is 60 px tall at full size (py-2 around 44 px controls). */
+const BAR_PX = 60;
+const QUICK: { label: string; fy: number }[] = [
+  { label: 'Top', fy: 20 },
+  { label: 'Center', fy: 50 },
+  { label: 'Bottom', fy: 80 },
+];
 const STEP = 5;
+const SAVE_DELAY_MS = 450;
+const clamp = (n: number) => Math.min(100, Math.max(0, Math.round(n)));
+
+/** The height the real page gives the stage at this width, so the crop shown is the crop people see. */
+function stageHeight(bp: HeroBreakpoint, width: number, viewportH: number) {
+  const f = heroFrame(bp);
+  const max = f.maxHUnit === 'vh' ? (viewportH * f.maxHValue) / 100 : f.maxHValue;
+  return Math.min(max, Math.max(f.minH, width / f.aspect));
+}
+
+type SaveResult = { ok: true } | { ok: false; error: string };
+type Status = { state: 'idle' } | { state: 'saving' } | { state: 'saved' } | { state: 'error'; text: string };
 
 /**
- * How the selected slide is cropped on each screen, with the safe area, and the focal point: tap (or use the arrow keys) to say
- * which part must stay in view. The frame shape follows the first slide, as on Home.
+ * Live framing editor. The preview is the Home hero at tablet, desktop or phone size, with the same fixed stage and slim bar;
+ * the pin is the part of the photo that stays in view when the stage crops it. Drag the pin or tap the photo to move it.
  */
 export function BannerPreview({
-  first,
   slide,
-  label,
-  onFocus,
+  name,
+  index,
+  total,
+  onSave,
 }: {
-  first: BannerSlideItem;
   slide: BannerSlideItem;
-  label: string;
-  onFocus: (path: string, fx: number, fy: number) => void;
+  name: string;
+  index: number;
+  total: number;
+  /** Saves the focal point (the parent applies it to its own list at once and undoes it when this fails). */
+  onSave: (path: string, fx: number, fy: number) => Promise<SaveResult>;
 }) {
-  const [bp, setBp] = useState<HeroBreakpoint>('phone');
-  const screen = SCREENS.find((s) => s.bp === bp)!;
-  const frame = heroFrame(first, bp);
-  // The height the real page would give this frame, so the crop shown is the crop people see.
-  const height = Math.min(screen.maxPx, Math.max(frame.minH, screen.width / frame.aspect));
+  const [bp, setBp] = useState<HeroBreakpoint>('tablet');
 
   return (
-    <div className="flex flex-col gap-2.5">
-      <div role="radiogroup" aria-label={`${label} preview size`} className="inline-flex self-start rounded-full border border-line bg-surface p-0.5">
+    <div className="flex flex-col gap-3">
+      <div role="radiogroup" aria-label="Preview size" className="inline-flex self-start rounded-full border border-line bg-surface p-0.5">
         {SCREENS.map((s) => (
           <button
             key={s.bp}
@@ -45,54 +66,261 @@ export function BannerPreview({
             role="radio"
             aria-checked={bp === s.bp}
             onClick={() => setBp(s.bp)}
-            className={cn('h-11 rounded-full px-4 text-xs font-semibold', bp === s.bp ? 'bg-primary text-on-primary' : 'text-ink-2 hover:text-ink')}
+            className={cn(
+              'h-11 rounded-full px-4 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+              bp === s.bp ? 'bg-primary text-on-primary' : 'text-ink-2 hover:text-ink',
+            )}
           >
             {s.label}
           </button>
         ))}
       </div>
-
-      <button
-        type="button"
-        aria-label={`Focal point ${slide.fx}% across, ${slide.fy}% down. Tap the photo, or use the arrow keys, to move it.`}
-        onClick={(e) => {
-          if (e.detail === 0) return; // keyboard "click": arrows move the point instead
-          const r = e.currentTarget.getBoundingClientRect();
-          onFocus(slide.path, clamp(((e.clientX - r.left) / r.width) * 100), clamp(((e.clientY - r.top) / r.height) * 100));
-        }}
-        onKeyDown={(e) => {
-          const move = { ArrowLeft: [-STEP, 0], ArrowRight: [STEP, 0], ArrowUp: [0, -STEP], ArrowDown: [0, STEP] }[e.key];
-          if (!move) return;
-          e.preventDefault();
-          onFocus(slide.path, clamp(slide.fx + move[0]), clamp(slide.fy + move[1]));
-        }}
-        style={{ aspectRatio: screen.width / height }}
-        className={cn('relative w-full cursor-crosshair touch-manipulation overflow-hidden rounded-panel border border-line bg-tint', screen.preview)}
-      >
-        {slide.kind === 'video' ? (
-          <video
-            src={slide.url}
-            poster={slide.posterUrl ?? undefined}
-            muted
-            loop
-            autoPlay
-            playsInline
-            preload="metadata"
-            aria-hidden
-            className="pointer-events-none size-full object-cover"
-            style={{ objectPosition: focalPosition(slide) }}
-          />
-        ) : (
-          <img src={slide.url} alt="" width={slide.w} height={slide.h} draggable={false} className="size-full object-cover" style={{ objectPosition: focalPosition(slide) }} />
-        )}
-        <span aria-hidden className="pointer-events-none absolute inset-[15%] rounded-field border border-dashed border-line-strong" />
-        <span
-          aria-hidden
-          className="pointer-events-none absolute size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-on-scrim bg-primary shadow-float"
-          style={{ left: `${slide.fx}%`, top: `${slide.fy}%` }}
-        />
-      </button>
-      <p className="text-xs text-muted">Tap the part that must stay in view. The dashed box is the safe area.</p>
+      <Framer key={slide.path} slide={slide} name={name} index={index} total={total} bp={bp} onSave={onSave} />
     </div>
+  );
+}
+
+function Framer({
+  slide,
+  name,
+  index,
+  total,
+  bp,
+  onSave,
+}: {
+  slide: BannerSlideItem;
+  name: string;
+  index: number;
+  total: number;
+  bp: HeroBreakpoint;
+  onSave: (path: string, fx: number, fy: number) => Promise<SaveResult>;
+}) {
+  const screen = SCREENS.find((s) => s.bp === bp)!;
+  const height = stageHeight(bp, screen.width, screen.viewportH);
+  const showBar = bp !== 'phone';
+
+  const [pos, setPos] = useState({ fx: slide.fx, fy: slide.fy });
+  const [dragging, setDragging] = useState(false);
+  const [status, setStatus] = useState<Status>({ state: 'idle' });
+
+  const stageRef = useRef<HTMLDivElement>(null);
+  const posRef = useRef(pos);
+  const savedRef = useRef({ fx: slide.fx, fy: slide.fy });
+  const timer = useRef<number | null>(null);
+  const flying = useRef(false);
+  const again = useRef(false);
+  const onSaveRef = useRef(onSave);
+  useEffect(() => {
+    onSaveRef.current = onSave;
+  }, [onSave]);
+  useEffect(
+    () => () => {
+      if (timer.current) window.clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  const place = (fx: number, fy: number) => {
+    posRef.current = { fx, fy };
+    setPos({ fx, fy });
+  };
+
+  /** One save at a time; whatever moved meanwhile goes out right after. */
+  async function flush() {
+    if (flying.current) {
+      again.current = true;
+      return;
+    }
+    flying.current = true;
+    do {
+      again.current = false;
+      const { fx, fy } = posRef.current;
+      if (fx === savedRef.current.fx && fy === savedRef.current.fy) {
+        setStatus({ state: 'idle' });
+        break;
+      }
+      setStatus({ state: 'saving' });
+      const res = await onSaveRef.current(slide.path, fx, fy).catch((): SaveResult => ({ ok: false, error: 'No connection. Try again.' }));
+      if (res.ok) {
+        savedRef.current = { fx, fy };
+        if (!again.current) setStatus({ state: 'saved' });
+      } else {
+        again.current = false;
+        place(savedRef.current.fx, savedRef.current.fy);
+        setStatus({ state: 'error', text: res.error });
+      }
+    } while (again.current);
+    flying.current = false;
+  }
+
+  /** Waits for a pause, so a run of taps or arrow presses is one request. */
+  function schedule() {
+    setStatus({ state: 'saving' });
+    if (timer.current) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => void flush(), SAVE_DELAY_MS);
+  }
+
+  function pointTo(e: React.PointerEvent<HTMLDivElement>) {
+    const el = stageRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    place(clamp(((e.clientX - r.left) / r.width) * 100), clamp(((e.clientY - r.top) / r.height) * 100));
+  }
+
+  function setQuick(fy: number) {
+    place(50, fy);
+    schedule();
+  }
+
+  const url = slide.kind === 'video' ? slide.posterUrl : slide.url;
+
+  return (
+    <>
+      <div
+        className={cn('overflow-hidden rounded-panel border border-line bg-surface [container-type:inline-size]', screen.wrap)}
+        style={{ '--u': `calc(100cqw / ${screen.width})` } as React.CSSProperties}
+      >
+        <div
+          ref={stageRef}
+          role="slider"
+          tabIndex={0}
+          aria-label="Visible area"
+          aria-orientation="vertical"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={pos.fy}
+          aria-valuetext={`${pos.fx}% across, ${pos.fy}% down`}
+          onPointerDown={(e) => {
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            setDragging(true);
+            pointTo(e);
+          }}
+          onPointerMove={(e) => {
+            if (dragging) pointTo(e);
+          }}
+          onPointerUp={(e) => {
+            if (!dragging) return;
+            if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+            setDragging(false);
+            pointTo(e);
+            schedule();
+          }}
+          onPointerCancel={() => {
+            if (!dragging) return;
+            setDragging(false);
+            schedule();
+          }}
+          onKeyDown={(e) => {
+            const move = { ArrowLeft: [-STEP, 0], ArrowRight: [STEP, 0], ArrowUp: [0, -STEP], ArrowDown: [0, STEP] }[e.key];
+            if (!move) return;
+            e.preventDefault();
+            place(clamp(posRef.current.fx + move[0]), clamp(posRef.current.fy + move[1]));
+            schedule();
+          }}
+          style={{ aspectRatio: `${screen.width} / ${height}` }}
+          className="relative w-full touch-none overflow-hidden bg-tint select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+        >
+          {url ? (
+            <img src={url} alt="" width={slide.w} height={slide.h} draggable={false} className="pointer-events-none size-full object-cover" style={{ objectPosition: focalPosition(pos) }} />
+          ) : (
+            <video src={slide.url} muted playsInline preload="metadata" aria-hidden className="pointer-events-none size-full object-cover" style={{ objectPosition: focalPosition(pos) }} />
+          )}
+
+          {!showBar ? (
+            <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between p-[calc(var(--u)*12)]">
+              <span className="glass-scrim flex items-center gap-[calc(var(--u)*4)] rounded-full px-[calc(var(--u)*10)]" style={{ height: 'calc(var(--u) * 44)' }}>
+                {Array.from({ length: Math.min(total, 6) }, (_, i) => (
+                  <span key={i} className={cn('block rounded-full bg-on-scrim', i === index ? 'w-[calc(var(--u)*16)]' : 'w-[calc(var(--u)*6)] opacity-75')} style={{ height: 'calc(var(--u) * 6)' }} />
+                ))}
+              </span>
+              <span className="glass-scrim flex items-center rounded-full px-[calc(var(--u)*20)] font-semibold text-on-scrim" style={{ height: 'calc(var(--u) * 44)', fontSize: 'calc(var(--u) * 13)' }}>
+                Explore
+              </span>
+            </div>
+          ) : null}
+
+          <span
+            aria-hidden
+            className={cn(
+              'pointer-events-none absolute z-10 grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-surface bg-surface/45 text-ink shadow-float ring-1 ring-ink/40 backdrop-blur-md',
+              'transition-[left,top,scale] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none',
+              dragging && 'scale-110 transition-[scale] duration-150',
+            )}
+            style={{ left: `${pos.fx}%`, top: `${pos.fy}%` }}
+          >
+            <Move className="size-4" strokeWidth={2} />
+          </span>
+        </div>
+
+        {showBar ? (
+          <div
+            aria-hidden
+            className="flex items-center justify-between border-t border-line bg-surface"
+            style={{ height: `calc(var(--u) * ${BAR_PX})`, paddingLeft: 'calc(var(--u) * 24)', paddingRight: 'calc(var(--u) * 12)' }}
+          >
+            <span translate="no" className="truncate font-display font-semibold text-ink" style={{ fontSize: 'calc(var(--u) * 22)' }}>
+              {name}
+            </span>
+            <span className="flex shrink-0 items-center text-muted" style={{ gap: 'calc(var(--u) * 4)' }}>
+              {total > 1 ? (
+                <>
+                  <ChevronLeft style={{ width: 'calc(var(--u) * 20)', height: 'calc(var(--u) * 20)' }} />
+                  <span className="text-center font-semibold tabular-nums" style={{ fontSize: 'calc(var(--u) * 12)', minWidth: 'calc(var(--u) * 48)' }}>
+                    {index + 1} / {total}
+                  </span>
+                  <ChevronRight style={{ width: 'calc(var(--u) * 20)', height: 'calc(var(--u) * 20)' }} />
+                </>
+              ) : null}
+              <span className="flex items-center rounded-full bg-primary font-semibold text-on-primary" style={{ height: 'calc(var(--u) * 44)', fontSize: 'calc(var(--u) * 13)', padding: '0 calc(var(--u) * 20)', marginLeft: 'calc(var(--u) * 8)' }}>
+                Explore collection
+              </span>
+            </span>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-ink">Adjust visible area</p>
+          <p className="text-xs text-muted">Drag the pin or tap the photo to shift up or down.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <p role="status" className={cn('inline-flex min-w-20 items-center justify-end gap-1.5 text-xs font-semibold', status.state === 'error' ? 'text-danger' : status.state === 'saved' ? 'text-ok' : 'text-muted')}>
+            {status.state === 'saving' ? (
+              <>
+                <Loader2 className="size-3.5 animate-spin" aria-hidden /> Saving…
+              </>
+            ) : status.state === 'saved' ? (
+              <>
+                <Check className="size-3.5" aria-hidden /> Saved
+              </>
+            ) : status.state === 'error' ? (
+              status.text
+            ) : null}
+          </p>
+          <div role="group" aria-label="Quick position" className="inline-flex rounded-full border border-line bg-surface p-0.5">
+            {QUICK.map((q) => {
+              const active = pos.fx === 50 && pos.fy === q.fy;
+              return (
+                <button
+                  key={q.label}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setQuick(q.fy)}
+                  className={cn(
+                    'h-11 rounded-full px-4 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+                    active ? 'bg-primary text-on-primary' : 'text-ink-2 hover:bg-tint hover:text-ink',
+                  )}
+                >
+                  {q.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </>
   );
 }

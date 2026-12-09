@@ -46,7 +46,8 @@ export async function updateOwnCard(input: unknown): Promise<ActionResult> {
   const change = { ...parsed.data, ...(phone === undefined ? {} : { phone: phone || null }) };
   const { error } = await supabase.rpc('update_own_card', { p_change: change });
   if (error) return { ok: false, error: 'Your details were not saved.' };
-  revalidatePath('/', 'layout');
+  // Phone and the card choice show on /account and the person's public card only; nothing in the shell (name, photo, badges) moved.
+  revalidatePath('/account');
   return { ok: true };
 }
 

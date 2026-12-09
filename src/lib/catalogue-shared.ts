@@ -121,23 +121,39 @@ export const HERO_VIDEO_TYPES = ['video/mp4', 'video/webm'] as const;
 export type HeroBannerPaths = Partial<Record<BrandView, (string | HeroSlideMeta)[] | string>> & { delayMs?: number };
 export type NormalizedHeroBanners = Record<BrandView, HeroSlideMeta[]> & { delayMs: number };
 
-/** What is accepted at all. Anything outside this is refused on upload and dropped on read. */
-export const HERO_LIMITS = { minSide: 320, maxSide: 6000, minRatio: 1, maxRatio: 3 } as const;
-/** What looks good. Outside this the upload still happens, with a warning. */
-export const HERO_RECOMMENDED = { w: 2400, h: 1350, minW: 1600, minH: 900, minRatio: 4 / 3, maxRatio: 21 / 9 } as const;
+/** What is accepted at all: tall portrait (1:4) to ultra-wide (6:1), 100 to 12000 px. Anything outside is refused on upload and dropped on read. */
+export const HERO_LIMITS = { minSide: 100, maxSide: 12000, minRatio: 0.25, maxRatio: 6 } as const;
+/** Longest side of the stored WebP. The browser shrinks bigger photos to this and never enlarges small ones. */
+export const HERO_RECOMMENDED = { w: 2400, h: 1350 } as const;
 
 export type HeroBreakpoint = 'phone' | 'tablet' | 'desktop';
-const FRAMES: Record<HeroBreakpoint, { min: number; max: number; minH: number; maxH: string }> = {
-  phone: { min: 0.8, max: 16 / 9, minH: 240, maxH: '68vh' },
-  tablet: { min: 1.5, max: 21 / 9, minH: 280, maxH: '56vh' },
-  desktop: { min: 4 / 3, max: 21 / 9, minH: 420, maxH: '520px' },
+/**
+ * The hero frame is fixed per screen size and never follows the photo, so every shape (portrait, square, panorama) crops
+ * into the same stage and Home never jumps. The photo fills it with object-fit: cover around the saved focal point.
+ * Phone < 768 px, tablet 768 to 1279 px, desktop 1280 px and up.
+ */
+const FRAMES: Record<HeroBreakpoint, { aspect: number; minH: number; maxH: number; maxHUnit: 'vh' | 'px' }> = {
+  phone: { aspect: 4 / 3, minH: 220, maxH: 52, maxHUnit: 'vh' },
+  tablet: { aspect: 16 / 9, minH: 300, maxH: 54, maxHUnit: 'vh' },
+  desktop: { aspect: 21 / 9, minH: 380, maxH: 480, maxHUnit: 'px' },
 };
 
-/** The hero frame for a screen size, shaped after the first slide (16:9 when there is none). Pure: server, client and tests. */
-export function heroFrame(first: Pick<HeroSlideMeta, 'w' | 'h'> | null, bp: HeroBreakpoint): { aspect: number; minH: number; maxH: string } {
+/** The hero frame for a screen size. Pure: server, client and the banner preview share it. */
+export function heroFrame(bp: HeroBreakpoint): { aspect: number; minH: number; maxH: string; maxHUnit: 'vh' | 'px'; maxHValue: number } {
   const f = FRAMES[bp];
-  const aspect = first ? Math.min(f.max, Math.max(f.min, first.w / first.h)) : 16 / 9;
-  return { aspect, minH: f.minH, maxH: f.maxH };
+  return { aspect: f.aspect, minH: f.minH, maxH: `${f.maxH}${f.maxHUnit}`, maxHUnit: f.maxHUnit, maxHValue: f.maxH };
+}
+
+/** CSS variables (`--hero-ar-*`, `--hero-min-*`, `--hero-max-*`) the hero stage reads at each breakpoint. */
+export function heroFrameVars(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const bp of ['phone', 'tablet', 'desktop'] as const) {
+    const f = heroFrame(bp);
+    out[`--hero-ar-${bp}`] = String(f.aspect);
+    out[`--hero-min-${bp}`] = `${f.minH}px`;
+    out[`--hero-max-${bp}`] = f.maxH;
+  }
+  return out;
 }
 
 /** CSS object-position for a slide's focal point. */

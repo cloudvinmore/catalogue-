@@ -58,18 +58,15 @@ export async function createCustomerAndStartVisit(input: unknown, next?: string)
     };
   }
 
-  let health: string = 'NOT_CHECKED';
-  if (keepGstin) {
-    try {
-      health = (await getGstProfile(keepGstin)).profile.health;
-    } catch {
-      health = 'NOT_CHECKED'; // non-blocking by design
-    }
-  }
-
-  const supabase = await createClient();
+  // The GST lookup (cache or Sandbox) and the salesperson check do not depend on each other: one wait, not two.
+  const healthRead = keepGstin
+    ? getGstProfile(keepGstin).then(
+        (r): string => r.profile.health,
+        (): string => 'NOT_CHECKED', // non-blocking by design
+      )
+    : Promise.resolve('NOT_CHECKED');
   const b2b = isB2B(c.segment);
-  const salesman = b2b ? await validSalesperson(c.assigned_salesman_id) : '';
+  const [health, salesman, supabase] = await Promise.all([healthRead, b2b ? validSalesperson(c.assigned_salesman_id) : Promise.resolve(''), createClient()]);
 
   const { data, error } = await supabase.rpc('create_customer_with_visit', {
     p_customer: {
@@ -146,8 +143,10 @@ export async function switchCustomerBrand(brand: SessionBrand): Promise<ActionRe
   const jar = await cookies();
   if (active) {
     const supabase = await createClient();
-    await supabase.from('customer_visits').update({ brand_presented: brand }).eq('id', active.visitId);
-    await supabase.from('customers').update({ default_brand_view: brand }).eq('id', active.customerId);
+    await Promise.all([
+      supabase.from('customer_visits').update({ brand_presented: brand }).eq('id', active.visitId),
+      supabase.from('customers').update({ default_brand_view: brand }).eq('id', active.customerId),
+    ]);
   }
   jar.set(BRAND_COOKIE, brand, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 12 * 60 * 60 });
   revalidatePath('/', 'layout');
@@ -188,17 +187,20 @@ export async function recordInterest(productId: string): Promise<ActionResult> {
 
 const interestSchema = z.array(uuid).max(MAX_SHORTLIST);
 
-/** Adds each live product (and its categories) to the visit's interest list, one at a time so no write overwrites another. */
+/**
+ * Adds each live product (and its categories) to the visit's interest list. The writes go out together (a 12-piece shortlist was
+ * 12 round trips in a row): record_visit_interest is ONE atomic UPDATE that appends to the array already stored, so concurrent
+ * calls queue on the row lock and each builds on the last one's result; none overwrites another.
+ */
 async function recordVisitProducts(visitId: string, productIds: string[]): Promise<number | null> {
   if (!productIds.length) return 0;
   const supabase = await createClient();
   const { data, error } = await supabase.from('products_public').select('id, categories').in('id', productIds);
   if (error) return null;
-  for (const p of (data ?? []) as { id: string; categories: string[] | null }[]) {
-    const res = await supabase.rpc('record_visit_interest', { p_visit: visitId, p_product: p.id, p_categories: p.categories ?? [] });
-    if (res.error) return null;
-  }
-  return data?.length ?? 0;
+  const rows = (data ?? []) as { id: string; categories: string[] | null }[];
+  const results = await Promise.all(rows.map((p) => supabase.rpc('record_visit_interest', { p_visit: visitId, p_product: p.id, p_categories: p.categories ?? [] })));
+  if (results.some((r) => r.error)) return null;
+  return rows.length;
 }
 
 /** "Save to customer" on the Lookbook: these pieces go on the active visit's interest list. */

@@ -1,6 +1,9 @@
 /* Scan src/ only: the skill docs in .claude/ hold example classes (dark:*, gray-*) that would otherwise ship to every page. */
 @import 'tailwindcss' source('../');
 
+/* Landscape phones and other short screens: the idle showcase drops its secondary lines. */
+@custom-variant short (@media (max-height: 520px));
+
 /*
   INDFURN design system: Italian architectural showroom, light only. App-wide: warm gallery alabaster. Brand palettes
   (`data-brand-theme="vesla" | "wonderwud"`) apply ONLY on the catalogue and product screens; every other screen is `default`.
@@ -632,6 +635,39 @@ html,
   }
 }
 
+/* Idle showcase: a slow push-in on the photo (transform only, runs once per slide for the slide's length), a one-off progress
+   line, and a gentle float on the ambient glass card. --dwell is set inline. */
+@keyframes showcase-drift {
+  from {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  to {
+    transform: scale(1.055) translate3d(-0.6%, -0.5%, 0);
+  }
+}
+
+@keyframes showcase-float {
+  from {
+    transform: translate3d(0, -6px, 0);
+  }
+  to {
+    transform: translate3d(0, 6px, 0);
+  }
+}
+
+.showcase-drift {
+  animation: showcase-drift var(--dwell, 8s) cubic-bezier(0.33, 0, 0.67, 1) both;
+}
+
+.showcase-float {
+  animation: showcase-float 9s ease-in-out infinite alternate;
+}
+
+.showcase-progress {
+  transform-origin: left center;
+  animation: hero-progress var(--dwell, 7s) linear both;
+}
+
 /*
   Sheets (native <dialog>, src/components/sheet.tsx): open by sliding up 24px on phones and tablets or settling from 0.97 on
   desktop, over 320ms, with the scrim and a 6px blur fading in behind; close in 180ms. Pure CSS (@starting-style +
@@ -721,6 +757,15 @@ html,
     animation: none !important;
     transform: none !important;
   }
+  .showcase-drift,
+  .showcase-float {
+    animation: none;
+  }
+  .showcase-progress {
+    animation: none;
+    transform: scaleX(1);
+    opacity: 0.4;
+  }
   .press:active,
   .press-sm:active {
     transform: none;
@@ -744,7 +789,7 @@ html,
   position: fixed;
   inset: 0 0 auto 0;
   z-index: 60;
-  height: 2.5px;
+  height: 2px;
   pointer-events: none;
   transform-origin: left;
   transform: scaleX(0);

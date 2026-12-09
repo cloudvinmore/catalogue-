@@ -1,3 +1,4 @@
+import type { BrandView } from '@/lib/catalogue-shared';
 import type { Brand } from '@/lib/types';
 
 // Showroom Kiosk (/kiosk). Client-safe. A kiosk slide carries pictures, specs and names only: nothing here is, or may become, a price.
@@ -18,6 +19,26 @@ export type KioskBrandFilter = (typeof KIOSK_BRAND_FILTERS)[number];
 
 export type KioskSpecHighlight = { label: string; value: string };
 
+/** How long one product stays on the idle showcase. Slow on purpose: it is an ambient display, not a slideshow. */
+export const SHOWCASE_DWELL_MS = 7000;
+
+/** One complete product for the idle showcase: a real photo AND real details (the server drops anything thinner). No price field, ever. */
+export type ShowcaseSlide = {
+  key: string;
+  name: string;
+  brand: Brand;
+  subBrand: string | null;
+  category: string | null;
+  /** One short line, price-free; null when the product only qualified on its specs. */
+  description: string | null;
+  url: string;
+  colours: { name: string; hex: string | null }[];
+  highlights: KioskSpecHighlight[];
+};
+
+/** The catalogue the screen is on right now (decided on the server) and its complete products. Empty slides = brand ambient screen. */
+export type ShowcasePayload = { view: BrandView; slides: ShowcaseSlide[] };
+
 export type KioskSlide =
   | {
       kind: 'banner';
@@ -36,6 +57,7 @@ export type KioskSlide =
       brand: Brand;
       subBrand: string | null;
       category: string | null;
+      description: string | null;
       url: string;
       colours: { name: string; hex: string | null }[];
       highlights: KioskSpecHighlight[];

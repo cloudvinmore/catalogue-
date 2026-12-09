@@ -2,25 +2,27 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
-import { BRAND_VIEW_HERO, BRAND_VIEW_LABEL, clampBannerDelay, focalPosition, heroFrame, themeForView, type BrandView } from '@/lib/catalogue-shared';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { BRAND_VIEW_HERO, BRAND_VIEW_LABEL, clampBannerDelay, focalPosition, heroFrameVars, themeForView, type BrandView } from '@/lib/catalogue-shared';
 import type { HeroSlide } from '@/lib/catalogue';
 import { cn } from '@/lib/utils';
 
 const exploreHref = (view: BrandView) => `/catalogue?brand=${view}`;
 
-/** The one control on the hero media, the same at every size. */
-function ExplorePill({ view, className }: { view: BrandView; className?: string }) {
+/** The one control on the hero media on phones. From 768px the same link sits in the bar under the stage. */
+function ExplorePill({ view, className, label = 'Explore', solid = false }: { view: BrandView; className?: string; label?: string; solid?: boolean }) {
   return (
     <Link
       href={exploreHref(view)}
       className={cn(
-        'glass-scrim press group pointer-events-auto inline-flex h-11 items-center gap-1.5 rounded-full px-5 text-[13px] font-semibold text-on-scrim hover:bg-scrim/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-scrim',
+        'press pointer-events-auto inline-flex h-11 items-center rounded-full px-5 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2',
+        solid
+          ? 'bg-primary text-on-primary hover:bg-primary-hover focus-visible:outline-primary'
+          : 'glass-scrim text-on-scrim hover:bg-scrim/75 focus-visible:outline-on-scrim',
         className,
       )}
     >
-      Explore <span className="sr-only">{BRAND_VIEW_LABEL[view]}</span>
-      <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden />
+      {label} <span className="sr-only">{BRAND_VIEW_LABEL[view]}</span>
     </Link>
   );
 }
@@ -61,23 +63,19 @@ export function HomeHero({ view, slides, delayMs = 4500 }: { view: BrandView; sl
 
 /**
  * Banner carousel: images and muted looping videos, mixed per view.
- * The frame takes its shape from the first slide (see `heroFrame`), through CSS variables, so nothing is measured in the browser.
- * One glass "Explore" pill sits on the media at every size; swipe, dots (phones) and the progress capsule (tablets and up)
- * change the slide. Below the media from 768px a slim bar holds the headline; from 1280px it is the left column (5/7 split).
+ * The stage has one fixed shape per screen size (`heroFrame`: phone 4/3, tablet 16/9, desktop 21/9, through CSS variables), whatever
+ * the photos are, so nothing is measured in the browser and Home never shifts. Every slide fills it with object-fit: cover around
+ * its saved focal point. Phones get dots and a glass Explore pill on the media; from 768px a slim bar under the stage holds the
+ * brand name, slide arrows with a counter and the Explore link, with a hairline of progress along its top edge.
  * Images advance every `delayMs`. A video plays to its end and then advances (a single video loops). Only the slide on screen
  * plays, and nothing plays while the hero is scrolled away, the tab is hidden or the person asked for reduced motion (then the
  * poster still shows). Touch, drag and hover pause auto-advance.
  */
 function HeroCarousel({ view, slides, delayMs }: { view: BrandView; slides: HeroSlide[]; delayMs: number }) {
   const total = slides.length;
-  const first = slides[0] ?? null;
-  const frameVars = {
-    '--hero-ar-phone': heroFrame(first, 'phone').aspect,
-    '--hero-ar-tablet': heroFrame(first, 'tablet').aspect,
-    '--hero-ar-desktop': heroFrame(first, 'desktop').aspect,
-  } as React.CSSProperties;
+  const frameVars = heroFrameVars() as React.CSSProperties;
   const safeDelay = clampBannerDelay(delayMs);
-  const copy = BRAND_VIEW_HERO[view];
+  const name = view === 'BOTH' ? 'INDFURN' : BRAND_VIEW_LABEL[view];
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [interactionTick, setInteractionTick] = useState(0);
@@ -236,16 +234,16 @@ function HeroCarousel({ view, slides, delayMs }: { view: BrandView; slides: Hero
         if (e.key === 'ArrowLeft') goTo(current - 1);
         else if (e.key === 'ArrowRight') goTo(current + 1);
       }}
-      className="relative flex flex-col overflow-hidden rounded-gallery border border-line bg-surface md:rounded-gallery xl:grid xl:grid-cols-12"
+      className="relative flex flex-col overflow-hidden rounded-gallery border border-line bg-surface"
     >
-      {/* Carousel visual: its own aspect ratio per screen size; the 7-column stage from 1280px */}
+      {/* The stage: one fixed shape per screen size (see heroFrame) */}
       <div
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={endTouch}
         onTouchCancel={endTouch}
         style={frameVars}
-        className="relative [aspect-ratio:var(--hero-ar-phone)] max-h-[68vh] min-h-[220px] w-full touch-pan-y overflow-hidden bg-tint select-none md:[aspect-ratio:var(--hero-ar-tablet)] md:max-h-[56vh] md:min-h-[280px] xl:order-2 xl:col-span-7 xl:[aspect-ratio:var(--hero-ar-desktop)] xl:max-h-[520px] xl:min-h-[420px] xl:self-stretch"
+        className="relative w-full touch-pan-y overflow-hidden bg-tint select-none [aspect-ratio:var(--hero-ar-phone)] max-h-[var(--hero-max-phone)] min-h-[var(--hero-min-phone)] md:[aspect-ratio:var(--hero-ar-tablet)] md:max-h-[var(--hero-max-tablet)] md:min-h-[var(--hero-min-tablet)] xl:[aspect-ratio:var(--hero-ar-desktop)] xl:max-h-[var(--hero-max-desktop)] xl:min-h-[var(--hero-min-desktop)]"
       >
         <div
           style={{ transform: `translate3d(calc(-${current * 100}% + ${dragOffset}px), 0, 0)` }}
@@ -300,10 +298,10 @@ function HeroCarousel({ view, slides, delayMs }: { view: BrandView; slides: Hero
           ))}
         </div>
 
-        {/* Explore bottom-right at every size; phones add the dots bottom-left. No headline on the media, no scrim. */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-3 p-3">
+        {/* Phones only: dots bottom-left, Explore bottom-right. From 768px the bar below carries both jobs. */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-3 p-3 md:hidden">
           {total > 1 ? (
-            <div className="glass-scrim pointer-events-auto flex items-center rounded-full px-1 md:invisible" role="group" aria-label="Hero slides">
+            <div className="glass-scrim pointer-events-auto flex items-center rounded-full px-1" role="group" aria-label="Hero slides">
               {slides.map((_, i) => (
                 <button
                   key={i}
@@ -322,67 +320,61 @@ function HeroCarousel({ view, slides, delayMs }: { view: BrandView; slides: Hero
           )}
           <ExplorePill view={view} />
         </div>
-
-        {/* Tablet and desktop: slide progress in a small dark-glass capsule at the foot of the media. The capsule keeps the light
-            fill at 4.5:1 against it and 3:1 against the track over any banner, pale or dark (a bare track over a pale photo vanished). */}
-        {total > 1 ? (
-          <div role="group" aria-label="Hero slides" className="glass-scrim absolute bottom-3 left-1/2 z-20 hidden h-11 w-44 -translate-x-1/2 items-center gap-1.5 rounded-full px-3 md:flex xl:w-52">
-            {slides.map((_, i) => {
-              const completed = i < current;
-              const isCurrent = i === current;
-              return (
-                <button
-                  key={i}
-                  type="button"
-                  aria-current={isCurrent ? 'true' : undefined}
-                  aria-label={`Show slide ${i + 1} of ${total}`}
-                  onClick={() => goTo(i)}
-                  className="group flex h-11 flex-1 items-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-on-scrim"
-                >
-                  <span className="relative block h-[3px] w-full overflow-hidden rounded-full bg-on-scrim/22 transition-colors group-hover:bg-on-scrim/40">
-                    {completed ? (
-                      <span className="block size-full rounded-full bg-on-scrim" />
-                    ) : isCurrent && currentIsVideo ? (
-                      <span style={{ transform: `scaleX(${videoProgress})`, transformOrigin: 'left center' }} className="block size-full rounded-full bg-on-scrim transition-transform duration-300 ease-linear" />
-                    ) : isCurrent ? (
-                      <span
-                        key={`${current}-${interactionTick}-${safeDelay}`}
-                        style={
-                          reducedMotion
-                            ? undefined
-                            : {
-                                transformOrigin: 'left center',
-                                animationName: 'hero-progress',
-                                animationDuration: `${safeDelay}ms`,
-                                animationTimingFunction: 'linear',
-                                animationFillMode: 'forwards',
-                                animationPlayState: paused ? 'paused' : 'running',
-                              }
-                        }
-                        className="block size-full rounded-full bg-on-scrim"
-                      />
-                    ) : null}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        ) : null}
       </div>
 
-      {/* Copy: hidden on phones (the heading stays for screen readers); a slim bar on tablets; the left column on desktop */}
-      <div className="contents md:flex md:flex-row md:items-center md:gap-5 md:border-t md:border-line md:bg-surface md:px-6 md:py-4 xl:order-1 xl:col-span-5 xl:flex-col xl:items-start xl:justify-center xl:gap-6 xl:border-t-0 xl:border-r xl:p-10">
-        <div className="flex min-w-0 flex-col items-start gap-1 xl:gap-3">
-          <span translate="no" className="hidden text-xs font-semibold text-muted xl:block">
-            {BRAND_VIEW_LABEL[view]}
-            {copy.tagline ? ` · ${copy.tagline}` : ''}
+      {/* Bar under the stage from 768px. On phones only the heading stays, for screen readers. */}
+      <div className="contents md:relative md:flex md:items-center md:justify-between md:gap-4 md:border-t md:border-line md:bg-surface md:py-2 md:pr-3 md:pl-6">
+        {total > 1 ? (
+          <span aria-hidden className="absolute inset-x-0 -top-px hidden h-0.5 overflow-hidden bg-line md:block">
+            {currentIsVideo ? (
+              <span style={{ transform: `scaleX(${videoProgress})` }} className="block size-full origin-left bg-primary transition-transform duration-300 ease-linear" />
+            ) : (
+              <span
+                key={`${current}-${interactionTick}-${safeDelay}`}
+                style={
+                  reducedMotion
+                    ? undefined
+                    : {
+                        animationName: 'hero-progress',
+                        animationDuration: `${safeDelay}ms`,
+                        animationTimingFunction: 'linear',
+                        animationFillMode: 'forwards',
+                        animationPlayState: paused ? 'paused' : 'running',
+                      }
+                }
+                className="block size-full origin-left bg-primary"
+              />
+            )}
           </span>
-          <h1 id="hero-h" className="sr-only font-display font-semibold tracking-[-0.015em] text-ink md:not-sr-only md:truncate md:text-[22px] xl:text-[44px] xl:leading-[1.02] xl:font-medium xl:text-balance xl:whitespace-normal">
-            {/* Re-keyed per slide: the line rises out of a mask each time the photo changes. */}
-            <span key={current} className="mask-reveal block md:truncate xl:whitespace-normal">
-              {copy.headline}
-            </span>
-          </h1>
+        ) : null}
+        <h1 id="hero-h" translate="no" className="sr-only min-w-0 font-display font-semibold tracking-[-0.01em] text-ink md:not-sr-only md:truncate md:text-[22px] md:leading-none">
+          {name}
+        </h1>
+        <div className="hidden shrink-0 items-center gap-1 md:flex">
+          {total > 1 ? (
+            <>
+              <button
+                type="button"
+                aria-label="Previous slide"
+                onClick={() => goTo(current - 1)}
+                className="press-sm flex size-11 items-center justify-center rounded-full text-ink-2 hover:bg-tint hover:text-ink focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                <ChevronLeft className="size-5" aria-hidden />
+              </button>
+              <span className="min-w-12 text-center text-xs font-semibold text-muted tabular-nums">
+                {current + 1} / {total}
+              </span>
+              <button
+                type="button"
+                aria-label="Next slide"
+                onClick={() => goTo(current + 1)}
+                className="press-sm flex size-11 items-center justify-center rounded-full text-ink-2 hover:bg-tint hover:text-ink focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                <ChevronRight className="size-5" aria-hidden />
+              </button>
+            </>
+          ) : null}
+          <ExplorePill view={view} label="Explore collection" solid className="ml-2" />
         </div>
       </div>
     </section>

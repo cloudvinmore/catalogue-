@@ -50,13 +50,16 @@ export async function cookieOptions() {
 export const getActiveCustomer = cache(async (): Promise<ActiveCustomer | null> => {
   const parsed = decodeVisitCookie((await cookies()).get(VISIT_COOKIE)?.value);
   if (!parsed) return null;
-  const profile = await getSessionProfile();
-  if (!profile) return null;
   const supabase = await createClient();
-  const [{ data: visit }, { data: customer }] = await Promise.all([
+  // The two reads start together with the session read (one round trip, not two in a row). They run under the person's own
+  // token, so RLS and the registered-session rule decide what comes back; the rows are used only after the verified profile
+  // check below, and a signed-out, blocked or foreign session gets nothing from them.
+  const [profile, { data: visit }, { data: customer }] = await Promise.all([
+    getSessionProfile(),
     supabase.from('customer_visits').select('id, customer_id, handled_by').eq('id', parsed.visitId).maybeSingle(),
     supabase.from('customers').select('id, full_name, business_name, segment, gst_health_status').eq('id', parsed.customerId).maybeSingle(),
   ]);
+  if (!profile) return null;
   // The visit must belong to this customer AND to the signed-in person: a cookie left on a shared tablet never carries over to the next login.
   if (!visit || !customer || visit.customer_id !== customer.id || visit.handled_by !== profile.id) return null;
   return {

@@ -33,7 +33,9 @@ export async function setLockMode(mode: unknown): Promise<ActionResult> {
   }
   const { error } = await supabase.rpc('admin_set_device_lock_mode', { p_mode: parsed.data });
   if (error) return { ok: false, error: error.message };
-  revalidatePath('/', 'layout');
+  // The mode is shown on this page and in Home's blocked-sign-ins card; no shell data (customer strip, badges, nav) depends on it.
+  revalidatePath('/admin/devices');
+  revalidatePath('/');
   return { ok: true };
 }
 

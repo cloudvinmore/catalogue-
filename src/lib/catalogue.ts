@@ -65,6 +65,10 @@ export type Viewer = {
 };
 
 export const getViewer = cache(async (): Promise<Viewer | null> => {
+  // The visit lookup starts with the session read (both are cached per request): one round trip instead of two in a row. It costs
+  // nothing without a visit cookie (no database call), and its answer is used only for a person who may see prices.
+  const customerRead = getActiveCustomer();
+  customerRead.catch(() => undefined); // never an unhandled rejection when the answer is not used
   const profile = await getSessionProfile();
   if (!profile) return null;
   let priced = canAccess(profile, 'view_mrp');
@@ -75,7 +79,7 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
   let priceLocked = false;
   let lockReason: Viewer['lockReason'] = null;
   if (priced) {
-    customer = await getActiveCustomer();
+    customer = await customerRead;
     const pref = (await cookies()).get(PRICE_MODE_COOKIE)?.value;
     if (customer && isMrpOnlySegment(customer.segment)) {
       // Rule 2: retail buyers and architects get MRP-only COLUMNS from the server (dp_price is never selected), not a hidden DP.

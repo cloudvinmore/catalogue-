@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Inbox } from 'lucide-react';
@@ -8,6 +8,7 @@ import { CountBadge } from '@/components/count-badge';
 import { cn } from '@/lib/utils';
 
 const Count = createContext(0);
+const SetCount = createContext<((n: number) => void) | null>(null);
 const EVERY = 60_000;
 /** Coming back to the tab asks again only if the number is older than this. */
 const STALE_AFTER = 30_000;
@@ -27,7 +28,14 @@ export function PendingCountProvider({ initial, children }: { initial: number | 
   const enabled = initial !== null;
   const [total, setTotal] = useState(initial ?? 0);
 
-  useEffect(() => setTotal(initial ?? 0), [initial]);
+  // A later server render with another number replaces it. Not on mount: a streamed PendingSeed (a child) may already have set the
+  // number, and a parent's mount effect runs after its children's.
+  const seen = useRef(initial);
+  useEffect(() => {
+    if (seen.current === initial) return;
+    seen.current = initial;
+    setTotal(initial ?? 0);
+  }, [initial]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -61,7 +69,21 @@ export function PendingCountProvider({ initial, children }: { initial: number | 
     };
   }, [enabled]);
 
-  return <Count.Provider value={total}>{children}</Count.Provider>;
+  return (
+    <SetCount.Provider value={setTotal}>
+      <Count.Provider value={total}>{children}</Count.Provider>
+    </SetCount.Provider>
+  );
+}
+
+/**
+ * The server's count, streamed in after the shell has painted (the layout no longer waits for the Pending queries). Renders
+ * nothing; a new number from a later server render (a server action that re-rendered the layout) replaces the old one.
+ */
+export function PendingSeed({ total }: { total: number }) {
+  const set = useContext(SetCount);
+  useEffect(() => set?.(total), [set, total]);
+  return null;
 }
 
 export function usePendingTotal(): number {

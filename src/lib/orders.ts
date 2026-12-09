@@ -205,9 +205,11 @@ export async function addItemToDraft(viewer: Viewer, raw: AddItemInput): Promise
     tier === 'DP'
       ? supabase.from('products').select('id, sku_code, name, gst_rate, is_active, mrp_price, dp_price')
       : supabase.from('products_mrp').select('id, sku_code, name, gst_rate, is_active, mrp_price');
-  const [{ data: product }, { data: variant }] = await Promise.all([
+  // The open draft only needs the customer, so it is looked up in the same round trip as the product and colour.
+  const [{ data: product }, { data: variant }, found] = await Promise.all([
     productQuery.eq('id', input.product_id).eq('is_active', true).maybeSingle(),
     supabase.from('product_variants').select('id, variant_sku, color_name, images, price_delta, is_active').eq('id', input.variant_id).eq('product_id', input.product_id).eq('is_active', true).maybeSingle(),
+    findOpenDraft(supabase, customer.customerId),
   ]);
   if (!product || !variant) throw new OrderError('That product or colour is not available.', 404);
   const p = product as unknown as Row;
@@ -219,7 +221,7 @@ export async function addItemToDraft(viewer: Viewer, raw: AddItemInput): Promise
   const dErr = discountError(base, discountType, input.discount_value);
   if (dErr) throw new OrderError(dErr, 400);
 
-  let draft = await findOpenDraft(supabase, customer.customerId);
+  let draft = found;
   const { data: existing } = draft
     ? await supabase.from('order_items').select('id, base_unit_price, discount_type, discount_value').eq('order_id', draft.id).eq('variant_id', input.variant_id).maybeSingle()
     : { data: null };
@@ -263,8 +265,11 @@ export async function addItemToDraft(viewer: Viewer, raw: AddItemInput): Promise
     const { error } = await supabase.from('order_items').insert(row);
     if (error) throw dbFail(error);
   }
-  await recalcOrder(supabase, draft.id);
-  const { count } = await supabase.from('order_items').select('id', { count: 'exact', head: true }).eq('order_id', draft.id);
+  // The line count does not depend on the totals, so it is read while they are recomputed.
+  const [, { count }] = await Promise.all([
+    recalcOrder(supabase, draft.id),
+    supabase.from('order_items').select('id', { count: 'exact', head: true }).eq('order_id', draft.id),
+  ]);
   return { orderId: draft.id, itemCount: count ?? 0, updated: Boolean(existing) };
 }
 

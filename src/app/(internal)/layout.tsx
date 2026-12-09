@@ -1,9 +1,10 @@
+import { Suspense } from 'react';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { can, isDealerRole, isInternalRole } from '@/lib/auth/roles';
 import { canAccess, pendingTabs } from '@/lib/auth/permissions';
 import { IdleLock } from '@/components/idle-lock';
-import { AutoKiosk } from '@/components/auto-kiosk';
+import { IdleShowcase } from '@/components/idle-showcase';
 import { Flash } from '@/components/flash';
 import { DraftKeeper } from '@/components/draft-keeper';
 import { OfflineStrip } from '@/components/connection-badge';
@@ -17,7 +18,7 @@ import { BottomNav } from '@/components/nav-links';
 import { NavProgress } from '@/components/nav-progress';
 import { PasskeyPrompt } from '@/components/passkey-prompt';
 import { PendingCountProvider } from '@/components/pending-count';
-import { getPendingCounts } from '@/lib/pending';
+import { PendingCountSeed } from '@/components/pending-seed';
 import { PRESENT_EXPIRED_PATH } from '@/lib/present-shared';
 import { TopBar } from '@/components/top-bar';
 
@@ -57,15 +58,18 @@ export default async function InternalLayout({ children }: { children: React.Rea
         </PendingCountProvider>
         <Flash />
         <IdleLock userId={profile.id} />
+        {/* Presenting: the showcase shows only the locked pool, and a tap lifts it without touching the lock. */}
+        {canViewCatalogue ? <IdleShowcase /> : null}
       </BrandThemeScope>
     );
   }
   // Orders badge: items in the active customer's open draft. Only people who create orders reach that query (never Digital Marketing).
-  const [categories, draftCount, pending] = await Promise.all([
+  const [categories, draftCount] = await Promise.all([
     canViewCatalogue ? getCategoryChips(brand) : [],
     canAccess(profile, 'create_orders') && viewer.customer ? draftItemCount(viewer.customer.customerId) : 0,
-    pendingTabs(profile).length ? getPendingCounts(profile) : null,
   ]);
+  // The Pending numbers can take up to five queries; they stream in after the shell (PendingCountSeed) instead of holding it back.
+  const hasPendingList = pendingTabs(profile).length > 0;
   const withBadge = (items: ReturnType<typeof primaryNav>) => items.map((i) => (i.icon === 'orders' && draftCount ? { ...i, badge: draftCount } : i));
   const main = withBadge(primaryNav(profile));
   // Everything the five-tab dock has no room for goes in the top bar's More / Manage menu (every screen size; no sidebar).
@@ -76,7 +80,12 @@ export default async function InternalLayout({ children }: { children: React.Rea
   return (
     <BrandThemeScope view={brand} lockView={!brandSplitAllowed(viewer)} className="min-h-dvh bg-paper transition-colors duration-300">
       <NavProgress />
-      <PendingCountProvider initial={pending ? pending.total : null}>
+      <PendingCountProvider initial={hasPendingList ? 0 : null}>
+        {hasPendingList ? (
+          <Suspense fallback={null}>
+            <PendingCountSeed profile={profile} />
+          </Suspense>
+        ) : null}
         <ShortlistProvider enabled={canViewCatalogue}>
           <div className="flex min-h-dvh flex-col">
             <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} customer={viewer.customer} brand={brand} priceLocked={viewer.priceLocked} draftCount={draftCount} ordersPlacement={ordersPlacement} more={more} manage={manage} />
@@ -98,7 +107,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
       </PendingCountProvider>
       <Flash />
       <IdleLock userId={profile.id} />
-      {canViewCatalogue ? <AutoKiosk /> : null}
+      {canViewCatalogue ? <IdleShowcase /> : null}
     </BrandThemeScope>
   );
 }

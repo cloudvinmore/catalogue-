@@ -2623,9 +2623,10 @@ async function main() {
       const salesNew = await (await call('/claims/new', { cookie: salesCk })).text();
       check('P3 /claims/new renders at most 15 order cards (warehouse, and sales with no customer)', cards(whNew) > 0 && cards(whNew) <= 15 && cards(salesNew) > 0 && cards(salesNew) <= 15, { wh: cards(whNew), sales: cards(salesNew) });
 
-      const legacy = normalizeHeroBanners({ BOTH: 'banners/both-abcd.webp', WESTLA: [{ path: 'banners/westla-abcd.webp', w: 100, h: 900, fx: 50, fy: 50 }], GENERAL: ['../etc/passwd', { path: 'banners/general-abcd.webp/../x', w: 1600, h: 900, fx: 50, fy: 50 }] });
-      check('P3 hero banners: a legacy string reads as 1600 x 900 centred; a 100 px slide and hostile paths are dropped', JSON.stringify(legacy.BOTH) === JSON.stringify([{ path: 'banners/both-abcd.webp', w: 1600, h: 900, fx: 50, fy: 50 }]) && legacy.WESTLA.length === 0 && legacy.GENERAL.length === 0, legacy);
-      check('P3 hero frame clamps: 3:1 on a phone is 16:9, 1:1 on a tablet is 1.5, no slide is 16:9', heroFrame({ w: 2400, h: 800 }, 'phone').aspect === 16 / 9 && heroFrame({ w: 900, h: 900 }, 'tablet').aspect === 1.5 && heroFrame(null, 'desktop').aspect === 16 / 9);
+      const legacy = normalizeHeroBanners({ BOTH: 'banners/both-abcd.webp', WESTLA: [{ path: 'banners/westla-abcd.webp', w: 50, h: 900, fx: 50, fy: 50 }], GENERAL: ['../etc/passwd', { path: 'banners/general-abcd.webp/../x', w: 1600, h: 900, fx: 50, fy: 50 }] });
+      check('P3 hero banners: a legacy string reads as 1600 x 900 centred; a 50 px slide and hostile paths are dropped', JSON.stringify(legacy.BOTH) === JSON.stringify([{ path: 'banners/both-abcd.webp', w: 1600, h: 900, fx: 50, fy: 50 }]) && legacy.WESTLA.length === 0 && legacy.GENERAL.length === 0, legacy);
+      const tall = normalizeHeroBanners({ BOTH: [{ path: 'banners/both-abcd.webp', w: 600, h: 2400, fx: 50, fy: 50 }, { path: 'banners/both-efgh.webp', w: 12000, h: 2000, fx: 50, fy: 50 }, { path: 'banners/both-ijkl.webp', w: 700, h: 3000, fx: 50, fy: 50 }] });
+      check('P3 hero frame is fixed per screen (phone 4/3, tablet 16/9, desktop 21/9) and portrait 1:4 and panorama 6:1 are kept while thinner or wider is dropped', heroFrame('phone').aspect === 4 / 3 && heroFrame('tablet').aspect === 16 / 9 && heroFrame('desktop').aspect === 21 / 9 && tall.BOTH.length === 2, tall.BOTH);
       const slide = { path: 'banners/both-abcd.webp', w: 2400, h: 1350, fx: 50, fy: 50 };
       check('P3 a banner slide with an absurd width is refused by the schema the save action uses', heroSlideSchema.safeParse(slide).success && !heroSlideSchema.safeParse({ ...slide, w: 99999 }).success && !heroSlideSchema.safeParse({ ...slide, fx: 101 }).success);
     }

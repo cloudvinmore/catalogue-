@@ -14,7 +14,7 @@ export const heroSlideSchema = z
     z.strictObject({ path: z.string().regex(HERO_BANNER_PATH_RE), kind: z.literal('image').optional(), w: side, h: side, fx: focus, fy: focus }),
     z.strictObject({ path: z.string().regex(HERO_VIDEO_PATH_RE), kind: z.literal('video'), posterPath: z.string().regex(HERO_BANNER_PATH_RE), w: side, h: side, fx: focus, fy: focus }),
   ])
-  .refine(ratioOk, 'Use a landscape image or video between 1:1 and 3:1.');
+  .refine(ratioOk, 'Use a photo or video between 100 and 12000 px, not thinner than 1:4 or wider than 6:1.');
 
 const slidePath = z.string().refine((p) => HERO_BANNER_PATH_RE.test(p) || HERO_VIDEO_PATH_RE.test(p));
 export const heroFocusSchema = z.object({ path: slidePath, fx: focus, fy: focus });

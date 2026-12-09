@@ -14,7 +14,7 @@ import { activityKey, IDLE_MS, IDLE_WARN_MS, isIdleExempt, type LockReason } fro
  * last minute. Paused on /admin/*. Timers are throttled while a tablet sleeps, so the elapsed time is also checked the moment
  * the screen returns and before any new touch is counted as activity.
  *
- * The 5-minute showroom auto-launch lives in AutoKiosk (`src/components/auto-kiosk.tsx`) and keeps this 30-minute security clock untouched.
+ * The 5-minute showroom showcase lives in IdleShowcase (`src/components/idle-showcase.tsx`) and keeps this 30-minute security clock untouched.
  */
 export function IdleLock({ userId }: { userId: string }) {
   const pathname = usePathname();
@@ -60,7 +60,8 @@ export function IdleLock({ userId }: { userId: string }) {
 
   const touch = useCallback((e?: Event) => {
     // A press on "Lock now" must not count as "stay": the countdown would vanish before the click lands.
-    if (e?.target instanceof Element && e.target.closest('[data-idle-keep]')) return;
+    // A tap that wakes the idle showcase is not use either: only what happens on the screen after it counts.
+    if (e?.target instanceof Element && e.target.closest('[data-idle-keep], [data-showcase]')) return;
     if (locking.current || check()) return;
     sessionStorage.setItem(key, String(Date.now()));
     setLeft(null);
@@ -68,7 +69,7 @@ export function IdleLock({ userId }: { userId: string }) {
 
   // A page change is use: this also covers coming back out of /admin, where the clock was paused.
   useEffect(() => {
-    if (path.current === pathname || pathname === '/kiosk') return; // opening the kiosk is not use
+    if (path.current === pathname || pathname === '/kiosk') return; // opening the kiosk is not use (the idle showcase changes no route)
     path.current = pathname;
     sessionStorage.setItem(key, String(Date.now()));
     setLeft(null);
