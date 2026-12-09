@@ -1610,3 +1610,43 @@ grant execute on function public.get_complaint_internal(uuid) to authenticated;
 revoke all on function public.get_complaint_counts() from public, anon;
 grant execute on function public.get_complaint_counts() to authenticated;
 -- <<< 033:access
+
+-- >>> 034:access
+-- ---------------------------------------------------------------------
+-- SEC-02. profiles: directory columns only. (Revoking the table privilege also drops any column grants, so this
+-- block can run again.) Insert / update / delete grants and every RLS policy stay as they were.
+-- ---------------------------------------------------------------------
+revoke select on public.profiles from public, anon, authenticated;
+grant select (
+  id, employee_code, username, full_name, designation, department, organisation, role, dealer_org_id,
+  approval_status, assigned_salesman_id, can_share, is_active, created_at, updated_at, manager_id, avatar_path,
+  show_phone_on_card, terms_version, terms_accepted_at, activated_at, dealer_blocked
+) on public.profiles to authenticated;
+
+-- ---------------------------------------------------------------------
+-- SEC-03. Delete only what no complaint or inspection points at.
+-- ---------------------------------------------------------------------
+drop policy if exists "complaint media: delete own" on storage.objects;
+create policy "complaint media: delete own" on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'complaint-media' and (select app.session_ok())
+    and (storage.foldername(name))[2] = (select auth.uid())::text
+    and not app.complaint_media_referenced(name)
+  );
+
+-- ---------------------------------------------------------------------
+-- Function privileges
+-- ---------------------------------------------------------------------
+revoke all on function app.complaint_media_referenced(text) from public, anon, authenticated;
+grant execute on function app.complaint_media_referenced(text) to authenticated, service_role;
+
+revoke all on function public.my_profile() from public, anon;
+grant execute on function public.my_profile() to authenticated;
+revoke all on function public.staff_profiles() from public, anon;
+grant execute on function public.staff_profiles() to authenticated;
+revoke all on function public.list_sales_executives() from public, anon;
+grant execute on function public.list_sales_executives() to authenticated;
+
+revoke all on function public.auth_fail_count_ip(text, text, int) from public, anon, authenticated;
+grant execute on function public.auth_fail_count_ip(text, text, int) to service_role;
+-- <<< 034:access

@@ -13,7 +13,7 @@ import { safeNextPath, upperCaseInput } from '@/lib/utils';
 import { biometricsAvailable, signInWithBiometrics } from '@/lib/webauthn/client';
 import { signIn, type SignInState } from './actions';
 
-type Greeting = { employee_code: string; first_name: string; designation: string | null; hasPasskey: boolean; department?: string | null; avatarUrl?: string | null };
+type Greeting = { employee_code: string; first_name: string; designation?: string | null; hasPasskey: boolean; department?: string | null; avatarUrl?: string | null };
 
 /**
  * Staff and manager portal. Scan the ID card (barcode or QR) or type the ID (IN… or VN…), then unlock with Face ID /

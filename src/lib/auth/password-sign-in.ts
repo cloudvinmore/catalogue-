@@ -4,7 +4,7 @@ import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { SUPABASE_ANON_KEY, SUPABASE_URL, assertPublicEnv } from '@/lib/env';
-import { admitSession, checkAndBindDevice, readDeviceKey } from '@/lib/device/lock';
+import { admitSession, checkAndBindDevice, isOwnDevice, readDeviceKey } from '@/lib/device/lock';
 import { roleAllowedInPortal, type Portal } from '@/lib/auth/portal';
 import { accountLocked, clearFailures, recordFailure } from '@/lib/auth/attempts';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
@@ -40,8 +40,11 @@ export async function passwordSignIn(input: {
   const limit = rateLimit(`signin:${ip}:${code}`, 8, 10 * 60_000);
   if (!limit.ok) return { ok: false, error: `Too many attempts. Try again in ${Math.ceil(limit.retryAfterSec / 60)} min.` };
 
-  // Per account, whatever address the guesses come from. Unknown IDs are counted and locked the same way, so nothing is revealed.
-  const lock = await accountLocked(attemptKey);
+  // Per account and address, plus a higher ceiling across all addresses. Unknown IDs are counted and locked the same way, so
+  // nothing is revealed. The person's own registered phone is never locked out by guesses made elsewhere (SEC-04).
+  const cookieValue = await readDeviceKey();
+  const ownDevice = await isOwnDevice({ employeeCode: code }, cookieValue);
+  const lock = await accountLocked(attemptKey, { ip, ownDevice });
   if (lock.locked) return { ok: false, error: `Too many attempts. Try again in ${lock.retryAfterMin} min.` };
 
   // The password is checked on a throwaway client that stores nothing: no sb- cookie exists until the door AND device
@@ -78,7 +81,7 @@ export async function passwordSignIn(input: {
     profileId: data.user.id,
     employeeCode: code,
     portal,
-    cookieValue: await readDeviceKey(),
+    cookieValue,
     headers: requestHeaders,
   });
   if (!device.allowed) return refuse(device.error);

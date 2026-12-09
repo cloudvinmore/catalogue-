@@ -155,7 +155,10 @@ select
   (select count(distinct proname) from pg_proc where proname in ('search_claimable_orders','handover_customer_visit','claim_link_labels','auth_fail','get_public_staff_card','list_staff_for_media')) as key_functions_expect_6,
   (select count(*) from pg_trigger where tgname in ('orders_guard_tier','order_items_guard_tier','profiles_guard_write')) as guard_triggers_expect_3,
   (select count(*) from pg_tables where schemaname = 'public' and not rowsecurity)                   as tables_without_rls_expect_0,
-  has_table_privilege('authenticated', 'public.profiles', 'select')                                 as authenticated_reads_profiles_expect_true,
+  has_column_privilege('authenticated', 'public.profiles', 'full_name', 'select')                   as authenticated_reads_profile_names_expect_true,
+  has_column_privilege('authenticated', 'public.profiles', 'phone', 'select')                       as authenticated_reads_profile_phones_expect_false,
+  (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'app' and p.proname = 'session_ok' and p.prosrc not like '%device_lock_mode%') as session_ok_registered_only_expect_1,
   has_table_privilege('authenticated', 'public.auth_attempts', 'select')                            as authenticated_reads_auth_attempts_expect_false,
   has_table_privilege('anon', 'public.products', 'select')                                          as anon_reads_products_expect_false,
   (select count(*) from public.app_settings where key in ('company_profile','pi_terms'))            as seed_settings_expect_2,

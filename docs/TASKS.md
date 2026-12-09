@@ -511,8 +511,19 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] 033 pasted on Supabase Cloud and its check row read back
 - [ ] Not verified: voice notes across iPhone Safari / Android Chrome both ways, the driver account end to end, a dealer never receiving inspection fields (payload check)
 
+## Security audit fixes (Migration 034, 2026-12-09)
+- [x] SEC-01: `app.session_ok()` needs a registered session in every lock mode; `app.role()` / `app.has_permission()` refuse `must_change_password`; `admitSession` refuses an unregistered session in every mode
+- [x] SEC-02: `profiles` column grants (no phone, DOJ, blood group, emergency number, card token, flags, must_change_password); `my_profile()`, `staff_profiles()`, `list_sales_executives()`; readers moved (session, middleware, `/account`, lookbook PDF, `/admin/employees`, `/team`, `listSalesExecutives`)
+- [x] SEC-03: complaint-media delete refused for files a complaint or inspection references (`app.complaint_media_referenced`)
+- [x] SEC-04: limiter per account + address (10) and per account (50), own registered device exempt (`isOwnDevice`); `auth_fail_count_ip`
+- [x] SEC-05: typed-ID employee lookup no longer returns the designation; SEC-07: localhost Server Action origins only outside production; SEC-09: `pair:all-failures` counts wrong codes only
+- [x] Mirrored into 001 / 002; Cloud check row updated; Batch B renumbered to 035
+- [ ] 034 pasted on Supabase Cloud and its check row read back; everyone signs in once afterwards (older sessions were never registered)
+- [ ] Not verified (no browser pass): a flagged account through `/change-password`, `/team` and `/admin/employees` lists, customer salesperson picker, a direct Supabase sign-in reading nothing in `off` mode
+- [ ] `scripts/import-real-products.ts` and `scripts/replace-product-photos.ts` sign in straight against Supabase, so after 034 they read and write nothing in any mode (they need a service-role path if still wanted)
+
 ## Phase 3 "Wow Wave" (plan: docs/PHASE3_WOW_PLAN.md)
 - [x] Batch A: expo print kit (tent cards, visitor scan-to-WhatsApp QR), Dec 10–11, no SQL. 2026-12-09: `src/lib/qr/tent-cards.ts` (A5 fold tent + A6 flat, embedded Cormorant Garamond SemiBold, zero prices), `loadTentFacts` in `label-info.ts`, QR studio "Expo tent cards" with target picker, number, event and message preview, `parseExpoWhatsappQr` wired only into staff `/scan`. `typecheck`, `lint`, `build` exit 0; parser checked with tsx.
 - [ ] Not verified (Batch A): the PDFs were not opened or printed (no browser pass yet): check A5 fold orientation, A6 layout, long names and many colours; scan with iPhone / Android cameras and staff `/scan`; text-search the PDF for ₹ / price / MRP / DP.
-- [ ] Batch B: dealer radar (owner only) + invite QR, January, migration 034
+- [ ] Batch B: dealer radar (owner only) + invite QR, January, migration 035 (`035_dealer_engagement.sql`; 034 is the security audit fixes)
 - [ ] Batch C: share cards, co-branded dealer lookbook, New / Similar, January, no SQL

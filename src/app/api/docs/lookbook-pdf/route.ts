@@ -56,7 +56,7 @@ export async function POST(req: Request) {
   const supabase = await createClient();
   const [products, { data: callerProfile }] = await Promise.all([
     loadLookbookProducts(dedupedIds),
-    supabase.from('profiles').select('full_name, phone').eq('id', auth.profile.id).maybeSingle(),
+    supabase.rpc('my_profile').select('full_name, phone').maybeSingle(), // phone is a private column (034)
   ]);
 
   if (products.length === 0) {

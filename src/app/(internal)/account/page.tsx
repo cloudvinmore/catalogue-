@@ -16,7 +16,8 @@ export default async function AccountPage() {
   const supabase = await createClient();
   const [{ data }, { data: own }] = await Promise.all([
     supabase.from('user_passkeys').select('id, device_name, created_at, last_used_at').order('created_at'),
-    supabase.from('profiles').select('phone, show_phone_on_card, organisation').eq('id', profile.id).maybeSingle(),
+    // The phone is a private column (034): read through my_profile().
+    supabase.rpc('my_profile').select('phone, show_phone_on_card, organisation').maybeSingle(),
   ]);
 
   return (

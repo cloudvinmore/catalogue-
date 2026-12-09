@@ -47,8 +47,9 @@ export const readSession = cache(async (): Promise<SessionRead> => {
     { data: deviceStatus },
   ] = await Promise.all([
     supabase.auth.getUser(),
+    // Own row through my_profile() (034): permissions and must_change_password are not readable from the table itself.
     supabase
-      .from('profiles')
+      .rpc('my_profile')
       .select('id, employee_code, full_name, designation, department, role, is_active, approval_status, manager_id, permissions, must_change_password, avatar_path')
       .eq('id', claimedId)
       .maybeSingle(),

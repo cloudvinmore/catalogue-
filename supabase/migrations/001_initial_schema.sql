@@ -8777,3 +8777,93 @@ begin
                     where c.status in ('REJECTED','PICKED_UP') or (c.status = 'APPROVED' and c.decision = 'CREDIT_NOTE')) else 0 end);
 end $$;
 -- <<< 033:schema
+
+-- >>> 034:schema
+-- ---------------------------------------------------------------------
+-- SEC-01. Only sessions the app admitted count, in every mode. (The device comparison itself still happens only
+-- while the lock is enforced: my_device_status.)
+-- ---------------------------------------------------------------------
+create or replace function app.session_ok() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.auth_device_sessions s
+                  where s.session_id = app.current_session_id() and s.profile_id = auth.uid())
+$$;
+
+-- 029 body plus: an account that still has to replace a temporary password holds no role yet.
+create or replace function app.role() returns public.user_role
+language sql stable security definer set search_path = '' as $$
+  select p.role from public.profiles p
+  where p.id = auth.uid() and p.is_active and p.approval_status = 'APPROVED'
+    and not p.must_change_password
+    and app.session_ok()
+$$;
+
+-- 029 body plus the same rule.
+create or replace function app.has_permission(p_permission text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce((
+    select app.effective_permissions(p.role::text, p.department, p.permissions) -> p_permission = 'true'::jsonb
+      from public.profiles p
+     where p.id = (select auth.uid()) and p.is_active and p.approval_status = 'APPROVED'
+       and not p.must_change_password
+       and app.session_ok()
+  ), false)
+$$;
+
+-- ---------------------------------------------------------------------
+-- SEC-02. The ways to the private profile columns. Each returns whole profile rows (PostgREST can then select,
+-- filter and order them), and each decides the rows itself.
+-- ---------------------------------------------------------------------
+-- The signed-in person's own row, whatever its state (the app decides what an inactive or flagged account may do).
+create or replace function public.my_profile() returns setof public.profiles
+language sql stable security definer set search_path = '' as $$
+  select p.* from public.profiles p
+   where p.id = (select auth.uid()) and (select app.session_ok())
+$$;
+
+-- Full rows for the people a caller manages: their own, the owner's view of everyone, a manager's direct team.
+create or replace function public.staff_profiles() returns setof public.profiles
+language sql stable security definer set search_path = '' as $$
+  select p.* from public.profiles p
+   where (select app.session_ok())
+     and (
+       p.id = (select auth.uid())
+       or (select app.is_admin())
+       or ((select app.is_manager()) and (select app.has_permission('manage_team'))
+           and p.manager_id = (select auth.uid()) and app.is_team_role(p.role::text))
+     )
+$$;
+
+-- Who can be a customer's salesperson: active sales staff, and managers who handle customers. Names only.
+create or replace function public.list_sales_executives() returns table (id uuid, full_name text)
+language sql stable security definer set search_path = '' as $$
+  select p.id, p.full_name
+    from public.profiles p
+   where (select app.is_internal())
+     and p.is_active and p.approval_status = 'APPROVED'
+     and (p.role::text = 'sales_staff'
+          or (p.role::text = 'manager'
+              and app.effective_permissions(p.role::text, p.department, p.permissions) -> 'manage_customers' = 'true'::jsonb))
+   order by p.full_name
+$$;
+
+-- ---------------------------------------------------------------------
+-- SEC-03. Is this complaint-media file part of a registered complaint or inspection?
+-- ---------------------------------------------------------------------
+create or replace function app.complaint_media_referenced(p_name text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.dealer_complaints c
+                  where c.voice_path = p_name or c.pickup_photo_path = p_name or p_name = any (c.photos))
+      or exists (select 1 from public.complaint_inspections i where p_name = any (i.photos))
+$$;
+
+-- ---------------------------------------------------------------------
+-- SEC-04. Failures of one account from one address (service role only, like auth_fail_count).
+-- ---------------------------------------------------------------------
+create or replace function public.auth_fail_count_ip(p_key text, p_ip text, p_window_seconds int default 900) returns int
+language sql stable security definer set search_path = '' as $$
+  select count(*)::int from public.auth_attempts a
+   where a.key = p_key and a.ip is not distinct from p_ip
+     and a.created_at > now() - make_interval(secs => p_window_seconds)
+$$;
+-- <<< 034:schema

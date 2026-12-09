@@ -21,6 +21,24 @@ export function rateLimit(key: string, limit: number, windowMs: number): { ok: b
   return { ok: true, retryAfterSec: 0 };
 }
 
+/**
+ * Check without counting: is `key` already at `limit` hits in the window? Pair with `recordHit` to count only some
+ * outcomes (for example failures only), so successful use can never exhaust a shared limit.
+ */
+export function rateLimitPeek(key: string, limit: number, windowMs: number): { ok: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const hits = (buckets.get(key) ?? []).filter((t) => now - t < windowMs);
+  buckets.set(key, hits);
+  return hits.length >= limit ? { ok: false, retryAfterSec: Math.ceil((windowMs - (now - hits[0])) / 1000) } : { ok: true, retryAfterSec: 0 };
+}
+
+/** Count one hit against `key` (see `rateLimitPeek`). */
+export function recordHit(key: string): void {
+  const hits = buckets.get(key) ?? [];
+  hits.push(Date.now());
+  buckets.set(key, hits);
+}
+
 /** Forget a key's hits (a correct PIN ends the run of wrong ones). */
 export function resetRateLimit(key: string): void {
   buckets.delete(key);

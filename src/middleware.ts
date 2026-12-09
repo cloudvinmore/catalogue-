@@ -169,7 +169,8 @@ async function handle(request: NextRequest): Promise<NextResponse> {
 
   const gate = userId ? gateFor(pathname) : undefined;
   if (gate) {
-    const { data: me } = await supabase.from('profiles').select('role, department, permissions, is_active, approval_status').eq('id', userId!).maybeSingle();
+    // Own row through my_profile() (034): permissions are not readable from the table itself.
+    const { data: me } = await supabase.rpc('my_profile').select('role, department, permissions, is_active, approval_status').maybeSingle();
     // Effective flags: stored flags with the role / department ceilings applied (same rules as app.effective_permissions).
     const flags = me ? effectivePermissions(me.role, me.department, me.permissions) : null;
     const allowed =

@@ -23,7 +23,8 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
 
   let leader = { id: me.id, full_name: me.full_name, department: me.department, organisation: null as string | null };
   let managers: { id: string; full_name: string; employee_code: string | null; department: string | null }[] = [];
-  const readTeam = async (leaderId: string) => supabase.from('profiles').select(COLUMNS).eq('manager_id', leaderId).in('role', TEAM_ROLES).order('employee_code');
+  // Private card columns come only through staff_profiles() (034): the owner's everyone, a manager's own team.
+  const readTeam = async (leaderId: string) => supabase.rpc('staff_profiles').select(COLUMNS).eq('manager_id', leaderId).in('role', TEAM_ROLES).order('employee_code');
   let teamRead: ReturnType<typeof readTeam> | null = null;
 
   if (me.role === 'super_admin') {

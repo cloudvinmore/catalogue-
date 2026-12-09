@@ -14,8 +14,9 @@ export default async function EmployeesPage() {
   const me = await requireRole(['super_admin']);
   const supabase = await createClient();
   const [{ data }, overview] = await Promise.all([
+    // Private card columns (phone, DOJ, blood group, emergency number, card token, flags) come only through staff_profiles() (034).
     supabase
-      .from('profiles')
+      .rpc('staff_profiles')
       .select('id, employee_code, full_name, phone, designation, department, organisation, doj, blood_group, emergency_phone, role, is_active, approval_status, created_at, manager_id, permissions, id_card_token, avatar_path, show_phone_on_card')
       .in('role', INTERNAL_ROLES)
       .order('employee_code'),

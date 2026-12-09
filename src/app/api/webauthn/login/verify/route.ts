@@ -15,7 +15,7 @@ import { accountLocked, clearFailures, recordFailure } from '@/lib/auth/attempts
 import { safeNextPath } from '@/lib/utils';
 import { PasskeyHostError, relyingParty } from '@/lib/webauthn/rp';
 import { consumeChallenge, fromB64, passkeyByCredential } from '@/lib/webauthn/store';
-import { admitSession, checkAndBindDevice, readDeviceKey } from '@/lib/device/lock';
+import { admitSession, checkAndBindDevice, isOwnDevice, readDeviceKey } from '@/lib/device/lock';
 
 const noStore = { 'Cache-Control': 'no-store' };
 const GENERIC = 'Face ID / fingerprint sign-in did not work. Use your password instead.';
@@ -41,11 +41,17 @@ export async function POST(req: Request) {
   const { challengeId, response, next } = parsed.data;
   const portal = parsePortal(parsed.data.portal);
 
-  // Per credential, on top of the per-address limit above.
+  // Per credential and address, plus a higher ceiling across all addresses, on top of the per-address limit above. A
+  // credential id is not secret (the options route lists it for a typed ID), so the owner of the passkey signing in on
+  // their own registered phone is never locked out by bogus attempts made elsewhere (SEC-04).
   const key = `passkey:${String(response.id)}`;
-  if ((await accountLocked(key)).locked) return fail('Too many attempts. Wait a few minutes.', 429);
+  const ip = clientIp(req.headers);
+  const passkey = await passkeyByCredential(response.id);
+  const cookieValue = await readDeviceKey();
+  const ownDevice = passkey ? await isOwnDevice({ profileId: passkey.user_id }, cookieValue) : false;
+  if ((await accountLocked(key, { ip, ownDevice })).locked) return fail('Too many attempts. Wait a few minutes.', 429);
   const deny = async () => {
-    await recordFailure(key, clientIp(req.headers));
+    await recordFailure(key, ip);
     return fail();
   };
 
@@ -60,7 +66,6 @@ export async function POST(req: Request) {
   const challenge = await consumeChallenge(challengeId, 'authenticate');
   if (!challenge || challenge.rp_id !== rp.rpID || challenge.origin !== rp.origin) return deny();
 
-  const passkey = await passkeyByCredential(response.id);
   if (!passkey) return deny();
   if (challenge.user_id && challenge.user_id !== passkey.user_id) return deny();
 
@@ -98,7 +103,7 @@ export async function POST(req: Request) {
     profileId: profile.id,
     employeeCode: profile.employee_code,
     portal,
-    cookieValue: await readDeviceKey(),
+    cookieValue,
     headers: req.headers,
   });
   if (!device.allowed) return fail(device.error, 403);

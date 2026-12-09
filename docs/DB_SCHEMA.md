@@ -383,3 +383,18 @@ Blocks `033:schema` (mirrored into `001_initial_schema.sql`) and `033:access` (m
 **`complaint_inspections`** (internal only, select only): `complaint_id` (unique), `inspector_id`, `recommendation` (decisions or `REJECT`), `notes`, `photos`. One policy, for the firm's salesperson and approvers. No dealer policy exists.
 
 **Functions**: `app.can_work_complaint(org)` = approver or the org's `salesperson_id`. RPCs (security definer, `search_path = ''`, no anon): `dealer_submit_complaint` (description or voice; photo / voice paths must sit in the caller's folder; product checked against `dealer_products`; 20 a day per firm), `sales_acknowledge_complaint`, `sales_submit_inspection`, `office_decide_complaint(id, 'APPROVE'|'REJECT', decision, message)` (approvers; mints the token for RETURN / REPLACEMENT / SERVICE), `office_close_complaint`, `lookup_complaint_pickup(token)` and `confirm_complaint_pickup(token, photo)` (any active internal login; price-free; a second confirmation is refused), `list_complaints_internal`, `get_complaint_internal` (the only read that joins the inspection), `get_complaint_counts`.
+
+## `034_security_audit_fixes.sql`
+Blocks `034:schema` (mirrored into `001_initial_schema.sql`) and `034:access` (mirrored into `002_rls_policies.sql`). Run after 033; run 030 to 034 again after re-running any earlier file (an older file brings back the mode-dependent `session_ok` and the table-wide read on `profiles`).
+
+**Sessions (SEC-01)**: `app.session_ok()` = the JWT's `session_id` has a row in `auth_device_sessions` for `auth.uid()`, in every lock mode (`off` / `audit` / `enforce` now differ only in the device comparison, `my_device_status`). A sign-in straight against Supabase Auth with the anon key reads nothing. `app.role()` and `app.has_permission()` also require `not must_change_password`: a flagged account holds no role or flag until it sets its own password (its own row stays readable through `my_profile()`).
+
+**`profiles` column privileges (SEC-02)**: `authenticated` may select only `id, employee_code, username, full_name, designation, department, organisation, role, dealer_org_id, approval_status, assigned_salesman_id, can_share, is_active, created_at, updated_at, manager_id, avatar_path, show_phone_on_card, terms_version, terms_accepted_at, activated_at, dealer_blocked` (RLS still decides the rows). `phone`, `doj`, `blood_group`, `emergency_phone`, `id_card_token`, `permissions`, `must_change_password` are read only through:
+- `public.my_profile()` (setof profiles): the caller's own row, registered session.
+- `public.staff_profiles()` (setof profiles): own row; the owner: everyone; a manager with `manage_team`: their direct team (team roles).
+- `public.list_sales_executives()` (`id, full_name`): active approved sales staff and managers whose effective flags include `manage_customers`; any internal login.
+`select=*` on profiles fails for every login. A new profiles column is unreadable until added to the grant. Insert / update grants and policies are unchanged.
+
+**Complaint media (SEC-03)**: `app.complaint_media_referenced(name)` (definer) = the path is a complaint's `voice_path`, `pickup_photo_path` or in `photos`, or in an inspection's `photos`. The policy `complaint media: delete own` adds `not app.complaint_media_referenced(name)`.
+
+**Limiter (SEC-04)**: `public.auth_fail_count_ip(key, ip, window_seconds = 900)`, service role only. The app locks one account from one address at 10 failures and the account everywhere at 50 (15 min), and never locks the person's own registered device.

@@ -72,7 +72,7 @@ export async function changeOwnPassword(_prev: OwnPasswordState, formData: FormD
   const ip = clientIp(await headers());
   if (!rateLimit(`own-password:${auth.profile.id}:${ip}`, 5, 15 * 60_000).ok) return { error: 'Too many attempts. Try again in 15 min.' };
   const key = signInKey(code);
-  const lock = await accountLocked(key);
+  const lock = await accountLocked(key, { ip });
   if (lock.locked) return { error: `Too many attempts. Try again in ${lock.retryAfterMin} min.` };
 
   const check = createSupabaseClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {

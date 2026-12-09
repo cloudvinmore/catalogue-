@@ -21,7 +21,9 @@ const localSupabase = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.tes
  * hosts below are trusted explicitly: localhost, Cloudflare Quick Tunnels, the host of NEXT_PUBLIC_APP_URL, and any custom
  * tunnel / preview host listed in WEBAUTHN_ALLOWED_HOSTS (comma separated, same list the passkey code trusts).
  */
-const actionOrigins = new Set<string>(['localhost:3000', '127.0.0.1:3000']);
+// localhost is trusted in development only: in production a page served from someone's own localhost:3000 must not be
+// able to post to this app's Server Actions (a same-host request needs no entry here anyway).
+const actionOrigins = new Set<string>(process.env.NODE_ENV !== 'production' ? ['localhost:3000', '127.0.0.1:3000'] : []);
 // Quick Tunnels are anyone's: trusted in dev, and in a production build only when asked for.
 if (process.env.NODE_ENV !== 'production' || process.env.WEBAUTHN_ALLOW_TUNNELS === 'true') actionOrigins.add('*.trycloudflare.com');
 try {

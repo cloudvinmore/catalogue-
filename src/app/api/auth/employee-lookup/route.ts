@@ -14,12 +14,12 @@ const Body = z
 const noStore = { 'Cache-Control': 'no-store' };
 
 /**
- * Pre-login greeting for the portal the person is standing at. Returns ONLY first name, designation and whether a
- * Face ID / fingerprint device exists (to pick the first button), and only for an active, approved account whose role
+ * Pre-login greeting for the portal the person is standing at. A typed ID (guessable) gets ONLY the first name and whether
+ * a Face ID / fingerprint device exists (to pick the first button), and only for an active, approved account whose role
  * belongs to this portal. Unknown, inactive, unapproved and wrong-door IDs (e.g. the owner's ID on /login) all get the
  * identical `{ found: false }`. Never returns a token or session: the password or passkey step is always required.
- * A scanned card link (`cardToken`) also gets department and portrait, which its public card already shows; a typed ID
- * (guessable) does not. The owner is never resolved from a card link.
+ * A scanned card link (`cardToken`, 192-bit) also gets designation, department and portrait, which its public card already
+ * shows. The owner is never resolved from a card link.
  */
 export async function POST(req: NextRequest) {
   const limited = rateLimit(`lookup:${clientIp(req.headers)}`, 20, 60_000);
@@ -50,9 +50,9 @@ export async function POST(req: NextRequest) {
       found: true,
       employee_code: data.employee_code,
       first_name: String(data.full_name).split(/\s+/)[0],
-      designation: data.designation,
       hasPasskey,
-      ...(cardToken ? { department: data.department, avatarUrl: await signAvatar(data.avatar_path) } : {}),
+      // Not for a typed ID: the staff roster must not be listable job by job from outside (SEC-05).
+      ...(cardToken ? { designation: data.designation, department: data.department, avatarUrl: await signAvatar(data.avatar_path) } : {}),
     },
     { headers: noStore },
   );

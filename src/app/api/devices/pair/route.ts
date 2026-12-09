@@ -4,7 +4,7 @@ import { hashDeviceKey, mintDeviceKey } from '@/lib/device/device-key';
 import { readDeviceKey, setDeviceCookie } from '@/lib/device/lock';
 import { hashPairingCode, normalizePairingCode } from '@/lib/device/pairing';
 import { summarizeUserAgent } from '@/lib/device/ua';
-import { clientIp, rateLimit } from '@/lib/rate-limit';
+import { clientIp, rateLimit, rateLimitPeek, recordHit } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 const noStore = { 'Cache-Control': 'no-store' };
@@ -13,6 +13,8 @@ const BAD_CODE = 'That code is not valid any more. Ask the owner for a new one.'
 const FAILED = 'Could not set up this tablet. Try again with a new code.';
 
 const Body = z.object({ code: z.string().min(1).max(32) });
+const PAIR_WINDOW_MS = 10 * 60_000;
+const PAIR_ALL = 'pair:all-failures';
 
 /**
  * Public on purpose: the tablet has no session yet. The authority is the owner's one-time code (10 minutes, single use),
@@ -20,15 +22,19 @@ const Body = z.object({ code: z.string().min(1).max(32) });
  */
 export async function POST(req: Request) {
   const ip = clientIp(req.headers);
-  // Per address, and a ceiling across all of them: guessing the 8-character code inside 10 minutes is hopeless either way.
-  if (!rateLimit(`pair:${ip}`, 8, 10 * 60_000).ok || !rateLimit('pair:all', 60, 10 * 60_000).ok) {
+  // Per address (every attempt), and a ceiling across all addresses that counts WRONG codes only, so nobody can use it up
+  // to stop the owner pairing a tablet (SEC-09). Guessing the 8-character code inside 10 minutes is hopeless either way.
+  if (!rateLimit(`pair:${ip}`, 8, PAIR_WINDOW_MS).ok || !rateLimitPeek(PAIR_ALL, 60, PAIR_WINDOW_MS).ok) {
     return json({ ok: false, error: 'Too many attempts. Wait a few minutes.' }, 429);
   }
   // A cross-site form cannot send JSON.
   if (!(req.headers.get('content-type') ?? '').includes('application/json')) return json({ ok: false, error: 'Send JSON.' }, 415);
   const parsed = Body.safeParse(await req.json().catch(() => null));
   const code = parsed.success ? normalizePairingCode(parsed.data.code) : null;
-  if (!code) return json({ ok: false, error: BAD_CODE }, 400);
+  if (!code) {
+    recordHit(PAIR_ALL);
+    return json({ ok: false, error: BAD_CODE }, 400);
+  }
 
   const admin = createAdminClient();
   const now = new Date().toISOString();
@@ -45,7 +51,10 @@ export async function POST(req: Request) {
     console.error('[device] pairing', claimError.message);
     return json({ ok: false, error: FAILED }, 500);
   }
-  if (!claimed) return json({ ok: false, error: BAD_CODE }, 400);
+  if (!claimed) {
+    recordHit(PAIR_ALL);
+    return json({ ok: false, error: BAD_CODE }, 400);
+  }
 
   let key = await readDeviceKey();
   if (key) {

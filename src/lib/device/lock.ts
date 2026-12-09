@@ -44,6 +44,29 @@ export async function setDeviceCookie(key: string): Promise<void> {
   (await cookies()).set(DEVICE_COOKIE, key, deviceCookieOptions(await isHttpsRequest()));
 }
 
+/**
+ * Is this browser the person's OWN live registered device (their personal phone, or their dealer phone)? Shared tablets
+ * never count. Used before the password is checked, only to exempt that device from the account lockout, so someone
+ * guessing elsewhere can never lock a person out of their own phone. It grants nothing else. Pass the profile id when it
+ * is known (passkey), else the Staff / Dealer ID.
+ */
+export async function isOwnDevice(who: { profileId?: string | null; employeeCode?: string | null }, cookieValue: string | null): Promise<boolean> {
+  const cookie = parseDeviceKey(cookieValue);
+  if (!cookie || (!who.profileId && !who.employeeCode)) return false;
+  try {
+    const admin = createAdminClient();
+    const [{ data: device }, person] = await Promise.all([
+      admin.from('staff_devices').select('kind, profile_id, revoked_at').eq('key_hash', hashDeviceKey(cookie)).maybeSingle(),
+      who.profileId ? Promise.resolve({ data: { id: who.profileId } }) : admin.from('profiles').select('id').eq('employee_code', who.employeeCode!).maybeSingle(),
+    ]);
+    const id = person.data?.id;
+    return Boolean(id && device && !device.revoked_at && (device.kind === 'personal' || device.kind === 'dealer') && device.profile_id === id);
+  } catch (e) {
+    console.error('[device] own-device check failed', e);
+    return false;
+  }
+}
+
 /** The address with its last part removed: enough to tell showroom Wi-Fi from elsewhere. */
 function ipHint(headers: Headers): string | null {
   const ip = clientIp(headers);
@@ -209,12 +232,13 @@ export async function registerSession(sessionId: string, profileId: string, devi
 
 /**
  * After an allowed check and a successful Supabase sign-in: register the session and re-issue the device cookie.
- * False = the session must not be used (it could not be registered while the lock is auditing or enforced).
+ * False = the session must not be used. Since 034 the database trusts ONLY registered sessions in every lock mode
+ * (app.session_ok), so an unregistered one could read nothing anyway.
  */
 export async function admitSession(check: Extract<DeviceCheck, { allowed: true }>, accessToken: string, profileId: string): Promise<boolean> {
   const sessionId = sessionIdOf(accessToken);
   const registered = sessionId ? await registerSession(sessionId, profileId, check.deviceId) : false;
-  if (!registered && check.mode !== 'off') return false;
+  if (!registered) return false;
   if (check.key) await setDeviceCookie(check.key);
   return true;
 }

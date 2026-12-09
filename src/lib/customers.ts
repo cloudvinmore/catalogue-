@@ -229,9 +229,8 @@ export async function getCustomerDetail(id: string) {
 
 export async function listSalesExecutives(): Promise<{ id: string; full_name: string }[]> {
   const supabase = await createClient();
-  const { data } = await supabase.from('profiles').select('id, full_name, role, permissions').in('role', ['sales_staff', 'manager']).eq('is_active', true).eq('approval_status', 'APPROVED').order('full_name');
-  // Sales staff, and the managers who handle customers (a warehouse or media manager is not a salesperson).
-  return ((data ?? []) as { id: string; full_name: string; role: string; permissions: Record<string, boolean> | null }[])
-    .filter((p) => p.role === 'sales_staff' || p.permissions?.manage_customers === true)
-    .map((p) => ({ id: p.id, full_name: p.full_name }));
+  // Sales staff, and the managers who handle customers (a warehouse or media manager is not a salesperson). The database
+  // decides from the effective flags, which are not readable from profiles itself (034).
+  const { data } = await supabase.rpc('list_sales_executives');
+  return ((data ?? []) as { id: string; full_name: string }[]).map((p) => ({ id: p.id, full_name: p.full_name }));
 }
