@@ -1381,3 +1381,90 @@ grant execute on function public.dealer_accept_terms(int) to authenticated;
 revoke all on function public.my_dealer_context() from public, anon;
 grant execute on function public.my_dealer_context() to authenticated;
 -- <<< 030:access
+
+-- >>> 031:access
+-- ---------------------------------------------------------------------
+-- Closed pricing table
+-- ---------------------------------------------------------------------
+alter table public.dealer_pricing enable row level security;
+revoke all on public.dealer_pricing from public, anon, authenticated;
+grant select, insert, update, delete on public.dealer_pricing to service_role;
+
+-- A 002 placeholder: it let a dealer owner read custom_markup_override.
+drop policy if exists dealer_rules_owner_select on public.dealer_catalogue_rules;
+
+-- ---------------------------------------------------------------------
+-- The only product reads a dealer has. The WHERE clause is the access check: usable dealer login, ACTIVE firm,
+-- registered session (app.dealer_price_rule), published active product, an assigned brand, not hidden for the firm.
+-- price is null for NO_PRICE. No dp, mrp, markup, delta or tax-rate column exists here.
+-- ---------------------------------------------------------------------
+create or replace view public.dealer_products with (security_invoker = false, security_barrier = true) as
+  select p.id, p.sku_code, p.name, p.brand, p.sub_brand, p.categories, p.description,
+         p.specs, p.manufacturer_info, p.pieces_per_set, p.tags, p.is_active,
+         p.created_at, p.updated_at, p.search_text,
+         (case r.policy
+           when 'SRP'    then p.mrp_price
+           when 'DP'     then p.dp_price
+           when 'MARKUP' then round(p.dp_price * r.factor, 2)
+         end)::numeric(12,2) as price,
+         case r.policy when 'SRP' then 'SRP' when 'DP' then 'DP' when 'MARKUP' then 'Price' end as price_label,
+         case r.policy when 'SRP' then true when 'DP' then false when 'MARKUP' then false end as gst_included
+    from app.dealer_price_rule() r
+    join public.products p on p.brand = any(r.brands)
+    left join public.dealer_catalogue_rules c on c.dealer_org_id = r.org_id and c.product_id = p.id
+   where p.is_active and p.publish_status = 'PUBLISHED' and coalesce(c.is_visible, true);
+
+create or replace view public.dealer_variants with (security_invoker = false, security_barrier = true) as
+  select v.id, v.product_id, v.variant_sku, v.color_name, v.color_hex, v.images, v.is_hero, v.is_active,
+         (case r.policy
+           when 'SRP'    then p.mrp_price + v.price_delta
+           when 'DP'     then p.dp_price + v.price_delta
+           when 'MARKUP' then round((p.dp_price + v.price_delta) * r.factor, 2)
+         end)::numeric(12,2) as price,
+         case r.policy when 'SRP' then 'SRP' when 'DP' then 'DP' when 'MARKUP' then 'Price' end as price_label,
+         case r.policy when 'SRP' then true when 'DP' then false when 'MARKUP' then false end as gst_included
+    from app.dealer_price_rule() r
+    join public.products p on p.brand = any(r.brands)
+    join public.product_variants v on v.product_id = p.id
+    left join public.dealer_catalogue_rules c on c.dealer_org_id = r.org_id and c.product_id = p.id
+   where v.is_active and p.is_active and p.publish_status = 'PUBLISHED' and coalesce(c.is_visible, true);
+
+-- Read only: default privileges would otherwise leave write access on a view that bypasses RLS.
+revoke all on public.dealer_products, public.dealer_variants from public, anon, authenticated;
+grant select on public.dealer_products, public.dealer_variants to authenticated;
+
+-- ---------------------------------------------------------------------
+-- Function privileges
+-- ---------------------------------------------------------------------
+revoke all on all functions in schema app from public, anon;
+grant execute on all functions in schema app to authenticated, service_role;
+revoke all on function app.next_internal_number(text, int) from authenticated;
+
+revoke all on function public.dealer_reserve_staff_code(uuid) from public, anon, authenticated;
+grant execute on function public.dealer_reserve_staff_code(uuid) to service_role;
+revoke all on function public.register_dealer_from_invite(uuid, text, uuid, text, text, text, text, text) from public, anon, authenticated;
+grant execute on function public.register_dealer_from_invite(uuid, text, uuid, text, text, text, text, text) to service_role;
+
+revoke all on function public.admin_set_dealer_pricing(uuid, text, numeric) from public, anon;
+grant execute on function public.admin_set_dealer_pricing(uuid, text, numeric) to authenticated;
+revoke all on function public.admin_decide_seat_request(uuid, boolean, int) from public, anon;
+grant execute on function public.admin_decide_seat_request(uuid, boolean, int) to authenticated;
+revoke all on function public.admin_set_dealer_person_active(uuid, boolean) from public, anon;
+grant execute on function public.admin_set_dealer_person_active(uuid, boolean) to authenticated;
+revoke all on function public.admin_list_dealers() from public, anon;
+grant execute on function public.admin_list_dealers() to authenticated;
+revoke all on function public.dealer_list_team() from public, anon;
+grant execute on function public.dealer_list_team() to authenticated;
+revoke all on function public.dealer_invite_staff(text, text, text, text, int) from public, anon;
+grant execute on function public.dealer_invite_staff(text, text, text, text, int) to authenticated;
+revoke all on function public.dealer_decide_staff(uuid, boolean) from public, anon;
+grant execute on function public.dealer_decide_staff(uuid, boolean) to authenticated;
+revoke all on function public.dealer_set_staff_pricing(uuid, text, numeric) from public, anon;
+grant execute on function public.dealer_set_staff_pricing(uuid, text, numeric) to authenticated;
+revoke all on function public.dealer_set_staff_active(uuid, boolean) from public, anon;
+grant execute on function public.dealer_set_staff_active(uuid, boolean) to authenticated;
+revoke all on function public.dealer_reset_staff_device(uuid, text, text, int) from public, anon;
+grant execute on function public.dealer_reset_staff_device(uuid, text, text, int) to authenticated;
+revoke all on function public.dealer_request_seats(int) from public, anon;
+grant execute on function public.dealer_request_seats(int) to authenticated;
+-- <<< 031:access

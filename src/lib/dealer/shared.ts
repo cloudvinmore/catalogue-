@@ -34,6 +34,44 @@ export const brandNames = (brands: readonly string[]) =>
     .map((b) => b.label)
     .join(', ');
 
+/** Price options (031). NO_PRICE is the default; DP is granted by the INDFURN owner only. */
+export const PRICE_POLICIES = ['NO_PRICE', 'SRP', 'DP', 'MARKUP'] as const;
+export type PricePolicy = (typeof PRICE_POLICIES)[number];
+/** Wording on /admin/dealers. */
+export const PRICE_POLICY_LABEL: Record<PricePolicy, string> = {
+  NO_PRICE: 'No prices',
+  SRP: 'SRP (GST included)',
+  DP: 'Dealer price (+ GST)',
+  MARKUP: 'Dealer price plus a markup (+ GST)',
+};
+/** Wording on the dealer's own team page: never says what their own price is built from. */
+export const STAFF_PRICE_LABEL: Record<PricePolicy, string> = { ...PRICE_POLICY_LABEL, MARKUP: 'Your price plus a markup (+ GST)' };
+export const MARKUP_LIMITS = { min: 1, max: 500 } as const;
+export const MAX_SEATS = 20;
+
+export type DealerDevice = { ua_summary: string | null; bound_at: string };
+export type DealerStaff = {
+  id: string;
+  code: string;
+  name: string;
+  mobile: string | null;
+  approval_status: 'APPROVED' | 'PENDING' | 'REJECTED';
+  is_active: boolean;
+  activated_at: string | null;
+  device: DealerDevice | null;
+};
+/** Shape of dealer_list_team(): the firm login's view of its own team. */
+export type DealerTeam = {
+  options: PricePolicy[];
+  max_sub_users: number;
+  seats_used: number;
+  seats_requested: number | null;
+  staff: (DealerStaff & { blocked: boolean; policy: PricePolicy; markup_pct: number | null })[];
+  invites: { name: string; mobile: string; expires_at: string }[];
+};
+
+export type InviteKind = 'OWNER' | 'STAFF' | 'REINSTALL';
+
 /** What a dealer may know about their own firm (SQL: my_dealer_context). */
 export type DealerContext = {
   me: { code: string; full_name: string; mobile: string | null; role: 'dealer_owner' | 'dealer_staff'; terms_version: number | null; terms_accepted_at: string | null; activated_at: string | null };
@@ -52,6 +90,9 @@ export type DealerRecord = {
   allowed_brands: Brand[];
   salesperson_id: string | null;
   max_sub_users: number;
+  seats_requested: number | null;
+  pricing: { policy: PricePolicy; markup_pct: number | null } | null;
+  staff: DealerStaff[];
   created_at: string;
   approved_at: string | null;
   status_changed_at: string | null;
@@ -59,7 +100,7 @@ export type DealerRecord = {
     id: string;
     approval_status: 'APPROVED' | 'PENDING' | 'REJECTED';
     activated_at: string | null;
-    device: { ua_summary: string | null; bound_at: string; last_seen_at: string | null } | null;
+    device: DealerDevice | null;
   } | null;
 };
 export type DealerBlock = {

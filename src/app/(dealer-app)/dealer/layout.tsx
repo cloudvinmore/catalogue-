@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { LogOut, User } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import { requireDealer } from '@/lib/auth/session';
 import { getDealerContext } from '@/lib/dealer/context';
 import { DEALER_METADATA } from '@/lib/dealer/metadata';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { DEALER_TERMS_VERSION } from '@/lib/dealer/shared';
+import { DealerDock } from '@/components/dealer/dock';
+import { Button } from '@/components/ui/button';
 import { dealerSignOut } from './actions';
 
 export const metadata: Metadata = DEALER_METADATA;
@@ -14,6 +16,8 @@ export const dynamic = 'force-dynamic';
 export default async function DealerAppLayout({ children }: { children: React.ReactNode }) {
   await requireDealer();
   const context = await getDealerContext();
+  // The tabs appear once the terms are accepted: before that every one of them would lead back to the terms.
+  const ready = context?.me.terms_version === DEALER_TERMS_VERSION;
 
   return (
     <div className="min-h-dvh bg-paper">
@@ -21,23 +25,18 @@ export default async function DealerAppLayout({ children }: { children: React.Re
         Skip to content
       </a>
       <header className="glass sticky top-0 z-30 border-b border-line/70 pt-[env(safe-area-inset-top)]">
-        <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between gap-3 px-4 md:px-8">
+        <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-3 px-4 md:px-8">
           <Link href="/dealer" className="font-wordmark inline-flex min-h-11 items-center text-lg" translate="no">
             INDFURN
           </Link>
-          <nav aria-label="Dealer" className="flex items-center gap-1">
-            <Link href="/dealer/account" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-              <User aria-hidden /> Account
-            </Link>
-            <form action={dealerSignOut}>
-              <Button type="submit" variant="ghost" size="icon" aria-label="Sign out">
-                <LogOut aria-hidden />
-              </Button>
-            </form>
-          </nav>
+          <form action={dealerSignOut}>
+            <Button type="submit" variant="ghost" size="icon" aria-label="Sign out">
+              <LogOut aria-hidden />
+            </Button>
+          </form>
         </div>
       </header>
-      <main id="main" className="mx-auto w-full max-w-3xl px-4 pt-6 pb-[calc(4rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8">
+      <main id="main" className="mx-auto w-full max-w-5xl px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8">
         {context ? (
           children
         ) : (
@@ -47,6 +46,7 @@ export default async function DealerAppLayout({ children }: { children: React.Re
           </div>
         )}
       </main>
+      {ready && context ? <DealerDock team={context.me.role === 'dealer_owner'} /> : null}
     </div>
   );
 }

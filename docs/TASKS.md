@@ -482,3 +482,12 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] typecheck, lint, build, cloud:sql
 - [ ] 030 pasted on Supabase Cloud and its check row read back (SQL not yet run against any database)
 - [ ] Not verified: any dealer or `/admin/dealers` screen in a browser; two-phone device lock; installed app on iPhone / Android
+
+## Phase 2 Batch 2: dealer pricing, catalogue, team (Migration 031, 2026-12-08)
+- [x] 031: closed `dealer_pricing`, `dealer_products` / `dealer_variants` views, team and pricing RPCs; mirrored into 001 / 002
+- [x] Dealer Home, catalogue, product, sticker link, scanner, search API; Hide prices; watermark on priced screens and full-screen photos
+- [x] `/dealer/team`; pricing, seat requests and team controls on `/admin/dealers`
+- [x] `npm run dealer:probe` written
+- [x] typecheck, lint, build, cloud:sql
+- [ ] 031 pasted on Supabase Cloud and its check row read back (SQL not yet run against any database)
+- [ ] Not verified: any screen in a browser; payloads for each price policy; the probe against Cloud; deactivation signing a person out

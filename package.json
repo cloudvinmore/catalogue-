@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "create-admin": "tsx scripts/create-admin.ts",
     "reset-device": "tsx scripts/reset-device.ts",
+    "dealer:probe": "tsx scripts/dealer-api-probe.ts",
     "cloud:sql": "tsx scripts/build-cloud-sql.ts",
     "seed:demo": "tsx scripts/seed-cloud-demo.ts",
     "dev:local": "tsx scripts/local-supabase/dev.ts",

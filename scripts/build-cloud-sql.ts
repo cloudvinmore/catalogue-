@@ -162,7 +162,9 @@ select
   (select count(*) from pg_tables where schemaname = 'public' and rowsecurity and tablename in ('staff_devices','staff_device_settings','auth_device_sessions','device_block_events','device_pairing_codes')) as device_tables_expect_5,
   (select count(*) from public.app_settings where key = 'device_lock')                               as device_lock_setting_expect_1,
   (select count(*) from pg_views where schemaname = 'public' and viewname = 'products_dealer')       as products_dealer_expect_0,
-  (select count(*) from pg_policies where tablename = 'dealer_orgs' and policyname in ('dealer_orgs_owner_update','dealer_orgs_member_select')) as dealer_org_policies_expect_0;
+  (select count(*) from pg_policies where tablename = 'dealer_orgs' and policyname in ('dealer_orgs_owner_update','dealer_orgs_member_select')) as dealer_org_policies_expect_0,
+  (select count(*) from pg_views where schemaname = 'public' and viewname in ('dealer_products','dealer_variants')) as dealer_views_expect_2,
+  has_table_privilege('authenticated', 'public.dealer_pricing', 'select')                            as authenticated_reads_dealer_pricing_expect_false;
 `;
 
 const part3 = [

@@ -13,7 +13,7 @@ import { logPriceAudit } from '@/lib/price-audit';
 import { round2 } from '@/lib/money';
 import { sanitizeSearch, signImagePaths } from '@/lib/products';
 import { signMediaPaths } from '@/lib/storage-urls';
-import { alternateSearch } from '@/lib/search-normalize';
+import { alternateSearch, searchFilter } from '@/lib/search-normalize';
 import {
   BRAND_COOKIE,
   DEFAULT_BRAND_VIEW,
@@ -145,14 +145,6 @@ async function variantMatches(supabase: Awaited<ReturnType<typeof createClient>>
     .or(`variant_sku.ilike.%${term}%,color_name.ilike.%${term}%`)
     .limit(60);
   return (data ?? []) as { product_id: string; variant_sku: string }[];
-}
-
-/** PostgREST filter: every word must appear in search_text, OR the product has a matching colour. */
-function searchFilter(term: string, variantProductIds: string[]) {
-  const words = term.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 5);
-  const all = words.map((w) => `search_text.ilike.%${w}%`).join(',');
-  const textClause = words.length > 1 ? `and(${all})` : all;
-  return variantProductIds.length ? `${textClause},id.in.(${[...new Set(variantProductIds)].join(',')})` : textClause;
 }
 
 export const getCategoryChips = cache(async (view?: BrandView): Promise<CategoryChip[]> => {

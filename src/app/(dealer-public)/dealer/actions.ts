@@ -16,7 +16,7 @@ import { clearPresentMode } from '@/lib/present';
 import { requiredMobile } from '@/lib/validation/customer';
 import { newPasswordSchema } from '@/lib/validation/password';
 import { INVITE_PROBLEM, dealerStep, peekInvite, redeemInvite, type InviteState } from '@/lib/dealer/registration';
-import { DEALER_TERMS_VERSION, INVITE_CODE_LENGTH, INVITE_TOKEN_LENGTH, normalizeInviteValue } from '@/lib/dealer/shared';
+import { DEALER_TERMS_VERSION, INVITE_CODE_LENGTH, INVITE_TOKEN_LENGTH, normalizeInviteValue, type InviteKind } from '@/lib/dealer/shared';
 import type { ActionResult } from '@/lib/utils';
 
 const SIGN_IN_ERROR = 'Dealer ID or password is incorrect.';
@@ -55,7 +55,7 @@ const Registration = z.object({
   name: z.string().trim().max(80),
 });
 
-export type Registered = { dealerCode: string; kind: 'OWNER' | 'REINSTALL'; approved: boolean };
+export type Registered = { dealerCode: string; kind: InviteKind; approved: boolean };
 
 export async function registerFromInvite(input: z.input<typeof Registration>): Promise<ActionResult<Registered>> {
   const limited = await inviteLimit();
@@ -69,6 +69,7 @@ export async function registerFromInvite(input: z.input<typeof Registration>): P
   if (invite.kind === 'OWNER' && (parsed.data.firm.length < 2 || parsed.data.name.length < 2)) {
     return { ok: false, error: 'Enter your firm name and your name.' };
   }
+  if (invite.kind === 'STAFF' && parsed.data.name.length < 2) return { ok: false, error: 'Enter your name.' };
   const result = await redeemInvite({ ...parsed.data, headers: await headers() });
   if (!result.ok) return { ok: false, error: result.error };
   return { ok: true, data: { dealerCode: result.dealerCode, kind: result.kind, approved: result.approved } };

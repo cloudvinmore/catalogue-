@@ -1,26 +1,34 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ImageOff, Pencil } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
+import { DealerPriceFigure } from '@/components/dealer/dealer-price';
 import { AddToQuote, type QuoteTarget } from '@/components/add-to-quote';
 import { EASE_ARCH, GLIDE } from '@/components/motion/presets';
 import { ProductLightbox } from '@/components/product-lightbox';
 import { ShortlistToggle } from '@/components/shortlist';
-import { formatBrandLabel, type DetailVariant, type Price, type ProductDetail } from '@/lib/catalogue-shared';
+import { formatBrandLabel, type DetailVariant, type DisplayPrice, type Price, type ProductDetail } from '@/lib/catalogue-shared';
 import { formatINR, gstBasisLabel } from '@/lib/money';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
+/** Staff screens carry MRP / DP; the dealer portal carries its one display price. */
+type ShowcaseVariant = Omit<DetailVariant, 'price'> & { price?: Price | DisplayPrice };
+
 type Props = {
-  product: Pick<ProductDetail, 'id' | 'sku_code' | 'name' | 'brand' | 'sub_brand' | 'variants' | 'gst_rate' | 'pieces_per_set'>;
+  product: Pick<ProductDetail, 'id' | 'sku_code' | 'name' | 'brand' | 'sub_brand' | 'gst_rate' | 'pieces_per_set'> & { variants: ShowcaseVariant[] };
   initialSku: string | null;
   mode: 'warehouse' | 'sales' | 'admin';
   /** Order handlers with a customer in session only (otherwise the key is simply absent). */
   quote?: QuoteTarget;
   /** Present mode: product and colour codes stay off the screen. */
   presenting?: boolean;
+  /** Replaces the shortlist, quote and edit row (the dealer portal has none of them). */
+  actions?: ReactNode;
+  /** Drawn over the full-screen photos (the dealer watermark): a modal dialog sits above anything on the page. */
+  overlay?: ReactNode;
 };
 
 /**
@@ -31,10 +39,10 @@ type Props = {
  * new photos crossfade in over 300ms while settling from 101.5% to 100%, and the finish name and price swap with a soft fade.
  * Under reduced motion the ring jumps and the photos only crossfade (MotionConfig reducedMotion="user").
  */
-export function ProductShowcase({ product, initialSku, mode, quote, presenting = false }: Props) {
+export function ProductShowcase({ product, initialSku, mode, quote, presenting = false, actions, overlay }: Props) {
   const startIndex = Math.max(0, product.variants.findIndex((v) => v.variant_sku === initialSku));
   const [index, setIndex] = useState(startIndex);
-  const active: DetailVariant | undefined = product.variants[index];
+  const active: ShowcaseVariant | undefined = product.variants[index];
   const sku = active?.variant_sku ?? product.sku_code;
 
   function pick(i: number) {
@@ -56,7 +64,7 @@ export function ProductShowcase({ product, initialSku, mode, quote, presenting =
               animate={{ opacity: 1, scale: 1, x: 0, transition: { type: 'spring', stiffness: 260, damping: 30, mass: 0.8, opacity: { duration: 0.3, ease: EASE_ARCH } } }}
               exit={{ opacity: 0, transition: { duration: 0.2, ease: EASE_ARCH } }}
             >
-              <Gallery key={active?.id ?? 'none'} ringId={`thumb-ring-${active?.id ?? 'none'}`} images={active?.images ?? []} alt={`${product.name}${active ? ` in ${active.color_name}` : ''}`} />
+              <Gallery key={active?.id ?? 'none'} ringId={`thumb-ring-${active?.id ?? 'none'}`} images={active?.images ?? []} alt={`${product.name}${active ? ` in ${active.color_name}` : ''}`} overlay={overlay} />
             </m.div>
           </AnimatePresence>
         </div>
@@ -107,23 +115,29 @@ export function ProductShowcase({ product, initialSku, mode, quote, presenting =
           ) : null}
 
           <div className="flex flex-wrap gap-2.5 pt-1 empty:hidden">
-            <ShortlistToggle
-              variant="button"
-              item={{
-                id: product.id,
-                sku_code: product.sku_code,
-                name: product.name,
-                brand: product.brand,
-                heroUrl: (product.variants.find((v) => v.is_hero && v.images.length) ?? product.variants.find((v) => v.images.length))?.images[0] ?? null,
-                variantId: active?.id,
-              }}
-            />
-            {quote && active ? <AddToQuote key={active.id} target={quote} variantId={active.id} /> : null}
-            {mode === 'admin' ? (
-              <Link href={`/admin/products/${product.id}`} className={buttonVariants({ variant: 'ghost', size: 'lg' })}>
-                <Pencil /> Edit product
-              </Link>
-            ) : null}
+            {actions !== undefined ? (
+              actions
+            ) : (
+              <>
+                <ShortlistToggle
+                  variant="button"
+                  item={{
+                    id: product.id,
+                    sku_code: product.sku_code,
+                    name: product.name,
+                    brand: product.brand,
+                    heroUrl: (product.variants.find((v) => v.is_hero && v.images.length) ?? product.variants.find((v) => v.images.length))?.images[0] ?? null,
+                    variantId: active?.id,
+                  }}
+                />
+                {quote && active ? <AddToQuote key={active.id} target={quote} variantId={active.id} /> : null}
+                {mode === 'admin' ? (
+                  <Link href={`/admin/products/${product.id}`} className={buttonVariants({ variant: 'ghost', size: 'lg' })}>
+                    <Pencil /> Edit product
+                  </Link>
+                ) : null}
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -136,7 +150,14 @@ export function ProductShowcase({ product, initialSku, mode, quote, presenting =
 const rupees = (n: number) => formatINR(n, { whole: Number.isInteger(n) });
 
 /** Keyed on the colour by its caller, so a finish with a different price settles in rather than snapping. */
-function PriceBlock({ price, gstRate }: { price: Price; gstRate?: number }) {
+function PriceBlock({ price, gstRate }: { price: Price | DisplayPrice; gstRate?: number }) {
+  if ('amount' in price) {
+    return (
+      <div className="tick-in border-y border-line py-4">
+        <DealerPriceFigure price={price} />
+      </div>
+    );
+  }
   return (
     <div className="tick-in border-y border-line py-4">
       {price.dp != null ? (
@@ -162,7 +183,7 @@ function PriceBlock({ price, gstRate }: { price: Price; gstRate?: number }) {
  * Swipeable multi-angle gallery: scroll-snap track, dots, and thumbnails. Whole photo is always visible; with a mouse, hovering
  * zooms to 160% around the pointer. A tap or click opens the same colour's photos full screen (`ProductLightbox`).
  */
-function Gallery({ images, alt, ringId }: { images: string[]; alt: string; /** One per colour, so the ring never glides across two galleries mid-crossfade. */ ringId: string }) {
+function Gallery({ images, alt, ringId, overlay }: { images: string[]; alt: string; /** One per colour, so the ring never glides across two galleries mid-crossfade. */ ringId: string; overlay?: ReactNode }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(0);
   const [open, setOpen] = useState<number | null>(null);
@@ -256,6 +277,7 @@ function Gallery({ images, alt, ringId }: { images: string[]; alt: string; /** O
           images={images}
           alt={alt}
           start={open}
+          overlay={overlay}
           onClose={(i) => {
             setOpen(null);
             // The strip underneath follows to the photo last looked at.

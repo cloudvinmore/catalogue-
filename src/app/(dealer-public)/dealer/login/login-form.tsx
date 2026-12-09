@@ -8,6 +8,7 @@ import { Field, Input } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
 import { RegisterForm } from '@/components/dealer/register-form';
 import { upperCaseInput } from '@/lib/utils';
+import type { InviteKind } from '@/lib/dealer/shared';
 import { dealerContinue, dealerSignIn, lookupInvite, type DealerSignInState } from '../actions';
 
 type View =
@@ -15,7 +16,7 @@ type View =
   | { at: 'password'; code: string }
   | { at: 'waiting'; code: string }
   | { at: 'invite' }
-  | { at: 'register'; code: string; kind: 'OWNER' | 'REINSTALL'; firm: string; name: string };
+  | { at: 'register'; code: string; kind: InviteKind; firm: string; name: string };
 
 const OFFLINE = { ok: false as const, error: 'No connection. Check the network and try again.' };
 
@@ -56,7 +57,9 @@ export function DealerLoginForm({ startWithCode }: { startWithCode: boolean }) {
       <div role="status" className="flex flex-col gap-4 text-center">
         <h2 className="font-display text-[28px] leading-tight font-medium">Waiting for approval</h2>
         <p className="text-sm text-pretty text-ink-2">
-          Access for {view.code} will be activated after INDFURN office approval. Try again once your salesperson confirms it.
+          {view.code.includes('-S')
+            ? `Your firm’s owner has to approve ${view.code}. Try again once they confirm it.`
+            : `Access for ${view.code} will be activated after INDFURN office approval. Try again once your salesperson confirms it.`}
         </p>
         {back}
       </div>

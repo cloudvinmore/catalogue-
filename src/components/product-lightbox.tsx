@@ -29,12 +29,15 @@ export function ProductLightbox({
   alt,
   start,
   onClose,
+  overlay,
 }: {
   images: string[];
   alt: string;
   start: number;
   /** The photo that was on screen, so the gallery underneath can follow. */
   onClose: (index: number) => void;
+  /** Drawn over the photos, inside the dialog (the dealer watermark). Never takes a touch. */
+  overlay?: React.ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -267,6 +270,7 @@ export function ProductLightbox({
           </div>
         ) : null}
       </div>
+      {overlay ? <div className="pointer-events-none absolute inset-0 z-10">{overlay}</div> : null}
     </dialog>
   );
 }

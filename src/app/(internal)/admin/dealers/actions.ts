@@ -6,7 +6,7 @@ import { createClient } from '@/lib/supabase/server';
 import { authorize, authorizePermission } from '@/lib/auth/session';
 import { canApproveDealers } from '@/lib/auth/permissions';
 import { hashInviteCode, hashInviteToken, mintInviteCode, mintInviteToken } from '@/lib/dealer/invites';
-import { DEALER_BRANDS } from '@/lib/dealer/shared';
+import { DEALER_BRANDS, MARKUP_LIMITS, MAX_SEATS, PRICE_POLICIES } from '@/lib/dealer/shared';
 import { requiredMobile } from '@/lib/validation/customer';
 import { isB2B, type Segment } from '@/lib/customer-shared';
 import type { Brand } from '@/lib/types';
@@ -20,9 +20,9 @@ const brand = z.enum(DEALER_BRANDS.map((b) => b.value) as [Brand, ...Brand[]]);
 
 type Issued = { code: string; token: string; expiresAt: string };
 
-/** Messages raised by the 030 functions are written for people; anything else stays in the server log. */
+/** Messages raised by the 030 / 031 functions are written for people; anything else stays in the server log. */
 function dbError(error: { code?: string; message: string }): string {
-  if (error.code === 'PGRST202') return 'The dealer tables are not set up yet. Run supabase/migrations/030_dealer_onboarding.sql in the Supabase SQL Editor.';
+  if (error.code === 'PGRST202') return 'This is not set up in the database yet. Run supabase/migrations/031_dealer_pricing_catalogue_team.sql (after 030) in the Supabase SQL Editor.';
   if (['42501', '22023', 'P0001', '23505'].includes(error.code ?? '')) return `${error.message}.`;
   console.error('[dealers]', error.message);
   return FAILED;
@@ -87,13 +87,22 @@ async function write(fn: string, args: Record<string, unknown>): Promise<ActionR
   return error ? { ok: false, error: dbError(error) } : { ok: true };
 }
 
+const markupRange = `The markup is ${MARKUP_LIMITS.min} to ${MARKUP_LIMITS.max} per cent`;
+const pricing = z
+  .object({ policy: z.enum(PRICE_POLICIES), markup: z.number().min(MARKUP_LIMITS.min, markupRange).max(MARKUP_LIMITS.max, markupRange).nullable() })
+  .refine((v) => v.policy !== 'MARKUP' || v.markup != null, { message: markupRange });
+
+const pricingArgs = (orgId: string, p: z.infer<typeof pricing>) => ({ p_org: orgId, p_policy: p.policy, p_markup: p.policy === 'MARKUP' ? p.markup : null });
+
 const Decision = z.discriminatedUnion('approve', [
   z.object({
     approve: z.literal(true),
     orgId: z.uuid(),
     brands: z.array(brand).min(1, 'Choose at least one brand'),
     salespersonId: z.uuid('Choose an INDFURN salesperson'),
-    seats: z.number().int().min(0, 'Team seats are 0 to 20').max(20, 'Team seats are 0 to 20'),
+    seats: z.number().int().min(0, 'Team seats are 0 to 20').max(MAX_SEATS, 'Team seats are 0 to 20'),
+    /** Left out when the price option is not this person's to change (a manager, and the firm already has dealer price). */
+    pricing: pricing.optional(),
   }),
   z.object({ approve: z.literal(false), orgId: z.uuid() }),
 ]);
@@ -104,6 +113,11 @@ export async function decideDealer(input: z.input<typeof Decision>): Promise<Act
   const parsed = Decision.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   const d = parsed.data;
+  // Prices first: if the database refuses them, the firm is not approved with something else.
+  if (d.approve && d.pricing) {
+    const set = await write('admin_set_dealer_pricing', pricingArgs(d.orgId, d.pricing));
+    if (!set.ok) return set;
+  }
   return write(
     'admin_decide_dealer',
     d.approve ? { p_org: d.orgId, p_approve: true, p_brands: d.brands, p_salesperson: d.salespersonId, p_seats: d.seats } : { p_org: d.orgId, p_approve: false },
@@ -126,4 +140,32 @@ export async function resetDealerDevice(profileId: string): Promise<ActionResult
   const id = z.uuid().safeParse(profileId);
   if (!id.success) return { ok: false, error: FAILED };
   return write('admin_reset_dealer_device', { p_profile: id.data });
+}
+
+/** Owner, or a manager with customers. The database refuses dealer price from anyone but the owner. */
+export async function setDealerPricing(orgId: string, input: z.input<typeof pricing>): Promise<ActionResult> {
+  const auth = await approver();
+  if (!auth.ok) return auth;
+  const id = z.uuid().safeParse(orgId);
+  const parsed = pricing.safeParse(input);
+  if (!id.success) return { ok: false, error: FAILED };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  return write('admin_set_dealer_pricing', pricingArgs(id.data, parsed.data));
+}
+
+export async function decideSeatRequest(orgId: string, approve: boolean): Promise<ActionResult> {
+  const auth = await approver();
+  if (!auth.ok) return auth;
+  const parsed = z.object({ id: z.uuid(), approve: z.boolean() }).safeParse({ id: orgId, approve });
+  if (!parsed.success) return { ok: false, error: FAILED };
+  return write('admin_decide_seat_request', { p_org: parsed.data.id, p_approve: parsed.data.approve });
+}
+
+/** Switching off ends the login's sessions at once, and the firm cannot switch it back on. */
+export async function setDealerPersonActive(profileId: string, active: boolean): Promise<ActionResult> {
+  const auth = await approver();
+  if (!auth.ok) return auth;
+  const parsed = z.object({ id: z.uuid(), active: z.boolean() }).safeParse({ id: profileId, active });
+  if (!parsed.success) return { ok: false, error: FAILED };
+  return write('admin_set_dealer_person_active', { p_profile: parsed.data.id, p_active: parsed.data.active });
 }

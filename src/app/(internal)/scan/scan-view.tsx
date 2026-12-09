@@ -23,7 +23,14 @@ const looksLikeSku = (v: string) => /^[A-Z0-9]+(-[A-Z0-9]+)+$/i.test(v);
  * When the camera cannot run (permission off, plain-http network link, no camera) a typed lookup opens straight away:
  * product code or name, through the same price-free search the top bar uses (no prices, any role with the catalogue).
  */
-export function ScanView() {
+export function ScanView({
+  searchUrl = '/api/search',
+  base = '',
+}: {
+  /** The dealer app passes its own lookup and '/dealer', so a scan never leaves that app. */
+  searchUrl?: string;
+  base?: string;
+} = {}) {
   const router = useRouter();
   const [rejected, setRejected] = useState(false); // last scan was not an INDFURN code: camera off, notice shown
   const [camera, setCamera] = useState<'starting' | 'scanning' | ErrorKind>('starting');
@@ -38,7 +45,7 @@ export function ScanView() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const term = tidySearch(q);
-  const skuHref = (sku: string) => `/p/${encodeURIComponent(sku)}`;
+  const skuHref = (sku: string) => `${base}/p/${encodeURIComponent(sku)}`;
 
   /** Our sticker host plus the one this page is served from (LAN IP, tunnel). Any other website is not ours. */
   const parse = (text: string) => parseProductQr(text, typeof window === 'undefined' ? [] : [window.location.host]);
@@ -65,7 +72,7 @@ export function ScanView() {
     const t = setTimeout(async () => {
       setBusy(true);
       try {
-        const res = await fetchJson(`/api/search?q=${encodeURIComponent(term)}`, { signal: ctrl.signal });
+        const res = await fetchJson(`${searchUrl}?q=${encodeURIComponent(term)}`, { signal: ctrl.signal });
         if (!res.ok) throw new Error();
         setHits(((await res.json()) as { hits: SearchHit[] }).hits);
         setSearched(term);
@@ -80,7 +87,7 @@ export function ScanView() {
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [term, retry]);
+  }, [term, retry, searchUrl]);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -88,7 +95,7 @@ export function ScanView() {
     const parsed = parse(term);
     // A whole code typed in: open it directly. A name: open the single match, else let the list below do the work.
     if (parsed && looksLikeSku(parsed)) return router.push(skuHref(parsed));
-    if (hits.length === 1) router.push(hits[0].matchedVariant ? skuHref(hits[0].matchedVariant) : `/products/${hits[0].id}`);
+    if (hits.length === 1) router.push(hits[0].matchedVariant ? skuHref(hits[0].matchedVariant) : `${base}/products/${hits[0].id}`);
   }
 
   return (
@@ -163,7 +170,7 @@ export function ScanView() {
                 {hits.map((h) => (
                   <li key={h.id}>
                     <Link
-                      href={h.matchedVariant ? skuHref(h.matchedVariant) : `/products/${h.id}`}
+                      href={h.matchedVariant ? skuHref(h.matchedVariant) : `${base}/products/${h.id}`}
                       className="flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-tint/50"
                     >
                       <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-panel bg-tint">

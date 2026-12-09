@@ -346,3 +346,18 @@ Blocks `030:schema` (mirrored into `001_initial_schema.sql`) and `030:access` (m
 **Removed**: view `products_dealer`, policies `dealer_orgs_owner_update` and `dealer_orgs_member_select`, dealer read on `product-images`.
 
 **Functions** (`security definer`): `create_dealer_invite`, `admin_list_dealers`, `admin_decide_dealer`, `admin_set_dealer_status`, `admin_reset_dealer_device`, `dealer_accept_terms`, `my_dealer_context`; service role only: `dealer_invite_check`, `dealer_reserve_code`, `register_dealer_from_invite`; helpers `app.is_dealer_uid`, `app.can_approve_dealers`, `app.is_dealer_salesperson`, `app.next_internal_number`. Where an older section above mentions `products_dealer` or dealer access to product photos, this section replaces it.
+
+## `031_dealer_pricing_catalogue_team.sql`
+Blocks `031:schema` (mirrored into `001_initial_schema.sql`) and `031:access` (mirrored into `002_rls_policies.sql`). Run after 030, and again after re-running any earlier file.
+
+**Table** `dealer_pricing` (RLS on, no policies, nothing granted to anon or authenticated): `dealer_org_id`, `profile_id` (null = the firm's row), `policy` `NO_PRICE` | `SRP` | `DP` | `MARKUP`, `markup_pct` (1 to 500, only with `MARKUP`), `updated_by`, `updated_at`. One firm row per firm, one row per person.
+
+**Column** `profiles.dealer_blocked`: INDFURN switched this dealer login off; the firm cannot switch it on.
+
+**Views** (`security_invoker = false`, `security_barrier`; select only, authenticated): `dealer_products` (product fields without any price or tax column + `price`, `price_label`, `gst_included`) and `dealer_variants` (colour fields + the same three). Rows exist only for a registered session of a usable dealer login whose firm is `ACTIVE`: published active product, assigned brand, not hidden in `dealer_catalogue_rules`. `price`: `SRP` = MRP + colour delta; `DP` = dealer price + delta; `MARKUP` = that times the firm's and the person's markup factors.
+
+**Rules**: `app.dealer_staff_options` (firm `NO_PRICE` → NO_PRICE; `SRP` → NO_PRICE, SRP; `DP` → all four; `MARKUP` → NO_PRICE, SRP, MARKUP); `app.dealer_price_rule()` clamps a team login to them on every read.
+
+**Functions**: approvers: `admin_set_dealer_pricing` (`DP` owner only), `admin_decide_seat_request`, `admin_set_dealer_person_active`, `admin_list_dealers` (now with pricing, seat request and team). Firm login: `dealer_list_team`, `dealer_invite_staff`, `dealer_decide_staff`, `dealer_set_staff_pricing`, `dealer_set_staff_active`, `dealer_reset_staff_device`, `dealer_request_seats`. Service role: `dealer_reserve_staff_code`; `register_dealer_from_invite` now handles `STAFF` invites. Switching a login off deletes its `auth_device_sessions` rows.
+
+**Changes**: `app.guard_profile_write` lets a firm owner approve and switch their own team; dealers no longer use the staff own-card path. Policy `dealer_rules_owner_select` is dropped (it exposed `custom_markup_override`).

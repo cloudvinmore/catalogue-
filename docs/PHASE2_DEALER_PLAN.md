@@ -5,7 +5,7 @@ Run each batch in its own fresh session, in order (1 → 2 → 3 → 4). Each ba
 
 ## Progress checklist
 - [x] **Batch 1** (code written 2026-12-08; not yet run on Cloud or a phone): dealer identity, invite + activation, always-on dealer device lock, empty dealer shell (`030_dealer_onboarding.sql`), target Dec 9–10
-- [ ] **Batch 2**: pricing policies, dealer catalogue, sub-team, watermark, hide prices (`031_dealer_pricing_catalogue_team.sql`), target Dec 11–12
+- [x] **Batch 2** (code written 2026-12-08; not yet run on Cloud or a phone): pricing policies, dealer catalogue, sub-team, watermark, hide prices (`031_dealer_pricing_catalogue_team.sql`), target Dec 11–12
 - [ ] **Batch 3**: enquiry list + lookbook share log (`032_dealer_enquiries_lookbook.sql`), target Dec 13–14
 - [ ] **Batch 4**: complaints, inspection, office decision, return pickup QR (`033_dealer_complaints_pickup.sql`), target Dec 14–16
 - [ ] Real-phone pass Dec 17–20 (375 / 768 / 1024; installed dealer app on iPhone + Android; device lock; voice notes), freeze Dec 21

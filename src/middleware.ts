@@ -94,6 +94,10 @@ export async function middleware(request: NextRequest) {
   if (publicCard) request.headers.set('x-public-card', '1');
   else request.headers.delete('x-public-card');
   request.headers.set('content-security-policy', csp);
+  // A dealer who scans a sticker lands on the staff address /p/<SKU>; the staff layout needs it to send them to their own
+  // page (030/031). Set here only, so a client cannot supply it.
+  if (request.nextUrl.pathname.startsWith('/p/')) request.headers.set('x-sku-path', request.nextUrl.pathname);
+  else request.headers.delete('x-sku-path');
   const response = await handle(request);
   if (publicCard) response.headers.set('X-Robots-Tag', 'noindex, nofollow');
   response.headers.set(process.env.CSP_REPORT_ONLY === 'true' ? 'Content-Security-Policy-Report-Only' : 'Content-Security-Policy', csp);

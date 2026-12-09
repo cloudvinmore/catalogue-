@@ -7,6 +7,7 @@ import { hashDeviceKey, mintDeviceKey } from '@/lib/device/device-key';
 import { isDealerDevice, readDeviceKey, setDeviceCookie } from '@/lib/device/lock';
 import { summarizeUserAgent } from '@/lib/device/ua';
 import { hashInviteCode, hashInviteToken } from './invites';
+import type { InviteKind } from './shared';
 
 /**
  * Everything a dealer does before they have a session. All of it runs with the service role, so each function proves what it
@@ -14,7 +15,7 @@ import { hashInviteCode, hashInviteToken } from './invites';
  */
 export const dealerAttemptKey = (code: string) => `signin:D:${code}`;
 
-export type InviteState = { state: 'open'; kind: 'OWNER' | 'REINSTALL'; firm: string; name: string } | { state: 'invalid' | 'used' | 'expired' | 'locked' };
+export type InviteState = { state: 'open'; kind: InviteKind; firm: string; name: string } | { state: 'invalid' | 'used' | 'expired' | 'locked' };
 
 export const INVITE_PROBLEM = {
   invalid: 'That invite code is not known. Check it with your INDFURN salesperson.',
@@ -31,14 +32,14 @@ export async function peekInvite(code: string): Promise<InviteState> {
     .eq('code_hash', hashInviteCode(code))
     .maybeSingle();
   if (error) throw new Error(error.message);
-  if (!data || (data.kind !== 'OWNER' && data.kind !== 'REINSTALL')) return { state: 'invalid' };
+  if (!data) return { state: 'invalid' };
   if (data.failed_attempts >= 5) return { state: 'locked' };
   if (data.used_at || data.revoked_at) return { state: 'used' };
   if (new Date(data.expires_at).getTime() <= Date.now()) return { state: 'expired' };
-  return { state: 'open', kind: data.kind, firm: data.firm_name ?? '', name: data.contact_name ?? '' };
+  return { state: 'open', kind: data.kind as InviteKind, firm: data.firm_name ?? '', name: data.contact_name ?? '' };
 }
 
-export type Redeemed = { ok: true; kind: 'OWNER' | 'REINSTALL'; dealerCode: string; approved: boolean } | { ok: false; error: string };
+export type Redeemed = { ok: true; kind: InviteKind; dealerCode: string; approved: boolean } | { ok: false; error: string };
 
 const OTHER_ACCOUNT = 'This phone is already registered to another INDFURN account. Open the invite on your own phone.';
 const FAILED = 'Could not complete the registration. Try again.';
@@ -58,7 +59,7 @@ export async function redeemInvite(input: { code: string; token: string; mobile:
     console.error('[dealer] invite check', checkError.message);
     return { ok: false, error: FAILED };
   }
-  const invite = check as { status: 'ok' | 'wrong' | 'invalid' | 'used' | 'expired' | 'locked'; left?: number; id: string; kind: 'OWNER' | 'REINSTALL'; profile_id: string | null };
+  const invite = check as { status: 'ok' | 'wrong' | 'invalid' | 'used' | 'expired' | 'locked'; left?: number; id: string; kind: InviteKind; profile_id: string | null };
   if (invite.status === 'wrong') {
     return { ok: false, error: `The registration token or mobile number does not match. ${invite.left} ${invite.left === 1 ? 'try' : 'tries'} left.` };
   }
@@ -85,7 +86,9 @@ export async function redeemInvite(input: { code: string; token: string; mobile:
   if (invite.kind === 'REINSTALL') {
     outcome = await register(invite.profile_id!, null);
   } else {
-    const { data: dealerCode, error: codeError } = await admin.rpc('dealer_reserve_code');
+    // A new firm takes the next DL number; a team login takes its firm's next -S number (031).
+    const { data: dealerCode, error: codeError } =
+      invite.kind === 'STAFF' ? await admin.rpc('dealer_reserve_staff_code', { p_invite: invite.id }) : await admin.rpc('dealer_reserve_code');
     if (codeError || typeof dealerCode !== 'string') return { ok: false, error: FAILED };
     // Nobody knows this password: the dealer chooses their own on the activation screen.
     const { data: created, error: userError } = await admin.auth.admin.createUser({

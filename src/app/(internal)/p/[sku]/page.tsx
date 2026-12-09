@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { getProductDetail, getViewer, resolveSku } from '@/lib/catalogue';
 import { themeForView } from '@/lib/catalogue-shared';
 import { canAccess } from '@/lib/auth/permissions';
+import { isDealerRole } from '@/lib/auth/roles';
 import { SKU_RE } from '@/lib/qr/payload';
 import { BrandThemeSync } from '@/components/brand-theme-sync';
 import { ProductPage } from '@/components/product-page';
@@ -18,6 +19,7 @@ export const dynamic = 'force-dynamic';
 export default async function SkuRoute({ params, searchParams }: { params: Promise<{ sku: string }>; searchParams: Promise<{ color?: string }> }) {
   const [{ sku: raw }, { color }, viewer] = await Promise.all([params, searchParams, getViewer()]);
   if (!viewer) redirect('/login');
+  if (isDealerRole(viewer.profile.role)) redirect(`/dealer/p/${encodeURIComponent(decodeURIComponent(raw))}`);
   if (!canAccess(viewer.profile, 'view_catalogue')) redirect('/?denied=1');
 
   const sku = decodeURIComponent(raw).trim().toUpperCase();

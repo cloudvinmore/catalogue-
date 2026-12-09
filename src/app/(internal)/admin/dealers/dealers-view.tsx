@@ -3,7 +3,9 @@
 import { useState, useTransition } from 'react';
 import { Loader2, MessageCircle, Plus, Store } from 'lucide-react';
 import { ConfirmButton } from '@/components/confirm-button';
-import { InviteSheet, IssuedInvitePanel } from '@/components/dealer/invite-sheet';
+import { Disclosure } from '@/components/ui/disclosure';
+import { InviteSheet } from '@/components/dealer/invite-sheet';
+import { IssuedInvitePanel } from '@/components/dealer/issued-invite';
 import { Pills } from '@/components/filter-pills';
 import { Sheet } from '@/components/sheet';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -14,17 +16,22 @@ import {
   DEALER_BRANDS,
   DEALER_STATUSES,
   DEALER_STATUS_LABEL,
+  MARKUP_LIMITS,
+  PRICE_POLICIES,
+  PRICE_POLICY_LABEL,
   brandNames,
   type DealerBlock,
   type DealerOverview,
   type DealerRecord,
+  type DealerStaff,
   type IssuedInvite,
+  type PricePolicy,
 } from '@/lib/dealer/shared';
 import { whatsappLink } from '@/lib/money';
 import { getQrBaseUrl } from '@/lib/qr/base-url';
 import type { Brand } from '@/lib/types';
 import type { ActionResult } from '@/lib/utils';
-import { createReinstallCode, decideDealer, resetDealerDevice, setDealerStatus } from './actions';
+import { createReinstallCode, decideDealer, decideSeatRequest, resetDealerDevice, setDealerPersonActive, setDealerPricing, setDealerStatus } from './actions';
 
 const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 const REASON: Record<DealerBlock['reason'], string> = {
@@ -37,12 +44,21 @@ const OFFLINE = { ok: false as const, error: 'No connection. Check the network a
 
 type Message = { tone: 'ok' | 'error'; text: string } | null;
 
-export function DealersView({ overview }: { overview: DealerOverview }) {
+type PriceForm = { policy: PricePolicy; markup: string };
+const priceForm = (d: DealerRecord): PriceForm => ({ policy: d.pricing?.policy ?? 'NO_PRICE', markup: d.pricing?.markup_pct == null ? '' : String(d.pricing.markup_pct) });
+const priceInput = (f: PriceForm) => ({ policy: f.policy, markup: f.policy === 'MARKUP' && f.markup ? Number(f.markup) : null });
+const priceFact = (d: DealerRecord) => {
+  const { policy, markup } = priceInput(priceForm(d));
+  return markup == null ? `Prices: ${PRICE_POLICY_LABEL[policy]}` : `Prices: dealer price plus ${markup}% (+ GST)`;
+};
+
+export function DealersView({ overview, isOwner }: { overview: DealerOverview; isOwner: boolean }) {
   const { dealers, salespeople, blocks } = overview;
   const [filter, setFilter] = useState<string>(DEALER_STATUS_LABEL.PENDING);
   const [msg, setMsg] = useState<Message>(null);
   const [inviting, setInviting] = useState(false);
   const [approving, setApproving] = useState<DealerRecord | null>(null);
+  const [pricingFor, setPricingFor] = useState<DealerRecord | null>(null);
   const [reinstall, setReinstall] = useState<IssuedInvite | null>(null);
   const [busy, start] = useTransition();
 
@@ -56,11 +72,11 @@ export function DealersView({ overview }: { overview: DealerOverview }) {
       setMsg(res.ok ? { tone: 'ok', text: done } : { tone: 'error', text: res.error });
     });
 
-  const newCode = (d: DealerRecord) =>
+  const newCode = (d: DealerRecord, profileId = d.owner!.id, mobile = d.mobile) =>
     start(async () => {
       setMsg(null);
-      const res = await createReinstallCode(d.owner!.id).catch(() => OFFLINE);
-      if (res.ok) setReinstall({ ...res.data, mobile: d.mobile ?? '', firm: d.firm });
+      const res = await createReinstallCode(profileId).catch(() => OFFLINE);
+      if (res.ok) setReinstall({ ...res.data, mobile: mobile ?? '', firm: d.firm });
       else setMsg({ tone: 'error', text: res.error });
     });
 
@@ -82,6 +98,8 @@ export function DealersView({ overview }: { overview: DealerOverview }) {
             const facts = [
               d.status === 'PENDING' ? null : d.allowed_brands.length ? brandNames(d.allowed_brands) : 'No brands',
               person ? `Salesperson: ${person}` : null,
+              d.status === 'ACTIVE' || d.status === 'SUSPENDED' ? priceFact(d) : null,
+              d.status === 'ACTIVE' || d.status === 'SUSPENDED' ? `Team logins allowed: ${d.max_sub_users}` : null,
               device ? `Phone: ${device.ua_summary ?? 'registered'}, since ${when.format(new Date(device.bound_at))}` : 'No phone registered',
               d.status === 'ACTIVE' && !d.owner?.activated_at ? 'Waiting for the dealer to set a password' : null,
               d.status === 'REVOKED' && !d.approved_at ? 'Registration rejected' : null,
@@ -112,6 +130,21 @@ export function DealersView({ overview }: { overview: DealerOverview }) {
                         ))}
                       </ul>
                     </div>
+                    {d.seats_requested != null && d.status !== 'REVOKED' ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-field bg-tint px-3 py-2">
+                        <p className="text-sm">
+                          Asks for <span className="font-semibold tabular-nums">{d.seats_requested}</span> team logins (has {d.max_sub_users}).
+                        </p>
+                        <div className="flex gap-2">
+                          <Button size="sm" disabled={busy} onClick={() => run(() => decideSeatRequest(d.id, true), `${d.firm} now has ${d.seats_requested} team logins.`)}>
+                            Allow
+                          </Button>
+                          <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => decideSeatRequest(d.id, false), `Request from ${d.firm} declined.`)}>
+                            Decline
+                          </Button>
+                        </div>
+                      </div>
+                    ) : null}
                     {d.status !== 'REVOKED' ? (
                       <div className="flex flex-wrap gap-2">
                         {d.status === 'PENDING' ? (
@@ -123,6 +156,11 @@ export function DealersView({ overview }: { overview: DealerOverview }) {
                               Reject
                             </ConfirmButton>
                           </>
+                        ) : null}
+                        {d.status === 'ACTIVE' || d.status === 'SUSPENDED' ? (
+                          <Button size="sm" variant="outline" disabled={busy} onClick={() => setPricingFor(d)}>
+                            Prices
+                          </Button>
                         ) : null}
                         {d.status === 'ACTIVE' && d.mobile ? (
                           <a
@@ -167,6 +205,23 @@ export function DealersView({ overview }: { overview: DealerOverview }) {
                         ) : null}
                       </div>
                     ) : null}
+                    {/* `?? []`: before 031 the list has no team. */}
+                    {(d.staff ?? []).length && d.status !== 'REVOKED' ? (
+                      <Disclosure label={`Team (${d.staff.length})`}>
+                        <ul className="divide-y divide-line">
+                          {d.staff.map((s) => (
+                            <TeamRow
+                              key={s.id}
+                              member={s}
+                              busy={busy}
+                              onActive={(active) => run(() => setDealerPersonActive(s.id, active), active ? `${s.name} can sign in again.` : `${s.name} is switched off and signed out.`)}
+                              onReset={() => run(() => resetDealerDevice(s.id), `Phone removed. Give ${s.name} a re-install code to register again.`)}
+                              onCode={() => newCode(d, s.id, s.mobile)}
+                            />
+                          ))}
+                        </ul>
+                      </Disclosure>
+                    ) : null}
                   </CardContent>
                 </Card>
               </li>
@@ -207,9 +262,23 @@ export function DealersView({ overview }: { overview: DealerOverview }) {
             key={approving.id}
             dealer={approving}
             salespeople={salespeople}
+            isOwner={isOwner}
             onDone={() => {
               setMsg({ tone: 'ok', text: `${approving.firm} is approved. Send the access message from the Active list.` });
               setApproving(null);
+            }}
+          />
+        ) : null}
+      </Sheet>
+      <Sheet open={!!pricingFor} onClose={() => setPricingFor(null)} title="Prices" note={pricingFor ? `${pricingFor.firm}, ${pricingFor.dealer_code}` : undefined} focusField={false}>
+        {pricingFor ? (
+          <PricingForm
+            key={pricingFor.id}
+            dealer={pricingFor}
+            isOwner={isOwner}
+            onDone={() => {
+              setMsg({ tone: 'ok', text: `Prices saved for ${pricingFor.firm}.` });
+              setPricingFor(null);
             }}
           />
         ) : null}
@@ -221,7 +290,92 @@ export function DealersView({ overview }: { overview: DealerOverview }) {
   );
 }
 
-function ApproveForm({ dealer, salespeople, onDone }: { dealer: DealerRecord; salespeople: DealerOverview['salespeople']; onDone: () => void }) {
+function TeamRow({ member: s, busy, onActive, onReset, onCode }: { member: DealerStaff; busy: boolean; onActive: (active: boolean) => void; onReset: () => void; onCode: () => void }) {
+  const state = !s.is_active ? 'Switched off' : s.approval_status === 'PENDING' ? 'Waiting for the firm to approve' : s.activated_at ? 'Active' : 'Not activated yet';
+  return (
+    <li className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
+      <div>
+        <p className="text-sm font-semibold break-words">
+          {s.name}, <span className="tabular-nums" translate="no">{s.code}</span>
+        </p>
+        <p className="text-[13px] text-muted">
+          {[state, s.mobile, s.device ? `Phone: ${s.device.ua_summary ?? 'registered'}` : 'No phone registered'].filter(Boolean).join(', ')}
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {s.is_active ? (
+          <ConfirmButton size="sm" variant="outline" disabled={busy} confirmLabel="Tap again to switch off" onConfirm={() => onActive(false)}>
+            Switch off
+          </ConfirmButton>
+        ) : (
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => onActive(true)}>
+            Switch on
+          </Button>
+        )}
+        <Button size="sm" variant="outline" disabled={busy} onClick={onCode}>
+          Re-install code
+        </Button>
+        {s.device ? (
+          <ConfirmButton size="sm" variant="outline" disabled={busy} confirmLabel="Tap again: they will need a new code" onConfirm={onReset}>
+            Reset device
+          </ConfirmButton>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+function PriceFields({ value, onChange, isOwner }: { value: PriceForm; onChange: (next: PriceForm) => void; isOwner: boolean }) {
+  return (
+    <>
+      <Field label="Prices this firm sees" hint={isOwner ? undefined : 'Only the owner can give dealer price.'}>
+        <Select name="policy" value={value.policy} onChange={(e) => onChange({ ...value, policy: e.target.value as PricePolicy })}>
+          {PRICE_POLICIES.map((p) => (
+            <option key={p} value={p} disabled={p === 'DP' && !isOwner}>
+              {PRICE_POLICY_LABEL[p]}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      {value.policy === 'MARKUP' ? (
+        <Field label="Markup on dealer price, %">
+          <Input name="markup" type="number" inputMode="decimal" required min={MARKUP_LIMITS.min} max={MARKUP_LIMITS.max} step="0.01" value={value.markup} onChange={(e) => onChange({ ...value, markup: e.target.value })} />
+        </Field>
+      ) : null}
+    </>
+  );
+}
+
+function PricingForm({ dealer, isOwner, onDone }: { dealer: DealerRecord; isOwner: boolean; onDone: () => void }) {
+  const [form, setForm] = useState(() => priceForm(dealer));
+  const [error, setError] = useState<string | null>(null);
+  const [busy, start] = useTransition();
+
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setError(null);
+        start(async () => {
+          const res = await setDealerPricing(dealer.id, priceInput(form)).catch(() => OFFLINE);
+          if (res.ok) onDone();
+          else setError(res.error);
+        });
+      }}
+    >
+      <PriceFields value={form} onChange={setForm} isOwner={isOwner} />
+      <p className="text-sm text-pretty text-muted">Applies to the firm at once. Team logins can never see more than the firm does.</p>
+      {error ? <Alert tone="error">{error}</Alert> : null}
+      <Button type="submit" disabled={busy || (form.policy === 'DP' && !isOwner)}>
+        {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Save prices
+      </Button>
+    </form>
+  );
+}
+
+function ApproveForm({ dealer, salespeople, isOwner, onDone }: { dealer: DealerRecord; salespeople: DealerOverview['salespeople']; isOwner: boolean; onDone: () => void }) {
+  const [price, setPrice] = useState(() => priceForm(dealer));
   const [brands, setBrands] = useState<Brand[]>(() => [...new Set<Brand>([...dealer.allowed_brands, 'GENERAL'])]);
   const [salespersonId, setSalesperson] = useState(salespeople.some((p) => p.id === dealer.salesperson_id) ? dealer.salesperson_id! : '');
   const [seats, setSeats] = useState('2');
@@ -235,7 +389,14 @@ function ApproveForm({ dealer, salespeople, onDone }: { dealer: DealerRecord; sa
         e.preventDefault();
         setError(null);
         start(async () => {
-          const res = await decideDealer({ approve: true, orgId: dealer.id, brands, salespersonId, seats: Number(seats) }).catch(() => OFFLINE);
+          const res = await decideDealer({
+            approve: true,
+            orgId: dealer.id,
+            brands,
+            salespersonId,
+            seats: Number(seats),
+            ...(price.policy === 'DP' && !isOwner ? {} : { pricing: priceInput(price) }),
+          }).catch(() => OFFLINE);
           if (res.ok) onDone();
           else setError(res.error);
         });
@@ -263,7 +424,8 @@ function ApproveForm({ dealer, salespeople, onDone }: { dealer: DealerRecord; sa
           ))}
         </Select>
       </Field>
-      <Field label="Team logins allowed" hint="0 to 20. Dealer team logins arrive in a later update.">
+      <PriceFields value={price} onChange={setPrice} isOwner={isOwner} />
+      <Field label="Team logins allowed" hint="0 to 20.">
         <Input name="seats" type="number" inputMode="numeric" min={0} max={20} required value={seats} onChange={(e) => setSeats(e.target.value)} />
       </Field>
       {error ? <Alert tone="error">{error}</Alert> : null}

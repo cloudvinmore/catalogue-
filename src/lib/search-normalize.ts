@@ -52,3 +52,14 @@ export function gstinCompact(raw: string): string | null {
   const v = raw.replace(/\s+/g, '').toUpperCase();
   return /^[0-9]{2}[A-Z0-9]{13}$/.test(v) ? v : null;
 }
+
+/**
+ * PostgREST filter for a product search (staff and dealer): every word must appear in search_text, OR the product has a
+ * matching colour. `term` must already be sanitised (sanitizeSearch).
+ */
+export function searchFilter(term: string, variantProductIds: string[]) {
+  const words = term.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 5);
+  const all = words.map((w) => `search_text.ilike.%${w}%`).join(',');
+  const textClause = words.length > 1 ? `and(${all})` : all;
+  return variantProductIds.length ? `${textClause},id.in.(${[...new Set(variantProductIds)].join(',')})` : textClause;
+}

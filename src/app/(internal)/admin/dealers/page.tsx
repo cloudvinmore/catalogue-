@@ -24,10 +24,10 @@ export default async function DealersPage() {
       </div>
       {error ? (
         <Alert tone="error">
-          Dealers could not be loaded. If this is the first time, run supabase/migrations/030_dealer_onboarding.sql in the Supabase SQL Editor, then reload.
+          Dealers could not be loaded. If this is the first time, run supabase/migrations/030_dealer_onboarding.sql and then 031_dealer_pricing_catalogue_team.sql in the Supabase SQL Editor, then reload.
         </Alert>
       ) : (
-        <DealersView overview={data as DealerOverview} />
+        <DealersView overview={data as DealerOverview} isOwner={profile.role === 'super_admin'} />
       )}
     </div>
   );

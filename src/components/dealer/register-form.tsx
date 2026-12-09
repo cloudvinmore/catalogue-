@@ -8,12 +8,13 @@ import { Field, Input } from '@/components/ui/form';
 import { Alert } from '@/components/ui/card';
 import { registerFromInvite, type Registered } from '@/app/(dealer-public)/dealer/actions';
 import { upperCaseInput } from '@/lib/utils';
+import type { InviteKind } from '@/lib/dealer/shared';
 
 /**
  * Register this phone with an invite: firm and name (new dealers only), the mobile number the invite was made for, and the
  * registration token the salesperson reads out. The token is never part of the link.
  */
-export function RegisterForm({ code, kind, firm, name }: { code: string; kind: 'OWNER' | 'REINSTALL'; firm: string; name: string }) {
+export function RegisterForm({ code, kind, firm, name }: { code: string; kind: InviteKind; firm: string; name: string }) {
   const [form, setForm] = useState({ firm, name, mobile: '', token: '' });
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Registered | null>(null);
@@ -29,7 +30,11 @@ export function RegisterForm({ code, kind, firm, name }: { code: string; kind: '
       <div role="status" className="tick-in flex flex-col gap-4 text-center">
         <h2 className="font-display text-[28px] leading-tight font-medium text-balance">{ready ? 'Phone registered' : 'Registration received'}</h2>
         <p className="text-sm text-pretty text-ink-2">
-          {ready ? 'Choose a new password to finish.' : 'Access will be activated after INDFURN office approval.'}
+          {ready
+            ? 'Choose a new password to finish.'
+            : done.kind === 'STAFF'
+              ? 'Your firm’s owner approves your login.'
+              : 'Access will be activated after INDFURN office approval.'}
         </p>
         <div>
           <p className="micro text-muted">Your Dealer ID</p>
@@ -66,23 +71,23 @@ export function RegisterForm({ code, kind, firm, name }: { code: string; kind: '
         });
       }}
     >
-      <h2 className="font-display text-[28px] leading-tight font-medium text-balance">{kind === 'OWNER' ? 'Register your firm' : 'Register this phone'}</h2>
+      <h2 className="font-display text-[28px] leading-tight font-medium text-balance">{kind === 'OWNER' ? 'Register your firm' : kind === 'STAFF' ? 'Join your firm' : 'Register this phone'}</h2>
       {kind === 'OWNER' ? (
-        <>
-          <Field label="Firm name">
-            <Input name="organization" autoComplete="organization" required maxLength={120} value={form.firm} onChange={(e) => set('firm', e.target.value)} />
-          </Field>
-          <Field label="Your name">
-            <Input name="name" autoComplete="name" required maxLength={80} value={form.name} onChange={(e) => set('name', e.target.value)} />
-          </Field>
-        </>
+        <Field label="Firm name">
+          <Input name="organization" autoComplete="organization" required maxLength={120} value={form.firm} onChange={(e) => set('firm', e.target.value)} />
+        </Field>
       ) : (
         <p className="text-sm text-muted">{firm}</p>
       )}
-      <Field label="Mobile number" hint="The number your salesperson sent the invite to.">
+      {kind !== 'REINSTALL' ? (
+        <Field label="Your name">
+          <Input name="name" autoComplete="name" required maxLength={80} value={form.name} onChange={(e) => set('name', e.target.value)} />
+        </Field>
+      ) : null}
+      <Field label="Mobile number" hint="The number the invite was sent to.">
         <Input name="tel" type="tel" inputMode="tel" autoComplete="tel" required maxLength={20} value={form.mobile} onChange={(e) => set('mobile', e.target.value)} />
       </Field>
-      <Field label="Registration token" hint="Six letters and numbers from your salesperson.">
+      <Field label="Registration token" hint={kind === 'STAFF' ? 'Six letters and numbers from your firm’s owner.' : 'Six letters and numbers from your salesperson.'}>
         <Input
           name="token"
           autoComplete="one-time-code"

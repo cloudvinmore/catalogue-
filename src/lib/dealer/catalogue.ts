@@ -1,0 +1,228 @@
+import 'server-only';
+import { createClient } from '@/lib/supabase/server';
+import { assertPriceFree, guardPricePayload } from '@/lib/price-guard';
+import { sanitizeSearch } from '@/lib/products';
+import { alternateSearch, searchFilter } from '@/lib/search-normalize';
+import type { DisplayPrice, SearchHit, Swatch } from '@/lib/catalogue-shared';
+import type { Brand } from '@/lib/types';
+import { signDealerImages } from './media';
+import { dealerPayloadAccess, type DealerViewer } from './viewer';
+
+/*
+ * The only product reads of the dealer portal: `dealer_products` and `dealer_variants` with the dealer's own session (031).
+ * Price columns are selected only when `viewer.showPrices`, so a hidden or price-less screen carries no price key at all,
+ * and everything leaving here passes the display-price guard.
+ */
+
+export type DealerCard = {
+  id: string;
+  sku_code: string;
+  name: string;
+  brand: Brand;
+  heroUrl: string | null;
+  swatches: Swatch[];
+  price?: DisplayPrice;
+};
+
+export type DealerVariant = {
+  id: string;
+  variant_sku: string;
+  color_name: string;
+  color_hex: string | null;
+  is_hero: boolean;
+  images: string[];
+  price?: DisplayPrice;
+};
+
+export type DealerProduct = {
+  id: string;
+  sku_code: string;
+  name: string;
+  brand: Brand;
+  sub_brand: string | null;
+  categories: string[];
+  description: string | null;
+  specs: Record<string, string>;
+  manufacturer_info: string | null;
+  pieces_per_set: number;
+  variants: DealerVariant[];
+};
+
+const CARD_COLS = 'id, sku_code, name, brand';
+const DETAIL_COLS = 'id, sku_code, name, brand, sub_brand, categories, description, specs, manufacturer_info, pieces_per_set';
+const VARIANT_COLS = 'id, product_id, variant_sku, color_name, color_hex, images, is_hero';
+const PRICE_COLS = 'price, price_label, gst_included';
+
+const columns = (viewer: DealerViewer, base: string) => (viewer.showPrices ? `${base}, ${PRICE_COLS}` : base);
+
+type Row = Record<string, unknown> & { id: string };
+type VariantRow = Row & { product_id: string; variant_sku: string; color_name: string; color_hex: string | null; images: string[]; is_hero: boolean };
+
+function toPrice(row: Row): DisplayPrice | null {
+  if (row.price == null || row.price_label == null) return null;
+  return { amount: Number(row.price), label: row.price_label as DisplayPrice['label'], taxIncluded: row.gst_included === true };
+}
+
+async function variantsOf(supabase: Awaited<ReturnType<typeof createClient>>, ids: string[]) {
+  const byProduct = new Map<string, VariantRow[]>();
+  if (!ids.length) return byProduct;
+  const { data, error } = await supabase.from('dealer_variants').select(VARIANT_COLS).in('product_id', ids).order('is_hero', { ascending: false }).order('variant_sku');
+  if (error) throw new Error(error.message);
+  for (const v of (data ?? []) as unknown as VariantRow[]) byProduct.set(v.product_id, [...(byProduct.get(v.product_id) ?? []), v]);
+  return byProduct;
+}
+
+const heroPath = (variants: VariantRow[] = []) => (variants.find((v) => v.is_hero && v.images.length) ?? variants.find((v) => v.images.length))?.images[0] ?? null;
+
+async function variantMatches(supabase: Awaited<ReturnType<typeof createClient>>, term: string) {
+  const { data } = await supabase.from('dealer_variants').select('product_id, variant_sku').or(`variant_sku.ilike.%${term}%,color_name.ilike.%${term}%`).limit(60);
+  return (data ?? []) as { product_id: string; variant_sku: string }[];
+}
+
+export type DealerQuery = { brand?: Brand | null; q?: string; category?: string; limit: number };
+
+/** Newest first. Brands outside the firm's list are absent from the view, so `brand` can only narrow. */
+export async function listDealerCatalogue(viewer: DealerViewer, query: DealerQuery): Promise<{ cards: DealerCard[]; hasMore: boolean }> {
+  const supabase = await createClient();
+  const run = async (term: string) => {
+    const matches = term ? await variantMatches(supabase, term) : [];
+    let q = supabase
+      .from('dealer_products')
+      .select(columns(viewer, CARD_COLS))
+      .order('updated_at', { ascending: false })
+      .order('name')
+      .order('id')
+      .limit(query.limit + 1);
+    if (query.brand) q = q.eq('brand', query.brand);
+    if (query.category) q = q.contains('categories', [query.category]);
+    if (term) q = q.or(searchFilter(term, matches.map((m) => m.product_id)));
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    return (data ?? []) as unknown as Row[];
+  };
+  const term = sanitizeSearch(query.q);
+  let rows = await run(term);
+  const alt = term && !rows.length ? alternateSearch(term) : null;
+  if (alt) rows = await run(alt);
+
+  const page = rows.slice(0, query.limit);
+  const variants = await variantsOf(supabase, page.map((r) => r.id));
+  const urls = await signDealerImages(page.map((r) => heroPath(variants.get(r.id))).filter((p): p is string => !!p));
+
+  const cards = page.map((r) => {
+    const hero = heroPath(variants.get(r.id));
+    const card: DealerCard = {
+      id: r.id,
+      sku_code: r.sku_code as string,
+      name: r.name as string,
+      brand: r.brand as Brand,
+      heroUrl: hero ? (urls[hero] ?? null) : null,
+      swatches: (variants.get(r.id) ?? []).map((v) => ({ name: v.color_name, hex: v.color_hex })),
+    };
+    const price = viewer.showPrices ? toPrice(r) : null;
+    if (price) card.price = price;
+    return card;
+  });
+  return { cards: guardPricePayload(cards, dealerPayloadAccess(viewer), 'dealer catalogue'), hasMore: rows.length > query.limit };
+}
+
+/** Categories of what this dealer can see (optionally one brand), most pieces first. */
+export async function dealerCategories(brand?: Brand | null): Promise<string[]> {
+  let q = (await createClient()).from('dealer_products').select('categories').limit(1000);
+  if (brand) q = q.eq('brand', brand);
+  const { data } = await q;
+  const counts = new Map<string, number>();
+  for (const row of (data ?? []) as { categories: string[] }[]) for (const c of row.categories) counts.set(c, (counts.get(c) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([c]) => c);
+}
+
+export async function getDealerProduct(viewer: DealerViewer, productId: string): Promise<DealerProduct | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(productId)) return null;
+  const supabase = await createClient();
+  const [{ data: row, error }, { data: variantRows, error: variantError }] = await Promise.all([
+    supabase.from('dealer_products').select(columns(viewer, DETAIL_COLS)).eq('id', productId).maybeSingle(),
+    supabase.from('dealer_variants').select(columns(viewer, VARIANT_COLS)).eq('product_id', productId).order('is_hero', { ascending: false }).order('variant_sku'),
+  ]);
+  if (error || variantError) throw new Error((error ?? variantError)!.message);
+  if (!row) return null;
+  const r = row as unknown as Row;
+  const variants = (variantRows ?? []) as unknown as VariantRow[];
+  const urls = await signDealerImages(variants.flatMap((v) => v.images));
+
+  const product: DealerProduct = {
+    id: r.id,
+    sku_code: r.sku_code as string,
+    name: r.name as string,
+    brand: r.brand as Brand,
+    sub_brand: (r.sub_brand as string | null) ?? null,
+    categories: (r.categories as string[]) ?? [],
+    description: (r.description as string | null) ?? null,
+    specs: Object.fromEntries(Object.entries((r.specs as Record<string, unknown>) ?? {}).map(([k, v]) => [k, String(v ?? '')]).filter(([, v]) => v)),
+    manufacturer_info: (r.manufacturer_info as string | null) ?? null,
+    pieces_per_set: Number(r.pieces_per_set ?? 1),
+    variants: variants.map((v) => {
+      const out: DealerVariant = {
+        id: v.id,
+        variant_sku: v.variant_sku,
+        color_name: v.color_name,
+        color_hex: v.color_hex,
+        is_hero: v.is_hero,
+        images: v.images.map((p) => urls[p]).filter(Boolean),
+      };
+      const price = viewer.showPrices ? toPrice(v) : null;
+      if (price) out.price = price;
+      return out;
+    }),
+  };
+  return guardPricePayload(product, dealerPayloadAccess(viewer), 'dealer product');
+}
+
+/** A sticker SKU (colour or product) this dealer may see; null otherwise, so an unassigned brand is simply "not found". */
+export async function resolveDealerSku(sku: string): Promise<{ productId: string; variantSku: string | null } | null> {
+  const supabase = await createClient();
+  const { data: v } = await supabase.from('dealer_variants').select('product_id, variant_sku').eq('variant_sku', sku).maybeSingle();
+  if (v) return { productId: v.product_id as string, variantSku: v.variant_sku as string };
+  const { data: p } = await supabase.from('dealer_products').select('id').eq('sku_code', sku).maybeSingle();
+  return p ? { productId: p.id as string, variantSku: null } : null;
+}
+
+/** Typed lookup on the scanner. Price-free whatever the login's policy. */
+export async function searchDealerProducts(term: string, limit = 8): Promise<SearchHit[]> {
+  let t = sanitizeSearch(term);
+  if (t.length < 2) return [];
+  const supabase = await createClient();
+  const find = async (word: string) => {
+    const matches = await variantMatches(supabase, word);
+    const { data } = await supabase
+      .from('dealer_products')
+      .select(CARD_COLS)
+      .or(searchFilter(word, matches.map((m) => m.product_id)))
+      .order('updated_at', { ascending: false })
+      .order('name')
+      .limit(limit);
+    return { matches, rows: (data ?? []) as { id: string; sku_code: string; name: string; brand: Brand }[] };
+  };
+  let { matches, rows } = await find(t);
+  const alt = !rows.length ? alternateSearch(t) : null;
+  if (alt) {
+    ({ matches, rows } = await find(alt));
+    t = alt;
+  }
+  const variants = await variantsOf(supabase, rows.map((r) => r.id));
+  const urls = await signDealerImages(rows.map((r) => heroPath(variants.get(r.id))).filter((p): p is string => !!p));
+  const upper = t.toUpperCase();
+  return assertPriceFree(
+    rows.map((r) => {
+      const hero = heroPath(variants.get(r.id));
+      return {
+        id: r.id,
+        sku_code: r.sku_code,
+        name: r.name,
+        brand: r.brand,
+        thumbUrl: hero ? (urls[hero] ?? null) : null,
+        matchedVariant: matches.find((m) => m.product_id === r.id && m.variant_sku.includes(upper))?.variant_sku ?? null,
+      };
+    }),
+    'dealer search',
+  );
+}

@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { can, isInternalRole } from '@/lib/auth/roles';
+import { can, isDealerRole, isInternalRole } from '@/lib/auth/roles';
 import { canAccess, pendingTabs } from '@/lib/auth/permissions';
 import { IdleLock } from '@/components/idle-lock';
 import { AutoKiosk } from '@/components/auto-kiosk';
@@ -26,6 +27,11 @@ export const dynamic = 'force-dynamic';
 export default async function InternalLayout({ children }: { children: React.ReactNode }) {
   // Independent reads in parallel; the chips RPC returns nothing to a non-internal session anyway.
   const [viewer, brand] = await Promise.all([getViewer(), getBrandView()]);
+  // A signed-in dealer is never staff: back to their app, keeping a scanned sticker (/p/<SKU>).
+  if (viewer && isDealerRole(viewer.profile.role)) {
+    const scanned = (await headers()).get('x-sku-path');
+    redirect(scanned ? `/dealer${scanned}` : '/dealer');
+  }
   if (!viewer || !isInternalRole(viewer.profile.role)) redirect('/login');
   if (viewer.profile.mustChangePassword) redirect('/change-password');
   const { profile } = viewer;

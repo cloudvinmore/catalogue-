@@ -209,6 +209,12 @@ export function normalizeHeroBanners(raw: unknown): NormalizedHeroBanners {
 export type PriceMode = 'mrp' | 'dealer';
 export const PRICE_MODE_COOKIE = 'indfurn_price_mode';
 
+/**
+ * The one price a dealer login is shown, decided by the database views (031). Which policy produced it, and from what,
+ * never leaves the server. `taxIncluded`: true for SRP, false for prices quoted + GST.
+ */
+export type DisplayPrice = { amount: number; label: 'SRP' | 'DP' | 'Price'; taxIncluded: boolean };
+
 /** Present only for sales/admin. `dp` present only in 'dealer' mode. */
 export type Price = { mrp: number; dp?: number };
 

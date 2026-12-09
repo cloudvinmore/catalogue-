@@ -37,7 +37,9 @@ export default async function DealerAccountPage() {
           </dl>
         </CardContent>
       </Card>
-      <p className="text-sm text-pretty text-muted">This phone is registered to your account. To move to a new phone, or to reset your password, ask your INDFURN salesperson.</p>
+      <p className="text-sm text-pretty text-muted">
+        This phone is registered to your account. To move to a new phone, or to reset your password, ask {me.role === 'dealer_staff' ? 'your firm’s owner' : 'your INDFURN salesperson'}.
+      </p>
       <div className="flex flex-wrap items-center gap-2">
         <Link href="/dealer/terms" className={buttonVariants({ variant: 'outline' })}>
           Read the terms
