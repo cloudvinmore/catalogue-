@@ -510,3 +510,9 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] web-design-guidelines + unslop-ui pass over `/dealer/enquiry`, `/dealer/complaints/*`, `/complaints/*`, `/pickup/*` (enquiry "Clear list" now confirms; image sizes; copy trims)
 - [ ] 033 pasted on Supabase Cloud and its check row read back
 - [ ] Not verified: voice notes across iPhone Safari / Android Chrome both ways, the driver account end to end, a dealer never receiving inspection fields (payload check)
+
+## Phase 3 "Wow Wave" (plan: docs/PHASE3_WOW_PLAN.md)
+- [x] Batch A: expo print kit (tent cards, visitor scan-to-WhatsApp QR), Dec 10–11, no SQL. 2026-12-09: `src/lib/qr/tent-cards.ts` (A5 fold tent + A6 flat, embedded Cormorant Garamond SemiBold, zero prices), `loadTentFacts` in `label-info.ts`, QR studio "Expo tent cards" with target picker, number, event and message preview, `parseExpoWhatsappQr` wired only into staff `/scan`. `typecheck`, `lint`, `build` exit 0; parser checked with tsx.
+- [ ] Not verified (Batch A): the PDFs were not opened or printed (no browser pass yet): check A5 fold orientation, A6 layout, long names and many colours; scan with iPhone / Android cameras and staff `/scan`; text-search the PDF for ₹ / price / MRP / DP.
+- [ ] Batch B: dealer radar (owner only) + invite QR, January, migration 034
+- [ ] Batch C: share cards, co-branded dealer lookbook, New / Similar, January, no SQL

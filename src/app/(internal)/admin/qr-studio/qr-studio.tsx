@@ -14,6 +14,12 @@ import { BRANDS, type Brand } from '@/lib/types';
 import { productLabelSticker } from '@/lib/qr/product-labels';
 import { STICKER_LAYOUTS, buildStickerPdf, downloadBlob, type Sticker, type StickerLayout } from '@/lib/qr/stickers';
 import { matchesWords, searchKey, searchWords } from '@/lib/search-normalize';
+import { DEFAULT_EXPO_EVENT, expoWhatsappMessage } from '@/lib/qr/payload';
+import { TENT_FORMATS, buildTentCardsPdf, type TentFormat } from '@/lib/qr/tent-cards';
+import { productQrLink } from '@/lib/qr/product-labels';
+import { whatsappLink } from '@/lib/money';
+import { requiredMobile } from '@/lib/validation/customer';
+import { getTentCardFacts } from './actions';
 
 export type StudioProduct = {
   id: string;
@@ -27,10 +33,12 @@ export type StudioProduct = {
 };
 
 type Mode = 'variant' | 'product';
+type Kind = 'stickers' | 'tent';
+type Target = 'whatsapp' | 'staff';
 
 const BRAND_OPTIONS = ['All', ...BRANDS.map(formatBrandLabel)];
 
-export function QrStudio({ products }: { products: StudioProduct[] }) {
+export function QrStudio({ products, companyPhone = '' }: { products: StudioProduct[]; companyPhone?: string }) {
   const [brand, setBrand] = useState('All');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -39,6 +47,11 @@ export function QrStudio({ products }: { products: StudioProduct[] }) {
   const [copies, setCopies] = useState(1);
   const [setLabel, setSetLabel] = useState(true);
   const [extraLine, setExtraLine] = useState('');
+  const [kind, setKind] = useState<Kind>('stickers');
+  const [tentFormat, setTentFormat] = useState<TentFormat>('A5_TENT');
+  const [target, setTarget] = useState<Target>('whatsapp');
+  const [phone, setPhone] = useState(companyPhone);
+  const [event, setEvent] = useState(DEFAULT_EXPO_EVENT);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,7 +81,7 @@ export function QrStudio({ products }: { products: StudioProduct[] }) {
     setBrand('All');
   }
 
-  const keysFor = (p: StudioProduct) => [`p:${p.id}`, ...p.variants.map((v) => `v:${v.id}`)];
+  const keysFor = (p: StudioProduct) => (kind === 'tent' ? [`p:${p.id}`] : [`p:${p.id}`, ...p.variants.map((v) => `v:${v.id}`)]);
 
   function toggle(keys: string[], on: boolean) {
     setSelected((prev) => {
@@ -95,6 +108,43 @@ export function QrStudio({ products }: { products: StudioProduct[] }) {
     }
     return out;
   }, [products, selected, mode, copies, setLabel, extraLine]);
+
+  const tent = kind === 'tent';
+  const tentProducts = useMemo(() => products.filter((p) => selected.has(`p:${p.id}`) || p.variants.some((v) => selected.has(`v:${v.id}`))), [products, selected]);
+  const mobile = requiredMobile.safeParse(phone);
+  const phoneOk = mobile.success;
+  const tentCopies = Math.min(Math.max(1, copies || 1), 20);
+  // The exact text a visitor's WhatsApp opens with, for the first selected product (or the first in the list as a sample).
+  const sample = tentProducts[0] ?? products[0];
+  const eventText = event.trim() || DEFAULT_EXPO_EVENT;
+  const message = sample ? expoWhatsappMessage(sample.name, sample.sku_code, eventText) : '';
+  const waNumber = phoneOk ? `+91 ${mobile.data.slice(0, 5)} ${mobile.data.slice(5)}` : '';
+
+  async function generateTent() {
+    setError(null);
+    if (!tentProducts.length) return setError('Select at least one product.');
+    if (target === 'whatsapp' && !phoneOk) return setError('Enter the WhatsApp number as a 10-digit Indian mobile starting with 6–9.');
+    if (tentProducts.length * tentCopies > 400) return setError('That is more than 400 cards. Print in smaller batches.');
+    setBusy(true);
+    try {
+      const res = await getTentCardFacts({ productIds: tentProducts.map((p) => p.id) });
+      if (!res.ok) return setError(res.error);
+      const byId = new Map(res.data.map((f) => [f.productId, f]));
+      const cards = tentProducts.flatMap((p) => {
+        const f = byId.get(p.id);
+        if (!f) return [];
+        const qr = target === 'whatsapp' && phoneOk ? whatsappLink(mobile.data, expoWhatsappMessage(f.name, f.sku, eventText)) : productQrLink(f.sku);
+        return Array.from({ length: tentCopies }, () => ({ ...f, qr }));
+      });
+      if (!cards.length) return setError('None of the selected products are live any more.');
+      const blob = await buildTentCardsPdf(cards, tentFormat, target);
+      downloadBlob(blob, `indfurn-${tentFormat === 'A5_TENT' ? 'tent-cards-a5' : 'cards-a6'}-${new Date().toISOString().slice(0, 10)}.pdf`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not create the PDF.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function generate() {
     setError(null);
@@ -150,13 +200,13 @@ export function QrStudio({ products }: { products: StudioProduct[] }) {
             <ul className="divide-y divide-line">
               {shown.map((p) => {
                 const keys = keysFor(p);
-                const all = keys.every((k) => selected.has(k));
+                const all = tent ? tentProducts.includes(p) : keys.every((k) => selected.has(k));
                 return (
                   <li key={p.id} className="p-3 [contain-intrinsic-size:auto_72px] [content-visibility:auto]">
                     <div className="flex flex-wrap items-center gap-2">
                       <Checkbox
                         checked={all}
-                        onChange={(e) => toggle(keys, e.target.checked)}
+                        onChange={(e) => toggle(tent ? [...keys, ...p.variants.map((v) => `v:${v.id}`)] : keys, e.target.checked)}
                         label={
                           <span>
                             <span className="font-semibold">{p.sku_code}</span> <span className="text-muted">{p.name}</span>
@@ -165,7 +215,7 @@ export function QrStudio({ products }: { products: StudioProduct[] }) {
                       />
                       <BrandBadge brand={p.brand} subBrand={p.sub_brand} />
                     </div>
-                    {mode === 'variant' && p.variants.length ? (
+                    {!tent && mode === 'variant' && p.variants.length ? (
                       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 pl-6">
                         {p.variants.map((v) => (
                           <Checkbox
@@ -196,35 +246,89 @@ export function QrStudio({ products }: { products: StudioProduct[] }) {
           <CardTitle>Print settings</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <Field label="One sticker per">
-            <Select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
-              <option value="variant">Colour (colour SKU)</option>
-              <option value="product">Product (product SKU)</option>
+          <Field label="Print">
+            <Select value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
+              <option value="stickers">Stickers</option>
+              <option value="tent">Expo tent cards</option>
             </Select>
           </Field>
-          <Field label="Label format">
-            <Select value={layout} onChange={(e) => setLayout(e.target.value as StickerLayout)}>
-              {Object.entries(STICKER_LAYOUTS).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v.label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Copies of each" hint="For display item, boxes, spare">
-            <Input type="number" min={1} max={100} value={copies} onChange={(e) => setCopies(Number(e.target.value))} />
-          </Field>
-          <Checkbox label="Add set label (e.g. Set of 6 pcs)" checked={setLabel} onChange={(e) => setSetLabel(e.target.checked)} />
-          <Field label="Extra line" hint="Optional, e.g. Box 1 of 2 or Outer carton">
-            <Input value={extraLine} maxLength={40} onChange={(e) => setExtraLine(e.target.value)} />
-          </Field>
+          {tent ? (
+            <>
+              <Field label="Card format">
+                <Select value={tentFormat} onChange={(e) => setTentFormat(e.target.value as TentFormat)}>
+                  {Object.entries(TENT_FORMATS).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v.label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="QR opens">
+                <Select value={target} onChange={(e) => setTarget(e.target.value as Target)}>
+                  <option value="whatsapp">Visitor WhatsApp enquiry</option>
+                  <option value="staff">Staff product page</option>
+                </Select>
+              </Field>
+              {target === 'whatsapp' ? (
+                <>
+                  <Field
+                    label="WhatsApp number"
+                    hint="Every card sends visitors here. Check it twice before printing."
+                    error={phone.trim() && !phoneOk ? 'Enter a 10-digit Indian mobile starting with 6–9' : undefined}
+                  >
+                    <Input type="tel" inputMode="tel" autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                  </Field>
+                  <Field label="Event">
+                    <Input value={event} maxLength={60} onChange={(e) => setEvent(e.target.value)} />
+                  </Field>
+                  <div className="rounded-field border border-line bg-tint/50 p-3 text-sm">
+                    <p className="micro text-muted">Message the visitor sends</p>
+                    <p className="mt-1.5 text-pretty text-ink">{message || 'Select a product to see the message.'}</p>
+                    <p className="mt-1.5 text-muted tabular-nums">{phoneOk ? `To ${waNumber}` : 'Add a valid number to finish the link.'}</p>
+                  </div>
+                </>
+              ) : (
+                <p className="text-sm text-muted">Visitors who scan this with a phone camera land on the sign-in page. Use it for staff-only cards.</p>
+              )}
+              <Field label="Copies of each">
+                <Input type="number" min={1} max={20} value={copies} onChange={(e) => setCopies(Number(e.target.value))} />
+              </Field>
+            </>
+          ) : (
+            <>
+            <Field label="One sticker per">
+              <Select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
+                <option value="variant">Colour (colour SKU)</option>
+                <option value="product">Product (product SKU)</option>
+              </Select>
+            </Field>
+            <Field label="Label format">
+              <Select value={layout} onChange={(e) => setLayout(e.target.value as StickerLayout)}>
+                {Object.entries(STICKER_LAYOUTS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Copies of each" hint="For display item, boxes, spare">
+              <Input type="number" min={1} max={100} value={copies} onChange={(e) => setCopies(Number(e.target.value))} />
+            </Field>
+            <Checkbox label="Add set label (e.g. Set of 6 pcs)" checked={setLabel} onChange={(e) => setSetLabel(e.target.checked)} />
+            <Field label="Extra line" hint="Optional, e.g. Box 1 of 2 or Outer carton">
+              <Input value={extraLine} maxLength={40} onChange={(e) => setExtraLine(e.target.value)} />
+            </Field>
+            </>
+          )}
           {error ? <Alert tone="error">{error}</Alert> : null}
-          <Button size="lg" onClick={generate} disabled={busy}>
+          <Button size="lg" onClick={tent ? generateTent : generate} disabled={busy}>
             {busy ? <Loader2 className="animate-spin" /> : <Printer />}
             Download PDF
           </Button>
           <p className="text-sm text-muted">
-            {stickers.length} {stickers.length === 1 ? 'sticker' : 'stickers'} · {pages} {pages === 1 ? 'page' : 'pages'}. Print at 100% scale (no fit to page).
+            {tent
+              ? `${tentProducts.length * tentCopies} ${tentProducts.length * tentCopies === 1 ? 'card' : 'cards'} · one per page. Print at 100% scale (no fit to page).`
+              : `${stickers.length} ${stickers.length === 1 ? 'sticker' : 'stickers'} · ${pages} ${pages === 1 ? 'page' : 'pages'}. Print at 100% scale (no fit to page).`}
           </p>
         </CardContent>
       </Card>

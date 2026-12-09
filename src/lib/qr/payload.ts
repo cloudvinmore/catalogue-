@@ -80,3 +80,36 @@ export function parsePickupQr(text: string, hosts: readonly string[] = []): stri
   const token = parts[1].toLowerCase();
   return PICKUP_TOKEN_RE.test(token) ? token : null;
 }
+
+/** Default wording of the event on a tent card. */
+export const DEFAULT_EXPO_EVENT = 'the INDFURN expo';
+
+/** The exact text a visitor's WhatsApp opens with. `parseExpoWhatsappQr` reads the SKU back out of the `(<SKU>)` part. */
+export function expoWhatsappMessage(name: string, sku: string, event: string): string {
+  return `Hello INDFURN, I'm interested in ${name.trim()} (${sku.toUpperCase()}), seen at ${event.trim() || DEFAULT_EXPO_EVENT}.`;
+}
+
+const EXPO_MESSAGE_RE = /^Hello INDFURN, I'm interested in [\s\S]* \(([A-Za-z0-9][A-Za-z0-9._-]{1,49})\), seen at [\s\S]+\.$/;
+
+/**
+ * STAFF scanner only. Reads a visitor tent-card QR: strictly `https://wa.me/<digits>?text=<message>` where the message is the one
+ * `expoWhatsappMessage` writes, and returns its uppercase SKU. Any other link (a different host, extra parameters, other text) is null.
+ * Never used by the dealer scanner or any public page.
+ */
+export function parseExpoWhatsappQr(text: string): string | null {
+  const value = text.trim();
+  if (!value || value.length > 800) return null;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' || url.host !== 'wa.me' || url.username || url.password || url.hash) return null;
+  if (!/^\/[0-9]{10,15}$/.test(url.pathname)) return null;
+  const keys = [...url.searchParams.keys()];
+  if (keys.length !== 1 || keys[0] !== 'text') return null;
+  const message = url.searchParams.get('text') ?? '';
+  const sku = EXPO_MESSAGE_RE.exec(message)?.[1]?.toUpperCase();
+  return sku && SKU_RE.test(sku) ? sku : null;
+}

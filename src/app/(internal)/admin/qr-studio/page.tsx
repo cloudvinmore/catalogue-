@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { createClient } from '@/lib/supabase/server';
 import { requirePermission } from '@/lib/auth/session';
 import { listPublicVariants } from '@/lib/products';
+import { normalizePhone } from '@/lib/validation/employee';
 import type { Brand } from '@/lib/types';
 import { QrStudio, type StudioProduct } from './qr-studio';
 
@@ -12,10 +13,14 @@ export default async function QrStudioPage() {
   await requirePermission('manage_products');
   const supabase = await createClient();
   // Price-free views: the studio never needs prices.
-  const [{ data: products }, variants] = await Promise.all([
+  const [{ data: products }, variants, { data: company }] = await Promise.all([
     supabase.from('products_public').select('id, sku_code, name, brand, sub_brand, categories, pieces_per_set').order('sku_code').limit(2000),
     listPublicVariants(),
+    // The company phone prefills the tent-card WhatsApp number only when this person's session can already read it (RLS decides).
+    supabase.from('app_settings').select('value').eq('key', 'company_profile').maybeSingle(),
   ]);
+  const phone = normalizePhone(String((company?.value as { phone?: unknown } | null)?.phone ?? '').trim());
+  const companyPhone = /^[6-9][0-9]{9}$/.test(phone) ? phone : '';
 
   const byProduct = new Map<string, StudioProduct['variants']>();
   for (const v of variants) {
@@ -39,10 +44,10 @@ export default async function QrStudioPage() {
       <div>
         <h1 className="page-title">QR stickers</h1>
         <p className="mt-1.5 text-pretty text-sm text-muted">
-          Scans open the product inside the app. Only signed-in staff can see it; anyone else lands on the sign-in page.
+          Stickers open the product inside the app for signed-in staff. Tent cards open WhatsApp for visitors, or the staff product page.
         </p>
       </div>
-      <QrStudio products={data} />
+      <QrStudio products={data} companyPhone={companyPhone} />
     </div>
   );
 }
