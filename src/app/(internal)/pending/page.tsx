@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { CheckCheck, Clock3, Plus } from 'lucide-react';
+import { ComplaintList } from '@/components/complaints/complaint-list';
+import { listComplaintsInternal } from '@/lib/complaints/internal';
 import { CountBadge } from '@/components/count-badge';
 import { PillLinks } from '@/components/pill-links';
 import { Badge } from '@/components/ui/badge';
@@ -34,6 +36,7 @@ const TAB: Record<PendingTab, { label: string; heading: string; count: (c: Pendi
   details: { label: 'Needs details', heading: 'Live products missing details', count: (c) => c.productsNeedDetails },
   waiting: { label: 'Waiting on Graphics', heading: 'Waiting on Graphics', count: (c) => c.waitingOnGraphics },
   mine: { label: 'My Submissions', heading: 'My Submissions', count: (c) => c.mySubmissions },
+  complaints: { label: 'Complaints', heading: 'Dealer Complaints', count: (c) => c.complaints },
 };
 
 /**
@@ -94,6 +97,10 @@ async function Queue({ tab, profile }: { tab: PendingTab; profile: SessionProfil
   if (tab === 'photos') {
     const { products, urls } = await productList(awaitsPhotos);
     return products.length ? <PendingInbox key={tab} kind="products" products={products} urls={urls} /> : <Done title="No product is waiting for photos" />;
+  }
+
+  if (tab === 'complaints') {
+    return <ComplaintList rows={await listComplaintsInternal('open')} empty="No open complaints" />;
   }
 
   if (tab === 'details') {

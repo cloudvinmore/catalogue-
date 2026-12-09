@@ -30,6 +30,10 @@ export const CAPABILITIES = {
   customers: (p: Who) => canAccess(p, 'manage_customers'),
   orders: (p: Who) => canWorkOrders(p),
   scan: (p: Who) => canAccess(p, 'view_catalogue'),
+  /** Dealer complaints: the firm's salesperson works them, approvers decide (the database narrows the list). */
+  complaints: (p: Who) => canAccess(p, 'manage_customers'),
+  /** Return pickup: any active internal login, even one with every switch off. */
+  pickup: (p: Who) => isInternalRole(p?.role),
 } as const satisfies Record<string, (p: Who) => boolean>;
 
 export type Capability = keyof typeof CAPABILITIES;

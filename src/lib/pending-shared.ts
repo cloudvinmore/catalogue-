@@ -13,6 +13,8 @@ export type PendingCounts = {
   waitingOnGraphics: number;
   /** This person's own drafts and staff requests still waiting for someone else. */
   mySubmissions: number;
+  /** Dealer complaints waiting on this approver: to inspect, decide or close. */
+  complaints: number;
   /** The badge: every waiting item on this person's Pending page, each counted once. */
   total: number;
 };
@@ -26,6 +28,7 @@ export const NO_PENDING: PendingCounts = {
   teamStaffNeedPhoto: 0,
   waitingOnGraphics: 0,
   mySubmissions: 0,
+  complaints: 0,
   total: 0,
 };
 
@@ -43,6 +46,7 @@ export function pendingSummary(c: PendingCounts): string[] {
   const waitingProducts = Math.max(0, c.waitingOnGraphics - c.teamStaffNeedPhoto);
   // The owner's photos list is the same products: said once.
   if (waitingProducts && !c.productsNeedMedia) parts.push(`${waitingProducts} products waiting on Graphics`);
+  if (c.complaints) parts.push(c.complaints === 1 ? '1 dealer complaint waiting' : `${c.complaints} dealer complaints waiting`);
   if (c.mySubmissions) parts.push(`${c.mySubmissions} of your submissions waiting`);
   return parts;
 }

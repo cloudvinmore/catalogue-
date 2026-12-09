@@ -21,12 +21,14 @@ export const getPendingCounts = cache(async (profile: SessionProfile): Promise<P
   const has = (t: (typeof tabs)[number]) => tabs.includes(t);
   const canReadProductMedia = profile.role === 'super_admin' || canAccess(profile, MEDIA_ACCESS);
   const supabase = await createClient();
-  const [base, list, requests, missing] = await Promise.all([
+  const [base, list, requests, missing, complaintRes] = await Promise.all([
     supabase.rpc('get_pending_verification_counts'),
     canReadProductMedia && (has('photos') || has('waiting') || has('mine')) ? listProductsForMedia({ pendingOnly: true }).catch(() => []) : [],
     has('mine') ? supabase.from('staff_requests').select('id', { count: 'exact', head: true }).eq('submitted_by', profile.id).eq('status', 'PENDING') : null,
     has('details') ? listMissingDetails().then((m) => m.size).catch(() => 0) : 0,
+    has('complaints') ? supabase.rpc('get_complaint_counts') : null,
   ]);
+  const cc = (complaintRes?.data ?? {}) as { to_inspect?: number; to_decide?: number; to_close?: number };
   // Only the keys this app still has (the function also returns numbers for modules retired in 028).
   const data = (base.data ?? {}) as Partial<PendingCounts>;
   const counts: PendingCounts = {
@@ -37,6 +39,7 @@ export const getPendingCounts = cache(async (profile: SessionProfile): Promise<P
     staffToVerify: data.staffToVerify ?? 0,
     productsNeedDetails: missing,
     teamStaffNeedPhoto: data.teamStaffNeedPhoto ?? 0,
+    complaints: has('complaints') ? (cc.to_inspect ?? 0) + (cc.to_decide ?? 0) + (cc.to_close ?? 0) : 0,
   };
   const products: MediaListItem[] = list;
   const waitingProducts = canReadProductMedia ? products.filter(awaitsPhotos).length : 0;
@@ -54,6 +57,7 @@ export const getPendingCounts = cache(async (profile: SessionProfile): Promise<P
     counts.staffToVerify +
     counts.productsNeedDetails +
     counts.teamStaffNeedPhoto +
+    counts.complaints +
     (has('photos') ? 0 : has('waiting') ? waitingProducts : 0) +
     (has('pricing') ? 0 : mine.filter((p) => p.publish_status === 'PENDING_PRICING').length) +
     (has('staff-verify') ? 0 : myRequests);

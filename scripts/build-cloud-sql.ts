@@ -21,7 +21,7 @@ const MIGRATIONS = path.join(ROOT, 'supabase', 'migrations');
 const SEED = path.join(ROOT, 'supabase', 'seed.sql');
 const OUT = path.join(ROOT, 'supabase', 'cloud_setup');
 
-const BUCKETS = ['claim-photos', 'claim-videos', 'gate-photos', 'hero-videos', 'product-images', 'staff-avatars', 'visiting-cards'];
+const BUCKETS = ['claim-photos', 'claim-videos', 'gate-photos', 'hero-videos', 'product-images', 'staff-avatars', 'visiting-cards', 'complaint-media'];
 
 const read = (file: string) => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 const migrationFiles = fs
@@ -148,7 +148,7 @@ const verify = `
 -- Verification: one row. Every column should read as its name says.
 -- ---------------------------------------------------------------------
 select
-  (select count(*) from storage.buckets where id in (${BUCKETS.map((b) => `'${b}'`).join(', ')}) and not public) as private_buckets_expect_7,
+  (select count(*) from storage.buckets where id in (${BUCKETS.map((b) => `'${b}'`).join(', ')}) and not public) as private_buckets_expect_8,
   (select count(*) from storage.buckets where public)                                                as public_buckets_expect_0,
   (select file_size_limit from storage.buckets where id = 'claim-videos')                            as claim_videos_expect_15728640,
   (select file_size_limit from storage.buckets where id = 'hero-videos')                             as hero_videos_expect_26214400,

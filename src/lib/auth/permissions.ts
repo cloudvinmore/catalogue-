@@ -133,8 +133,17 @@ export function canManageTeam(profile: WithPermissions): boolean {
  * redirect can never loop. A safe `next` (a scanned product QR, a deep link) still wins: callers pass this only as the
  * fallback of `safeNextPath`.
  */
+/**
+ * A pickup-only login: an internal account below manager whose every switch is off (the driver account). It has no catalogue,
+ * price, customer or order, so its working screen is the return-pickup scanner.
+ */
+export function isPickupOnly(profile: WithPermissions): boolean {
+  return !!profile && (profile.role === 'marketing_staff' || profile.role === 'sales_staff') && PERMISSIONS.every((p) => !profile.permissions[p]);
+}
+
 export function getHomeRouteForUser(profile: WithPermissions): string {
   if (!profile) return '/login';
+  if (isPickupOnly(profile)) return '/pickup';
   // Dealers have their own app: sending them to '/' would bounce between the internal layout and /login.
   return (DEALER_ROLES as readonly string[]).includes(profile.role) ? '/dealer' : '/';
 }
@@ -237,7 +246,7 @@ export function canSubmitStaffRequests(profile: WithPermissions): boolean {
   return profile?.role === 'super_admin' || isGraphics(profile);
 }
 
-export const PENDING_TABS = ['photos', 'pricing', 'staff-photo', 'staff-verify', 'details', 'waiting', 'mine'] as const;
+export const PENDING_TABS = ['photos', 'pricing', 'staff-photo', 'staff-verify', 'details', 'waiting', 'mine', 'complaints'] as const;
 export type PendingTab = (typeof PENDING_TABS)[number];
 
 /**
@@ -252,6 +261,7 @@ export function pendingTabs(profile: WithPermissions): PendingTab[] {
   return PENDING_TABS.filter((tab) => {
     if (tab === 'photos' || tab === 'staff-photo' || tab === 'details') return media;
     if (tab === 'pricing') return profile.permissions.manage_products;
+    if (tab === 'complaints') return canApproveDealers(profile);
     if (tab === 'staff-verify') return canManageTeam(profile);
     if (tab === 'waiting') return profile.role === 'super_admin' || (!media && (canManageTeam(profile) || (profile.role === 'manager' && profile.permissions.manage_products)));
     return canSubmitStaffRequests(profile);

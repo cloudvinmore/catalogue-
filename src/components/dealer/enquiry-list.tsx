@@ -26,6 +26,7 @@ export function EnquiryList({ sender, isOwner }: Props) {
   const lines = parseEnquiry(useSyncExternalStore(subscribeEnquiry, enquirySnapshot, enquiryServerSnapshot));
   const [pending, start] = useTransition();
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [note, setNote] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
 
   const setQty = (l: EnquiryLine, qty: number) => writeEnquiry(lines.map((x) => (lineKey(x) === lineKey(l) ? { ...x, qty: Math.min(MAX_ENQUIRY_QTY, Math.max(1, qty)) } : x)));
@@ -105,9 +106,20 @@ export function EnquiryList({ sender, isOwner }: Props) {
         <Button size="lg" variant="outline" onClick={lookbook} disabled={pdfBusy}>
           <FileText aria-hidden /> {pdfBusy ? 'Preparing…' : 'Download lookbook (PDF)'}
         </Button>
-        <Button size="lg" variant="ghost" onClick={clearEnquiry}>
-          Clear list
-        </Button>
+        {confirmClear ? (
+          <>
+            <Button size="lg" variant="destructive" onClick={() => (clearEnquiry(), setConfirmClear(false))}>
+              Clear {lines.length} {lines.length === 1 ? 'product' : 'products'}
+            </Button>
+            <Button size="lg" variant="ghost" onClick={() => setConfirmClear(false)}>
+              Keep list
+            </Button>
+          </>
+        ) : (
+          <Button size="lg" variant="ghost" onClick={() => setConfirmClear(true)}>
+            Clear list
+          </Button>
+        )}
       </div>
       {note ? (
         <p role={note.tone === 'error' ? 'alert' : 'status'} className={note.tone === 'error' ? 'text-sm text-danger' : 'text-sm text-muted'}>

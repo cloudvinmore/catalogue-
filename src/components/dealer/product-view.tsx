@@ -47,6 +47,13 @@ export function DealerProductView({ viewer, product, initialSku }: { viewer: Dea
         }
       />
 
+      <p className="-mt-3 text-sm text-muted">
+        Something wrong with this product?{' '}
+        <Link href={`/dealer/complaints/new?product=${product.id}`} className="inline-flex min-h-11 items-center font-semibold text-primary">
+          Register a complaint
+        </Link>
+      </p>
+
       <section className="grid gap-8 border-t border-line pt-8 md:grid-cols-2 md:gap-12">
         <div>
           <h2 id="specs-h" className={panelTitle}>

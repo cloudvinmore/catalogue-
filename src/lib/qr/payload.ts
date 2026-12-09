@@ -50,3 +50,33 @@ export function parseProductQr(text: string, hosts: readonly string[] = []): str
   value = value.toUpperCase();
   return SKU_RE.test(value) ? value : null;
 }
+
+export const PICKUP_TOKEN_RE = /^[0-9a-f]{48}$/;
+
+/** URL in the return-pickup QR on a dealer's complaint card. No prices, no customer data: a token only. */
+export function pickupQrUrl(token: string): string {
+  return `${getQrBaseUrl()}/pickup/${token}`;
+}
+
+/**
+ * Reads a return-pickup QR: "http(s)://<our host>/pickup/<48 hex>" (or the bare token). Anything else is null.
+ * Reading it never confirms anything: the signed-in collector still presses Confirm.
+ */
+export function parsePickupQr(text: string, hosts: readonly string[] = []): string | null {
+  const value = text.trim();
+  if (!value || value.length > 500) return null;
+  if (PICKUP_TOKEN_RE.test(value.toLowerCase()) && !/^[a-z][a-z0-9+.-]*:/i.test(value)) return value.toLowerCase();
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+  const ours = new Set([hostOf(APP_URL), ...hosts.map((h) => h.toLowerCase())].filter(Boolean));
+  if (!ours.has(url.host.toLowerCase())) return null;
+  const parts = url.pathname.split('/').filter(Boolean);
+  if (parts.length !== 2 || parts[0] !== 'pickup') return null;
+  const token = parts[1].toLowerCase();
+  return PICKUP_TOKEN_RE.test(token) ? token : null;
+}

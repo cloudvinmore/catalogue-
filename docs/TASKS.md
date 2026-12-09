@@ -501,3 +501,12 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] typecheck, lint, build, cloud:sql
 - [ ] 032 pasted on Supabase Cloud and its check row read back (SQL not yet run against any database)
 - [ ] Not verified: WhatsApp text on Android / iPhone; sub-staff reaching the owner's number; a dealer PDF's watermark and ref against the `lookbook_shares` row; the PDF layout by eye
+
+## Phase 2 Batch 4: dealer complaints, inspection, decision, pickup QR (Migration 033, 2026-12-09)
+- [x] 033: bucket `complaint-media`, `dealer_complaints`, `complaint_inspections` (internal-only RLS), `app.can_work_complaint`, `app.can_read_complaint_media`, storage policies, RPCs `dealer_submit_complaint`, `sales_acknowledge_complaint`, `sales_submit_inspection`, `office_decide_complaint`, `office_close_complaint`, `lookup_complaint_pickup`, `confirm_complaint_pickup`, `list_complaints_internal`, `get_complaint_internal`, `get_complaint_counts`; mirrored into 001 / 002; `BUCKETS` + check row expect 8
+- [x] `Permissions-Policy microphone=(self)`; `src/lib/audio/mime.ts`, `components/voice-recorder.tsx` (mp4 / webm, 32 kbit/s, 90 s, 1 MB, download fallback)
+- [x] Dealer: `/dealer/complaints`, `/new`, `/[id]` (timeline, pickup QR, 30 s refresh); "Register a complaint" on Home and the product page
+- [x] Staff: `/complaints`, `/complaints/[id]` (inspection, decision, close), Pending "Complaints" tab for approvers, Home cards; `/pickup`, `/pickup/[token]`; `parsePickupQr` + scan dispatch; pickup-only (driver) accounts land on `/pickup`
+- [x] web-design-guidelines + unslop-ui pass over `/dealer/enquiry`, `/dealer/complaints/*`, `/complaints/*`, `/pickup/*` (enquiry "Clear list" now confirms; image sizes; copy trims)
+- [ ] 033 pasted on Supabase Cloud and its check row read back
+- [ ] Not verified: voice notes across iPhone Safari / Android Chrome both ways, the driver account end to end, a dealer never receiving inspection fields (payload check)

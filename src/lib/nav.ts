@@ -1,5 +1,5 @@
 import { can } from '@/lib/auth/roles';
-import { MEDIA_ACCESS, canAccess, canApproveDealers, canManageStaffPhotos, canManageTeam, isGraphics, pendingTabs, type Permission } from '@/lib/auth/permissions';
+import { MEDIA_ACCESS, canAccess, isPickupOnly, canApproveDealers, canManageStaffPhotos, canManageTeam, isGraphics, pendingTabs, type Permission } from '@/lib/auth/permissions';
 import type { SessionProfile } from '@/lib/types';
 
 export type IconKey = 'home' | 'catalogue' | 'scan' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders' | 'idcard' | 'pending' | 'banners' | 'scoreboard' | 'devices' | 'dealers';
@@ -26,6 +26,8 @@ const CUSTOMERS: NavItem = { href: '/customers', label: 'Customers', icon: 'cust
 const ORDERS: NavItem = { href: '/orders', label: 'Orders', icon: 'orders', prefixes: ['/orders'] };
 const STAFF_MEDIA: NavItem = { href: '/admin/staff-media', label: 'Staff photos & IDs', icon: 'idcard', prefixes: ['/admin/staff-media'] };
 const DEALERS: NavItem = { href: '/admin/dealers', label: 'Dealers', icon: 'dealers', prefixes: ['/admin/dealers'] };
+const PICKUP: NavItem = { href: '/pickup', label: 'Pickup', icon: 'scan', prefixes: ['/pickup'] };
+const COMPLAINTS: NavItem = { href: '/complaints', label: 'Complaints', icon: 'dealers', prefixes: ['/complaints'] };
 const TEAM: NavItem = { href: '/team', label: 'Team', icon: 'staff', prefixes: ['/team'] };
 /** A catalogue editor's way into the product pages (bottom bar); the owner reaches them through the Admin tab. */
 const PRODUCTS_EDITOR: NavItem = { href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products', '/admin/qr-studio'] };
@@ -44,6 +46,7 @@ const GRAPHICS_JOBS: NavItem[] = [
  */
 export function primaryNav(profile: NavProfile): NavItem[] {
   if (isGraphics(profile)) return [HOME, PENDING, ...GRAPHICS_JOBS];
+  if (isPickupOnly(profile)) return [HOME, PICKUP];
   const pending = can(profile, 'pending');
   const items: NavItem[] = pending ? [HOME, PENDING] : [HOME];
   if (can(profile, 'catalogue')) items.push(CATALOGUE);
@@ -79,6 +82,7 @@ export function sideExtraNav(profile: NavProfile): NavItem[] {
     if (can(profile, 'customers')) candidates.push(CUSTOMERS);
     if (can(profile, 'orders')) candidates.push(ORDERS);
   }
+  if (can(profile, 'complaints')) candidates.push(COMPLAINTS);
   return candidates.filter((i) => !shown.has(i.href));
 }
 
@@ -148,6 +152,7 @@ export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Per
   { prefix: '/scan', need: 'view_catalogue' },
   { prefix: '/customers', need: 'manage_customers' },
   { prefix: '/orders', need: 'create_orders' },
+  { prefix: '/complaints', need: 'manage_customers' },
   { prefix: '/admin/products/new', need: 'manage_products' },
   { prefix: '/admin/products/import', need: 'manage_products' },
   { prefix: '/admin/products', need: MEDIA_ACCESS },

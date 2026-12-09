@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
-import { Store, ArrowRight, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, IdCard, ImageIcon, Inbox, MonitorPlay, QrCode, ScanLine, Settings, ShieldAlert, Smartphone, Trophy, UserPlus, Users, UsersRound } from 'lucide-react';
+import { Store, ArrowRight, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, IdCard, ImageIcon, Inbox, MonitorPlay, QrCode, ScanLine, Settings, ShieldAlert, Smartphone, MessageSquareWarning, PackageCheck, Trophy, UserPlus, Users, UsersRound } from 'lucide-react';
 import { can, type Capability } from '@/lib/auth/roles';
 import { canAccess, getStartScreenForUser, isGraphics, PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
 import { getPendingCounts } from '@/lib/pending';
@@ -37,6 +37,8 @@ const tools: Action[] = [
   { href: '/orders', label: 'Orders', icon: ClipboardList, cap: 'orders' },
   { href: '/customers', label: 'Customers', icon: Contact, cap: 'customers' },
   { href: '/team', label: 'My team', icon: UsersRound, cap: 'team' },
+  { href: '/complaints', label: 'Dealer complaints', icon: MessageSquareWarning, cap: 'complaints' },
+  { href: '/pickup', label: 'Scan a return pickup', icon: PackageCheck, cap: 'pickup' },
 ];
 
 const manage: Action[] = [

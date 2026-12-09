@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ListChecks, MessageCircle, Phone } from 'lucide-react';
+import { ListChecks, MessageCircle, MessageSquareWarning, Phone } from 'lucide-react';
 import { DEALER_GRID, DealerProductCard } from '@/components/dealer/dealer-card';
 import { PriceToggle } from '@/components/dealer/price-toggle';
 import { DealerWatermark } from '@/components/dealer/watermark';
@@ -32,6 +32,12 @@ export default async function DealerHomePage() {
         <div className="flex items-center gap-2">
           <Link href="/dealer/enquiry" className={buttonVariants({ variant: 'outline' })}>
             <ListChecks aria-hidden /> Enquiry list
+          </Link>
+          <Link href="/dealer/complaints/new" className={buttonVariants({ variant: 'outline' })}>
+            <MessageSquareWarning aria-hidden /> Register a complaint
+          </Link>
+          <Link href="/dealer/complaints" className={buttonVariants({ variant: 'ghost' })}>
+            Complaints
           </Link>
           {viewer.hasPrices ? <PriceToggle hidden={viewer.hidden} /> : null}
         </div>

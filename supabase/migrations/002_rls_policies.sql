@@ -1512,3 +1512,101 @@ grant execute on function public.log_dealer_enquiry(jsonb) to authenticated;
 revoke all on function public.log_lookbook_share(uuid[], text, text) from public, anon;
 grant execute on function public.log_lookbook_share(uuid[], text, text) to authenticated;
 -- <<< 032:access
+
+-- >>> 033:access
+-- ---------------------------------------------------------------------
+-- Tables: reads only; every write is an RPC above.
+-- ---------------------------------------------------------------------
+alter table public.dealer_complaints enable row level security;
+revoke all on public.dealer_complaints from public, anon, authenticated;
+grant select on public.dealer_complaints to authenticated;
+grant select, insert, update, delete on public.dealer_complaints to service_role;
+
+drop policy if exists dealer_complaints_dealer_select on public.dealer_complaints;
+create policy dealer_complaints_dealer_select on public.dealer_complaints for select to authenticated using (
+  app.session_ok()
+  and dealer_org_id = (select app.dealer_org_id())
+  and ((select app.role()::text) = 'dealer_owner' or raised_by = (select auth.uid()))
+);
+drop policy if exists dealer_complaints_internal_select on public.dealer_complaints;
+create policy dealer_complaints_internal_select on public.dealer_complaints for select to authenticated using (
+  app.session_ok() and app.can_work_complaint(dealer_org_id)
+);
+
+alter table public.complaint_inspections enable row level security;
+revoke all on public.complaint_inspections from public, anon, authenticated;
+grant select on public.complaint_inspections to authenticated;
+grant select, insert, update, delete on public.complaint_inspections to service_role;
+
+-- Internal only: a dealer has no policy here, so no route to the recommendation, notes or photos.
+drop policy if exists complaint_inspections_internal_select on public.complaint_inspections;
+create policy complaint_inspections_internal_select on public.complaint_inspections for select to authenticated using (
+  app.session_ok() and app.is_internal()
+  and exists (select 1 from public.dealer_complaints c
+               where c.id = complaint_inspections.complaint_id and app.can_work_complaint(c.dealer_org_id))
+);
+
+-- ---------------------------------------------------------------------
+-- complaint-media: dealers upload under complaints/<uid>/, inspectors under inspections/<uid>/, collectors under
+-- pickups/<uid>/. Reads go through app.can_read_complaint_media(name).
+-- ---------------------------------------------------------------------
+drop policy if exists "complaint media: dealer insert" on storage.objects;
+create policy "complaint media: dealer insert" on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'complaint-media' and (select app.dealer_org_id()) is not null
+    and (storage.foldername(name))[1] = 'complaints'
+    and (storage.foldername(name))[2] = (select auth.uid())::text
+  );
+drop policy if exists "complaint media: inspector insert" on storage.objects;
+create policy "complaint media: inspector insert" on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'complaint-media' and (select app.can_manage_customers())
+    and (storage.foldername(name))[1] = 'inspections'
+    and (storage.foldername(name))[2] = (select auth.uid())::text
+  );
+drop policy if exists "complaint media: pickup insert" on storage.objects;
+create policy "complaint media: pickup insert" on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'complaint-media' and (select app.is_internal())
+    and (storage.foldername(name))[1] = 'pickups'
+    and (storage.foldername(name))[2] = (select auth.uid())::text
+  );
+drop policy if exists "complaint media: read" on storage.objects;
+create policy "complaint media: read" on storage.objects for select to authenticated
+  using (bucket_id = 'complaint-media' and (select app.can_read_complaint_media(name)));
+drop policy if exists "complaint media: delete own" on storage.objects;
+create policy "complaint media: delete own" on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'complaint-media' and (select app.session_ok())
+    and (storage.foldername(name))[2] = (select auth.uid())::text
+  );
+
+-- ---------------------------------------------------------------------
+-- Function privileges
+-- ---------------------------------------------------------------------
+revoke all on function app.can_work_complaint(uuid) from public, anon, authenticated;
+revoke all on function app.can_read_complaint_media(text) from public, anon, authenticated;
+grant execute on function app.can_work_complaint(uuid) to authenticated;
+grant execute on function app.can_read_complaint_media(text) to authenticated;
+
+revoke all on function public.dealer_submit_complaint(uuid, uuid, text, text, text, text[]) from public, anon;
+grant execute on function public.dealer_submit_complaint(uuid, uuid, text, text, text, text[]) to authenticated;
+revoke all on function public.sales_acknowledge_complaint(uuid) from public, anon;
+grant execute on function public.sales_acknowledge_complaint(uuid) to authenticated;
+revoke all on function public.sales_submit_inspection(uuid, text, text, text[]) from public, anon;
+grant execute on function public.sales_submit_inspection(uuid, text, text, text[]) to authenticated;
+revoke all on function public.office_decide_complaint(uuid, text, text, text) from public, anon;
+grant execute on function public.office_decide_complaint(uuid, text, text, text) to authenticated;
+revoke all on function public.office_close_complaint(uuid, text) from public, anon;
+grant execute on function public.office_close_complaint(uuid, text) to authenticated;
+revoke all on function public.lookup_complaint_pickup(text) from public, anon;
+grant execute on function public.lookup_complaint_pickup(text) to authenticated;
+revoke all on function public.confirm_complaint_pickup(text, text) from public, anon;
+grant execute on function public.confirm_complaint_pickup(text, text) to authenticated;
+revoke all on function public.list_complaints_internal(text) from public, anon;
+grant execute on function public.list_complaints_internal(text) to authenticated;
+revoke all on function public.get_complaint_internal(uuid) from public, anon;
+grant execute on function public.get_complaint_internal(uuid) to authenticated;
+revoke all on function public.get_complaint_counts() from public, anon;
+grant execute on function public.get_complaint_counts() to authenticated;
+-- <<< 033:access

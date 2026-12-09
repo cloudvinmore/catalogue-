@@ -13,7 +13,7 @@ import { ErrorNotice } from '@/components/ui/notice';
 import { SkeletonRows } from '@/components/ui/skeleton';
 import { formatBrandLabel, type SearchHit } from '@/lib/catalogue-shared';
 import { fetchJson } from '@/lib/net';
-import { parseProductQr } from '@/lib/qr/payload';
+import { parsePickupQr, parseProductQr } from '@/lib/qr/payload';
 import { tidySearch } from '@/lib/search-normalize';
 
 /** A typed SKU-like code (letters / digits / hyphens, one word). */
@@ -51,6 +51,9 @@ export function ScanView({
   const parse = (text: string) => parseProductQr(text, typeof window === 'undefined' ? [] : [window.location.host]);
 
   function onScanned(text: string) {
+    // A return-pickup QR belongs to the staff app only (the dealer app never routes to /pickup).
+    const pickup = base === '' ? parsePickupQr(text, typeof window === 'undefined' ? [] : [window.location.host]) : null;
+    if (pickup) return router.push(`/pickup/${pickup}`);
     const sku = parse(text);
     // Unknown code (UPI, website, Wi-Fi, free text): never search for it or copy it into the box; stop the camera and say so.
     if (!sku) return setRejected(true);
