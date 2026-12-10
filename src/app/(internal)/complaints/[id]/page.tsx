@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { PageBackLink } from '@/components/page-back-link';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { VoicePlayer } from '@/components/voice-recorder';
@@ -28,6 +29,7 @@ export default async function ComplaintPage({ params }: { params: Promise<{ id: 
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
       <header className="reveal flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
+          <PageBackLink href="/complaints" label="Complaints" />
           <h1 className="page-title tabular-nums">{c.token_no}</h1>
           <p className="mt-1 text-sm text-muted">
             {c.firm}

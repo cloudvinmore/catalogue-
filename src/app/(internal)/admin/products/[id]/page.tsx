@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { z } from 'zod';
+import { PageBackLink } from '@/components/page-back-link';
 import { requirePermission } from '@/lib/auth/session';
 import { MEDIA_ACCESS, canAccess } from '@/lib/auth/permissions';
 import { getAdminProduct, getProductForMedia, listCategories, signImagePaths } from '@/lib/products';
@@ -64,9 +65,12 @@ export default async function EditProductPage({
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
-      <h1 className="page-title">
-        {product.name} <span className="font-sans text-base font-medium tracking-normal text-muted">{product.sku_code}</span>
-      </h1>
+      <div>
+        <PageBackLink href="/admin/products" label="Products" />
+        <h1 className="page-title">
+          {product.name} <span className="font-sans text-base font-medium tracking-normal text-muted">{product.sku_code}</span>
+        </h1>
+      </div>
       {product.publish_status !== 'PUBLISHED' ? (
         <Alert>{PUBLISH_LABEL[product.publish_status]}: Graphics has this on their Pending list. It is not in the catalogue yet.</Alert>
       ) : !product.is_active ? (
@@ -107,9 +111,12 @@ async function MediaEditor({ id }: { id: string }) {
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
-      <h1 className="page-title">
-        {product.name} <span className="font-sans text-base font-medium tracking-normal text-muted">{product.sku_code}</span>
-      </h1>
+      <div>
+        <PageBackLink href="/admin/products" label="Products" />
+        <h1 className="page-title">
+          {product.name} <span className="font-sans text-base font-medium tracking-normal text-muted">{product.sku_code}</span>
+        </h1>
+      </div>
       <p className="text-sm text-muted">You can change photos, colours, tags and the product details. Prices, product codes and visibility are set by whoever manages products.</p>
       <ProductQrCard
         productName={product.name}

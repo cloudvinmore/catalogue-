@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { EnquiryActions } from '@/components/dealer/enquiry-actions';
 import { DealerWatermark } from '@/components/dealer/watermark';
+import { PageBackLink } from '@/components/page-back-link';
 import { PriceToggle } from '@/components/dealer/price-toggle';
 import { ProductShowcase } from '@/components/product-showcase';
 import type { DealerProduct } from '@/lib/dealer/catalogue';
@@ -16,11 +17,10 @@ export function DealerProductView({ viewer, product, initialSku }: { viewer: Dea
   return (
     <div className="flex flex-col gap-8">
       <DealerWatermark viewer={viewer} />
-      {viewer.hasPrices ? (
-        <div className="flex justify-end">
-          <PriceToggle hidden={viewer.hidden} />
-        </div>
-      ) : null}
+      <div className="flex items-center justify-between gap-3">
+        <PageBackLink href="/dealer/catalogue" label="Catalogue" preferHistoryBack className="mb-0 self-center" />
+        {viewer.hasPrices ? <PriceToggle hidden={viewer.hidden} /> : null}
+      </div>
 
       <ProductShowcase
         product={{

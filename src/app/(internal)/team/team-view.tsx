@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Camera, ChevronDown, Clock3, KeyRound, Loader2, Printer, Trash2, UserPlus, UsersRound } from 'lucide-react';
+import { PageBackLink } from '@/components/page-back-link';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -115,6 +116,8 @@ export function TeamView({ team, leaderId, leaderDepartment, leaderOrganisation,
           organisation={leaderOrganisation}
           holder={holder}
           asOwner={asOwner}
+          // With nobody on the team yet the form is the page itself, so there is no list to go back to.
+          onBack={team.length ? () => setShowAdd(false) : undefined}
           onDone={() => setShowAdd(false)}
         />
       ) : null}
@@ -150,6 +153,7 @@ function AddMember({
   organisation,
   holder,
   asOwner,
+  onBack,
   onDone,
 }: {
   leaderId: string;
@@ -157,6 +161,7 @@ function AddMember({
   organisation: string | null;
   holder?: PermissionSet;
   asOwner: boolean;
+  onBack?: () => void;
   onDone: () => void;
 }) {
   const router = useRouter();
@@ -223,6 +228,7 @@ function AddMember({
   return (
     <Card>
       <CardHeader>
+        {onBack ? <PageBackLink label="Team" onClick={onBack} /> : null}
         <CardTitle>Add staff</CardTitle>
         <p className="text-sm text-muted">
           They join {department ?? 'your department'} and report to {asOwner ? 'this manager' : 'you'}. Share the starting password in person.

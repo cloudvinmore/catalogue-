@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
+import { PageBackLink } from '@/components/page-back-link';
 import { MEDIA_ACCESS, canAccess } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
 import { listCategories } from '@/lib/products';
@@ -14,7 +15,10 @@ export default async function ProductDraftPage() {
   const categories = await listCategories();
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
-      <h1 className="page-title">New product draft</h1>
+      <div>
+        <PageBackLink href="/admin/products" label="Products" />
+        <h1 className="page-title">New product draft</h1>
+      </div>
       <DraftForm categorySuggestions={categories} />
     </div>
   );

@@ -557,10 +557,15 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Checked on a production build against a fake Supabase endpoint (tablet, personal phone, no cookie, failed lookup) and the sign-in refusal in a script; `typecheck`, `lint`, `build` exit 0
 - [ ] On the real tablet: delete the "INDFURN Owner" app, open `/login`, install the Staff app, check it opens the staff door (pair again inside the installed app on an iPad); on the owner's phone and PC check the Owner app still installs and locks to the owner door
 
-## Corner Back button for the installed app (UI only, 2026-12-10)
+## In-page back links replace the top-bar Back button (UI only, 2026-12-10)
+- [x] Top-bar / Present bar / dealer header Back button removed; `PageBackLink` on every child page and on the Add staff forms; replaces the section below
+- [x] Checked in a browser against a canned stand-in endpoint (375, 768, 1280px): clean top bar, Employees and Team forms close in place, catalogue returns to the same scroll spot after Show more, cold-opened product goes to `/catalogue`; `typecheck`, `lint`, `build` exit 0
+- [ ] On the real tablets and phones: back links on customer, order, pending and complaint pages, in Present mode and in a dealer login
+
+## Corner Back button for the installed app (UI only, 2026-12-10, replaced the same day)
 - [x] Back in the staff top bar, Present bar (products only) and dealer header; duplicate page back links removed
 - [x] Checked with a temporary public page: no clipping at 360 to 1280px, step back, reload, forward and cold-load fallback; `typecheck`, `lint`, `build` exit 0
-- [ ] On the real tablets and phones, signed in: tap Back through catalogue, product, customer, order and pending screens, in Present mode and in a dealer login
+- [x] Dropped with the button: tap Back through catalogue, product, customer, order and pending screens, in Present mode and in a dealer login
 
 ## "Show more products" appends in place (2026-12-10, no SQL)
 - [x] Staff `/catalogue` and `/dealer/catalogue`: the button reads only the next batch through a server action and appends it; no navigation, skeleton or scroll jump; Back returns to the same depth and spot

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { BrandThemeSync } from '@/components/brand-theme-sync';
+import { PageBackLink } from '@/components/page-back-link';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
 import { canAccess } from '@/lib/auth/permissions';
 import { getCompareProducts, getViewer } from '@/lib/catalogue';
@@ -23,6 +24,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
       <BrandThemeSync theme="default" override />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
+          <PageBackLink href="/catalogue" label="Catalogue" preferHistoryBack />
           <h1 className="page-title">Compare products</h1>
           <p className="mt-1 text-sm text-muted">Side-by-side view of specifications, finishes{viewer.priced ? ', and pricing' : ''}.</p>
         </div>

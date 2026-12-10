@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { PageBackLink } from '@/components/page-back-link';
 import { createClient } from '@/lib/supabase/server';
 import { MEDIA_ACCESS } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
@@ -20,7 +21,10 @@ export default async function HomeBannersPage() {
 
   return (
     <div className="flex flex-col gap-4 pb-24 lg:pb-10">
-      <h1 className="page-title">Home banners</h1>
+      <div>
+        <PageBackLink href="/admin/products" label="Products" />
+        <h1 className="page-title">Home banners</h1>
+      </div>
       <BannerManager initialSlides={initialSlides} initialDelayMs={normalized.delayMs} />
     </div>
   );

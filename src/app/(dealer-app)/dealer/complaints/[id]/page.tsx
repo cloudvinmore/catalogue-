@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { PageBackLink } from '@/components/page-back-link';
 import { LiveRefresh } from '@/components/complaints/live-refresh';
 import { PickupQr } from '@/components/complaints/pickup-qr';
 import { StatusTimeline } from '@/components/complaints/status-timeline';
@@ -38,6 +39,7 @@ export default async function DealerComplaintPage({ params }: { params: Promise<
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
       {waiting ? <LiveRefresh /> : null}
       <header className="reveal">
+        <PageBackLink href="/dealer/complaints" label="Complaints" />
         <h1 className="page-title tabular-nums">{c.token_no}</h1>
         <p className="mt-1 text-sm text-muted">
           {product ?? 'No product named'} · registered {stamp(c.created_at)}

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { PageBackLink } from '@/components/page-back-link';
 import { ProductQrPrint, type QrPrintItem } from '@/components/product-qr-print';
 import { OrderStatusBadge } from '@/components/order-status-badge';
 import { SegmentBadge } from '@/components/customer-badges';
@@ -67,6 +68,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       ) : null}
 
       <header className="flex flex-col gap-2.5">
+        <PageBackLink href="/orders" label="Orders" className="mb-0" />
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="page-title tabular-nums">{title}</h1>
           {order.status !== 'DRAFT' ? <OrderStatusBadge status={order.status} /> : null}

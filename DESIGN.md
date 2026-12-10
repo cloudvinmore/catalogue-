@@ -165,8 +165,8 @@ Each action has one obvious home per viewport:
   With that extra control, below 440px the top-bar controls narrow to 40px (44px tall) and the brand mark steps down a size.
 - **Scan** is a dock tab where there is room, otherwise in More (and always the shortcut inside search). No separate top-bar scan button.
 - **Account** (avatar menu: Account, Lock now) and **Sign out** (its own icon button) are always in the top bar's right cluster. There is no appearance setting.
-- **Back** is the top bar's corner button, on every screen but Home (dealer: but `/dealer`). Pages draw no "Back" or parent link of
-  their own above the title. A link that says more than that (the customer a lookbook is for) stays, without an arrow.
+- **Back** is in the page, never in the top bar: a child page draws one `PageBackLink` to its parent at the top left, above its title.
+  Top-level sections draw none (the dock and menu switch between them), and `/catalogue` never has one.
 - **Search** is the top-bar slide-down: pages do not add a second box for finding a product to show. The back-office lists (Products,
   QR stickers, Pending, Staff photos) have their own in-place filter, which narrows what is already on screen.
 - **Active customer**: the slim strip under the top bar, except on Home and the customer pages, which show the full customer card instead.
@@ -185,13 +185,11 @@ Each action has one obvious home per viewport:
 - **Sign-in doors**: the INDFURN wordmark, caption and card arrive once (`door-in`); the owner door's double mat is brass (`gold` 45% / 25%), the staff door's a neutral hairline.
 - **Dock**: `glass` + `shadow-float`, `gallery` radius, inset 12px from the screen edges (a centred pill from `lg`). The active tab sits on a soft capsule
   (`primary` at 9% + `shadow-sheen`) that glides between tabs; its icon takes `primary`, its label stays `ink` (AA over any content).
-- **Back button** (`components/back-button.tsx`): the installed app has no browser Back. A 36px `surface` circle with a `line`
-  hairline and `shadow-contact` inside a 44px target, a thin chevron (1.75), no text, then a 16px hairline divider before the mark.
-  Hover nudges the chevron left 2px; press scales the circle to 0.94. It steps back through history when the screen was reached
-  inside the app (scroll and filters survive), else goes up to the parent section. In Present mode it shows on a product only and
-  always goes to `/catalogue`. As the left side narrows, the mark gives up the VESLA / Wonderwud caption, then size, and on a
-  phone gives way to Back altogether (container query on the left side, `globals.css`).
-- **Top bar**: `glass` with a `line` hairline below, `max-w-[1440px]`. Left: Back (above), then the serif mark (INDFURN, or VESLA / Wonderwud on their
+- **Page back link** (`components/page-back-link.tsx`): a quiet pill (thin chevron 1.75 + the parent's name, `ink-2`, 40px with a
+  44px target) with a hairline and `tint` fill on hover; press scales to 0.97. It goes exactly one level up. With `preferHistoryBack`
+  (products, compare, lookbook) it steps back through history only when the screen just left is that parent, so scroll and "Show
+  more" survive. On a view that opens on its parent's own address (Add staff) it is a button that closes the view.
+- **Top bar**: `glass` with a `line` hairline below, `max-w-[1440px]`. Left: the serif mark (INDFURN, or VESLA / Wonderwud on their
   screens). Right: connection badge, phone order, search, Manage / More menu, account avatar, Sign out.
 - **Cursors** (mouse only: `(hover: hover) and (pointer: fine)`; phones and tablets untouched): two native CSS cursors from
   `public/cursors/`, drawn by the operating system so they never lag. `arrow.svg` (hotspot 6 3) is the default: a bold tailless

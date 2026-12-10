@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { PageBackLink } from '@/components/page-back-link';
 import { requireDealerReady } from '@/lib/dealer/context';
 import { createClient } from '@/lib/supabase/server';
 import { ComplaintForm } from './complaint-form';
@@ -19,6 +20,7 @@ export default async function NewComplaintPage({ searchParams }: { searchParams:
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-5">
       <header className="reveal">
+        <PageBackLink href="/dealer/complaints" label="Complaints" />
         <h1 className="page-title">Register a complaint</h1>
         <p className="mt-1 text-sm text-pretty text-muted">Your INDFURN salesperson inspects it, then the office decides. You can follow each step here.</p>
       </header>

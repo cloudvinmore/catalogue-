@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { BookOpen, MessageCircle, Phone } from 'lucide-react';
 import { EndCustomerVisitButton } from '@/components/attending-actions';
+import { PageBackLink } from '@/components/page-back-link';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
 import { CustomerFollowupsPanel } from '@/components/followup-scheduler';
 import { buttonVariants } from '@/components/ui/button';
@@ -51,6 +52,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pb-24 lg:pb-10">
       <div className="flex flex-col gap-3">
         <div>
+          <PageBackLink href="/customers" label="Customers" />
           <h1 className="page-title break-words">{c.business_name || c.full_name}</h1>
           {c.business_name ? <p className="mt-1 text-[15px] text-muted">{c.full_name}</p> : null}
         </div>

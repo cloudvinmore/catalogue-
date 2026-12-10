@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ChevronDown, KeyRound, Loader2, Printer, Search, Smartphone, UserPlus } from 'lucide-react';
+import { PageBackLink } from '@/components/page-back-link';
 import { Sheet } from '@/components/sheet';
 import { Button } from '@/components/ui/button';
 import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -408,6 +409,7 @@ function CreateEmployee({ adding, leaders, onDone }: { adding: Adding; leaders: 
   return (
     <Card>
       <CardHeader>
+        <PageBackLink label="Employees" onClick={onDone} />
         <CardTitle>{title}</CardTitle>
       </CardHeader>
       <CardContent>

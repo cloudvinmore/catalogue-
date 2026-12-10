@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { EyeOff } from 'lucide-react';
 import { payloadAccess, type Viewer } from '@/lib/catalogue';
 import { categoryHref, type ProductDetail } from '@/lib/catalogue-shared';
+import { PageBackLink } from '@/components/page-back-link';
 import { InterestTracker } from '@/components/interest-tracker';
 import type { QuoteTarget } from '@/components/add-to-quote';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
@@ -51,11 +52,12 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-8">
-      {showPriceToggle && viewer.priceMode ? (
-        <div className="flex justify-end">
+      <div className="flex items-center justify-between gap-3">
+        <PageBackLink href="/catalogue" label="Catalogue" preferHistoryBack className="mb-0 self-center" />
+        {showPriceToggle && viewer.priceMode ? (
           <PriceModeToggle mode={viewer.priceMode} lockReason={viewer.lockReason} segment={viewer.customer?.segment} />
-        </div>
-      ) : null}
+        ) : null}
+      </div>
 
       {!detail.is_active ? (
         <Alert tone="error" className="flex items-center gap-2">

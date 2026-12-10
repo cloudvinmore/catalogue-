@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { CheckCheck, EyeOff, ImageOff } from 'lucide-react';
 import { z } from 'zod';
+import { PageBackLink } from '@/components/page-back-link';
 import { StatusDot } from '@/components/ledger';
 import { BrandBadge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
@@ -49,6 +50,7 @@ export default async function PendingProductPage({ params }: { params: Promise<{
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
       <div className="flex flex-col items-start gap-2">
+        <PageBackLink href="/pending" label="Pending" className="mb-0" />
         <h1 className="page-title text-balance">{product.name}</h1>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
           <span translate="no">{product.sku_code}</span>
