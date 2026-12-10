@@ -131,51 +131,55 @@ export const HERO_LIMITS = { minSide: 100, maxSide: 12000, minRatio: 0.25, maxRa
 export const HERO_RECOMMENDED = { w: 2400, h: 1350 } as const;
 
 export type HeroBreakpoint = 'phone' | 'tablet' | 'desktop';
-/** Height of the sticky top bar (h-14 + its 1px hairline). The desktop hero fills the screen below it. */
-export const HERO_TOPBAR_PX = 57;
 /**
  * The hero frame is fixed per screen size and never follows the photo, so every shape (portrait, square, panorama) crops
  * into the same stage and Home never jumps. The photo fills it with object-fit: cover around the saved focal point.
  * Phone < 768 px, tablet 768 to 1279 px, desktop 1280 px and up.
- * Desktop is the whole screen under the top bar (`fill`): edge to edge and `100svh` less the bar, never shorter than `minH`.
- * Its aspect is only the shape of a 1440 x 900 window, used when a width has to be turned into a height.
  */
-const FRAMES: Record<HeroBreakpoint, { aspect: number; minH: number; maxH: number; maxHUnit: 'vh' | 'px'; fill?: boolean }> = {
+const FRAMES: Record<HeroBreakpoint, { aspect: number; minH: number; maxH: number; maxHUnit: 'vh' | 'px' }> = {
   phone: { aspect: 4 / 3, minH: 220, maxH: 52, maxHUnit: 'vh' },
   tablet: { aspect: 16 / 9, minH: 300, maxH: 54, maxHUnit: 'vh' },
-  desktop: { aspect: 1440 / (900 - HERO_TOPBAR_PX), minH: 640, maxH: 100, maxHUnit: 'vh', fill: true },
+  // The 1440 x 900 shape (1344 px canvas, 594 px stage). Its real height follows the screen: see DESKTOP_FIT.
+  desktop: { aspect: 1344 / 594, minH: 440, maxH: 600, maxHUnit: 'px' },
 };
 
+/**
+ * Desktop is a cinema stage as wide as the page canvas, its height tied to the screen: `share` of the viewport, within the frame's
+ * `minH` and `maxH`, and never so tall that it and its bar reach the floating dock. `reserve` is everything else on that first
+ * screen: top bar 57 + page padding 32 + the bar under the stage 79 + the dock's 92 + a little air.
+ */
+const DESKTOP_FIT = { share: 66, reserve: 272 } as const;
+
 /** The hero frame for a screen size. Pure: server, client and the banner preview share it. */
-export function heroFrame(bp: HeroBreakpoint): { aspect: number; minH: number; maxH: string; maxHUnit: 'vh' | 'px'; maxHValue: number; fill: boolean } {
+export function heroFrame(bp: HeroBreakpoint): { aspect: number; minH: number; maxH: string; maxHUnit: 'vh' | 'px'; maxHValue: number } {
   const f = FRAMES[bp];
-  return { aspect: f.aspect, minH: f.minH, maxH: `${f.maxH}${f.maxHUnit}`, maxHUnit: f.maxHUnit, maxHValue: f.maxH, fill: f.fill === true };
+  return { aspect: f.aspect, minH: f.minH, maxH: `${f.maxH}${f.maxHUnit}`, maxHUnit: f.maxHUnit, maxHValue: f.maxH };
 }
 
 /** The stage height the real page gives a hero `width` px wide on a screen `viewportH` px tall (the banner preview draws exactly this). */
 export function heroStageHeight(bp: HeroBreakpoint, width: number, viewportH: number): number {
-  const f = heroFrame(bp);
-  if (f.fill) return Math.max(f.minH, viewportH - HERO_TOPBAR_PX);
-  const max = f.maxHUnit === 'vh' ? (viewportH * f.maxHValue) / 100 : f.maxHValue;
+  const f = FRAMES[bp];
+  if (bp === 'desktop') {
+    const room = viewportH - DESKTOP_FIT.reserve;
+    return Math.max(Math.min(f.minH, room), Math.min((viewportH * DESKTOP_FIT.share) / 100, f.maxH, room));
+  }
+  const max = f.maxHUnit === 'vh' ? (viewportH * f.maxH) / 100 : f.maxH;
   return Math.min(max, Math.max(f.minH, width / f.aspect));
 }
 
-/** Words on the desktop stage: a short eyebrow (brand, kind) and a gallery-title headline of two to four words. Never a price or a claim. */
-export const BRAND_VIEW_STAGE: Record<BrandView, { brand: string; kind: string; headline: string }> = {
-  WESTLA: { brand: BRAND_DISPLAY.WESTLA.name, kind: 'Edition', headline: 'Vividly modern' },
-  WONDERWOOD: { brand: BRAND_DISPLAY.WONDERWOOD.name, kind: 'Collection', headline: 'Furniture with natural character' },
-  BOTH: { brand: 'INDFURN', kind: 'Showroom', headline: 'INDFURN Smart Collection' },
-  GENERAL: { brand: BRAND_DISPLAY.GENERAL.name, kind: 'Collection', headline: 'INDFURN Smart Collection' },
-};
-
-/** CSS variables (`--hero-ar-*`, `--hero-min-*`, `--hero-max-*`) the hero stage reads on phone and tablet. Desktop is sized by CSS (the screen under the top bar). */
+/** CSS variables the hero stage reads: `--hero-ar-*`, `--hero-min-*`, `--hero-max-*` on phone and tablet, a height and floor on desktop. */
 export function heroFrameVars(): Record<string, string> {
-  const out: Record<string, string> = {};
+  const { minH, maxH } = FRAMES.desktop;
+  const room = `calc(100svh - ${DESKTOP_FIT.reserve}px)`;
+  const out: Record<string, string> = {
+    '--hero-h-desktop': `min(${DESKTOP_FIT.share}svh, ${maxH}px, ${room})`,
+    '--hero-min-desktop': `min(${minH}px, ${room})`,
+  };
   for (const bp of ['phone', 'tablet'] as const) {
-    const f = heroFrame(bp);
+    const f = FRAMES[bp];
     out[`--hero-ar-${bp}`] = String(f.aspect);
     out[`--hero-min-${bp}`] = `${f.minH}px`;
-    out[`--hero-max-${bp}`] = f.maxH;
+    out[`--hero-max-${bp}`] = `${f.maxH}${f.maxHUnit}`;
   }
   return out;
 }

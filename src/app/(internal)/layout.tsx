@@ -87,8 +87,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
           </Suspense>
         ) : null}
         <ShortlistProvider enabled={canViewCatalogue}>
-          {/* overflow-x-clip (not hidden: the sticky top bar keeps working): the desktop Home hero bleeds to the screen's edges, and a scrollbar's width must never become a sideways scroll. */}
-          <div className="flex min-h-dvh flex-col overflow-x-clip">
+          <div className="flex min-h-dvh flex-col">
             <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} customer={viewer.customer} brand={brand} priceLocked={viewer.priceLocked} draftCount={draftCount} ordersPlacement={ordersPlacement} more={more} manage={manage} />
             <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 lg:px-12 lg:pb-32">
               <OfflineStrip />

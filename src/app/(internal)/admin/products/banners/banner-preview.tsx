@@ -1,22 +1,22 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, ChevronLeft, ChevronRight, Loader2, Move } from 'lucide-react';
-import { BRAND_VIEW_STAGE, focalPosition, heroStageHeight, type BrandView, type HeroBreakpoint } from '@/lib/catalogue-shared';
+import { Check, ChevronLeft, ChevronRight, Loader2, Move } from 'lucide-react';
+import { focalPosition, heroStageHeight, type HeroBreakpoint } from '@/lib/catalogue-shared';
 import { cn } from '@/lib/utils';
 import type { BannerSlideItem } from './banner-manager';
 
 /**
  * A typical screen per size: the hero's width there and the viewport height its `vh` limits read from.
- * Tablet is a portrait iPad; desktop a 1440 x 900 window, where the hero is the whole screen under the top bar.
+ * Tablet is a portrait iPad; desktop a 1440 x 900 window, where the hero spans the 1344 px page canvas.
  */
 const SCREENS: { bp: HeroBreakpoint; label: string; width: number; viewportH: number; wrap: string }[] = [
   { bp: 'tablet', label: 'Tablet', width: 704, viewportH: 1024, wrap: 'w-full' },
-  { bp: 'desktop', label: 'Desktop', width: 1440, viewportH: 900, wrap: 'w-full' },
+  { bp: 'desktop', label: 'Desktop', width: 1344, viewportH: 900, wrap: 'w-full' },
   { bp: 'phone', label: 'Phone', width: 343, viewportH: 812, wrap: 'w-full max-w-[300px]' },
 ];
-/** The slim bar under the stage on tablet is 60 px tall at full size (py-2 around 44 px controls). Desktop has none. */
-const BAR_PX = 60;
+/** Height of the bar under the stage at full size: 44 px controls inside py-2 on tablet, py-4 on desktop. */
+const BAR_PX = { tablet: 60, desktop: 76 } as const;
 const QUICK: { label: string; fy: number }[] = [
   { label: 'Top', fy: 20 },
   { label: 'Center', fy: 50 },
@@ -30,20 +30,17 @@ type SaveResult = { ok: true } | { ok: false; error: string };
 type Status = { state: 'idle' } | { state: 'saving' } | { state: 'saved' } | { state: 'error'; text: string };
 
 /**
- * Live framing editor. The preview is the Home hero at tablet, desktop or phone size, with the same fixed stage (the desktop one is
- * the full screen under the top bar, with its scrim, headline and controls drawn where the page puts them); the pin is the part
- * of the photo that stays in view when the stage crops it. Drag the pin or tap the photo to move it.
+ * Live framing editor. The preview is the Home hero at tablet, desktop or phone size, with the same fixed stage and the bar under
+ * it; the pin is the part of the photo that stays in view when the stage crops it. Drag the pin or tap the photo to move it.
  */
 export function BannerPreview({
   slide,
-  view,
   name,
   index,
   total,
   onSave,
 }: {
   slide: BannerSlideItem;
-  view: BrandView;
   name: string;
   index: number;
   total: number;
@@ -71,14 +68,13 @@ export function BannerPreview({
           </button>
         ))}
       </div>
-      <Framer key={slide.path} slide={slide} view={view} name={name} index={index} total={total} bp={bp} onSave={onSave} />
+      <Framer key={slide.path} slide={slide} name={name} index={index} total={total} bp={bp} onSave={onSave} />
     </div>
   );
 }
 
 function Framer({
   slide,
-  view,
   name,
   index,
   total,
@@ -86,7 +82,6 @@ function Framer({
   onSave,
 }: {
   slide: BannerSlideItem;
-  view: BrandView;
   name: string;
   index: number;
   total: number;
@@ -95,9 +90,10 @@ function Framer({
 }) {
   const screen = SCREENS.find((s) => s.bp === bp)!;
   const height = heroStageHeight(bp, screen.width, screen.viewportH);
-  const showBar = bp === 'tablet';
-  const stageCopy = BRAND_VIEW_STAGE[view];
-  const isVideo = slide.kind === 'video';
+  const showBar = bp !== 'phone';
+  const desktop = bp === 'desktop';
+  const barPx = desktop ? BAR_PX.desktop : BAR_PX.tablet;
+  const u = (px: number) => `calc(var(--u) * ${px})`;
 
   const [pos, setPos] = useState({ fx: slide.fx, fy: slide.fy });
   const [dragging, setDragging] = useState(false);
@@ -241,56 +237,6 @@ function Framer({
             </div>
           ) : null}
 
-          {bp === 'desktop' ? (
-            <div aria-hidden className="pointer-events-none absolute inset-0 text-on-scrim">
-              {/* The same two feathered scrims as the page (see globals.css), so the crop is judged with the copy on it */}
-              <div className={cn('absolute inset-0', isVideo ? 'hero-scrim-video' : 'hero-scrim')} />
-              {/* Copy in the lower-left third, 128 px above the floor; the page's gutter is 48 px */}
-              <div className="absolute inset-x-0 bottom-0" style={{ paddingLeft: 'calc(var(--u) * 48)', paddingBottom: 'calc(var(--u) * 128)' }}>
-                <div className="flex flex-col items-start" style={{ gap: 'calc(var(--u) * 20)', maxWidth: 'calc(var(--u) * 560)' }}>
-                  <p className="flex items-center font-medium uppercase" style={{ gap: 'calc(var(--u) * 12)', fontSize: 'calc(var(--u) * 11)', letterSpacing: '0.28em' }}>
-                    <span className="bg-on-scrim/80" style={{ width: 'calc(var(--u) * 24)', height: 1 }} />
-                    {stageCopy.brand}
-                    <span className="rounded-full bg-gold" style={{ width: 'calc(var(--u) * 4)', height: 'calc(var(--u) * 4)' }} />
-                    {stageCopy.kind}
-                  </p>
-                  {isVideo ? null : (
-                    <p className="font-display font-medium text-balance" style={{ fontSize: 'calc(var(--u) * 75)', lineHeight: 0.94, letterSpacing: '-0.02em' }}>
-                      {stageCopy.headline}
-                    </p>
-                  )}
-                  <span className="flex items-center rounded-full bg-on-scrim font-semibold text-scrim shadow-float" style={{ height: 'calc(var(--u) * 48)', padding: '0 calc(var(--u) * 28)', fontSize: 'calc(var(--u) * 14)', gap: 'calc(var(--u) * 8)', marginTop: 'calc(var(--u) * 4)' }}>
-                    Explore collection <ArrowRight style={{ width: 'calc(var(--u) * 16)', height: 'calc(var(--u) * 16)' }} />
-                  </span>
-                </div>
-              </div>
-              {total > 1 ? (
-                <div className="absolute rounded-full shadow-float" style={{ right: 'calc(var(--u) * 48)', bottom: 'calc(var(--u) * 128)' }}>
-                  <div className="glass-scrim flex flex-col rounded-full backdrop-blur-xl" style={{ padding: 'calc(var(--u) * 2)', paddingBottom: 'calc(var(--u) * 8)' }}>
-                    <div className="flex items-center">
-                      <span className="grid place-items-center" style={{ width: 'calc(var(--u) * 44)', height: 'calc(var(--u) * 44)' }}>
-                        <ChevronLeft style={{ width: 'calc(var(--u) * 20)', height: 'calc(var(--u) * 20)' }} />
-                      </span>
-                      <span className="bg-on-scrim/25" style={{ width: 1, height: 'calc(var(--u) * 20)' }} />
-                      <span className="text-center font-semibold tabular-nums" style={{ fontSize: 'calc(var(--u) * 12)', minWidth: 'calc(var(--u) * 68)' }}>
-                        {String(index + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
-                      </span>
-                      <span className="bg-on-scrim/25" style={{ width: 1, height: 'calc(var(--u) * 20)' }} />
-                      <span className="grid place-items-center" style={{ width: 'calc(var(--u) * 44)', height: 'calc(var(--u) * 44)' }}>
-                        <ChevronRight style={{ width: 'calc(var(--u) * 20)', height: 'calc(var(--u) * 20)' }} />
-                      </span>
-                    </div>
-                    <span className="block overflow-hidden rounded-full bg-on-scrim/30" style={{ height: 'calc(var(--u) * 2)', margin: 'calc(var(--u) * 2) calc(var(--u) * 16) 0' }}>
-                      <span className="block h-full w-2/5 bg-on-scrim" />
-                    </span>
-                  </div>
-                </div>
-              ) : null}
-              {/* The dock floats over the lowest 92 px of the real screen: this band shows where nothing sits */}
-              <div className="absolute inset-x-0 bottom-0 border-t border-dashed border-on-scrim/40" style={{ height: 'calc(var(--u) * 92)' }} />
-            </div>
-          ) : null}
-
           <span
             aria-hidden
             className={cn(
@@ -308,13 +254,26 @@ function Framer({
           <div
             aria-hidden
             className="flex items-center justify-between border-t border-line bg-surface"
-            style={{ height: `calc(var(--u) * ${BAR_PX})`, paddingLeft: 'calc(var(--u) * 24)', paddingRight: 'calc(var(--u) * 12)' }}
+            style={{ height: u(barPx), paddingLeft: u(desktop ? 28 : 24), paddingRight: u(desktop ? 28 : 12) }}
           >
-            <span translate="no" className="truncate font-display font-semibold text-ink" style={{ fontSize: 'calc(var(--u) * 22)' }}>
-              {name}
+            <span translate="no" className="truncate font-display font-semibold text-ink" style={{ fontSize: u(22) }}>
+              {desktop && name === 'INDFURN' ? 'INDFURN Collection' : name}
             </span>
-            <span className="flex shrink-0 items-center text-muted" style={{ gap: 'calc(var(--u) * 4)' }}>
-              <span className="flex items-center rounded-full bg-primary font-semibold text-on-primary" style={{ height: 'calc(var(--u) * 44)', fontSize: 'calc(var(--u) * 13)', padding: '0 calc(var(--u) * 20)' }}>
+            <span className="flex shrink-0 items-center" style={{ gap: u(20) }}>
+              {desktop && total > 1 ? (
+                <span className="flex items-center text-ink-2" style={{ gap: u(8) }}>
+                  <span className="grid place-items-center rounded-full border border-line" style={{ width: u(36), height: u(36) }}>
+                    <ChevronLeft style={{ width: u(16), height: u(16) }} />
+                  </span>
+                  <span className="text-center font-semibold tabular-nums" style={{ fontSize: u(12), minWidth: u(68) }}>
+                    {String(index + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
+                  </span>
+                  <span className="grid place-items-center rounded-full border border-line" style={{ width: u(36), height: u(36) }}>
+                    <ChevronRight style={{ width: u(16), height: u(16) }} />
+                  </span>
+                </span>
+              ) : null}
+              <span className="flex items-center rounded-full bg-primary font-semibold text-on-primary" style={{ height: u(44), fontSize: u(13), padding: `0 ${u(20)}` }}>
                 Explore collection
               </span>
             </span>

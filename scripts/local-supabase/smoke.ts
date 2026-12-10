@@ -22,7 +22,7 @@ import { emptySpecs, productSchema, specsFromJson } from '../../src/lib/validati
 import { parseRange } from './storage';
 import { LAUNCH_SEED } from './seed-dev';
 import { IDLE_MS, LOCK_MESSAGE, isIdleExempt, lockTarget, parseExitReason, parseLockReason } from '../../src/lib/idle';
-import { heroFrame, normalizeHeroBanners } from '../../src/lib/catalogue-shared';
+import { heroFrame, heroStageHeight, normalizeHeroBanners } from '../../src/lib/catalogue-shared';
 import { heroSlideSchema } from '../../src/lib/validation/hero';
 import { DRAFT_PREFIX, DRAFT_TTL_MS, anyDraft, draftKey, loadDraft, purgeOtherUsers, saveDraft } from '../../src/lib/form-draft';
 import { alternateSearch, gstinCompact, mobileDigits, tidySearch } from '../../src/lib/search-normalize';
@@ -2626,7 +2626,7 @@ async function main() {
       const legacy = normalizeHeroBanners({ BOTH: 'banners/both-abcd.webp', WESTLA: [{ path: 'banners/westla-abcd.webp', w: 50, h: 900, fx: 50, fy: 50 }], GENERAL: ['../etc/passwd', { path: 'banners/general-abcd.webp/../x', w: 1600, h: 900, fx: 50, fy: 50 }] });
       check('P3 hero banners: a legacy string reads as 1600 x 900 centred; a 50 px slide and hostile paths are dropped', JSON.stringify(legacy.BOTH) === JSON.stringify([{ path: 'banners/both-abcd.webp', w: 1600, h: 900, fx: 50, fy: 50 }]) && legacy.WESTLA.length === 0 && legacy.GENERAL.length === 0, legacy);
       const tall = normalizeHeroBanners({ BOTH: [{ path: 'banners/both-abcd.webp', w: 600, h: 2400, fx: 50, fy: 50 }, { path: 'banners/both-efgh.webp', w: 12000, h: 2000, fx: 50, fy: 50 }, { path: 'banners/both-ijkl.webp', w: 700, h: 3000, fx: 50, fy: 50 }] });
-      check('P3 hero frame is fixed per screen (phone 4/3, tablet 16/9, desktop 21/9) and portrait 1:4 and panorama 6:1 are kept while thinner or wider is dropped', heroFrame('phone').aspect === 4 / 3 && heroFrame('tablet').aspect === 16 / 9 && heroFrame('desktop').aspect === 21 / 9 && tall.BOTH.length === 2, tall.BOTH);
+      check('P3 hero frame is fixed per screen (phone 4/3, tablet 16/9, desktop 594 px on 1440 x 900, shorter on a short screen) and portrait 1:4 and panorama 6:1 are kept while thinner or wider is dropped', heroFrame('phone').aspect === 4 / 3 && heroFrame('tablet').aspect === 16 / 9 && heroStageHeight('desktop', 1344, 900) === 594 && heroStageHeight('desktop', 1184, 720) === 448 && tall.BOTH.length === 2, tall.BOTH);
       const slide = { path: 'banners/both-abcd.webp', w: 2400, h: 1350, fx: 50, fy: 50 };
       check('P3 a banner slide with an absurd width is refused by the schema the save action uses', heroSlideSchema.safeParse(slide).success && !heroSlideSchema.safeParse({ ...slide, w: 99999 }).success && !heroSlideSchema.safeParse({ ...slide, fx: 101 }).success);
     }

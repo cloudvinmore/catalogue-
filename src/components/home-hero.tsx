@@ -3,11 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
-import { BRAND_VIEW_HERO, BRAND_VIEW_LABEL, BRAND_VIEW_STAGE, HERO_TOPBAR_PX, clampBannerDelay, focalPosition, heroFrameVars, themeForView, type BrandView } from '@/lib/catalogue-shared';
+import { BRAND_VIEW_HERO, BRAND_VIEW_LABEL, clampBannerDelay, focalPosition, heroFrameVars, themeForView, type BrandView } from '@/lib/catalogue-shared';
 import type { HeroSlide } from '@/lib/catalogue';
 import { cn } from '@/lib/utils';
 
 const exploreHref = (view: BrandView) => `/catalogue?brand=${view}`;
+
+/** Previous / next in the desktop bar: a 36px hairline circle with a 44px hit area. */
+const SLIDE_BUTTON =
+  'press-sm hit-44 flex size-9 items-center justify-center rounded-full border border-line bg-surface text-ink hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
 /** The one control on the hero media on phones. From 768px the same link sits in the bar under the stage. */
 function ExplorePill({ view, className, label = 'Explore', solid = false }: { view: BrandView; className?: string; label?: string; solid?: boolean }) {
@@ -24,23 +28,6 @@ function ExplorePill({ view, className, label = 'Explore', solid = false }: { vi
     >
       {label} <span className="sr-only">{BRAND_VIEW_LABEL[view]}</span>
       {solid ? <ArrowRight className="ml-1.5 size-3.5 transition-transform duration-200 group-hover/pill:translate-x-0.5 motion-reduce:transition-none" aria-hidden /> : null}
-    </Link>
-  );
-}
-
-/** The one luminous call to action on the desktop stage (1280px and up). Phones and tablets keep `ExplorePill`. */
-function StageCta({ view, className }: { view: BrandView; className?: string }) {
-  return (
-    <Link
-      href={exploreHref(view)}
-      data-cursor="explore"
-      className={cn(
-        'press-sm hero-rise group/cta pointer-events-auto inline-flex h-12 items-center gap-2 rounded-full bg-on-scrim px-7 text-sm font-semibold text-scrim shadow-float hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-scrim',
-        className,
-      )}
-    >
-      Explore collection <span className="sr-only">{BRAND_VIEW_LABEL[view]}</span>
-      <ArrowRight className="size-4 transition-transform duration-200 ease-[var(--ease-arch)] group-hover/cta:translate-x-1 motion-reduce:transition-none" aria-hidden />
     </Link>
   );
 }
@@ -81,14 +68,13 @@ export function HomeHero({ view, slides, delayMs = 4500 }: { view: BrandView; sl
 
 /**
  * Banner carousel: images and muted looping videos, mixed per view.
- * The stage has one fixed shape per screen size (`heroFrame`: phone 4/3, tablet 16/9 through CSS variables; desktop is the whole
- * screen under the top bar), whatever the photos are, so nothing is measured in the browser and Home never shifts. Every slide
- * fills it with object-fit: cover around its saved focal point. Phones get dots and a glass Explore pill on the media; from 768px
- * a slim bar under the stage holds the brand name and the Explore link, with a hairline of progress along its top edge.
- * From 1280px the hero is a full-screen stage (the page breaks it out to the screen's edges): slides dissolve, a photo settles
- * from 1.03 to 1, the copy sits in the lower-left third on a feathered scrim, and the bar is replaced by a frosted glass
- * capsule (previous, 01 / 04, next, a 2px progress rail) for mice and trackpads, bottom-right, plus a scroll cue. Everything on
- * the stage keeps 128px clear of the floor so it never meets the floating dock. Touch screens of any width swipe and never see arrows.
+ * The stage has one fixed shape per screen size (`heroFrame`: phone 4/3, tablet 16/9, desktop a cinema height tied to the screen,
+ * through CSS variables), whatever the photos are, so nothing is measured in the browser and Home never shifts. Every slide fills
+ * it with object-fit: cover around its saved focal point. Phones get dots and a glass Explore pill on the media; from 768px a slim
+ * bar under the stage holds the brand name and the Explore link, with a hairline of progress along its top edge.
+ * From 1280px the media carries nothing at all (no copy, scrim or controls): slides dissolve, a photo settles from 1.03 to 1, and
+ * the bar below also holds previous / 01 / 04 / next for mice and trackpads. Touch screens of any width swipe and never see arrows.
+ * The desktop height is capped so the hero and its bar end above the floating dock.
  * Images advance every `delayMs`. A video plays to its end and then advances (a single video loops). Only the slide on screen
  * plays, and nothing plays while the hero is scrolled away, the tab is hidden or the person asked for reduced motion (then the
  * poster still shows). Touch, drag and hover pause auto-advance.
@@ -110,7 +96,6 @@ function HeroCarousel({ view, slides, delayMs }: { view: BrandView; slides: Hero
   const [inView, setInView] = useState(true);
   const [videoProgress, setVideoProgress] = useState(0);
   const [brokenVideos, setBrokenVideos] = useState<Set<number>>(() => new Set());
-  const [sbw, setSbw] = useState(0);
 
   const sectionRef = useRef<HTMLElement>(null);
   const videoRefs = useRef<(HTMLVideoElement | null)[]>([]);
@@ -129,13 +114,6 @@ function HeroCarousel({ view, slides, delayMs }: { view: BrandView; slides: Hero
     onVisibility();
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, []);
-
-  useEffect(() => {
-    const measure = () => setSbw(Math.max(0, window.innerWidth - document.documentElement.clientWidth));
-    measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
   }, []);
 
   useEffect(() => {
@@ -252,48 +230,11 @@ function HeroCarousel({ view, slides, delayMs }: { view: BrandView; slides: Hero
 
   const alt = (i: number) => `${BRAND_VIEW_LABEL[view]} showcase slide ${i + 1}`;
 
-  const stageCopy = BRAND_VIEW_STAGE[view];
-  // A clip carries its own lettering: the desktop headline steps aside and the scrim lightens (see globals.css `hero-scrim-video`).
-  const stageIsVideo = slides[current]?.kind === 'video';
-  // The page's own left and right edge, so the copy lines up with the cards below. The hero is `100vw` wide and a classic scrollbar
-  // (`sbw`, 0 for overlay scrollbars) pushes the page's centre half of it to the left, so the first term adds that half back.
-  const stageGutter = 'max(calc(3rem + var(--sbw, 0px) / 2), calc(50% - 720px + 3rem))';
-  const scrollBelow = () => {
-    const el = sectionRef.current;
-    if (!el) return;
-    window.scrollTo({ top: el.getBoundingClientRect().bottom + window.scrollY - HERO_TOPBAR_PX, behavior: reducedMotion ? 'auto' : 'smooth' });
-  };
-
-  // One progress line, drawn under the stage from 768px and inside the desktop capsule from 1280px.
-  const progressFill = (fill: string) =>
-    total > 1 ? (
-      currentIsVideo ? (
-        <span style={{ transform: `scaleX(${videoProgress})` }} className={cn('block size-full origin-left transition-transform duration-300 ease-linear', fill)} />
-      ) : (
-        <span
-          key={`${current}-${interactionTick}-${safeDelay}`}
-          style={
-            reducedMotion
-              ? undefined
-              : {
-                  animationName: 'hero-progress',
-                  animationDuration: `${safeDelay}ms`,
-                  animationTimingFunction: 'linear',
-                  animationFillMode: 'forwards',
-                  animationPlayState: paused ? 'paused' : 'running',
-                }
-          }
-          className={cn('block size-full origin-left', fill)}
-        />
-      )
-    ) : null;
-
   return (
     <section
       ref={sectionRef}
-      aria-label={`${name} showcase`}
+      aria-labelledby="hero-h"
       aria-roledescription="carousel"
-      style={{ '--sbw': `${sbw}px` } as React.CSSProperties}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onKeyDown={(e) => {
@@ -301,16 +242,16 @@ function HeroCarousel({ view, slides, delayMs }: { view: BrandView; slides: Hero
         if (e.key === 'ArrowLeft') goTo(current - 1);
         else if (e.key === 'ArrowRight') goTo(current + 1);
       }}
-      className="relative flex flex-col overflow-hidden rounded-gallery border border-line bg-surface xl:h-[calc(100svh-3.5625rem)] xl:min-h-[640px] xl:rounded-none xl:border-0"
+      className="relative flex flex-col overflow-hidden rounded-gallery border border-line bg-surface"
     >
-      {/* The stage: one fixed shape per screen size (see heroFrame); from 1280px it fills the section, which is the screen under the top bar */}
+      {/* The stage: one fixed shape per screen size (see heroFrame) */}
       <div
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={endTouch}
         onTouchCancel={endTouch}
         style={frameVars}
-        className="relative w-full touch-pan-y overflow-hidden bg-tint select-none [aspect-ratio:var(--hero-ar-phone)] max-h-[var(--hero-max-phone)] min-h-[var(--hero-min-phone)] md:[aspect-ratio:var(--hero-ar-tablet)] md:max-h-[var(--hero-max-tablet)] md:min-h-[var(--hero-min-tablet)] xl:max-h-none xl:min-h-0 xl:flex-1 xl:[aspect-ratio:auto]"
+        className="relative w-full touch-pan-y overflow-hidden bg-tint select-none [aspect-ratio:var(--hero-ar-phone)] max-h-[var(--hero-max-phone)] min-h-[var(--hero-min-phone)] md:[aspect-ratio:var(--hero-ar-tablet)] md:max-h-[var(--hero-max-tablet)] md:min-h-[var(--hero-min-tablet)] xl:[aspect-ratio:auto] xl:h-[var(--hero-h-desktop)] xl:max-h-none xl:min-h-[var(--hero-min-desktop)]"
       >
         <div
           style={{ '--track-x': `calc(-${current * 100}% + ${dragOffset}px)`, '--dwell': `${safeDelay + 900}ms` } as React.CSSProperties}
@@ -388,100 +329,57 @@ function HeroCarousel({ view, slides, delayMs }: { view: BrandView; slides: Hero
           <ExplorePill view={view} />
         </div>
 
-        {/* Desktop stage (1280px and up). Two scrims, feathered into the lower corners (the video one is lighter), then the copy
-            in the lower-left third, 128px clear of the floor so the floating dock never meets it. */}
-        <div aria-hidden className={cn('hero-scrim pointer-events-none absolute inset-0 z-[5] hidden transition-opacity duration-[900ms] ease-[var(--ease-arch)] xl:block', stageIsVideo ? 'opacity-0' : 'opacity-100')} />
-        <div aria-hidden className={cn('hero-scrim-video pointer-events-none absolute inset-0 z-[5] hidden transition-opacity duration-[900ms] ease-[var(--ease-arch)] xl:block', stageIsVideo ? 'opacity-100' : 'opacity-0')} />
-
-        <div style={{ paddingLeft: stageGutter }} className="pointer-events-none absolute inset-x-0 bottom-0 z-10 hidden pb-32 xl:block">
-          <div className="flex max-w-[560px] flex-col items-start gap-5 text-on-scrim">
-            <div key={`copy-${current}`} className="flex flex-col items-start gap-5">
-              <p aria-hidden style={{ '--d': '70ms' } as React.CSSProperties} className="hero-rise hero-copy-shadow flex items-center gap-3 text-[11px] font-medium tracking-[0.28em] uppercase">
-                <span className="h-px w-6 bg-on-scrim/80" />
-                {stageCopy.brand}
-                <span className="size-1 rounded-full bg-gold" />
-                {stageCopy.kind}
-              </p>
-              {stageIsVideo ? null : (
-                <p
-                  translate="no"
-                  className="hero-rise hero-copy-shadow font-display text-[clamp(3rem,5.2vw,5.5rem)] leading-[0.94] font-medium tracking-[-0.02em] text-balance"
-                >
-                  {stageCopy.headline}
-                </p>
-              )}
-            </div>
-            <StageCta view={view} className="mt-1 [--d:130ms]" />
-          </div>
-        </div>
-
-        {/* Quiet scroll cue, bottom centre and above the dock: a hairline that breathes, then the content below. */}
-        <button
-          type="button"
-          aria-label="Scroll to the content below"
-          onClick={scrollBelow}
-          data-cursor="explore"
-          className="absolute bottom-[7.75rem] left-1/2 z-10 hidden -translate-x-1/2 flex-col items-center gap-2 rounded-full px-3 py-1 text-on-scrim focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-scrim xl:flex"
-        >
-          <span aria-hidden className="hero-copy-shadow text-[9px] font-medium tracking-[0.26em] uppercase">
-            Scroll
-          </span>
-          <span aria-hidden className="hero-cue-line block h-7 w-px bg-on-scrim" />
-        </button>
-
-        {/* Desktop with a mouse or trackpad only (1280px and up, hover and fine pointer): frosted glass capsule, bottom-right.
-            Touch screens of any width, iPad Pro included, swipe instead and never see it. */}
-        {total > 1 ? (
-          <div
-            role="group"
-            aria-label="Slide controls"
-            style={{ right: stageGutter }}
-            className="absolute bottom-32 z-20 hidden rounded-full shadow-float [@media(min-width:1280px)_and_(hover:hover)_and_(pointer:fine)]:block"
-          >
-            <div className="glass-scrim flex flex-col rounded-full p-0.5 pb-2 text-on-scrim backdrop-blur-xl">
-              <div className="flex items-center">
-                <button
-                  type="button"
-                  aria-label="Previous slide"
-                  onClick={() => goTo(current - 1)}
-                  className="flex size-11 items-center justify-center rounded-full transition-[background-color,scale] duration-200 ease-[var(--ease-out)] hover:bg-on-scrim/15 active:scale-95 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-on-scrim motion-reduce:transition-none"
-                >
-                  <ChevronLeft className="size-5" aria-hidden />
-                </button>
-                <span aria-hidden className="h-5 w-px bg-on-scrim/25" />
-                <span className="min-w-[4.25rem] px-2 text-center text-xs font-semibold tabular-nums">
-                  {String(current + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
-                </span>
-                <span aria-hidden className="h-5 w-px bg-on-scrim/25" />
-                <button
-                  type="button"
-                  aria-label="Next slide"
-                  onClick={() => goTo(current + 1)}
-                  className="flex size-11 items-center justify-center rounded-full transition-[background-color,scale] duration-200 ease-[var(--ease-out)] hover:bg-on-scrim/15 active:scale-95 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-on-scrim motion-reduce:transition-none"
-                >
-                  <ChevronRight className="size-5" aria-hidden />
-                </button>
-              </div>
-              {/* 2px rail on the glass itself, so it keeps its contrast over any photo */}
-              <span aria-hidden className="mx-4 mt-0.5 block h-0.5 overflow-hidden rounded-full bg-on-scrim/30">
-                {progressFill('bg-on-scrim')}
-              </span>
-            </div>
-          </div>
-        ) : null}
+        {/* Desktop: the media carries nothing at all. Controls, brand name and Explore sit in the bar below it. */}
       </div>
 
-      {/* Bar under the stage from 768px to 1279px (the desktop stage carries its own copy and controls). On phones only the heading stays, for screen readers. */}
-      <div className="contents md:relative md:flex md:items-center md:justify-between md:gap-4 md:border-t md:border-line md:bg-surface md:py-2 md:pr-3 md:pl-6 xl:contents">
+      {/* Bar under the stage from 768px (on phones only the heading stays, for screen readers). From 1280px it is a little airier and
+          also holds the slide controls, so nothing ever sits on top of the desktop media. */}
+      <div className="contents md:relative md:flex md:items-center md:justify-between md:gap-4 md:border-t md:border-line md:bg-surface md:py-2 md:pr-3 md:pl-6 xl:gap-6 xl:py-4 xl:pr-7 xl:pl-7">
         {total > 1 ? (
-          <span aria-hidden className="absolute inset-x-0 -top-px hidden h-0.5 overflow-hidden bg-line md:block xl:hidden">
-            {progressFill('bg-primary')}
+          <span aria-hidden className="absolute inset-x-0 -top-px hidden h-0.5 overflow-hidden bg-line md:block">
+            {currentIsVideo ? (
+              <span style={{ transform: `scaleX(${videoProgress})` }} className="block size-full origin-left bg-primary transition-transform duration-300 ease-linear" />
+            ) : (
+              <span
+                key={`${current}-${interactionTick}-${safeDelay}`}
+                style={
+                  reducedMotion
+                    ? undefined
+                    : {
+                        animationName: 'hero-progress',
+                        animationDuration: `${safeDelay}ms`,
+                        animationTimingFunction: 'linear',
+                        animationFillMode: 'forwards',
+                        animationPlayState: paused ? 'paused' : 'running',
+                      }
+                }
+                className="block size-full origin-left bg-primary"
+              />
+            )}
           </span>
         ) : null}
-        <h1 translate="no" className="sr-only min-w-0 font-display font-semibold tracking-[-0.01em] text-ink md:not-sr-only md:truncate md:text-[22px] md:leading-none xl:sr-only">
+        <h1 id="hero-h" translate="no" className="sr-only min-w-0 font-display font-semibold tracking-[-0.01em] text-ink md:not-sr-only md:truncate md:text-[22px] md:leading-none">
           {name}
+          {view === 'BOTH' ? <span className="hidden xl:inline"> Collection</span> : null}
         </h1>
-        <ExplorePill view={view} label="Explore collection" solid className="hidden shrink-0 md:inline-flex xl:hidden" />
+        {/* Below 1280px this wrapper is `contents`: the bar lays out exactly as if it were not there. */}
+        <div className="contents xl:flex xl:shrink-0 xl:items-center xl:gap-5">
+          {/* Desktop with a mouse or trackpad only (1280px and up, hover and fine pointer). Touch screens swipe. */}
+          {total > 1 ? (
+            <div role="group" aria-label="Slide controls" className="hidden items-center gap-2 [@media(min-width:1280px)_and_(hover:hover)_and_(pointer:fine)]:flex">
+              <button type="button" aria-label="Previous slide" onClick={() => goTo(current - 1)} className={SLIDE_BUTTON}>
+                <ChevronLeft className="size-4" aria-hidden />
+              </button>
+              <span className="min-w-[4.25rem] text-center text-xs font-semibold text-ink-2 tabular-nums">
+                {String(current + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
+              </span>
+              <button type="button" aria-label="Next slide" onClick={() => goTo(current + 1)} className={SLIDE_BUTTON}>
+                <ChevronRight className="size-4" aria-hidden />
+              </button>
+            </div>
+          ) : null}
+          <ExplorePill view={view} label="Explore collection" solid className="hidden shrink-0 md:inline-flex" />
+        </div>
       </div>
     </section>
   );

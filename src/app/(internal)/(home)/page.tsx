@@ -67,15 +67,13 @@ function HomeBrandSwitcher({ view }: { view: BrandView }) {
 }
 
 /**
- * The hero's place on Home. From 1280px a banner hero is the first screen: it breaks out of the page canvas to the screen's edges
- * (the layout clips the sideways overflow) and, unless a "switched off" notice has to be seen first, moves above the greeting and
- * pulls up over the page's top padding so it meets the top bar. Everything else flows under it in the usual centred canvas.
- * Below 1280px nothing changes. A typographic panel (no banners) stays inside the canvas.
+ * The hero's place on Home. From 1280px a banner hero leads the page (above the greeting, inside the same centred canvas) so that
+ * it and its bar end above the floating dock; a "switched off" notice still comes first. Below 1280px the order is unchanged.
  */
 function HeroSlot({ view, hero, noticeFirst }: { view: BrandView; hero: { slides: HeroSlide[]; delayMs: number }; noticeFirst: boolean }) {
   const stage = hero.slides.length > 0;
   return (
-    <div className={cn(stage && 'xl:mx-[calc(50%-50vw)]', stage && !noticeFirst && 'xl:order-first xl:-mt-8')}>
+    <div className={cn(stage && !noticeFirst && 'xl:order-first')}>
       <HomeHero view={view} slides={hero.slides} delayMs={hero.delayMs} />
     </div>
   );
