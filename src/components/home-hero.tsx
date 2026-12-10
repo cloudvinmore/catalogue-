@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
-import { BRAND_VIEW_HERO, BRAND_VIEW_LABEL, clampBannerDelay, focalPosition, heroFrameVars, themeForView, type BrandView } from '@/lib/catalogue-shared';
+import { BRAND_VIEW_HERO, BRAND_VIEW_LABEL, clampBannerDelay, focalPosition, heroFrameVars, heroShowsWhole, themeForView, type BrandView } from '@/lib/catalogue-shared';
 import type { HeroSlide } from '@/lib/catalogue';
 import { cn } from '@/lib/utils';
 
@@ -69,8 +69,9 @@ export function HomeHero({ view, slides, delayMs = 4500 }: { view: BrandView; sl
 /**
  * Banner carousel: images and muted looping videos, mixed per view.
  * The stage has one fixed shape per screen size (`heroFrame`: phone 4/3, tablet 16/9, desktop a cinema height tied to the screen,
- * through CSS variables), whatever the photos are, so nothing is measured in the browser and Home never shifts. Every slide fills
- * it with object-fit: cover around its saved focal point. Phones get dots and a glass Explore pill on the media; from 768px a slim
+ * through CSS variables), whatever the photos are, so nothing is measured in the browser and Home never shifts. Slides fill it
+ * with object-fit: cover around their saved focal point; below 1280px a wide banner is instead shown whole over a blurred copy of
+ * itself (phones keep it at the top, clear of the controls). Phones get dots and a glass Explore pill on the media; from 768px a slim
  * bar under the stage holds the brand name and the Explore link, with a hairline of progress along its top edge.
  * From 1280px the media carries nothing at all (no copy, scrim or controls): slides dissolve, a photo settles from 1.03 to 1, and
  * the bar below also holds previous / 01 / 04 / next for mice and trackpads. Touch screens of any width swipe and never see arrows.
@@ -260,50 +261,59 @@ function HeroCarousel({ view, slides, delayMs }: { view: BrandView; slides: Hero
             draggingX ? 'transition-none' : 'transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
           )}
         >
-          {slides.map((slide, i) => (
-            <div key={`${slide.url}-${i}`} data-active={i === current} className="hero-slide relative h-full w-full shrink-0 overflow-hidden">
-              {isVideo(i) && !(reducedMotion && slide.posterUrl) ? (
-                <video
-                  ref={(el) => {
-                    videoRefs.current[i] = el;
-                  }}
-                  src={slide.url}
-                  poster={slide.posterUrl ?? undefined}
-                  autoPlay={i === 0 && canPlay}
-                  muted
-                  loop={total <= 1}
-                  playsInline
-                  preload={i === current ? 'auto' : 'metadata'}
-                  aria-label={`${alt(i)} (video)`}
-                  disablePictureInPicture
-                  onTimeUpdate={(e) => {
-                    if (i !== current || total <= 1) return;
-                    const v = e.currentTarget;
-                    if (v.duration > 0) setVideoProgress(v.currentTime / v.duration);
-                  }}
-                  onEnded={() => onVideoEnded(i)}
-                  onError={() => setBrokenVideos((s) => new Set(s).add(i))}
-                  style={{ objectPosition: focalPosition(slide) }}
-                  className="h-full w-full object-cover"
-                />
-              ) : slide.kind === 'video' && !slide.posterUrl ? (
-                <div className="size-full bg-tint" role="img" aria-label={alt(i)} />
-              ) : (
-                <img
-                  src={slide.kind === 'video' ? (slide.posterUrl as string) : slide.url}
-                  alt={alt(i)}
-                  width={slide.w}
-                  height={slide.h}
-                  style={{ objectPosition: focalPosition(slide) }}
-                  draggable={false}
-                  loading={i === 0 ? 'eager' : 'lazy'}
-                  decoding="async"
-                  fetchPriority={i === 0 ? 'high' : 'auto'}
-                  className="hero-settle size-full object-cover"
-                />
-              )}
-            </div>
-          ))}
+          {slides.map((slide, i) => {
+            const whole = heroShowsWhole(slide);
+            const backdrop = slide.kind === 'video' ? slide.posterUrl : slide.url;
+            const focal = { '--focal': focalPosition(slide) } as React.CSSProperties;
+            const fit = whole ? 'object-contain max-md:object-top xl:object-cover xl:[object-position:var(--focal)]' : 'object-cover [object-position:var(--focal)]';
+            return (
+              <div key={`${slide.url}-${i}`} data-active={i === current} className="hero-slide relative h-full w-full shrink-0 overflow-hidden">
+                {whole && backdrop ? (
+                  <img src={backdrop} alt="" aria-hidden draggable={false} loading={i === 0 ? 'eager' : 'lazy'} decoding="async" className="absolute inset-0 size-full scale-110 object-cover opacity-60 blur-2xl xl:hidden" />
+                ) : null}
+                {isVideo(i) && !(reducedMotion && slide.posterUrl) ? (
+                  <video
+                    ref={(el) => {
+                      videoRefs.current[i] = el;
+                    }}
+                    src={slide.url}
+                    poster={slide.posterUrl ?? undefined}
+                    autoPlay={i === 0 && canPlay}
+                    muted
+                    loop={total <= 1}
+                    playsInline
+                    preload={i === current ? 'auto' : 'metadata'}
+                    aria-label={`${alt(i)} (video)`}
+                    disablePictureInPicture
+                    onTimeUpdate={(e) => {
+                      if (i !== current || total <= 1) return;
+                      const v = e.currentTarget;
+                      if (v.duration > 0) setVideoProgress(v.currentTime / v.duration);
+                    }}
+                    onEnded={() => onVideoEnded(i)}
+                    onError={() => setBrokenVideos((s) => new Set(s).add(i))}
+                    style={focal}
+                    className={cn('relative h-full w-full', fit)}
+                  />
+                ) : slide.kind === 'video' && !slide.posterUrl ? (
+                  <div className="size-full bg-tint" role="img" aria-label={alt(i)} />
+                ) : (
+                  <img
+                    src={slide.kind === 'video' ? (slide.posterUrl as string) : slide.url}
+                    alt={alt(i)}
+                    width={slide.w}
+                    height={slide.h}
+                    style={focal}
+                    draggable={false}
+                    loading={i === 0 ? 'eager' : 'lazy'}
+                    decoding="async"
+                    fetchPriority={i === 0 ? 'high' : 'auto'}
+                    className={cn('hero-settle relative size-full', fit, whole && 'max-xl:animate-none!')}
+                  />
+                )}
+              </div>
+            );
+          })}
         </div>
 
         {/* Phones only: dots bottom-left, Explore bottom-right. From 768px the bar below carries both jobs. */}

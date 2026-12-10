@@ -12,12 +12,14 @@ import { navPlacement } from '@/lib/nav';
 import { getActiveCustomer } from '@/lib/customer-session';
 import { getCustomerDetail, listCustomers } from '@/lib/customers';
 import { SEGMENTS, SEGMENT_LABEL, SEGMENT_SHORT, SESSION_BRAND_LABEL, type Segment, type SessionBrand } from '@/lib/customer-shared';
+import { readSearch } from '@/lib/search-cookie';
 import { cn, safeNextPath } from '@/lib/utils';
+import { searchCustomers } from './actions';
 
 export const metadata: Metadata = { title: 'Customers' };
 
 const PAGE = 40;
-type Search = { q?: string; segment?: string; when?: string; from?: string; to?: string; show?: string; find?: string; next?: string; incomplete?: string };
+type Search = { s?: string; segment?: string; when?: string; from?: string; to?: string; show?: string; find?: string; next?: string; incomplete?: string };
 
 const DAY_MS = 86_400_000;
 const isDate = (v: string | undefined): v is string => Boolean(v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)));
@@ -49,7 +51,8 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const ordersPlacement = canWorkOrders(profile) ? navPlacement(profile, '/orders') : 'bar';
   const sp = await searchParams;
   const limit = Math.min(Math.max(Number(sp.show) || PAGE, PAGE), 400);
-  const q = sp.q?.trim().slice(0, 60) || undefined;
+  // The term itself is never in the URL (it can be a mobile number): `?s=1` says to read it back from this person's cookie.
+  const q = sp.s === '1' ? await readSearch('customers', profile.id) : undefined;
   const activeCustomer = await getActiveCustomer();
   const finding = sp.find === '1';
   const next = safeNextPath(sp.next, '') || undefined; // the product that sent them here, carried to "Start session"
@@ -67,7 +70,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
 
   const href = (patch: Partial<Search>) => {
     const next = new URLSearchParams();
-    for (const [k, v] of Object.entries({ q, segment: sp.segment, when: sp.when, from: sp.from, to: sp.to, find: sp.find, next: sp.next, incomplete: sp.incomplete, ...patch })) if (v) next.set(k, String(v));
+    for (const [k, v] of Object.entries({ s: q ? '1' : undefined, segment: sp.segment, when: sp.when, from: sp.from, to: sp.to, find: sp.find, next: sp.next, incomplete: sp.incomplete, ...patch })) if (v) next.set(k, String(v));
     const qs = next.toString();
     return qs ? `/customers?${qs}` : '/customers';
   };
@@ -169,7 +172,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         </section>
       ) : null}
 
-      <form action="/customers" role="search" className="relative">
+      <form action={searchCustomers} role="search" className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" aria-hidden />
         <input
           key={q ?? ''}
@@ -230,7 +233,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
               />
             </label>
           ))}
-          {q ? <input type="hidden" name="q" value={q} /> : null}
+          {q ? <input type="hidden" name="s" value="1" /> : null}
           {sp.segment ? <input type="hidden" name="segment" value={sp.segment} /> : null}
           {next ? <input type="hidden" name="next" value={next} /> : null}
           <button type="submit" className={cn(buttonVariants({ variant: 'outline' }), 'h-11')}>
@@ -267,7 +270,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                     <Link href={`/customers/new${nextQuery}`} className={buttonVariants({ variant: 'outline' })}>
                       <UserPlus aria-hidden /> Add customer
                     </Link>
-                    <Link href={href({ q: undefined })} className={buttonVariants({ variant: 'ghost' })}>
+                    <Link href={href({ s: undefined })} className={buttonVariants({ variant: 'ghost' })}>
                       Clear search
                     </Link>
                   </>

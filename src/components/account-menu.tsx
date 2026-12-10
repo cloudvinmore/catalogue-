@@ -2,15 +2,36 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Fingerprint, Lock } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import { Fingerprint, Lock, QrCode } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { SETTLE } from '@/components/motion/presets';
 import { LockNowButton } from '@/components/locked-note';
 import { Avatar } from '@/components/avatar';
+import { cn } from '@/lib/utils';
 
-/** Every screen size: the signed-in person's portrait, name and department, Account (Face ID) and Lock now. Sign out is its own top-bar button. */
-export function AccountMenu({ fullName, role, department, avatarUrl }: { fullName: string; role: string; department: string | null; avatarUrl: string | null }) {
+// Loaded on the first tap: the QR code library stays out of every page's first bundle.
+const MyCardSheet = dynamic(() => import('@/components/my-card-sheet').then((mod) => mod.MyCardSheet), { ssr: false });
+
+/**
+ * Every screen size: the signed-in person's portrait, name and department, Show my card (only for people who hand out their
+ * public card: `sharesOwnCard`), Account (Face ID) and Lock now. Sign out is its own top-bar button.
+ */
+export function AccountMenu({
+  fullName,
+  role,
+  department,
+  avatarUrl,
+  showCard = false,
+}: {
+  fullName: string;
+  role: string;
+  department: string | null;
+  avatarUrl: string | null;
+  showCard?: boolean;
+}) {
   const [open, setOpen] = useState(false);
+  const [cardOpen, setCardOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -54,7 +75,19 @@ export function AccountMenu({ fullName, role, department, avatarUrl }: { fullNam
             <p className="text-xs text-muted">{role}</p>
             {department && department !== role ? <p className="text-xs text-muted">{department}</p> : null}
           </div>
-          <Link href="/account" onClick={() => setOpen(false)} className="mt-1 flex min-h-11 w-full items-center gap-2.5 rounded-panel px-3 text-sm font-medium text-ink hover:bg-tint/60">
+          {showCard ? (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                setCardOpen(true);
+              }}
+              className="mt-1 flex min-h-11 w-full items-center gap-2.5 rounded-panel px-3 text-sm font-medium text-ink hover:bg-tint/60"
+            >
+              <QrCode className="size-4 text-muted" aria-hidden /> Show my card
+            </button>
+          ) : null}
+          <Link href="/account" onClick={() => setOpen(false)} className={cn('flex min-h-11 w-full items-center gap-2.5 rounded-panel px-3 text-sm font-medium text-ink hover:bg-tint/60', !showCard && 'mt-1')}>
             <Fingerprint className="size-4 text-muted" /> Account, Face ID and fingerprint
           </Link>
           <LockNowButton className="flex min-h-11 w-full items-center gap-2.5 rounded-panel px-3 text-sm font-medium text-ink hover:bg-tint/60">
@@ -63,6 +96,7 @@ export function AccountMenu({ fullName, role, department, avatarUrl }: { fullNam
         </m.div>
       ) : null}
       </AnimatePresence>
+      {showCard && cardOpen ? <MyCardSheet fullName={fullName} detail={department && department !== role ? `${role}, ${department}` : role} avatarUrl={avatarUrl} onClose={() => setCardOpen(false)} /> : null}
     </div>
   );
 }

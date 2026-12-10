@@ -25,6 +25,7 @@ export const SHOWCASE_DWELL_MS = 7000;
 /** One complete product for the idle showcase: a real photo AND real details (the server drops anything thinner). No price field, ever. */
 export type ShowcaseSlide = {
   key: string;
+  sku: string;
   name: string;
   brand: Brand;
   subBrand: string | null;
@@ -53,6 +54,7 @@ export type KioskSlide =
   | {
       kind: 'product';
       key: string;
+      sku: string;
       name: string;
       brand: Brand;
       subBrand: string | null;

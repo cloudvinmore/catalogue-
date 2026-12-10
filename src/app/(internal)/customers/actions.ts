@@ -1,16 +1,20 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { authorizePermission } from '@/lib/auth/session';
+import { authorizePermission, requirePermission, requireSession } from '@/lib/auth/session';
+import { sharesOwnCard } from '@/lib/auth/permissions';
 import { cookies } from 'next/headers';
 import { activateVisit, deactivateVisit, getActiveCustomer } from '@/lib/customer-session';
 import { findReturningCustomer, listSalesExecutives } from '@/lib/customers';
 import { getGstProfile } from '@/lib/gst/adapter';
+import { saveSearch } from '@/lib/search-cookie';
 import { BRAND_COOKIE } from '@/lib/catalogue-shared';
 import { MAX_SHORTLIST } from '@/lib/shortlist-storage';
 import { isB2B, SESSION_BRANDS, VISIT_CHANNELS, type Segment, type SessionBrand, type VisitChannel } from '@/lib/customer-shared';
 import { getPresentMode } from '@/lib/present';
+import { firstNameOf, readMyCardUrl } from '@/lib/my-card';
 import { cardPathFor, completeProfileSchema, onboardingSchema, quickCustomerSchema } from '@/lib/validation/customer';
 import type { BrandView } from '@/lib/catalogue-shared';
 import { createClient } from '@/lib/supabase/server';
@@ -18,6 +22,26 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { safeNextPath, type ActionResult } from '@/lib/utils';
 
 const uuid = z.string().uuid();
+
+const searchTerm = z.string().trim().max(60).catch('');
+/** The filters the Customers search box carries along. None of them is personal, so they stay in the URL. */
+const CUSTOMER_FILTERS = ['segment', 'when', 'from', 'to', 'find', 'next', 'incomplete'] as const;
+
+/** The Customers search box. The term (name, mobile, GSTIN) arrives in the POST body and never reaches the URL. */
+export async function searchCustomers(form: FormData): Promise<void> {
+  const profile = await requirePermission('manage_customers');
+  const q = searchTerm.parse(form.get('q') ?? '');
+  await saveSearch('customers', profile.id, q);
+  const params = new URLSearchParams();
+  for (const key of CUSTOMER_FILTERS) {
+    const value = searchTerm.parse(form.get(key) ?? '');
+    const safe = key === 'next' ? safeNextPath(value, '') : value;
+    if (safe) params.set(key, safe);
+  }
+  if (q) params.set('s', '1');
+  const qs = params.toString();
+  redirect(qs ? `/customers?${qs}` : '/customers');
+}
 
 export type CreateCustomerResult = { ok: true; data: { redirect: string } } | { ok: false; error: string; existingId?: string; field?: string };
 
@@ -224,6 +248,21 @@ export async function getActiveWhatsapp(): Promise<ActionResult<{ phone: string 
   const supabase = await createClient();
   const { data } = await supabase.from('customers').select('whatsapp_number, mobile_number').eq('id', active.customerId).maybeSingle();
   return { ok: true, data: { phone: (data?.whatsapp_number as string | null) || (data?.mobile_number as string | null) || null } };
+}
+
+/**
+ * The signed-in salesperson's own public card link, for "Show my card" and the close-session "Save my contact" line.
+ * Refused for the owner (no public card), Digital Marketing and the driver, and in Present mode. The token comes only
+ * through my_profile() (034); nothing but the link and a first name leaves the server.
+ */
+export async function getMyCardLink(): Promise<ActionResult<{ url: string; firstName: string }>> {
+  const profile = await requireSession();
+  const refused = { ok: false as const, error: 'Your account has no contact card to share.' };
+  if (!sharesOwnCard(profile)) return refused;
+  if (await getPresentMode(profile.id)) return { ok: false, error: 'Exit Present mode to show your card.' };
+  const url = await readMyCardUrl(await createClient(), profile);
+  if (!url) return refused;
+  return { ok: true, data: { url, firstName: firstNameOf(profile.full_name) } };
 }
 
 /** Fills in what the quick capture skipped, through the staff member's own session (RLS), and marks the profile complete. */

@@ -150,6 +150,20 @@ export function isDigitalMarketing(profile: WithPermissions): boolean {
   return !!profile && profile.role === 'marketing_staff' && !isPickupOnly(profile);
 }
 
+/**
+ * Who hands their own public ID card (`/id/<token>`) to a customer: the "Show my card" QR, the close-session card link and the
+ * contact QR in the staff lookbook. Never the owner (no public card), Digital Marketing (no customer work, 036) or the driver.
+ */
+export function sharesOwnCard(profile: WithPermissions): boolean {
+  return (
+    !!profile &&
+    profile.role !== 'super_admin' &&
+    (INTERNAL_ROLES as readonly string[]).includes(profile.role) &&
+    !isDigitalMarketing(profile) &&
+    !isPickupOnly(profile)
+  );
+}
+
 export function getHomeRouteForUser(profile: WithPermissions): string {
   if (!profile) return '/login';
   if (isPickupOnly(profile)) return '/pickup';

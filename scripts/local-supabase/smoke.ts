@@ -2854,7 +2854,10 @@ async function main() {
         whClaimsHtml.includes('Print QR') ? 'U5 warehouse /claims with a "Print QR" action stays price-free' : 'U5 warehouse /claims stays price-free (no claim with a SKU to print yet)',
         !LEAK.test(whClaimsHtml),
       );
-      const whCustomers = await call('/customers?q=zzqx', { cookie: whCk });
+      // a customer search lives in a cookie naming the person who typed it; the URL only says `?s=1`
+      const salesUserId = (await svc.from('profiles').select('id').eq('employee_code', sales.code).single()).data!.id as string;
+      const searchingFor = (term: string) => ({ cookie: `${salesCk}; indfurn_search_customers=${encodeURIComponent(`${salesUserId}:${term}`)}` });
+      const whCustomers = await call('/customers?s=1', { cookie: whCk });
       check('U5 warehouse zero-results never reach customers: /customers is still refused', await refusedTo(whCustomers));
 
       // sales: recovery actions on zero results, denied note names the switch
@@ -2862,9 +2865,9 @@ async function main() {
       check('U5 catalogue zero results: names the term, offers Clear search and Scan QR', catNone.includes('No products match') && catNone.includes('zzqx-nothing-here') && catNone.includes('Clear search') && catNone.includes('Scan QR'));
       const rajesh = (await svc.from('customers').select('full_name, mobile_number').eq('id', SEEDED.rajesh).single()).data as { full_name: string; mobile_number: string };
       const plus91 = `+91 ${rajesh.mobile_number.slice(0, 5)} ${rajesh.mobile_number.slice(5)}`;
-      const custPlus = await (await call(`/customers?q=${encodeURIComponent(plus91)}`, { cookie: salesCk })).text();
+      const custPlus = await (await call('/customers?s=1', searchingFor(plus91))).text();
       check('U5 customer search accepts +91 and spaces in a mobile', custPlus.includes(rajesh.full_name), plus91);
-      const custNone = await (await call('/customers?q=zzqx-nobody', { cookie: salesCk })).text();
+      const custNone = await (await call('/customers?s=1', searchingFor('zzqx-nobody'))).text();
       check('U5 customer zero results: Quick capture (30 sec) and New customer', custNone.includes('No customer found for') && custNone.includes('Quick capture (30 sec)') && custNone.includes('New customer'));
       const denied = await (await call('/?denied=manage_products', { cookie: salesCk })).text();
       check('U5 denied note names the switch and who controls it', denied.includes('is switched off for your account') && denied.includes(PERMISSION_LABEL.manage_products.label) && denied.includes('Dismiss'));
@@ -2873,7 +2876,7 @@ async function main() {
 
       // CSP: the new skeleton / empty / error components add no un-nonced inline script
       const cspBad: string[] = [];
-      for (const route of ['/catalogue?brand=BOTH&q=zzqx', '/customers?q=zzqx', '/scan', '/claims/new', '/orders']) {
+      for (const route of ['/catalogue?brand=BOTH&q=zzqx', '/customers?s=1', '/scan', '/claims/new', '/orders']) {
         const r = await call(route, { cookie: salesCk });
         const inline = [...(await r.text()).matchAll(/<script\b([^>]*)>/g)].map((x) => x[1]).filter((a) => !/\ssrc=/.test(a));
         if (!(r.headers.get('content-security-policy') ?? '').includes("'nonce-") || !inline.every((a) => /\snonce="[^"]+"/.test(a))) cspBad.push(route);

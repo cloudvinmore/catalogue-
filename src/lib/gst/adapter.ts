@@ -14,6 +14,13 @@ import { lastTwelvePeriods, rateGstHealth, type FilingState, type GstProfile, ty
 
 export const isGstMockMode = () => (process.env.GST_MOCK_MODE ?? 'true').toLowerCase() !== 'false';
 
+/**
+ * A deployed build without a real provider: test mode (the mock invents firm names and addresses) or missing keys. Nothing is
+ * looked up, shown or saved until GST_MOCK_MODE=false and both keys are set. `npm run dev` keeps the test lookup.
+ */
+export const isGstLookupOff = () =>
+  process.env.NODE_ENV === 'production' && (isGstMockMode() || !process.env.GST_API_KEY || !process.env.GST_API_SECRET);
+
 export class GstProviderError extends Error {}
 
 type SandboxEnvelope<T> = { code?: number; message?: string; data?: { data?: T } | T };
@@ -102,9 +109,13 @@ type CacheRow = {
   address: string | null;
   filing_history: MonthFiling[];
   health_rating: GstProfile['health'] | null;
+  raw_response: { source?: string } | null;
   fetched_at: string;
   expires_at: string;
 };
+
+/** A cached test answer is never served once real keys are connected. */
+const usable = (r: CacheRow) => isGstMockMode() || r.raw_response?.source !== 'mock';
 
 const fromCache = (r: CacheRow): GstProfile => ({
   gstin: r.gstin,
@@ -122,10 +133,11 @@ const fromCache = (r: CacheRow): GstProfile => ({
  * Call only after the caller was authorised (sales/admin): it uses the service role to reach gst_cache.
  */
 export async function getGstProfile(gstin: string, opts: { refresh?: boolean } = {}): Promise<{ cached: boolean; fetchedAt: string; profile: GstProfile }> {
+  if (isGstLookupOff()) throw new GstProviderError('GST check is not connected yet.');
   const admin = createAdminClient();
   if (!opts.refresh) {
     const { data } = await admin.from('gst_cache').select('*').eq('gstin', gstin).gt('expires_at', new Date().toISOString()).maybeSingle();
-    if (data) return { cached: true, fetchedAt: (data as CacheRow).fetched_at, profile: fromCache(data as CacheRow) };
+    if (data && usable(data as CacheRow)) return { cached: true, fetchedAt: (data as CacheRow).fetched_at, profile: fromCache(data as CacheRow) };
   }
 
   const profile = isGstMockMode() ? mockGstProfile(gstin) : await fetchSandbox(gstin);
@@ -151,8 +163,10 @@ export async function getGstProfile(gstin: string, opts: { refresh?: boolean } =
 
 /** Cached profile (even if expired) for display; never calls the provider. */
 export async function peekGstProfile(gstin: string): Promise<{ profile: GstProfile; fetchedAt: string; expired: boolean } | null> {
+  if (isGstLookupOff()) return null;
   const { data } = await createAdminClient().from('gst_cache').select('*').eq('gstin', gstin).maybeSingle();
   if (!data) return null;
   const row = data as CacheRow;
+  if (!usable(row)) return null;
   return { profile: fromCache(row), fetchedAt: row.fetched_at, expired: new Date(row.expires_at).getTime() <= Date.now() };
 }

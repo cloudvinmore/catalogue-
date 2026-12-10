@@ -1,5 +1,6 @@
 import 'server-only';
 import { GState, jsPDF } from 'jspdf';
+import QRCode from 'qrcode';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
 import type { LookbookProduct } from '@/lib/lookbook-shared';
 import { loadPdfThumbs } from '@/lib/pdf/pdf-images';
@@ -18,7 +19,16 @@ export type LookbookMeta = {
   preparedBy?: string | null;
   /** Dealer lookbooks only: "<Firm> · <Mobile> · <Date>" repeated diagonally on every page (a deterrent, not a control). */
   watermark?: string | null;
+  /**
+   * Staff lookbooks only, opt-in: the salesperson's public card (`<base>/id/<token>`). With it the PDF closes with a contact
+   * block (portrait + a QR to the card). Never set for the owner or a dealer lookbook.
+   */
+  contactCardUrl?: string | null;
+  /** Signed URL of the same person's portrait (staff-avatars), drawn in the contact block. */
+  contactPhoto?: string | null;
 };
+
+const CARD_URL_RE = /^https?:\/\/[^\s/?#]+\/id\/[0-9a-f]{48}$/;
 
 type Rgb = [number, number, number];
 
@@ -68,10 +78,18 @@ export async function buildLookbookPdf(
   // Defence-in-depth: fail closed if any price field ever reaches the Lookbook generator.
   assertPriceFree({ products, meta }, 'buildLookbookPdf');
 
-  const thumbs = await loadPdfThumbs(
-    products.map((p) => p.heroUrl),
-    { width: 520, height: 520, fit: 'cover', background: '#F4F1EB', quality: 86 },
-  );
+  const cleanCardUrl = meta.contactCardUrl && CARD_URL_RE.test(meta.contactCardUrl) ? meta.contactCardUrl : '';
+  const [thumbs, portraits] = await Promise.all([
+    loadPdfThumbs(
+      products.map((p) => p.heroUrl),
+      { width: 520, height: 520, fit: 'cover', background: '#F4F1EB', quality: 86 },
+    ),
+    // Only with a card: the portrait belongs to the contact block and nowhere else.
+    cleanCardUrl && meta.contactPhoto
+      ? loadPdfThumbs([meta.contactPhoto], { width: 300, height: 380, fit: 'cover', background: '#FFFFFF', quality: 88 })
+      : Promise.resolve(new Map<string, Uint8Array>()),
+  ]);
+  const portrait = meta.contactPhoto ? portraits.get(meta.contactPhoto) : undefined;
 
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
   const istDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
@@ -335,26 +353,111 @@ export async function buildLookbookPdf(
     }
   };
 
-  // Layout cards cleanly: up to 2 products per page
-  for (let i = 0; i < products.length; i += 2) {
-    let y = M;
+  const PAGE_TOP = M + 13;
+  const cardH = Math.min(118, (H - FOOTER_RESERVED - PAGE_TOP - CARD_GAP) / 2);
+
+  const addInnerPage = () => {
     doc.addPage();
-    txt('INDFURN', M, y + 4, { size: 11, bold: true, color: INK });
-    txt('CURATED FURNITURE LOOKBOOK', M + 22, y + 4, { size: 7.5, bold: true, color: GOLD });
+    txt('INDFURN', M, M + 4, { size: 11, bold: true, color: INK });
+    txt('CURATED FURNITURE LOOKBOOK', M + 22, M + 4, { size: 7.5, bold: true, color: GOLD });
     if (cleanCustomer) {
-      txt(`Prepared for ${cleanCustomer}`, RIGHT, y + 4, { size: 8, color: MUTED, align: 'right' });
+      txt(`Prepared for ${cleanCustomer}`, RIGHT, M + 4, { size: 8, color: MUTED, align: 'right' });
     }
     doc.setDrawColor(...HAIR);
     doc.setLineWidth(0.2);
-    doc.line(M, y + 7, RIGHT, y + 7);
-    y += 13;
+    doc.line(M, M + 7, RIGHT, M + 7);
+  };
 
-    const availableH = H - FOOTER_RESERVED - y;
-    const cardH = Math.min(118, (availableH - CARD_GAP) / 2);
-
-    drawProductCard(products[i], y, cardH);
+  // Layout cards cleanly: up to 2 products per page
+  for (let i = 0; i < products.length; i += 2) {
+    addInnerPage();
+    drawProductCard(products[i], PAGE_TOP, cardH);
     if (products[i + 1]) {
-      drawProductCard(products[i + 1], y + cardH + CARD_GAP, cardH);
+      drawProductCard(products[i + 1], PAGE_TOP + cardH + CARD_GAP, cardH);
+    }
+  }
+
+  /* ---- Closing contact block (staff lookbooks with a public card only): portrait, name, phone, QR to /id/<token> ---- */
+  const drawContactBlock = (top: number) => {
+    const boxH = 66;
+    const pad = 8;
+    doc.setFillColor(...SURFACE);
+    doc.setDrawColor(...HAIR_STRONG);
+    doc.setLineWidth(0.25);
+    doc.roundedRect(M, top, CONTENT_W, boxH, 3, 3, 'FD');
+
+    // Portrait (3:4), or the initials on the stone mat when there is no photo.
+    const pw = 32;
+    const ph = 40;
+    const px = M + pad;
+    const py = top + (boxH - ph) / 2;
+    doc.setFillColor(...MAT);
+    doc.roundedRect(px, py, pw, ph, 2, 2, 'F');
+    let drewPortrait = false;
+    if (portrait) {
+      try {
+        doc.addImage(portrait, 'JPEG', px, py, pw, ph);
+        drewPortrait = true;
+      } catch {
+        drewPortrait = false;
+      }
+    }
+    if (!drewPortrait) {
+      const initials = cleanSalesName
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((w) => w[0]?.toUpperCase() ?? '')
+        .join('');
+      txt(initials || 'IN', px + pw / 2, py + ph / 2 + 2.5, { size: 16, bold: true, color: INK_2, align: 'center' });
+    }
+    doc.setDrawColor(...HAIR);
+    doc.setLineWidth(0.2);
+    doc.roundedRect(px, py, pw, ph, 2, 2, 'D');
+
+    // QR to the public card, drawn as vector modules (crisp at any print size); the white card is its quiet zone.
+    const qrSize = 42;
+    const qx = RIGHT - pad - qrSize;
+    const qy = top + pad;
+    const { modules } = QRCode.create(cleanCardUrl, { errorCorrectionLevel: 'M' });
+    const n = modules.size;
+    const cell = qrSize / n;
+    doc.setFillColor(...INK);
+    for (let row = 0; row < n; row++) {
+      let run = -1;
+      for (let col = 0; col <= n; col++) {
+        const dark = col < n && modules.get(row, col);
+        if (dark && run < 0) run = col;
+        if (!dark && run >= 0) {
+          // A hair of overlap so PDF viewers never show seams between modules.
+          doc.rect(qx + run * cell, qy + row * cell, (col - run) * cell + 0.02, cell + 0.02, 'F');
+          run = -1;
+        }
+      }
+    }
+    txt('Scan to save my contact', qx + qrSize / 2, qy + qrSize + 5.5, { size: 7.5, bold: true, color: INK_2, align: 'center' });
+
+    // Name and phone between the two, centred on the block.
+    const tx = px + pw + 8;
+    const tw = qx - 8 - tx;
+    const nameLines = (doc.splitTextToSize(cleanSalesName || cleanBy || 'INDFURN', tw) as string[]).slice(0, 2);
+    const textH = nameLines.length * 6.2 + (cleanSalesPhone ? 6 : 0);
+    let ty = top + (boxH - textH) / 2 + 4;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(15);
+    doc.setTextColor(...INK);
+    doc.text(nameLines, tx, ty);
+    ty += nameLines.length * 6.2;
+    if (cleanSalesPhone) txt(cleanSalesPhone, tx, ty, { size: 10, color: INK_2 });
+  };
+
+  if (cleanCardUrl) {
+    // An odd count leaves the last page's lower slot free; an even one closes on a page of its own.
+    if (products.length % 2 === 1) {
+      drawContactBlock(PAGE_TOP + cardH + CARD_GAP);
+    } else {
+      addInnerPage();
+      drawContactBlock(PAGE_TOP);
     }
   }
 

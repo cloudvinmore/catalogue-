@@ -10,7 +10,7 @@ import { PresentationControls } from '@/components/presentation-controls';
 import { PhoneOrderSheet } from '@/components/phone-order-sheet';
 import { ConnectionBadge } from '@/components/connection-badge';
 import { PendingButton } from '@/components/pending-count';
-import { canAccess, pendingTabs } from '@/lib/auth/permissions';
+import { canAccess, pendingTabs, sharesOwnCard } from '@/lib/auth/permissions';
 import { canOpen, type NavItem } from '@/lib/nav';
 import { can } from '@/lib/auth/roles';
 import { TopBarMark } from '@/components/top-bar-mark';
@@ -98,7 +98,8 @@ export function TopBar({
             presentPool={parseBrandView(brand) ?? 'BOTH'}
             poolFixed={customer !== null}
           />
-          <AccountMenu avatarUrl={profile.avatarUrl} fullName={profile.full_name} role={ROLE_LABEL[profile.role]} department={profile.department} />
+          {/* Present mode never renders this bar (PresentBar instead), so the card is never offered there. */}
+          <AccountMenu avatarUrl={profile.avatarUrl} fullName={profile.full_name} role={ROLE_LABEL[profile.role]} department={profile.department} showCard={sharesOwnCard(profile)} />
           <form action={signOut}>
             <button type="submit" aria-label="Sign out" title="Sign out" className="press-sm flex size-11 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-tint/70 hover:text-ink">
               <LogOut className="size-[18px]" strokeWidth={1.8} aria-hidden />

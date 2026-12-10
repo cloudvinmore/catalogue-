@@ -27,6 +27,7 @@ export function CompleteProfileForm({
   initialBusiness,
   executives,
   mockMode,
+  gstOff,
 }: {
   userId: string;
   customerId: string;
@@ -34,6 +35,8 @@ export function CompleteProfileForm({
   initialBusiness: string;
   executives: { id: string; full_name: string }[];
   mockMode: boolean;
+  /** No GST provider yet: the GSTIN is only typed and saved, nothing is fetched or filled in. */
+  gstOff: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -185,7 +188,7 @@ export function CompleteProfileForm({
 
           {takesGstin ? (
             <div className="flex flex-col gap-3.5 rounded-card border border-line bg-tint/35 p-4">
-              <Field label="GSTIN" hint={mockMode ? 'Test mode: 32AABCH1234A1Z5 is a healthy sample' : undefined} error={fieldErrors.gstin || undefined}>
+              <Field label="GSTIN" hint={gstOff ? 'GST check is not connected yet. Type the firm name and address yourself.' : mockMode ? 'Test mode: 32AABCH1234A1Z5 is a healthy sample' : undefined} error={fieldErrors.gstin || undefined}>
                 <Input
                   value={gstin}
                   onChange={(e) => {
@@ -201,9 +204,11 @@ export function CompleteProfileForm({
                   className="h-12 text-base tracking-[0.06em] uppercase tabular-nums"
                 />
               </Field>
-              <Button type="button" variant="outline" onClick={() => void checkGst()} disabled={gstBusy || !gstinReady}>
-                <ShieldCheck /> {gstLabel}
-              </Button>
+              {gstOff ? null : (
+                <Button type="button" variant="outline" onClick={() => void checkGst()} disabled={gstBusy || !gstinReady}>
+                  <ShieldCheck /> {gstLabel}
+                </Button>
+              )}
               {gstError ? (
                 <ErrorNotice title="GST check did not finish" onRetry={() => void checkGst()}>
                   {gstError}

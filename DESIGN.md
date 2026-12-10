@@ -200,8 +200,10 @@ Each action has one obvious home per viewport:
 - **Hero controls**: phones and tablets: one `glass-scrim` **Explore** pill (to `/catalogue?brand=<view>`), swipe, and dots on phones or
   a progress line under the stage from `md`; no arrow buttons and no counter. **Desktop (1280px and up): the media is never covered**
   (no copy, scrim, scroll cue or floating controls). The stage spans the page canvas, `min(66svh, 600px)` tall (at least 440px), capped so
-  it and its bar end above the floating dock, and leads Home above the greeting. Slides dissolve (900ms) and a photo settles from 1.03
-  to 1. The bar below (`px-7 py-4`) holds the brand name (INDFURN Collection for All brands) on the left and, on the right, 36px
+  it and its bar end above the floating dock, and leads Home above the greeting. The desktop stage is always full bleed around each
+  slide's focal point. **Below 1280px, wide banners** (width at least 1.4 times the height) are instead shown whole over a blurred
+  copy of themselves, so a headline in the artwork is never cut (phones keep them at the top of the stage, clear of the controls).
+  Slides dissolve (900ms) and a filled photo settles from 1.03 to 1. The bar below (`px-7 py-4`) holds the brand name (INDFURN Collection for All brands) on the left and, on the right, 36px
   previous / next circles around `01 / 04` (mouse or trackpad only) and the **Explore collection** pill, with the 2px progress line on
   the bar's top edge. A pool shows only its own banners (BOTH with
   none of its own mixes VESLA and Wonderwud); with none, a typographic panel in that brand's palette, also on Home. No stock photo ever

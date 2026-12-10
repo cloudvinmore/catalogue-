@@ -17,5 +17,6 @@ export default async function KioskPage() {
   refuseDigitalMarketing(profile);
   // Only the NAME of the locked catalogue is read here (an open customer visit); no customer, price or visit detail reaches the player.
   const locked = lockedBrandView(await getViewer());
-  return <KioskPlayer userId={profile.id} slides={await getKioskSlides(locked)} />;
+  // A visit locked to one catalogue offers no brand buttons: the others would only show an empty screen.
+  return <KioskPlayer userId={profile.id} slides={await getKioskSlides(locked)} brandChoice={!locked || locked === 'BOTH'} />;
 }

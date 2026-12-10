@@ -5,7 +5,7 @@ import { PageBackLink } from '@/components/page-back-link';
 import { VISIT_CHANNELS } from '@/lib/customer-shared';
 import { requirePermission } from '@/lib/auth/session';
 import { listSalesExecutives } from '@/lib/customers';
-import { isGstMockMode } from '@/lib/gst/adapter';
+import { isGstLookupOff, isGstMockMode } from '@/lib/gst/adapter';
 import { safeNextPath } from '@/lib/utils';
 import { OnboardingForm } from './onboarding-form';
 
@@ -28,7 +28,7 @@ export default async function NewCustomerPage({ searchParams }: { searchParams: 
           {quick ? 'Full visit form' : 'Quick capture (30 sec)'}
         </Link>
       </div>
-      <OnboardingForm key={quick ? `quick-${channel}` : 'full'} quick={quick} channel={channel} userId={profile.id} executives={executives} mockMode={isGstMockMode()} next={next || undefined} />
+      <OnboardingForm key={quick ? `quick-${channel}` : 'full'} quick={quick} channel={channel} userId={profile.id} executives={executives} mockMode={isGstMockMode() && !isGstLookupOff()} gstOff={isGstLookupOff()} next={next || undefined} />
     </div>
   );
 }

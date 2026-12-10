@@ -50,6 +50,7 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [error, setError] = useState<string | null>(null);
   const first = useRef(true);
+  const reverting = useRef(false);
   const [removing, setRemoving] = useState(false);
   useEffect(() => {
     if (!removing) return;
@@ -59,23 +60,39 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
 
   const discount = value === '' ? 0 : Number(value);
   const problem = Number.isFinite(discount) ? discountError(line.base, type, discount) : 'Enter a number.';
-  const fig = lineFigures({ base: line.base, qty, discountType: type, discountValue: Number.isFinite(discount) ? discount : 0, gstRate: line.gstRate, gstInclusive });
+  // A value that cannot be saved is never priced on screen: the line then shows what is stored, matching the total below.
+  const fig = problem
+    ? lineFigures({ base: line.base, qty: line.requestedQty, discountType: line.discountType, discountValue: line.discountValue, gstRate: line.gstRate, gstInclusive })
+    : lineFigures({ base: line.base, qty, discountType: type, discountValue: discount, gstRate: line.gstRate, gstInclusive });
 
   useEffect(() => {
     if (first.current) {
       first.current = false;
       return;
     }
+    if (reverting.current) {
+      reverting.current = false; // the fields were just put back to what is stored: nothing to save, and the reason stays up
+      return;
+    }
     if (problem) return;
     setState('saving');
+    setError(null);
     const t = setTimeout(async () => {
       const r = await patchOrder(orderId, { op: 'update_item', item_id: line.id, qty, discount_type: discount > 0 ? type : null, discount_value: discount });
       if (!r.ok) {
         setState('error');
         setError(r.error);
+        // Refused (a discount over the limit, say): put the fields back, so the line never looks as if it had been applied.
+        const savedType = line.discountType ?? 'PERCENT';
+        const savedValue = line.discountValue > 0 ? String(line.discountValue) : '';
+        if (qty !== line.requestedQty || type !== savedType || value !== savedValue) {
+          reverting.current = true;
+          setQty(line.requestedQty);
+          setType(savedType);
+          setValue(savedValue);
+        }
         return;
       }
-      setError(null);
       setState('saved');
       router.refresh();
     }, 600);

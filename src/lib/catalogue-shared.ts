@@ -133,7 +133,8 @@ export const HERO_RECOMMENDED = { w: 2400, h: 1350 } as const;
 export type HeroBreakpoint = 'phone' | 'tablet' | 'desktop';
 /**
  * The hero frame is fixed per screen size and never follows the photo, so every shape (portrait, square, panorama) crops
- * into the same stage and Home never jumps. The photo fills it with object-fit: cover around the saved focal point.
+ * into the same stage and Home never jumps. The photo fills it with object-fit: cover around the saved focal point; only
+ * below 1280 px is a wide banner shown whole instead (see heroShowsWhole).
  * Phone < 768 px, tablet 768 to 1279 px, desktop 1280 px and up.
  */
 const FRAMES: Record<HeroBreakpoint, { aspect: number; minH: number; maxH: number; maxHUnit: 'vh' | 'px' }> = {
@@ -183,6 +184,13 @@ export function heroFrameVars(): Record<string, string> {
   }
   return out;
 }
+
+/**
+ * Below 1280 px, wide banners (16:9 and 3:2 artwork, often with a headline in the picture) are shown whole over a soft fill,
+ * so a narrow screen never cuts the words. Desktop, and squarer or portrait photos everywhere, fill the stage around the focal
+ * point.
+ */
+export const heroShowsWhole = (s: { w: number; h: number }) => s.w / s.h >= 1.4;
 
 /** CSS object-position for a slide's focal point. */
 export const focalPosition = (s: { fx: number; fy: number }) => `${s.fx}% ${s.fy}%`;

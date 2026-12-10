@@ -157,7 +157,7 @@ export function MediaForm({
           e.preventDefault();
           save(next);
         }}
-        className="fast-entry flex flex-col gap-4 pb-28"
+        className="fast-entry flex flex-col gap-4"
         noValidate
       >
         <EntryPanel>

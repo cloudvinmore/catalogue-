@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { isBrandThemedPath, parseBrandView, type BrandTheme } from '@/lib/catalogue-shared';
 import { useBrandThemeOverride } from '@/components/brand-theme-sync';
+import { cn } from '@/lib/utils';
 
 
 /**
@@ -12,12 +13,14 @@ import { useBrandThemeOverride } from '@/components/brand-theme-sync';
  * plain catalogue, which is the only place a locked screen can go.
  */
 export function BrandMark({ theme, locked = false }: { theme: BrandTheme; locked?: boolean }) {
+  // The staff top bar is full on a tablet, so its tagline waits for 1024px; the presented bar has room from 640px.
+  const taglineFrom = locked ? 'sm:inline' : 'lg:inline';
   if (theme === 'vesla') {
     return (
       <Link href={locked ? '/catalogue' : '/catalogue?brand=WESTLA'} translate="no" className="inline-flex h-11 items-center gap-2.5 text-ink" aria-label="VESLA collection">
         <span className="size-2 shrink-0 rounded-full bg-primary" aria-hidden />
         <span className="font-display text-[19px] font-semibold tracking-[0.24em] uppercase sm:text-xl">VESLA</span>
-        <span className="hidden border-l border-line pl-2.5 text-[10px] font-semibold tracking-[0.18em] text-ink-2 uppercase sm:inline">
+        <span className={cn('hidden border-l border-line pl-2.5 text-[10px] font-semibold tracking-[0.18em] whitespace-nowrap text-ink-2 uppercase', taglineFrom)}>
           Vividly Modern
         </span>
       </Link>
@@ -28,7 +31,7 @@ export function BrandMark({ theme, locked = false }: { theme: BrandTheme; locked
       <Link href={locked ? '/catalogue' : '/catalogue?brand=WONDERWOOD'} translate="no" className="inline-flex h-11 items-center gap-2.5 text-ink" aria-label="Wonderwud collection">
         <span className="size-2 shrink-0 rounded-full bg-gold" aria-hidden />
         <span className="font-display text-[23px] font-semibold tracking-[-0.01em]">Wonderwud</span>
-        <span className="hidden border-l border-line pl-2.5 text-[10px] font-semibold tracking-[0.18em] text-ink-2 uppercase sm:inline">
+        <span className={cn('hidden border-l border-line pl-2.5 text-[10px] font-semibold tracking-[0.18em] whitespace-nowrap text-ink-2 uppercase', taglineFrom)}>
           Natural character
         </span>
       </Link>

@@ -78,6 +78,7 @@ function describe(raw: string | null | undefined): string | null {
 
 type ProductRow = {
   id: string;
+  sku_code: string;
   name: string;
   brand: string;
   sub_brand: string | null;
@@ -101,7 +102,7 @@ async function completeProducts(view: BrandView | null, limit: number): Promise<
   const supabase = await createClient();
   let query = supabase
     .from('products_public')
-    .select('id, name, brand, sub_brand, categories, description, specs, pieces_per_set')
+    .select('id, sku_code, name, brand, sub_brand, categories, description, specs, pieces_per_set')
     .order('updated_at', { ascending: false })
     .order('id')
     .limit(CANDIDATES);
@@ -156,6 +157,7 @@ async function completeProducts(view: BrandView | null, limit: number): Promise<
       return [
         {
           key: c.p.id,
+          sku: c.p.sku_code,
           name: c.p.name.trim(),
           brand,
           subBrand: c.p.sub_brand ?? null,

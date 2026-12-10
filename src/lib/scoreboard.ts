@@ -1,4 +1,5 @@
 import 'server-only';
+import { SEGMENTS, SESSION_BRANDS, type Segment, type SessionBrand } from '@/lib/customer-shared';
 import { sanitizeSearch } from '@/lib/products';
 import { createClient } from '@/lib/supabase/server';
 
@@ -44,6 +45,58 @@ export async function getScoreboard(date: string): Promise<Scoreboard | null> {
     return null;
   }
   return data as Scoreboard;
+}
+
+export type DaySplit = {
+  segments: Record<Segment, number>;
+  brands: Record<SessionBrand, number>;
+  /** Open follow-ups due the day after `date`. */
+  followUpsNextDay: number;
+};
+
+const nextDay = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * The IST day's visits by customer type and by catalogue shown, plus the follow-ups due the next day. Counts only: no name or
+ * number is selected. The owner's session, so RLS applies. Null = it could not be read.
+ */
+export async function getDaySplit(date: string): Promise<DaySplit | null> {
+  const supabase = await createClient();
+  const from = new Date(`${date}T00:00:00+05:30`);
+  const to = new Date(from.getTime() + 86_400_000);
+  const segments = Object.fromEntries(SEGMENTS.map((s) => [s, 0])) as DaySplit['segments'];
+  const brands = Object.fromEntries(SESSION_BRANDS.map((b) => [b, 0])) as DaySplit['brands'];
+
+  const followUps = supabase.from('customer_followups').select('id', { count: 'exact', head: true }).eq('status', 'OPEN').eq('due_date', nextDay(date));
+
+  // A busy expo day can pass PostgREST's row limit: read it in blocks.
+  const BLOCK = 1000;
+  for (let start = 0; ; start += BLOCK) {
+    const { data, error } = await supabase
+      .from('customer_visits')
+      .select('brand_presented, customer:customers(segment)')
+      .gte('visited_at', from.toISOString())
+      .lt('visited_at', to.toISOString())
+      .order('id')
+      .range(start, start + BLOCK - 1);
+    if (error) {
+      console.error('[scoreboard] split', error.code, error.message);
+      return null;
+    }
+    const rows = (data ?? []) as unknown as { brand_presented: SessionBrand | null; customer: { segment: Segment } | null }[];
+    for (const row of rows) {
+      if (row.customer) segments[row.customer.segment] += 1;
+      if (row.brand_presented && row.brand_presented in brands) brands[row.brand_presented] += 1;
+    }
+    if (rows.length < BLOCK) break;
+  }
+
+  const { count, error } = await followUps;
+  if (error) {
+    console.error('[scoreboard] follow-ups', error.code, error.message);
+    return null;
+  }
+  return { segments, brands, followUpsNextDay: count ?? 0 };
 }
 
 export const AUDIT_ACTIONS = ['SWITCH_B2B_MODE', 'VIEW_DP_PRODUCT'] as const;

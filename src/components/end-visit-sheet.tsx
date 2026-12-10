@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { CalendarPlus, Loader2, MessageCircle } from 'lucide-react';
-import { endCustomerSessionWithFollowup, getActiveWhatsapp } from '@/app/(internal)/customers/actions';
+import { CalendarPlus, IdCard, Loader2, MessageCircle } from 'lucide-react';
+import { endCustomerSessionWithFollowup, getActiveWhatsapp, getMyCardLink } from '@/app/(internal)/customers/actions';
 import { showFlash } from '@/components/flash';
 import { Sheet } from '@/components/sheet';
 import { useShortlist } from '@/components/shortlist';
@@ -12,7 +12,7 @@ import { Alert } from '@/components/ui/card';
 import { Input } from '@/components/ui/form';
 import { addDaysIst, todayIstDate } from '@/lib/followups-shared';
 import { canShareFile, fetchLookbookPdf, type LookbookPdf } from '@/lib/lookbook-client';
-import { whatsappLookbookHref } from '@/lib/lookbook-shared';
+import { lookbookMessage, whatsappLookbookHref } from '@/lib/lookbook-shared';
 import { downloadBlob } from '@/lib/qr/stickers';
 import { cn } from '@/lib/utils';
 
@@ -168,17 +168,23 @@ export function EndVisitSheet({
 
 /**
  * The shortlist as a lookbook on WhatsApp, in one tap. The PDF is built as the sheet opens, because a phone only opens its
- * share sheet straight from a tap. Where files cannot be shared (desktop), the PDF downloads and the customer's chat opens.
+ * share sheet straight from a tap. The message (with the salesperson's "Save my contact" card link) goes along as the
+ * caption; iOS drops text shared with a file, so after a share "Send my card" opens the customer's chat with it.
+ * Where files cannot be shared (desktop), the PDF downloads and the customer's chat opens with the message.
  */
 function SendLookbook({ productIds, customerName }: { productIds: string[]; customerName: string | null }) {
   const [pdf, setPdf] = useState<LookbookPdf | null>(null);
   const [phone, setPhone] = useState<string | null>(null);
+  const [cardUrl, setCardUrl] = useState<string | null>(null);
+  const [shared, setShared] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const ids = productIds.join(',');
+  const count = productIds.length;
 
   const build = useCallback(() => {
     setFailed(null);
     setPdf(null);
+    setShared(false);
     fetchLookbookPdf({ productIds: ids.split(','), customerName: customerName?.slice(0, 100) || undefined })
       .then(setPdf)
       .catch((e: unknown) => setFailed(e instanceof Error && navigator.onLine ? e.message : 'You appear offline. The lookbook was not built.'));
@@ -189,19 +195,26 @@ function SendLookbook({ productIds, customerName }: { productIds: string[]; cust
     void getActiveWhatsapp().then((res) => {
       if (res.ok) setPhone(res.data.phone);
     });
+    // The owner, and anyone else without a public card, simply gets no card line.
+    void getMyCardLink()
+      .then((res) => setCardUrl(res.ok ? res.data.url : null))
+      .catch(() => setCardUrl(null));
   }, [build]);
+
+  const chatHref = () => whatsappLookbookHref({ phone, customerName, count, cardUrl });
 
   async function send() {
     if (!pdf) return;
     if (canShareFile(pdf.file)) {
       try {
-        await navigator.share({ files: [pdf.file], title: 'INDFURN Lookbook' });
+        await navigator.share({ files: [pdf.file], title: 'INDFURN Lookbook', text: lookbookMessage({ customerName, count, cardUrl }) });
+        setShared(true);
         return;
       } catch (e) {
         if (e instanceof Error && e.name === 'AbortError') return;
       }
     }
-    window.open(whatsappLookbookHref({ phone, customerName, count: productIds.length }), '_blank', 'noopener,noreferrer');
+    window.open(chatHref(), '_blank', 'noopener,noreferrer');
     downloadBlob(pdf.blob, pdf.filename);
     showFlash('Lookbook downloaded. Attach it in the WhatsApp chat.');
   }
@@ -217,9 +230,22 @@ function SendLookbook({ productIds, customerName }: { productIds: string[]; cust
     );
   }
   return (
-    <Button type="button" variant="outline" onClick={() => void send()} disabled={!pdf}>
-      {pdf ? <MessageCircle className="text-ok" aria-hidden /> : <Loader2 className="animate-spin" aria-hidden />}
-      {pdf ? 'WhatsApp lookbook' : 'Preparing lookbook…'}
-    </Button>
+    <div className="flex flex-col gap-1.5">
+      <Button type="button" variant="outline" onClick={() => void send()} disabled={!pdf}>
+        {pdf ? <MessageCircle className="text-ok" aria-hidden /> : <Loader2 className="animate-spin" aria-hidden />}
+        {pdf ? 'WhatsApp lookbook' : 'Preparing lookbook…'}
+      </Button>
+      {shared && cardUrl ? (
+        <a
+          href={chatHref()}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="fade-in press-sm mx-auto inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-medium text-ink-2 transition-colors hover:bg-tint/60 hover:text-ink"
+        >
+          <IdCard className="size-4 text-muted" aria-hidden />
+          Send my card
+        </a>
+      ) : null}
+    </div>
   );
 }

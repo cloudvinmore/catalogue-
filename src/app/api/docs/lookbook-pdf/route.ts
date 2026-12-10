@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { isDigitalMarketing } from '@/lib/auth/permissions';
+import { readMyCardUrl } from '@/lib/my-card';
 import { authorizePermission } from '@/lib/auth/session';
 import { getViewer, lockedBrands } from '@/lib/catalogue';
 import { loadLookbookProducts } from '@/lib/lookbook';
@@ -62,9 +63,11 @@ export async function POST(req: Request) {
 
   const supabase = await createClient();
   const brands = lockedBrands(await getViewer()); // an open visit's catalogue: another brand's id is simply not found
-  const [products, { data: callerProfile }] = await Promise.all([
+  const [products, { data: callerProfile }, contactCardUrl] = await Promise.all([
     loadLookbookProducts(dedupedIds, brands),
     supabase.rpc('my_profile').select('full_name, phone').maybeSingle(), // phone is a private column (034)
+    // The closing "Save my contact" QR: the caller's own card through my_profile(); null for the owner (no public card).
+    readMyCardUrl(supabase, auth.profile),
   ]);
 
   if (products.length === 0) {
@@ -91,6 +94,8 @@ export async function POST(req: Request) {
     note: parsed.data.note,
     salespersonName: staffName,
     salespersonPhone: (callerProfile?.phone as string | null) ?? null,
+    contactCardUrl,
+    contactPhoto: contactCardUrl ? auth.profile.avatarUrl : null,
   });
 
   return new NextResponse(Buffer.from(bytes), {

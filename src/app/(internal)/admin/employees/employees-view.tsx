@@ -349,10 +349,12 @@ function ManagerSelect({ value, onChange, leaders, selfId, id }: { value: string
     <Select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">Reports to the owner</option>
       {leaders
-        .filter((l) => l.role === 'manager' && l.id !== selfId)
+        // Switched-off managers are not offered; the one already chosen stays listed, so an edit never moves them silently.
+        .filter((l) => l.role === 'manager' && l.id !== selfId && (l.is_active || l.id === value))
         .map((l) => (
           <option key={l.id} value={l.id}>
             {l.full_name} ({l.employee_code}){l.department ? `, ${l.department}` : ''}
+            {l.is_active ? '' : ' (inactive)'}
           </option>
         ))}
     </Select>
@@ -400,7 +402,7 @@ function CreateEmployee({ adding, leaders, onDone }: { adding: Adding; leaders: 
   // Suggest the manager of the chosen department, only when exactly one fits.
   useEffect(() => {
     if (isManager || choseManager.current || role === 'super_admin') return;
-    const fits = leaders.filter((l) => l.role === 'manager' && sameDepartment(l.department, department));
+    const fits = leaders.filter((l) => l.role === 'manager' && l.is_active && sameDepartment(l.department, department));
     setValue('manager_id', fits.length === 1 ? fits[0].id : '');
   }, [department, role, isManager, leaders, setValue]);
 

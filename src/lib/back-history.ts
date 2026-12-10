@@ -12,6 +12,17 @@ export function previousPath(): string | null {
   return typeof from === 'string' ? from : null;
 }
 
+/**
+ * The path of the entry a back step would really land on. The Navigation API lists the browser's own entries; where it is
+ * missing (older Safari) the record above is all there is, so callers also check where they arrived.
+ */
+export function entryBehind(): string | null {
+  const nav = (window as { navigation?: { currentEntry: { index: number } | null; entries(): { url: string | null }[] } }).navigation;
+  if (!nav?.currentEntry) return previousPath();
+  const url = nav.entries()[nav.currentEntry.index - 1]?.url;
+  return url ? new URL(url).pathname : null;
+}
+
 /** Call once, before the router wraps the same two methods: its own history writes then pass through these. */
 export function trackBackHistory() {
   const push = window.history.pushState.bind(window.history);

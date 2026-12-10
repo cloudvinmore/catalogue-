@@ -37,11 +37,12 @@ export function ProductCard({
         virtualize && '[contain-intrinsic-size:auto_360px] [content-visibility:auto]',
       )}
     >
-      <div className="relative">
+      <div className="@container relative">
         <ShortlistToggle
           variant="card"
           item={{ id: card.id, sku_code: card.sku_code, name: card.name, brand: card.brand, heroUrl: card.heroUrl }}
-          className="absolute top-2.5 right-2.5 z-20"
+          // On a narrow tile the button keeps just its icon, so it never covers the brand badge.
+          className={cn('absolute top-2.5 right-2.5 z-20', showBrand && '@max-[13rem]:w-7 @max-[13rem]:px-0 @max-[13rem]:after:-inset-x-2 @max-[13rem]:max-md:w-8 @max-[13rem]:max-md:after:-inset-x-1.5 @max-[13rem]:[&>span]:hidden')}
         />
         <Link
           href={`/products/${card.id}`}

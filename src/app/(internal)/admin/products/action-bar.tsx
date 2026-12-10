@@ -3,11 +3,12 @@ import { Button } from '@/components/ui/button';
 
 /**
  * The product forms' sticky footer: one row of buttons just above the dock, with the status line over them when there is one.
+ * Render it INSIDE the <form>, last: it sticks only while the form is on screen, so it never floats over the cards around it.
  * Buttons are laid out right to left, so pass the primary one FIRST (it is also the one Enter presses).
  */
 export function ActionBar({ status, children }: { status?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="fixed inset-x-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-4xl rounded-panel border border-line bg-surface p-2 shadow-float lg:bottom-28">
+    <div className="sticky bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 w-full rounded-panel border border-line bg-surface p-2 shadow-float lg:bottom-28">
       <div aria-live="polite" className="max-h-24 overflow-y-auto px-2 pb-2 text-sm empty:hidden">
         {status}
       </div>

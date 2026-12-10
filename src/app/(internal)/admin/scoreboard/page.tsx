@@ -9,9 +9,22 @@ import { Field, Input, Select } from '@/components/ui/form';
 import { ErrorNotice } from '@/components/ui/notice';
 import { requireRole } from '@/lib/auth/session';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
+import { CHANNEL_LABEL, SEGMENTS, SEGMENT_LABEL, SESSION_BRANDS, SESSION_BRAND_LABEL, VISIT_CHANNELS } from '@/lib/customer-shared';
 import { formatINR } from '@/lib/money';
-import { AUDIT_ACTIONS, AUDIT_ACTION_LABEL, getScoreboard, istDays, listPriceAudit, parseDay, type AuditFilters, type Scoreboard } from '@/lib/scoreboard';
+import {
+  AUDIT_ACTIONS,
+  AUDIT_ACTION_LABEL,
+  getDaySplit,
+  getScoreboard,
+  istDays,
+  listPriceAudit,
+  parseDay,
+  type AuditFilters,
+  type DaySplit,
+  type Scoreboard,
+} from '@/lib/scoreboard';
 import { cn } from '@/lib/utils';
+import { CopySummary } from './copy-summary';
 import { DateControls } from './date-controls';
 
 export const metadata: Metadata = { title: 'Scoreboard & Audit' };
@@ -52,15 +65,52 @@ async function BoardTab({ asked }: { asked?: string }) {
   const { today, yesterday } = istDays();
   const parsed = parseDay(asked);
   const date = parsed && parsed <= today ? parsed : today;
-  const board = await getScoreboard(date);
+  const [board, split] = await Promise.all([getScoreboard(date), getDaySplit(date)]);
+  const day = dayName.format(new Date(`${date}T12:00:00+05:30`));
 
   return (
     <div className="flex flex-col gap-5">
       <DateControls date={date} today={today} yesterday={yesterday} />
-      <p className="text-sm text-muted">{dayName.format(new Date(`${date}T12:00:00+05:30`))}, India time</p>
-      {board ? <Board board={board} /> : <ErrorNotice title="The scoreboard could not be loaded">{NOT_LOADED}</ErrorNotice>}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted">{day}, India time</p>
+        {board && split ? <CopySummary text={summaryText(day, board, split)} label={date === today ? "Copy today's summary" : 'Copy summary'} /> : null}
+      </div>
+      {board ? <Board board={board} split={split} /> : <ErrorNotice title="The scoreboard could not be loaded">{NOT_LOADED}</ErrorNotice>}
     </div>
   );
+}
+
+/** The day after, in words ("tomorrow" only reads right for today). */
+const followUpLabel = (date: string) => (date === istDays().today ? 'Follow-ups due tomorrow' : 'Follow-ups due the next day');
+
+function splitRows(board: Scoreboard, split: DaySplit) {
+  const s = board.summary;
+  const channelCount = { SHOWROOM: s.showroomVisits, PHONE: s.phoneVisits, EXPO: s.expoVisits, FIELD: s.fieldVisits };
+  return {
+    channels: VISIT_CHANNELS.map((c) => [CHANNEL_LABEL[c], channelCount[c]] as const),
+    segments: SEGMENTS.map((k) => [SEGMENT_LABEL[k], split.segments[k]] as const),
+    brands: SESSION_BRANDS.map((b) => [SESSION_BRAND_LABEL[b], split.brands[b]] as const),
+  };
+}
+
+/** Plain text for WhatsApp. Counts, model names and codes only: never an amount, a customer name or a phone number. */
+function summaryText(day: string, board: Scoreboard, split: DaySplit): string {
+  const rows = splitRows(board, split);
+  const line = (list: readonly (readonly [string, number])[]) => list.map(([label, n]) => `${label} ${n}`).join(', ');
+  const models = board.topProducts.slice(0, 5).map((p, i) => `${i + 1}. ${p.name} (${p.sku})`);
+  return [
+    `INDFURN, ${day}`,
+    '',
+    `Visits: ${board.summary.totalVisits}`,
+    `By channel: ${line(rows.channels)}`,
+    `By customer type: ${line(rows.segments)}`,
+    `By catalogue: ${line(rows.brands)}`,
+    '',
+    'Top models:',
+    ...(models.length ? models : ['None yet']),
+    '',
+    `${followUpLabel(board.date)}: ${split.followUpsNextDay}`,
+  ].join('\n');
 }
 
 function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
@@ -73,7 +123,23 @@ function Tile({ label, value, note }: { label: string; value: string; note?: str
   );
 }
 
-function Board({ board }: { board: Scoreboard }) {
+function SplitList({ title, rows }: { title: string; rows: readonly (readonly [string, number])[] }) {
+  return (
+    <div className="min-w-0">
+      <h3 className="micro text-muted">{title}</h3>
+      <dl className="mt-2 flex flex-col gap-1.5">
+        {rows.map(([label, n]) => (
+          <div key={label} className="flex items-baseline justify-between gap-3 text-sm">
+            <dt className="min-w-0 truncate text-ink-2">{label}</dt>
+            <dd className="font-semibold text-ink tabular-nums">{n}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function Board({ board, split }: { board: Scoreboard; split: DaySplit | null }) {
   const s = board.summary;
   return (
     <>
@@ -84,6 +150,18 @@ function Board({ board }: { board: Scoreboard }) {
         <Tile label="Locked PI value" value={whole(s.lockedPiValue)} note="Including GST" />
       </dl>
 
+      {split ? (
+        <section aria-label="Visit split" className="grid gap-5 rounded-panel border border-line bg-surface p-4 shadow-contact sm:grid-cols-3 sm:p-5">
+          <SplitList title="Customer type" rows={splitRows(board, split).segments} />
+          <SplitList title="Catalogue shown" rows={splitRows(board, split).brands} />
+          <div className="min-w-0">
+            <h3 className="micro text-muted">{followUpLabel(board.date)}</h3>
+            <p className="mt-2 text-3xl leading-none font-bold tracking-[-0.03em] text-ink tabular-nums">{split.followUpsNextDay}</p>
+          </div>
+        </section>
+      ) : (
+        <ErrorNotice title="The visit split could not be loaded">Reload this page to try again.</ErrorNotice>
+      )}
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <section aria-labelledby="leaders-h" className="flex flex-col gap-3">

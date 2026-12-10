@@ -1,18 +1,36 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { authorizePermission } from '@/lib/auth/session';
+import { authorizePermission, requirePermission } from '@/lib/auth/session';
 import { canAccess } from '@/lib/auth/permissions';
 import { getViewer } from '@/lib/catalogue';
 import { activateVisit } from '@/lib/customer-session';
 import { type HealthStatus, type Segment, type SessionBrand } from '@/lib/customer-shared';
-import { addItemToDraft, findOpenDraft, OrderError, repriceDraftOrder } from '@/lib/orders';
+import { addItemToDraft, findOpenDraft, ORDER_GROUPS, OrderError, repriceDraftOrder } from '@/lib/orders';
+import { saveSearch } from '@/lib/search-cookie';
 import { createClient } from '@/lib/supabase/server';
 import { MAX_SHORTLIST } from '@/lib/shortlist-storage';
 import type { ActionResult } from '@/lib/utils';
 
 const uuid = z.string().uuid();
+
+const searchTerm = z.string().trim().max(60).catch('');
+
+/** The Orders search box. It accepts a mobile number, so the term arrives in the POST body and never reaches the URL. */
+export async function searchOrders(form: FormData): Promise<void> {
+  const profile = await requirePermission('create_orders');
+  const q = searchTerm.parse(form.get('q') ?? '');
+  await saveSearch('orders', profile.id, q);
+  const params = new URLSearchParams();
+  const group = searchTerm.parse(form.get('group') ?? '');
+  if (ORDER_GROUPS[group]) params.set('group', group);
+  if (form.get('all') === '1') params.set('all', '1');
+  if (q) params.set('s', '1');
+  const qs = params.toString();
+  redirect(qs ? `/orders?${qs}` : '/orders');
+}
 
 /**
  * "Repeat" on the phone-order card: copy an earlier document's products, colours and quantities into the customer's open

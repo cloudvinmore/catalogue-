@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BookOpen, Check, ListChecks, ListPlus, Scale, X } from 'lucide-react';
+import { Bookmark, BookOpen, Check, ListChecks, ListPlus, Scale, X } from 'lucide-react';
 import { showFlash } from '@/components/flash';
 import { flyToCart, SHORTLIST_TARGET } from '@/components/motion/fly-to-cart';
 import { Sheet } from '@/components/sheet';
@@ -123,15 +123,17 @@ export function ShortlistToggle({ item, variant = 'card', className }: { item: S
         list.toggle(item, e.currentTarget);
       }}
       aria-pressed={active}
-      aria-label={active ? `Remove ${item.name} from the shortlist` : `Add ${item.name} to the shortlist`}
+      aria-label={active ? 'Shortlisted' : 'Shortlist'}
       className={cn(
-        'press-sm inline-flex h-8 items-center gap-1 after:absolute after:inset-x-0 after:-inset-y-1.5 rounded-full px-2.5 text-[11px] font-semibold transition-colors',
+        // Phones: a small round icon with a 44px touch area. From 768px: a short pill with its word.
+        'press-sm inline-flex size-8 items-center justify-center gap-1 rounded-full text-[11px] font-medium transition-colors after:absolute after:-inset-1.5',
+        'md:h-7 md:w-auto md:px-2 md:after:inset-x-0 md:after:-inset-y-2',
         active ? 'border border-primary bg-primary text-on-primary shadow-contact' : 'glass border border-line/80 text-ink hover:border-primary/60',
         className,
       )}
     >
-      {active ? <Check className="size-3" strokeWidth={2.4} aria-hidden /> : <ListPlus className="size-3" strokeWidth={1.8} aria-hidden />}
-      <span>{active ? 'Added' : 'Shortlist'}</span>
+      <Bookmark className={cn('size-3.5 md:size-3', active && 'fill-current')} strokeWidth={1.8} aria-hidden />
+      <span className="hidden md:inline">{active ? 'Added' : 'Shortlist'}</span>
     </button>
   );
 }

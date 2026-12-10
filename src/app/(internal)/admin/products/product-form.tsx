@@ -232,7 +232,7 @@ function ProductEditor({
   return (
     <FormProvider {...form}>
       <AutoSkuContext.Provider value={autoSku}>
-        <form ref={formRef} onSubmit={onSubmit} onBlur={draft.flush} className="fast-entry flex flex-col gap-4 pb-28" noValidate>
+        <form ref={formRef} onSubmit={onSubmit} onBlur={draft.flush} className="fast-entry flex flex-col gap-4" noValidate>
           {draft.restored && draftNote ? (
             <DraftRestoredNote
               onDiscard={() => {

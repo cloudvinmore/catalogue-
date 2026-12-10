@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ChevronLeft } from 'lucide-react';
-import { previousPath } from '@/lib/back-history';
+import { entryBehind } from '@/lib/back-history';
 import { cn } from '@/lib/utils';
 
 type Props = { label: string; className?: string } & (
@@ -51,8 +51,10 @@ export function PageBackLink({ label, className, href, preferHistoryBack, onClic
       href={href}
       className={cn(STYLE, className)}
       onClick={(e) => {
-        if (!preferHistoryBack || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || previousPath() !== href) return;
+        if (!preferHistoryBack || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || entryBehind() !== href) return;
         e.preventDefault();
+        // If the step back arrives anywhere but the page this link names, go there directly.
+        window.addEventListener('popstate', () => window.location.pathname !== href && router.replace(href), { once: true });
         router.back();
       }}
     >

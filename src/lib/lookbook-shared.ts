@@ -30,25 +30,36 @@ export type LookbookCustomerPrefill = {
   whatsapp: string | null;
 };
 
-/**
- * Builds a polite price-free WhatsApp message referencing the INDFURN Lookbook PDF.
- * Uses customer's 10-digit WhatsApp when provided, or opens WhatsApp's recipient picker otherwise.
- */
-export function whatsappLookbookHref(opts: {
-  phone?: string | null;
+/** Only a public staff card link may ride along in a lookbook message. */
+const isCardUrl = (url: string | null | undefined): url is string => !!url && /^https?:\/\/[^\s/?#]+\/id\/[0-9a-f]{48}$/.test(url);
+
+type LookbookMessageOpts = {
   customerName?: string | null;
   count: number;
   note?: string | null;
-}): string {
+  /** The salesperson's own public card (`<base>/id/<token>`): adds one "Save my contact" line. Anything else is left out. */
+  cardUrl?: string | null;
+};
+
+/** The polite, price-free message that goes with a lookbook: the WhatsApp text, and the caption handed to the share sheet. */
+export function lookbookMessage(opts: LookbookMessageOpts): string {
   const first = opts.customerName?.trim().split(/\s+/)[0];
   const greeting = first ? `Hello ${first},` : 'Hello,';
   const pieces = `${opts.count} ${opts.count === 1 ? 'curated furniture design' : 'curated furniture designs'}`;
   const noteLine = opts.note?.trim() ? `\n\nNote: ${opts.note.trim()}` : '';
-  const body =
+  return (
     `${greeting} sharing the INDFURN Product Lookbook PDF (${pieces}) with finishes and specifications for your review.${noteLine}\n\n` +
-    'Please let us know which pieces you would like us to quote formally.';
+    'Please let us know which pieces you would like us to quote formally.' +
+    (isCardUrl(opts.cardUrl) ? `\n\nSave my contact: ${opts.cardUrl}` : '')
+  );
+}
 
+/**
+ * Builds a polite price-free WhatsApp message referencing the INDFURN Lookbook PDF.
+ * Uses customer's 10-digit WhatsApp when provided, or opens WhatsApp's recipient picker otherwise.
+ */
+export function whatsappLookbookHref(opts: LookbookMessageOpts & { phone?: string | null }): string {
   const digits = (opts.phone ?? '').replace(/\D/g, '').slice(-10);
-  const encoded = encodeURIComponent(body);
+  const encoded = encodeURIComponent(lookbookMessage(opts));
   return /^[6-9][0-9]{9}$/.test(digits) ? `https://wa.me/91${digits}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
 }

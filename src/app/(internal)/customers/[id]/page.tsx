@@ -13,8 +13,7 @@ import { canOpen, navPlacement } from '@/lib/nav';
 import { getActiveCustomer } from '@/lib/customer-session';
 import { getCustomerDetail } from '@/lib/customers';
 import { listCustomerFollowups } from '@/lib/followups';
-import { isGstMockMode } from '@/lib/gst/adapter';
-import { peekGstProfile } from '@/lib/gst/adapter';
+import { isGstLookupOff, isGstMockMode, peekGstProfile } from '@/lib/gst/adapter';
 import type { OrderStatus } from '@/lib/orders-shared';
 import { CHANNEL_LABEL, SESSION_BRAND_LABEL, isB2B, type Segment, type SessionBrand } from '@/lib/customer-shared';
 import { HandoverSheet } from '@/components/handover-sheet';
@@ -79,7 +78,8 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           segment={c.segment as Segment}
           initialBusiness={c.business_name ?? ''}
           executives={executives}
-          mockMode={isGstMockMode()}
+          mockMode={isGstMockMode() && !isGstLookupOff()}
+          gstOff={isGstLookupOff()}
         />
       ) : null}
       {c.notes ? <p className="rounded-card border border-line bg-surface px-4 py-3 text-sm whitespace-pre-line text-ink-2">{c.notes}</p> : null}
@@ -175,7 +175,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       ) : c.gstin ? (
         <section className="rounded-card border border-line bg-tint/40 p-5 text-sm sm:p-6">
           <p className="font-semibold text-ink">GST health has not been checked yet.</p>
-          <p className="mt-1 text-muted">Start a session from this page, or run the GST check to rate them.</p>
+          <p className="mt-1 text-muted">{isGstLookupOff() ? 'The GST check is not connected yet.' : 'Start a session from this page, or run the GST check to rate them.'}</p>
         </section>
       ) : null}
 

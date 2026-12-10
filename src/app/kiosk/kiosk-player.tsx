@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, ChevronRight, Maximize, Minimize, Pause, Play, Sparkles, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Maximize, Minimize, Pause, Play, QrCode, Sparkles, X } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { lockSession } from '@/app/login/actions';
 import { EASE_ARCH, GLIDE } from '@/components/motion/presets';
@@ -18,6 +18,7 @@ import {
   type KioskSpeedMs,
 } from '@/lib/kiosk-shared';
 import { cn, safeNextPath } from '@/lib/utils';
+import { formatKioskMobile, useVisitorQr, VisitorQrCard, VisitorQrSettings } from './visitor-qr';
 
 /** Refresh signed Supabase media links and session periodically while playing on a showroom TV. */
 const REFRESH_MS = 30 * 60 * 1000;
@@ -85,7 +86,75 @@ function slideImageUrl(slide: KioskSlide | undefined): string | null {
   return slide.url;
 }
 
-export function KioskPlayer({ userId, slides }: { userId: string; slides: KioskSlide[] }) {
+/** A stored file keeps its path when its signed link changes, so the path (not the link) names it. */
+const fileKey = (url: string) => url.split('?')[0];
+
+/**
+ * Every slide picture, fetched once into memory so the loop keeps playing when the Wi-Fi drops. Memory only: nothing goes to disk or
+ * the service worker. A picture that is not in memory yet plays from its signed link. `retry` asks again for the ones that failed.
+ */
+function useMemoryImages(slides: KioskSlide[]) {
+  const cache = useRef(new Map<string, string>());
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const wanted = new Map<string, string>();
+    for (const s of slides) {
+      const url = slideImageUrl(s);
+      if (url) wanted.set(fileKey(url), url);
+    }
+    // Replaced or removed since the last refresh: let it go.
+    for (const [key, held] of cache.current) {
+      if (wanted.has(key)) continue;
+      URL.revokeObjectURL(held);
+      cache.current.delete(key);
+    }
+
+    const abort = new AbortController();
+    const queue = [...wanted].filter(([key]) => !cache.current.has(key));
+    const worker = async () => {
+      for (let next = queue.shift(); next && !abort.signal.aborted; next = queue.shift()) {
+        const [key, url] = next;
+        try {
+          const res = await fetch(url, { signal: abort.signal });
+          if (!res.ok) continue;
+          const blob = await res.blob();
+          if (!abort.signal.aborted && !cache.current.has(key)) cache.current.set(key, URL.createObjectURL(blob));
+        } catch {
+          /* no connection: tried again on the next resync */
+        }
+      }
+    };
+    for (let i = 0; i < 4; i++) void worker();
+    return () => abort.abort();
+  }, [slides, attempt]);
+
+  useEffect(() => {
+    const held = cache.current;
+    return () => {
+      for (const url of held.values()) URL.revokeObjectURL(url);
+      held.clear();
+    };
+  }, []);
+
+  const sourceOf = useCallback((url: string) => cache.current.get(fileKey(url)) ?? url, []);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  return { sourceOf, retry };
+}
+
+/** `navigator.onLine` is true on a Wi-Fi with no internet. A failed refresh would leave the browser's error page on the screen. */
+async function serverReachable(): Promise<boolean> {
+  if (!navigator.onLine) return false;
+  try {
+    // The manifest is public, tiny and never cached by the service worker.
+    const res = await fetch('/manifest.webmanifest', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; slides: KioskSlide[]; brandChoice: boolean }) {
   const router = useRouter();
   const [brandFilter, setBrandFilter] = useState<KioskBrandFilter>('ALL');
   const [speedMs, setSpeedMs] = useState<KioskSpeedMs>(DEFAULT_KIOSK_SPEED_MS);
@@ -101,6 +170,9 @@ export function KioskPlayer({ userId, slides }: { userId: string; slides: KioskS
   const [videoProgress, setVideoProgress] = useState(0);
   const [brokenVideos, setBrokenVideos] = useState<Set<string>>(() => new Set());
   const [progressEpoch, setProgressEpoch] = useState(0);
+  const [visitorQr, saveVisitorQr] = useVisitorQr();
+  const [qrSettingsOpen, setQrSettingsOpen] = useState(false);
+  const { sourceOf, retry: retryImages } = useMemoryImages(slides);
 
   const filteredSlides = useMemo(
     () => (brandFilter === 'ALL' ? slides : slides.filter((s) => s.brand === brandFilter)),
@@ -114,7 +186,6 @@ export function KioskPlayer({ userId, slides }: { userId: string; slides: KioskS
   const effectivelyPaused = paused || hovered;
   const activeTheme = themeForSlide(slide, brandFilter);
 
-  const preloadedRef = useRef<Set<string>>(new Set());
   const hideTimerRef = useRef<number | null>(null);
   const videoEndedDelayRef = useRef<number | null>(null);
   const videoStartedAtRef = useRef<number>(Date.now());
@@ -191,6 +262,12 @@ export function KioskPlayer({ userId, slides }: { userId: string; slides: KioskS
     }
   }, [controlsPinned]);
 
+  // The form unmounts while focused, which fires no blur: unpin here or the capsule would stay on the screen.
+  const closeQrSettings = useCallback(() => {
+    setQrSettingsOpen(false);
+    setControlsPinned(false);
+  }, []);
+
   // Respect prefers-reduced-motion cleanly.
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -233,28 +310,26 @@ export function KioskPlayer({ userId, slides }: { userId: string; slides: KioskS
     };
   }, [wakeControls]);
 
-  // Preload upcoming and previous slide images in the background for zero-flash 3s swipes.
+  // Decode the neighbouring pictures ahead of the swipe.
   useEffect(() => {
     if (total < 2) return;
-    const offsets = [1, 2, -1];
-    for (const offset of offsets) {
-      const idx = ((current + offset) % total + total) % total;
-      const url = slideImageUrl(filteredSlides[idx]);
-      if (!url || preloadedRef.current.has(url)) continue;
-      preloadedRef.current.add(url);
-      if (preloadedRef.current.size > 48) {
-        const oldest = preloadedRef.current.values().next().value;
-        if (oldest) preloadedRef.current.delete(oldest);
-      }
+    for (const offset of [1, 2, -1]) {
+      const url = slideImageUrl(filteredSlides[((current + offset) % total + total) % total]);
+      if (!url) continue;
       const img = new window.Image();
       img.decoding = 'async';
-      img.src = url;
+      img.src = sourceOf(url);
       void img.decode?.().catch(() => {});
     }
-  }, [current, total, filteredSlides]);
+  }, [current, total, filteredSlides, sourceOf]);
 
   // Image / product slide auto-advance timer synced to the exact speedMs and pause state.
   const slideSignature = `${slide?.key ?? 'none'}|${brandFilter}|${speedMs}|${progressEpoch}`;
+  // Picked once per showing, so a picture arriving in memory never swaps the one on screen.
+  const imageSrc = useMemo(() => {
+    const url = slideImageUrl(slide);
+    return url ? sourceOf(url) : '';
+  }, [slide, sourceOf]);
   useEffect(() => {
     if (timerStateRef.current.signature !== slideSignature) {
       timerStateRef.current = { signature: slideSignature, remaining: speedMs, startedAt: null };
@@ -303,13 +378,32 @@ export function KioskPlayer({ userId, slides }: { userId: string; slides: KioskS
     };
   }, [playsVideo, slide?.key, effectivelyPaused, total, speedMs, go, clearVideoDelay]);
 
-  // Refresh server payload / signed storage URLs every 30 minutes while running.
+  // Refresh server payload / signed storage URLs every 30 minutes while running. Offline it is skipped and the loop plays on from
+  // memory; when the connection returns the screen catches up by itself.
   useEffect(() => {
+    let retryTimer: number | null = null;
+    const resync = async () => {
+      if (!(await serverReachable())) return false;
+      retryImages();
+      router.refresh();
+      return true;
+    };
+    const onOnline = async (triesLeft = 3) => {
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
+      setBrokenVideos((prev) => (prev.size ? new Set() : prev));
+      if (!(await resync()) && triesLeft > 1) retryTimer = window.setTimeout(() => void onOnline(triesLeft - 1), 10_000);
+    };
+    const listener = () => void onOnline();
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible' && navigator.onLine) router.refresh();
+      if (document.visibilityState === 'visible') void resync();
     }, REFRESH_MS);
-    return () => window.clearInterval(timer);
-  }, [router]);
+    window.addEventListener('online', listener);
+    return () => {
+      window.clearInterval(timer);
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
+      window.removeEventListener('online', listener);
+    };
+  }, [router, retryImages]);
 
   // Keep showroom tablet / TV screen awake when supported.
   useEffect(() => {
@@ -366,6 +460,12 @@ export function KioskPlayer({ userId, slides }: { userId: string; slides: KioskS
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       wakeControls();
+      if (qrSettingsOpen && e.key === 'Escape') {
+        e.preventDefault();
+        closeQrSettings();
+        return;
+      }
+      if (e.target instanceof HTMLElement && e.target.closest('form')) return; // typing, not a kiosk shortcut
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
         go(-1);
@@ -385,7 +485,7 @@ export function KioskPlayer({ userId, slides }: { userId: string; slides: KioskS
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [go, exit, wakeControls]);
+  }, [go, exit, wakeControls, qrSettingsOpen, closeQrSettings]);
 
   const handleVideoEnded = () => {
     if (total < 2) return;
@@ -543,7 +643,7 @@ export function KioskPlayer({ userId, slides }: { userId: string; slides: KioskS
                       <video
                         ref={videoElRef}
                         src={slide.url}
-                        poster={slide.posterUrl ?? undefined}
+                        poster={slide.posterUrl ? imageSrc : undefined}
                         muted
                         playsInline
                         autoPlay
@@ -573,7 +673,7 @@ export function KioskPlayer({ userId, slides }: { userId: string; slides: KioskS
                       <div className="size-full overflow-hidden">
                         <img
                           key={`kb-${slideSignature}`}
-                          src={slide.media === 'video' ? (slide.posterUrl as string) : slide.url}
+                          src={imageSrc}
                           alt={`${formatBrandLabel(slide.brand)} showroom showcase`}
                           width={1600}
                           height={900}
@@ -599,13 +699,13 @@ export function KioskPlayer({ userId, slides }: { userId: string; slides: KioskS
                     </figcaption>
                   </figure>
                 ) : (
-                  <figure className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,58fr)_minmax(0,42fr)] gap-3 md:grid-cols-[minmax(0,1.42fr)_minmax(0,1fr)] md:grid-rows-1 md:items-center md:gap-8 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-12">
+                  <figure className="relative grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,58fr)_minmax(0,42fr)] gap-3 md:grid-cols-[minmax(0,1.42fr)_minmax(0,1fr)] md:grid-rows-1 md:items-center md:gap-8 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-12">
                     {/* Hero Visual Stage (~60% wide on desktop/tablet, 58% tall on portrait phone) */}
                     <div className="relative h-full min-h-0 w-full overflow-hidden rounded-gallery border border-line bg-surface p-3 shadow-lift sm:p-5 md:max-h-[min(78dvh,780px)] md:p-7 lg:p-9">
                       <div className="size-full overflow-hidden rounded-[calc(var(--radius-gallery)-10px)] bg-tint/45">
                         <img
                           key={`kb-${slideSignature}`}
-                          src={slide.url}
+                          src={imageSrc}
                           alt={slide.name}
                           width={1200}
                           height={1200}
@@ -619,89 +719,104 @@ export function KioskPlayer({ userId, slides }: { userId: string; slides: KioskS
                     </div>
 
                     {/* Animated Editorial Info Panel (~40% wide on desktop/tablet, bottom editorial block on portrait phone) */}
-                    <figcaption className="flex min-h-0 flex-col justify-start gap-2.5 overflow-hidden px-1 md:justify-center md:gap-5 md:px-0">
-                      {/* 1. Brand & Category eyebrow pill */}
-                      <m.div custom={0} variants={itemVariants} initial="hidden" animate="visible" className="flex flex-wrap items-center gap-2">
-                        <span
-                          translate="no"
-                          className="inline-flex w-fit items-center gap-2 rounded-full border border-line bg-surface/90 px-3 py-1 text-xs font-semibold text-ink-2 shadow-contact sm:px-3.5 sm:py-1.5"
-                        >
-                          <span className={cn('size-2 rounded-full', brandDot[slide.brand])} aria-hidden />
-                          <span>{formatBrandLabel(slide.brand)}</span>
-                          {slide.category ? <span className="text-muted">· {slide.category}</span> : null}
-                        </span>
-                        {slide.subBrand ? (
-                          <span translate="no" className="micro rounded-full border border-line bg-tint/70 px-2.5 py-1 text-muted">
-                            {slide.subBrand}
+                    <figcaption className="flex min-h-0 flex-col md:h-full md:gap-3">
+                      <div className="flex min-h-0 flex-1 flex-col justify-start gap-2.5 overflow-hidden px-1 md:justify-center md:gap-5 md:px-0">
+                        {/* 1. Brand & Category eyebrow pill */}
+                        <m.div custom={0} variants={itemVariants} initial="hidden" animate="visible" className="flex flex-wrap items-center gap-2">
+                          <span
+                            translate="no"
+                            className="inline-flex w-fit items-center gap-2 rounded-full border border-line bg-surface/90 px-3 py-1 text-xs font-semibold text-ink-2 shadow-contact sm:px-3.5 sm:py-1.5"
+                          >
+                            <span className={cn('size-2 rounded-full', brandDot[slide.brand])} aria-hidden />
+                            <span>{formatBrandLabel(slide.brand)}</span>
+                            {slide.category ? <span className="text-muted">· {slide.category}</span> : null}
                           </span>
-                        ) : null}
-                      </m.div>
-
-                      {/* 2. Product Name */}
-                      <m.h2
-                        custom={1}
-                        variants={itemVariants}
-                        initial="hidden"
-                        animate="visible"
-                        className="font-display line-clamp-2 text-3xl leading-[1.03] font-semibold tracking-[-0.03em] text-balance text-ink sm:text-5xl md:line-clamp-3 md:text-[clamp(2.25rem,3.8vw,3.75rem)]"
-                      >
-                        {slide.name}
-                      </m.h2>
-
-                      {/* 3. Tactile Available Finishes row (no SKU noise, no prices) */}
-                      {slide.colours.length > 0 ? (
-                        <m.div custom={2} variants={itemVariants} initial="hidden" animate="visible" className="flex flex-col gap-1.5 sm:gap-2">
-                          <p className="micro text-muted">
-                            Available finishes{' '}
-                            <span className="text-ink-2 tabular-nums">({slide.colours.length})</span>
-                          </p>
-                          <ul aria-label="Available finishes" className="flex flex-wrap gap-1.5 sm:gap-2">
-                            {slide.colours.slice(0, 6).map((c, i) => (
-                              <li
-                                key={`${c.name}-${i}`}
-                                className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface/90 px-2.5 py-1 text-xs font-medium text-ink-2 shadow-contact sm:gap-2 sm:px-3 sm:py-1.5 sm:text-[13px]"
-                              >
-                                <span
-                                  className="size-3.5 shrink-0 rounded-full ring-1 ring-ink/20 ring-offset-2 ring-offset-surface sm:size-4"
-                                  style={{ background: c.hex ?? 'var(--tint)' }}
-                                  aria-hidden
-                                />
-                                <span className="max-w-[11rem] truncate">{c.name}</span>
-                              </li>
-                            ))}
-                            {slide.colours.length > 6 ? (
-                              <li className="inline-flex items-center rounded-full border border-line bg-tint/70 px-2.5 py-1 text-xs font-medium text-muted tabular-nums">
-                                +{slide.colours.length - 6} more
-                              </li>
-                            ) : null}
-                          </ul>
+                          {slide.subBrand ? (
+                            <span translate="no" className="micro rounded-full border border-line bg-tint/70 px-2.5 py-1 text-muted">
+                              {slide.subBrand}
+                            </span>
+                          ) : null}
                         </m.div>
-                      ) : null}
 
-                      {/* 4. Crisp hairline Key Spec Chips (Dimensions, Material, Finish, Warranty — max 4) */}
-                      {slide.highlights.length > 0 ? (
-                        <m.dl
-                          custom={3}
+                        {/* 2. Product Name */}
+                        <m.h2
+                          custom={1}
                           variants={itemVariants}
                           initial="hidden"
                           animate="visible"
-                          className="grid grid-cols-2 gap-2 border-t border-line pt-2.5 sm:gap-2.5 sm:pt-4"
+                          className={cn(
+                            'font-display line-clamp-2 text-3xl leading-[1.03] font-semibold tracking-[-0.03em] text-balance text-ink sm:text-5xl md:text-[clamp(2.25rem,3.8vw,3.75rem)]',
+                            // The QR takes room at the bottom of the column: two lines of name, not three.
+                            !visitorQr.on && 'md:line-clamp-3',
+                          )}
                         >
-                          {slide.highlights.slice(0, 4).map((spec, idx) => (
-                            <div
-                              key={spec.label}
-                              className={cn(
-                                'rounded-card border border-line bg-surface/85 px-3 py-2 shadow-contact sm:px-3.5 sm:py-2.5',
-                                idx >= 2 && 'hidden sm:block',
-                              )}
-                            >
-                              <dt className="micro truncate text-muted">{spec.label}</dt>
-                              <dd className="mt-0.5 line-clamp-1 text-xs font-semibold text-ink sm:line-clamp-2 sm:text-[13px]">
-                                {spec.value}
-                              </dd>
-                            </div>
-                          ))}
-                        </m.dl>
+                          {slide.name}
+                        </m.h2>
+
+                        {/* 3. Tactile Available Finishes row (no SKU noise, no prices) */}
+                        {slide.colours.length > 0 ? (
+                          <m.div custom={2} variants={itemVariants} initial="hidden" animate="visible" className="flex flex-col gap-1.5 sm:gap-2">
+                            <p className="micro text-muted">
+                              Available finishes{' '}
+                              <span className="text-ink-2 tabular-nums">({slide.colours.length})</span>
+                            </p>
+                            <ul aria-label="Available finishes" className="flex flex-wrap gap-1.5 sm:gap-2">
+                              {slide.colours.slice(0, 6).map((c, i) => (
+                                <li
+                                  key={`${c.name}-${i}`}
+                                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface/90 px-2.5 py-1 text-xs font-medium text-ink-2 shadow-contact sm:gap-2 sm:px-3 sm:py-1.5 sm:text-[13px]"
+                                >
+                                  <span
+                                    className="size-3.5 shrink-0 rounded-full ring-1 ring-ink/20 ring-offset-2 ring-offset-surface sm:size-4"
+                                    style={{ background: c.hex ?? 'var(--tint)' }}
+                                    aria-hidden
+                                  />
+                                  <span className="max-w-[11rem] truncate">{c.name}</span>
+                                </li>
+                              ))}
+                              {slide.colours.length > 6 ? (
+                                <li className="inline-flex items-center rounded-full border border-line bg-tint/70 px-2.5 py-1 text-xs font-medium text-muted tabular-nums">
+                                  +{slide.colours.length - 6} more
+                                </li>
+                              ) : null}
+                            </ul>
+                          </m.div>
+                        ) : null}
+
+                        {/* 4. Crisp hairline Key Spec Chips (Dimensions, Material, Finish, Warranty — max 4) */}
+                        {slide.highlights.length > 0 ? (
+                          <m.dl
+                            custom={3}
+                            variants={itemVariants}
+                            initial="hidden"
+                            animate="visible"
+                            className="grid grid-cols-2 gap-2 border-t border-line pt-2.5 sm:gap-2.5 sm:pt-4"
+                          >
+                            {slide.highlights.slice(0, 4).map((spec, idx) => (
+                              <div
+                                key={spec.label}
+                                className={cn(
+                                  'rounded-card border border-line bg-surface/85 px-3 py-2 shadow-contact sm:px-3.5 sm:py-2.5',
+                                  idx >= 2 && (visitorQr.on ? 'hidden [@media(min-height:900px)]:sm:block' : 'hidden sm:block'),
+                                )}
+                              >
+                                <dt className="micro truncate text-muted">{spec.label}</dt>
+                                <dd className="mt-0.5 line-clamp-1 text-xs font-semibold text-ink sm:line-clamp-2 sm:text-[13px]">
+                                  {spec.value}
+                                </dd>
+                              </div>
+                            ))}
+                          </m.dl>
+                        ) : null}
+                      </div>
+                      {/* Corner card: its own space under the details from md, over the photo's corner on a phone. */}
+                      {visitorQr.on ? (
+                        <VisitorQrCard
+                          qr={visitorQr}
+                          name={slide.name}
+                          sku={slide.sku}
+                          className="absolute right-2 bottom-[calc(42%+1rem)] md:static md:self-end"
+                        />
                       ) : null}
                     </figcaption>
                   </figure>
@@ -786,7 +901,7 @@ export function KioskPlayer({ userId, slides }: { userId: string; slides: KioskS
 
       {/* Auto-hiding floating glass control capsule */}
       <AnimatePresence>
-        {controlsVisible ? (
+        {controlsVisible || qrSettingsOpen ? (
           <m.div
             key="kiosk-dock"
             data-kiosk-controls
@@ -824,41 +939,45 @@ export function KioskPlayer({ userId, slides }: { userId: string; slides: KioskS
               </p>
             ) : null}
 
+            {qrSettingsOpen ? <VisitorQrSettings value={visitorQr} onSave={saveVisitorQr} onClose={closeQrSettings} /> : null}
+
             <div
               role="group"
               aria-label="Kiosk controls"
-              className="glass flex flex-col items-center gap-1.5 rounded-gallery border border-line/80 p-1.5 shadow-float md:flex-row md:gap-2 md:rounded-full"
+              className="glass flex flex-col items-center gap-1.5 rounded-gallery border border-line/80 p-1.5 shadow-float lg:flex-row lg:gap-2 lg:rounded-full"
             >
               {/* Row / Cluster 1: Brand filter + Speed preset */}
               <div className="flex flex-wrap items-center justify-center gap-1.5">
-                <div role="group" aria-label="Brand filter" translate="no" className="flex items-center rounded-full bg-tint/75 p-0.5">
-                  {BRAND_FILTER_OPTIONS.map((opt) => {
-                    const active = brandFilter === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => {
-                          wakeControls();
-                          selectBrand(opt.value);
-                        }}
-                        className={cn(
-                          'press-sm hit-44 relative isolate inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors sm:h-9 sm:px-3.5',
-                          active ? 'text-on-primary' : 'text-ink-2 hover:text-ink',
-                        )}
-                      >
-                        {active ? (
-                          <m.span layoutId="kiosk-brand-pill" transition={GLIDE} className="absolute inset-0 -z-10 rounded-full bg-primary shadow-sm" aria-hidden />
-                        ) : null}
-                        {opt.dotClass ? (
-                          <span className={cn('size-1.5 rounded-full transition-opacity', opt.dotClass, active && 'opacity-0')} aria-hidden />
-                        ) : null}
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
+                {brandChoice ? (
+                  <div role="group" aria-label="Brand filter" translate="no" className="flex items-center rounded-full bg-tint/75 p-0.5">
+                    {BRAND_FILTER_OPTIONS.map((opt) => {
+                      const active = brandFilter === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => {
+                            wakeControls();
+                            selectBrand(opt.value);
+                          }}
+                          className={cn(
+                            'press-sm hit-44 relative isolate inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors sm:h-9 sm:px-3.5',
+                            active ? 'text-on-primary' : 'text-ink-2 hover:text-ink',
+                          )}
+                        >
+                          {active ? (
+                            <m.span layoutId="kiosk-brand-pill" transition={GLIDE} className="absolute inset-0 -z-10 rounded-full bg-primary shadow-sm" aria-hidden />
+                          ) : null}
+                          {opt.dotClass ? (
+                            <span className={cn('size-1.5 rounded-full transition-opacity', opt.dotClass, active && 'opacity-0')} aria-hidden />
+                          ) : null}
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
 
                 <div role="group" aria-label="Slide interval" className="flex items-center rounded-full bg-tint/75 p-0.5">
                   {KIOSK_SPEED_PRESETS.map((ms) => {
@@ -886,9 +1005,23 @@ export function KioskPlayer({ userId, slides }: { userId: string; slides: KioskS
                     );
                   })}
                 </div>
+
+                <button
+                  type="button"
+                  aria-expanded={qrSettingsOpen}
+                  aria-label={visitorQr.on ? `Visitor QR on, WhatsApp ${formatKioskMobile(visitorQr.phone)}. Change` : 'Set up the visitor QR'}
+                  onClick={() => {
+                    wakeControls();
+                    setQrSettingsOpen((open) => !open);
+                  }}
+                  className="press-sm hit-44 inline-flex h-9 items-center gap-1.5 rounded-full bg-tint/75 px-3 text-xs font-semibold whitespace-nowrap text-ink-2 tabular-nums transition-colors hover:text-ink sm:h-10"
+                >
+                  <QrCode className="size-4" aria-hidden />
+                  {visitorQr.on ? formatKioskMobile(visitorQr.phone) : 'Visitor QR'}
+                </button>
               </div>
 
-              <span className="hidden h-5 w-px bg-line-strong md:block" aria-hidden />
+              <span className="hidden h-5 w-px bg-line-strong lg:block" aria-hidden />
 
               {/* Row / Cluster 2: Transport + Fullscreen + Exit */}
               <div className="flex items-center gap-1">

@@ -43,6 +43,7 @@ export function OnboardingForm({
   userId,
   executives,
   mockMode,
+  gstOff,
   next,
   quick = false,
   channel = 'SHOWROOM',
@@ -50,6 +51,8 @@ export function OnboardingForm({
   userId: string;
   executives: { id: string; full_name: string }[];
   mockMode: boolean;
+  /** No GST provider yet: the GSTIN is only typed and saved, nothing is fetched or filled in. */
+  gstOff: boolean;
   next?: string;
   /** The 30-second capture: name, mobile, type and a note; the profile is completed later. */
   quick?: boolean;
@@ -346,7 +349,7 @@ export function OnboardingForm({
 
         {gstinVisible ? (
           <div className="flex flex-col gap-3.5 rounded-card border border-line bg-tint/35 p-4 sm:p-5">
-            <Field label="GSTIN" error={fieldErrors.gstin || undefined} hint={segment === 'B2B_REGISTERED' ? 'Checks how regularly this dealer files GST returns' : undefined}>
+            <Field label="GSTIN" error={fieldErrors.gstin || undefined} hint={gstOff ? 'GST check is not connected yet. Type the firm name and address yourself.' : segment === 'B2B_REGISTERED' ? 'Checks how regularly this dealer files GST returns' : undefined}>
                 <Input
                   value={gstin}
                   onChange={(e) => {
@@ -363,9 +366,11 @@ export function OnboardingForm({
                   className="h-12 flex-1 text-base tracking-[0.06em] uppercase tabular-nums"
                 />
             </Field>
-            <Button onClick={() => void checkGst()} disabled={gstBusy || !gstinReady} variant="outline">
-              <ShieldCheck /> {gstLabel}
-            </Button>
+            {gstOff ? null : (
+              <Button onClick={() => void checkGst()} disabled={gstBusy || !gstinReady} variant="outline">
+                <ShieldCheck /> {gstLabel}
+              </Button>
+            )}
             {gstError ? (
               <ErrorNotice title="GST check did not finish" onRetry={gstinReady ? () => void checkGst() : undefined}>
                 {gstError}

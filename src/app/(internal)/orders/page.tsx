@@ -13,13 +13,15 @@ import { requirePermission } from '@/lib/auth/session';
 import { getActiveCustomer } from '@/lib/customer-session';
 import { getCustomerDetail } from '@/lib/customers';
 import { formatRupees } from '@/lib/money';
+import { readSearch } from '@/lib/search-cookie';
+import { searchOrders } from './actions';
 import { cn } from '@/lib/utils';
 import { groupByMonth, LedgerPanel, ledgerRow } from '@/components/ledger';
 import { listOrders, ORDER_GROUPS } from '@/lib/orders';
 
 export const metadata: Metadata = { title: 'Orders' };
 
-type Search = { group?: string; q?: string; all?: string };
+type Search = { group?: string; s?: string; all?: string };
 
 const when = (iso: string) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }).format(new Date(iso));
 
@@ -29,10 +31,12 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const activeCustomer = await getActiveCustomer();
   const showAll = sp.all === '1';
   const isolated = Boolean(activeCustomer && !showAll);
+  // The term itself is never in the URL (it can be a mobile number): `?s=1` says to read it back from this person's cookie.
+  const q = sp.s === '1' ? await readSearch('orders', profile.id) : undefined;
 
   const group = sp.group && ORDER_GROUPS[sp.group] ? sp.group : '';
   const [rows, activeDetail] = await Promise.all([
-    listOrders({ group, q: sp.q, ...(isolated && activeCustomer ? { customerId: activeCustomer.customerId } : {}) }, { canViewDp: canAccess(profile, 'view_dp') }),
+    listOrders({ group, q, ...(isolated && activeCustomer ? { customerId: activeCustomer.customerId } : {}) }, { canViewDp: canAccess(profile, 'view_dp') }),
     isolated && activeCustomer && canAccess(profile, 'manage_customers')
       ? getCustomerDetail(activeCustomer.customerId)
       : Promise.resolve(null),
@@ -41,7 +45,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const href = (g: string, override?: { all?: string }) => {
     const p = new URLSearchParams();
     if (g) p.set('group', g);
-    if (sp.q) p.set('q', sp.q);
+    if (q) p.set('s', '1');
     const allVal = override ? override.all : showAll ? '1' : undefined;
     if (allVal) p.set('all', allVal);
     const qs = p.toString();
@@ -50,7 +54,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
 
   const activeName = activeCustomer ? activeCustomer.business_name || activeCustomer.full_name : '';
   const cust = activeDetail?.customer ?? null;
-  const emptyCustomerOrders = Boolean(isolated && activeCustomer && rows.length === 0 && !group && !sp.q);
+  const emptyCustomerOrders = Boolean(isolated && activeCustomer && rows.length === 0 && !group && !q);
 
   return (
     <div className="flex flex-col gap-6 pb-24 lg:pb-10">
@@ -154,7 +158,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
             </section>
           ) : null}
 
-          {/* One filter bar: status chips and search. Plain links + GET, so the URL keeps group / q / all. */}
+          {/* One filter bar: status chips and search. The URL keeps group / all; the typed term goes by POST. */}
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <PillLinks
               label="Order status"
@@ -162,14 +166,15 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               current={group}
               items={[{ key: '', label: 'All', href: href('') }, ...Object.entries(ORDER_GROUPS).map(([k, v]) => ({ key: k, label: v.label, href: href(k) }))]}
             />
-            <form method="get" role="search" className="relative min-w-0 md:w-72 lg:w-96">
+            <form action={searchOrders} role="search" className="relative min-w-0 md:w-72 lg:w-96">
               {group ? <input type="hidden" name="group" value={group} /> : null}
               {showAll ? <input type="hidden" name="all" value="1" /> : null}
               <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" aria-hidden />
               <Input
                 type="search"
                 name="q"
-                defaultValue={sp.q}
+                key={q ?? ''}
+                defaultValue={q}
                 enterKeyHint="search"
                 placeholder={isolated ? 'Search QT / PI number…' : 'Customer, business or mobile…'}
                 aria-label={isolated ? 'Search by document number' : 'Search by customer'}
@@ -191,10 +196,10 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                 </div>
               </div>
             ) : (
-              group || sp.q ? (
+              group || q ? (
                 <EmptyState
                   icon={<SearchX />}
-                  title={sp.q ? `No orders match “${sp.q}”.` : 'No orders with these filters'}
+                  title={q ? `No orders match “${q}”.` : 'No orders with these filters'}
                   actions={
                     <Link href="/orders" className={buttonVariants()}>
                       Clear filters

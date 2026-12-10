@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Loader2, Move } from 'lucide-react';
-import { focalPosition, heroStageHeight, type HeroBreakpoint } from '@/lib/catalogue-shared';
+import { focalPosition, heroShowsWhole, heroStageHeight, type HeroBreakpoint } from '@/lib/catalogue-shared';
 import { cn } from '@/lib/utils';
 import type { BannerSlideItem } from './banner-manager';
 
@@ -170,6 +170,10 @@ function Framer({
   }
 
   const url = slide.kind === 'video' ? slide.posterUrl : slide.url;
+  // As on Home: below 1280px a wide banner is shown whole, so there the point only shows on the desktop preview.
+  const whole = !desktop && heroShowsWhole(slide);
+  const media = cn('pointer-events-none relative size-full', whole ? cn('object-contain', bp === 'phone' && 'object-top') : 'object-cover');
+  const position = whole ? undefined : { objectPosition: focalPosition(pos) };
 
   return (
     <>
@@ -218,10 +222,11 @@ function Framer({
           style={{ aspectRatio: `${screen.width} / ${height}` }}
           className="relative w-full touch-none overflow-hidden bg-tint select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
         >
+          {whole && url ? <img src={url} alt="" aria-hidden draggable={false} className="pointer-events-none absolute inset-0 size-full scale-110 object-cover opacity-60 blur-2xl" /> : null}
           {url ? (
-            <img src={url} alt="" width={slide.w} height={slide.h} draggable={false} className="pointer-events-none size-full object-cover" style={{ objectPosition: focalPosition(pos) }} />
+            <img src={url} alt="" width={slide.w} height={slide.h} draggable={false} className={media} style={position} />
           ) : (
-            <video src={slide.url} muted playsInline preload="metadata" aria-hidden className="pointer-events-none size-full object-cover" style={{ objectPosition: focalPosition(pos) }} />
+            <video src={slide.url} muted playsInline preload="metadata" aria-hidden className={media} style={position} />
           )}
 
           {!showBar ? (
@@ -284,7 +289,7 @@ function Framer({
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-ink">Adjust visible area</p>
-          <p className="text-xs text-muted">Drag the pin or tap the photo to shift up or down.</p>
+          <p className="text-xs text-muted">{whole ? 'Shown whole at this size. The point sets the desktop crop.' : 'Drag the pin or tap the photo to shift up or down.'}</p>
         </div>
         <div className="flex items-center gap-2">
           <p role="status" className={cn('inline-flex min-w-20 items-center justify-end gap-1.5 text-xs font-semibold', status.state === 'error' ? 'text-danger' : status.state === 'saved' ? 'text-ok' : 'text-muted')}>

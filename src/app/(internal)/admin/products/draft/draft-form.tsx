@@ -131,7 +131,7 @@ function DraftEditor({
   return (
     <FormProvider {...form}>
       <AutoSkuContext.Provider value={autoSku}>
-        <form ref={formRef} onSubmit={submit} className="fast-entry flex flex-col gap-4 pb-28" noValidate>
+        <form ref={formRef} onSubmit={submit} className="fast-entry flex flex-col gap-4" noValidate>
           <EntryPanel>
             <EntrySection title="Product">
               <CoreFields categorySuggestions={categorySuggestions} sku autoSku autoFocus />
