@@ -575,3 +575,7 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Staff `/catalogue` and `/dealer/catalogue`: the button reads only the next batch through a server action and appends it; no navigation, skeleton or scroll jump; Back returns to the same depth and spot
 - [x] Checked in a browser on a production build against a fake Supabase endpoint: Digital Marketing (Show MRP off / on), retail and B2B visits, Present mode, dealer (prices shown / hidden), filter resets; `typecheck`, `lint`, `build` exit 0
 - [ ] On a real phone and tablet against Cloud: tap Show more twice, open a product, tap Back
+
+## Password open on step 2 of staff sign-in (UI only, 2026-12-10)
+- [x] `/login` keeps two steps (ID only, then password); step 2 shows the focused password box even with a passkey, Face ID / fingerprint above it; "Use password instead" removed. `/owner/login` is one screen and unchanged
+- [ ] On a real tablet and phone: Face ID unlock, a scanned ID card, password autofill

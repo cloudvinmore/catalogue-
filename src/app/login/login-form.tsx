@@ -16,8 +16,8 @@ import { signIn, type SignInState } from './actions';
 type Greeting = { employee_code: string; first_name: string; designation?: string | null; hasPasskey: boolean; department?: string | null; avatarUrl?: string | null };
 
 /**
- * Staff and manager portal. Scan the ID card (barcode or QR) or type the ID (IN… or VN…), then unlock with Face ID /
- * fingerprint when this person has set it up, otherwise with the password. An ID alone never signs anyone in.
+ * Staff and manager portal. Scan the ID card (barcode or QR) or type the ID (IN… or VN…), then sign in with the password,
+ * or with Face ID / fingerprint when this person has set it up. An ID alone never signs anyone in.
  * There is deliberately no link to the owner door: an owner ID here gets the same "no active account" answer as an unknown one.
  */
 export function LoginForm({ next }: { next: string }) {
@@ -34,7 +34,6 @@ export function LoginForm({ next }: { next: string }) {
   const [typedAfter, setTypedAfter] = useState<SignInState | null>(null);
   const passwordError = state.error && typedAfter !== state ? state.error : null;
   const [bio, setBio] = useState(false); // biometrics usable on this device
-  const [showPassword, setShowPassword] = useState(false);
   const [bioBusy, setBioBusy] = useState(false);
   const [bioError, setBioError] = useState<string | null>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -66,9 +65,7 @@ export function LoginForm({ next }: { next: string }) {
       if (!body.found) return notFound();
       setCode(body.employee_code);
       setGreeting(body);
-      setShowPassword(!(body.hasPasskey && bio));
       setBioError(null);
-      if (!(body.hasPasskey && bio)) setTimeout(() => passwordRef.current?.focus(), 50);
     });
   }
 
@@ -95,8 +92,7 @@ export function LoginForm({ next }: { next: string }) {
     }
     setBioBusy(false);
     setBioError(res.error);
-    setShowPassword(true);
-    setTimeout(() => passwordRef.current?.focus(), 50);
+    passwordRef.current?.focus();
   }
 
   const scanHint = isProductScan ? (
@@ -193,45 +189,47 @@ export function LoginForm({ next }: { next: string }) {
       </div>
 
       {canUnlock ? (
-        <Button size="lg" onClick={unlock} disabled={bioBusy}>
+        <Button size="lg" className="px-3" onClick={unlock} disabled={bioBusy}>
           {bioBusy ? <Loader2 className="animate-spin" /> : <Fingerprint />} Unlock with Face ID / Fingerprint
         </Button>
       ) : null}
       {bioError ? <Alert tone="error">{bioError}</Alert> : null}
 
-      {showPassword ? (
-        <form action={formAction} className="flex flex-col gap-4">
-          <input type="hidden" name="employee_code" value={greeting.employee_code} />
-          {safeNext ? <input type="hidden" name="next" value={safeNext} /> : null}
-          <input type="hidden" name="portal" value="staff" />
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="password">Password</Label>
-            <PasswordInput
-              ref={passwordRef}
-              id="password"
-              name="password"
-              autoComplete="current-password"
-              required
-              onChange={() => setTypedAfter(state)}
-              aria-invalid={passwordError ? true : undefined}
-              aria-describedby={passwordError ? 'password-error' : undefined}
-              className="h-12 text-base"
-            />
-            {passwordError ? (
-              <p id="password-error" role="alert" className="text-xs font-medium text-danger">
-                {passwordError}
-              </p>
-            ) : null}
-          </div>
-          <Button type="submit" size="lg" variant={canUnlock ? 'outline' : 'default'} disabled={signingIn}>
-            {signingIn ? <Loader2 className="animate-spin" /> : null} Sign in with password
-          </Button>
-        </form>
-      ) : (
-        <Button variant="ghost" onClick={() => setShowPassword(true)}>
-          Use password instead
+      {canUnlock ? (
+        <div className="flex items-center gap-3">
+          <span className="h-px flex-1 bg-line" /> <span className="micro text-muted">or</span> <span className="h-px flex-1 bg-line" />
+        </div>
+      ) : null}
+
+      <form action={formAction} className="flex flex-col gap-4">
+        <input type="hidden" name="employee_code" value={greeting.employee_code} />
+        {safeNext ? <input type="hidden" name="next" value={safeNext} /> : null}
+        <input type="hidden" name="portal" value="staff" />
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="password">Password</Label>
+          <PasswordInput
+            ref={passwordRef}
+            id="password"
+            name="password"
+            autoComplete="current-password"
+            autoFocus
+            enterKeyHint="go"
+            required
+            onChange={() => setTypedAfter(state)}
+            aria-invalid={passwordError ? true : undefined}
+            aria-describedby={passwordError ? 'password-error' : undefined}
+            className="h-12 text-base"
+          />
+          {passwordError ? (
+            <p id="password-error" role="alert" className="text-xs font-medium text-danger">
+              {passwordError}
+            </p>
+          ) : null}
+        </div>
+        <Button type="submit" size="lg" variant={canUnlock ? 'outline' : 'default'} disabled={signingIn}>
+          {signingIn ? <Loader2 className="animate-spin" /> : null} Sign in
         </Button>
-      )}
+      </form>
 
       <Button
         variant="ghost"

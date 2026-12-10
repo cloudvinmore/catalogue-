@@ -182,7 +182,8 @@ Each action has one obvious home per viewport:
   the palette; a bottom scrim keeps the serif name (VESLA spaced caps, Wonderwud serif) and tagline on `on-scrim` at AA. A `glass-scrim`
   piece count sits top left, an Explore pill at the foot. Hover: lift 6px, accent glow, photo to 105% over 1.4s. Photo URLs and counts
   only, never a price.
-- **Sign-in doors**: the INDFURN wordmark, caption and card arrive once (`door-in`); the owner door's double mat is brass (`gold` 45% / 25%), the staff door's a neutral hairline.
+- **Sign-in doors**: the INDFURN wordmark, caption and card arrive once (`door-in`); the owner door's double mat is brass (`gold` 45% / 25%), the staff door's a neutral hairline. The staff door is two steps: the ID alone, then the password, open and focused,
+  with Face ID / fingerprint above it when that person has set it up. Neither way is hidden behind a toggle.
 - **Dock**: `glass` + `shadow-float`, `gallery` radius, inset 12px from the screen edges (a centred pill from `lg`). The active tab sits on a soft capsule
   (`primary` at 9% + `shadow-sheen`) that glides between tabs; its icon takes `primary`, its label stays `ink` (AA over any content).
 - **Page back link** (`components/page-back-link.tsx`): a quiet pill (thin chevron 1.75 + the parent's name, `ink-2`, 40px with a
