@@ -3,7 +3,8 @@
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
-import { endDeviceSession } from '@/lib/device/lock';
+import { endDeviceSession, readDeviceKey } from '@/lib/device/lock';
+import { sharedTabletState } from '@/lib/device/shared-tablet';
 import { passwordSignIn } from '@/lib/auth/password-sign-in';
 import { EMPLOYEE_CODE_RE, employeeEmail, normalizeEmployeeCode } from '@/lib/auth/employee';
 import { effectivePermissions, getHomeRouteForUser } from '@/lib/auth/permissions';
@@ -59,9 +60,15 @@ export async function signIn(_prev: SignInState, formData: FormData): Promise<Si
   redirect(target);
 }
 
+/** An owner session on a shared showroom tablet: such a browser is never sent to the owner door. */
+async function ownerOnSharedTablet(role: string | undefined): Promise<boolean> {
+  return role === 'super_admin' && (await sharedTabletState(await readDeviceKey())) === true;
+}
+
 /**
- * The owner returns to the owner door (like Lock now), everyone else to the staff door. The role is read from the
- * session BEFORE it ends; nothing from the client decides the target, so staff can never be sent to /owner/login.
+ * The owner returns to the owner door (like Lock now), everyone else to the staff door, as does the owner on a shared
+ * showroom tablet. The role is read from the session BEFORE it ends; nothing from the client decides the target, so staff
+ * can never be sent to /owner/login.
  */
 export async function signOut() {
   const { profile, deviceBlocked } = await readSession();
@@ -72,7 +79,7 @@ export async function signOut() {
   await supabase.auth.signOut();
   await deactivateVisit();
   await clearPresentMode();
-  redirect(profile?.role === 'super_admin' ? OWNER_LOGIN_PATH : STAFF_LOGIN_PATH);
+  redirect(profile?.role === 'super_admin' && !(await ownerOnSharedTablet(profile.role)) ? OWNER_LOGIN_PATH : STAFF_LOGIN_PATH);
 }
 
 /**
@@ -87,5 +94,5 @@ export async function lockSession(path: string, reason: LockReason = 'idle'): Pr
   const supabase = await createClient();
   await endDeviceSession(supabase);
   await supabase.auth.signOut({ scope: 'local' });
-  return { redirect: lockTarget(profile?.role, typeof path === 'string' ? path : '/', reason === 'manual' ? 'manual' : 'idle') };
+  return { redirect: lockTarget(profile?.role, typeof path === 'string' ? path : '/', reason === 'manual' ? 'manual' : 'idle', await ownerOnSharedTablet(profile?.role)) };
 }

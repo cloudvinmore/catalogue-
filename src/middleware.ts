@@ -7,6 +7,9 @@ import { safeNextPath } from '@/lib/utils';
 import { contentSecurityPolicy } from '@/lib/csp';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 import { PRESENT_COOKIE, PRESENT_EXPIRED_PATH, parsePresentCookie, presentAllows } from '@/lib/present-shared';
+import { OWNER_LOGIN_PATH, OWNER_MANIFEST_PATH, staffDoorInstead } from '@/lib/auth/portal';
+import { DEVICE_COOKIE } from '@/lib/device/device-cookie';
+import { sharedTabletState } from '@/lib/device/shared-tablet';
 
 /** A picture file at the root of public/ (never a page or an API path). */
 const PUBLIC_PICTURE = /^\/[^/]+\.(jpe?g|png|webp)$/i;
@@ -118,6 +121,19 @@ async function handle(request: NextRequest): Promise<NextResponse> {
     const card = NextResponse.next({ request });
     card.headers.set('Cache-Control', 'private, no-store');
     return card;
+  }
+  // A paired showroom tablet never sees the owner door or its installable app, whoever is signed in on it. This is the one
+  // database read middleware makes, and only on these two paths. A POST goes on to the sign-in action, which refuses with words.
+  const path = request.nextUrl.pathname;
+  if ((path === OWNER_LOGIN_PATH && (request.method === 'GET' || request.method === 'HEAD')) || path === OWNER_MANIFEST_PATH) {
+    const tablet = await sharedTabletState(request.cookies.get(DEVICE_COOKIE)?.value);
+    // Cannot tell: the manifest fails closed (a browser simply asks again later), the page is left to its own check.
+    if (path === OWNER_MANIFEST_PATH && tablet !== false) return new NextResponse(null, { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
+    if (path === OWNER_LOGIN_PATH && tablet) {
+      const redirect = redirectTo(request, staffDoorInstead((name) => request.nextUrl.searchParams.get(name)));
+      redirect.headers.set('Cache-Control', 'private, no-store');
+      return redirect;
+    }
   }
   let response = NextResponse.next({ request });
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

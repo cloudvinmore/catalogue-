@@ -7,6 +7,7 @@ import { deactivateVisit } from '@/lib/customer-session';
 import { clearPresentMode } from '@/lib/present';
 import { sessionIdOf } from '@/lib/device/device-key';
 import { deleteSession, logBlock, readDeviceKey } from '@/lib/device/lock';
+import { sharedTabletState } from '@/lib/device/shared-tablet';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 
@@ -38,9 +39,10 @@ export async function GET() {
       sessionId ? admin.from('auth_device_sessions').select('session_id').eq('session_id', sessionId).maybeSingle() : null,
     ]);
     const dealer = isDealerRole(profile?.role);
-    if (profile?.role === 'super_admin') door = OWNER_LOGIN_PATH;
-    else if (dealer) door = DEALER_LOGIN_PATH;
     const cookie = await readDeviceKey();
+    // Never the owner door on a shared showroom tablet.
+    if (profile?.role === 'super_admin') door = (await sharedTabletState(cookie)) === true ? STAFF_LOGIN_PATH : OWNER_LOGIN_PATH;
+    else if (dealer) door = DEALER_LOGIN_PATH;
     await logBlock({
       profileId: user.id,
       employeeCode: profile?.employee_code ?? null,

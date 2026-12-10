@@ -1,7 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
 import { BrandThemeSync } from '@/components/brand-theme-sync';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
 import { canAccess } from '@/lib/auth/permissions';
@@ -25,9 +23,6 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
       <BrandThemeSync theme="default" override />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <Link href="/catalogue" className="-my-1 mb-2 inline-flex h-10 items-center gap-1.5 rounded-full pr-3 text-xs font-medium text-muted transition-colors hover:text-ink">
-            <ArrowLeft className="size-4" aria-hidden /> Catalogue
-          </Link>
           <h1 className="page-title">Compare products</h1>
           <p className="mt-1 text-sm text-muted">Side-by-side view of specifications, finishes{viewer.priced ? ', and pricing' : ''}.</p>
         </div>

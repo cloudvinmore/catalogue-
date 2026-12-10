@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
 import { ProductQrPrint, type QrPrintItem } from '@/components/product-qr-print';
 import { OrderStatusBadge } from '@/components/order-status-badge';
 import { SegmentBadge } from '@/components/customer-badges';
@@ -55,10 +54,6 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
   return (
     <div className="flex flex-col gap-6 pb-24 lg:pb-10">
-      <Link href="/orders" className="-my-1 inline-flex items-center gap-1.5 self-start rounded-full py-1 pr-3 text-[13px] font-semibold text-muted transition-colors hover:text-ink">
-        <ArrowLeft className="size-4" /> Orders
-      </Link>
-
       {mismatch && activeName ? (
         <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-accent/35 bg-accent/[0.08] px-4 py-3 text-sm">
           <p className="text-ink">

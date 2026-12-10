@@ -2,6 +2,9 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getHomeRouteForUser } from '@/lib/auth/permissions';
 import { readSession } from '@/lib/auth/session';
+import { staffDoorInstead } from '@/lib/auth/portal';
+import { readDeviceKey } from '@/lib/device/lock';
+import { sharedTabletState } from '@/lib/device/shared-tablet';
 import { safeNextPath } from '@/lib/utils';
 import { DoorFrame } from '@/components/door-frame';
 import { LockedNote } from '@/components/locked-note';
@@ -17,7 +20,10 @@ export const metadata: Metadata = { title: 'Sign in', robots: { index: false, fo
  * error message in the app points here. The server refuses every non-owner account with the generic sign-in error.
  */
 export default async function OwnerLoginPage({ searchParams }: { searchParams: Promise<{ next?: string; locked?: string; expired?: string; device?: string }> }) {
-  const { next, locked, expired, device } = await searchParams;
+  const query = await searchParams;
+  const { next, locked, expired, device } = query;
+  // A shared showroom tablet never renders this door (middleware redirects first; checked again here).
+  if (await sharedTabletState(await readDeviceKey())) redirect(staffDoorInstead((name) => query[name]));
   const { profile, deviceBlocked } = await readSession();
   if (deviceBlocked && device !== 'blocked') redirect('/auth/device-check');
   if (profile) redirect(profile.role === 'super_admin' ? safeNextPath(next, getHomeRouteForUser(profile)) : getHomeRouteForUser(profile));

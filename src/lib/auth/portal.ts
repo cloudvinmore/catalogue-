@@ -18,6 +18,20 @@ const PORTAL_ROLES: Record<Portal, readonly UserRole[]> = {
 export const OWNER_LOGIN_PATH = '/owner/login';
 export const STAFF_LOGIN_PATH = '/login';
 export const DEALER_LOGIN_PATH = '/dealer/login';
+export const OWNER_MANIFEST_PATH = '/owner/manifest.webmanifest';
+
+/**
+ * Where a shared showroom tablet goes instead of the owner door: the staff door, keeping only the "why you are here" note.
+ * `next` is dropped: it came from an owner screen.
+ */
+export function staffDoorInstead(param: (name: 'locked' | 'expired' | 'device') => string | null | undefined): string {
+  const kept = new URLSearchParams();
+  for (const name of ['locked', 'expired', 'device'] as const) {
+    const value = param(name);
+    if (value) kept.set(name, value);
+  }
+  return kept.size ? `${STAFF_LOGIN_PATH}?${kept}` : STAFF_LOGIN_PATH;
+}
 
 export function roleAllowedInPortal(portal: Portal, role: string | null | undefined): boolean {
   return (PORTAL_ROLES[portal] as readonly string[]).includes(role ?? '');

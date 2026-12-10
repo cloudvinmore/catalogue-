@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ArrowLeft, ShieldCheck } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import { BrandThemeSync } from '@/components/brand-theme-sync';
 import { canAccess, canWorkOrders, isDigitalMarketing } from '@/lib/auth/permissions';
 import { getViewer, lockedBrands } from '@/lib/catalogue';
@@ -52,13 +52,11 @@ export default async function LookbookPage({ searchParams }: { searchParams: Pro
 
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <Link
-            href={customerPrefill && sp.customerId ? `/customers/${customerPrefill.id}` : '/catalogue'}
-            className="-my-1 mb-2 inline-flex h-10 items-center gap-1.5 rounded-full pr-3 text-xs font-medium text-muted transition-colors hover:text-ink"
-          >
-            <ArrowLeft className="size-4" aria-hidden />
-            {customerPrefill && sp.customerId ? `Back to ${customerPrefill.displayName}` : 'Catalogue'}
-          </Link>
+          {customerPrefill && sp.customerId ? (
+            <Link href={`/customers/${customerPrefill.id}`} className="-my-1 mb-2 inline-flex h-11 items-center rounded-full pr-3 text-xs font-medium text-muted transition-colors hover:text-ink">
+              For {customerPrefill.displayName}
+            </Link>
+          ) : null}
           <h1 className="page-title">Lookbook PDF</h1>
           <p className="mt-1.5 max-w-2xl text-sm text-muted">
             Up to {LOOKBOOK_MAX_PRODUCTS} pieces with photos, colours and specifications, in one PDF for WhatsApp.

@@ -22,7 +22,7 @@ const HELP: [string, string][] = [
   ['dp_price / mrp_price', 'Required. Numbers only, no ₹ needed. MRP must not be below DP.'],
   ['gst_rate', 'Optional, default 18. One of 0, 5, 12, 18, 28.'],
   ['pieces_per_set', 'Optional, default 1. e.g. 6 for a carton of 6 chairs.'],
-  ['availability', 'Optional: Ready stock or Made to order.'],
+  ['availability', 'Optional: Ready stock, Made to order or Limited stock.'],
   ['moq, packing', 'Optional, e.g. "6 Nos" and "Set of 6 · 2 Boxes".'],
   ['frame_material, leg_base, dimensions, finish, weight, warranty, manufacturer', 'Optional specifications (an older material column still works as frame material). Blank warranty and manufacturer show the standard wording. No prices: price-free staff see these.'],
   ['is_active', 'Optional yes/no, default yes.'],

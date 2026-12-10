@@ -1,4 +1,5 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
 import { createClient } from '@/lib/supabase/server';
 import { assertPriceFree, guardPricePayload } from '@/lib/price-guard';
 import { sanitizeSearch } from '@/lib/products';
@@ -81,33 +82,51 @@ async function variantMatches(supabase: Awaited<ReturnType<typeof createClient>>
   return (data ?? []) as { product_id: string; variant_sku: string }[];
 }
 
-export type DealerQuery = { brand?: Brand | null; q?: string; category?: string; limit: number };
+/** `offset` / `withTotal`: "Show more" reads only the next batch, and how many there are in all. */
+export type DealerQuery = { brand?: Brand | null; q?: string; category?: string; limit: number; offset?: number; withTotal?: boolean };
+
+/**
+ * What `/dealer/catalogue` lists for its address, for the page and for "Show more". A brand outside the firm's list is dropped.
+ * `scope` names the login, whether prices are on, the firm's brands and the filters: loaded batches are kept only while it stays.
+ */
+export function dealerListing(viewer: DealerViewer, params: { brand?: string; q?: string; category?: string }) {
+  const { me, org } = viewer.context;
+  const brand = org.allowed_brands.find((b) => b === params.brand) ?? null;
+  const q = (typeof params.q === 'string' ? params.q : '').slice(0, 60).trim();
+  const category = (typeof params.category === 'string' ? params.category : '').slice(0, 60);
+  const scope = createHash('sha256')
+    .update(JSON.stringify([me.code, viewer.showPrices, org.allowed_brands, brand, q, category]))
+    .digest('base64url')
+    .slice(0, 22);
+  return { brand, q, category, scope };
+}
 
 /** Newest first. Brands outside the firm's list are absent from the view, so `brand` can only narrow. */
-export async function listDealerCatalogue(viewer: DealerViewer, query: DealerQuery): Promise<{ cards: DealerCard[]; hasMore: boolean }> {
+export async function listDealerCatalogue(viewer: DealerViewer, query: DealerQuery): Promise<{ cards: DealerCard[]; hasMore: boolean; total: number }> {
   const supabase = await createClient();
+  const offset = query.offset ?? 0;
   const run = async (term: string) => {
     const matches = term ? await variantMatches(supabase, term) : [];
-    let q = supabase
-      .from('dealer_products')
-      .select(columns(viewer, CARD_COLS))
-      .order('updated_at', { ascending: false })
-      .order('name')
-      .order('id')
-      .limit(query.limit + 1);
-    if (query.brand) q = q.eq('brand', query.brand);
-    if (query.category) q = q.contains('categories', [query.category]);
-    if (term) q = q.or(searchFilter(term, matches.map((m) => m.product_id)));
-    const { data, error } = await q;
-    if (error) throw new Error(error.message);
-    return (data ?? []) as unknown as Row[];
+    // The rows and the count are narrowed by the same filters.
+    const matching = (cols: string, options?: { count: 'exact'; head: true }) => {
+      let q = supabase.from('dealer_products').select(cols, options);
+      if (query.brand) q = q.eq('brand', query.brand);
+      if (query.category) q = q.contains('categories', [query.category]);
+      if (term) q = q.or(searchFilter(term, matches.map((m) => m.product_id)));
+      return q;
+    };
+    // One row more than asked says whether there is more.
+    const slice = matching(columns(viewer, CARD_COLS)).order('updated_at', { ascending: false }).order('name').order('id').range(offset, offset + query.limit);
+    const [{ data, error }, counted] = await Promise.all([slice, query.withTotal ? matching('id', { count: 'exact', head: true }) : null]);
+    if (error || counted?.error) throw new Error((error ?? counted!.error)!.message);
+    return { rows: (data ?? []) as unknown as Row[], total: counted?.count ?? null };
   };
   const term = sanitizeSearch(query.q);
-  let rows = await run(term);
-  const alt = term && !rows.length ? alternateSearch(term) : null;
-  if (alt) rows = await run(alt);
+  let found = await run(term);
+  const alt = term && (found.total ?? found.rows.length) === 0 ? alternateSearch(term) : null;
+  if (alt) found = await run(alt);
 
-  const page = rows.slice(0, query.limit);
+  const page = found.rows.slice(0, query.limit);
   const variants = await variantsOf(supabase, page.map((r) => r.id));
   const urls = await signDealerImages(page.map((r) => heroPath(variants.get(r.id))).filter((p): p is string => !!p));
 
@@ -125,7 +144,7 @@ export async function listDealerCatalogue(viewer: DealerViewer, query: DealerQue
     if (price) card.price = price;
     return card;
   });
-  return { cards: guardPricePayload(cards, dealerPayloadAccess(viewer), 'dealer catalogue'), hasMore: rows.length > query.limit };
+  return { cards: guardPricePayload(cards, dealerPayloadAccess(viewer), 'dealer catalogue'), hasMore: found.rows.length > query.limit, total: found.total ?? offset + page.length };
 }
 
 /** Categories of what this dealer can see (optionally one brand), most pieces first. */

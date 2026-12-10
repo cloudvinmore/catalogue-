@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { OWNER_MANIFEST_PATH } from '@/lib/auth/portal';
 
 /**
  * The owner door links its own manifest and icons (replacing the staff ones from the root layout), so "Install" on Android /
@@ -6,7 +7,9 @@ import type { Metadata } from 'next';
  * app links this manifest; the staff manifest never names the owner door.
  */
 export const metadata: Metadata = {
-  manifest: '/owner/manifest.webmanifest',
+  // Linked by hand below: Next's own tag sends no cookies, and the manifest route must see the device cookie to refuse a
+  // shared showroom tablet.
+  manifest: null,
   applicationName: 'INDFURN Owner',
   appleWebApp: { capable: true, statusBarStyle: 'default', title: 'INDFURN Owner' },
   icons: {
@@ -16,5 +19,10 @@ export const metadata: Metadata = {
 };
 
 export default function OwnerLoginLayout({ children }: { children: React.ReactNode }) {
-  return children;
+  return (
+    <>
+      <link rel="manifest" href={OWNER_MANIFEST_PATH} crossOrigin="use-credentials" />
+      {children}
+    </>
+  );
 }

@@ -3,13 +3,32 @@ import { ImageOff } from 'lucide-react';
 import { DealerPriceLine } from '@/components/dealer/dealer-price';
 import { BrandBadge } from '@/components/ui/badge';
 import type { DealerCard } from '@/lib/dealer/catalogue';
+import { cn } from '@/lib/utils';
 
 /** A dealer catalogue tile: photo, name, price if there is one, finish dots. No shortlist, no product code. */
-export function DealerProductCard({ card, eager = false, showBrand = false }: { card: DealerCard; eager?: boolean; showBrand?: boolean }) {
+export function DealerProductCard({
+  card,
+  eager = false,
+  showBrand = false,
+  virtualize = true,
+  rise,
+}: {
+  card: DealerCard;
+  eager?: boolean;
+  showBrand?: boolean;
+  /** False where Back must land on the same spot: a skipped card is only a 300px guess. */
+  virtualize?: boolean;
+  /** Position in its batch: the tile rises into place, staggered. */
+  rise?: number;
+}) {
   const shown = card.swatches.slice(0, 5);
   const extra = card.swatches.length - shown.length;
   return (
-    <Link href={`/dealer/products/${card.id}`} className="press group flex w-full flex-col [contain-intrinsic-size:auto_300px] [content-visibility:auto]">
+    <Link
+      href={`/dealer/products/${card.id}`}
+      className={cn('press group flex w-full flex-col', virtualize && '[contain-intrinsic-size:auto_300px] [content-visibility:auto]', rise !== undefined && 'card-rise')}
+      style={rise === undefined ? undefined : ({ '--i': rise } as React.CSSProperties)}
+    >
       <span className="relative block aspect-square overflow-hidden rounded-panel bg-tint shadow-contact after:pointer-events-none after:absolute after:inset-0 after:rounded-panel after:ring-1 after:ring-black/10 after:ring-inset">
         {card.heroUrl ? (
           <img src={card.heroUrl} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" className="size-full object-cover object-[50%_82%]" />

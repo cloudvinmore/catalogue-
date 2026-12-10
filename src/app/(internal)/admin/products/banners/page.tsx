@@ -1,6 +1,4 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { MEDIA_ACCESS } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
@@ -22,9 +20,6 @@ export default async function HomeBannersPage() {
 
   return (
     <div className="flex flex-col gap-4 pb-24 lg:pb-10">
-      <Link href="/admin/products" className="inline-flex items-center gap-1.5 self-start rounded-full py-1 pr-3 text-sm font-medium text-muted hover:text-ink">
-        <ArrowLeft className="size-4" /> Products
-      </Link>
       <h1 className="page-title">Home banners</h1>
       <BannerManager initialSlides={initialSlides} initialDelayMs={normalized.delayMs} />
     </div>

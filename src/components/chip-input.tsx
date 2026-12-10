@@ -38,20 +38,21 @@ export function ChipInput({
   return (
     <div
       className={cn(
-        'flex min-h-10 flex-wrap items-center gap-1.5 rounded-field border border-line bg-surface px-2 py-1.5 focus-within:outline-2 focus-within:outline-accent-strong',
+        'flex min-h-11 flex-wrap items-center gap-1.5 rounded-panel border border-field bg-surface px-3 py-1.5 focus-within:border-primary',
         invalid && 'border-danger',
       )}
     >
       {value.map((chip) => (
         <span key={chip} className="inline-flex items-center gap-1 rounded-tag bg-paper px-2 py-0.5 text-sm">
           {chip}
-          <button type="button" aria-label={`Remove ${chip}`} onClick={() => onChange(value.filter((v) => v !== chip))} className="text-muted hover:text-ink">
+          <button type="button" aria-label={`Remove ${chip}`} onClick={() => onChange(value.filter((v) => v !== chip))} className="hit-44 text-muted hover:text-ink">
             <X className="size-3.5" />
           </button>
         </span>
       ))}
       <input
         id={id}
+        aria-invalid={invalid || undefined}
         list={suggestions.length ? listId : undefined}
         value={draft}
         placeholder={value.length ? '' : placeholder}

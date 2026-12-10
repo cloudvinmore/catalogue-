@@ -545,3 +545,24 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] 036 pasted on Supabase Cloud and its check row read back (`marketing_mrp_expect_true`, `marketing_dp_expect_false`)
 - [ ] Owner switches VN1011 from Sales staff to Digital Marketing in `/admin/employees` (live check 2026-12-10: still priced)
 - [ ] Not verified (no browser pass): a Digital Marketing login with Show MRP off and on; add a colour, rename one, save tags; QR label and QR studio; blocked URLs
+
+## Fast-entry product forms (UI only, 2026-12-10)
+- [x] No form-wide re-render while typing (product, media, draft); draft autosave debounced without watching the form
+- [x] Three-section layout, brand and availability pills, auto SKU on new products, colour presets, tag picker, compact photo strip, "Save & add another"
+- [x] "Limited stock" added to the availability choices (`src/lib/specs.ts`; no SQL change)
+- [ ] Not verified signed in: a real save, "Save & add another", photo upload to Cloud, the pending-page editor
+
+## No owner door on a shared showroom tablet (2026-12-10, no SQL)
+- [x] Middleware + page send `/owner/login` to `/login` on a paired shared tablet; owner manifest 404 there; owner password / passkey sign-in refused; sign-out, lock and device-check go to `/login`; pairing line on `/admin/devices`
+- [x] Checked on a production build against a fake Supabase endpoint (tablet, personal phone, no cookie, failed lookup) and the sign-in refusal in a script; `typecheck`, `lint`, `build` exit 0
+- [ ] On the real tablet: delete the "INDFURN Owner" app, open `/login`, install the Staff app, check it opens the staff door (pair again inside the installed app on an iPad); on the owner's phone and PC check the Owner app still installs and locks to the owner door
+
+## Corner Back button for the installed app (UI only, 2026-12-10)
+- [x] Back in the staff top bar, Present bar (products only) and dealer header; duplicate page back links removed
+- [x] Checked with a temporary public page: no clipping at 360 to 1280px, step back, reload, forward and cold-load fallback; `typecheck`, `lint`, `build` exit 0
+- [ ] On the real tablets and phones, signed in: tap Back through catalogue, product, customer, order and pending screens, in Present mode and in a dealer login
+
+## "Show more products" appends in place (2026-12-10, no SQL)
+- [x] Staff `/catalogue` and `/dealer/catalogue`: the button reads only the next batch through a server action and appends it; no navigation, skeleton or scroll jump; Back returns to the same depth and spot
+- [x] Checked in a browser on a production build against a fake Supabase endpoint: Digital Marketing (Show MRP off / on), retail and B2B visits, Present mode, dealer (prices shown / hidden), filter resets; `typecheck`, `lint`, `build` exit 0
+- [ ] On a real phone and tablet against Cloud: tap Show more twice, open a product, tap Back

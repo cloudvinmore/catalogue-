@@ -25,7 +25,7 @@ const gstRate = z.number().refine((v) => (GST_RATES as readonly number[]).includ
  * nothing that looks like a price is accepted, and a custom detail may not reuse a structured name.
  */
 const specsShape = {
-  availability: z.enum(['', ...AVAILABILITY_OPTIONS], { error: 'Choose Ready stock or Made to order' }).default(''),
+  availability: z.enum(['', ...AVAILABILITY_OPTIONS], { error: 'Choose Ready stock, Made to order or Limited stock' }).default(''),
   moq: optionalText(100).default(''),
   packing: optionalText(100).default(''),
   frame_material: optionalText(200).default(''),

@@ -4,6 +4,7 @@ import { ShortlistToggle } from '@/components/shortlist';
 import { BrandBadge } from '@/components/ui/badge';
 import type { CatalogueCard } from '@/lib/catalogue-shared';
 import { formatINR } from '@/lib/money';
+import { cn } from '@/lib/utils';
 
 /**
  * Gallery tile: a square photo cropped low (brochure shots carry their headline at the top, so the crop keeps the furniture and
@@ -11,13 +12,31 @@ import { formatINR } from '@/lib/money';
  * all brands, a small glass brand badge sits on the photo. On hover the tile lifts 6px, the photo zooms to 106% and its shadow
  * blooms; on a mouse the cursor is the gloved hand. Renders ZERO price markup for Warehouse (`card.price` is absent).
  */
-export function ProductCard({ card, eager = false, showBrand = false, showRecency = false }: { card: CatalogueCard; eager?: boolean; showBrand?: boolean; showRecency?: boolean }) {
+export function ProductCard({
+  card,
+  eager = false,
+  showBrand = false,
+  showRecency = false,
+  virtualize = true,
+}: {
+  card: CatalogueCard;
+  eager?: boolean;
+  showBrand?: boolean;
+  showRecency?: boolean;
+  /** False where Back must land on the same spot: a skipped card is only a 360px guess, so the page above it would shift. */
+  virtualize?: boolean;
+}) {
   const shown = card.swatches.slice(0, 5);
   const extra = card.swatches.length - shown.length;
   const price = card.price;
 
   return (
-    <div className="group relative flex w-full flex-col transition-[translate] duration-500 ease-[var(--ease-arch)] [contain-intrinsic-size:auto_360px] [content-visibility:auto] hover:-translate-y-1.5 motion-reduce:hover:translate-y-0">
+    <div
+      className={cn(
+        'group relative flex w-full flex-col transition-[translate] duration-500 ease-[var(--ease-arch)] hover:-translate-y-1.5 motion-reduce:hover:translate-y-0',
+        virtualize && '[contain-intrinsic-size:auto_360px] [content-visibility:auto]',
+      )}
+    >
       <div className="relative">
         <ShortlistToggle
           variant="card"

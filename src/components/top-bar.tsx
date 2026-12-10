@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { LogOut, MonitorPlay } from 'lucide-react';
 import { signOut } from '@/app/login/actions';
 import { AccountMenu } from '@/components/account-menu';
+import { BackButton } from '@/components/back-button';
 import { ShellMenu } from '@/components/shell-menu';
 import { ShortlistCount } from '@/components/shortlist';
 import { GlobalSearch } from '@/components/global-search';
@@ -20,7 +21,8 @@ import { ROLE_LABEL, type SessionProfile } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 /**
- * 56px glass header (photos scrolling beneath soften into colour), the same on every screen size: brand mark on the left; on the
+ * 56px glass header (photos scrolling beneath soften into colour), the same on every screen size: on the left the Back button
+ * (every screen but Home) and the brand mark, which gives way to Back where both cannot fit (a narrow phone); on the
  * right, Pending (for everyone with a queue), phone order, Search, the More / Manage menu (pages the dock has no room for),
  * the account menu and a one-tap Sign out. With Pending there are six controls: below 440px they narrow to 40px (still 44px
  * tall) and the mark shrinks, so nothing overflows at 375px.
@@ -61,16 +63,19 @@ export function TopBar({
           pendingButton && 'max-[439px]:gap-1 max-[439px]:px-3',
         )}
       >
-        <div className={cn('min-w-0 overflow-hidden', pendingButton && 'topbar-mark-compact')}>
-        <Suspense
-          fallback={
-            <Link href="/" translate="no" className="font-wordmark inline-flex h-11 items-center pl-[0.2em] text-[18px] text-ink max-[439px]:pl-0 max-[439px]:text-[15px] max-[439px]:tracking-[0.14em]" aria-label="INDFURN home">
-              INDFURN
-            </Link>
-          }
-        >
-          <TopBarMark view={brand} />
-        </Suspense>
+        <div className="@container/lead flex min-w-0 flex-1 items-center">
+          <BackButton />
+          <div className={cn('back-yields min-w-0 overflow-hidden', pendingButton && 'topbar-mark-compact')}>
+            <Suspense
+              fallback={
+                <Link href="/" translate="no" className="font-wordmark inline-flex h-11 items-center pl-[0.2em] text-[18px] text-ink max-[439px]:pl-0 max-[439px]:text-[15px] max-[439px]:tracking-[0.14em]" aria-label="INDFURN home">
+                  INDFURN
+                </Link>
+              }
+            >
+              <TopBarMark view={brand} />
+            </Suspense>
+          </div>
         </div>
         <div
           className={cn(

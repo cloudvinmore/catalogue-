@@ -1,0 +1,40 @@
+'use client';
+
+import { loadMoreCatalogueProducts } from '@/app/(internal)/catalogue/actions';
+import { LoadMoreFooter } from '@/components/load-more-footer';
+import { ProductCard } from '@/components/product-card';
+import { useLoadMore } from '@/components/use-load-more';
+import type { CatalogueCard, CatalogueSort } from '@/lib/catalogue-shared';
+import { CATALOGUE_PAGE } from '@/lib/load-more';
+
+/** The address's own filters, sent back as they are. Brand, price access and lock are decided again on the server. */
+export type CatalogueParams = { brandParam?: string; q?: string; category?: string; sort?: CatalogueSort };
+
+/** The staff catalogue grid. Give it `key={scope}`: another filter, brand or viewer starts again at batch 1. */
+export function CatalogueGrid({ scope, cards, total, hasMore, params, showBrand }: { scope: string; cards: CatalogueCard[]; total: number; hasMore: boolean; params: CatalogueParams; showBrand: boolean }) {
+  const list = useLoadMore({
+    scope,
+    first: cards,
+    total,
+    hasMore,
+    path: '/catalogue',
+    param: 'show',
+    load: (offset) => loadMoreCatalogueProducts({ offset, limit: CATALOGUE_PAGE, ...params }),
+  });
+
+  return (
+    <>
+      <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 sm:gap-y-10 xl:grid-cols-4">
+        {list.items.map((c, i) => (
+          // The stagger counts within a batch, so an appended batch rises like the first one did.
+          <li key={c.id} className="card-rise flex" style={{ '--i': i % CATALOGUE_PAGE } as React.CSSProperties}>
+            <ProductCard card={c} eager={i < 4} showBrand={showBrand} virtualize={false} />
+          </li>
+        ))}
+      </ul>
+      {list.hasMore || list.total > CATALOGUE_PAGE ? (
+        <LoadMoreFooter shown={list.items.length} total={list.total} hasMore={list.hasMore} pending={list.pending} error={list.error} onMore={list.more} />
+      ) : null}
+    </>
+  );
+}

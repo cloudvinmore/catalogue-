@@ -1,7 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { VoicePlayer } from '@/components/voice-recorder';
@@ -28,9 +26,6 @@ export default async function ComplaintPage({ params }: { params: Promise<{ id: 
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
-      <Link href="/complaints" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary">
-        <ArrowLeft className="size-4" aria-hidden /> Dealer complaints
-      </Link>
       <header className="reveal flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="page-title tabular-nums">{c.token_no}</h1>

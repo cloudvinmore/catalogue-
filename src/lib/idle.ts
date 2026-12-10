@@ -14,7 +14,8 @@ export const isIdleExempt = (pathname: string) => pathname === '/admin' || pathn
 
 /**
  * Where a locked screen goes. The owner goes to the owner door, with no `next` (the standalone owner app has no address bar and
- * /login refuses owners); only the owner's own session ever produces that address. Everyone else returns to where they were.
+ * /login refuses owners); only the owner's own session ever produces that address. Never on a shared showroom tablet.
+ * Everyone else returns to where they were.
  */
 export type LockReason = 'manual' | 'idle';
 
@@ -43,9 +44,10 @@ export const LOCK_MESSAGE: Record<ExitReason, string> = {
 /** Shown under the lock message when a form draft was kept on this device (src/lib/form-draft.ts). */
 export const DRAFT_KEPT_MESSAGE = 'Your unsaved form inputs were saved on this device. Sign back in with your account to continue.';
 
-export function lockTarget(role: string | null | undefined, path: string, reason: LockReason = 'idle'): string {
+export function lockTarget(role: string | null | undefined, path: string, reason: LockReason = 'idle', sharedTablet = false): string {
   const why: LockReason = reason === 'manual' ? 'manual' : 'idle';
-  if (role === 'super_admin') return `/owner/login?locked=${why}`;
+  // An owner left signed in on a shared showroom tablet goes to the staff door, without the owner screen they were on.
+  if (role === 'super_admin') return sharedTablet ? `/login?locked=${why}` : `/owner/login?locked=${why}`;
   const next = safeNextPath(path, '/');
   return next === '/' ? `/login?locked=${why}` : `/login?locked=${why}&next=${encodeURIComponent(next)}`;
 }

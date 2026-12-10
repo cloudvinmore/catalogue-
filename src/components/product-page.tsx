@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowLeft, EyeOff } from 'lucide-react';
+import { EyeOff } from 'lucide-react';
 import { payloadAccess, type Viewer } from '@/lib/catalogue';
 import { categoryHref, type ProductDetail } from '@/lib/catalogue-shared';
 import { InterestTracker } from '@/components/interest-tracker';
@@ -51,14 +51,11 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-8">
-      <div className="flex items-center justify-between gap-3">
-        <Link href="/catalogue" className="-my-2.5 -ml-1 inline-flex h-11 items-center gap-1.5 rounded-full pr-3 pl-1 text-xs font-medium text-muted transition-colors hover:text-ink">
-          <ArrowLeft className="size-4" /> Catalogue
-        </Link>
-        {showPriceToggle && viewer.priceMode ? (
+      {showPriceToggle && viewer.priceMode ? (
+        <div className="flex justify-end">
           <PriceModeToggle mode={viewer.priceMode} lockReason={viewer.lockReason} segment={viewer.customer?.segment} />
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       {!detail.is_active ? (
         <Alert tone="error" className="flex items-center gap-2">

@@ -5,6 +5,7 @@ import { requireDealer } from '@/lib/auth/session';
 import { getDealerContext } from '@/lib/dealer/context';
 import { DEALER_METADATA } from '@/lib/dealer/metadata';
 import { DEALER_TERMS_VERSION } from '@/lib/dealer/shared';
+import { BackButton } from '@/components/back-button';
 import { DealerDock } from '@/components/dealer/dock';
 import { NavProgress } from '@/components/nav-progress';
 import { Button } from '@/components/ui/button';
@@ -28,9 +29,13 @@ export default async function DealerAppLayout({ children }: { children: React.Re
       </a>
       <header className="glass sticky top-0 z-30 border-b border-line/70 pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-3 px-4 md:px-8">
-          <Link href="/dealer" className="font-wordmark inline-flex min-h-11 items-center text-lg" translate="no">
-            INDFURN
-          </Link>
+          <div className="flex min-w-0 items-center">
+            {/* Only once the terms are accepted: before that every screen leads back to them. */}
+            {ready ? <BackButton home="/dealer" /> : null}
+            <Link href="/dealer" className="font-wordmark inline-flex min-h-11 items-center text-lg" translate="no">
+              INDFURN
+            </Link>
+          </div>
           <form action={dealerSignOut}>
             <Button type="submit" variant="ghost" size="icon" aria-label="Sign out">
               <LogOut aria-hidden />

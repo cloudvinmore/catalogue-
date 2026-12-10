@@ -1,20 +1,22 @@
 'use client';
 
-import { useRef, useState, useTransition } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { FormProvider, useForm, useFormContext, useWatch } from 'react-hook-form';
 import { Plus } from 'lucide-react';
-import { ChipInput } from '@/components/chip-input';
 import { showFlash } from '@/components/flash';
 import { refreshPendingCounts } from '@/components/pending-count';
 import { Button } from '@/components/ui/button';
-import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Alert } from '@/components/ui/card';
 import { Checkbox, Field, Input } from '@/components/ui/form';
-import { formatBrandLabel } from '@/lib/catalogue-shared';
+import { presetByName } from '@/lib/color-presets';
+import { suggestColourSku } from '@/lib/sku-suggest';
 import type { ActionResult } from '@/lib/utils';
 import { useBusyLabel } from '@/lib/use-slow-status';
 import { addProductColour, confirmProductMedia, discardUploads, resubmitProductDraft, saveProductMedia } from './actions';
-import { DetailsFields, type Details } from './details-fields';
-import { VariantImages } from './variant-images';
+import { ActionBar, CancelButton } from './action-bar';
+import { ColourCard, PresetRow } from './colour-card';
+import { CoreFields, DetailFields, EntryPanel, EntrySection, TagsField, type Details } from './details-fields';
 
 export type MediaVariant = { id: string; variant_sku: string; color_name: string; color_hex: string | null; images: string[]; is_hero: boolean; is_active?: boolean };
 
@@ -22,9 +24,14 @@ export type MediaVariant = { id: string; variant_sku: string; color_name: string
 export type MediaMode = 'edit' | 'confirm' | 'resubmit';
 
 const NEXT_STEP: Record<Exclude<MediaMode, 'edit'>, { label: string; run: (id: string) => Promise<ActionResult>; done: string }> = {
-  confirm: { label: 'Save & Publish to Catalogue', run: confirmProductMedia, done: 'Live in Catalogue!' },
+  confirm: { label: 'Save & publish', run: confirmProductMedia, done: 'Live in Catalogue!' },
   resubmit: { label: 'Resubmit for pricing', run: resubmitProductDraft, done: 'Sent to pricing again' },
 };
+
+type Colour = { color_name: string; color_hex: string; images: string[]; is_hero: boolean };
+type Values = Details & { tags: string[]; colours: Record<string, Colour> };
+
+const colourValues = (v: MediaVariant, is_hero = v.is_hero): Colour => ({ color_name: v.color_name, color_hex: v.color_hex ?? '', images: v.images, is_hero });
 
 /**
  * The price-free editor (Graphics, and anyone opening a product that is waiting for photos): photos, colours (names, swatches,
@@ -54,40 +61,53 @@ export function MediaForm({
 }) {
   const router = useRouter();
   const [saving, startSave] = useTransition();
-  const [details, setDetails] = useState<Details>(initial);
-  const [images, setImages] = useState(() => Object.fromEntries(variants.map((v) => [v.id, v.images])));
-  const [picked, setHero] = useState(() => variants.find((v) => v.is_hero)?.id ?? '');
-  // A first colour added from this screen arrives after mount, already the main one in the database.
-  const hero = picked || (variants.find((v) => v.is_hero)?.id ?? '');
   const [watermark, setWatermark] = useState(false);
-  const [tags, setTags] = useState(storedTags);
-  /** Names and swatches typed over the stored ones, by colour id. */
-  const [colours, setColours] = useState<Record<string, { name: string; hex: string }>>({});
-  const colourOf = (v: MediaVariant) => colours[v.id] ?? { name: v.color_name, hex: v.color_hex ?? '' };
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const uploaded = useRef<string[]>([]);
-  const saveLabel = useBusyLabel(saving, 'Saving…', mode === 'edit' ? 'Save photos and details' : 'Save for later');
+  const formRef = useRef<HTMLFormElement>(null);
   const next = mode === 'edit' ? null : NEXT_STEP[mode];
-  const hasPhoto = variants.some((v) => (v.is_active ?? true) && (images[v.id]?.length ?? 0) > 0);
 
-  const touched = () => setSaved(false);
+  const form = useForm<Values>({
+    defaultValues: { ...initial, tags: storedTags, colours: Object.fromEntries(variants.map((v) => [v.id, colourValues(v)])) },
+  });
+  const { getValues, setValue, watch } = form;
+
+  // A colour added from this screen arrives after mount, with whatever the database made of it.
+  useEffect(() => {
+    for (const v of variants) {
+      if (getValues(`colours.${v.id}.images`)) continue;
+      const taken = Object.values(getValues('colours') ?? {}).some((c) => c?.is_hero);
+      setValue(`colours.${v.id}`, colourValues(v, v.is_hero && !taken));
+    }
+  }, [variants, getValues, setValue]);
+
+  useEffect(() => {
+    const sub = watch(() => setSaved(false));
+    return () => sub.unsubscribe();
+  }, [watch]);
 
   /** Saves first; with `then`, the product moves on only after everything on this screen is stored. */
   function save(then: typeof next) {
     setError(null);
     setSaved(false);
+    if (formRef.current?.querySelector('[data-uploading]')) return setError('Photos are still uploading. Save again in a moment.');
+    const values = getValues();
     startSave(async () => {
       try {
         const res = await saveProductMedia({
           id: productId,
-          ...details,
+          name: values.name,
+          brand: values.brand,
+          categories: values.categories,
+          description: values.description,
+          specs: values.specs,
           // Tags and colour names travel only when changed.
-          ...(JSON.stringify(tags) === JSON.stringify(storedTags) ? {} : { tags }),
+          ...(JSON.stringify(values.tags) === JSON.stringify(storedTags) ? {} : { tags: values.tags }),
           variants: variants.map((v) => {
-            const c = colourOf(v);
-            const renamed = c.name !== v.color_name || c.hex !== (v.color_hex ?? '');
-            return { id: v.id, images: images[v.id] ?? [], is_hero: v.id === hero, ...(renamed ? { color_name: c.name, color_hex: c.hex } : {}) };
+            const c = values.colours[v.id] ?? colourValues(v);
+            const renamed = c.color_name !== v.color_name || c.color_hex !== (v.color_hex ?? '');
+            return { id: v.id, images: c.images ?? [], is_hero: !!c.is_hero, ...(renamed ? { color_name: c.color_name, color_hex: c.color_hex } : {}) };
           }),
         });
         if (!res.ok) return setError(res.error);
@@ -119,156 +139,121 @@ export function MediaForm({
     router.push(backHref);
   }
 
+  const setHero = useCallback(
+    (prefix: string) => {
+      for (const id of Object.keys(getValues('colours'))) setValue(`colours.${id}.is_hero`, prefix === `colours.${id}`, { shouldDirty: true });
+    },
+    [getValues, setValue],
+  );
+  const onUploaded = useCallback((path: string) => {
+    uploaded.current.push(path);
+  }, []);
+
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        save(next);
-      }}
-      className="flex flex-col gap-4 pb-28 lg:pb-20"
-      noValidate
-    >
-      <Card>
-        <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
-          <CardTitle>Colours and photos</CardTitle>
-          <Checkbox label="Stamp brand and SKU on new photos" checked={watermark} onChange={(e) => setWatermark(e.target.checked)} />
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          {variants.length === 0 ? <Alert>This product has no colours yet. Add one below.</Alert> : null}
-          {variants.map((v) => (
-            <fieldset key={v.id} className="min-w-0 rounded-card border border-line p-3">
-              <legend className="flex max-w-full items-center gap-2 px-1 text-sm font-semibold">
-                <span className="size-3.5 shrink-0 rounded-full border border-line" style={{ background: colourOf(v).hex || 'var(--tint)' }} />
-                {colourOf(v).name}
-                <span className="truncate font-normal text-muted">{v.variant_sku}</span>
-                {v.is_active === false ? <span className="rounded-full bg-tint px-2 py-0.5 text-xs font-medium text-muted">Hidden colour</span> : null}
-              </legend>
-              <div className="mb-3 grid gap-3 sm:grid-cols-2">
-                <Field label="Colour name" htmlFor={`colour-name-${v.id}`}>
-                  <Input
-                    id={`colour-name-${v.id}`}
-                    maxLength={60}
-                    value={colourOf(v).name}
-                    onChange={(e) => {
-                      touched();
-                      setColours((all) => ({ ...all, [v.id]: { ...colourOf(v), name: e.target.value } }));
-                    }}
-                  />
-                </Field>
-                <Swatch
-                  id={`colour-hex-${v.id}`}
-                  value={colourOf(v).hex}
-                  onChange={(hex) => {
-                    touched();
-                    setColours((all) => ({ ...all, [v.id]: { ...colourOf(v), hex } }));
-                  }}
-                />
-              </div>
-              <VariantImages
-                paths={images[v.id] ?? []}
-                onChange={(list) => {
-                  touched();
-                  setImages((all) => ({ ...all, [v.id]: list }));
-                }}
-                signedUrls={signedUrls}
-                skuCode={skuCode}
-                variantSku={v.variant_sku}
-                watermarkText={watermark ? `${formatBrandLabel(details.brand)} · ${skuCode}` : null}
-                onUploaded={(p) => uploaded.current.push(p)}
-              />
-              <label className="mt-3 inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm">
-                <input
-                  type="radio"
-                  name="hero"
-                  checked={hero === v.id}
-                  onChange={() => {
-                    touched();
-                    setHero(v.id);
-                  }}
-                  className="size-4 accent-[var(--accent-strong)]"
-                />
-                Main colour (card photo)
-              </label>
-            </fieldset>
-          ))}
-          <AddColour productId={productId} skuCode={skuCode} />
-        </CardContent>
-      </Card>
-
-      <DetailsFields
-        value={details}
-        categorySuggestions={categorySuggestions}
-        onChange={(patch) => {
-          touched();
-          setDetails((d) => ({ ...d, ...patch }));
+    <FormProvider {...form}>
+      <form
+        ref={formRef}
+        onSubmit={(e) => {
+          e.preventDefault();
+          save(next);
         }}
-      />
+        className="fast-entry flex flex-col gap-4 pb-28"
+        noValidate
+      >
+        <EntryPanel>
+          <EntrySection title="Product">
+            <CoreFields categorySuggestions={categorySuggestions} sku={false} />
+          </EntrySection>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Search tags</CardTitle>
-          <p className="text-sm text-muted">Optional words staff may search for, e.g. teak, bestseller. Press Enter after each one.</p>
-        </CardHeader>
-        <CardContent>
-          <ChipInput
-            id="tags"
-            value={tags}
-            onChange={(next) => {
-              touched();
-              setTags(next);
-            }}
-            placeholder="teak, bestseller"
-          />
-        </CardContent>
-      </Card>
+          <EntrySection title="Colours and photos" aside={<Checkbox label="Stamp brand and SKU on new photos" checked={watermark} onChange={(e) => setWatermark(e.target.checked)} />}>
+            {variants.length === 0 ? <Alert>This product has no colours yet. Add one below.</Alert> : null}
+            <div className="divide-y divide-line empty:hidden">
+              {variants.map((v, i) => (
+                <SavedColour key={v.id} id={v.id} index={i} sku={skuCode} variantSku={v.variant_sku} hidden={v.is_active === false} signedUrls={signedUrls} watermark={watermark} onHero={setHero} onUploaded={onUploaded} />
+              ))}
+            </div>
+            <AddColour productId={productId} skuCode={skuCode} />
+          </EntrySection>
 
-      {error ? <Alert tone="error">{error}</Alert> : null}
+          <EntrySection title="Details and search tags">
+            <DetailFields />
+            <TagsField />
+          </EntrySection>
+        </EntryPanel>
 
-      <div className="fixed inset-x-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 rounded-panel border border-line/80 bg-surface/90 shadow-float backdrop-blur-xl lg:inset-x-auto lg:right-6 lg:bottom-28 lg:left-6">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-2 px-3 py-2.5 lg:px-4">
-          <Button type="submit" disabled={saving || (!!next && !hasPhoto)}>
-            {next ? next.label : saveLabel}
-          </Button>
-          {next ? (
-            <Button variant="outline" onClick={() => save(null)} disabled={saving}>
-              {saveLabel}
-            </Button>
-          ) : null}
-          <Button variant="ghost" onClick={cancel} disabled={saving}>
-            Cancel
-          </Button>
-          <div className="w-full text-sm empty:hidden" aria-live="polite">
-            {error ? (
-              <span className="text-danger">Not saved. See the note above.</span>
-            ) : saved ? (
-              <span role="status" className="text-ok">
-                Saved.
-              </span>
-            ) : next && !hasPhoto ? (
-              <span className="text-muted">Add at least one photo first.</span>
-            ) : null}
-          </div>
-        </div>
-      </div>
-    </form>
+        <SaveBar next={next} variants={variants} saving={saving} error={error} saved={saved} onSaveOnly={() => save(null)} onCancel={cancel} />
+      </form>
+    </FormProvider>
   );
 }
 
-/** A swatch: the picker and its #RRGGBB code. */
-function Swatch({ id, value, onChange }: { id: string; value: string; onChange: (hex: string) => void }) {
+/** Keeps the card's `fixed` codes stable between renders, so the card itself stays memoized. */
+const SavedColour = memo(function SavedColour({
+  id,
+  sku,
+  variantSku,
+  hidden,
+  ...card
+}: {
+  id: string;
+  index: number;
+  sku: string;
+  variantSku: string;
+  hidden: boolean;
+  signedUrls: Record<string, string>;
+  watermark: boolean;
+  onHero: (prefix: string) => void;
+  onUploaded: (path: string) => void;
+}) {
+  const [fixed] = useState(() => ({ sku, variantSku }));
+  return <ColourCard prefix={`colours.${id}`} fixed={fixed} hiddenColour={hidden} {...card} />;
+});
+
+function SaveBar({
+  next,
+  variants,
+  saving,
+  error,
+  saved,
+  onSaveOnly,
+  onCancel,
+}: {
+  next: (typeof NEXT_STEP)[keyof typeof NEXT_STEP] | null;
+  variants: MediaVariant[];
+  saving: boolean;
+  error: string | null;
+  saved: boolean;
+  onSaveOnly: () => void;
+  onCancel: () => void;
+}) {
+  const { control } = useFormContext<Values>();
+  const colours = useWatch({ control, name: 'colours' });
+  const hasPhoto = variants.some((v) => (v.is_active ?? true) && ((colours?.[v.id]?.images ?? v.images).length ?? 0) > 0);
+  const saveLabel = useBusyLabel(saving, 'Saving…', next ? 'Save for later' : 'Save product');
   return (
-    <Field label="Swatch" htmlFor={id}>
-      <div className="flex gap-2">
-        <input
-          type="color"
-          aria-label="Pick swatch colour"
-          value={/^#[0-9A-Fa-f]{6}$/.test(value) ? value : '#cccccc'}
-          onChange={(e) => onChange(e.target.value.toUpperCase())}
-          className="h-11 w-12 shrink-0 cursor-pointer rounded-field border border-line bg-surface p-1"
-        />
-        <Input id={id} value={value} maxLength={7} placeholder="#8B5A2B" onChange={(e) => onChange(e.target.value)} className="uppercase" />
-      </div>
-    </Field>
+    <ActionBar
+      status={
+        error ? (
+          <span className="text-danger">{error}</span>
+        ) : saved ? (
+          <span role="status" className="text-ok">
+            Saved ✓
+          </span>
+        ) : next && !hasPhoto ? (
+          <span className="text-muted">Add at least one photo first.</span>
+        ) : null
+      }
+    >
+      <Button type="submit" disabled={saving || (!!next && !hasPhoto)}>
+        {next ? (saving ? 'Saving…' : next.label) : saveLabel}
+      </Button>
+      {next ? (
+        <Button variant="outline" onClick={onSaveOnly} disabled={saving}>
+          {saveLabel}
+        </Button>
+      ) : null}
+      <CancelButton onClick={onCancel} disabled={saving} />
+    </ActionBar>
   );
 }
 
@@ -276,7 +261,7 @@ function Swatch({ id, value, onChange }: { id: string; value: string; onChange: 
  * Adds a colour on its own, straight away (its photos are uploaded once it exists). Not a nested form: it sits inside the
  * editor's form, so its button is a plain one and Enter in its boxes adds the colour instead of saving the product.
  */
-function AddColour({ productId, skuCode }: { productId: string; skuCode: string }) {
+const AddColour = memo(function AddColour({ productId, skuCode }: { productId: string; skuCode: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [adding, startAdd] = useTransition();
@@ -284,13 +269,15 @@ function AddColour({ productId, skuCode }: { productId: string; skuCode: string 
   const [name, setName] = useState('');
   const [hex, setHex] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const suggested = suggestColourSku(skuCode, name);
+  const finalSku = sku.trim() || suggested;
 
   function add() {
-    if (adding) return;
+    if (adding || !finalSku || !name.trim()) return;
     setError(null);
     startAdd(async () => {
       try {
-        const res = await addProductColour({ product_id: productId, variant_sku: sku, color_name: name, color_hex: hex });
+        const res = await addProductColour({ product_id: productId, variant_sku: finalSku, color_name: name, color_hex: hex });
         if (!res.ok) return setError(res.error);
         setSku('');
         setName('');
@@ -306,14 +293,14 @@ function AddColour({ productId, skuCode }: { productId: string; skuCode: string 
 
   if (!open) {
     return (
-      <Button variant="outline" size="sm" className="self-start" onClick={() => setOpen(true)}>
+      <Button variant="outline" className="self-start" onClick={() => setOpen(true)}>
         <Plus aria-hidden /> Add colour
       </Button>
     );
   }
   return (
     <div
-      className="flex flex-col gap-3 rounded-card border border-dashed border-line-strong p-3"
+      className="flex flex-col gap-3 rounded-card bg-tint/50 p-3"
       onKeyDown={(e) => {
         if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
           e.preventDefault();
@@ -321,24 +308,42 @@ function AddColour({ productId, skuCode }: { productId: string; skuCode: string 
         }
       }}
     >
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="Colour SKU" htmlFor="new-colour-sku">
-          <Input id="new-colour-sku" maxLength={50} value={sku} placeholder={`${skuCode}-WAL`} onChange={(e) => setSku(e.target.value)} className="uppercase" />
-        </Field>
+      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
         <Field label="Colour name" htmlFor="new-colour-name">
-          <Input id="new-colour-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+          <Input
+            id="new-colour-name"
+            maxLength={60}
+            autoFocus
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              const preset = presetByName(e.target.value);
+              if (preset) setHex(preset.hex);
+            }}
+          />
         </Field>
-        <Swatch id="new-colour-hex" value={hex} onChange={setHex} />
+        <Field label="Colour SKU" htmlFor="new-colour-sku">
+          <Input id="new-colour-sku" maxLength={50} value={sku} placeholder={suggested || `${skuCode}-WAL`} onChange={(e) => setSku(e.target.value)} className="uppercase" />
+        </Field>
+        <Field label="Swatch" htmlFor="new-colour-hex">
+          <input id="new-colour-hex" type="color" value={/^#[0-9A-Fa-f]{6}$/.test(hex) ? hex : '#cccccc'} onChange={(e) => setHex(e.target.value.toUpperCase())} className="size-11 cursor-pointer rounded-full border border-line bg-surface p-1" />
+        </Field>
       </div>
+      <PresetRow
+        onPick={(p) => {
+          setHex(p.hex);
+          if (!name.trim() || presetByName(name)) setName(p.name);
+        }}
+      />
       {error ? <Alert tone="error">{error}</Alert> : null}
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" onClick={add} disabled={adding || !sku.trim() || !name.trim()}>
+        <Button onClick={add} disabled={adding || !finalSku || !name.trim()}>
           {adding ? 'Adding…' : 'Add this colour'}
         </Button>
-        <Button size="sm" variant="ghost" onClick={() => setOpen(false)} disabled={adding}>
+        <Button variant="ghost" onClick={() => setOpen(false)} disabled={adding}>
           Cancel
         </Button>
       </div>
     </div>
   );
-}
+});

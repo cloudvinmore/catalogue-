@@ -1,4 +1,5 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
 import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
@@ -128,11 +129,38 @@ export function brandSwitchAllowed(viewer: Viewer): boolean {
   return lockedBrandView(viewer) === null;
 }
 
-export async function getBrandView(param?: string): Promise<BrandView> {
-  const viewer = await getViewer();
+async function brandViewFor(viewer: Viewer | null, param?: string): Promise<BrandView> {
   const locked = lockedBrandView(viewer);
   if (locked) return locked; // a visit or Present mode: never ?brand= or the cookie
   return parseBrandView(param) ?? parseBrandView((await cookies()).get(BRAND_COOKIE)?.value) ?? DEFAULT_BRAND_VIEW;
+}
+
+export async function getBrandView(param?: string): Promise<BrandView> {
+  return brandViewFor(await getViewer(), param);
+}
+
+/**
+ * What `/catalogue` lists for its address. One rule for the page and for "Show more" (a server action, where `getViewer` is not
+ * cached: pass the viewer in), so a later batch can never come from another pool. `scope` names everything the cards depend on:
+ * the person, their price access, the pool, the visit, Present mode and the filters. The grid keeps its loaded batches only
+ * while it stays the same.
+ */
+export async function getCatalogueListing(viewer: Viewer, params: { brand?: string; q?: string; category?: string; sort?: string }) {
+  const view = await brandViewFor(viewer, params.brand);
+  const locked = lockedBrandView(viewer);
+  const q = params.q?.trim().slice(0, 60) || undefined;
+  const category = params.category?.trim().slice(0, 60) || undefined;
+  const sort: CatalogueSort = params.sort === 'name' ? 'name' : 'newest';
+  // Quick-reference mode: nobody is being presented to and no catalogue was picked or searched yet, so ask which one to browse.
+  const choosing = !locked && !params.brand && !params.sort && !q && !category;
+  // A search, the list under the chooser or "View all" must not hide new stock behind a remembered brand: all brands
+  // unless one is in the address. Never while locked: the locked catalogue is the only one there.
+  const listView: BrandView = !locked && !params.brand && (q || choosing || params.sort) ? 'BOTH' : view;
+  const scope = createHash('sha256')
+    .update(JSON.stringify([viewer.profile.id, payloadAccess(viewer), listView, locked, viewer.customer?.visitId ?? null, viewer.present !== null, q ?? '', category ?? '', sort]))
+    .digest('base64url')
+    .slice(0, 22);
+  return { view, listView, locked, choosing, q, category, sort, scope };
 }
 
 const CARD_COLS = 'id, sku_code, name, brand, sub_brand, created_at, updated_at';
@@ -182,10 +210,21 @@ export const getCategoryChips = cache(async (askedView?: BrandView): Promise<Cat
 });
 
 /** `sort` defaults to newest first (added or changed most recently), so new stock is seen; 'name' is A to Z. */
-export type CatalogueQuery = { view: BrandView; q?: string; category?: string; limit: number; sort?: CatalogueSort };
+export type CatalogueQuery = {
+  view: BrandView;
+  q?: string;
+  category?: string;
+  limit: number;
+  sort?: CatalogueSort;
+  /** Rows to skip: "Show more" reads only the next batch. */
+  offset?: number;
+  /** Count every match too. Without it `total` is only what was read up to here. */
+  withTotal?: boolean;
+};
 
-export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Promise<{ cards: CatalogueCard[]; hasMore: boolean }> {
+export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Promise<{ cards: CatalogueCard[]; hasMore: boolean; total: number }> {
   const supabase = await createClient();
+  const offset = query.offset ?? 0;
   const source = pricedSource(viewer);
   const cols = viewer.priced && viewer.priceMode ? `${CARD_COLS}, ${priceCols(viewer.priceMode)}` : CARD_COLS;
   // An open visit or Present mode: the locked catalogue, even if a caller asked for another one.
@@ -193,25 +232,31 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
 
   const run = async (term: string) => {
     const matches = term ? await variantMatches(supabase, term) : [];
-    let q = supabase.from(source).select(cols).in('brand', brandsForView(view)).limit(query.limit + 1);
-    if (query.sort !== 'name') q = q.order('updated_at', { ascending: false }).order('created_at', { ascending: false });
-    q = q.order('name').order('id'); // a bulk import shares one timestamp: keep "Show more" stable
-    if (source !== 'products_public') q = q.eq('is_active', true);
-    // The views already hold only published rows (018); the base table also holds products still waiting on /pending.
-    if (source === 'products') q = q.eq('publish_status', 'PUBLISHED');
-    if (query.category) q = q.contains('categories', [query.category]);
-    if (term) q = q.or(searchFilter(term, matches.map((m) => m.product_id)));
-    const { data, error } = await q;
-    if (error) throw new Error(error.message);
-    return (data ?? []) as unknown as (Record<string, unknown> & { id: string })[];
+    // The rows and the count are narrowed by the same filters.
+    const matching = (columns: string, options?: { count: 'exact'; head: true }) => {
+      let q = supabase.from(source).select(columns, options).in('brand', brandsForView(view));
+      if (source !== 'products_public') q = q.eq('is_active', true);
+      // The views already hold only published rows (018); the base table also holds products still waiting on /pending.
+      if (source === 'products') q = q.eq('publish_status', 'PUBLISHED');
+      if (query.category) q = q.contains('categories', [query.category]);
+      if (term) q = q.or(searchFilter(term, matches.map((m) => m.product_id)));
+      return q;
+    };
+    let slice = matching(cols);
+    if (query.sort !== 'name') slice = slice.order('updated_at', { ascending: false }).order('created_at', { ascending: false });
+    // A bulk import shares one timestamp: the id keeps batches stable. One row more than asked says whether there is more.
+    slice = slice.order('name').order('id').range(offset, offset + query.limit);
+    const [{ data, error }, counted] = await Promise.all([slice, query.withTotal ? matching('id', { count: 'exact', head: true }) : null]);
+    if (error || counted?.error) throw new Error((error ?? counted!.error)!.message);
+    return { rows: (data ?? []) as unknown as (Record<string, unknown> & { id: string })[], total: counted?.count ?? null };
   };
   const term = sanitizeSearch(query.q);
-  let rows = await run(term);
-  // Nothing found: try the other spelling once ("GN CAF ALEXA" <-> "GN-CAF-ALEXA").
-  const alt = term && !rows.length ? alternateSearch(term) : null;
-  if (alt) rows = await run(alt);
-  const hasMore = rows.length > query.limit;
-  const page = rows.slice(0, query.limit);
+  let found = await run(term);
+  // Nothing matches at all (not merely nothing this far down): try the other spelling once ("GN CAF ALEXA" <-> "GN-CAF-ALEXA").
+  const alt = term && (found.total ?? found.rows.length) === 0 ? alternateSearch(term) : null;
+  if (alt) found = await run(alt);
+  const hasMore = found.rows.length > query.limit;
+  const page = found.rows.slice(0, query.limit);
 
   // Swatches + hero photo always come from the price-free variants view.
   const ids = page.map((r) => r.id);
@@ -247,7 +292,7 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
     return card;
   });
 
-  return { cards: guardPricePayload(cards, payloadAccess(viewer), 'catalogue'), hasMore };
+  return { cards: guardPricePayload(cards, payloadAccess(viewer), 'catalogue'), hasMore, total: found.total ?? offset + page.length };
 }
 
 /**

@@ -63,7 +63,7 @@ export default async function EditProductPage({
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
       <h1 className="page-title">
         {product.name} <span className="font-sans text-base font-medium tracking-normal text-muted">{product.sku_code}</span>
       </h1>
@@ -106,7 +106,7 @@ async function MediaEditor({ id }: { id: string }) {
   const signedUrls = await signImagePaths(product.variants.flatMap((v) => v.images));
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
       <h1 className="page-title">
         {product.name} <span className="font-sans text-base font-medium tracking-normal text-muted">{product.sku_code}</span>
       </h1>

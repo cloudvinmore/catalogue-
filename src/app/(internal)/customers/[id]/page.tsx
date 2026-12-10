@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, BookOpen, MessageCircle, Phone } from 'lucide-react';
+import { BookOpen, MessageCircle, Phone } from 'lucide-react';
 import { EndCustomerVisitButton } from '@/components/attending-actions';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
 import { CustomerFollowupsPanel } from '@/components/followup-scheduler';
@@ -49,10 +49,6 @@ export default async function CustomerPage({ params, searchParams }: { params: P
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pb-24 lg:pb-10">
-      <Link href="/customers" className="-my-1 inline-flex items-center gap-1.5 self-start rounded-full py-1 pr-3 text-[13px] font-semibold text-muted transition-colors hover:text-ink">
-        <ArrowLeft className="size-4" /> Customers
-      </Link>
-
       <div className="flex flex-col gap-3">
         <div>
           <h1 className="page-title break-words">{c.business_name || c.full_name}</h1>

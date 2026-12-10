@@ -3,25 +3,24 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { BookOpen, PackageOpen, ScanLine, SearchX, X } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
-import { getBrandView, getCategoryChips, getHeroBannerUrl, getViewer, listCatalogue, lockedBrandView, type Viewer } from '@/lib/catalogue';
+import { getCatalogueListing, getCategoryChips, getHeroBannerUrl, getViewer, listCatalogue, lockedBrandView, type Viewer } from '@/lib/catalogue';
 import { canAccess } from '@/lib/auth/permissions';
 import { canOpen } from '@/lib/nav';
-import { BRAND_SWITCH_ITEMS, BRAND_VIEW_LABEL, themeForView, type BrandView, type CatalogueSort } from '@/lib/catalogue-shared';
+import { BRAND_SWITCH_ITEMS, BRAND_VIEW_LABEL, themeForView, type BrandView } from '@/lib/catalogue-shared';
+import { CATALOGUE_MAX_FIRST, CATALOGUE_PAGE, firstBatchSize } from '@/lib/load-more';
 import { BrandLockBadge } from '@/components/brand-lock-badge';
 import { BrandSwitcher } from '@/components/brand-switcher';
 import { BrandThemeSync } from '@/components/brand-theme-sync';
 import { CatalogueChooser, type ChooserPreview } from '@/components/catalogue-chooser';
+import { CatalogueGrid } from '@/components/catalogue-grid';
 import { CategoryChipRow } from '@/components/category-chips';
 import { PillLinks } from '@/components/pill-links';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
-import { ProductCard } from '@/components/product-card';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Catalogue' };
 export const dynamic = 'force-dynamic';
-
-const PAGE = 36;
 
 type Search = { brand?: string; q?: string; cat?: string; show?: string; sort?: string };
 
@@ -63,32 +62,25 @@ function BrandNote({ view }: { view: BrandView }) {
 
 export default async function CataloguePage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
-  const [viewer, view] = await Promise.all([getViewer(), getBrandView(sp.brand)]);
+  const viewer = await getViewer();
   if (!viewer) redirect('/login');
   if (!canAccess(viewer.profile, 'view_catalogue')) redirect('/?denied=1');
 
-  const limit = Math.min(Math.max(Number(sp.show) || PAGE, PAGE), 600);
-  const q = sp.q?.trim().slice(0, 60) || undefined;
-  const cat = sp.cat?.trim().slice(0, 60) || undefined;
-  const sort: CatalogueSort = sp.sort === 'name' ? 'name' : 'newest';
-  // An open customer visit or Present mode locks the catalogue (getBrandView already returned it). No chooser, no brand rail, and a
-  // ?brand= in the address is dropped (a redirect), so the URL never claims another brand than the one on screen.
-  const locked = lockedBrandView(viewer);
-  if (locked && sp.brand) {
+  // An open customer visit or Present mode locks the catalogue (the listing already holds that pool). No chooser, no brand rail,
+  // and a ?brand= in the address is dropped (a redirect), so the URL never claims another brand than the one on screen.
+  if (lockedBrandView(viewer) && sp.brand) {
     const keep = new URLSearchParams();
     for (const [k, v] of Object.entries({ q: sp.q, cat: sp.cat, show: sp.show, sort: sp.sort })) if (v) keep.set(k, v);
     const rest = keep.toString();
     redirect(rest ? `/catalogue?${rest}` : '/catalogue');
   }
+  // Which pool this address lists, and under what name "Show more" appends to it (the same rule the server action uses).
+  const { view, listView, locked, choosing, q, category: cat, sort, scope } = await getCatalogueListing(viewer, { brand: sp.brand, q: sp.q, category: sp.cat, sort: sp.sort });
   const presenting = viewer.present !== null;
-  // Quick-reference mode: nobody is being presented to and no catalogue was picked or searched yet, so ask which one to browse.
   const split = !locked;
-  const choosing = split && !sp.brand && !sp.sort && !q && !cat;
-  // A search, the list under the chooser or "View all" must not hide new stock behind a remembered brand: all brands
-  // unless one is in the address. Never while locked: the locked catalogue is the only one there.
-  const listView: BrandView = !locked && !sp.brand && (q || choosing || sp.sort) ? 'BOTH' : view;
-  const [{ cards, hasMore }, categories, previews] = await Promise.all([
-    listCatalogue(viewer, { view: listView, q, category: cat, limit, sort }),
+  const [{ cards, hasMore, total }, categories, previews] = await Promise.all([
+    // `?show=` is what an earlier "Show more" reached: a reload (or a Back the router could not serve itself) draws that far.
+    listCatalogue(viewer, { view: listView, q, category: cat, limit: firstBatchSize(sp.show, CATALOGUE_PAGE, CATALOGUE_MAX_FIRST), sort, withTotal: true }),
     getCategoryChips(listView),
     choosing ? chooserPreviews(viewer) : null,
   ]);
@@ -114,8 +106,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
           </h1>
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
             <span className="tabular-nums">
-              {cards.length}
-              {hasMore ? '+' : ''} {cards.length === 1 ? 'piece' : 'pieces'}
+              {total} {total === 1 ? 'piece' : 'pieces'}
             </span>
             {showVisitHint ? (
               <Link href="/customers/new" className="hit-44 font-medium underline underline-offset-4 transition-colors hover:text-ink">
@@ -241,20 +232,16 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
           </EmptyState>
         )
       ) : (
-        <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 sm:gap-y-10 xl:grid-cols-4">
-          {cards.map((c, i) => (
-            <li key={c.id} className="card-rise flex" style={{ '--i': i } as React.CSSProperties}>
-              <ProductCard card={c} eager={i < 4} showBrand={listView === 'BOTH'} />
-            </li>
-          ))}
-        </ul>
+        <CatalogueGrid
+          key={scope}
+          scope={scope}
+          cards={cards}
+          total={total}
+          hasMore={hasMore}
+          params={{ brandParam: sp.brand?.slice(0, 40), q, category: cat, sort: sp.sort ? sort : undefined }}
+          showBrand={listView === 'BOTH'}
+        />
       )}
-
-      {hasMore ? (
-        <Link href={href({ show: String(limit + PAGE) })} scroll={false} className={cn(buttonVariants({ variant: 'outline' }), 'self-center')}>
-          Show more products
-        </Link>
-      ) : null}
     </div>
   );
 }

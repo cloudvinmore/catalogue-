@@ -2,7 +2,7 @@
 // custom details. Client-safe (used by the product form, the Excel import and the product page). Specs are shown to EVERY
 // internal role, price-free ones included, so they must never carry a price: `specPriceProblem` refuses anything that looks like one.
 
-export const AVAILABILITY_OPTIONS = ['Ready stock', 'Made to order'] as const;
+export const AVAILABILITY_OPTIONS = ['Ready stock', 'Made to order', 'Limited stock'] as const;
 
 export const SPEC_FIELDS = [
   { key: 'availability', label: 'Availability', placeholder: '', max: 40 },

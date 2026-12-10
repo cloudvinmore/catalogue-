@@ -18,6 +18,7 @@ export type BlockReason = 'other_device' | 'no_key' | 'unregistered_session' | '
 export const DEVICE_BLOCKED_ERROR = 'This account is locked to another registered device. Ask the owner to reset it.';
 export const DEALER_BLOCKED_ERROR = 'This dealer account is locked to another phone. Ask your INDFURN salesperson for a re-install code.';
 const CHECK_FAILED = 'Could not check this device. Try again.';
+export const OWNER_ON_TABLET_ERROR = 'Owner login is disabled on shared showroom tablets. Use your personal phone or PC.';
 
 /**
  * Development only: localhost is a different "device" from the live domain while both use the same Cloud project.
@@ -95,7 +96,7 @@ const DEVICE_COLUMNS = 'id, kind, profile_id, key_hash, revoked_at';
 
 /**
  * May this browser sign this person in? Binds the person's first device. Order matters: a shared tablet is allowed first
- * (and is never bound as anyone's personal device), then the person's own device.
+ * (and is never bound as anyone's personal device; the owner door is refused there in every mode), then the person's own device.
  *   off, or this person's lock switched off -> allowed (the first device is still bound, for information)
  *   audit -> a would-be block is logged and allowed
  *   enforce -> blocked and logged
@@ -144,7 +145,11 @@ export async function checkAndBindDevice(input: {
       return { allowed: true, mode, deviceId, key };
     };
 
-    if (live && row.kind === 'shared') return allow(row.id, cookie);
+    if (live && row.kind === 'shared') {
+      // The owner never signs in on a floor tablet, whatever the lock mode or their own lock switch say.
+      if (portal === 'owner') return { allowed: false, error: OWNER_ON_TABLET_ERROR };
+      return allow(row.id, cookie);
+    }
     if (live && mine && row.id === mine.id) return allow(mine.id, cookie);
 
     // First device. A key that is somebody else's live device cannot be taken over; a revoked one is replaced by a new key.

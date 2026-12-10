@@ -118,6 +118,10 @@ export function DevicesView({ mode, personalCount, tablets, events }: { mode: De
             <p className="text-sm text-muted">No shared tablets yet.</p>
           )}
 
+          <p className="text-sm text-pretty text-ink-2">
+            On the tablet, open <code className="font-semibold">/login</code> (not <code className="font-semibold">/owner/login</code>), install the Staff app, then enter this code.
+          </p>
+
           <form
             className="flex flex-col gap-3 sm:flex-row sm:items-end"
             onSubmit={(e) => {
@@ -146,7 +150,7 @@ export function DevicesView({ mode, personalCount, tablets, events }: { mode: De
           {issued ? (
             <div role="status" className="rounded-panel border border-gold/40 bg-gold-soft/50 p-4">
               <p className="text-sm text-ink">
-                On the tablet, open the sign-in page, tap “Set up as showroom tablet” and enter this code before {issued.until}. It is shown once.
+                Tap “Set up as showroom tablet” on that page and enter this code before {issued.until}. It is shown once.
               </p>
               <p translate="no" className="mt-2 text-3xl font-bold tracking-[0.18em] text-ink tabular-nums">
                 {issued.code.slice(0, 4)} {issued.code.slice(4)}

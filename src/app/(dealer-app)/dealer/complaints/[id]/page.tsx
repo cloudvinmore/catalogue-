@@ -1,7 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
 import { LiveRefresh } from '@/components/complaints/live-refresh';
 import { PickupQr } from '@/components/complaints/pickup-qr';
 import { StatusTimeline } from '@/components/complaints/status-timeline';
@@ -39,9 +37,6 @@ export default async function DealerComplaintPage({ params }: { params: Promise<
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
       {waiting ? <LiveRefresh /> : null}
-      <Link href="/dealer/complaints" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary">
-        <ArrowLeft className="size-4" aria-hidden /> Complaints
-      </Link>
       <header className="reveal">
         <h1 className="page-title tabular-nums">{c.token_no}</h1>
         <p className="mt-1 text-sm text-muted">

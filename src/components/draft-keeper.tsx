@@ -49,20 +49,30 @@ export function flushDrafts() {
   }
 }
 
+const SAVE_AFTER_MS = 500;
+
 /**
  * Keep a long form's typed values across an idle lock or an ended session, for the SAME person only.
  * `values` = plain text / selections (never passwords, prices or files). `onRestore` runs once on mount when a draft exists.
  * Call `done()` after a successful save so the draft is gone.
+ *
+ * `values` may be an object (re-read on every render) or a getter. A getter form never re-renders for the draft: it calls
+ * `touch()` when something changes (e.g. from react-hook-form's watch callback) and `flush()` on blur. Either way storage is
+ * written once the typing pauses, and straight away on lock or when the tab hides.
  */
-export function useFormDraft<T extends Record<string, unknown>>(route: string, values: T, onRestore: (draft: Partial<T>) => void, enabled = true) {
+export function useFormDraft<T extends Record<string, unknown>>(route: string, values: T | (() => T), onRestore: (draft: Partial<T>) => void, enabled = true) {
   const userId = useContext(DraftOwner);
   const [restored, setRestored] = useState(false);
   const latest = useRef(values);
   latest.current = values;
+  const lazy = typeof values === 'function';
   const restoreRef = useRef(onRestore);
   restoreRef.current = onRestore;
   const finished = useRef(false);
   const ready = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** A getter form has changes not yet stored. */
+  const dirty = useRef(false);
 
   useEffect(() => {
     if (!userId || !enabled) return;
@@ -75,16 +85,37 @@ export function useFormDraft<T extends Record<string, unknown>>(route: string, v
   }, [userId, route, enabled]);
 
   const write = useCallback(() => {
+    clearTimeout(timer.current);
     if (!userId || !enabled || finished.current || !ready.current) return;
-    saveDraft(sessionStorage, userId, route, latest.current);
+    const current = latest.current;
+    // Untouched getter forms store nothing, so opening a product never leaves a draft behind.
+    if (typeof current === 'function') {
+      if (!dirty.current) return;
+      dirty.current = false;
+      saveDraft(sessionStorage, userId, route, current());
+    } else saveDraft(sessionStorage, userId, route, current);
   }, [userId, route, enabled]);
 
+  const touch = useCallback(() => {
+    dirty.current = true;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(write, SAVE_AFTER_MS);
+  }, [write]);
+
   // Debounced save while typing, plus an immediate one on lock / tab hide.
-  const serialized = JSON.stringify(values);
+  const serialized = lazy ? '' : JSON.stringify(values);
   useEffect(() => {
-    const t = setTimeout(write, 600);
+    if (lazy) return;
+    const t = setTimeout(write, SAVE_AFTER_MS);
     return () => clearTimeout(t);
-  }, [serialized, write]);
+  }, [lazy, serialized, write]);
+  // Leaving the page: don't lose the last half second.
+  useEffect(
+    () => () => {
+      if (dirty.current) write();
+    },
+    [write],
+  );
   useEffect(() => {
     const hide = () => {
       if (document.visibilityState === 'hidden') write();
@@ -100,6 +131,8 @@ export function useFormDraft<T extends Record<string, unknown>>(route: string, v
   }, [write]);
 
   const discard = useCallback(() => {
+    clearTimeout(timer.current);
+    dirty.current = false;
     if (userId) clearDraft(sessionStorage, userId, route);
     setRestored(false);
   }, [userId, route]);
@@ -109,7 +142,7 @@ export function useFormDraft<T extends Record<string, unknown>>(route: string, v
     setRestored(false);
   }, [userId, route]);
 
-  return { restored, discard, done };
+  return { restored, discard, done, touch, flush: write };
 }
 
 /** "Restored your unsaved draft" with Discard. `onDiscard` should also reset the form's fields. */

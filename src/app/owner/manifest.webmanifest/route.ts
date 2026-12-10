@@ -3,9 +3,15 @@
  * installing from the owner door gives a separate "INDFURN Owner" home-screen app whose icon always opens /owner/login: an
  * installed app has no address bar to type the unlisted door into. A signed-in owner is sent straight on to the owner console.
  *
- * Public (middleware allowlist) because the browser fetches it without the session, but unlisted, never indexed and never cached.
+ * Public (middleware allowlist) because the browser may fetch it without a session, but unlisted, never indexed and never cached.
  * It holds no data: names, colours and icon paths only.
+ *
+ * 404 on a paired shared showroom tablet, so the Owner app can never be installed there. The owner layout links it with
+ * crossOrigin="use-credentials": without that, browsers fetch a manifest with no cookies and the tablet could not be told apart.
  */
+import { readDeviceKey } from '@/lib/device/lock';
+import { sharedTabletState } from '@/lib/device/shared-tablet';
+
 const OWNER_MANIFEST = {
   id: '/owner',
   name: 'INDFURN Owner',
@@ -26,7 +32,8 @@ const OWNER_MANIFEST = {
   ],
 } as const;
 
-export function GET() {
+export async function GET() {
+  if ((await sharedTabletState(await readDeviceKey())) !== false) return new Response(null, { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
   return new Response(JSON.stringify(OWNER_MANIFEST), {
     headers: {
       'Content-Type': 'application/manifest+json; charset=utf-8',

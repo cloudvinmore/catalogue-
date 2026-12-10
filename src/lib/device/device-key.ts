@@ -2,16 +2,13 @@
 // No Next.js imports. Server only in practice (node:crypto); the cookie is HttpOnly and only its SHA-256 is stored.
 import { createHash, randomBytes } from 'node:crypto';
 
-export const DEVICE_COOKIE = 'indfurn_device_key';
+export { DEVICE_COOKIE, parseDeviceKey } from './device-cookie';
 
 /** 400 days: the longest Chrome keeps a cookie. It is re-issued on every sign-in and never cleared on sign-out or lock. */
 const MAX_AGE_S = 400 * 24 * 60 * 60;
 
 export const mintDeviceKey = () => randomBytes(32).toString('base64url');
 export const hashDeviceKey = (key: string) => createHash('sha256').update(key).digest('hex');
-
-/** The cookie value when it looks like a key we minted, else null. */
-export const parseDeviceKey = (value: string | null | undefined): string | null => (value && /^[A-Za-z0-9_-]{43}$/.test(value) ? value : null);
 
 /**
  * Lax, not Strict: with Strict the cookie is not sent when a QR sticker is opened from the phone camera or a WhatsApp link,

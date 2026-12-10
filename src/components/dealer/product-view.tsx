@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
 import { EnquiryActions } from '@/components/dealer/enquiry-actions';
 import { DealerWatermark } from '@/components/dealer/watermark';
 import { PriceToggle } from '@/components/dealer/price-toggle';
@@ -17,12 +16,11 @@ export function DealerProductView({ viewer, product, initialSku }: { viewer: Dea
   return (
     <div className="flex flex-col gap-8">
       <DealerWatermark viewer={viewer} />
-      <div className="flex items-center justify-between gap-3">
-        <Link href="/dealer/catalogue" className="-ml-1 inline-flex h-11 items-center gap-1.5 rounded-full pr-3 pl-1 text-xs font-medium text-muted hover:text-ink">
-          <ArrowLeft className="size-4" aria-hidden /> Catalogue
-        </Link>
-        {viewer.hasPrices ? <PriceToggle hidden={viewer.hidden} /> : null}
-      </div>
+      {viewer.hasPrices ? (
+        <div className="flex justify-end">
+          <PriceToggle hidden={viewer.hidden} />
+        </div>
+      ) : null}
 
       <ProductShowcase
         product={{

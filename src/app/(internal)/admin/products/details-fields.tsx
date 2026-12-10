@@ -1,14 +1,24 @@
 'use client';
 
-import { Plus, Trash2 } from 'lucide-react';
+// The parts every product form shares: core details, standard furniture details and search tags. NO PRICE FIELD EXISTS HERE
+// (the Graphics forms use this file): pricing lives in product-form.tsx only.
+//
+// Typing performance: inputs are uncontrolled (`register`), and anything that has to react to a value or an error does so in
+// its own small component, so a keystroke never re-renders the form.
+
+import { memo, useContext, useState } from 'react';
+import { Controller, useFieldArray, useFormContext, useFormState } from 'react-hook-form';
+import { ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { ChipInput } from '@/components/chip-input';
+import { TagChipPicker } from '@/components/tag-chip-picker';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Field, Input, Select, Textarea } from '@/components/ui/form';
+import { Field, Input, Textarea } from '@/components/ui/form';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
-import { AVAILABILITY_OPTIONS, SPEC_FIELDS } from '@/lib/specs';
+import { AVAILABILITY_OPTIONS, SPEC_FIELDS, type SpecKey } from '@/lib/specs';
 import type { ProductMediaInput } from '@/lib/validation/product';
 import { BRANDS, type Brand } from '@/lib/types';
+import { cn } from '@/lib/utils';
+import { AutoSkuContext } from './use-auto-sku';
 
 export type Details = {
   name: string;
@@ -18,104 +28,254 @@ export type Details = {
   specs: NonNullable<ProductMediaInput['specs']>;
 };
 
-/**
- * Name, brand, categories, description and specifications: what Graphics may write on a product. No price field exists here.
- * `children` sits before the name (the SKU box of a new draft).
- */
-export function DetailsFields({
-  value,
-  onChange,
-  categorySuggestions,
-  children,
-}: {
-  value: Details;
-  onChange: (patch: Partial<Details>) => void;
-  categorySuggestions: string[];
-  children?: React.ReactNode;
-}) {
-  const spec = value.specs;
-  const extra = spec.extra ?? [];
-  const setExtra = (next: typeof extra) => onChange({ specs: { ...spec, extra: next } });
+type EntryValues = Details & { sku_code?: string; tags?: string[]; specs: Record<SpecKey, string> & { extra: { key: string; value: string }[] } };
 
+const MAIN_SPECS: SpecKey[] = ['moq', 'packing', 'frame_material', 'finish', 'dimensions', 'warranty'];
+const MORE_SPECS: SpecKey[] = ['leg_base', 'weight', 'manufacturer'];
+const SPEC = Object.fromEntries(SPEC_FIELDS.map((f) => [f.key, f])) as Record<SpecKey, (typeof SPEC_FIELDS)[number]>;
+
+/** The one surface a product form sits on: its sections are split by hairlines, not boxed one inside another. */
+export function EntryPanel({ children }: { children: React.ReactNode }) {
+  return <div className="divide-y divide-line rounded-panel border border-line bg-surface">{children}</div>;
+}
+
+export function EntrySection({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <>
-      <Card>
-        <CardHeader>
-          <CardTitle>Product</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          {children}
-          <Field label="Product name" htmlFor="name">
-            <Input id="name" maxLength={200} value={value.name} onChange={(e) => onChange({ name: e.target.value })} />
-          </Field>
-          <Field label="Brand" htmlFor="brand">
-            <Select id="brand" value={value.brand} onChange={(e) => onChange({ brand: e.target.value as Brand })}>
-              {BRANDS.map((b) => (
-                <option key={b} value={b}>
-                  {formatBrandLabel(b)}
-                  {b === 'GENERAL' ? ' (agency brands)' : ''}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Categories" htmlFor="categories" className="sm:col-span-2" hint="Press Enter after each one.">
-            <div>
-              <ChipInput id="categories" value={value.categories} onChange={(categories) => onChange({ categories })} suggestions={categorySuggestions} placeholder="Dining Chair, Armless Chair" />
-            </div>
-          </Field>
-          <Field label="Description" htmlFor="description" className="sm:col-span-2">
-            <Textarea id="description" rows={4} maxLength={4000} value={value.description} onChange={(e) => onChange({ description: e.target.value })} />
-          </Field>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Specifications</CardTitle>
-          <p className="text-sm text-muted">Shown on the product page to all staff, price-free accounts included, so never put a price here.</p>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          {SPEC_FIELDS.map((f) => (
-            <Field key={f.key} label={f.label} htmlFor={`spec-${f.key}`}>
-              {f.key === 'availability' ? (
-                <Select id={`spec-${f.key}`} value={spec.availability ?? ''} onChange={(e) => onChange({ specs: { ...spec, availability: e.target.value as Details['specs']['availability'] } })}>
-                  <option value="">Not set</option>
-                  {AVAILABILITY_OPTIONS.map((o) => (
-                    <option key={o} value={o}>
-                      {o}
-                    </option>
-                  ))}
-                </Select>
-              ) : (
-                <Input id={`spec-${f.key}`} placeholder={f.placeholder} maxLength={f.max} value={spec[f.key] ?? ''} onChange={(e) => onChange({ specs: { ...spec, [f.key]: e.target.value } })} />
-              )}
-            </Field>
-          ))}
-          <div className="flex flex-col gap-3 sm:col-span-2">
-            <p className="text-sm font-medium">
-              More details <span className="font-normal text-muted">(optional, e.g. seat height, load capacity)</span>
-            </p>
-            {extra.map((d, i) => (
-              <div key={i} className="flex items-end gap-2">
-                <Field label="Detail" htmlFor={`extra-key-${i}`} className="min-w-0 flex-1">
-                  <Input id={`extra-key-${i}`} maxLength={60} value={d.key} onChange={(e) => setExtra(extra.map((x, n) => (n === i ? { ...x, key: e.target.value } : x)))} />
-                </Field>
-                <Field label="Value" htmlFor={`extra-value-${i}`} className="min-w-0 flex-1">
-                  <Input id={`extra-value-${i}`} maxLength={300} value={d.value} onChange={(e) => setExtra(extra.map((x, n) => (n === i ? { ...x, value: e.target.value } : x)))} />
-                </Field>
-                <Button variant="ghost" size="icon" aria-label={`Remove detail ${i + 1}`} onClick={() => setExtra(extra.filter((_, n) => n !== i))}>
-                  <Trash2 />
-                </Button>
-              </div>
-            ))}
-            {extra.length < 20 ? (
-              <Button variant="outline" size="sm" className="self-start" onClick={() => setExtra([...extra, { key: '', value: '' }])}>
-                <Plus /> Add detail
-              </Button>
-            ) : null}
-          </div>
-        </CardContent>
-      </Card>
-    </>
+    <section className="flex min-w-0 flex-col gap-5 p-4 md:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-bold tracking-[-0.03em]">{title}</h2>
+        {aside}
+      </div>
+      {children}
+    </section>
   );
 }
+
+/** One field's error message. Re-renders only its own component, and only when that field's validity changes. */
+export function useFieldError(name: string): string | undefined {
+  const { control, getFieldState } = useFormContext();
+  const state = useFormState({ control, name });
+  return getFieldState(name, state).error?.message;
+}
+
+/** One-tap choice, backed by real radio buttons (arrow keys and screen readers work, nothing re-renders). */
+export function PillRadio({ label, className, ...props }: React.ComponentProps<'input'> & { label: React.ReactNode }) {
+  return (
+    <label
+      className={cn(
+        'inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink hover:bg-tint has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-on-primary has-[:checked]:hover:bg-primary-hover has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary',
+        className,
+      )}
+    >
+      <input type="radio" className="sr-only" {...props} />
+      {label}
+    </label>
+  );
+}
+
+function NameField({ autoFocus }: { autoFocus?: boolean }) {
+  const { register } = useFormContext<EntryValues>();
+  const sku = useContext(AutoSkuContext);
+  const error = useFieldError('name');
+  return (
+    <Field label="Product name" htmlFor="name" error={error}>
+      <Input id="name" maxLength={200} autoFocus={autoFocus} autoComplete="off" className="h-13 text-lg font-semibold" aria-invalid={!!error} {...register('name', { onBlur: sku?.product })} />
+    </Field>
+  );
+}
+
+function BrandPills() {
+  const { register } = useFormContext<EntryValues>();
+  const sku = useContext(AutoSkuContext);
+  return (
+    <fieldset className="flex flex-col gap-1.5">
+      <legend className="text-[13px] font-semibold text-ink-2">Brand</legend>
+      <div className="mt-1.5 flex flex-wrap gap-2">
+        {BRANDS.map((b) => (
+          <PillRadio key={b} value={b} label={formatBrandLabel(b)} {...register('brand', { onChange: sku?.product })} />
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function CategoryField({ suggestions }: { suggestions: string[] }) {
+  const { control } = useFormContext<EntryValues>();
+  const sku = useContext(AutoSkuContext);
+  const error = useFieldError('categories');
+  return (
+    <Field label="Category" htmlFor="categories" error={error} hint="Press Enter after each. Add more than one if it fits.">
+      <div>
+        <Controller
+          control={control}
+          name="categories"
+          render={({ field }) => (
+            <ChipInput
+              id="categories"
+              value={field.value ?? []}
+              onChange={(next) => {
+                field.onChange(next);
+                sku?.product();
+              }}
+              suggestions={suggestions}
+              placeholder="Dining Chair"
+              invalid={!!error}
+            />
+          )}
+        />
+      </div>
+    </Field>
+  );
+}
+
+function SkuField({ auto }: { auto: boolean }) {
+  const { register } = useFormContext<EntryValues>();
+  const sku = useContext(AutoSkuContext);
+  const error = useFieldError('sku_code');
+  return (
+    <Field label="Product SKU" htmlFor="sku_code" error={error} hint={auto ? 'Filled from brand, category and name. Type to change it.' : 'Printed on stickers.'}>
+      <Input id="sku_code" className="uppercase tabular-nums" autoCapitalize="characters" autoComplete="off" maxLength={40} aria-invalid={!!error} {...register('sku_code', { onBlur: sku?.product })} />
+    </Field>
+  );
+}
+
+/** Name, brand, category and SKU. `children` follow them (the full form puts pricing there; nothing else does). */
+export const CoreFields = memo(function CoreFields({
+  categorySuggestions,
+  autoFocus,
+  sku,
+  autoSku = false,
+  children,
+}: {
+  categorySuggestions: string[];
+  autoFocus?: boolean;
+  /** Show the SKU box (the price-free editor cannot change a code). */
+  sku: boolean;
+  autoSku?: boolean;
+  children?: React.ReactNode;
+}) {
+  return (
+    <>
+      <NameField autoFocus={autoFocus} />
+      <BrandPills />
+      <div className={cn('grid items-start gap-4', sku && 'sm:grid-cols-2')}>
+        <CategoryField suggestions={categorySuggestions} />
+        {sku ? <SkuField auto={autoSku} /> : null}
+      </div>
+      {children}
+    </>
+  );
+});
+
+function SpecInput({ field }: { field: SpecKey }) {
+  const { register } = useFormContext<EntryValues>();
+  const name = `specs.${field}` as const;
+  const error = useFieldError(name);
+  const spec = SPEC[field];
+  return (
+    <Field label={spec.label} htmlFor={`spec-${field}`} error={error}>
+      <Input id={`spec-${field}`} placeholder={spec.placeholder} maxLength={spec.max} aria-invalid={!!error} {...register(name)} />
+    </Field>
+  );
+}
+
+function Availability() {
+  const { register } = useFormContext<EntryValues>();
+  const error = useFieldError('specs.availability');
+  return (
+    <fieldset className="flex flex-col gap-1.5">
+      <legend className="text-[13px] font-semibold text-ink-2">Availability</legend>
+      <div className="mt-1.5 flex flex-wrap gap-2">
+        {AVAILABILITY_OPTIONS.map((o) => (
+          <PillRadio key={o} value={o} label={o} {...register('specs.availability')} />
+        ))}
+        <PillRadio value="" label="Not set" {...register('specs.availability')} />
+      </div>
+      {error ? <p className="text-xs font-medium text-danger">{error}</p> : null}
+    </fieldset>
+  );
+}
+
+function CustomDetail({ index, onRemove }: { index: number; onRemove: (index: number) => void }) {
+  const { register } = useFormContext<EntryValues>();
+  const keyError = useFieldError(`specs.extra.${index}.key`);
+  const valueError = useFieldError(`specs.extra.${index}.value`);
+  const error = keyError ?? valueError;
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-2">
+        <Input aria-label={`Detail ${index + 1} heading`} placeholder="Seat height" maxLength={60} className="min-w-0 flex-1" aria-invalid={!!keyError} {...register(`specs.extra.${index}.key`)} />
+        <Input aria-label={`Detail ${index + 1} value`} placeholder="46 cm" maxLength={300} className="min-w-0 flex-1" aria-invalid={!!valueError} {...register(`specs.extra.${index}.value`)} />
+        <Button variant="ghost" size="icon" aria-label={`Remove detail ${index + 1}`} onClick={() => onRemove(index)}>
+          <Trash2 />
+        </Button>
+      </div>
+      {error ? <p className="text-xs font-medium text-danger">{error}</p> : null}
+    </div>
+  );
+}
+
+function CustomDetails() {
+  const { control } = useFormContext<EntryValues>();
+  const { fields, append, remove } = useFieldArray({ control, name: 'specs.extra' });
+  return (
+    <div className="flex flex-col gap-3">
+      {fields.map((f, i) => (
+        <CustomDetail key={f.id} index={i} onRemove={remove} />
+      ))}
+      {fields.length < 20 ? (
+        <Button variant="outline" className="self-start" onClick={() => append({ key: '', value: '' })}>
+          <Plus /> Add custom detail
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/** The less common boxes, folded away unless one already has something in it or needs fixing. */
+function MoreDetails({ filled, children }: { filled: boolean; children?: React.ReactNode }) {
+  const { control, getValues } = useFormContext<EntryValues>();
+  const [open, setOpen] = useState(() => filled || MORE_SPECS.some((k) => getValues(`specs.${k}`)));
+  const { errors } = useFormState({ control, name: [...MORE_SPECS.map((k) => `specs.${k}` as const)] });
+  const broken = MORE_SPECS.some((k) => errors.specs?.[k]);
+  return (
+    <details className="group" open={open || broken} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold text-primary">
+        <ChevronDown className="size-4 shrink-0 group-open:rotate-180" aria-hidden />
+        More details (leg type, weight, manufacturer)
+      </summary>
+      <div className="mt-3 grid gap-4 sm:grid-cols-2">
+        {MORE_SPECS.map((k) => (
+          <SpecInput key={k} field={k} />
+        ))}
+        {children}
+      </div>
+    </details>
+  );
+}
+
+/** Description and the standard furniture details, shown to every staff role, so never a price. */
+export const DetailFields = memo(function DetailFields({ more, moreFilled = false }: { more?: React.ReactNode; moreFilled?: boolean }) {
+  const { register } = useFormContext<EntryValues>();
+  return (
+    <>
+      <Field label="Description" htmlFor="description">
+        <Textarea id="description" rows={3} maxLength={4000} className="field-sizing-content max-h-60" {...register('description')} />
+      </Field>
+      <Availability />
+      <div className="grid gap-4 sm:grid-cols-2">
+        {MAIN_SPECS.map((k) => (
+          <SpecInput key={k} field={k} />
+        ))}
+      </div>
+      <CustomDetails />
+      <MoreDetails filled={moreFilled}>{more}</MoreDetails>
+      <p className="text-xs text-muted">Every staff member sees these details, including those who see no prices, so never put a price here.</p>
+    </>
+  );
+});
+
+export const TagsField = memo(function TagsField() {
+  const { control } = useFormContext<EntryValues>();
+  return <Controller control={control} name="tags" render={({ field }) => <TagChipPicker value={field.value ?? []} onChange={field.onChange} />} />;
+});

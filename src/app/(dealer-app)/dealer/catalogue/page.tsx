@@ -1,33 +1,34 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Search, SearchX } from 'lucide-react';
-import { DEALER_GRID, DealerProductCard } from '@/components/dealer/dealer-card';
+import { DealerGrid } from '@/components/dealer/dealer-grid';
 import { PriceToggle } from '@/components/dealer/price-toggle';
 import { DealerWatermark } from '@/components/dealer/watermark';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/form';
-import { dealerCategories, listDealerCatalogue } from '@/lib/dealer/catalogue';
+import { dealerCategories, dealerListing, listDealerCatalogue } from '@/lib/dealer/catalogue';
 import { DEALER_BRANDS } from '@/lib/dealer/shared';
 import { getDealerViewer } from '@/lib/dealer/viewer';
+import { DEALER_MAX_FIRST, DEALER_PAGE, firstBatchSize } from '@/lib/load-more';
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Catalogue' };
 
-const STEP = 24;
-const MAX = 240;
 type Params = { brand?: string; q?: string; cat?: string; n?: string };
 
 export default async function DealerCataloguePage({ searchParams }: { searchParams: Promise<Params> }) {
   const [params, viewer] = await Promise.all([searchParams, getDealerViewer()]);
   if (!viewer) return null;
   const brands = DEALER_BRANDS.filter((b) => viewer.context.org.allowed_brands.includes(b.value));
-  const brand = brands.find((b) => b.value === params.brand)?.value ?? null;
-  const q = (typeof params.q === 'string' ? params.q : '').slice(0, 60).trim();
-  const cat = (typeof params.cat === 'string' ? params.cat : '').slice(0, 60);
-  const limit = Math.min(MAX, Math.max(STEP, Math.floor(Number(params.n)) || STEP));
+  const { brand, q, category: cat, scope } = dealerListing(viewer, { brand: params.brand, q: params.q, category: params.cat });
+  // `?n=` is what an earlier "Show more" reached: a reload draws that far.
+  const limit = firstBatchSize(params.n, DEALER_PAGE, DEALER_MAX_FIRST);
 
-  const [{ cards, hasMore }, categories] = await Promise.all([listDealerCatalogue(viewer, { brand, q, category: cat || undefined, limit }), dealerCategories(brand)]);
+  const [{ cards, hasMore, total }, categories] = await Promise.all([
+    listDealerCatalogue(viewer, { brand, q, category: cat || undefined, limit, withTotal: true }),
+    dealerCategories(brand),
+  ]);
 
   const href = (next: Params) => {
     const merged = { brand: brand ?? '', q, cat, ...next };
@@ -78,11 +79,15 @@ export default async function DealerCataloguePage({ searchParams }: { searchPara
       ) : null}
 
       {cards.length ? (
-        <div className={DEALER_GRID}>
-          {cards.map((card, i) => (
-            <DealerProductCard key={card.id} card={card} eager={i < 4} showBrand={!brand && brands.length > 1} />
-          ))}
-        </div>
+        <DealerGrid
+          key={scope}
+          scope={scope}
+          cards={cards}
+          total={total}
+          hasMore={hasMore}
+          params={{ brand: brand ?? undefined, q: q || undefined, category: cat || undefined }}
+          showBrand={!brand && brands.length > 1}
+        />
       ) : (
         <EmptyState
           icon={<SearchX />}
@@ -98,12 +103,6 @@ export default async function DealerCataloguePage({ searchParams }: { searchPara
           {q || cat ? 'Try another word, or clear the filters.' : 'Your salesperson can tell you when designs are open to your firm.'}
         </EmptyState>
       )}
-
-      {hasMore && limit < MAX ? (
-        <Link href={href({ n: String(limit + STEP) })} scroll={false} className={cn(buttonVariants({ variant: 'outline' }), 'self-center')}>
-          Show more
-        </Link>
-      ) : null}
     </div>
   );
 }
