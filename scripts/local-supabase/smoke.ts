@@ -388,11 +388,11 @@ async function checks013({ warehouse, svc }: { warehouse: Client; svc: ReturnTyp
   const forcedAll = await svc.from('profiles').update({ permissions: Object.fromEntries(PERMISSIONS.map((k) => [k, true])) }).eq('id', mk7Id).select('permissions').single();
   const f = (forcedAll.data?.permissions ?? {}) as Record<string, boolean>;
   const ts = effectivePermissions('marketing_staff', 'Sales & Marketing', Object.fromEntries(PERMISSIONS.map((k) => [k, true])));
-  check('013 marketing_staff ceiling (SQL = TS): never MRP, DP, products, customers, orders or team', !f.view_mrp && f.manage_media && !f.view_dp && !f.manage_products && !f.manage_customers && !f.create_orders && !f.manage_team && PERMISSIONS.every((k) => f[k] === ts[k]), { sql: f, ts, error: forcedAll.error });
+  check('013 marketing_staff ceiling (SQL = TS): MRP may be switched on (036); never DP, products, customers, orders or team', f.view_mrp && f.manage_media && !f.view_dp && !f.manage_products && !f.manage_customers && !f.create_orders && !f.manage_team && PERMISSIONS.every((k) => f[k] === ts[k]), { sql: f, ts, error: forcedAll.error });
   await svc.from('profiles').update({ permissions: flags }).eq('id', mk7Id);
   const team = await vm.from('profiles').select('role').eq('id', mk7Id).eq('manager_id', user('VN1004').id);
   const dp = await vm.from('profiles').update({ permissions: { ...flags, view_mrp: true, view_dp: true } }).eq('id', mk7Id).select('permissions');
-  check('013 VN1004 manages the marketing_staff person; dealer price stays off even when VN1004 switches it on', team.data?.[0]?.role === 'marketing_staff' && dp.data?.[0]?.permissions.view_dp === false, { team: team.data, dp: dp.error ?? dp.data });
+  check('036 VN1004 manages the marketing_staff person but only the owner switches Show MRP', team.data?.[0]?.role === 'marketing_staff' && dp.error?.code === '42501', { team: team.data, dp: dp.error ?? dp.data });
   await svc.from('profiles').update({ permissions: flags }).eq('id', mk7Id);
 
   // warehouse can never be granted either flag
@@ -2227,7 +2227,7 @@ async function main() {
           const body = await r.text();
           check(`013 marketing opens ${route} with no price, add, import or delete control`, r.status === 200 && !PRICE_LEAK.test(body) && !/href="\/admin\/products\/(new|import)"|Delete product|Dealer price \(DP\)/.test(body), { status: r.status, leak: body.match(PRICE_LEAK)?.[0] });
         }
-        for (const route of ['/admin/products/new', '/admin/products/import', '/admin/employees', '/admin/settings', '/admin/qr-studio']) {
+        for (const route of ['/admin/products/new', '/admin/products/import', '/admin/employees', '/admin/settings']) {
           const r = await call(route, { cookie: mkCk });
           check(`013 marketing is refused ${route}`, r.status === 307 && pathOf(r) === '/', { status: r.status, to: r.headers.get('location') });
         }

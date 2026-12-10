@@ -7,7 +7,7 @@ Each batch runs in its own fresh Sonnet session. Each starts by reading `CLAUDE.
 - [x] **Batch A** (Dec 10–11, no SQL): expo print kit, in-house only: tent cards + visitor scan-to-WhatsApp QR
 - [ ] Verification Dec 12–16 on `npm run dev`: Phase 2 (dealer onboarding, payloads per price policy, enquiry, complaints, pickup) + Batch A prints and scans
 - [ ] Real phones Dec 17–21, freeze Dec 21
-- [ ] **Batch B** (January, `036_dealer_engagement.sql`): dealer radar (owner only), terms v2, invite QR
+- [ ] **Batch B** (January, `037_dealer_engagement.sql`): dealer radar (owner only), terms v2, invite QR
 - [ ] **Batch C** (January, no SQL): share cards, co-branded dealer lookbook, New badge, New since your last visit, Similar pieces
 
 ## Owner decisions (2026-12-09)
@@ -51,7 +51,7 @@ Each batch runs in its own fresh Sonnet session. Each starts by reading `CLAUDE.
 - Every route / action authorizes first and validates with Zod; never trust a client price, policy, org or role.
 - Nothing new reads a base table for a price-free viewer; dealer reads only through `src/lib/dealer/catalogue.ts`.
 - New screens follow `DESIGN.md` (light only, semantic and radius tokens, 44 px targets, sentence case, VESLA / Wonderwud / General as written), then `web-design-guidelines` + `unslop-ui`.
-- Gate: `npm run typecheck`, `npm run lint`, `npm run build` (exit 0); Batch B also `npm run cloud:sql` and the user pastes 036.
+- Gate: `npm run typecheck`, `npm run lint`, `npm run build` (exit 0); Batch B also `npm run cloud:sql` and the user pastes 037.
 - Update `docs/TASKS.md` and this checklist; Batch B also `docs/DB_SCHEMA.md` and `CLAUDE.md`.
 
 ## Batch A: expo print kit, in-house only (Dec 10–11, no SQL)
@@ -66,7 +66,7 @@ Each batch runs in its own fresh Sonnet session. Each starts by reading `CLAUDE.
 - **Staff scanner**: a new `parseExpoWhatsappQr(text)` in `src/lib/qr/payload.ts` accepts only `https://wa.me/<digits>?text=…` and extracts the SKU from the `(<SKU>)` pattern (strict SKU charset, uppercase). Wire it **only** into the staff `/scan` dispatch (`src/app/(internal)/scan/scan-view.tsx`), so it opens `/p/<SKU>`. `parseProductQr` stays unchanged, because the dealer complaint form (`(dealer-app)/dealer/complaints/new/complaint-form.tsx`) also uses it; the dealer scanner and `/pickup` are not changed.
 - Verify: gate; print one A5 tent and one A6 at 100% scale and fold the tent; scan both with an iPhone and an Android camera (WhatsApp opens with the right number and text); scan with staff `/scan` (opens the product); text search of the PDF for ₹ / price / MRP / DP finds nothing; signed in as a dealer, nothing changed.
 
-## Batch B: dealer radar (owner only) + invite QR (January) · `036_dealer_engagement.sql`
+## Batch B: dealer radar (owner only) + invite QR (January) · `037_dealer_engagement.sql`
 **SQL** (load `supabase-postgres-best-practices`; idempotent; `security definer` + `set search_path = ''`; mirrored into 001 / 002; run after 033 and again after any 030–033 re-run):
 - `dealer_usage_daily` (pk `profile_id, day` in IST; `dealer_org_id`, `active_minutes` 0–1440, `opens`, `product_views`, `priced_rows`, `night_minutes`, `first_ping_at`, `last_ping_at`) and `dealer_product_views_daily` (pk `profile_id, day, product_id`; `views`). RLS on, **no policies**, no table grants.
 - Writes (dealer's own session; dealer + `app.session_ok()` + active approved login + ACTIVE firm; increments only):
@@ -82,7 +82,7 @@ Each batch runs in its own fresh Sonnet session. Each starts by reading `CLAUDE.
 - Terms: `DEALER_TERMS_VERSION = 2`, 4th line: "INDFURN records how often and how long this app is used and which products are opened, to serve your firm better."
 - UI, owner only: `/admin/dealers` activity line per firm and per person, a "Needs attention" pill and quiet `gold-soft` advisory chips, rendered only when the viewer is `super_admin` (managers with `manage_customers` also open this page and must see no activity); owner Home "Dealer pulse" card in its own `<Suspense>` (active today, hot, sleeping, flags → `/admin/dealers?view=attention`). No salesperson card.
 - **Invite QR** (P2): `components/dealer/issued-invite.tsx` shows a large QR of `<getQrBaseUrl()>/dealer/join/<code>`; the token stays text behind a "Show token" tap and is never in the QR.
-- Verify: gate + `cloud:sql`; paste 036; with a test dealer on `npm run dev`: a background tab and a locked phone add nothing; 3 active minutes read back as 3; calling the RPC in a loop adds at most one minute per 50 s; no dealer screen or payload carries a usage figure; a manager with `manage_customers` and the assigned salesperson see no activity (page and RPC); the invite QR opens the join page and registration still needs the token and the invited mobile.
+- Verify: gate + `cloud:sql`; paste 037; with a test dealer on `npm run dev`: a background tab and a locked phone add nothing; 3 active minutes read back as 3; calling the RPC in a loop adds at most one minute per 50 s; no dealer screen or payload carries a usage figure; a manager with `manage_customers` and the assigned salesperson see no activity (page and RPC); the invite QR opens the join page and registration still needs the token and the invited mobile.
 
 ## Batch C: share and discover (January, no SQL)
 - **Share cards** (P3): `components/share-card.tsx`, canvas 1080 × 1350 in the browser (`document.fonts.ready`, signed photo with `crossOrigin`), Web Share with a file, download fallback. Photo in the chosen colour, name in Cormorant, brand, finish dots, two key specs, contact (dealer app: firm + firm phone; staff app: the salesperson). **Always price-free**: narrow explicit props, never the priced card object. On the staff product page (hidden in Present mode) and the dealer product page.

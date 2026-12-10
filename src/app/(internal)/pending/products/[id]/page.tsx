@@ -91,6 +91,7 @@ export default async function PendingProductPage({ params }: { params: Promise<{
             productId={product.id}
             skuCode={product.sku_code}
             initial={{ name: product.name, brand: product.brand, categories: product.categories, description: product.description ?? '', specs: specsFromJson(product.specs) }}
+            tags={product.tags ?? []}
             variants={product.variants}
             signedUrls={signedUrls}
             categorySuggestions={await listCategories()}

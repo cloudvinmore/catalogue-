@@ -34,6 +34,12 @@ export default async function ProductsPage() {
               Home banners
             </Link>
           )}
+          {/* Graphics have no menu link to the studio; everyone else reaches it from the top bar. */}
+          {navPlacement(profile, '/admin/qr-studio') === null ? (
+            <Link href="/admin/qr-studio" className={buttonVariants({ variant: 'outline' })}>
+              QR stickers
+            </Link>
+          ) : null}
           {showImport ? (
             <Link href="/admin/products/import" className={buttonVariants({ variant: 'outline' })}>
               Bulk import

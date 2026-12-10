@@ -12,6 +12,7 @@ import { ConnectionBadge } from '@/components/connection-badge';
 import { PendingButton } from '@/components/pending-count';
 import { canAccess, pendingTabs } from '@/lib/auth/permissions';
 import { canOpen, type NavItem } from '@/lib/nav';
+import { can } from '@/lib/auth/roles';
 import { TopBarMark } from '@/components/top-bar-mark';
 import { parseBrandView, type CategoryChip, type PriceMode } from '@/lib/catalogue-shared';
 import type { ActiveCustomer } from '@/lib/customer-shared';
@@ -51,6 +52,7 @@ export function TopBar({
 }) {
   // Everyone with a queue sees its count up here as well as on the dock tab.
   const pendingButton = pendingTabs(profile).length > 0;
+  const showroom = can(profile, 'showroom'); // kiosk and Present mode: never Digital Marketing
   return (
     <header className="glass sticky top-0 z-30 border-b border-line/70 transition-colors duration-300">
       <div
@@ -83,7 +85,7 @@ export function TopBar({
           {profile.permissions.view_catalogue ? <GlobalSearch categories={categories} /> : null}
           <ShortlistCount />
           {/* Tablets and wider: one tap to the showroom display. Phones use the menu or Home (no room up here). */}
-          {profile.permissions.view_catalogue ? (
+          {showroom ? (
             <Link href="/kiosk" aria-label="Showroom Kiosk" title="Showroom Kiosk" className="press-sm hidden size-11 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-tint/70 hover:text-ink md:flex">
               <MonitorPlay className="size-[18px]" strokeWidth={1.8} aria-hidden />
             </Link>
@@ -91,8 +93,8 @@ export function TopBar({
           <ShellMenu
             more={more}
             manage={manage}
-            kiosk={profile.permissions.view_catalogue}
-            present={profile.permissions.view_catalogue && canAccess(profile, 'view_mrp')}
+            kiosk={showroom}
+            present={showroom && canAccess(profile, 'view_mrp')}
             presentPool={parseBrandView(brand) ?? 'BOTH'}
             poolFixed={customer !== null}
           />

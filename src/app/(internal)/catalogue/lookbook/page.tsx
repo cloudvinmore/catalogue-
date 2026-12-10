@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import { BrandThemeSync } from '@/components/brand-theme-sync';
-import { canAccess, canWorkOrders } from '@/lib/auth/permissions';
+import { canAccess, canWorkOrders, isDigitalMarketing } from '@/lib/auth/permissions';
 import { getViewer, lockedBrands } from '@/lib/catalogue';
 import { loadCustomerLookbookContext, loadLookbookProducts, loadRecentPublicProducts } from '@/lib/lookbook';
 import { LOOKBOOK_MAX_PRODUCTS, type LookbookCustomerPrefill, type LookbookProduct } from '@/lib/lookbook-shared';
@@ -17,7 +17,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export default async function LookbookPage({ searchParams }: { searchParams: Promise<{ ids?: string; customerId?: string }> }) {
   const [sp, viewer] = await Promise.all([searchParams, getViewer()]);
   if (!viewer) redirect('/login');
-  if (!canAccess(viewer.profile, 'view_catalogue')) redirect('/?denied=1');
+  if (!canAccess(viewer.profile, 'view_catalogue') || isDigitalMarketing(viewer.profile)) redirect('/?denied=1');
 
   const canManageCustomers = canAccess(viewer.profile, 'manage_customers');
   const canOrders = canWorkOrders(viewer.profile);

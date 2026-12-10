@@ -7,7 +7,7 @@ import { isHttpsRequest } from '@/lib/customer-session';
 import { revalidatePath } from 'next/cache';
 import { lockSession } from '@/app/login/actions';
 import { authorizePermission, getSessionProfile } from '@/lib/auth/session';
-import { canAccess } from '@/lib/auth/permissions';
+import { canAccess, isDigitalMarketing } from '@/lib/auth/permissions';
 import { employeeEmail } from '@/lib/auth/employee';
 import { isInternalRole } from '@/lib/auth/roles';
 import { PRESENT_EXIT_MAX_FAILURES, clearFailures, presentExitFailures, presentExitKey, recordPresentExitFailure } from '@/lib/auth/attempts';
@@ -62,7 +62,7 @@ export async function beginPresenting(brand: BrandView, prices: PresentPrices = 
   if (!auth.ok) return auth;
   const parsed = BeginPresenting.safeParse({ brand, prices });
   if (!parsed.success) return { ok: false, error: 'Unknown presentation setting.' };
-  if (!canAccess(auth.profile, 'view_mrp')) return { ok: false, error: 'Present mode is not available for your account.' };
+  if (!canAccess(auth.profile, 'view_mrp') || isDigitalMarketing(auth.profile)) return { ok: false, error: 'Present mode is not available for your account.' };
   const viewer = await getViewer();
   if (viewer?.present) return { ok: false, error: 'This screen is already presenting. Exit first.' };
   const pool: BrandView = viewer?.customer ? viewer.customer.brand : parsed.data.brand;

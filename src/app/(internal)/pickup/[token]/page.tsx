@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { requireRole } from '@/lib/auth/session';
+import { refuseDigitalMarketing, requireRole } from '@/lib/auth/session';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { buttonVariants } from '@/components/ui/button';
 import { DECISION_LABEL, type ComplaintDecision } from '@/lib/complaints/shared';
@@ -16,7 +16,8 @@ type Lookup = { token_no: string; firm: string; decision: ComplaintDecision; ite
 
 /** Price-free by construction: the lookup returns the complaint number, the firm, the item and the decision, nothing else. */
 export default async function PickupTokenPage({ params }: { params: Promise<{ token: string }> }) {
-  const [, { token }] = await Promise.all([requireRole(INTERNAL_ROLES), params]);
+  const [profile, { token }] = await Promise.all([requireRole(INTERNAL_ROLES), params]);
+  refuseDigitalMarketing(profile); // before anything about the complaint is read
   const valid = PICKUP_TOKEN_RE.test(token);
   const info = valid ? (((await (await createClient()).rpc('lookup_complaint_pickup', { p_token: token })).data as Lookup | null) ?? null) : null;
   const ready = info?.status === 'APPROVED' && !info.picked_up_at;

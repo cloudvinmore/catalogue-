@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { isDealerRole, isInternalRole } from '@/lib/auth/roles';
-import { canAccess, canManageStaffPhotos, effectivePermissions, type Permission } from '@/lib/auth/permissions';
+import { canAccess, canManageStaffPhotos, effectivePermissions, isDigitalMarketing, type Permission } from '@/lib/auth/permissions';
 import type { SessionProfile, UserRole } from '@/lib/types';
 import { hashDeviceKey } from '@/lib/device/device-key';
 import { deviceLockDevBypass, readDeviceKey } from '@/lib/device/lock';
@@ -121,6 +121,11 @@ export async function requirePermission(permission: Permission | readonly Permis
   // The flag name lets Home say which switch is missing.
   if (!canAccess(profile, permission)) redirect(`/?denied=${typeof permission === 'string' ? permission : permission[0]}`);
   return profile;
+}
+
+/** Customer-facing and sales pages (kiosk, lookbook, return pickup): a Digital Marketing login is sent home. */
+export function refuseDigitalMarketing(profile: SessionProfile): void {
+  if (isDigitalMarketing(profile)) redirect('/?denied=1');
 }
 
 /** Staff ID photos and the studio: media rights or the owner (SQL: app.can_work_staff_photos). */

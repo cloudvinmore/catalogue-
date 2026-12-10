@@ -136,13 +136,35 @@ const details = {
 };
 
 /** What a media-only editor may save. Strict: a price, SKU or status key is refused, not ignored. */
+const colourName = z.string().trim().min(1, 'Enter each colour name').max(60);
+const swatch = z.string().trim().regex(/^(#[0-9A-Fa-f]{6})?$/, 'Use #RRGGBB for the swatch');
+
+/** A colour added from the price-free editor: it starts at the product's own price (database function add_product_colour). */
+export const newColourSchema = z.strictObject({
+  product_id: z.string().uuid(),
+  variant_sku: z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9._-]{1,49}$/, 'Enter a colour SKU: letters, numbers, dash, dot or underscore'),
+  color_name: colourName,
+  color_hex: swatch,
+});
+
 export const productMediaSchema = z.strictObject({
   id: z.string().uuid(),
   ...details,
+  /** Sent only when changed. */
+  tags: z.array(z.string().trim().min(1).max(40)).max(20, 'At most 20 tags').optional(),
   description: optionalText(4000).default(''),
   specs: specsSchema.default(emptySpecs),
   variants: z
-    .array(z.strictObject({ id: z.string().uuid(), images: z.array(z.string().min(1).max(300)).max(10, 'At most 10 photos per colour'), is_hero: z.boolean() }))
+    .array(
+      z.strictObject({
+        id: z.string().uuid(),
+        images: z.array(z.string().min(1).max(300)).max(10, 'At most 10 photos per colour'),
+        is_hero: z.boolean(),
+        /** Both sent only for a renamed or re-swatched colour. */
+        color_name: colourName.optional(),
+        color_hex: swatch.optional(),
+      }),
+    )
     .max(60)
     .refine((v) => v.filter((x) => x.is_hero).length <= 1, 'Only one colour can be the main colour'),
 });

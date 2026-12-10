@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { isDigitalMarketing } from '@/lib/auth/permissions';
 import { authorizePermission } from '@/lib/auth/session';
 import { getViewer, lockedBrands } from '@/lib/catalogue';
 import { loadLookbookProducts } from '@/lib/lookbook';
@@ -30,6 +31,11 @@ export async function POST(req: Request) {
       { ok: false, error: auth.error },
       { status: auth.error.includes('session') ? 401 : 403, headers: noStore },
     );
+  }
+
+  // A lookbook is sent to a customer: not part of the Digital Marketing workspace.
+  if (isDigitalMarketing(auth.profile)) {
+    return NextResponse.json({ ok: false, error: 'Your account is not allowed to do this.' }, { status: 403, headers: noStore });
   }
 
   if (!(req.headers.get('content-type') ?? '').includes('application/json')) {

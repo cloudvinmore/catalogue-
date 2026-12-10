@@ -26,10 +26,13 @@ const looksLikeSku = (v: string) => /^[A-Z0-9]+(-[A-Z0-9]+)+$/i.test(v);
 export function ScanView({
   searchUrl = '/api/search',
   base = '',
+  pickup: canPickup = true,
 }: {
   /** The dealer app passes its own lookup and '/dealer', so a scan never leaves that app. */
   searchUrl?: string;
   base?: string;
+  /** False for Digital Marketing: a return-pickup QR is then just an unknown code. */
+  pickup?: boolean;
 } = {}) {
   const router = useRouter();
   const [rejected, setRejected] = useState(false); // last scan was not an INDFURN code: camera off, notice shown
@@ -52,7 +55,7 @@ export function ScanView({
 
   function onScanned(text: string) {
     // A return-pickup QR belongs to the staff app only (the dealer app never routes to /pickup).
-    const pickup = base === '' ? parsePickupQr(text, typeof window === 'undefined' ? [] : [window.location.host]) : null;
+    const pickup = base === '' && canPickup ? parsePickupQr(text, typeof window === 'undefined' ? [] : [window.location.host]) : null;
     if (pickup) return router.push(`/pickup/${pickup}`);
     // An expo tent card (visitor WhatsApp link) also opens the product here; staff app only, the dealer scanner never reads it.
     const expo = base === '' ? parseExpoWhatsappQr(text) : null;

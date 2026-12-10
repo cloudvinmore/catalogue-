@@ -36,6 +36,8 @@ export default async function InternalLayout({ children }: { children: React.Rea
   if (viewer.profile.mustChangePassword) redirect('/change-password');
   const { profile } = viewer;
   const canViewCatalogue = canAccess(profile, 'view_catalogue');
+  // Shortlist and the idle showcase face a customer: never part of the Digital Marketing workspace.
+  const showroom = can(profile, 'showroom');
   // Present mode: the screen faces a customer and is locked to one brand pool. Around the page there is only the present bar (the
   // brand mark, a quiet note, search in that pool, Exit with a password): no dock, customer strip, price switch, shortlist, codes or
   // account menu, and nothing queried for them. A presentation past its signed 4 hours ends the session (fail-closed).
@@ -86,7 +88,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
             <PendingCountSeed profile={profile} />
           </Suspense>
         ) : null}
-        <ShortlistProvider enabled={canViewCatalogue}>
+        <ShortlistProvider enabled={showroom}>
           <div className="flex min-h-dvh flex-col">
             <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} customer={viewer.customer} brand={brand} priceLocked={viewer.priceLocked} draftCount={draftCount} ordersPlacement={ordersPlacement} more={more} manage={manage} />
             <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 lg:px-12 lg:pb-32">
@@ -107,7 +109,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
       </PendingCountProvider>
       <Flash />
       <IdleLock userId={profile.id} />
-      {canViewCatalogue ? <IdleShowcase /> : null}
+      {showroom ? <IdleShowcase /> : null}
     </BrandThemeScope>
   );
 }

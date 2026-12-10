@@ -110,11 +110,20 @@ async function MediaEditor({ id }: { id: string }) {
       <h1 className="page-title">
         {product.name} <span className="font-sans text-base font-medium tracking-normal text-muted">{product.sku_code}</span>
       </h1>
-      <p className="text-sm text-muted">You can change photos, the main colour and the product details. Prices, SKUs and visibility are set by whoever manages products.</p>
+      <p className="text-sm text-muted">You can change photos, colours, tags and the product details. Prices, product codes and visibility are set by whoever manages products.</p>
+      <ProductQrCard
+        productName={product.name}
+        skuCode={product.sku_code}
+        brand={product.brand}
+        subBrand={product.sub_brand}
+        piecesPerSet={product.pieces_per_set ?? 1}
+        variants={product.variants.filter((v) => v.is_active).map((v) => ({ id: v.id, variant_sku: v.variant_sku, color_name: v.color_name, color_hex: v.color_hex }))}
+      />
       <MediaForm
         productId={product.id}
         skuCode={product.sku_code}
         initial={{ name: product.name, brand: product.brand, categories: product.categories, description: product.description ?? '', specs: specsFromJson(product.specs) }}
+        tags={product.tags ?? []}
         variants={product.variants}
         signedUrls={signedUrls}
         categorySuggestions={categories}

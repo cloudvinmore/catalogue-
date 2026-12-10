@@ -1,13 +1,13 @@
 import type { Metadata } from 'next';
-import { requireRole } from '@/lib/auth/session';
+import { refuseDigitalMarketing, requireRole } from '@/lib/auth/session';
 import { INTERNAL_ROLES } from '@/lib/types';
 import { PickupScanner } from './pickup-scanner';
 
 export const metadata: Metadata = { title: 'Return pickup' };
 
-/** Open to every active internal login, including one with every switch off (the driver account). */
+/** Open to every active internal login, including one with every switch off (the driver account). Never Digital Marketing. */
 export default async function PickupPage() {
-  await requireRole(INTERNAL_ROLES);
+  refuseDigitalMarketing(await requireRole(INTERNAL_ROLES));
   return (
     <div className="mx-auto flex max-w-md flex-col gap-5">
       <div>

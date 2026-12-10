@@ -97,6 +97,9 @@ export type MediaProduct = {
   is_active: boolean;
   review_note: string | null;
   submitted_by: string | null;
+  /** Search words and pieces per set (036; absent until that migration is applied). */
+  tags?: string[];
+  pieces_per_set?: number;
   variants: Pick<VariantRow, 'id' | 'variant_sku' | 'color_name' | 'color_hex' | 'images' | 'is_hero' | 'is_active'>[];
 };
 

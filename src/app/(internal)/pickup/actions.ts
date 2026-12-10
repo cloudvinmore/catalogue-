@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
+import { isDigitalMarketing } from '@/lib/auth/permissions';
 import { authorize } from '@/lib/auth/session';
 import { rateLimit } from '@/lib/rate-limit';
 import { createClient } from '@/lib/supabase/server';
@@ -20,6 +21,7 @@ const Input = z.object({
 export async function confirmPickup(input: z.input<typeof Input>): Promise<ActionResult<{ tokenNo: string }>> {
   const auth = await authorize(INTERNAL_ROLES);
   if (!auth.ok) return auth;
+  if (isDigitalMarketing(auth.profile)) return { ok: false, error: 'Your account does not handle return pickups.' };
   const p = Input.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
   if (!rateLimit(`pickup:${auth.profile.id}`, 20, 60_000).ok) return { ok: false, error: 'Too many attempts. Wait a minute.' };

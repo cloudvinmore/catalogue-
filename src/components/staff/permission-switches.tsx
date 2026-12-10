@@ -1,6 +1,6 @@
 'use client';
 
-import { PERMISSIONS, PERMISSION_LABEL, PRICE_BLOCK_REASON, isPriceBlocked, permissionStates, togglePermission, type Permission, type PermissionSet } from '@/lib/auth/permissions';
+import { MARKETING_MRP_LABEL, PERMISSIONS, PERMISSION_LABEL, PRICE_BLOCK_REASON, isPriceBlocked, permissionStates, togglePermission, type Permission, type PermissionSet } from '@/lib/auth/permissions';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 
@@ -36,7 +36,7 @@ export function PermissionSwitches({
     <ul className="divide-y divide-line/80 rounded-card bg-tint/55" aria-label="Features">
       {keys.map((key: Permission) => {
         const st = states[key];
-        const label = PERMISSION_LABEL[key];
+        const label = key === 'view_mrp' && role === 'marketing_staff' ? MARKETING_MRP_LABEL : PERMISSION_LABEL[key];
         const locked = st.disabled || busy || (key === 'manage_team' && !!holder);
         return (
           <li key={key} className="flex items-center gap-3 px-3.5 py-3">

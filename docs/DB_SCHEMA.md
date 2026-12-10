@@ -187,7 +187,7 @@ Blocks `011:schema` (mirrored into 001) and `011:access` (mirrored into 002); sm
 - **Existing data:** rows are not rewritten. Before upgrading a live project, look for legacy DP orders on retail or architect customers: `select o.id from orders_quotes o join customers c on c.id = o.customer_id where o.pricing_tier = 'DP' and c.segment <> 'B2B_REGISTERED';`
 
 ## Digital Marketing and media rights (migration 013)
-- Role `marketing_staff` (staff door, internal, a team role). Defaults: `view_catalogue`, `manage_media`. Ceiling: never `view_mrp` (018), `view_dp`, `manage_products`, `manage_customers`, `create_orders`, `verify_stock`, `manage_team`; `log_claims` only if switched on.
+- Role `marketing_staff` (staff door, internal, a team role). Defaults: `view_catalogue`, `manage_media`. Ceiling: `view_mrp` only when the owner switches it on (036; 018 forbade it), never `view_dp`, `manage_products`, `manage_customers`, `create_orders`, `verify_stock`, `manage_team`; `log_claims` only if switched on.
 - Flag `manage_media` ("Product images & banners"): needs `view_catalogue` only; never warehouse / production. `app.can_manage_media()` = `manage_media` or `manage_products`.
 - Opens: `product-images` (`products/`, `banners/`) and `hero-videos` (`banners/`) insert / update / delete; the `hero_banners` row of `app_settings`; three security definer RPCs:
   - `update_product_media(product, description, specs)`: description and flat text specs (no ₹).
@@ -405,3 +405,14 @@ Blocks `034:schema` (mirrored into `001_initial_schema.sql`) and `034:access` (m
 **Visit RPCs**: `create_customer_with_visit(jsonb, brand_view, visit_channel)` and `start_customer_visit(uuid, brand_view, visit_channel)` are the 011 bodies without the rule that turned a Retail or Architect brand into `BOTH`: the brand passed is stored for every segment. Security invoker, same checks and grants. Existing customers keep what they were saved with (Retail and Architect rows stay `BOTH` until a brand is picked).
 
 **What the catalogue shows is the app's job**: while a visit is open the server reads `customer_visits.brand_presented` with the visit (`getActiveCustomer`) and filters every read with `brandsForView` (one brand = only that brand). No new policy or column. The check row at the bottom of 035 reads back `general_in_brand_view_expect_1`, `visit_functions_without_override_expect_2`, `visit_functions_signed_in_only_expect_2`.
+
+## `036_marketing_mrp_toggle.sql`
+**Ceiling**: `app.effective_permissions` lets `marketing_staff` hold `view_mrp` (default off); still never `view_dp`, `manage_customers`, `create_orders`. `app.guard_profile_write` raises 42501 when anyone but the owner changes `view_mrp` on a Digital Marketing profile. Mirrored by `effectivePermissions` / `permissionStates`.
+
+**Digital Marketing** = `app.is_digital_marketing()`: `marketing_staff` with at least one switch on. With every switch off it is the driver account, which keeps return pickup. For Digital Marketing, `app.can_work_complaint` is false, `lookup_complaint_pickup` / `confirm_complaint_pickup` refuse, and the `complaint-media` pickup upload policy refuses.
+
+**MRP only**: `products_mrp` returns `gst_rate` as null to `marketing_staff` (it never had `dp_price`). `products` still needs `view_dp`. `product_variants.price_delta` is readable with `view_mrp` (it is part of the MRP).
+
+**Media functions** (price-free, `app.can_work_product_media()`): `update_product_details` also takes `tags` (at most 20, no ₹); `get_product_for_media` also returns `tags` and `pieces_per_set`; `update_variant_details(variant, name, hex)`; `add_product_colour(product, sku, name, hex) → uuid` (`price_delta` 0, at most 30 colours). No new write policy on `products` / `product_variants`.
+
+Run after 035, and again after re-running 018, 031, 033 or any earlier file. The check row reads back `marketing_mrp_expect_true`, `marketing_dp_expect_false`, `marketing_with_mrp_now`.

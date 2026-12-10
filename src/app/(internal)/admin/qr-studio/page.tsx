@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { createClient } from '@/lib/supabase/server';
+import { MEDIA_ACCESS } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
 import { listPublicVariants } from '@/lib/products';
 import { normalizePhone } from '@/lib/validation/employee';
@@ -8,9 +9,9 @@ import { QrStudio, type StudioProduct } from './qr-studio';
 
 export const metadata: Metadata = { title: 'QR stickers' };
 
-/** Owner and catalogue editors (manage_products). */
+/** Owner, catalogue editors and media people (stickers and tent cards carry no price). */
 export default async function QrStudioPage() {
-  await requirePermission('manage_products');
+  await requirePermission(MEDIA_ACCESS);
   const supabase = await createClient();
   // Price-free views: the studio never needs prices.
   const [{ data: products }, variants, { data: company }] = await Promise.all([

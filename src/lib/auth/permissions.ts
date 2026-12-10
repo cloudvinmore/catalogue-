@@ -1,6 +1,6 @@
 // Shared (client + server) permission model for the Owner → Managers → feature-controlled staff hierarchy.
 // The database is the real gate: app.effective_permissions / app.has_permission / app.guard_profile_write in
-// supabase/migrations/008_manager_hierarchy_permissions.sql, with the current bodies in 028_lean_core_roles.sql. This file mirrors those rules for routing and UI, and
+// supabase/migrations/008_manager_hierarchy_permissions.sql, with the current ceilings in 036_marketing_mrp_toggle.sql. This file mirrors those rules for routing and UI, and
 // `npm run local:smoke` checks that both give the same answer. Change them together.
 import { DEALER_ROLES, INTERNAL_ROLES, RETIRED_ROLES, type InternalRole, type UserRole } from '@/lib/types';
 
@@ -80,10 +80,10 @@ export function effectivePermissions(role: UserRole | string | null | undefined,
   const f = (stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {}) as Record<string, unknown>;
   const on = (k: Permission) => f[k] === true;
   const blocked = isPriceBlocked(role, department);
-  // Digital Marketing: never any price, customers, orders or product pricing.
+  // Digital Marketing: MRP only when the owner switches "Show MRP" on; never dealer price, customers, orders or product pricing.
   const mkt = role === 'marketing_staff';
-  const mrp = on('view_mrp') && !blocked && !mkt;
-  const dp = on('view_dp') && mrp;
+  const mrp = on('view_mrp') && !blocked;
+  const dp = on('view_dp') && mrp && !mkt;
   return {
     view_catalogue: on('view_catalogue'),
     view_mrp: mrp,
@@ -141,6 +141,15 @@ export function isPickupOnly(profile: WithPermissions): boolean {
   return !!profile && (profile.role === 'marketing_staff' || profile.role === 'sales_staff') && PERMISSIONS.every((p) => !profile.permissions[p]);
 }
 
+/**
+ * A Digital Marketing login (SQL: app.is_digital_marketing): the catalogue and media workspace only. No orders, customers,
+ * complaints, return pickup, shortlist, lookbook, kiosk or Present mode, and never GST rate or dealer price. The driver
+ * account (marketing_staff with every switch off) is not one: it keeps return pickup.
+ */
+export function isDigitalMarketing(profile: WithPermissions): boolean {
+  return !!profile && profile.role === 'marketing_staff' && !isPickupOnly(profile);
+}
+
 export function getHomeRouteForUser(profile: WithPermissions): string {
   if (!profile) return '/login';
   if (isPickupOnly(profile)) return '/pickup';
@@ -176,7 +185,10 @@ export function sameDepartment(a: string | null | undefined, b: string | null | 
 /** Shown once above the switches (not on every row) when a department or role ceiling removes the price, customer and order features. */
 export const PRICE_BLOCK_REASON = 'This role or department never sees prices, customers or orders';
 
-const MARKETING_BLOCKED: readonly Permission[] = ['view_mrp', 'view_dp', 'manage_customers', 'create_orders', 'manage_products'];
+const MARKETING_BLOCKED: readonly Permission[] = ['view_dp', 'manage_customers', 'create_orders', 'manage_products'];
+const OWNER_ONLY_REASON = 'Only the owner can switch this on or off';
+/** The `view_mrp` switch reads differently on a Digital Marketing account, where only the owner may flip it (SQL: guard_profile_write). */
+export const MARKETING_MRP_LABEL = { label: 'Show MRP', note: 'MRP in the catalogue, view only. Never dealer price, GST, orders or customers' };
 const MARKETING_BLOCK_REASON = 'Not available to Digital Marketing';
 export type PermissionState = { checked: boolean; disabled: boolean; reason?: string };
 
@@ -206,6 +218,8 @@ export function permissionStates(
     else if (holder && !holder[key] && !(key === 'manage_media' && holder.manage_products)) reason = 'You do not have this yourself';
     // Manage products includes media rights, so the switch reads as on and cannot be turned off on its own.
     if (key === 'manage_media' && eff.manage_products) out[key] = { checked: true, disabled: true, reason: 'Included with "Manage products"' };
+    // "Show MRP" on Digital Marketing: locked for a manager both ways, on and off.
+    else if (key === 'view_mrp' && role === 'marketing_staff' && holder && !blocked) out[key] = { checked: eff[key], disabled: true, reason: OWNER_ONLY_REASON };
     else out[key] = { checked: eff[key], disabled: !!reason && !eff[key], reason };
   }
   return out;

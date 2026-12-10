@@ -7,7 +7,7 @@ import { MEDIA_ACCESS } from '@/lib/auth/permissions';
 import { authorizePermission } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 import { PRODUCT_IMAGES_BUCKET } from '@/lib/products';
-import { productDraftSchema, productMediaSchema, productPricingSchema, productSchema, sendBackSchema, specsToJson, toRpcProduct } from '@/lib/validation/product';
+import { newColourSchema, productDraftSchema, productMediaSchema, productPricingSchema, productSchema, sendBackSchema, specsToJson, toRpcProduct } from '@/lib/validation/product';
 import type { PublishStatus } from '@/lib/publish';
 import type { ActionResult } from '@/lib/utils';
 
@@ -110,20 +110,25 @@ export async function deleteProduct(id: string): Promise<ActionResult> {
   return { ok: true };
 }
 
-/** Name, brand, categories, description, specifications, photos and main colour. Prices, SKUs and status cannot be sent. */
+/** Name, brand, categories, tags, description, specifications, colour names, photos and main colour. Prices, SKUs and status cannot be sent. */
 export async function saveProductMedia(input: unknown): Promise<ActionResult> {
   const auth = await authorizePermission(MEDIA_ACCESS);
   if (!auth.ok) return auth;
   const parsed = productMediaSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the highlighted fields.' };
-  const { id, name, brand, categories, description, specs, variants } = parsed.data;
+  const { id, name, brand, categories, tags, description, specs, variants } = parsed.data;
 
   const supabase = await createClient();
-  const { error } = await supabase.rpc('update_product_details', { p_product_id: id, p_details: { name, brand, categories, description, specs: specsToJson(specs) } });
+  const details = { name, brand, categories, description, specs: specsToJson(specs), ...(tags ? { tags } : {}) };
+  const { error } = await supabase.rpc('update_product_details', { p_product_id: id, p_details: details });
   if (error) return { ok: false, error: rpcMessage(error, 'The details were not saved.') };
 
   const orphans: string[] = [];
   for (const v of variants) {
+    if (v.color_name !== undefined) {
+      const named = await supabase.rpc('update_variant_details', { p_variant_id: v.id, p_color_name: v.color_name, p_color_hex: v.color_hex ?? '' });
+      if (named.error) return { ok: false, error: rpcMessage(named.error, 'The colour name was not saved.') };
+    }
     const res = await supabase.rpc('update_variant_media', { p_variant_id: v.id, p_images: v.images, p_is_hero: v.is_hero });
     if (res.error) return { ok: false, error: rpcMessage(res.error, 'The photos were not saved.') };
     orphans.push(...((res.data as string[] | null) ?? []));
@@ -131,6 +136,21 @@ export async function saveProductMedia(input: unknown): Promise<ActionResult> {
   if (orphans.length) await removeMedia(supabase, PRODUCT_IMAGES_BUCKET, orphans);
 
   refresh(id);
+  return { ok: true };
+}
+
+/** A new colour on an existing product. No price is read or sent: it starts at the product's own price. */
+export async function addProductColour(input: unknown): Promise<ActionResult> {
+  const auth = await authorizePermission(MEDIA_ACCESS);
+  if (!auth.ok) return auth;
+  const parsed = newColourSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the colour.' };
+  const { product_id, variant_sku, color_name, color_hex } = parsed.data;
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('add_product_colour', { p_product_id: product_id, p_variant_sku: variant_sku, p_color_name: color_name, p_color_hex: color_hex });
+  if (error) return { ok: false, error: rpcMessage(error, 'The colour was not added.') };
+  refresh(product_id);
   return { ok: true };
 }
 

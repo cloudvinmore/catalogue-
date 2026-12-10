@@ -1,5 +1,5 @@
 import { can } from '@/lib/auth/roles';
-import { MEDIA_ACCESS, canAccess, isPickupOnly, canApproveDealers, canManageStaffPhotos, canManageTeam, isGraphics, pendingTabs, type Permission } from '@/lib/auth/permissions';
+import { MEDIA_ACCESS, canAccess, isPickupOnly, canApproveDealers, canManageStaffPhotos, canManageTeam, isDigitalMarketing, isGraphics, pendingTabs, type Permission } from '@/lib/auth/permissions';
 import type { SessionProfile } from '@/lib/types';
 
 export type IconKey = 'home' | 'catalogue' | 'scan' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders' | 'idcard' | 'pending' | 'banners' | 'scoreboard' | 'devices' | 'dealers';
@@ -33,7 +33,7 @@ const TEAM: NavItem = { href: '/team', label: 'Team', icon: 'staff', prefixes: [
 const PRODUCTS_EDITOR: NavItem = { href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products', '/admin/qr-studio'] };
 /** Graphics & Digital Marketing: their three jobs are dock tabs on every screen size. */
 const GRAPHICS_JOBS: NavItem[] = [
-  { href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products'], exclude: ['/admin/products/banners'] },
+  { href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products', '/admin/qr-studio'], exclude: ['/admin/products/banners'] },
   { href: '/admin/products/banners', label: 'Banners', icon: 'banners', prefixes: ['/admin/products/banners'] },
   { href: '/admin/staff-media', label: 'Staff IDs', icon: 'idcard', prefixes: ['/admin/staff-media'] },
 ];
@@ -156,7 +156,7 @@ export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Per
   { prefix: '/admin/products/new', need: 'manage_products' },
   { prefix: '/admin/products/import', need: 'manage_products' },
   { prefix: '/admin/products', need: MEDIA_ACCESS },
-  { prefix: '/admin/qr-studio', need: 'manage_products' },
+  { prefix: '/admin/qr-studio', need: MEDIA_ACCESS },
   { prefix: '/admin/staff-media', need: 'staff-photos' },
   { prefix: '/admin/scoreboard', need: 'owner' },
   { prefix: '/admin/dealers', need: 'dealers' },
@@ -165,9 +165,13 @@ export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Per
   { prefix: '/pending', need: 'pending' },
 ];
 
+/** Customer-facing and sales pages a Digital Marketing login never opens, whatever its flags (the pages refuse it too). */
+const MARKETING_CLOSED = ['/orders', '/customers', '/complaints', '/pickup', '/kiosk', '/catalogue/lookbook'];
+
 /** Whether this person would get the page rather than a "denied" redirect. Longest prefix wins; unlisted paths (/, /account) are open. */
 export function canOpen(profile: NavProfile, href: string): boolean {
   const path = href.split(/[?#]/)[0];
+  if (isDigitalMarketing(profile) && MARKETING_CLOSED.some((p) => path === p || path.startsWith(`${p}/`))) return false;
   const rule = ROUTE_PERMISSION.filter((r) => path === r.prefix || path.startsWith(`${r.prefix}/`)).sort((a, b) => b.prefix.length - a.prefix.length)[0];
   if (!rule) return true;
   if (rule.need === 'owner') return profile.role === 'super_admin';

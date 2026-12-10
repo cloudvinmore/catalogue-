@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { Store, ArrowRight, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, IdCard, ImageIcon, Inbox, MonitorPlay, QrCode, ScanLine, Settings, ShieldAlert, Smartphone, MessageSquareWarning, PackageCheck, Trophy, UserPlus, Users, UsersRound } from 'lucide-react';
 import { can, type Capability } from '@/lib/auth/roles';
-import { canAccess, getStartScreenForUser, isGraphics, PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
+import { canAccess, getStartScreenForUser, isDigitalMarketing, isGraphics, PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
 import { getPendingCounts } from '@/lib/pending';
 import { NO_PENDING } from '@/lib/pending-shared';
 import { buttonVariants } from '@/components/ui/button';
@@ -213,15 +213,17 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const pendingRead = can(profile, 'pending') ? getPendingCounts(profile) : Promise.resolve(NO_PENDING);
   const graphics = isGraphics(profile);
 
-  // Price-free viewers (Digital Marketing, or MRP switched off): price-free pieces, categories and permitted tools, zero prices.
-  if (!viewer.priced) {
+  // The catalogue-and-media lobby: price-free viewers, and Digital Marketing even with "Show MRP" on (the strip then carries
+  // MRP). No customer bar, follow-ups, pulse or sales tools.
+  const marketing = isDigitalMarketing(profile);
+  if (!viewer.priced || marketing) {
     const browse = can(profile, 'catalogue');
     const view = await getBrandView();
     // Banners are photos and clips only (no product data), so the hero is the same price-free one everyone sees.
     const [waiting, categories, hero] = await Promise.all([pendingRead, browse ? getCategoryChips(view) : [], browse ? getHeroBannerSlides(view) : null]);
     const cards = placed([
       ...tools.filter((a) => can(profile, a.cap)),
-      ...(browse ? [{ href: '/kiosk', label: 'Showroom Kiosk', icon: MonitorPlay, cap: 'catalogue' as const }] : []),
+      ...(browse && can(profile, 'showroom') ? [{ href: '/kiosk', label: 'Showroom Kiosk', icon: MonitorPlay, cap: 'showroom' as const }] : []),
     ]);
 
     return (

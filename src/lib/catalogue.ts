@@ -150,6 +150,9 @@ function pricedSource(viewer: Viewer): 'products' | 'products_mrp' | 'products_p
   return viewer.priceMode === 'dealer' ? 'products' : 'products_mrp';
 }
 
+/** Digital Marketing's "Show MRP" is the MRP figure alone: its GST rate is never selected (products_mrp returns none to it either). */
+const seesTax = (viewer: Viewer) => viewer.profile.role !== 'marketing_staff';
+
 function priceCols(mode: PriceMode) {
   return mode === 'dealer' ? 'mrp_price, dp_price' : 'mrp_price';
 }
@@ -260,7 +263,7 @@ export async function getCompareProducts(viewer: Viewer, rawIds: string[]): Prom
   const source = pricedSource(viewer);
   const priced = viewer.priced && viewer.priceMode;
   const cols = priced
-    ? `id, sku_code, name, brand, sub_brand, categories, specs, pieces_per_set, gst_rate, ${priceCols(viewer.priceMode!)}`
+    ? `id, sku_code, name, brand, sub_brand, categories, specs, pieces_per_set, ${seesTax(viewer) ? 'gst_rate, ' : ''}${priceCols(viewer.priceMode!)}`
     : 'id, sku_code, name, brand, sub_brand, categories, specs, pieces_per_set';
 
   let q = supabase.from(source).select(cols).in('id', ids);
@@ -309,7 +312,7 @@ export async function getCompareProducts(viewer: Viewer, rawIds: string[]): Prom
     };
     if (priced && viewer.priceMode) {
       item.price = toPrice(r, viewer.priceMode);
-      if (r.gst_rate != null) item.gst_rate = Number(r.gst_rate);
+      if (seesTax(viewer) && r.gst_rate != null) item.gst_rate = Number(r.gst_rate);
     }
     return item;
   });
@@ -340,7 +343,7 @@ export async function getProductDetail(viewer: Viewer, productId: string): Promi
   const isAdmin = viewer.profile.role === 'super_admin' && !viewer.present;
 
   let productQuery = priced
-    ? supabase.from(pricedSource(viewer)).select(`${DETAIL_COLS}, gst_rate, ${priceCols(viewer.priceMode!)}`).eq('id', productId)
+    ? supabase.from(pricedSource(viewer)).select(`${DETAIL_COLS}, ${seesTax(viewer) ? 'gst_rate, ' : ''}${priceCols(viewer.priceMode!)}`).eq('id', productId)
     : supabase.from('products_public').select(DETAIL_COLS).eq('id', productId);
   // A product still waiting for photos or a price is not a catalogue page for anyone, the owner included.
   if (priced && pricedSource(viewer) === 'products') productQuery = productQuery.eq('publish_status', 'PUBLISHED');
@@ -389,7 +392,7 @@ export async function getProductDetail(viewer: Viewer, productId: string): Promi
       return out;
     }),
   };
-  if (priced) detail.gst_rate = Number(r.gst_rate);
+  if (priced && seesTax(viewer)) detail.gst_rate = Number(r.gst_rate);
   if (payloadAccess(viewer) === 'dp') {
     await logPriceAudit(viewer.profile, 'VIEW_DP_PRODUCT', { customer: viewer.customer, product: { id: detail.id, sku: detail.sku_code } });
   }

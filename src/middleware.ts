@@ -28,8 +28,8 @@ const PUBLIC_APP_FILES = ['/manifest.webmanifest', '/owner/manifest.webmanifest'
 /**
  * Role / flag gates, checked here as well as in the server layouts, pages and actions (defence in depth). First match wins, so
  * the narrower prefixes come before /admin: a catalogue editor (manage_products, never Digital Marketing: SQL
- * ceiling) opens products, bulk import, Home banners and QR stickers; media rights open products, banners and staff photos; every
- * other /admin page (staff, leads, settings, anything added later) stays the owner's. Layouts also check manage_team for /team.
+ * ceiling) opens products, bulk import, Home banners and QR stickers; media rights open products, banners, QR stickers and
+ * staff photos; every other /admin page (staff, leads, settings, anything added later) stays the owner's. Layouts also check manage_team for /team.
  */
 type Gate = { prefix: string; roles: readonly string[]; permission?: readonly Permission[] };
 const ROLE_GATES: Gate[] = [
@@ -37,7 +37,7 @@ const ROLE_GATES: Gate[] = [
   { prefix: '/admin/products/new', roles: ['super_admin'], permission: ['manage_products'] },
   { prefix: '/admin/products/import', roles: ['super_admin'], permission: ['manage_products'] },
   { prefix: '/admin/products', roles: ['super_admin'], permission: MEDIA_ACCESS },
-  { prefix: '/admin/qr-studio', roles: ['super_admin'], permission: ['manage_products'] },
+  { prefix: '/admin/qr-studio', roles: ['super_admin'], permission: MEDIA_ACCESS },
   // Staff portraits and card details (023): anyone with media rights, and the owner. Every other /admin/* page below stays the owner's.
   { prefix: '/admin/staff-media', roles: ['super_admin'], permission: MEDIA_ACCESS },
   // Dealer approvals (030): the owner and managers; the page also requires manage_customers for a manager.

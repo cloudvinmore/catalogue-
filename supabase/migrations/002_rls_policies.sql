@@ -1657,3 +1657,36 @@ grant execute on function public.create_customer_with_visit(jsonb, public.brand_
 revoke all on function public.start_customer_visit(uuid, public.brand_view, public.visit_channel) from public, anon;
 grant execute on function public.start_customer_visit(uuid, public.brand_view, public.visit_channel) to authenticated, service_role;
 -- <<< 035:access
+
+-- >>> 036:access
+-- ---------------------------------------------------------------------
+-- MRP view: the 018 body, with GST rate withheld from Digital Marketing (its "Show MRP" is the MRP figure alone).
+-- ---------------------------------------------------------------------
+create or replace view public.products_mrp with (security_invoker = false) as
+  select p.id, p.sku_code, p.name, p.brand, p.sub_brand, p.categories, p.description, p.specs, p.manufacturer_info,
+         p.mrp_price,
+         (case when (select app.role()::text) = 'marketing_staff' then null else p.gst_rate end)::numeric(5,2) as gst_rate,
+         p.pieces_per_set, p.tags, p.is_active, p.created_at, p.updated_at, p.search_text
+    from public.products p
+   where (select auth.uid()) is not null
+     and (select app.has_permission('view_mrp'))
+     and p.is_active = true
+     and p.publish_status = 'PUBLISHED';
+revoke all on public.products_mrp from public, anon, authenticated;
+grant select on public.products_mrp to authenticated;
+
+drop policy if exists "complaint media: pickup insert" on storage.objects;
+create policy "complaint media: pickup insert" on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'complaint-media' and (select app.is_internal()) and not (select app.is_digital_marketing())
+    and (storage.foldername(name))[1] = 'pickups'
+    and (storage.foldername(name))[2] = (select auth.uid())::text
+  );
+
+revoke all on function app.is_digital_marketing() from public, anon;
+grant execute on function app.is_digital_marketing() to authenticated, service_role;
+revoke all on function public.update_variant_details(uuid, text, text) from public, anon;
+revoke all on function public.add_product_colour(uuid, text, text, text) from public, anon;
+grant execute on function public.update_variant_details(uuid, text, text) to authenticated;
+grant execute on function public.add_product_colour(uuid, text, text, text) to authenticated;
+-- <<< 036:access

@@ -535,5 +535,13 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 ## Phase 3 "Wow Wave" (plan: docs/PHASE3_WOW_PLAN.md)
 - [x] Batch A: expo print kit (tent cards, visitor scan-to-WhatsApp QR), Dec 10–11, no SQL. 2026-12-09: `src/lib/qr/tent-cards.ts` (A5 fold tent + A6 flat, embedded Cormorant Garamond SemiBold, zero prices), `loadTentFacts` in `label-info.ts`, QR studio "Expo tent cards" with target picker, number, event and message preview, `parseExpoWhatsappQr` wired only into staff `/scan`. `typecheck`, `lint`, `build` exit 0; parser checked with tsx.
 - [ ] Not verified (Batch A): the PDFs were not opened or printed (no browser pass yet): check A5 fold orientation, A6 layout, long names and many colours; scan with iPhone / Android cameras and staff `/scan`; text-search the PDF for ₹ / price / MRP / DP.
-- [ ] Batch B: dealer radar (owner only) + invite QR, January, migration 036 (`036_dealer_engagement.sql`; 034 is the security audit fixes, 035 the strict customer brand lock)
+- [ ] Batch B: dealer radar (owner only) + invite QR, January, migration 037 (`037_dealer_engagement.sql`; 034 is the security audit fixes, 035 the strict customer brand lock, 036 the Digital Marketing lockdown)
 - [ ] Batch C: share cards, co-branded dealer lookbook, New / Similar, January, no SQL
+
+## Digital Marketing lockdown + owner "Show MRP" (Migration 036, 2026-12-10)
+- [x] 036: marketing may hold `view_mrp` (owner only switches it); `products_mrp` returns no GST rate to it; complaints and pickup refused in the database; `update_product_details` takes tags; new `update_variant_details` / `add_product_colour`; mirrored into 001 / 002
+- [x] Routes and UI: orders, customers, complaints, pickup, kiosk, lookbook, shortlist and Present mode closed to Digital Marketing (the driver account, every switch off, keeps pickup)
+- [x] Media editor: tags, colour names and swatches, add a colour, product QR label; QR studio open to media rights
+- [ ] 036 pasted on Supabase Cloud and its check row read back (`marketing_mrp_expect_true`, `marketing_dp_expect_false`)
+- [ ] Owner switches VN1011 from Sales staff to Digital Marketing in `/admin/employees` (live check 2026-12-10: still priced)
+- [ ] Not verified (no browser pass): a Digital Marketing login with Show MRP off and on; add a colour, rename one, save tags; QR label and QR studio; blocked URLs

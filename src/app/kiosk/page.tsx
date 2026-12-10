@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { requirePermission } from '@/lib/auth/session';
+import { refuseDigitalMarketing, requirePermission } from '@/lib/auth/session';
 import { getViewer, lockedBrandView } from '@/lib/catalogue';
 import { getKioskSlides } from '@/lib/kiosk';
 import { KioskPlayer } from './kiosk-player';
@@ -14,6 +14,7 @@ export const dynamic = 'force-dynamic';
  */
 export default async function KioskPage() {
   const profile = await requirePermission('view_catalogue');
+  refuseDigitalMarketing(profile);
   // Only the NAME of the locked catalogue is read here (an open customer visit); no customer, price or visit detail reaches the player.
   const locked = lockedBrandView(await getViewer());
   return <KioskPlayer userId={profile.id} slides={await getKioskSlides(locked)} />;

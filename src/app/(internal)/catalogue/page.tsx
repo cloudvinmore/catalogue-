@@ -125,7 +125,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {presenting ? null : (
+          {presenting || !canOpen(viewer.profile, '/catalogue/lookbook') ? null : (
             <Link
               href={viewer.customer ? `/catalogue/lookbook?customerId=${viewer.customer.customerId}` : '/catalogue/lookbook'}
               className={buttonVariants({ variant: 'outline', size: 'sm' })}
