@@ -5,6 +5,7 @@ import { Suspense } from 'react';
 import { CheckCheck, Clock3, Plus } from 'lucide-react';
 import { ComplaintList } from '@/components/complaints/complaint-list';
 import { listComplaintsInternal, toComplaintTickets } from '@/lib/complaints/internal';
+import { listDealerBranding, needsLogo, withLogoUrls } from '@/lib/dealer/branding';
 import { dealerRequests } from '@/lib/dealer/requests';
 import { CountBadge } from '@/components/count-badge';
 import { PillLinks } from '@/components/pill-links';
@@ -22,6 +23,7 @@ import { signMediaPaths } from '@/lib/storage-urls';
 import { createClient } from '@/lib/supabase/server';
 import type { SessionProfile, UserRole } from '@/lib/types';
 import { ROLE_LABEL } from '@/lib/types';
+import { DealerLogos } from '../admin/staff-media/dealer-logos';
 import type { MediaStaff } from '../admin/staff-media/staff-media-view';
 import { DealerQueue } from './dealer-queue';
 import { PendingInbox, type SentStaffRequest } from './pending-inbox';
@@ -31,14 +33,14 @@ export const metadata: Metadata = { title: 'Pending' };
 export const dynamic = 'force-dynamic';
 
 const TAB: Record<PendingTab, { label: string; heading: string; count: (c: PendingCounts) => number }> = {
-  photos: { label: 'Needs Photos', heading: 'Products Awaiting Photos', count: (c) => c.productsNeedMedia },
+  photos: { label: 'Needs Photos', heading: 'Waiting for Photos', count: (c) => c.productsNeedMedia + c.dealerLogos },
   pricing: { label: 'To Price', heading: 'Products Awaiting Pricing', count: (c) => c.productsNeedPricing },
   'staff-photo': { label: 'Staff Photos', heading: 'Staff Awaiting ID Photo', count: (c) => c.staffNeedPhoto },
   'staff-verify': { label: 'Staff Requests', heading: 'New Staff to Verify', count: (c) => c.staffToVerify },
   details: { label: 'Needs details', heading: 'Live products missing details', count: (c) => c.productsNeedDetails },
   waiting: { label: 'Waiting on Graphics', heading: 'Waiting on Graphics', count: (c) => c.waitingOnGraphics },
   mine: { label: 'My Submissions', heading: 'My Submissions', count: (c) => c.mySubmissions },
-  dealers: { label: 'Dealers', heading: 'Dealer Requests', count: (c) => c.dealerApprovals + c.dealerSeats },
+  dealers: { label: 'Dealers', heading: 'Dealer Requests', count: (c) => c.dealerApprovals + c.dealerStaff + c.dealerSeats },
   complaints: { label: 'Complaints', heading: 'Dealer Complaints', count: (c) => c.complaints },
 };
 
@@ -98,8 +100,27 @@ async function productList(filter: (p: MediaListItem) => boolean, pendingOnly = 
 // Each PendingInbox is keyed by tab: a search typed on one tab does not follow to the next.
 async function Queue({ tab, profile }: { tab: PendingTab; profile: SessionProfile }) {
   if (tab === 'photos') {
-    const { products, urls } = await productList(awaitsPhotos);
-    return products.length ? <PendingInbox key={tab} kind="products" products={products} urls={urls} /> : <Done title="No product is waiting for photos" />;
+    const [{ products, urls }, firms] = await Promise.all([productList(awaitsPhotos), listDealerBranding()]);
+    const logos = await withLogoUrls((firms ?? []).filter(needsLogo));
+    if (!products.length && !logos.length) return <Done title="Nothing is waiting for photos" />;
+    return (
+      <div className="flex flex-col gap-5">
+        {logos.length ? (
+          <section aria-labelledby="logos-h" className="flex flex-col gap-2">
+            <h3 id="logos-h" className="micro text-muted">
+              Dealer logos ({logos.length})
+            </h3>
+            <DealerLogos firms={logos} queue />
+          </section>
+        ) : null}
+        {products.length ? (
+          <section aria-label="Products awaiting photos" className="flex flex-col gap-2">
+            {logos.length ? <h3 className="micro text-muted">Products ({products.length})</h3> : null}
+            <PendingInbox key={tab} kind="products" products={products} urls={urls} />
+          </section>
+        ) : null}
+      </div>
+    );
   }
 
   if (tab === 'dealers') {

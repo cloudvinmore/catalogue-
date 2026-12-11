@@ -136,23 +136,10 @@ export function EnquiryActions({ product, initialSku, sender, salespersonPhone, 
   );
 }
 
-/** The in-place way to the cart. While it is on screen the floating pill hides, so the same link is not shown twice. */
+/** The in-place way to the cart, beside the stepper. */
 function ViewCartLink({ count }: { count: number }) {
-  const ref = useRef<HTMLAnchorElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const root = document.documentElement;
-    // The margins leave out what the top bar and the dock cover.
-    const seen = new IntersectionObserver(([entry]) => root.toggleAttribute('data-cart-inline', entry.isIntersecting), { rootMargin: '-56px 0px -140px 0px' });
-    seen.observe(el);
-    return () => {
-      seen.disconnect();
-      root.removeAttribute('data-cart-inline');
-    };
-  }, []);
   return (
-    <Link ref={ref} href="/dealer/enquiry" className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'px-5 tabular-nums')}>
+    <Link href="/dealer/enquiry" className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'px-5 tabular-nums')}>
       View cart ({count}) <ArrowRight aria-hidden />
     </Link>
   );

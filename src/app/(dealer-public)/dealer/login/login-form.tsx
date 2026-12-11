@@ -58,7 +58,7 @@ export function DealerLoginForm({ startWithCode }: { startWithCode: boolean }) {
         <h2 className="font-display text-[28px] leading-tight font-medium">Waiting for approval</h2>
         <p className="text-sm text-pretty text-ink-2">
           {view.code.includes('-S')
-            ? `Your firm’s owner has to approve ${view.code}. Try again once they confirm it.`
+            ? `Our INDFURN manager will verify and activate ${view.code}. Try again once they confirm it.`
             : `Access for ${view.code} will be activated after INDFURN office approval. Try again once your salesperson confirms it.`}
         </p>
         {back}

@@ -885,29 +885,9 @@ html[data-nav='done'] .nav-progress {
   }
 }
 
-/* The dealer's floating cart pill: rises in once, and steps aside while the page's own "View cart" link is on screen. */
-.cart-float {
-  animation: rise-in 280ms var(--ease-arch) both;
-  transition:
-    opacity 180ms var(--ease-arch),
-    transform 180ms var(--ease-arch),
-    visibility 180ms;
-}
-html[data-cart-inline] .cart-float {
-  visibility: hidden;
-  opacity: 0;
-  transform: translateY(8px);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .voice-bar {
     animation: none;
-  }
-  .cart-float {
-    animation: fade-in 220ms var(--ease-arch) both;
-  }
-  html[data-cart-inline] .cart-float {
-    transform: none;
   }
 }
 

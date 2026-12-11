@@ -6,12 +6,11 @@ import { SuccessNotice } from '@/components/ui/notice';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
-import { newPasswordSchema } from '@/lib/validation/password';
-import { changeOwnPassword, type OwnPasswordState } from './actions';
+import { newPasswordSchema, type OwnPasswordState } from '@/lib/validation/password';
 
-/** /account: change your own password (current password first). One eye toggle shows both new fields. */
-export function OwnPasswordForm({ username }: { username: string }) {
-  const [state, action, pending] = useActionState<OwnPasswordState, FormData>(changeOwnPassword, {});
+/** Change your own password (current password first), on the staff and the dealer account pages. One eye toggle shows both new fields. */
+export function OwnPasswordForm({ username, change, note }: { username: string; change: (prev: OwnPasswordState, data: FormData) => Promise<OwnPasswordState>; note: string }) {
+  const [state, action, pending] = useActionState<OwnPasswordState, FormData>(change, {});
   const [showNew, setShowNew] = useState(false);
   const [values, setValues] = useState({ current: '', password: '', confirm: '' });
   // The server's answer stays until the person types again.
@@ -38,7 +37,7 @@ export function OwnPasswordForm({ username }: { username: string }) {
       <h2 id="own-password-h" className="text-lg font-bold tracking-[-0.02em] text-ink">
         Password
       </h2>
-      <p className="mt-1 text-sm text-muted">Face ID and fingerprint keep working after a change.</p>
+      <p className="mt-1 text-sm text-pretty text-muted">{note}</p>
       <form
         ref={form}
         // Submitted by hand so a refused attempt keeps what was typed (a form `action` clears the boxes).

@@ -28,10 +28,12 @@ import {
   type IssuedInvite,
   type PricePolicy,
 } from '@/lib/dealer/shared';
+import type { PendingDealerStaff } from '@/lib/dealer/requests';
 import { whatsappLink } from '@/lib/money';
 import { getQrBaseUrl } from '@/lib/qr/base-url';
 import type { Brand } from '@/lib/types';
 import type { ActionResult } from '@/lib/utils';
+import { DealerNotice, PendingStaffList, useStaffDecision, type DealerMessage } from './staff-approval';
 import { createReinstallCode, decideDealer, decideSeatRequest, resetDealerDevice, setDealerPersonActive, setDealerPricing, setDealerStatus } from './actions';
 
 const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
@@ -42,8 +44,6 @@ const REASON: Record<DealerBlock['reason'], string> = {
   unregistered_session: 'Old session ended',
 };
 const OFFLINE = { ok: false as const, error: 'No connection. Check the network and try again.' };
-
-type Message = { tone: 'ok' | 'error'; text: string } | null;
 
 type PriceForm = { policy: PricePolicy; markup: string };
 const priceForm = (d: DealerRecord): PriceForm => ({ policy: d.pricing?.policy ?? 'NO_PRICE', markup: d.pricing?.markup_pct == null ? '' : String(d.pricing.markup_pct) });
@@ -56,14 +56,22 @@ const priceFact = (d: DealerRecord) => {
 export function DealersView({ overview, isOwner, enquiries }: { overview: DealerOverview; isOwner: boolean; enquiries: Record<string, DealerEnquiryRow[]> }) {
   const { dealers, salespeople, blocks } = overview;
   const [filter, setFilter] = useState<string>(DEALER_STATUS_LABEL.PENDING);
-  const [msg, setMsg] = useState<Message>(null);
+  const [msg, setMsg] = useState<DealerMessage>(null);
+  const team = useStaffDecision(setMsg);
   const [inviting, setInviting] = useState(false);
   const [approving, setApproving] = useState<DealerRecord | null>(null);
   const [pricingFor, setPricingFor] = useState<DealerRecord | null>(null);
   const [reinstall, setReinstall] = useState<IssuedInvite | null>(null);
   const [busy, start] = useTransition();
 
+  // Team logins waiting for INDFURN belong to trading firms; they are listed under Pending with the new registrations.
+  // The same rule as pendingStaff() in lib/dealer/requests.ts (server only).
+  const waiting: PendingDealerStaff[] = dealers
+    .filter((d) => d.status === 'ACTIVE')
+    .flatMap((firm) => (firm.staff ?? []).filter((s) => s.approval_status === 'PENDING' && s.is_active).map((member) => ({ firm, member })));
+  const onPending = filter === DEALER_STATUS_LABEL.PENDING;
   const counts = Object.fromEntries(DEALER_STATUSES.map((s) => [DEALER_STATUS_LABEL[s], dealers.filter((d) => d.status === s).length]));
+  counts[DEALER_STATUS_LABEL.PENDING] += waiting.length;
   const shown = dealers.filter((d) => DEALER_STATUS_LABEL[d.status] === filter);
 
   const run = (action: () => Promise<ActionResult>, done: string) =>
@@ -89,7 +97,17 @@ export function DealersView({ overview, isOwner, enquiries }: { overview: Dealer
           <Plus aria-hidden /> Invite dealer
         </Button>
       </div>
-      <div aria-live="polite">{msg ? <Alert tone={msg.tone}>{msg.text}</Alert> : null}</div>
+      <DealerNotice message={msg} />
+
+      {onPending && waiting.length ? (
+        <section aria-labelledby="team-h" className="flex flex-col gap-2">
+          <h2 id="team-h" className="text-sm font-semibold">
+            Team logins waiting for approval ({waiting.length})
+          </h2>
+          <PendingStaffList people={waiting} busy={team.busy} decide={team.decide} />
+          {shown.length ? <h2 className="mt-2 text-sm font-semibold">New firms</h2> : null}
+        </section>
+      ) : null}
 
       {shown.length ? (
         <ul className="flex flex-col gap-3">
@@ -226,13 +244,15 @@ export function DealersView({ overview, isOwner, enquiries }: { overview: Dealer
                     ) : null}
                     {/* `?? []`: before 031 the list has no team. */}
                     {(d.staff ?? []).length && d.status !== 'REVOKED' ? (
-                      <Disclosure label={`Team (${d.staff.length})`}>
+                      <Disclosure label={`Team (${d.staff.length}${waiting.some((w) => w.firm.id === d.id) ? `, ${waiting.filter((w) => w.firm.id === d.id).length} waiting for approval` : ''})`}>
                         <ul className="divide-y divide-line">
                           {d.staff.map((s) => (
                             <TeamRow
                               key={s.id}
                               member={s}
-                              busy={busy}
+                              busy={busy || team.busy}
+                              onDecide={(decision) => team.decide({ firm: d, member: s }, decision)}
+                              canApprove={d.status === 'ACTIVE'}
                               onActive={(active) => run(() => setDealerPersonActive(s.id, active), active ? `${s.name} can sign in again.` : `${s.name} is switched off and signed out.`)}
                               onReset={() => run(() => resetDealerDevice(s.id), `Phone removed. Give ${s.name} a re-install code to register again.`)}
                               onCode={() => newCode(d, s.id, s.mobile)}
@@ -247,7 +267,7 @@ export function DealersView({ overview, isOwner, enquiries }: { overview: Dealer
             );
           })}
         </ul>
-      ) : (
+      ) : onPending && waiting.length ? null : (
         <EmptyState icon={<Store />} title={`No ${filter.toLowerCase()} dealers`}>
           {filter === DEALER_STATUS_LABEL.PENDING ? 'A registration appears here after a dealer uses an invite.' : null}
         </EmptyState>
@@ -309,8 +329,9 @@ export function DealersView({ overview, isOwner, enquiries }: { overview: Dealer
   );
 }
 
-function TeamRow({ member: s, busy, onActive, onReset, onCode }: { member: DealerStaff; busy: boolean; onActive: (active: boolean) => void; onReset: () => void; onCode: () => void }) {
-  const state = !s.is_active ? 'Switched off' : s.approval_status === 'PENDING' ? 'Waiting for the firm to approve' : s.activated_at ? 'Active' : 'Not activated yet';
+function TeamRow({ member: s, busy, canApprove, onActive, onReset, onCode, onDecide }: { member: DealerStaff; busy: boolean; canApprove: boolean; onActive: (active: boolean) => void; onReset: () => void; onCode: () => void; onDecide: (decision: 'APPROVE' | 'REJECT') => void }) {
+  const pending = s.approval_status === 'PENDING';
+  const state = !s.is_active ? 'Switched off' : pending ? 'Waiting for INDFURN approval' : s.activated_at ? 'Active' : 'Not activated yet';
   return (
     <li className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
       <div>
@@ -322,7 +343,19 @@ function TeamRow({ member: s, busy, onActive, onReset, onCode }: { member: Deale
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {s.is_active ? (
+        {pending ? (
+          <>
+            {canApprove ? (
+              <ConfirmButton size="sm" disabled={busy} confirmLabel="Tap again to approve" onConfirm={() => onDecide('APPROVE')}>
+                Approve
+              </ConfirmButton>
+            ) : null}
+            <ConfirmButton size="sm" variant="outline" disabled={busy} confirmLabel="Tap again to reject" onConfirm={() => onDecide('REJECT')}>
+              Reject
+            </ConfirmButton>
+          </>
+        ) : null}
+        {pending && s.is_active ? null : s.is_active ? (
           <ConfirmButton size="sm" variant="outline" disabled={busy} confirmLabel="Tap again to switch off" onConfirm={() => onActive(false)}>
             Switch off
           </ConfirmButton>

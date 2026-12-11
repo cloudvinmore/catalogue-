@@ -5,12 +5,13 @@ import { requireDealer } from '@/lib/auth/session';
 import { getDealerContext } from '@/lib/dealer/context';
 import { DEALER_METADATA } from '@/lib/dealer/metadata';
 import { DEALER_TERMS_VERSION } from '@/lib/dealer/shared';
-import { CartBar } from '@/components/dealer/cart-bar';
-import { CartButton } from '@/components/dealer/cart-button';
+import { DealerAvatar } from '@/components/dealer/dealer-avatar';
 import { DealerDock } from '@/components/dealer/dock';
 import { DealerShield } from '@/components/dealer/shield';
 import { NavProgress } from '@/components/nav-progress';
 import { Button } from '@/components/ui/button';
+import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
+import { signMediaPaths } from '@/lib/storage-urls';
 import { dealerSignOut } from './actions';
 
 export const metadata: Metadata = DEALER_METADATA;
@@ -22,6 +23,10 @@ export default async function DealerAppLayout({ children }: { children: React.Re
   const context = await getDealerContext();
   // The tabs appear once the terms are accepted: before that every one of them would lead back to the terms.
   const ready = context?.me.terms_version === DEALER_TERMS_VERSION;
+  // The header's face: a team login's photo, else the firm's logo, else initials. Signed with the dealer's own session.
+  const photoPath = context?.me.role === 'dealer_staff' ? context.me.avatar_url : null;
+  const logoPath = context?.org.firm_logo_path;
+  const urls = ready ? await signMediaPaths(STAFF_AVATAR_BUCKET, [photoPath, logoPath].filter((p): p is string => !!p)) : {};
 
   return (
     // `dealer-guard`: no printing, no photo menu or drag, and no text selection while a price is on screen (globals.css).
@@ -36,14 +41,18 @@ export default async function DealerAppLayout({ children }: { children: React.Re
           <Link href="/dealer" className="font-wordmark inline-flex min-h-11 items-center text-lg" translate="no">
             INDFURN
           </Link>
-          <div className="flex items-center gap-1">
-            {ready ? <CartButton /> : null}
+          {ready && context ? (
+            <Link href="/dealer/account" aria-label="Your account" className="press-sm -mr-0.5 grid size-11 place-items-center rounded-full">
+              <DealerAvatar name={context.org.firm} photo={photoPath ? urls[photoPath] : null} logo={logoPath ? urls[logoPath] : null} />
+            </Link>
+          ) : (
+            // Before the terms are accepted (or without access) there is no account page to hold Sign out.
             <form action={dealerSignOut}>
               <Button type="submit" variant="ghost" size="icon" aria-label="Sign out">
                 <LogOut aria-hidden />
               </Button>
             </form>
-          </div>
+          )}
         </div>
       </header>
       <main id="main" className="mx-auto w-full max-w-5xl overflow-x-clip px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8">
@@ -55,9 +64,8 @@ export default async function DealerAppLayout({ children }: { children: React.Re
             <p className="max-w-sm text-sm text-pretty text-muted">Contact your INDFURN salesperson, then sign in again.</p>
           </div>
         )}
-        {ready ? <CartBar /> : null}
       </main>
-      {ready && context ? <DealerDock team={context.me.role === 'dealer_owner'} /> : null}
+      {ready && context ? <DealerDock owner={context.me.role === 'dealer_owner'} /> : null}
     </div>
   );
 }

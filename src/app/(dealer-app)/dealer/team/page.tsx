@@ -3,6 +3,8 @@ import { redirect } from 'next/navigation';
 import { Alert } from '@/components/ui/card';
 import { requireDealerReady } from '@/lib/dealer/context';
 import type { DealerTeam } from '@/lib/dealer/shared';
+import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
+import { signMediaPaths } from '@/lib/storage-urls';
 import { createClient } from '@/lib/supabase/server';
 import { TeamView } from './team-view';
 
@@ -14,12 +16,16 @@ export default async function DealerTeamPage() {
   if (context.me.role !== 'dealer_owner') redirect('/dealer');
   const { data, error } = await (await createClient()).rpc('dealer_list_team');
   if (error) console.error('[dealer team]', error.message);
+  const team = data as DealerTeam | null;
+  const logoPath = context.org.firm_logo_path;
+  // Paths from this firm's own list, signed with this session: Storage rules allow nothing else.
+  const photos = await signMediaPaths(STAFF_AVATAR_BUCKET, [logoPath, ...(team?.staff.map((m) => m.avatar_path) ?? [])].filter((p): p is string => !!p));
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
       <h1 className="page-title reveal">Team</h1>
-      {data ? (
-        <TeamView team={data as DealerTeam} firm={context.org.firm} ownerName={context.me.full_name} />
+      {team ? (
+        <TeamView team={team} firm={context.org.firm} ownerName={context.me.full_name} photos={photos} logo={logoPath ? (photos[logoPath] ?? null) : null} />
       ) : (
         <Alert tone="error">Your team could not be loaded. Try again, or ask your salesperson.</Alert>
       )}

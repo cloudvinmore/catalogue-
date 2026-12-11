@@ -6,20 +6,21 @@ import { CheckCheck } from 'lucide-react';
 import { ConfirmButton } from '@/components/confirm-button';
 import { Sheet } from '@/components/sheet';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Alert } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import type { DealerRequests } from '@/lib/dealer/requests';
 import type { DealerRecord } from '@/lib/dealer/shared';
 import type { ActionResult } from '@/lib/utils';
 import { decideDealer, decideSeatRequest } from '../admin/dealers/actions';
 import { ApproveForm } from '../admin/dealers/dealers-view';
+import { DealerNotice, PendingStaffList, useStaffDecision, type DealerMessage } from '../admin/dealers/staff-approval';
 
 const OFFLINE = { ok: false as const, error: 'No connection. Check the network and try again.' };
 
-/** Dealer registrations and seat requests, decided right here. Everything else about a firm is on /admin/dealers. */
+/** Dealer registrations, team logins and seat requests, decided right here. Everything else about a firm is on /admin/dealers. */
 export function DealerQueue({ requests, isOwner }: { requests: DealerRequests; isOwner: boolean }) {
-  const { approvals, seats, salespeople } = requests;
-  const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const { approvals, seats, staff, salespeople } = requests;
+  const [msg, setMsg] = useState<DealerMessage>(null);
+  const team = useStaffDecision(setMsg);
   const [approving, setApproving] = useState<DealerRecord | null>(null);
   const [busy, start] = useTransition();
 
@@ -32,7 +33,16 @@ export function DealerQueue({ requests, isOwner }: { requests: DealerRequests; i
 
   return (
     <div className="flex flex-col gap-4">
-      <div aria-live="polite">{msg ? <Alert tone={msg.tone}>{msg.text}</Alert> : null}</div>
+      <DealerNotice message={msg} />
+
+      {staff.length ? (
+        <section aria-labelledby="team-h" className="flex flex-col gap-2">
+          <h3 id="team-h" className="micro text-muted">
+            Team logins to approve ({staff.length})
+          </h3>
+          <PendingStaffList people={staff} busy={team.busy} decide={team.decide} />
+        </section>
+      ) : null}
 
       {approvals.length || seats.length ? (
         <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
@@ -65,9 +75,9 @@ export function DealerQueue({ requests, isOwner }: { requests: DealerRequests; i
             </li>
           ))}
         </ul>
-      ) : (
+      ) : staff.length ? null : (
         <EmptyState icon={<CheckCheck />} title="No dealer is waiting">
-          New registrations and requests for more team logins appear here.
+          New registrations, team logins and requests for more seats appear here.
         </EmptyState>
       )}
 

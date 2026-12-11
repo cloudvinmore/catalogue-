@@ -1,30 +1,33 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { Loader2, UserPlus } from 'lucide-react';
+import { Clock3, Loader2, UserPlus } from 'lucide-react';
+import { DealerAvatar } from '@/components/dealer/dealer-avatar';
 import { IssuedInvitePanel } from '@/components/dealer/issued-invite';
+import { PhotoField } from '@/components/dealer/photo-field';
 import { Sheet } from '@/components/sheet';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Alert, Card, CardContent } from '@/components/ui/card';
 import { ConfirmButton } from '@/components/confirm-button';
 import { Field, Input, Select } from '@/components/ui/form';
 import { MARKUP_LIMITS, MAX_SEATS, STAFF_PRICE_LABEL, type DealerTeam, type IssuedInvite, type PricePolicy } from '@/lib/dealer/shared';
 import type { ActionResult } from '@/lib/utils';
-import { decideTeamMember, inviteTeamMember, requestTeamSeats, resetTeamPhone, setTeamMemberActive, setTeamMemberPricing } from './actions';
+import { inviteTeamMember, requestTeamSeats, resetTeamPhone, setTeamMemberActive, setTeamMemberPricing } from './actions';
 
 type Member = DealerTeam['staff'][number];
 const OFFLINE = { ok: false as const, error: 'No connection. Check the network and try again.' };
 const until = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
 function stateOf(m: Member) {
-  if (m.approval_status === 'PENDING') return 'Waiting for your approval';
+  if (m.approval_status === 'PENDING') return 'Not active yet';
   if (m.blocked) return 'Switched off by INDFURN';
   if (!m.is_active) return 'Switched off';
   if (!m.device) return 'No phone registered';
   return m.activated_at ? 'Active' : 'Approved, not activated yet';
 }
 
-export function TeamView({ team, firm, ownerName }: { team: DealerTeam; firm: string; ownerName: string }) {
+export function TeamView({ team, firm, ownerName, photos, logo }: { team: DealerTeam; firm: string; ownerName: string; photos: Record<string, string>; logo: string | null }) {
   const [inviting, setInviting] = useState(false);
   /** A new code is shown once: it cannot be read again after the sheet closes. */
   const [issued, setIssued] = useState<IssuedInvite | null>(null);
@@ -45,7 +48,7 @@ export function TeamView({ team, firm, ownerName }: { team: DealerTeam; firm: st
       </div>
 
       {staff.map((m) => (
-        <MemberCard key={m.id} member={m} options={team.options} onCode={(code) => setIssued({ ...code, mobile: m.mobile ?? '', firm })} />
+        <MemberCard key={m.id} member={m} photo={m.avatar_path ? (photos[m.avatar_path] ?? null) : null} logo={logo} options={team.options} onCode={(code) => setIssued({ ...code, mobile: m.mobile ?? '', firm })} />
       ))}
 
       {team.invites.length ? (
@@ -68,7 +71,7 @@ export function TeamView({ team, firm, ownerName }: { team: DealerTeam; firm: st
 
       <Seats team={team} />
 
-      <Sheet open={inviting} onClose={() => setInviting(false)} title="Invite person" note="They register on their own phone, then you approve them.">
+      <Sheet open={inviting} onClose={() => setInviting(false)} title="Invite person" note="They register on their own phone, then INDFURN verifies and activates the login.">
         <InviteForm firm={firm} ownerName={ownerName} />
       </Sheet>
       <Sheet open={issued !== null} onClose={() => setIssued(null)} title="New phone code" note="Their old phone is signed out. This code is shown once." focusField={false}>
@@ -126,33 +129,62 @@ function useRun() {
   return { error, busy, run };
 }
 
-function MemberCard({ member: m, options, onCode }: { member: Member; options: PricePolicy[]; onCode: (code: { code: string; token: string; expiresAt: string }) => void }) {
+function MemberCard({ member: m, photo, logo, options, onCode }: { member: Member; photo: string | null; logo: string | null; options: PricePolicy[]; onCode: (code: { code: string; token: string; expiresAt: string }) => void }) {
   const { error, busy, run } = useRun();
+  const pending = m.approval_status === 'PENDING';
+  const heading = (
+    <>
+      <h2 className="text-base font-semibold break-words">{m.name}</h2>
+      <p className="text-sm text-muted tabular-nums">
+        {m.code}
+        {m.mobile ? `, ${m.mobile}` : ''}
+      </p>
+      {pending ? null : <p className="text-sm font-medium text-ink-2">{stateOf(m)}</p>}
+    </>
+  );
+  const newPhone = (
+    <ConfirmButton
+      type="button"
+      variant="outline"
+      busy={busy}
+      confirmLabel="Tap again: signs out their phone"
+      onConfirm={() =>
+        run(
+          () => resetTeamPhone(m.id),
+          (res) => {
+            if (res.ok) onCode(res.data);
+          },
+        )
+      }
+    >
+      New phone
+    </ConfirmButton>
+  );
 
   return (
     <Card>
       <CardContent className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold break-words">{m.name}</h2>
-            <p className="text-sm text-muted tabular-nums">
-              {m.code}
-              {m.mobile ? `, ${m.mobile}` : ''}
-            </p>
+        {m.photo_folder && m.is_active ? (
+          <PhotoField profileId={m.id} folder={m.photo_folder} name={m.name} src={photo} logo={logo} className="size-16 text-lg">
+            {heading}
+          </PhotoField>
+        ) : (
+          <div className="flex items-center gap-4">
+            <DealerAvatar name={m.name} photo={photo} logo={logo} className="size-16 text-lg" />
+            <div className="min-w-0 flex-1">{heading}</div>
           </div>
-          <p className="text-sm font-medium text-ink-2">{stateOf(m)}</p>
-        </div>
+        )}
 
-        {m.approval_status === 'PENDING' ? (
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" disabled={busy} onClick={() => run(() => decideTeamMember(m.id, true))}>
-              {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Approve
-            </Button>
-            <ConfirmButton type="button" variant="outline" busy={busy} confirmLabel="Tap again to reject" onConfirm={() => run(() => decideTeamMember(m.id, false))}>
-              Reject
-            </ConfirmButton>
+        {pending ? (
+          <div className="flex flex-col items-start gap-1.5 rounded-field bg-tint px-3 py-3">
+            <Badge className="border-accent/35 bg-surface text-accent-strong">
+              <Clock3 className="size-3.5" aria-hidden /> Pending INDFURN approval
+            </Badge>
+            <p className="text-sm text-pretty text-ink-2">Our INDFURN manager will verify and activate this login shortly.</p>
           </div>
-        ) : m.blocked ? (
+        ) : null}
+
+        {m.blocked ? (
           <p className="text-sm text-muted">Ask your salesperson to switch this login on.</p>
         ) : (
           <>
@@ -161,25 +193,13 @@ function MemberCard({ member: m, options, onCode }: { member: Member; options: P
             <div className="flex flex-wrap gap-2">
               {m.is_active ? (
                 <>
-                  <ConfirmButton
-                    type="button"
-                    variant="outline"
-                    busy={busy}
-                    confirmLabel="Tap again: signs out their phone"
-                    onConfirm={() =>
-                      run(
-                        () => resetTeamPhone(m.id),
-                        (res) => {
-                          if (res.ok) onCode(res.data);
-                        },
-                      )
-                    }
-                  >
-                    New phone
-                  </ConfirmButton>
-                  <ConfirmButton type="button" variant="ghost" busy={busy} confirmLabel="Tap again to switch off" onConfirm={() => run(() => setTeamMemberActive(m.id, false))}>
-                    Switch off
-                  </ConfirmButton>
+                  {newPhone}
+                  {/* The database switches off approved logins only; INDFURN rejects a waiting one. */}
+                  {pending ? null : (
+                    <ConfirmButton type="button" variant="ghost" busy={busy} confirmLabel="Tap again to switch off" onConfirm={() => run(() => setTeamMemberActive(m.id, false))}>
+                      Switch off
+                    </ConfirmButton>
+                  )}
                 </>
               ) : (
                 <Button type="button" variant="outline" disabled={busy} onClick={() => run(() => setTeamMemberActive(m.id, true))}>

@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+/** What a change-your-own-password action answers (staff /account and the dealer's). */
+export type OwnPasswordState = { error?: string; field?: 'current'; done?: boolean };
+
 /** A password a person chooses for themselves (the temporary ones have the looser staff-form rule). */
 export const newPasswordSchema = z
   .object({

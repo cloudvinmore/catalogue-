@@ -93,7 +93,8 @@ export type DealerTeam = {
   max_sub_users: number;
   seats_used: number;
   seats_requested: number | null;
-  staff: (DealerStaff & { blocked: boolean; policy: PricePolicy; markup_pct: number | null })[];
+  /** `avatar_path` and `photo_folder` are Storage paths in staff-avatars (038). */
+  staff: (DealerStaff & { blocked: boolean; policy: PricePolicy; markup_pct: number | null; avatar_path?: string | null; photo_folder?: string })[];
   invites: { name: string; mobile: string; expires_at: string }[];
 };
 
@@ -101,8 +102,21 @@ export type InviteKind = 'OWNER' | 'STAFF' | 'REINSTALL';
 
 /** What a dealer may know about their own firm (SQL: my_dealer_context). */
 export type DealerContext = {
-  me: { code: string; full_name: string; mobile: string | null; role: 'dealer_owner' | 'dealer_staff'; terms_version: number | null; terms_accepted_at: string | null; activated_at: string | null };
-  org: { dealer_code: string; firm: string; allowed_brands: Brand[]; max_sub_users: number };
+  me: {
+    code: string;
+    full_name: string;
+    mobile: string | null;
+    role: 'dealer_owner' | 'dealer_staff';
+    terms_version: number | null;
+    terms_accepted_at: string | null;
+    activated_at: string | null;
+    /** This login's own photo: a Storage path in staff-avatars, signed before use (038). */
+    avatar_url?: string | null;
+    /** Where that photo is uploaded to (038). */
+    photo_folder?: string;
+  };
+  /** The firm's logo, city and address are set by INDFURN; a dealer only reads them (038). */
+  org: { dealer_code: string; firm: string; allowed_brands: Brand[]; max_sub_users: number; firm_logo_path?: string | null; firm_city?: string | null; firm_address?: string | null };
   salesperson: { name: string; phone: string | null } | null;
 };
 
@@ -153,6 +167,20 @@ export type DealerEnquiryRow = {
 };
 
 export type DealerOverview = { dealers: DealerRecord[]; salespeople: { id: string; name: string }[]; blocks: DealerBlock[] };
+
+/** A dealer firm as INDFURN media people see it (SQL: marketing_list_dealer_firms): branding only, never anything commercial. */
+export type DealerBrandingFirm = {
+  id: string;
+  dealer_code: string;
+  name: string;
+  city: string | null;
+  address: string | null;
+  logo_path: string | null;
+  status: 'ACTIVE' | 'SUSPENDED';
+  allowed_brands: Brand[];
+  created_at: string;
+  logoUrl: string | null;
+};
 
 /** An invite as shown once to the person who made it. The token is never part of the link or the WhatsApp text. */
 export type IssuedInvite = { code: string; token: string; expiresAt: string; mobile: string; firm: string };

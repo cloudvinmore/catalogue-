@@ -17,7 +17,7 @@ claim photo uploads need `log_claims`, `search_products_fuzzy`). Blocks `009:cla
 New enum values are compared as text in 008 because Postgres refuses to use an enum value in the transaction that added it (the SQL editor runs a file as one transaction).
 All files are idempotent; run 001 → … → 024 in order (if you re-run any of 002–009 later, re-run 010, 011 and 013 afterward; after re-running 012 re-run 013; after 008, 013 or 015 re-run 016; after 002, 014, 015 or 016 re-run 017; after any of 002, 003, 008, 009, 013–017 re-run 018 and 020; after 016 (also when one of the rules above sends you to it) re-run 022 and 023, because it brings back the 12-column `list_staff_for_media` and the older photo write rules; after 018 re-run 021, 022, 023 and 024, because it also brings back the ten-flag `effective_permissions` (strips `verify_payments`, `manage_despatch`, `gate_security` on the next write) and the request functions without Security (021 also switches Verify payments / Despatch back on for Accounts and Warehouse accounts); after 022 re-run 023; 002 on its own needs 001 first, because it grants on the older function signatures). Latest: `024_security_staff_requests.sql`. Keep this file in sync.
 
-**Since 037** the chain ends `… 036 → 037`: after re-running any earlier file run 030 … 037 again.
+**Since 038** the chain ends `… 036 → 037 → 038`: after re-running any earlier file run 030 … 038 again (038 again after any of 014 to 031).
 
 ## Lean core (028): what is retired
 - `user_role` keeps `warehouse_staff`, `accounts_staff`, `production_staff`, `security_staff` for history only: those accounts are inactive and the constraint `profiles_retired_roles_inactive` keeps them so. Internal roles: super_admin, manager, sales_staff, marketing_staff.
@@ -441,3 +441,23 @@ One handler on one device per customer; handover is how it moves.
 **Orders**: triggers `orders_visit_lock` and `order_items_visit_lock` raise P0001 ("This customer is currently with <Name>. Ask them to hand over first.", shown as 409) when someone else, or the caller's other device, holds the customer's live visit. With no live visit, drafts are editable as before. No JWT (SQL editor, service role) is never blocked.
 
 **Re-runs**: 011 and 035 bring back invoker versions of the visit functions, which can no longer write; run 037 again after them.
+
+## `038_dealer_branding_and_staff_approval.sql`
+Blocks `038:schema` (mirrored into `001_initial_schema.sql`) and `038:access` (mirrored into `002_rls_policies.sql`). Run after 037, before deploying the app that uses it. Run again after re-running any of 014 to 031.
+
+**Columns**: `dealer_orgs.logo_path` (must start `dealer-logos/<org id>/`), `city` (80), `address` (300); constraint `dealer_orgs_branding_check`.
+
+**Table** `dealer_staff_photos` (RLS on, no policies; service role only): `profile_id` (pk), `dealer_org_id`, `avatar_path`, `updated_at`.
+
+**Files** (bucket `staff-avatars`, private, 500 KB): `dealer-logos/<org>/<file>` (insert and delete: `app.can_brand_dealers()`; read: internal staff and that firm's registered logins; no dealer write) and `dealer-staff-avatars/<org>/<profile>/<file>` (read, insert, delete: `app.can_edit_dealer_photo`, so the firm's owner for any of its team logins and a team login for itself; internal staff cannot read these).
+
+**Functions** (security definer, `search_path = ''`, no anon):
+| Function | Rule |
+|---|---|
+| `marketing_list_dealer_firms()` | owner or media rights. ACTIVE and SUSPENDED firms: `id, dealer_code, name, city, address, logo_path, status, allowed_brands, created_at`. No price, phone, contact or device field |
+| `marketing_update_dealer_branding(org, logo_path, city, address)` | same callers. Writes only those three columns; returns the logo it replaced |
+| `dealer_update_staff_avatar(profile, path)` | the firm's owner or that person; returns the photo it replaced |
+| `admin_decide_dealer_staff(profile, 'APPROVE'\|'REJECT')` | `app.can_approve_dealers()`. PENDING `dealer_staff` only. Approve needs an ACTIVE firm and a free seat, and adds a `NO_PRICE` `dealer_pricing` row if none. Reject deletes sessions, revokes the device and open invites |
+| `dealer_decide_staff(...)` | always `42501` "Dealer staff approvals are handled by INDFURN" |
+
+**Redefined**: `my_dealer_context()` (`me.avatar_url` and `me.photo_folder`; `org.firm_logo_path`, `firm_city`, `firm_address`), `dealer_list_team()` (`staff[].avatar_path`, `photo_folder`), storage policy `staff avatars: internal read` (excludes `dealer-staff-avatars`). The two paths are Storage paths, signed by the app with the caller's session.

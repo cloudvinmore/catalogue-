@@ -635,3 +635,18 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] New arrivals rail, Cart / Lookbook PDF / Complaints tiles, INDFURN contact card
 - [x] Banner brand rule checked on made-up settings (one, two and three brands, wrongly named uploads); typecheck, lint, build; layouts checked at 375 / 390 / 768 / 1280px on made-up data
 - [ ] After deploy, signed in on a phone: a one-brand dealer sees only that brand's banner (photo and video play), Hide prices removes every price, Lookbook PDF downloads
+
+## Dealer dock: Cart tab, Team on Account (2026-12-11, no SQL)
+- [x] Five tabs for both dealer roles: Home, Catalogue, Scan, Cart (count, bounce on add), Account; header cart button and floating pill removed
+- [x] "My team" card on `/dealer/account` (firm owner only); Team page has Back to Account
+- [x] typecheck, lint, build; dock checked at 375 / 390 / 768 / 1280px and Add to cart on made-up data
+- [ ] After deploy, signed in on a phone as owner and as team login: dock order, Cart count, Add to cart, My team
+
+## Dealer branding, header avatar and INDFURN team approvals (2026-12-11, migration 038)
+- [x] 038: firm logo / city / address, team photos, media-only logo functions, team logins approved by INDFURN (mirrored into 001 / 002; `cloud:sql` regenerated)
+- [x] Dealer header avatar opens Account; dock is Home, Catalogue, Scan, Cart, Team (owner) or Complaints (team login). This replaces the Account tab and "My team" card above
+- [x] Account: locked firm card, own photo for team logins, change password (new for dealers). Team: photos, "Pending INDFURN approval", no approve / reject
+- [x] `/admin/staff-media` Dealer logos tab; firms without a logo in Needs photos; team approvals on `/pending` and `/admin/dealers` with Call and WhatsApp
+- [x] Layouts checked at 375 / 390 / 768 / 1280px for both dealer roles on made-up data
+- [ ] Paste 038 into the Supabase SQL Editor BEFORE deploying, and read the check row (3, 0, false, 4, 1, 2, 6, 0)
+- [ ] After deploy, signed in: media person uploads a logo (sees no price or approval); the dealer sees it and cannot change it; a team login adds a photo; a firm owner cannot approve; a manager calls, approves and the person activates

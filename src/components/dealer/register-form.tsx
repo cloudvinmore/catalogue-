@@ -57,7 +57,7 @@ export function RegisterForm({
               ? 'Choose a new password to finish.'
               : 'You are approved. Choose your password to finish.'
             : result.kind === 'STAFF'
-              ? 'Your firm’s owner approves your login.'
+              ? 'Our INDFURN manager will verify and activate your login.'
               : 'Access will be activated after INDFURN office approval.'}
         </p>
         <div>

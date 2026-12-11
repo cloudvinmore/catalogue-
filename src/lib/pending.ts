@@ -2,6 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import { MEDIA_ACCESS, canAccess, pendingTabs } from '@/lib/auth/permissions';
 import { createClient } from '@/lib/supabase/server';
+import { listDealerBranding, needsLogo } from '@/lib/dealer/branding';
 import { dealerRequests } from '@/lib/dealer/requests';
 import { NO_PENDING, type PendingCounts } from '@/lib/pending-shared';
 import { listMissingDetails, listProductsForMedia, type MediaListItem } from '@/lib/products';
@@ -22,13 +23,14 @@ export const getPendingCounts = cache(async (profile: SessionProfile): Promise<P
   const has = (t: (typeof tabs)[number]) => tabs.includes(t);
   const canReadProductMedia = profile.role === 'super_admin' || canAccess(profile, MEDIA_ACCESS);
   const supabase = await createClient();
-  const [base, list, requests, missing, complaintRes, dealers] = await Promise.all([
+  const [base, list, requests, missing, complaintRes, dealers, firms] = await Promise.all([
     supabase.rpc('get_pending_verification_counts'),
     canReadProductMedia && (has('photos') || has('waiting') || has('mine')) ? listProductsForMedia({ pendingOnly: true }).catch(() => []) : [],
     has('mine') ? supabase.from('staff_requests').select('id', { count: 'exact', head: true }).eq('submitted_by', profile.id).eq('status', 'PENDING') : null,
     has('details') ? listMissingDetails().then((m) => m.size).catch(() => 0) : 0,
     has('complaints') ? supabase.rpc('get_complaint_counts') : null,
     has('dealers') ? dealerRequests() : null,
+    has('photos') ? listDealerBranding() : null,
   ]);
   const cc = (complaintRes?.data ?? {}) as { to_inspect?: number; to_decide?: number; to_close?: number };
   // Only the keys this app still has (the function also returns numbers for modules retired in 028).
@@ -43,6 +45,8 @@ export const getPendingCounts = cache(async (profile: SessionProfile): Promise<P
     teamStaffNeedPhoto: data.teamStaffNeedPhoto ?? 0,
     dealerApprovals: dealers?.approvals.length ?? 0,
     dealerSeats: dealers?.seats.length ?? 0,
+    dealerStaff: dealers?.staff.length ?? 0,
+    dealerLogos: firms?.filter(needsLogo).length ?? 0,
     complaints: has('complaints') ? (cc.to_inspect ?? 0) + (cc.to_decide ?? 0) + (cc.to_close ?? 0) : 0,
   };
   const products: MediaListItem[] = list;
@@ -63,6 +67,8 @@ export const getPendingCounts = cache(async (profile: SessionProfile): Promise<P
     counts.teamStaffNeedPhoto +
     counts.dealerApprovals +
     counts.dealerSeats +
+    counts.dealerStaff +
+    counts.dealerLogos +
     counts.complaints +
     (has('photos') ? 0 : has('waiting') ? waitingProducts : 0) +
     (has('pricing') ? 0 : mine.filter((p) => p.publish_status === 'PENDING_PRICING').length) +

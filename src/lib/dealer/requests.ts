@@ -1,15 +1,26 @@
 import 'server-only';
 import { cache } from 'react';
 import { createClient } from '@/lib/supabase/server';
-import type { DealerOverview, DealerRecord } from './shared';
+import type { DealerOverview, DealerRecord, DealerStaff } from './shared';
+
+/** A team login waiting for INDFURN, with the firm it belongs to. */
+export type PendingDealerStaff = { firm: DealerRecord; member: DealerStaff };
 
 export type DealerRequests = {
   /** Registrations waiting for a decision. */
   approvals: DealerRecord[];
   /** Firms asking for more team logins. */
   seats: DealerRecord[];
+  /** Team logins registered and waiting to be approved (038). */
+  staff: PendingDealerStaff[];
   salespeople: DealerOverview['salespeople'];
 };
+
+/** Only a trading firm's team can be approved; a suspended firm's wait until it is resumed. */
+export const pendingStaff = (dealers: DealerRecord[]): PendingDealerStaff[] =>
+  dealers
+    .filter((d) => d.status === 'ACTIVE')
+    .flatMap((firm) => (firm.staff ?? []).filter((s) => s.approval_status === 'PENDING' && s.is_active).map((member) => ({ firm, member })));
 
 /**
  * What dealers are waiting on INDFURN for, read through admin_list_dealers() with the person's own session (it refuses anyone who
@@ -25,6 +36,7 @@ export const dealerRequests = cache(async (): Promise<DealerRequests | null> => 
   return {
     approvals: dealers.filter((d) => d.status === 'PENDING'),
     seats: dealers.filter((d) => d.seats_requested != null && d.status !== 'REVOKED'),
+    staff: pendingStaff(dealers),
     salespeople,
   };
 });

@@ -17,6 +17,10 @@ export type PendingCounts = {
   dealerApprovals: number;
   /** Dealer firms asking for more team logins. */
   dealerSeats: number;
+  /** Dealer team logins waiting for INDFURN to approve them. */
+  dealerStaff: number;
+  /** Trading dealer firms with no logo yet, for media people. */
+  dealerLogos: number;
   /** Dealer complaints waiting on this approver: to inspect, decide or close. */
   complaints: number;
   /** The badge: every waiting item on this person's Pending page, each counted once. */
@@ -34,6 +38,8 @@ export const NO_PENDING: PendingCounts = {
   mySubmissions: 0,
   dealerApprovals: 0,
   dealerSeats: 0,
+  dealerStaff: 0,
+  dealerLogos: 0,
   complaints: 0,
   total: 0,
 };
@@ -53,6 +59,8 @@ export function pendingSummary(c: PendingCounts): string[] {
   // The owner's photos list is the same products: said once.
   if (waitingProducts && !c.productsNeedMedia) parts.push(`${waitingProducts} products waiting on Graphics`);
   if (c.dealerApprovals) parts.push(c.dealerApprovals === 1 ? '1 dealer to approve' : `${c.dealerApprovals} dealers to approve`);
+  if (c.dealerStaff) parts.push(c.dealerStaff === 1 ? '1 dealer team login to approve' : `${c.dealerStaff} dealer team logins to approve`);
+  if (c.dealerLogos) parts.push(c.dealerLogos === 1 ? '1 dealer needs a logo' : `${c.dealerLogos} dealers need a logo`);
   if (c.dealerSeats) parts.push(c.dealerSeats === 1 ? '1 dealer asks for more team logins' : `${c.dealerSeats} dealers ask for more team logins`);
   if (c.complaints) parts.push(c.complaints === 1 ? '1 dealer complaint waiting' : `${c.complaints} dealer complaints waiting`);
   if (c.mySubmissions) parts.push(`${c.mySubmissions} of your submissions waiting`);

@@ -10,7 +10,7 @@ import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { employeeEmail } from '@/lib/auth/employee';
 import { accountLocked, recordFailure, signInKey } from '@/lib/auth/attempts';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
-import { newPasswordSchema } from '@/lib/validation/password';
+import { newPasswordSchema, type OwnPasswordState } from '@/lib/validation/password';
 import { mobile } from '@/lib/validation/employee';
 import type { ActionResult } from '@/lib/utils';
 
@@ -52,7 +52,6 @@ export async function updateOwnCard(input: unknown): Promise<ActionResult> {
 }
 
 /** `field: 'current'` puts the message under that box. */
-export type OwnPasswordState = { error?: string; field?: 'current'; done?: boolean };
 
 /**
  * Change your own password from /account. The current password is checked first (an unlocked tablet must not be enough to

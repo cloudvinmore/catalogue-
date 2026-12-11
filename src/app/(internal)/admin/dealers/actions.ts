@@ -23,7 +23,7 @@ type Issued = { code: string; token: string; expiresAt: string };
 
 /** Messages raised by the 030 / 031 functions are written for people; anything else stays in the server log. */
 function dbError(error: { code?: string; message: string }): string {
-  if (error.code === 'PGRST202') return 'This is not set up in the database yet. Run supabase/migrations/031_dealer_pricing_catalogue_team.sql (after 030) in the Supabase SQL Editor.';
+  if (error.code === 'PGRST202') return 'This is not set up in the database yet. Run the latest dealer migrations (030, 031, then 038) in the Supabase SQL Editor.';
   if (['42501', '22023', 'P0001', '23505'].includes(error.code ?? '')) return `${error.message}.`;
   console.error('[dealers]', error.message);
   return FAILED;
@@ -162,6 +162,15 @@ export async function decideSeatRequest(orgId: string, approve: boolean): Promis
   const parsed = z.object({ id: z.uuid(), approve: z.boolean() }).safeParse({ id: orgId, approve });
   if (!parsed.success) return { ok: false, error: FAILED };
   return write('admin_decide_seat_request', { p_org: parsed.data.id, p_approve: parsed.data.approve });
+}
+
+/** A team login the dealer's firm invited (038). Approving needs a free seat; rejecting ends its access at once. */
+export async function decideDealerStaff(profileId: string, decision: 'APPROVE' | 'REJECT'): Promise<ActionResult> {
+  const auth = await approver();
+  if (!auth.ok) return auth;
+  const parsed = z.object({ id: z.uuid(), decision: z.enum(['APPROVE', 'REJECT']) }).safeParse({ id: profileId, decision });
+  if (!parsed.success) return { ok: false, error: FAILED };
+  return write('admin_decide_dealer_staff', { p_profile_id: parsed.data.id, p_decision: parsed.data.decision });
 }
 
 /** Switching off ends the login's sessions at once, and the firm cannot switch it back on. */

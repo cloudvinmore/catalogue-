@@ -67,14 +67,6 @@ export async function resetTeamPhone(profileId: string): Promise<ActionResult<{ 
   return { ok: true, data: { code, token, expiresAt: data as string } };
 }
 
-export async function decideTeamMember(profileId: string, approve: boolean): Promise<ActionResult> {
-  const auth = await firmOwner();
-  if (!auth.ok) return auth;
-  const parsed = z.object({ id: z.uuid(), approve: z.boolean() }).safeParse({ id: profileId, approve });
-  if (!parsed.success) return { ok: false, error: FAILED };
-  return write('dealer_decide_staff', { p_profile: parsed.data.id, p_approve: parsed.data.approve });
-}
-
 export async function setTeamMemberActive(profileId: string, active: boolean): Promise<ActionResult> {
   const auth = await firmOwner();
   if (!auth.ok) return auth;

@@ -56,7 +56,7 @@ export function GraphicsCards({ waiting }: { waiting: number }) {
     { href: '/pending', label: 'Pending Queue', note: waiting ? `${waiting} waiting` : 'Nothing waiting', icon: Inbox },
     { href: '/admin/products', label: 'Product Photos & Details', note: 'Photos, details, new drafts', icon: Boxes },
     { href: '/admin/products/banners', label: 'Hero Banners', note: 'Photos and videos on Home', icon: ImageIcon },
-    { href: '/admin/staff-media', label: 'Staff Photos & IDs', note: 'Portraits, cards, new staff', icon: IdCard },
+    { href: '/admin/staff-media', label: 'Staff Photos & IDs', note: 'Portraits, cards, dealer logos', icon: IdCard },
   ];
   return (
     <nav aria-label="Graphics jobs" className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">

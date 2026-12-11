@@ -152,9 +152,13 @@ picture, since jsPDF has only built-in fonts). Never for headings, labels, price
 There is no sidebar (removed in the showroom overhaul): every size has the full-width canvas (`max-w-[1440px] mx-auto`) and the
 floating glass dock. From `lg` the dock is an auto-width pill (tabs 92px wide, 72px tall) at `bottom-5`; its icons lift 4px and grow
 to 112% on hover. The layout's `main` keeps 112px + safe area of bottom padding (128px from `lg`) and the toast sits at 96px, so the dock
-never covers a primary action. Nothing else floats above the dock on phones except the admin save bars, and two dealer-portal
-exceptions: the cart pill, and the sticky action bar of a long dealer screen (Cart, New complaint). Both sit 80px + safe area up
-and never appear together.
+never covers a primary action. Nothing else floats above the dock on phones except the admin save bars, and one dealer-portal
+exception: the sticky action bar of a long dealer screen (Cart, New complaint), 80px + safe area up.
+
+The dealer portal has its own dock of five tabs with Scan in the middle and Cart beside it: **Home, Catalogue, Scan, Cart**, then
+**Team** (firm owner) or **Complaints** (team login). Cart carries the item count, so there is no cart button in the dealer top bar
+and no cart pill. **Account** is the 44px avatar at the top right: a team login's own photo, else the firm's logo (shown whole on
+white), else initials. The dealer top bar has no Sign out button once the terms are accepted; it is on Account.
 
 ### One control per job
 Each action has one obvious home per viewport:
@@ -234,6 +238,15 @@ Each action has one obvious home per viewport:
   airy brand cards with design counts (2+ brands), one row of category chips, a snapping New arrivals rail (a mouse keeps its
   scrollbar), three equal tiles (Cart, Lookbook PDF, Complaints, with a `CountBadge`) and the "Your INDFURN contact" card with
   Call and WhatsApp. Chips and rail scroll edge to edge inside themselves; the page never scrolls sideways.
+- **Dealer account** (`/dealer/account`): a read-only firm card (logo whole on white in a framed panel, firm name in the display
+  serif, Dealer ID, city and address, brands) closed by a `tint` line with a lock: "Firm logo and details are managed by INDFURN."
+  A team login gets a "Your photo" card; then details, password, terms, install and Sign out.
+- **Dealer team** (`/dealer/team`): one card per person with their photo (add, change, two-tap remove). A login waiting for
+  approval carries a "Pending INDFURN approval" badge and one sentence; the firm has no approve or reject.
+- **Dealer logos** (`/admin/staff-media?tab=logos`): a grid of 3:2 logo tiles (whole logo on white; a dashed initials frame when
+  missing), All / Missing logo / Has logo pills, and a `Sheet` with logo, city and address. Branding only: no price, phone or approval.
+- **Dealer team approvals** (`/pending` Dealers tab and `/admin/dealers`): the person, their firm, tap-to-call numbers for them
+  and the firm's owner, two-tap Approve / Reject, then "Send WhatsApp".
 - **Complaint tickets** (`complaints/complaint-list.tsx`, dealer and staff): one card per complaint. Token in tabular figures,
   `StatusPill` (tinted dot and word), a relative date; then a 64px product photo, the product, the firm and Dealer ID (staff only),
   two lines of the issue and small tags for a voice note and photos. Filters are one scrolling `PillLinks` row; Rejected sits under Closed.
@@ -242,8 +255,8 @@ Each action has one obvious home per viewport:
   route and carry the hairline badge "Internal only · Hidden from dealer". The pickup QR is always on white.
 - **New complaint**: three numbered cards (Product, Describe the issue, Photos) and a sticky Submit bar.
 - **Dealer cart** (`/dealer/enquiry`, price-free): Add to cart flashes "Added" (`ok`) and becomes a `QtyStepper` (44px, the
-  number can be typed) with View cart beside it. The header bag carries a `CountBadge` that bounces on a change. On catalogue and
-  product screens a `primary` pill above the dock shows items and pieces, and hides while View cart is on screen. The cart page
+  number can be typed) with View cart beside it. The dock's Cart tab carries a `CountBadge` and bounces when something is added,
+  on every screen. The cart page
   is item cards and a sticky bar: Send, Share with photos.
 
 ## 7. Motion

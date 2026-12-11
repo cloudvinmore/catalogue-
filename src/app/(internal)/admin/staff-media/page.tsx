@@ -1,17 +1,44 @@
 import type { Metadata } from 'next';
+import { PillLinks } from '@/components/pill-links';
+import { Alert } from '@/components/ui/card';
 import { canSubmitStaffRequests } from '@/lib/auth/permissions';
+import { listDealerBranding, needsLogo, withLogoUrls } from '@/lib/dealer/branding';
 import { requireStaffPhotos } from '@/lib/auth/session';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
 import { createClient } from '@/lib/supabase/server';
+import { DealerLogos } from './dealer-logos';
 import type { ManagerOption } from './new-request-sheet';
 import { StaffMediaView, type MediaStaff } from './staff-media-view';
 
 export const metadata: Metadata = { title: 'Staff photos & IDs' };
 
-export default async function StaffMediaPage() {
-  // Media rights and the owner. list_staff_for_media checks the same thing again and never returns the owner.
-  const profile = await requireStaffPhotos();
+export default async function StaffMediaPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  // Media rights and the owner. list_staff_for_media and marketing_list_dealer_firms check the same thing again.
+  const [profile, { tab }] = await Promise.all([requireStaffPhotos(), searchParams]);
+  const firms = await listDealerBranding();
+  const logos = tab === 'logos';
+  const tabs = (
+    <PillLinks
+      variant="segmented"
+      label="Studio"
+      layoutId="studio-tab"
+      current={logos ? 'logos' : 'staff'}
+      items={[
+        { key: 'staff', label: 'Staff', href: '/admin/staff-media' },
+        { key: 'logos', label: 'Dealer logos', href: '/admin/staff-media?tab=logos', count: firms?.filter(needsLogo).length ?? 0 },
+      ]}
+    />
+  );
+  if (logos) {
+    return (
+      <div className="flex flex-col gap-5 pb-24 lg:pb-10">
+        {tabs}
+        <h1 className="page-title">Dealer logos</h1>
+        {firms ? <DealerLogos firms={await withLogoUrls(firms)} /> : <Alert tone="error">The dealer firms could not be loaded. Try again.</Alert>}
+      </div>
+    );
+  }
   const canRequest = canSubmitStaffRequests(profile);
   const supabase = await createClient();
   const [{ data, error }, managers] = await Promise.all([
@@ -24,5 +51,10 @@ export default async function StaffMediaPage() {
   const urls = await signMediaPaths(STAFF_AVATAR_BUCKET, rows.flatMap((r) => (r.avatar_path ? [r.avatar_path] : [])));
   const staff = rows.map((r) => ({ ...r, avatarUrl: r.avatar_path ? (urls[r.avatar_path] ?? null) : null }));
 
-  return <StaffMediaView staff={staff} managers={(managers ?? []) as ManagerOption[]} canRequest={canRequest} />;
+  return (
+    <div className="flex flex-col gap-5">
+      {tabs}
+      <StaffMediaView staff={staff} managers={(managers ?? []) as ManagerOption[]} canRequest={canRequest} />
+    </div>
+  );
 }

@@ -1710,3 +1710,81 @@ grant execute on function public.create_customer_with_visit(jsonb, public.brand_
   public.resume_handed_visit(uuid), public.close_customer_visit(uuid), public.release_session_visits(),
   public.customer_visit_locks(uuid[]) to authenticated, service_role;
 -- <<< 037:access
+
+-- >>> 038:access
+-- ---------------------------------------------------------------------
+-- Closed table
+-- ---------------------------------------------------------------------
+alter table public.dealer_staff_photos enable row level security;
+revoke all on public.dealer_staff_photos from public, anon, authenticated;
+grant select, insert, update, delete on public.dealer_staff_photos to service_role;
+
+-- ---------------------------------------------------------------------
+-- Storage (bucket staff-avatars). A dealer can never write or delete under dealer-logos/.
+-- ---------------------------------------------------------------------
+-- 014's rule plus: a dealer team's personal photos are the firm's, not for INDFURN staff.
+drop policy if exists "staff avatars: internal read" on storage.objects;
+create policy "staff avatars: internal read" on storage.objects for select to authenticated
+  using (bucket_id = 'staff-avatars' and (select app.is_internal())
+         and (storage.foldername(name))[1] is distinct from 'dealer-staff-avatars');
+
+drop policy if exists "dealer logos: brand insert" on storage.objects;
+create policy "dealer logos: brand insert" on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'staff-avatars' and (storage.foldername(name))[1] = 'dealer-logos'
+    and (select app.can_brand_dealers()) and app.dealer_logo_folder((storage.foldername(name))[2])
+  );
+drop policy if exists "dealer logos: brand delete" on storage.objects;
+create policy "dealer logos: brand delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'staff-avatars' and (storage.foldername(name))[1] = 'dealer-logos' and (select app.can_brand_dealers()));
+drop policy if exists "dealer logos: own firm read" on storage.objects;
+create policy "dealer logos: own firm read" on storage.objects for select to authenticated
+  using (
+    bucket_id = 'staff-avatars' and (storage.foldername(name))[1] = 'dealer-logos'
+    and (storage.foldername(name))[2] = (select app.dealer_org_id())::text
+  );
+
+drop policy if exists "dealer photos: own firm read" on storage.objects;
+create policy "dealer photos: own firm read" on storage.objects for select to authenticated
+  using (
+    bucket_id = 'staff-avatars' and (storage.foldername(name))[1] = 'dealer-staff-avatars'
+    and app.can_edit_dealer_photo((storage.foldername(name))[2], (storage.foldername(name))[3])
+  );
+drop policy if exists "dealer photos: own firm insert" on storage.objects;
+create policy "dealer photos: own firm insert" on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'staff-avatars' and (storage.foldername(name))[1] = 'dealer-staff-avatars'
+    and app.can_edit_dealer_photo((storage.foldername(name))[2], (storage.foldername(name))[3])
+  );
+drop policy if exists "dealer photos: own firm delete" on storage.objects;
+create policy "dealer photos: own firm delete" on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'staff-avatars' and (storage.foldername(name))[1] = 'dealer-staff-avatars'
+    and app.can_edit_dealer_photo((storage.foldername(name))[2], (storage.foldername(name))[3])
+  );
+
+-- ---------------------------------------------------------------------
+-- Function privileges
+-- ---------------------------------------------------------------------
+revoke all on function app.can_brand_dealers() from public, anon;
+grant execute on function app.can_brand_dealers() to authenticated, service_role;
+revoke all on function app.dealer_logo_folder(text) from public, anon;
+grant execute on function app.dealer_logo_folder(text) to authenticated, service_role;
+revoke all on function app.can_edit_dealer_photo(text, text) from public, anon;
+grant execute on function app.can_edit_dealer_photo(text, text) to authenticated, service_role;
+
+revoke all on function public.marketing_list_dealer_firms() from public, anon;
+grant execute on function public.marketing_list_dealer_firms() to authenticated;
+revoke all on function public.marketing_update_dealer_branding(uuid, text, text, text) from public, anon;
+grant execute on function public.marketing_update_dealer_branding(uuid, text, text, text) to authenticated;
+revoke all on function public.dealer_update_staff_avatar(uuid, text) from public, anon;
+grant execute on function public.dealer_update_staff_avatar(uuid, text) to authenticated;
+revoke all on function public.admin_decide_dealer_staff(uuid, text) from public, anon;
+grant execute on function public.admin_decide_dealer_staff(uuid, text) to authenticated;
+revoke all on function public.dealer_decide_staff(uuid, boolean) from public, anon;
+grant execute on function public.dealer_decide_staff(uuid, boolean) to authenticated;
+revoke all on function public.my_dealer_context() from public, anon;
+grant execute on function public.my_dealer_context() to authenticated;
+revoke all on function public.dealer_list_team() from public, anon;
+grant execute on function public.dealer_list_team() to authenticated;
+-- <<< 038:access
