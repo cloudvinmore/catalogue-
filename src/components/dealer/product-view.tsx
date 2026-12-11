@@ -35,7 +35,18 @@ export function DealerProductView({ viewer, product, initialSku }: { viewer: Dea
         initialSku={initialSku}
         mode="sales"
         protectPhotos
-        overlay={viewer.showPrices ? <DealerWatermark viewer={viewer} place="lightbox" /> : null}
+        priceNote={viewer.traceRef ? { traceRef: viewer.traceRef, firm: org.firm } : undefined}
+        overlay={
+          viewer.traceRef ? (
+            <>
+              <DealerWatermark viewer={viewer} place="lightbox" />
+              {/* Above the thumbnail strip, so it never covers a control. */}
+              <p className="absolute right-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] rounded-tag bg-scrim/60 px-2 py-1 text-[11px] font-medium text-on-scrim tabular-nums" translate="no">
+                Ref · {viewer.traceRef}
+              </p>
+            </>
+          ) : null
+        }
         actions={
           <EnquiryActions
             product={{ id: product.id, sku_code: product.sku_code, name: product.name, variants: product.variants.map((v) => ({ id: v.id, variant_sku: v.variant_sku, color_name: v.color_name })) }}

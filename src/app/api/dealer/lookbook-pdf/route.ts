@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { loadDealerLookbookProducts } from '@/lib/dealer/catalogue';
 import { watermarkText } from '@/components/dealer/watermark';
+import { dealerTraceCode } from '@/lib/dealer/trace-code';
 import { authorizeDealerViewer } from '@/lib/dealer/viewer';
 import { LOOKBOOK_MAX_PRODUCTS } from '@/lib/lookbook-shared';
 import { buildLookbookPdf } from '@/lib/pdf/lookbook-pdf';
@@ -63,6 +64,7 @@ export async function POST(req: Request) {
     salespersonName: null,
     salespersonPhone: null,
     watermark: watermarkText(auth.viewer),
+    traceRef: dealerTraceCode(me.code),
   });
 
   return new NextResponse(Buffer.from(bytes), {

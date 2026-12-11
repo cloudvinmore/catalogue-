@@ -4,7 +4,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ImageOff, Pencil } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import { DealerPriceFigure } from '@/components/dealer/dealer-price';
+import { DealerPriceFigure, type DealerPriceNote } from '@/components/dealer/dealer-price';
 import { AddToQuote, type QuoteTarget } from '@/components/add-to-quote';
 import { EASE_ARCH, GLIDE } from '@/components/motion/presets';
 import { ProductLightbox } from '@/components/product-lightbox';
@@ -31,6 +31,8 @@ type Props = {
   overlay?: ReactNode;
   /** The dealer portal: photos cannot be dragged out (its CSS and DealerShield deal with the photo menu). */
   protectPhotos?: boolean;
+  /** The dealer portal: the login's reference and firm, under its price. Absent whenever no price is shown. */
+  priceNote?: DealerPriceNote;
 };
 
 /**
@@ -41,7 +43,7 @@ type Props = {
  * new photos crossfade in over 300ms while settling from 101.5% to 100%, and the finish name and price swap with a soft fade.
  * Under reduced motion the ring jumps and the photos only crossfade (MotionConfig reducedMotion="user").
  */
-export function ProductShowcase({ product, initialSku, mode, quote, presenting = false, actions, overlay, protectPhotos = false }: Props) {
+export function ProductShowcase({ product, initialSku, mode, quote, presenting = false, actions, overlay, protectPhotos = false, priceNote }: Props) {
   const startIndex = Math.max(0, product.variants.findIndex((v) => v.variant_sku === initialSku));
   const [index, setIndex] = useState(startIndex);
   const active: ShowcaseVariant | undefined = product.variants[index];
@@ -79,7 +81,7 @@ export function ProductShowcase({ product, initialSku, mode, quote, presenting =
             <h1 className="font-display text-3xl leading-[1.02] font-bold tracking-[-0.03em] text-ink sm:text-4xl">{product.name}</h1>
           </div>
 
-          {active?.price ? <PriceBlock key={active.id} price={active.price} gstRate={product.gst_rate} /> : null}
+          {active?.price ? <PriceBlock key={active.id} price={active.price} gstRate={product.gst_rate} note={priceNote} /> : null}
 
           {product.variants.length > 0 ? (
             <div className="flex flex-col gap-3">
@@ -152,11 +154,11 @@ export function ProductShowcase({ product, initialSku, mode, quote, presenting =
 const rupees = (n: number) => formatINR(n, { whole: Number.isInteger(n) });
 
 /** Keyed on the colour by its caller, so a finish with a different price settles in rather than snapping. */
-function PriceBlock({ price, gstRate }: { price: Price | DisplayPrice; gstRate?: number }) {
+function PriceBlock({ price, gstRate, note }: { price: Price | DisplayPrice; gstRate?: number; note?: DealerPriceNote }) {
   if ('amount' in price) {
     return (
       <div className="tick-in border-y border-line py-4">
-        <DealerPriceFigure price={price} />
+        <DealerPriceFigure price={price} note={note} />
       </div>
     );
   }

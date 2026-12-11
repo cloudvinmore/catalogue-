@@ -6,7 +6,8 @@ import { createClient } from '@/lib/supabase/server';
 import { authorize, authorizePermission } from '@/lib/auth/session';
 import { canApproveDealers } from '@/lib/auth/permissions';
 import { hashInviteCode, hashInviteToken, mintInviteCode, mintInviteToken } from '@/lib/dealer/invites';
-import { DEALER_BRANDS, MARKUP_LIMITS, MAX_SEATS, PRICE_POLICIES } from '@/lib/dealer/shared';
+import { DEALER_BRANDS, DEALER_STATUS_LABEL, MARKUP_LIMITS, MAX_SEATS, PRICE_POLICIES, type DealerOverview, type TracedAccount } from '@/lib/dealer/shared';
+import { dealerTraceCode, normalizeTraceCode } from '@/lib/dealer/trace-code';
 import { requiredMobile } from '@/lib/validation/customer';
 import { isB2B, type Segment } from '@/lib/customer-shared';
 import type { Brand } from '@/lib/types';
@@ -170,4 +171,33 @@ export async function setDealerPersonActive(profileId: string, active: boolean):
   const parsed = z.object({ id: z.uuid(), active: z.boolean() }).safeParse({ id: profileId, active });
   if (!parsed.success) return { ok: false, error: FAILED };
   return write('admin_set_dealer_person_active', { p_profile: parsed.data.id, p_active: parsed.data.active });
+}
+
+/**
+ * Whose catalogue reference this is. Every login's code is worked out again and compared, so nothing about it is stored.
+ * An empty list means no dealer login has that code. Read only, through the approver's own session.
+ */
+export async function traceDealerRefCode(code: string): Promise<ActionResult<TracedAccount[]>> {
+  const auth = await approver();
+  if (!auth.ok) return auth;
+  const parsed = z.string().max(40).safeParse(code);
+  const wanted = parsed.success ? normalizeTraceCode(parsed.data) : null;
+  if (!wanted) return { ok: false, error: 'A code is 6 letters and numbers, without 0, 1, I, L, O or U.' };
+  const { data, error } = await (await createClient()).rpc('admin_list_dealers');
+  if (error) return { ok: false, error: dbError(error) };
+
+  const found: TracedAccount[] = [];
+  for (const d of (data as DealerOverview).dealers) {
+    const firmStatus = d.status === 'ACTIVE' ? null : DEALER_STATUS_LABEL[d.status];
+    if (dealerTraceCode(d.dealer_code) === wanted) {
+      const status = firmStatus ?? (d.owner?.activated_at ? 'Active' : 'Not activated yet');
+      found.push({ code: d.dealer_code, name: d.contact_name ?? 'Owner', firm: d.firm, mobile: d.mobile, role: 'Firm login', status });
+    }
+    for (const s of d.staff ?? []) {
+      if (dealerTraceCode(s.code) !== wanted) continue;
+      const status = !s.is_active ? 'Switched off' : (firmStatus ?? (s.activated_at ? 'Active' : 'Not activated yet'));
+      found.push({ code: s.code, name: s.name, firm: d.firm, mobile: s.mobile, role: 'Team login', status });
+    }
+  }
+  return { ok: true, data: found };
 }

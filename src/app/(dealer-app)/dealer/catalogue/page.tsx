@@ -87,6 +87,7 @@ export default async function DealerCataloguePage({ searchParams }: { searchPara
           hasMore={hasMore}
           params={{ brand: brand ?? undefined, q: q || undefined, category: cat || undefined }}
           showBrand={!brand && brands.length > 1}
+          traceRef={viewer.traceRef}
         />
       ) : (
         <EmptyState

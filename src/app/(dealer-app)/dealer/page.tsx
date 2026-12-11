@@ -74,7 +74,7 @@ export default async function DealerHomePage() {
         {cards.length ? (
           <div className={DEALER_GRID}>
             {cards.map((card, i) => (
-              <DealerProductCard key={card.id} card={card} eager={i < 4} showBrand={brands.length > 1} />
+              <DealerProductCard key={card.id} card={card} eager={i < 4} showBrand={brands.length > 1} traceRef={viewer.traceRef} />
             ))}
           </div>
         ) : (

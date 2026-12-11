@@ -6,6 +6,7 @@ import type { PriceAccess } from '@/lib/price-guard';
 import { getDealerContext, requireDealerReady } from './context';
 import { pricesHidden } from './hide-prices';
 import { DEALER_TERMS_VERSION, type DealerContext } from './shared';
+import { dealerTraceCode } from './trace-code';
 
 /**
  * The ONE place that decides whether a dealer request carries prices. It knows only "this login has a price" and "the
@@ -18,6 +19,8 @@ export type DealerViewer = {
   hidden: boolean;
   /** Select price columns and draw the watermark. */
   showPrices: boolean;
+  /** This login's catalogue reference, shown beside prices (`trace-code.ts`). Null whenever no price is shown. */
+  traceRef: string | null;
 };
 
 async function build(context: DealerContext): Promise<DealerViewer> {
@@ -28,7 +31,8 @@ async function build(context: DealerContext): Promise<DealerViewer> {
   ]);
   if (error) console.error('[dealer] price check', error.message);
   const hasPrices = Boolean(data?.length);
-  return { context, hasPrices, hidden, showPrices: hasPrices && !hidden };
+  const showPrices = hasPrices && !hidden;
+  return { context, hasPrices, hidden, showPrices, traceRef: showPrices ? dealerTraceCode(context.me.code) : null };
 }
 
 /** Pages. Null when the firm's access is not available (the layout says so). */

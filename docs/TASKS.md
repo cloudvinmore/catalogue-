@@ -610,3 +610,9 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Watermark at 2.4% (black and white rows, no outline), starts with the login’s Dealer ID
 - [x] `/admin/dealers` "Inspect screenshot": local canvas, nothing uploaded
 - [ ] After deploy: screenshot a priced page on a phone, send it through WhatsApp and check the inspector reads it
+
+## Camera-photo tracing of dealer prices (2026-12-11, no SQL)
+- [x] Per-login reference code beside every shown price (product, cards, lightbox) and in the dealer lookbook footer
+- [x] "Prepared for <firm>" under the product price, with "Private trade rate" before it for trade prices only (not SRP)
+- [x] `/admin/dealers` "Trace ref code": owner and approving managers
+- [ ] After deploy: photograph a dealer phone with a tablet, read the code and trace it

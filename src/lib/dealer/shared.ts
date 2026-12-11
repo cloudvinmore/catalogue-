@@ -106,6 +106,9 @@ export type DealerContext = {
   salesperson: { name: string; phone: string | null } | null;
 };
 
+/** The login a catalogue reference belongs to (`traceDealerRefCode`). */
+export type TracedAccount = { code: string; name: string; firm: string; mobile: string | null; role: 'Firm login' | 'Team login'; status: string };
+
 /** Shape of admin_list_dealers(). */
 export type DealerRecord = {
   id: string;

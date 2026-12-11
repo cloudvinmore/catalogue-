@@ -12,6 +12,7 @@ export function DealerProductCard({
   showBrand = false,
   virtualize = true,
   rise,
+  traceRef,
 }: {
   card: DealerCard;
   eager?: boolean;
@@ -20,6 +21,8 @@ export function DealerProductCard({
   virtualize?: boolean;
   /** Position in its batch: the tile rises into place, staggered. */
   rise?: number;
+  /** The dealer login's catalogue reference; only drawn with a price. */
+  traceRef?: string | null;
 }) {
   const shown = card.swatches.slice(0, 5);
   const extra = card.swatches.length - shown.length;
@@ -42,7 +45,7 @@ export function DealerProductCard({
       </span>
       <span className="flex flex-col gap-1.5 px-0.5 pt-3">
         <span className="line-clamp-2 text-[15px] leading-[1.3] font-semibold tracking-[-0.01em] break-words text-ink group-hover:text-primary">{card.name}</span>
-        {card.price ? <DealerPriceLine price={card.price} /> : null}
+        {card.price ? <DealerPriceLine price={card.price} traceRef={traceRef} /> : null}
         {shown.length ? (
           <span role="img" className="mt-0.5 flex items-center gap-1" aria-label={`${card.swatches.length} ${card.swatches.length === 1 ? 'colour' : 'colours'}`}>
             {shown.map((s, i) => (

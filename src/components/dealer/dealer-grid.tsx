@@ -8,7 +8,7 @@ import type { DealerCard } from '@/lib/dealer/catalogue';
 import { DEALER_PAGE } from '@/lib/load-more';
 
 /** The dealer catalogue grid. Give it `key={scope}`: another filter, or prices switched on or off, starts again at batch 1. */
-export function DealerGrid({ scope, cards, total, hasMore, params, showBrand }: { scope: string; cards: DealerCard[]; total: number; hasMore: boolean; params: { brand?: string; q?: string; category?: string }; showBrand: boolean }) {
+export function DealerGrid({ scope, cards, total, hasMore, params, showBrand, traceRef }: { scope: string; cards: DealerCard[]; total: number; hasMore: boolean; params: { brand?: string; q?: string; category?: string }; showBrand: boolean; traceRef: string | null }) {
   const list = useLoadMore({
     scope,
     first: cards,
@@ -23,7 +23,7 @@ export function DealerGrid({ scope, cards, total, hasMore, params, showBrand }: 
     <>
       <div className={DEALER_GRID}>
         {list.items.map((card, i) => (
-          <DealerProductCard key={card.id} card={card} eager={i < 4} showBrand={showBrand} virtualize={false} rise={i % DEALER_PAGE} />
+          <DealerProductCard key={card.id} card={card} eager={i < 4} showBrand={showBrand} virtualize={false} rise={i % DEALER_PAGE} traceRef={traceRef} />
         ))}
       </div>
       {list.hasMore || list.total > DEALER_PAGE ? (

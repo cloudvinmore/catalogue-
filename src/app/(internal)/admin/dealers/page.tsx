@@ -7,6 +7,7 @@ import { Alert } from '@/components/ui/card';
 import type { DealerEnquiryRow, DealerOverview } from '@/lib/dealer/shared';
 import { DealersView } from './dealers-view';
 import { ScreenshotInspector } from './screenshot-inspector';
+import { TraceRefCode } from './trace-ref';
 
 export const metadata: Metadata = { title: 'Dealers' };
 
@@ -53,7 +54,10 @@ export default async function DealersPage() {
           <h1 className="page-title">Dealers</h1>
           <p className="mt-1.5 text-sm text-pretty text-muted">Each dealer signs in on one registered phone. Approve a registration to choose what they may see.</p>
         </div>
-        <ScreenshotInspector />
+        <div className="flex flex-wrap gap-2">
+          <TraceRefCode />
+          <ScreenshotInspector />
+        </div>
       </div>
       {error ? (
         <Alert tone="error">
