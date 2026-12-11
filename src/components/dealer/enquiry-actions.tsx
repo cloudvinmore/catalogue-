@@ -3,9 +3,10 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState, useSyncExternalStore, useTransition } from 'react';
-import { Check, ListPlus, MessageCircle, Minus, Phone, Plus } from 'lucide-react';
+import { Check, ListPlus, MessageCircle, Minus, Phone, Plus, Share2 } from 'lucide-react';
 import { buttonVariants, Button } from '@/components/ui/button';
 import { logAndOpenWhatsApp, type EnquirySender } from '@/components/dealer/enquiry-send';
+import { usePhotoShare } from '@/components/dealer/use-photo-share';
 import {
   addToEnquiry,
   enquiryServerSnapshot,
@@ -15,17 +16,20 @@ import {
   subscribeEnquiry,
   type EnquiryLine,
 } from '@/lib/dealer/enquiry-storage';
+import { photoFile } from '@/lib/dealer/share-files';
 import { cn } from '@/lib/utils';
 
 type Props = {
-  product: { id: string; sku_code: string; name: string; variants: { id: string; variant_sku: string; color_name: string }[] };
+  product: { id: string; sku_code: string; name: string; variants: { id: string; variant_sku: string; color_name: string; image: string | null }[] };
   initialSku: string | null;
   sender: EnquirySender;
   salespersonPhone: string | null;
+  /** A team login's enquiry goes to its own firm's owner. */
+  toOwner: boolean;
 };
 
-/** Product page actions: quantity, Send enquiry (WhatsApp), Add to enquiry list, Call salesperson. Price-free. */
-export function EnquiryActions({ product, initialSku, sender, salespersonPhone }: Props) {
+/** Product page actions: quantity, Send enquiry (WhatsApp), Share photo, Add to enquiry list, Call salesperson. Price-free. */
+export function EnquiryActions({ product, initialSku, sender, salespersonPhone, toOwner }: Props) {
   const params = useSearchParams();
   const sku = (params.get('color') ?? initialSku ?? '').toUpperCase();
   const variant = product.variants.find((v) => v.variant_sku === sku) ?? product.variants[0] ?? null;
@@ -43,6 +47,16 @@ export function EnquiryActions({ product, initialSku, sender, salespersonPhone }
     colour: variant?.color_name ?? null,
     qty,
   });
+  const image = variant?.image ?? null;
+  const photo = usePhotoShare({
+    key: `${variant?.id ?? product.id}:${qty}`,
+    photoKey: image ? `${variant?.id}:${image}` : '',
+    lines: () => [line()],
+    sender,
+    loadPhotos: async () => (image ? [await photoFile(image, variant?.variant_sku ?? product.sku_code)] : []),
+    toFiles: (files) => files,
+  });
+  const canSharePhoto = photo.supported && image !== null;
   const step = (d: number) => setQty((q) => Math.min(MAX_ENQUIRY_QTY, Math.max(1, q + d)));
 
   const add = () => {
@@ -82,6 +96,11 @@ export function EnquiryActions({ product, initialSku, sender, salespersonPhone }
         <Button size="lg" onClick={send} disabled={pending}>
           <MessageCircle aria-hidden /> {pending ? 'Sending…' : 'Send enquiry (WhatsApp)'}
         </Button>
+        {canSharePhoto ? (
+          <Button size="lg" variant="outline" onClick={() => void photo.share()} disabled={photo.busy}>
+            <Share2 aria-hidden /> {photo.busy ? 'Preparing…' : photo.needsTap ? 'Share now' : 'Share photo'}
+          </Button>
+        ) : null}
         <Button size="lg" variant="outline" onClick={add}>
           {added ? <Check aria-hidden /> : <ListPlus aria-hidden />} {added ? 'Added' : 'Add to enquiry list'}
         </Button>
@@ -92,14 +111,26 @@ export function EnquiryActions({ product, initialSku, sender, salespersonPhone }
         ) : null}
       </div>
 
+      {canSharePhoto ? (
+        <p role="status" className="text-sm text-pretty text-muted">
+          {photo.needsTap ? 'Ready. Tap Share now. ' : ''}
+          Share photo: pick your {toOwner ? 'owner’s' : 'salesperson’s'} WhatsApp chat to send with the photo.
+        </p>
+      ) : null}
+      {canSharePhoto && photo.textLink ? (
+        <a href={photo.textLink} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary">
+          Message missing in WhatsApp? Send the text
+        </a>
+      ) : null}
+
       {count > 0 ? (
         <Link href="/dealer/enquiry" className={cn('inline-flex min-h-11 items-center text-sm font-semibold text-primary')}>
           Open enquiry list ({count})
         </Link>
       ) : null}
-      {error ? (
+      {error || photo.error ? (
         <p role="alert" className="text-sm text-danger">
-          {error}
+          {error ?? photo.error}
         </p>
       ) : null}
     </div>

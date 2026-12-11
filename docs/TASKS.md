@@ -616,3 +616,9 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] "Prepared for <firm>" under the product price, with "Private trade rate" before it for trade prices only (not SRP)
 - [x] `/admin/dealers` "Trace ref code": owner and approving managers
 - [ ] After deploy: photograph a dealer phone with a tablet, read the code and trace it
+
+## Dealer enquiry with photo, product links, clean lookbook (2026-12-11, no SQL)
+- [x] WhatsApp enquiry text: each item line carries its `/p/<SKU>` link (sign-in required)
+- [x] "Share photo" on the dealer product page and "Share with photos" on `/dealer/enquiry` (logged first; up to 5 photos, else a drawn summary card; price-free)
+- [x] Dealer lookbook PDF: diagonal watermark and trace code removed; priced screens unchanged. Dealer terms sentence corrected to match (terms version not bumped)
+- [ ] After deploy, on Android and iPhone: share one product and a list; the photo and text arrive in WhatsApp ("Send the text" if the caption is dropped); the link opens the product for a signed-in salesperson; a dealer lookbook PDF is clean

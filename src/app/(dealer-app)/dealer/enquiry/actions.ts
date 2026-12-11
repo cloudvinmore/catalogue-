@@ -2,7 +2,10 @@
 
 import { z } from 'zod';
 import { authorizeDealer } from '@/lib/auth/session';
+import { dealerLinePhotos } from '@/lib/dealer/catalogue';
 import { MAX_ENQUIRY_LINES, MAX_ENQUIRY_QTY } from '@/lib/dealer/enquiry-storage';
+import { SHARE_MAX_PHOTOS } from '@/lib/dealer/share-files';
+import { authorizeDealerViewer } from '@/lib/dealer/viewer';
 import { rateLimit } from '@/lib/rate-limit';
 import { createClient } from '@/lib/supabase/server';
 import type { ActionResult } from '@/lib/utils';
@@ -46,4 +49,19 @@ export async function sendDealerEnquiry(input: z.input<typeof Items>): Promise<A
   }
   const r = data as { target: EnquirySent['target']; name: string | null; phone: string; items: { name: string; sku: string; colour: string | null; qty: number }[] };
   return { ok: true, data: { target: r.target, name: r.name, phone: r.phone, items: r.items.map((i) => ({ name: i.name, sku: i.sku, colour: i.colour, qty: i.qty })) } };
+}
+
+const PhotoLines = z
+  .array(z.object({ productId: z.string().uuid(), variantId: z.string().uuid().nullable() }))
+  .min(1)
+  .max(SHARE_MAX_PHOTOS);
+
+/** Signed photo links for "Share with photos". Price-free: ids in, links out, in the same order. */
+export async function dealerEnquiryPhotos(input: z.input<typeof PhotoLines>): Promise<ActionResult<{ urls: (string | null)[] }>> {
+  const auth = await authorizeDealerViewer();
+  if (!auth.ok) return { ok: false, error: auth.error };
+  const parsed = PhotoLines.safeParse(input);
+  if (!parsed.success) return { ok: false, error: 'Those products could not be read.' };
+  if (!rateLimit(`dealer-photos:${auth.profileId}`, 60, 60_000).ok) return { ok: false, error: 'Too many requests. Wait a minute.' };
+  return { ok: true, data: { urls: await dealerLinePhotos(parsed.data) } };
 }

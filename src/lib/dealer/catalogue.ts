@@ -198,6 +198,20 @@ export async function getDealerProduct(viewer: DealerViewer, productId: string):
   return guardPricePayload(product, dealerPayloadAccess(viewer), 'dealer product');
 }
 
+/**
+ * The primary photo of each enquiry line, for "Share with photos": the chosen colour's first, else the product's hero. Read
+ * from the dealer view (no price column) and signed for this request only; null where this login has none to see.
+ */
+export async function dealerLinePhotos(lines: { productId: string; variantId: string | null }[]): Promise<(string | null)[]> {
+  const variants = await variantsOf(await createClient(), [...new Set(lines.map((l) => l.productId))]);
+  const paths = lines.map((l) => {
+    const all = variants.get(l.productId);
+    return all?.find((v) => v.id === l.variantId)?.images[0] ?? heroPath(all);
+  });
+  const urls = await signDealerImages(paths.filter((p): p is string => !!p));
+  return paths.map((p) => (p ? (urls[p] ?? null) : null));
+}
+
 /** A sticker SKU (colour or product) this dealer may see; null otherwise, so an unassigned brand is simply "not found". */
 export async function resolveDealerSku(sku: string): Promise<{ productId: string; variantSku: string | null } | null> {
   const supabase = await createClient();

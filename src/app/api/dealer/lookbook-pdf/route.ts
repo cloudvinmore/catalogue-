@@ -1,8 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { loadDealerLookbookProducts } from '@/lib/dealer/catalogue';
-import { watermarkText } from '@/components/dealer/watermark';
-import { dealerTraceCode } from '@/lib/dealer/trace-code';
 import { authorizeDealerViewer } from '@/lib/dealer/viewer';
 import { LOOKBOOK_MAX_PRODUCTS } from '@/lib/lookbook-shared';
 import { buildLookbookPdf } from '@/lib/pdf/lookbook-pdf';
@@ -21,8 +19,8 @@ const requestSchema = z.object({
 });
 
 /**
- * A dealer's lookbook PDF: strictly price-free (dealer views, no price column, assertPriceFree) and watermarked on every
- * page with "<Firm> · <Mobile> · <Date>". Numbered through log_lookbook_share before it is built.
+ * A dealer's lookbook PDF: strictly price-free (dealer views, no price column, assertPriceFree), so it carries no watermark
+ * or trace code: those belong to priced screens. Numbered through log_lookbook_share before it is built.
  */
 export async function POST(req: Request) {
   const auth = await authorizeDealerViewer();
@@ -63,8 +61,6 @@ export async function POST(req: Request) {
     note: parsed.data.note,
     salespersonName: null,
     salespersonPhone: null,
-    watermark: watermarkText(auth.viewer),
-    traceRef: dealerTraceCode(me.code),
   });
 
   return new NextResponse(Buffer.from(bytes), {

@@ -21,7 +21,7 @@ export const DEALER_TERMS: readonly { title: string; body: string }[] = [
   },
   {
     title: 'Watermarking, traceability and activity audit',
-    body: 'Every priced view and downloadable lookbook PDF carries a watermark that identifies your firm and mobile number. Access attempts, enquiries, lookbook exports and complaints are logged for security and service compliance.',
+    body: 'Every priced view carries a watermark that identifies your firm and mobile number. Access attempts, enquiries, lookbook exports and complaints are logged for security and service compliance.',
   },
   {
     title: 'Pricing policies and indicative quotes',

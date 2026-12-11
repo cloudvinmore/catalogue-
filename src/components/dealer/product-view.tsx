@@ -49,10 +49,11 @@ export function DealerProductView({ viewer, product, initialSku }: { viewer: Dea
         }
         actions={
           <EnquiryActions
-            product={{ id: product.id, sku_code: product.sku_code, name: product.name, variants: product.variants.map((v) => ({ id: v.id, variant_sku: v.variant_sku, color_name: v.color_name })) }}
+            product={{ id: product.id, sku_code: product.sku_code, name: product.name, variants: product.variants.map((v) => ({ id: v.id, variant_sku: v.variant_sku, color_name: v.color_name, image: v.images[0] ?? null })) }}
             initialSku={initialSku}
             sender={{ firm: org.firm, name: me.full_name, code: me.code }}
             salespersonPhone={phone}
+            toOwner={me.role !== 'dealer_owner'}
           />
         }
       />

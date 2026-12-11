@@ -1,5 +1,5 @@
 import 'server-only';
-import { GState, jsPDF } from 'jspdf';
+import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
 import type { LookbookProduct } from '@/lib/lookbook-shared';
@@ -15,12 +15,8 @@ export type LookbookMeta = {
   salespersonPhone?: string | null;
   /** LB-YYYY-NNNN from log_lookbook_share: printed on the cover and in every footer. */
   ref?: string | null;
-  /** Dealer lookbooks only: the login's catalogue reference (`lib/dealer/trace-code.ts`), after the LB ref in every footer. */
-  traceRef?: string | null;
   /** Who prepared it: "INDFURN" staff or a dealer login. Printed as "by <name>". */
   preparedBy?: string | null;
-  /** Dealer lookbooks only: "<Firm> · <Mobile> · <Date>" repeated diagonally on every page (a deterrent, not a control). */
-  watermark?: string | null;
   /**
    * Staff lookbooks only, opt-in: the salesperson's public card (`<base>/id/<token>`). With it the PDF closes with a contact
    * block (portrait + a QR to the card). Never set for the owner or a dealer lookbook.
@@ -107,9 +103,7 @@ export async function buildLookbookPdf(
   const cleanSalesName = meta.salespersonName ? safeEditorialText(meta.salespersonName).slice(0, 80) : '';
   const cleanSalesPhone = meta.salespersonPhone ? safeEditorialText(meta.salespersonPhone).slice(0, 24) : '';
   const cleanRef = meta.ref && /^LB-[0-9]{4}-[0-9]{4}$/.test(meta.ref) ? meta.ref : '';
-  const cleanTrace = meta.traceRef && /^[2-9A-Z]{6}$/.test(meta.traceRef) ? meta.traceRef : '';
   const cleanBy = safeEditorialText(meta.preparedBy ?? cleanSalesName).slice(0, 80);
-  const cleanMark = meta.watermark ? safeEditorialText(meta.watermark).slice(0, 120) : '';
 
   doc.setProperties({
     title: cleanCustomer ? `INDFURN Lookbook · ${cleanCustomer}` : 'INDFURN Furniture Lookbook',
@@ -464,24 +458,13 @@ export async function buildLookbookPdf(
     }
   }
 
-  /* ---- Footer and watermark (ZERO prices) ---- */
+  /* ---- Footer (ZERO prices) ---- */
   const totalPages = doc.getNumberOfPages();
-  const footerLine = [cleanCustomer ? `Prepared for ${cleanCustomer} by ${cleanBy || 'INDFURN'}` : `Prepared by ${cleanBy || 'INDFURN'}`, dateDisplay, cleanRef ? `Ref ${cleanRef}` : '', cleanTrace]
+  const footerLine = [cleanCustomer ? `Prepared for ${cleanCustomer} by ${cleanBy || 'INDFURN'}` : `Prepared by ${cleanBy || 'INDFURN'}`, dateDisplay, cleanRef ? `Ref ${cleanRef}` : '']
     .filter(Boolean)
     .join(' · ');
   for (let page = 1; page <= totalPages; page++) {
     doc.setPage(page);
-    if (cleanMark) {
-      doc.saveGraphicsState();
-      doc.setGState(new GState({ opacity: 0.09 }));
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(13);
-      doc.setTextColor(60, 56, 50);
-      for (let gy = -20; gy < H + 120; gy += 46) {
-        for (let gx = -60; gx < W + 20; gx += 112) doc.text(cleanMark, gx + ((gy / 46) % 2 === 0 ? 0 : 56), gy, { angle: 30 });
-      }
-      doc.restoreGraphicsState();
-    }
     doc.setDrawColor(...HAIR);
     doc.setLineWidth(0.2);
     doc.line(M, H - 15, RIGHT, H - 15);
