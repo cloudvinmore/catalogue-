@@ -2,6 +2,7 @@ import { failure, guardSalesRoute, json } from '@/lib/api-utils';
 import { getViewer } from '@/lib/catalogue';
 import { addItemToDraft } from '@/lib/orders';
 import { addItemSchema } from '@/lib/validation/order';
+import { lostVisitMessage } from '@/lib/visit-lock';
 
 /**
  * Add (or update) one product colour in the ACTIVE customer's open draft.
@@ -17,6 +18,11 @@ export async function POST(req: Request) {
   if (!parsed.success) return json({ ok: false, error: 'Check the quantity and discount.' }, 400);
   if (!viewer) return json({ ok: false, error: 'Your session has ended. Sign in again.' }, 401);
   if (viewer.present) return json({ ok: false, error: 'Stop presenting before adding to a quote.' }, 403);
+  // This device's visit was handed over or taken meanwhile: name who has the customer (the database refuses the write either way).
+  if (!viewer.customer) {
+    const lost = await lostVisitMessage();
+    if (lost) return json({ ok: false, error: lost }, 409);
+  }
   try {
     // The response carries no prices: a dealer price must never travel back to a screen the customer may be watching.
     const r = await addItemToDraft(viewer, parsed.data);

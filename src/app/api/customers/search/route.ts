@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { authorizePermission } from '@/lib/auth/session';
 import { callerSummaries, listCustomers } from '@/lib/customers';
+import { getVisitLocks } from '@/lib/visit-lock';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 
 const noStore = { 'Cache-Control': 'no-store' };
@@ -16,7 +17,8 @@ export async function POST(req: Request) {
   if (!rateLimit(`cust-search:${auth.profile.id}:${clientIp(req.headers)}`, 90, 60_000).ok) return NextResponse.json({ error: 'Slow down.' }, { status: 429, headers: noStore });
 
   const { rows } = await listCustomers({ q: parsed.data.q, limit: 8 });
-  const callers = await callerSummaries(rows.map((r) => r.id));
+  const ids = rows.map((r) => r.id);
+  const [callers, locks] = await Promise.all([callerSummaries(ids), getVisitLocks(ids)]);
   return NextResponse.json(
     {
       results: rows.map((r) => ({
@@ -30,6 +32,7 @@ export async function POST(req: Request) {
         gst_health_status: r.gst_health_status,
         openDraftId: callers.get(r.id)?.openDraft?.id ?? null,
         caller: callers.get(r.id) ?? null,
+        lock: locks.get(r.id) ?? null,
       })),
     },
     { headers: noStore },

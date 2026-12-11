@@ -11,12 +11,13 @@ import { focusFirstInvalid, issuesByField } from '@/lib/form-focus';
 import { useBusyLabel } from '@/lib/use-slow-status';
 import { GstHealthCard } from '@/components/gst-health-card';
 import { ReturningVisitorCard } from '@/components/returning-visitor-card';
+import { VisitLockPill } from '@/components/visit-lock';
 import { useVisitingCards, VisitingCardFields } from '@/components/visiting-cards';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
 import { GSTIN_RE, MOCK_TEST_GSTINS, type GstVerifyResult } from '@/lib/gst/types';
-import { SEGMENT_LABEL, SEGMENT_PRICE_NOTE, SEGMENTS, SESSION_BRAND_LABEL, SESSION_BRANDS, isB2B, PREFILL_MOBILE_KEY, type CustomerMatch, type Segment, type SessionBrand, type VisitChannel } from '@/lib/customer-shared';
+import { SEGMENT_LABEL, SEGMENT_PRICE_NOTE, SEGMENTS, SESSION_BRAND_LABEL, SESSION_BRANDS, isB2B, PREFILL_MOBILE_KEY, type CustomerMatch, type Segment, type SessionBrand, type VisitChannel, type VisitLock } from '@/lib/customer-shared';
 import { normalizePhone } from '@/lib/validation/employee';
 import { onboardingSchema, quickCustomerSchema } from '@/lib/validation/customer';
 import { cn } from '@/lib/utils';
@@ -37,7 +38,7 @@ const BRAND_NOTE: Record<SessionBrand, string> = {
   BOTH: 'All three brands',
 };
 
-type SearchSuggestion = { id: string; name: string; business: string | null; mobile: string; visit_count?: number };
+type SearchSuggestion = { id: string; name: string; business: string | null; mobile: string; visit_count?: number; lock?: VisitLock | null };
 
 export function OnboardingForm({
   userId,
@@ -628,9 +629,13 @@ function AlreadyVisitedSuggestions({
                 </div>
                 <ChevronRight className="size-4 shrink-0 text-muted group-hover:text-ink" aria-hidden />
               </Link>
-              <Button type="button" size="sm" onClick={() => onStart(s.id)} disabled={starting}>
-                {starting ? <Loader2 className="animate-spin" /> : null} Start session
-              </Button>
+              {s.lock ? (
+                <VisitLockPill lock={s.lock} />
+              ) : (
+                <Button type="button" size="sm" onClick={() => onStart(s.id)} disabled={starting}>
+                  {starting ? <Loader2 className="animate-spin" /> : null} Start session
+                </Button>
+              )}
             </li>
           );
         })}

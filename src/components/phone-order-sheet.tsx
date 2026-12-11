@@ -13,16 +13,17 @@ import { startCustomerSession } from '@/app/(internal)/customers/actions';
 import { repeatOrderToDraft } from '@/app/(internal)/orders/actions';
 import { SegmentBadge } from '@/components/customer-badges';
 import { OrderStatusBadge } from '@/components/order-status-badge';
+import { VisitLockNotice, VisitLockPill } from '@/components/visit-lock';
 import { Sheet } from '@/components/sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/form';
-import { PREFILL_MOBILE_KEY, whatsappHref, type CallerSummary, type CustomerMatch, type Segment } from '@/lib/customer-shared';
+import { PREFILL_MOBILE_KEY, whatsappHref, type CallerSummary, type CustomerMatch, type Segment, type VisitLock } from '@/lib/customer-shared';
 import { GSTIN_RE } from '@/lib/gst/types';
 import { fetchJson } from '@/lib/net';
 import { cn } from '@/lib/utils';
 
-type Row = { id: string; name: string; business: string | null; mobile: string; segment: Segment; lastVisitedAt: string; caller: CallerSummary | null };
-type SearchRow = { id: string; name: string; business: string | null; mobile: string; segment: Segment; last_visited_at: string; caller: CallerSummary | null };
+type Row = { id: string; name: string; business: string | null; mobile: string; segment: Segment; lastVisitedAt: string; caller: CallerSummary | null; lock: VisitLock | null };
+type SearchRow = { id: string; name: string; business: string | null; mobile: string; segment: Segment; last_visited_at: string; caller: CallerSummary | null; lock: VisitLock | null };
 
 const SESSION_CHANNELS = [
   { id: 'SHOWROOM', label: 'Showroom' },
@@ -113,8 +114,8 @@ export function CallerPanel({
         if (mine !== sequence.current) return;
         const m = body.match;
         const next: Row[] = m
-          ? [{ id: m.id, name: m.full_name, business: m.business_name, mobile: m.mobile_number, segment: m.segment, lastVisitedAt: m.last_visited_at, caller: body.caller ?? null }]
-          : (body.results ?? []).slice(0, 6).map((r) => ({ id: r.id, name: r.name, business: r.business, mobile: r.mobile, segment: r.segment, lastVisitedAt: r.last_visited_at, caller: r.caller }));
+          ? [{ id: m.id, name: m.full_name, business: m.business_name, mobile: m.mobile_number, segment: m.segment, lastVisitedAt: m.last_visited_at, caller: body.caller ?? null, lock: m.lock }]
+          : (body.results ?? []).slice(0, 6).map((r) => ({ id: r.id, name: r.name, business: r.business, mobile: r.mobile, segment: r.segment, lastVisitedAt: r.last_visited_at, caller: r.caller, lock: r.lock }));
         setRows(next);
         setPicked(next.length === 1 ? next[0].id : null);
         setSearched(key);
@@ -228,6 +229,7 @@ export function CallerPanel({
                       </span>
                     </span>
                     <span className="flex shrink-0 items-center gap-2">
+                      {r.lock ? <VisitLockPill lock={r.lock} className="max-w-[11rem]" /> : null}
                       <SegmentBadge segment={r.segment} short />
                       <ChevronRight className="size-4 text-muted" aria-hidden />
                     </span>
@@ -313,7 +315,7 @@ function CallerCard({
         </div>
       </div>
 
-      {channel && onChannel ? (
+      {channel && onChannel && !row.lock ? (
         <div role="radiogroup" aria-label="How did they reach us?" className="flex gap-1.5">
           {SESSION_CHANNELS.map((c) => (
             <button
@@ -333,19 +335,23 @@ function CallerCard({
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-2 sm:flex-row">
-        {draft ? (
-          <Button disabled={pending} onClick={() => onContinue(draft.id)} className="flex-1">
-            Continue draft
-            <span className="tabular-nums opacity-80">
-              ({draft.itemCount} {draft.itemCount === 1 ? 'item' : 'items'})
-            </span>
+      {row.lock ? (
+        <VisitLockNotice lock={row.lock} />
+      ) : (
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {draft ? (
+            <Button disabled={pending} onClick={() => onContinue(draft.id)} className="flex-1">
+              Continue draft
+              <span className="tabular-nums opacity-80">
+                ({draft.itemCount} {draft.itemCount === 1 ? 'item' : 'items'})
+              </span>
+            </Button>
+          ) : null}
+          <Button variant={draft ? 'outline' : 'default'} disabled={pending} onClick={onStart} className="flex-1">
+            {channel ? 'Start session' : 'Start phone order'}
           </Button>
-        ) : null}
-        <Button variant={draft ? 'outline' : 'default'} disabled={pending} onClick={onStart} className="flex-1">
-          {channel ? 'Start session' : 'Start phone order'}
-        </Button>
-      </div>
+        </div>
+      )}
 
       {recent.length ? (
         <div className="flex flex-col">
@@ -366,7 +372,7 @@ function CallerCard({
                   <Link href={`/orders/${o.id}`} onClick={onLeave} className="hit-44 rounded-full px-3 py-1.5 text-sm font-medium text-ink hover:bg-tint">
                     View
                   </Link>
-                  {rights.canCreateOrders ? (
+                  {rights.canCreateOrders && !row.lock ? (
                     <button
                       type="button"
                       disabled={pending}

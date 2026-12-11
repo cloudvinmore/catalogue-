@@ -1690,3 +1690,23 @@ revoke all on function public.add_product_colour(uuid, text, text, text) from pu
 grant execute on function public.update_variant_details(uuid, text, text) to authenticated;
 grant execute on function public.add_product_colour(uuid, text, text, text) to authenticated;
 -- <<< 036:access
+
+-- >>> 037:access
+-- ---------------------------------------------------------------------
+-- Visits are opened, moved and closed only by the functions above. record_visit_interest keeps its columns.
+-- ---------------------------------------------------------------------
+revoke insert, update on public.customer_visits from authenticated;
+grant update (interested_product_ids, interested_categories, visit_notes, event_tag) on public.customer_visits to authenticated;
+
+revoke all on function app.visit_is_live(public.customer_visits), app.end_session_visits(uuid),
+  app.assert_customer_free(uuid) from public, anon, authenticated;
+
+revoke all on function public.create_customer_with_visit(jsonb, public.brand_view, public.visit_channel),
+  public.start_customer_visit(uuid, public.brand_view, public.visit_channel), public.handover_customer_visit(uuid, uuid),
+  public.resume_handed_visit(uuid), public.close_customer_visit(uuid), public.release_session_visits(),
+  public.customer_visit_locks(uuid[]) from public, anon;
+grant execute on function public.create_customer_with_visit(jsonb, public.brand_view, public.visit_channel),
+  public.start_customer_visit(uuid, public.brand_view, public.visit_channel), public.handover_customer_visit(uuid, uuid),
+  public.resume_handed_visit(uuid), public.close_customer_visit(uuid), public.release_session_visits(),
+  public.customer_visit_locks(uuid[]) to authenticated, service_role;
+-- <<< 037:access

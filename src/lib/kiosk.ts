@@ -1,7 +1,6 @@
 import 'server-only';
-import { getHeroBannerSlides } from '@/lib/catalogue';
 import { brandsForView, parseBrand, type BrandView } from '@/lib/catalogue-shared';
-import type { KioskSlide, KioskSpecHighlight, ShowcasePayload, ShowcaseSlide } from '@/lib/kiosk-shared';
+import type { KioskSpecHighlight, ShowcasePayload, ShowcaseSlide } from '@/lib/kiosk-shared';
 import { assertPriceFree } from '@/lib/price-guard';
 import { signImagePaths } from '@/lib/products';
 import { SPEC_DEFAULTS, specPriceProblem, specRows, type SpecKey } from '@/lib/specs';
@@ -10,10 +9,8 @@ import type { Brand } from '@/lib/types';
 
 /*
  * What the Showroom Kiosk shows. Price-free for EVERY role, the owner included: it never asks who is looking, reads only
- * products_public / product_variants_public (no price column) and the Home banners, and passes assertPriceFree on the way out.
+ * products_public / product_variants_public (no price column), and passes assertPriceFree on the way out.
  */
-
-const BANNER_EVERY = 4;
 
 const KIOSK_SPEC_PRIORITY = ['dimensions', 'frame_material', 'finish', 'availability', 'moq', 'packing', 'leg_base', 'weight', 'warranty', 'manufacturer'] as const;
 const KIOSK_SPEC_LABEL: Record<string, string> = {
@@ -180,59 +177,11 @@ export async function getShowcase(view: BrandView): Promise<ShowcasePayload> {
   return assertPriceFree({ view, slides }, 'showcase');
 }
 
-const emptyHero: Awaited<ReturnType<typeof getHeroBannerSlides>> = { slides: [], delayMs: 0 };
-
-async function productSlides(view: BrandView | null): Promise<KioskSlide[]> {
-  const complete = await completeProducts(view, 48);
-  return complete.map((p): KioskSlide => ({ kind: 'product', ...p }));
-}
-
 /**
- * Uploaded Home banners spread between the products. `view` is the catalogue the screen is locked to (an open customer visit, read
- * by the page from the session through `lockedBrandView`): only that brand's products and banners play. null = nothing is locked, so
- * every brand plays. The page passes a view, never the browser, so a kiosk cannot be asked for another brand.
+ * The kiosk's slides: products only, never a Home banner. `view` is the catalogue the screen is locked to (an open customer visit,
+ * read by the page from the session through `lockedBrandView`): only that brand's products play. null = nothing is locked, so every
+ * brand plays. The page passes a view, never the browser, so a kiosk cannot be asked for another brand.
  */
-export async function getKioskSlides(view: BrandView | null = null): Promise<KioskSlide[]> {
-  const pool = view ?? 'BOTH';
-  const [products, bothHero, westlaHero, wonderwoodHero, generalHero] = await Promise.all([
-    productSlides(view),
-    pool === 'BOTH' ? getHeroBannerSlides('BOTH') : emptyHero,
-    pool === 'BOTH' || pool === 'WESTLA' ? getHeroBannerSlides('WESTLA') : emptyHero,
-    pool === 'BOTH' || pool === 'WONDERWOOD' ? getHeroBannerSlides('WONDERWOOD') : emptyHero,
-    pool === 'GENERAL' ? getHeroBannerSlides('GENERAL') : emptyHero,
-  ]);
-
-  const banners: KioskSlide[] = [];
-  const seenUrls = new Set<string>();
-  const addCustom = (hero: Awaited<ReturnType<typeof getHeroBannerSlides>>, brand: Brand | null, prefix: string) => {
-    hero.slides.forEach((s, i) => {
-      if (seenUrls.has(s.url)) return;
-      seenUrls.add(s.url);
-      banners.push({
-        kind: 'banner',
-        key: `banner-${prefix}-${i}`,
-        brand,
-        url: s.url,
-        media: s.kind,
-        posterUrl: s.posterUrl,
-        fx: s.fx,
-        fy: s.fy,
-      });
-    });
-  };
-
-  // Brand pools first: All brands may repeat their banners, which then keep the brand's own label.
-  addCustom(westlaHero, 'WESTLA', 'vesla');
-  addCustom(wonderwoodHero, 'WONDERWOOD', 'wonderwud');
-  addCustom(bothHero, null, 'all');
-  addCustom(generalHero, 'GENERAL', 'general');
-
-  const slides: KioskSlide[] = [];
-  let next = 0;
-  products.forEach((p, i) => {
-    if (i % BANNER_EVERY === 0 && next < banners.length) slides.push(banners[next++]);
-    slides.push(p);
-  });
-  slides.push(...banners.slice(next));
-  return assertPriceFree(slides, 'kiosk');
+export async function getKioskSlides(view: BrandView | null = null): Promise<ShowcaseSlide[]> {
+  return assertPriceFree(await completeProducts(view, 48), 'kiosk');
 }

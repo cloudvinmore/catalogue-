@@ -11,6 +11,8 @@ import { canWorkOrders } from '@/lib/auth/permissions';
 import { navPlacement } from '@/lib/nav';
 import { getActiveCustomer } from '@/lib/customer-session';
 import { getCustomerDetail, listCustomers } from '@/lib/customers';
+import { getVisitLocks } from '@/lib/visit-lock';
+import { VisitLockPill } from '@/components/visit-lock';
 import { SEGMENTS, SEGMENT_LABEL, SEGMENT_SHORT, SESSION_BRAND_LABEL, type Segment, type SessionBrand } from '@/lib/customer-shared';
 import { readSearch } from '@/lib/search-cookie';
 import { cn, safeNextPath } from '@/lib/utils';
@@ -75,6 +77,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
     return qs ? `/customers?${qs}` : '/customers';
   };
 
+  const locks = await getVisitLocks(rows.map((r) => r.id));
   const attending = activeDetail?.customer ?? null;
   const recentVisits = activeDetail?.visits.slice(0, 3) ?? [];
   const seenProducts = [...new Map(recentVisits.flatMap((v) => v.products).map((p) => [p.id, p])).values()].slice(0, 6);
@@ -317,6 +320,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                   </div>
                   <div className="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-1 md:col-span-1 md:flex-col md:items-start md:gap-1">
                     <span className="text-xs font-medium text-ink-2">{SEGMENT_SHORT[c.segment]}</span>
+                    {locks.has(c.id) ? <VisitLockPill lock={locks.get(c.id)!} /> : null}
                   </div>
                 </Link>
               )}

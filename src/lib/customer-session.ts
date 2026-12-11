@@ -3,6 +3,7 @@ import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
 import { getSessionProfile } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
+import { sessionIdOf } from '@/lib/device/device-key';
 import { BRAND_COOKIE, PRICE_MODE_COOKIE, parseBrandView, type BrandView } from '@/lib/catalogue-shared';
 import { VISIT_COOKIE, isB2B, type ActiveCustomer, type HealthStatus, type Segment } from '@/lib/customer-shared';
 import { sign, verifies } from '@/lib/cookie-sign';
@@ -12,6 +13,8 @@ import { sign, verifies } from '@/lib/cookie-sign';
  * The cookie only NAMES the visit. Everything that matters (segment, name, whether the viewer may see it at all) is
  * re-read from the database through the viewer's own session on each request, so a forged, stale or foreign cookie
  * resolves to "no active customer" and a warehouse user can never resolve one (RLS returns nothing).
+ * A visit that was closed, handed over, is 12 hours old or is held by another sign-in session (037) is no customer either, so
+ * a stale cookie on a second device can never add to the order.
  * The catalogue the visit is locked to is `customer_visits.brand_presented`, read with the visit: the single source of truth for
  * the brand while a visit is open (the brand cookie and `?brand=` are ignored then).
  */
@@ -54,14 +57,17 @@ export const getActiveCustomer = cache(async (): Promise<ActiveCustomer | null> 
   // The two reads start together with the session read (one round trip, not two in a row). They run under the person's own
   // token, so RLS and the registered-session rule decide what comes back; the rows are used only after the verified profile
   // check below, and a signed-out, blocked or foreign session gets nothing from them.
-  const [profile, { data: visit }, { data: customer }] = await Promise.all([
+  const [profile, { data: visit }, { data: customer }, { data: auth }] = await Promise.all([
     getSessionProfile(),
-    supabase.from('customer_visits').select('id, customer_id, handled_by, brand_presented').eq('id', parsed.visitId).maybeSingle(),
+    supabase.from('customer_visits').select('id, customer_id, handled_by, brand_presented, visited_at, ended_at, active_session_id').eq('id', parsed.visitId).maybeSingle(),
     supabase.from('customers').select('id, full_name, business_name, segment, gst_health_status').eq('id', parsed.customerId).maybeSingle(),
+    supabase.auth.getSession(), // only the session_id claim is read; the queries above are what verify the token
   ]);
   if (!profile) return null;
   // The visit must belong to this customer AND to the signed-in person: a cookie left on a shared tablet never carries over to the next login.
   if (!visit || !customer || visit.customer_id !== customer.id || visit.handled_by !== profile.id) return null;
+  if (visit.ended_at || Date.now() - new Date(visit.visited_at).getTime() >= MAX_AGE_S * 1000) return null;
+  if (visit.active_session_id && visit.active_session_id !== sessionIdOf(auth.session?.access_token)) return null;
   return {
     customerId: customer.id,
     visitId: visit.id,

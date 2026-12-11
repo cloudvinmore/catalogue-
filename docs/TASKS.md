@@ -539,7 +539,7 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] Not verified (Wow-1, no signed-in browser pass): QR card at 768 / 1024 / 1280 and phone widths; scan with iPhone, Android and staff `/scan`; VESLA-locked visit; DevTools offline 5+ minutes then resync; scoreboard split against a hand count; copied text; `npm run build`
 - [x] Batch Wow-2 "The goodbye" (no SQL), 2026-12-10: `getMyCardLink()` (customers/actions.ts; `sharesOwnCard` in permissions.ts refuses the owner, Digital Marketing and the driver, and Present mode; token only through `my_profile()`, `src/lib/my-card.ts`); close-session lookbook share sends the message with "Save my contact: <card>" as the share caption and in the `wa.me` fallback, plus "Send my card" after a share (`end-visit-sheet.tsx`, `lookbookMessage` in lookbook-shared.ts); staff lookbook PDF closes with a portrait + QR to `/id/<token>` (opt-in `contactCardUrl` / `contactPhoto`, staff route only; dealer PDF unchanged); "Show my card" full-screen QR sheet in the account menu (`src/components/my-card-sheet.tsx`). `typecheck`, `lint` exit 0. `build` not passed yet: twice out of system memory (another `next dev` on :3000, ~1.2 GB free of 6 GB), in an isolated copy so `.next` was untouched.
 - [ ] Not verified (Wow-2, no signed-in browser pass): close a session with 2 shortlisted pieces on Android (caption with the card link) and iPhone ("Send my card" opens the chat); PDF last page portrait + QR opens `/id/<token>`; owner gets no QR or card line; "Show my card" hidden for the owner, EMP-007, the driver and in Present mode; sheet at 375 / 768 / 1024; a dealer lookbook PDF unchanged; `npm run build` with the other dev server stopped
-- [ ] Batch B: dealer radar (owner only) + invite QR, January, migration 037 (`037_dealer_engagement.sql`; 034 is the security audit fixes, 035 the strict customer brand lock, 036 the Digital Marketing lockdown)
+- [ ] Batch B: dealer radar (owner only) + invite QR, January, migration 038 (`038_dealer_engagement.sql`; 034 is the security audit fixes, 035 the strict customer brand lock, 036 the Digital Marketing lockdown)
 - [ ] Batch C: share cards, co-branded dealer lookbook, New / Similar, January, no SQL
 
 ## Digital Marketing lockdown + owner "Show MRP" (Migration 036, 2026-12-10)
@@ -590,3 +590,9 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Kiosk visitor QR removed; a resting mouse no longer pauses the show
 - [x] Scoreboard "Copy today's summary" removed
 - [x] Live demo records deleted (Kallayi, Veko, DL1001, 2 invites, product koko, 2 lookbooks); PI / DL / LB numbering restarts at 1
+
+## Exclusive customer visit: one handler, one device (2026-12-11, migration 037)
+- [x] 037: `ended_at` + `active_session_id`, one open visit per customer, lock-aware visit functions, order and order-line triggers; mirrored in 001 / 002
+- [x] App: stale or foreign visit cookies resolve to no customer; Close session, sign-out and lock end the visit; locked pill and disabled start on Customers, customer page, returning visitor, Who's calling / Home search and the quote picker; emergency "End active visit" for owner / team manager
+- [ ] Paste 037 into Cloud, then deploy (in that order)
+- [ ] Two devices against Cloud: second Start is refused, handover and Continue move the lock, Close and sign-out free it, manager release works

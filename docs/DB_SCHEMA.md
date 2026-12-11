@@ -17,6 +17,8 @@ claim photo uploads need `log_claims`, `search_products_fuzzy`). Blocks `009:cla
 New enum values are compared as text in 008 because Postgres refuses to use an enum value in the transaction that added it (the SQL editor runs a file as one transaction).
 All files are idempotent; run 001 → … → 024 in order (if you re-run any of 002–009 later, re-run 010, 011 and 013 afterward; after re-running 012 re-run 013; after 008, 013 or 015 re-run 016; after 002, 014, 015 or 016 re-run 017; after any of 002, 003, 008, 009, 013–017 re-run 018 and 020; after 016 (also when one of the rules above sends you to it) re-run 022 and 023, because it brings back the 12-column `list_staff_for_media` and the older photo write rules; after 018 re-run 021, 022, 023 and 024, because it also brings back the ten-flag `effective_permissions` (strips `verify_payments`, `manage_despatch`, `gate_security` on the next write) and the request functions without Security (021 also switches Verify payments / Despatch back on for Accounts and Warehouse accounts); after 022 re-run 023; 002 on its own needs 001 first, because it grants on the older function signatures). Latest: `024_security_staff_requests.sql`. Keep this file in sync.
 
+**Since 037** the chain ends `… 036 → 037`: after re-running any earlier file run 030 … 037 again.
+
 ## Lean core (028): what is retired
 - `user_role` keeps `warehouse_staff`, `accounts_staff`, `production_staff`, `security_staff` for history only: those accounts are inactive and the constraint `profiles_retired_roles_inactive` keeps them so. Internal roles: super_admin, manager, sales_staff, marketing_staff.
 - Permission keys are 8: view_catalogue, view_mrp, view_dp, manage_customers, create_orders, manage_products, manage_team, manage_media. verify_stock, log_claims, verify_payments, manage_despatch and gate_security were stripped from every profile.
@@ -55,7 +57,7 @@ All files are idempotent; run 001 → … → 024 in order (if you re-run any of
 | 4 | product_variants | id, product_id→products (cascade), variant_sku (unique, UPPER), color_name, color_hex (#RRGGBB), price_delta (0), images text[] (storage paths in `product-images`), is_hero (max one per product, partial unique index), is_active, created_at, updated_at |
 | 5 | dealer_catalogue_rules *(P2)* | id, dealer_org_id→dealer_orgs, product_id→products, is_visible (true), custom_markup_override; unique(dealer_org_id, product_id) |
 | 6 | customers | id, full_name, mobile_number (indexed, `^[6-9]\d{9}$`), whatsapp_number, business_name, segment, gstin (unique, GSTIN regex, UPPER), gst_health_status (NOT_CHECKED), billing_address, shipping_address, assigned_salesman_id→profiles, default_brand_view (BOTH), card_front_url, card_back_url, visit_count (1), last_visited_at, notes, created_by→profiles, created_at |
-| 7 | customer_visits | id, customer_id→customers (cascade), handled_by→profiles, event_tag ('DEC_2026_EXPO'), brand_presented brand_view, interested_categories text[], interested_product_ids uuid[], visit_notes, visited_at |
+| 7 | customer_visits | id, customer_id→customers (cascade), handled_by→profiles, event_tag ('DEC_2026_EXPO'), brand_presented brand_view, interested_categories text[], interested_product_ids uuid[], visit_notes, visited_at, channel, handed_over_from, handed_over_at (011), ended_at, active_session_id (037: an open visit has ended_at null; at most one per customer) |
 | 8 | gst_cache | gstin (PK), legal_name, trade_name, status, address, filing_history jsonb, health_rating gst_health, raw_response jsonb, fetched_at, expires_at (now()+30d) |
 | 9 | orders_quotes | id, doc_type (DRAFT), doc_number (unique, `QT-YYYY-NNNN`/`PI-YYYY-NNNN`), customer_id→customers (restrict), visit_id→customer_visits, created_by, status (DRAFT), pricing_tier (MRP), subtotal, item_discount_total, advance_paid, advance_discount_rate (10), advance_discount_amount, advance_payment_mode, gst_type (INTRA_STATE), gst_amount, grand_total, balance_payable, verified_by, verified_at, locked_at, delivered_at (010), delivered_by→profiles (010), notes, revision_of_id→orders_quotes (M5: a revision is a NEW draft), stock_notes (M5), created_at, updated_at |
 | 10 | order_items | id, order_id→orders_quotes (cascade), product_id, variant_id (set null), sku_snapshot, name_snapshot, color_snapshot, image_snapshot, requested_qty (>0), verified_qty, base_unit_price, discount_type, discount_value (0), net_unit_price, gst_rate (18), line_total (the taxable value: MRP documents back GST out of the price, DP documents add it), created_at |
@@ -416,3 +418,26 @@ Blocks `034:schema` (mirrored into `001_initial_schema.sql`) and `034:access` (m
 **Media functions** (price-free, `app.can_work_product_media()`): `update_product_details` also takes `tags` (at most 20, no ₹); `get_product_for_media` also returns `tags` and `pieces_per_set`; `update_variant_details(variant, name, hex)`; `add_product_colour(product, sku, name, hex) → uuid` (`price_delta` 0, at most 30 colours). No new write policy on `products` / `product_variants`.
 
 Run after 035, and again after re-running 018, 031, 033 or any earlier file. The check row reads back `marketing_mrp_expect_true`, `marketing_dp_expect_false`, `marketing_with_mrp_now`.
+
+## `037_exclusive_customer_visit_lock.sql`
+One handler on one device per customer; handover is how it moves.
+
+**Columns**: `customer_visits.ended_at` (open = null), `customer_visits.active_session_id` (the JWT `session_id` holding it; null between a handover and the receiver's Continue, and on rows opened before 037). Partial unique index `customer_visits_one_open_per_customer (customer_id) where ended_at is null`. The first run ends every open visit older than 12 hours and all but the newest open one per customer.
+
+**Live visit** (`app.visit_is_live`): open, under 12 hours old, handler active, and its session (if any) still in `auth_device_sessions` with no newer sign-in by that person on the same device. A visit that is not live is closed by the next start.
+
+**Functions** (all SECURITY DEFINER; anon cannot execute):
+| Function | Rule |
+|---|---|
+| `create_customer_with_visit`, `start_customer_visit` | `manage_customers`. Another user holds it: `CUSTOMER_LOCKED:<name>`. Own visit on another session: `CUSTOMER_LOCKED_OTHER_DEVICE:…`. Own visit on this session: returned as is (no new row, no extra visit count, brand unchanged). A new visit ends this session's other open visits |
+| `handover_customer_visit(p_visit, p_to)` | 011 rules plus the visit must be live; clears `active_session_id` |
+| `resume_handed_visit(p_visit)` | the handler claims it for this session; refused if ended or claimed on another of theirs |
+| `close_customer_visit(p_visit)` | the handler, the owner, or a manager with `manage_team` and `manage_customers` (emergency release) |
+| `release_session_visits()` | ends what this session holds; the app calls it on sign-out and lock |
+| `customer_visit_locks(p_customers)` | only the visits that would block the caller: `customer_id, visit_id, handler_name, own` |
+
+**Writes**: `authenticated` has no insert on `customer_visits`, and update only on `interested_product_ids, interested_categories, visit_notes, event_tag`.
+
+**Orders**: triggers `orders_visit_lock` and `order_items_visit_lock` raise P0001 ("This customer is currently with <Name>. Ask them to hand over first.", shown as 409) when someone else, or the caller's other device, holds the customer's live visit. With no live visit, drafts are editable as before. No JWT (SQL editor, service role) is never blocked.
+
+**Re-runs**: 011 and 035 bring back invoker versions of the visit functions, which can no longer write; run 037 again after them.

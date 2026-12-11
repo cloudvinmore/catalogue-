@@ -9,15 +9,16 @@ import { SegmentBadge } from '@/components/customer-badges';
 import { showFlash } from '@/components/flash';
 import { readCustomerQuery } from '@/components/phone-order-sheet';
 import { Sheet } from '@/components/sheet';
+import { VisitLockPill } from '@/components/visit-lock';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/form';
 import type { ShortlistItem } from '@/lib/catalogue-shared';
-import { SEGMENT_LABEL, SEGMENTS, type CustomerMatch, type Segment } from '@/lib/customer-shared';
+import { SEGMENT_LABEL, SEGMENTS, type CustomerMatch, type Segment, type VisitLock } from '@/lib/customer-shared';
 import { fetchJson } from '@/lib/net';
 import { cn } from '@/lib/utils';
 
-type Found = { id: string; name: string; business: string | null; mobile: string; segment: Segment };
+type Found = { id: string; name: string; business: string | null; mobile: string; segment: Segment; lock: VisitLock | null };
 
 /**
  * "Make quotation": with a customer in session, one tap; otherwise pick the customer (or add them in four fields) first.
@@ -104,7 +105,7 @@ function CustomerPick({ pending, onPick, error }: { pending: boolean; onPick: (c
         const body = (await res.json()) as { match?: CustomerMatch | null; results?: Found[] };
         if (mine !== sequence.current) return;
         const m = body.match;
-        setResults(m ? [{ id: m.id, name: m.full_name, business: m.business_name, mobile: m.mobile_number, segment: m.segment }] : (body.results ?? []).slice(0, 6));
+        setResults(m ? [{ id: m.id, name: m.full_name, business: m.business_name, mobile: m.mobile_number, segment: m.segment, lock: m.lock }] : (body.results ?? []).slice(0, 6));
         setSearched(key);
       } catch {
         if (mine === sequence.current) setSearchError(true);
@@ -125,7 +126,7 @@ function CustomerPick({ pending, onPick, error }: { pending: boolean; onPick: (c
           <ul className="flex flex-col gap-2">
             {results.map((r) => (
               <li key={r.id}>
-                <button type="button" disabled={pending} onClick={() => onPick(r.id)} className="press flex min-h-14 w-full items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-2.5 text-left transition-colors hover:bg-tint disabled:opacity-60">
+                <button type="button" disabled={pending || Boolean(r.lock)} onClick={() => onPick(r.id)} className="press flex min-h-14 w-full items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-2.5 text-left transition-colors hover:bg-tint disabled:opacity-60">
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold text-ink">{r.business || r.name}</span>
                     <span className="block truncate text-xs text-muted tabular-nums">
@@ -134,6 +135,7 @@ function CustomerPick({ pending, onPick, error }: { pending: boolean; onPick: (c
                     </span>
                   </span>
                   <span className="flex shrink-0 items-center gap-2">
+                    {r.lock ? <VisitLockPill lock={r.lock} className="max-w-[11rem]" /> : null}
                     <SegmentBadge segment={r.segment} short />
                     <ChevronRight className="size-4 text-muted" aria-hidden />
                   </span>

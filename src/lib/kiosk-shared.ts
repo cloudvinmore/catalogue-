@@ -22,7 +22,7 @@ export type KioskSpecHighlight = { label: string; value: string };
 /** How long one product stays on the idle showcase. Slow on purpose: it is an ambient display, not a slideshow. */
 export const SHOWCASE_DWELL_MS = 7000;
 
-/** One complete product for the idle showcase: a real photo AND real details (the server drops anything thinner). No price field, ever. */
+/** One complete product for the kiosk and the idle showcase: a real photo AND real details (the server drops anything thinner). No price field, ever. */
 export type ShowcaseSlide = {
   key: string;
   name: string;
@@ -38,31 +38,6 @@ export type ShowcaseSlide = {
 
 /** The catalogue the screen is on right now (decided on the server) and its complete products. Empty slides = brand ambient screen. */
 export type ShowcasePayload = { view: BrandView; slides: ShowcaseSlide[] };
-
-export type KioskSlide =
-  | {
-      kind: 'banner';
-      key: string;
-      /** null = an All brands banner, which belongs to no single brand. */
-      brand: Brand | null;
-      url: string;
-      media: 'image' | 'video';
-      posterUrl: string | null;
-      fx: number;
-      fy: number;
-    }
-  | {
-      kind: 'product';
-      key: string;
-      name: string;
-      brand: Brand;
-      subBrand: string | null;
-      category: string | null;
-      description: string | null;
-      url: string;
-      colours: { name: string; hex: string | null }[];
-      highlights: KioskSpecHighlight[];
-    };
 
 export function autoKioskOn(): boolean {
   try {

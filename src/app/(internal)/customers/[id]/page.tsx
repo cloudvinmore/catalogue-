@@ -7,11 +7,13 @@ import { PageBackLink } from '@/components/page-back-link';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
 import { CustomerFollowupsPanel } from '@/components/followup-scheduler';
 import { buttonVariants } from '@/components/ui/button';
-import { canWorkOrders } from '@/lib/auth/permissions';
+import { canReleaseVisit, canWorkOrders } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
 import { canOpen, navPlacement } from '@/lib/nav';
 import { getActiveCustomer } from '@/lib/customer-session';
 import { getCustomerDetail } from '@/lib/customers';
+import { getVisitLocks } from '@/lib/visit-lock';
+import { EndActiveVisitButton, VisitLockNotice } from '@/components/visit-lock';
 import { listCustomerFollowups } from '@/lib/followups';
 import { isGstLookupOff, isGstMockMode, peekGstProfile } from '@/lib/gst/adapter';
 import type { OrderStatus } from '@/lib/orders-shared';
@@ -38,7 +40,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const next = safeNextPath(sp.next, '') || undefined;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const [detail, activeCustomer, followups] = await Promise.all([getCustomerDetail(id), getActiveCustomer(), listCustomerFollowups(id)]);
+  const [detail, activeCustomer, followups, locks] = await Promise.all([getCustomerDetail(id), getActiveCustomer(), listCustomerFollowups(id), getVisitLocks([id])]);
   if (!detail) notFound();
   const { customer: c, visits, drafts, cardFront, cardBack } = detail;
   // Service-role read of the cache, only after requirePermission above (RLS makes gst_cache admin-only for sessions).
@@ -51,6 +53,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       : executives;
   const wa = c.whatsapp_number ?? c.mobile_number;
   const isAttendingThis = activeCustomer?.customerId === c.id;
+  const lock = isAttendingThis ? null : (locks.get(c.id) ?? null);
   const attendingOther = Boolean(activeCustomer && activeCustomer.customerId !== c.id);
 
   return (
@@ -116,13 +119,19 @@ export default async function CustomerPage({ params, searchParams }: { params: P
         </section>
       ) : (
         <div className="flex flex-col gap-3">
-          {attendingOther && activeCustomer ? (
+          {attendingOther && activeCustomer && !lock ? (
             <p role="status" className="rounded-card border border-accent/35 bg-accent/[0.08] px-4 py-3 text-sm text-ink">
               Currently attending <span className="font-semibold">{activeCustomer.business_name || activeCustomer.full_name}</span>. Starting a visit here will switch your active session.
             </p>
           ) : null}
           <div className="flex flex-wrap items-center gap-2.5">
-            <StartVisitButton customerId={c.id} defaultBrand={c.default_brand_view} next={next} />
+            {lock ? (
+              <VisitLockNotice lock={lock} className="w-full">
+                {canReleaseVisit(profile) ? <EndActiveVisitButton lock={lock} customerId={c.id} customerName={c.business_name || c.full_name} /> : null}
+              </VisitLockNotice>
+            ) : (
+              <StartVisitButton customerId={c.id} defaultBrand={c.default_brand_view} next={next} />
+            )}
             {canLookbook ? (
               <Link href={`/catalogue/lookbook?customerId=${c.id}`} className={buttonVariants({ variant: 'outline' })}>
                 <BookOpen className="size-4" aria-hidden /> Share Shortlist Lookbook (PDF)

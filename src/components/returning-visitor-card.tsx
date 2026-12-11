@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Loader2, Repeat2 } from 'lucide-react';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { VisitLockNotice } from '@/components/visit-lock';
 import { cn } from '@/lib/utils';
 import { SESSION_BRAND_LABEL, type CustomerMatch, type SessionBrand } from '@/lib/customer-shared';
 
@@ -75,8 +76,9 @@ export function ReturningVisitorCard({ match, onStart, starting, error, next }: 
           {error}
         </p>
       ) : null}
+      {match.lock ? <VisitLockNotice lock={match.lock} className="mt-5" /> : null}
       <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
-        <Button size="lg" className="flex-1" onClick={onStart} disabled={starting}>
+        <Button size="lg" className="flex-1" onClick={onStart} disabled={starting || Boolean(match.lock)}>
           {starting ? <Loader2 className="animate-spin" /> : null} Start session
         </Button>
         <Link href={next ? `/customers/${match.id}?next=${encodeURIComponent(next)}` : `/customers/${match.id}`} className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'shrink-0')}>

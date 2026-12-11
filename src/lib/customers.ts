@@ -2,6 +2,7 @@ import 'server-only';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { effectivePermissions } from '@/lib/auth/permissions';
+import { getVisitLocks } from '@/lib/visit-lock';
 import { sanitizeSearch, signPrivatePaths } from '@/lib/products';
 import { normalizePhone } from '@/lib/validation/employee';
 import { gstinCompact, mobileDigits } from '@/lib/search-normalize';
@@ -54,9 +55,10 @@ export async function findReturningCustomer(input: { gstin?: string; mobile?: st
   }
   if (!row) return null;
 
-  const [h, drafts] = await Promise.all([history(supabase, row.id as string), openDraftIds([row.id as string])]);
+  const [h, drafts, locks] = await Promise.all([history(supabase, row.id as string), openDraftIds([row.id as string]), getVisitLocks([row.id as string])]);
   return {
     id: row.id as string,
+    lock: locks.get(row.id as string) ?? null,
     matchedBy,
     full_name: row.full_name as string,
     business_name: (row.business_name as string | null) ?? null,
@@ -123,6 +125,8 @@ export async function listHandedVisits(userId: string, activeVisitId?: string): 
     .from('customer_visits')
     .select('id, handed_over_at, customer:customers(full_name, business_name), giver:profiles!handed_over_from(full_name)')
     .eq('handled_by', userId)
+    .is('ended_at', null)
+    .gte('visited_at', new Date(Date.now() - 12 * 60 * 60_000).toISOString())
     .gte('handed_over_at', new Date(Date.now() - 12 * 60 * 60_000).toISOString())
     .order('handed_over_at', { ascending: false })
     .limit(5);

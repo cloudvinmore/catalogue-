@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, ChevronRight, Maximize, Minimize, Pause, Play, Sparkles, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Maximize, Minimize, Pause, Play, X } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { lockSession } from '@/app/login/actions';
 import { EASE_ARCH, GLIDE } from '@/components/motion/presets';
@@ -14,8 +14,8 @@ import {
   KIOSK_RETURN_KEY,
   KIOSK_SPEED_PRESETS,
   type KioskBrandFilter,
-  type KioskSlide,
   type KioskSpeedMs,
+  type ShowcaseSlide,
 } from '@/lib/kiosk-shared';
 import { cn, safeNextPath } from '@/lib/utils';
 
@@ -69,21 +69,11 @@ const itemVariants = {
   }),
 };
 
-function themeForSlide(slide: KioskSlide | undefined, filter: KioskBrandFilter): BrandTheme {
-  if (slide) {
-    if (slide.brand === 'WESTLA') return 'vesla';
-    if (slide.brand === 'WONDERWOOD') return 'wonderwud';
-    return 'default';
-  }
-  if (filter === 'WESTLA') return 'vesla';
-  if (filter === 'WONDERWOOD') return 'wonderwud';
+function themeForSlide(slide: ShowcaseSlide | undefined, filter: KioskBrandFilter): BrandTheme {
+  const brand = slide ? slide.brand : filter;
+  if (brand === 'WESTLA') return 'vesla';
+  if (brand === 'WONDERWOOD') return 'wonderwud';
   return 'default';
-}
-
-function slideImageUrl(slide: KioskSlide | undefined): string | null {
-  if (!slide) return null;
-  if (slide.kind === 'banner') return slide.media === 'video' ? slide.posterUrl : slide.url;
-  return slide.url;
 }
 
 /** A stored file keeps its path when its signed link changes, so the path (not the link) names it. */
@@ -93,16 +83,12 @@ const fileKey = (url: string) => url.split('?')[0];
  * Every slide picture, fetched once into memory so the loop keeps playing when the Wi-Fi drops. Memory only: nothing goes to disk or
  * the service worker. A picture that is not in memory yet plays from its signed link. `retry` asks again for the ones that failed.
  */
-function useMemoryImages(slides: KioskSlide[]) {
+function useMemoryImages(slides: ShowcaseSlide[]) {
   const cache = useRef(new Map<string, string>());
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    const wanted = new Map<string, string>();
-    for (const s of slides) {
-      const url = slideImageUrl(s);
-      if (url) wanted.set(fileKey(url), url);
-    }
+    const wanted = new Map(slides.map((s) => [fileKey(s.url), s.url]));
     // Replaced or removed since the last refresh: let it go.
     for (const [key, held] of cache.current) {
       if (wanted.has(key)) continue;
@@ -154,7 +140,7 @@ async function serverReachable(): Promise<boolean> {
   }
 }
 
-export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; slides: KioskSlide[]; brandChoice: boolean }) {
+export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; slides: ShowcaseSlide[]; brandChoice: boolean }) {
   const router = useRouter();
   const [brandFilter, setBrandFilter] = useState<KioskBrandFilter>('ALL');
   const [speedMs, setSpeedMs] = useState<KioskSpeedMs>(DEFAULT_KIOSK_SPEED_MS);
@@ -166,8 +152,6 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [videoProgress, setVideoProgress] = useState(0);
-  const [brokenVideos, setBrokenVideos] = useState<Set<string>>(() => new Set());
   const [progressEpoch, setProgressEpoch] = useState(0);
   const { sourceOf, retry: retryImages } = useMemoryImages(slides);
 
@@ -179,15 +163,11 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
   const total = filteredSlides.length;
   const current = total ? ((rawIndex % total) + total) % total : 0;
   const slide = filteredSlides[current];
-  const playsVideo = slide?.kind === 'banner' && slide.media === 'video' && !still && !brokenVideos.has(slide.key);
   // Only the Pause button or the space bar stops the show: a mouse left lying on the picture (a laptop mirrored to a TV) must not.
   const effectivelyPaused = paused;
   const activeTheme = themeForSlide(slide, brandFilter);
 
   const hideTimerRef = useRef<number | null>(null);
-  const videoEndedDelayRef = useRef<number | null>(null);
-  const videoStartedAtRef = useRef<number>(Date.now());
-  const videoElRef = useRef<HTMLVideoElement | null>(null);
   const touchStartRef = useRef<{ x: number; y: number; ignored: boolean } | null>(null);
 
   // Sync remaining slide timeout cleanly across pause / hover interruptions.
@@ -197,46 +177,30 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
     startedAt: number | null;
   }>({ signature: '', remaining: speedMs, startedAt: null });
 
-  const clearVideoDelay = useCallback(() => {
-    if (videoEndedDelayRef.current !== null) {
-      window.clearTimeout(videoEndedDelayRef.current);
-      videoEndedDelayRef.current = null;
-    }
-  }, []);
-
   const go = useCallback(
     (by: number) => {
       if (total < 1) return;
-      clearVideoDelay();
-      setVideoProgress(0);
       setSlideNav(([prev]) => [prev + by, by >= 0 ? 1 : -1]);
       setProgressEpoch((e) => e + 1);
     },
-    [total, clearVideoDelay],
+    [total],
   );
 
   const jumpTo = useCallback(
     (target: number) => {
       if (total < 1 || target === current) return;
-      clearVideoDelay();
-      setVideoProgress(0);
       const dir = target >= current ? 1 : -1;
       setSlideNav([target, dir]);
       setProgressEpoch((e) => e + 1);
     },
-    [total, current, clearVideoDelay],
+    [total, current],
   );
 
-  const selectBrand = useCallback(
-    (next: KioskBrandFilter) => {
-      clearVideoDelay();
-      setVideoProgress(0);
-      setBrandFilter(next);
-      setSlideNav([0, 1]);
-      setProgressEpoch((e) => e + 1);
-    },
-    [clearVideoDelay],
-  );
+  const selectBrand = useCallback((next: KioskBrandFilter) => {
+    setBrandFilter(next);
+    setSlideNav([0, 1]);
+    setProgressEpoch((e) => e + 1);
+  }, []);
 
   const selectSpeed = useCallback(
     (next: KioskSpeedMs) => {
@@ -306,7 +270,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
   useEffect(() => {
     if (total < 2) return;
     for (const offset of [1, 2, -1]) {
-      const url = slideImageUrl(filteredSlides[((current + offset) % total + total) % total]);
+      const url = filteredSlides[((current + offset) % total + total) % total]?.url;
       if (!url) continue;
       const img = new window.Image();
       img.decoding = 'async';
@@ -315,18 +279,15 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
     }
   }, [current, total, filteredSlides, sourceOf]);
 
-  // Image / product slide auto-advance timer synced to the exact speedMs and pause state.
+  // Slide auto-advance timer synced to the exact speedMs and pause state.
   const slideSignature = `${slide?.key ?? 'none'}|${brandFilter}|${speedMs}|${progressEpoch}`;
   // Picked once per showing, so a picture arriving in memory never swaps the one on screen.
-  const imageSrc = useMemo(() => {
-    const url = slideImageUrl(slide);
-    return url ? sourceOf(url) : '';
-  }, [slide, sourceOf]);
+  const imageSrc = useMemo(() => (slide ? sourceOf(slide.url) : ''), [slide, sourceOf]);
   useEffect(() => {
     if (timerStateRef.current.signature !== slideSignature) {
       timerStateRef.current = { signature: slideSignature, remaining: speedMs, startedAt: null };
     }
-    if (total < 2 || !slide || playsVideo || effectivelyPaused) {
+    if (total < 2 || !slide || effectivelyPaused) {
       if (timerStateRef.current.startedAt !== null) {
         const elapsed = Date.now() - timerStateRef.current.startedAt;
         timerStateRef.current.remaining = Math.max(120, timerStateRef.current.remaining - elapsed);
@@ -350,25 +311,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
         timerStateRef.current.startedAt = null;
       }
     };
-  }, [slideSignature, total, slide, playsVideo, effectivelyPaused, speedMs, go]);
-
-  // Video playback sync + stall safety fallback.
-  useEffect(() => {
-    clearVideoDelay();
-    if (!playsVideo) return;
-    videoStartedAtRef.current = Date.now();
-    const v = videoElRef.current;
-    if (v) {
-      if (effectivelyPaused) v.pause();
-      else void v.play().catch((e: Error) => e.name === 'NotAllowedError' && setStill(true));
-    }
-    if (total < 2 || effectivelyPaused) return;
-    const watchdog = window.setTimeout(() => go(1), Math.max(speedMs * 4, 30_000));
-    return () => {
-      window.clearTimeout(watchdog);
-      clearVideoDelay();
-    };
-  }, [playsVideo, slide?.key, effectivelyPaused, total, speedMs, go, clearVideoDelay]);
+  }, [slideSignature, total, slide, effectivelyPaused, speedMs, go]);
 
   // Refresh server payload / signed storage URLs every 30 minutes while running. Offline it is skipped and the loop plays on from
   // memory; when the connection returns the screen catches up by itself.
@@ -382,7 +325,6 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
     };
     const onOnline = async (triesLeft = 3) => {
       if (retryTimer !== null) window.clearTimeout(retryTimer);
-      setBrokenVideos((prev) => (prev.size ? new Set() : prev));
       if (!(await resync()) && triesLeft > 1) retryTimer = window.setTimeout(() => void onOnline(triesLeft - 1), 10_000);
     };
     const listener = () => void onOnline();
@@ -473,17 +415,6 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
     return () => window.removeEventListener('keydown', onKey);
   }, [go, exit, wakeControls]);
 
-  const handleVideoEnded = () => {
-    if (total < 2) return;
-    const elapsed = Date.now() - videoStartedAtRef.current;
-    if (elapsed >= speedMs) {
-      go(1);
-      return;
-    }
-    clearVideoDelay();
-    videoEndedDelayRef.current = window.setTimeout(() => go(1), speedMs - elapsed);
-  };
-
   const onTouchStart = (e: React.TouchEvent<HTMLElement>) => {
     wakeControls();
     if (e.touches.length !== 1) return;
@@ -507,9 +438,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
   const chapterStart = total > STORY_WINDOW ? Math.floor(current / STORY_WINDOW) * STORY_WINDOW : 0;
   const chapterCount = total ? Math.min(STORY_WINDOW, total - chapterStart) : 0;
 
-  const brandMeta = slide?.brand ? BRAND_DISPLAY[slide.brand] : null;
-  // An All brands banner carries the company name, not a brand's.
-  const brandName = slide?.brand ? formatBrandLabel(slide.brand) : 'INDFURN';
+  const tagline = slide ? BRAND_DISPLAY[slide.brand].tagline : null;
   const slideCounter = total ? `${String(current + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}` : '00 / 00';
   const kenBurnsStyle =
     !still && total > 0
@@ -539,28 +468,21 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
       {/* Top 3px live hairline progress bar */}
       <div className="relative z-30 h-[3px] w-full shrink-0 overflow-hidden bg-line/65" aria-hidden>
         {total > 1 && slide ? (
-          playsVideo ? (
-            <span
-              className="block size-full origin-left bg-primary transition-transform duration-200 ease-linear"
-              style={{ transform: `scaleX(${videoProgress})` }}
-            />
-          ) : (
-            <span
-              key={`top-${slideSignature}`}
-              className="block size-full origin-left bg-primary"
-              style={
-                still
-                  ? { transform: 'scaleX(1)', opacity: 0.45 }
-                  : {
-                      animationName: 'hero-progress',
-                      animationDuration: `${speedMs}ms`,
-                      animationTimingFunction: 'linear',
-                      animationFillMode: 'forwards',
-                      animationPlayState: effectivelyPaused ? 'paused' : 'running',
-                    }
-              }
-            />
-          )
+          <span
+            key={`top-${slideSignature}`}
+            className="block size-full origin-left bg-primary"
+            style={
+              still
+                ? { transform: 'scaleX(1)', opacity: 0.45 }
+                : {
+                    animationName: 'hero-progress',
+                    animationDuration: `${speedMs}ms`,
+                    animationTimingFunction: 'linear',
+                    animationFillMode: 'forwards',
+                    animationPlayState: effectivelyPaused ? 'paused' : 'running',
+                  }
+            }
+          />
         ) : total === 1 ? (
           <span className="block size-full bg-primary/50" />
         ) : null}
@@ -584,13 +506,9 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
               translate="no"
               className="hidden items-center gap-2 rounded-full border border-line bg-surface/85 px-3.5 py-1.5 shadow-contact sm:inline-flex"
             >
-              {slide.brand ? <span className={cn('size-2 rounded-full', brandDot[slide.brand])} aria-hidden /> : null}
-              <span className="micro text-ink">{brandName}</span>
-              {brandMeta?.tagline ? (
-                <span className="micro hidden text-muted md:inline">· {brandMeta.tagline}</span>
-              ) : slide.kind === 'banner' ? (
-                <span className="micro hidden text-muted md:inline">· {slide.media === 'video' ? 'Showroom film' : 'Collection'}</span>
-              ) : null}
+              <span className={cn('size-2 rounded-full', brandDot[slide.brand])} aria-hidden />
+              <span className="micro text-ink">{formatBrandLabel(slide.brand)}</span>
+              {tagline ? <span className="micro hidden text-muted md:inline">· {tagline}</span> : null}
             </div>
           ) : null}
 
@@ -617,174 +535,111 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
                 exit="exit"
                 className="absolute inset-0 flex flex-col"
               >
-                {slide.kind === 'banner' ? (
-                  <figure className="relative flex min-h-0 flex-1 overflow-hidden rounded-gallery border border-line bg-surface shadow-lift">
-                    {playsVideo ? (
-                      <video
-                        ref={videoElRef}
-                        src={slide.url}
-                        poster={slide.posterUrl ? imageSrc : undefined}
-                        muted
-                        playsInline
-                        autoPlay
-                        loop={total === 1}
-                        disablePictureInPicture
-                        onTimeUpdate={(e) => {
-                          const v = e.currentTarget;
-                          if (v.duration > 0) setVideoProgress(v.currentTime / v.duration);
-                        }}
-                        onEnded={handleVideoEnded}
-                        onError={() => {
-                          setBrokenVideos((prev) => new Set(prev).add(slide.key));
-                          if (total > 1) go(1);
-                        }}
-                        aria-label="Showroom film"
-                        style={{ objectPosition: `${slide.fx}% ${slide.fy}%` }}
-                        className="size-full object-cover"
+                <figure className="relative grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,58fr)_minmax(0,42fr)] gap-3 md:grid-cols-[minmax(0,1.42fr)_minmax(0,1fr)] md:grid-rows-1 md:items-center md:gap-8 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-12">
+                  {/* Hero Visual Stage (~60% wide on desktop/tablet, 58% tall on portrait phone) */}
+                  <div className="relative h-full min-h-0 w-full overflow-hidden rounded-gallery border border-line bg-surface p-3 shadow-lift sm:p-5 md:max-h-[min(78dvh,780px)] md:p-7 lg:p-9">
+                    <div className="size-full overflow-hidden rounded-[calc(var(--radius-gallery)-10px)] bg-tint/45">
+                      <img
+                        key={`kb-${slideSignature}`}
+                        src={imageSrc}
+                        alt={slide.name}
+                        width={1200}
+                        height={1200}
+                        fetchPriority="high"
+                        decoding="async"
+                        draggable={false}
+                        style={kenBurnsStyle}
+                        className="kiosk-ken-burns size-full object-contain p-2 will-change-transform sm:p-4"
                       />
-                    ) : slide.media === 'video' && !slide.posterUrl ? (
-                      <div className="flex size-full flex-col items-center justify-center gap-3 bg-tint/70 p-8 text-center">
-                        <span translate="no" className="font-display text-3xl font-semibold text-ink sm:text-5xl">
-                          {brandName}
-                        </span>
-                        {brandMeta?.tagline ? <p className="micro text-muted">{brandMeta.tagline}</p> : null}
-                      </div>
-                    ) : (
-                      <div className="size-full overflow-hidden">
-                        <img
-                          key={`kb-${slideSignature}`}
-                          src={imageSrc}
-                          alt={`${brandName} showroom showcase`}
-                          width={1600}
-                          height={900}
-                          fetchPriority="high"
-                          decoding="async"
-                          draggable={false}
-                          style={{
-                            objectPosition: `${slide.fx}% ${slide.fy}%`,
-                            ...kenBurnsStyle,
-                          }}
-                          className="kiosk-ken-burns size-full object-cover will-change-transform"
-                        />
-                      </div>
-                    )}
-
-                    {/* Minimal architectural caption pill over banner media */}
-                    <figcaption className="glass-scrim pointer-events-none absolute bottom-4 left-4 flex items-center gap-2.5 rounded-full px-4 py-2 text-on-scrim sm:bottom-6 sm:left-6">
-                      <Sparkles className="size-3.5 text-on-scrim/85" aria-hidden />
-                      <span translate="no" className="text-xs font-semibold tracking-[0.04em]">
-                        {brandName}
-                        {brandMeta?.tagline ? ` · ${brandMeta.tagline}` : ' · Featured Collection'}
-                      </span>
-                    </figcaption>
-                  </figure>
-                ) : (
-                  <figure className="relative grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,58fr)_minmax(0,42fr)] gap-3 md:grid-cols-[minmax(0,1.42fr)_minmax(0,1fr)] md:grid-rows-1 md:items-center md:gap-8 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-12">
-                    {/* Hero Visual Stage (~60% wide on desktop/tablet, 58% tall on portrait phone) */}
-                    <div className="relative h-full min-h-0 w-full overflow-hidden rounded-gallery border border-line bg-surface p-3 shadow-lift sm:p-5 md:max-h-[min(78dvh,780px)] md:p-7 lg:p-9">
-                      <div className="size-full overflow-hidden rounded-[calc(var(--radius-gallery)-10px)] bg-tint/45">
-                        <img
-                          key={`kb-${slideSignature}`}
-                          src={imageSrc}
-                          alt={slide.name}
-                          width={1200}
-                          height={1200}
-                          fetchPriority="high"
-                          decoding="async"
-                          draggable={false}
-                          style={kenBurnsStyle}
-                          className="kiosk-ken-burns size-full object-contain p-2 will-change-transform sm:p-4"
-                        />
-                      </div>
                     </div>
+                  </div>
 
-                    {/* Animated Editorial Info Panel (~40% wide on desktop/tablet, bottom editorial block on portrait phone) */}
-                    <figcaption className="flex min-h-0 flex-col md:h-full md:gap-3">
-                      <div className="flex min-h-0 flex-1 flex-col justify-start gap-2.5 overflow-hidden px-1 md:justify-center md:gap-5 md:px-0">
-                        {/* 1. Brand & Category eyebrow pill */}
-                        <m.div custom={0} variants={itemVariants} initial="hidden" animate="visible" className="flex flex-wrap items-center gap-2">
-                          <span
-                            translate="no"
-                            className="inline-flex w-fit items-center gap-2 rounded-full border border-line bg-surface/90 px-3 py-1 text-xs font-semibold text-ink-2 shadow-contact sm:px-3.5 sm:py-1.5"
-                          >
-                            <span className={cn('size-2 rounded-full', brandDot[slide.brand])} aria-hidden />
-                            <span>{formatBrandLabel(slide.brand)}</span>
-                            {slide.category ? <span className="text-muted">· {slide.category}</span> : null}
+                  {/* Animated Editorial Info Panel (~40% wide on desktop/tablet, bottom editorial block on portrait phone) */}
+                  <figcaption className="flex min-h-0 flex-col md:h-full md:gap-3">
+                    <div className="flex min-h-0 flex-1 flex-col justify-start gap-2.5 overflow-hidden px-1 md:justify-center md:gap-5 md:px-0">
+                      {/* 1. Brand & Category eyebrow pill */}
+                      <m.div custom={0} variants={itemVariants} initial="hidden" animate="visible" className="flex flex-wrap items-center gap-2">
+                        <span
+                          translate="no"
+                          className="inline-flex w-fit items-center gap-2 rounded-full border border-line bg-surface/90 px-3 py-1 text-xs font-semibold text-ink-2 shadow-contact sm:px-3.5 sm:py-1.5"
+                        >
+                          <span className={cn('size-2 rounded-full', brandDot[slide.brand])} aria-hidden />
+                          <span>{formatBrandLabel(slide.brand)}</span>
+                          {slide.category ? <span className="text-muted">· {slide.category}</span> : null}
+                        </span>
+                        {slide.subBrand ? (
+                          <span translate="no" className="micro rounded-full border border-line bg-tint/70 px-2.5 py-1 text-muted">
+                            {slide.subBrand}
                           </span>
-                          {slide.subBrand ? (
-                            <span translate="no" className="micro rounded-full border border-line bg-tint/70 px-2.5 py-1 text-muted">
-                              {slide.subBrand}
-                            </span>
-                          ) : null}
-                        </m.div>
+                        ) : null}
+                      </m.div>
 
-                        {/* 2. Product Name */}
-                        <m.h2
-                          custom={1}
+                      {/* 2. Product Name */}
+                      <m.h2
+                        custom={1}
+                        variants={itemVariants}
+                        initial="hidden"
+                        animate="visible"
+                        className="font-display line-clamp-2 text-3xl leading-[1.03] font-semibold tracking-[-0.03em] text-balance text-ink sm:text-5xl md:line-clamp-3 md:text-[clamp(2.25rem,3.8vw,3.75rem)]"
+                      >
+                        {slide.name}
+                      </m.h2>
+
+                      {/* 3. Tactile Available Finishes row (no SKU noise, no prices) */}
+                      {slide.colours.length > 0 ? (
+                        <m.div custom={2} variants={itemVariants} initial="hidden" animate="visible" className="flex flex-col gap-1.5 sm:gap-2">
+                          <p className="micro text-muted">
+                            Available finishes{' '}
+                            <span className="text-ink-2 tabular-nums">({slide.colours.length})</span>
+                          </p>
+                          <ul aria-label="Available finishes" className="flex flex-wrap gap-1.5 sm:gap-2">
+                            {slide.colours.slice(0, 6).map((c, i) => (
+                              <li
+                                key={`${c.name}-${i}`}
+                                className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface/90 px-2.5 py-1 text-xs font-medium text-ink-2 shadow-contact sm:gap-2 sm:px-3 sm:py-1.5 sm:text-[13px]"
+                              >
+                                <span
+                                  className="size-3.5 shrink-0 rounded-full ring-1 ring-ink/20 ring-offset-2 ring-offset-surface sm:size-4"
+                                  style={{ background: c.hex ?? 'var(--tint)' }}
+                                  aria-hidden
+                                />
+                                <span className="max-w-[11rem] truncate">{c.name}</span>
+                              </li>
+                            ))}
+                            {slide.colours.length > 6 ? (
+                              <li className="inline-flex items-center rounded-full border border-line bg-tint/70 px-2.5 py-1 text-xs font-medium text-muted tabular-nums">
+                                +{slide.colours.length - 6} more
+                              </li>
+                            ) : null}
+                          </ul>
+                        </m.div>
+                      ) : null}
+
+                      {/* 4. Crisp hairline Key Spec Chips (Dimensions, Material, Finish, Warranty — max 4) */}
+                      {slide.highlights.length > 0 ? (
+                        <m.dl
+                          custom={3}
                           variants={itemVariants}
                           initial="hidden"
                           animate="visible"
-                          className="font-display line-clamp-2 text-3xl leading-[1.03] font-semibold tracking-[-0.03em] text-balance text-ink sm:text-5xl md:line-clamp-3 md:text-[clamp(2.25rem,3.8vw,3.75rem)]"
+                          className="grid grid-cols-2 gap-2 border-t border-line pt-2.5 sm:gap-2.5 sm:pt-4"
                         >
-                          {slide.name}
-                        </m.h2>
-
-                        {/* 3. Tactile Available Finishes row (no SKU noise, no prices) */}
-                        {slide.colours.length > 0 ? (
-                          <m.div custom={2} variants={itemVariants} initial="hidden" animate="visible" className="flex flex-col gap-1.5 sm:gap-2">
-                            <p className="micro text-muted">
-                              Available finishes{' '}
-                              <span className="text-ink-2 tabular-nums">({slide.colours.length})</span>
-                            </p>
-                            <ul aria-label="Available finishes" className="flex flex-wrap gap-1.5 sm:gap-2">
-                              {slide.colours.slice(0, 6).map((c, i) => (
-                                <li
-                                  key={`${c.name}-${i}`}
-                                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface/90 px-2.5 py-1 text-xs font-medium text-ink-2 shadow-contact sm:gap-2 sm:px-3 sm:py-1.5 sm:text-[13px]"
-                                >
-                                  <span
-                                    className="size-3.5 shrink-0 rounded-full ring-1 ring-ink/20 ring-offset-2 ring-offset-surface sm:size-4"
-                                    style={{ background: c.hex ?? 'var(--tint)' }}
-                                    aria-hidden
-                                  />
-                                  <span className="max-w-[11rem] truncate">{c.name}</span>
-                                </li>
-                              ))}
-                              {slide.colours.length > 6 ? (
-                                <li className="inline-flex items-center rounded-full border border-line bg-tint/70 px-2.5 py-1 text-xs font-medium text-muted tabular-nums">
-                                  +{slide.colours.length - 6} more
-                                </li>
-                              ) : null}
-                            </ul>
-                          </m.div>
-                        ) : null}
-
-                        {/* 4. Crisp hairline Key Spec Chips (Dimensions, Material, Finish, Warranty — max 4) */}
-                        {slide.highlights.length > 0 ? (
-                          <m.dl
-                            custom={3}
-                            variants={itemVariants}
-                            initial="hidden"
-                            animate="visible"
-                            className="grid grid-cols-2 gap-2 border-t border-line pt-2.5 sm:gap-2.5 sm:pt-4"
-                          >
-                            {slide.highlights.slice(0, 4).map((spec, idx) => (
-                              <div
-                                key={spec.label}
-                                className={cn('rounded-card border border-line bg-surface/85 px-3 py-2 shadow-contact sm:px-3.5 sm:py-2.5', idx >= 2 && 'hidden sm:block')}
-                              >
-                                <dt className="micro truncate text-muted">{spec.label}</dt>
-                                <dd className="mt-0.5 line-clamp-1 text-xs font-semibold text-ink sm:line-clamp-2 sm:text-[13px]">
-                                  {spec.value}
-                                </dd>
-                              </div>
-                            ))}
-                          </m.dl>
-                        ) : null}
-                      </div>
-                    </figcaption>
-                  </figure>
-                )}
+                          {slide.highlights.slice(0, 4).map((spec, idx) => (
+                            <div
+                              key={spec.label}
+                              className={cn('rounded-card border border-line bg-surface/85 px-3 py-2 shadow-contact sm:px-3.5 sm:py-2.5', idx >= 2 && 'hidden sm:block')}
+                            >
+                              <dt className="micro truncate text-muted">{spec.label}</dt>
+                              <dd className="mt-0.5 line-clamp-1 text-xs font-semibold text-ink sm:line-clamp-2 sm:text-[13px]">
+                                {spec.value}
+                              </dd>
+                            </div>
+                          ))}
+                        </m.dl>
+                      ) : null}
+                    </div>
+                  </figcaption>
+                </figure>
               </m.div>
             </AnimatePresence>
           ) : (
@@ -834,11 +689,6 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
                 <span className="relative block h-1 w-full overflow-hidden rounded-full bg-line-strong/65 transition-colors group-hover:bg-line-strong">
                   {completed ? (
                     <span className="block size-full rounded-full bg-primary" />
-                  ) : active && playsVideo ? (
-                    <span
-                      className="block size-full origin-left rounded-full bg-primary transition-transform duration-200 ease-linear"
-                      style={{ transform: `scaleX(${videoProgress})` }}
-                    />
                   ) : active ? (
                     <span
                       key={`seg-${slideSignature}`}

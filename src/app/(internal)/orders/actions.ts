@@ -7,6 +7,7 @@ import { authorizePermission, requirePermission } from '@/lib/auth/session';
 import { canAccess } from '@/lib/auth/permissions';
 import { getViewer } from '@/lib/catalogue';
 import { activateVisit } from '@/lib/customer-session';
+import { startVisit } from '@/lib/visit-lock';
 import { type HealthStatus, type Segment, type SessionBrand } from '@/lib/customer-shared';
 import { addItemToDraft, findOpenDraft, ORDER_GROUPS, OrderError, repriceDraftOrder } from '@/lib/orders';
 import { saveSearch } from '@/lib/search-cookie';
@@ -58,10 +59,11 @@ export async function repeatOrderToDraft(orderId: string): Promise<ActionResult<
   if (!lines.length) return { ok: false, error: 'That order has no products that can be repeated.' };
 
   const segment = customer.segment as Segment;
-  const brand: SessionBrand = (customer.default_brand_view as SessionBrand | null) ?? 'BOTH'; // the catalogue last chosen for them
-  const { data: visitId, error } = await supabase.rpc('start_customer_visit', { p_customer: customer.id, p_brand: brand, p_channel: 'PHONE' });
-  if (error || !visitId) return { ok: false, error: 'Could not start the visit. Try again.' };
-  await activateVisit(customer.id, visitId as string, brand, segment);
+  const usual: SessionBrand = (customer.default_brand_view as SessionBrand | null) ?? 'BOTH'; // the catalogue last chosen for them
+  const visit = await startVisit(supabase, customer.id as string, usual, 'PHONE');
+  if (!visit.ok) return visit;
+  const { visitId, brand } = visit;
+  await activateVisit(customer.id, visitId, brand, segment);
 
   const viewer = await getViewer();
   if (!viewer) return { ok: false, error: 'Your session has ended. Sign in again.' };
@@ -70,7 +72,7 @@ export async function repeatOrderToDraft(orderId: string): Promise<ActionResult<
     ...viewer,
     customer: {
       customerId: customer.id as string,
-      visitId: visitId as string,
+      visitId,
       brand,
       full_name: customer.full_name as string,
       business_name: (customer.business_name as string | null) ?? null,
@@ -126,13 +128,14 @@ export async function startQuoteFromShortlist(input: unknown): Promise<ActionRes
     const { data: row } = await supabase.from('customers').select('id, full_name, business_name, segment, gst_health_status, default_brand_view').eq('id', customerId).maybeSingle();
     if (!row) return { ok: false, error: 'Customer not found.' };
     const segment = row.segment as Segment;
-    const brand: SessionBrand = (row.default_brand_view as SessionBrand | null) ?? 'BOTH';
-    const { data: visitId, error } = await supabase.rpc('start_customer_visit', { p_customer: row.id, p_brand: brand, p_channel: 'SHOWROOM' });
-    if (error || !visitId) return { ok: false, error: 'Could not start the visit. Try again.' };
-    await activateVisit(row.id as string, visitId as string, brand, segment);
+    const usual: SessionBrand = (row.default_brand_view as SessionBrand | null) ?? 'BOTH';
+    const visit = await startVisit(supabase, row.id as string, usual, 'SHOWROOM');
+    if (!visit.ok) return visit;
+    const { visitId, brand } = visit;
+    await activateVisit(row.id as string, visitId, brand, segment);
     customer = {
       customerId: row.id as string,
-      visitId: visitId as string,
+      visitId,
       brand,
       full_name: row.full_name as string,
       business_name: (row.business_name as string | null) ?? null,

@@ -56,6 +56,8 @@ export const PREFILL_MOBILE_KEY = 'indfurn_prefill_mobile';
 
 export type CustomerMatch = {
   id: string;
+  /** Set when starting a visit would be refused. */
+  lock: VisitLock | null;
   matchedBy: 'gstin' | 'mobile';
   full_name: string;
   business_name: string | null;
@@ -83,6 +85,20 @@ export type ActiveCustomer = {
   segment: Segment;
   gst_health_status: HealthStatus;
 };
+
+/** Someone else, or this person's other device, holds the customer's open visit (037). */
+export type VisitLock = { visitId: string; handlerName: string; own: boolean };
+
+export const visitLockLabel = (lock: VisitLock) => (lock.own ? 'Open on your other device' : `Attended by ${lock.handlerName}`);
+export const visitLockNote = (lock: VisitLock) => (lock.own ? 'Close it on your other device first.' : `Ask ${lock.handlerName} to hand over this customer.`);
+
+/** The lock refusals the visit functions raise, in showroom words; null for any other database error. */
+export function visitLockMessage(error: { message?: string } | null | undefined): string | null {
+  const message = error?.message ?? '';
+  if (message.startsWith('CUSTOMER_LOCKED_OTHER_DEVICE:')) return message.slice('CUSTOMER_LOCKED_OTHER_DEVICE:'.length);
+  if (message.startsWith('CUSTOMER_LOCKED:')) return `This customer is currently with ${message.slice('CUSTOMER_LOCKED:'.length) || 'a colleague'}. Ask them to hand over first.`;
+  return null;
+}
 
 /** One of a caller's recent documents on the phone-order card. No money: status and size only. */
 export type CallerOrder = { id: string; doc_number: string | null; status: OrderStatusName; item_count: number; created_at: string };

@@ -9,6 +9,7 @@ import { passwordSignIn } from '@/lib/auth/password-sign-in';
 import { EMPLOYEE_CODE_RE, employeeEmail, normalizeEmployeeCode } from '@/lib/auth/employee';
 import { effectivePermissions, getHomeRouteForUser } from '@/lib/auth/permissions';
 import { deactivateVisit } from '@/lib/customer-session';
+import { releaseSessionVisits } from '@/lib/visit-lock';
 import { clearPresentMode } from '@/lib/present';
 import { OWNER_LOGIN_PATH, STAFF_LOGIN_PATH, parsePortal } from '@/lib/auth/portal';
 import type { UserRole } from '@/lib/types';
@@ -75,6 +76,7 @@ export async function signOut() {
   // A blocked session cannot read its own role: the device check signs it out and picks the right door.
   if (deviceBlocked) redirect('/auth/device-check');
   const supabase = await createClient();
+  await releaseSessionVisits(supabase); // before the session goes: a signed-out device holds no customer
   await endDeviceSession(supabase); // the device stays bound; only this session's row goes
   await supabase.auth.signOut();
   await deactivateVisit();
@@ -92,6 +94,7 @@ export async function lockSession(path: string, reason: LockReason = 'idle'): Pr
   await clearPresentMode();
   if (deviceBlocked) return { redirect: '/auth/device-check' };
   const supabase = await createClient();
+  await releaseSessionVisits(supabase);
   await endDeviceSession(supabase);
   await supabase.auth.signOut({ scope: 'local' });
   return { redirect: lockTarget(profile?.role, typeof path === 'string' ? path : '/', reason === 'manual' ? 'manual' : 'idle', await ownerOnSharedTablet(profile?.role)) };

@@ -176,8 +176,8 @@ export async function seedSampleCustomers(db: Db): Promise<boolean> {
       const chosen = pool.slice(0, Math.max(0, Math.min(v.n, pool.length)));
       const cats = [...new Set(chosen.flatMap((p) => p.categories))];
       await db.query(
-        `insert into public.customer_visits (customer_id, handled_by, event_tag, brand_presented, interested_categories, interested_product_ids, visit_notes, visited_at)
-         values ($1::uuid, $2::uuid, $3, $4::public.brand_view, $5::text[], $6::uuid[], $7, now() - ($8 || ' days')::interval)`,
+        `insert into public.customer_visits (customer_id, handled_by, event_tag, brand_presented, interested_categories, interested_product_ids, visit_notes, visited_at, ended_at)
+         values ($1::uuid, $2::uuid, $3, $4::public.brand_view, $5::text[], $6::uuid[], $7, now() - ($8 || ' days')::interval, now() - ($8 || ' days')::interval)`,
         [c.id, SALES.id, v.tag, v.brand, cats, chosen.map((p) => p.id), v.notes ?? null, String(v.daysAgo)],
       );
     }

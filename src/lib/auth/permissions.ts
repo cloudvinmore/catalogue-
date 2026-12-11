@@ -105,6 +105,11 @@ export function canAccess(profile: { permissions: PermissionSet } | null | undef
   return list.some((p) => profile.permissions[p] === true);
 }
 
+/** The emergency release of a visit someone left open (SQL: public.close_customer_visit): the owner, or a manager who runs a team. */
+export function canReleaseVisit(profile: { role: string; permissions: PermissionSet }): boolean {
+  return profile.role === 'super_admin' || (profile.role === 'manager' && profile.permissions.manage_team && profile.permissions.manage_customers);
+}
+
 /** A manager may add Digital Marketing staff from the Sales & Marketing department, holding media rights (leave `holder` out for the owner). */
 export function canAddMarketing(department: string | null | undefined, holder?: PermissionSet): boolean {
   return /(sales|marketing)/i.test(department ?? '') && (!holder || holder.manage_media || holder.manage_products);

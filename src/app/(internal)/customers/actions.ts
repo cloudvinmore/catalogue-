@@ -4,15 +4,16 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { authorizePermission, requirePermission, requireSession } from '@/lib/auth/session';
-import { sharesOwnCard } from '@/lib/auth/permissions';
+import { canReleaseVisit, sharesOwnCard } from '@/lib/auth/permissions';
 import { cookies } from 'next/headers';
 import { activateVisit, deactivateVisit, getActiveCustomer } from '@/lib/customer-session';
 import { findReturningCustomer, listSalesExecutives } from '@/lib/customers';
+import { closeVisit, startVisit } from '@/lib/visit-lock';
 import { getGstProfile } from '@/lib/gst/adapter';
 import { saveSearch } from '@/lib/search-cookie';
 import { BRAND_COOKIE } from '@/lib/catalogue-shared';
 import { MAX_SHORTLIST } from '@/lib/shortlist-storage';
-import { isB2B, SESSION_BRANDS, VISIT_CHANNELS, type Segment, type SessionBrand, type VisitChannel } from '@/lib/customer-shared';
+import { isB2B, SESSION_BRANDS, VISIT_CHANNELS, visitLockMessage, type Segment, type SessionBrand, type VisitChannel } from '@/lib/customer-shared';
 import { getPresentMode } from '@/lib/present';
 import { firstNameOf, readMyCardUrl } from '@/lib/my-card';
 import { cardPathFor, completeProfileSchema, editCustomerSchema, onboardingSchema, quickCustomerSchema } from '@/lib/validation/customer';
@@ -22,6 +23,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { safeNextPath, type ActionResult } from '@/lib/utils';
 
 const uuid = z.string().uuid();
+const CLOSE_FAILED = 'Could not close the session. The visit is still active, try again.';
 
 const searchTerm = z.string().trim().max(60).catch('');
 /** The filters the Customers search box carries along. None of them is personal, so they stay in the URL. */
@@ -143,9 +145,9 @@ export async function startCustomerSession(
   const asked = brand && SESSION_BRANDS.includes(brand) ? brand : (customer.default_brand_view as SessionBrand);
   const use: SessionBrand = SESSION_BRANDS.includes(asked) ? asked : 'BOTH'; // an older saved value outside the list shows everything
   const channel = z.enum(VISIT_CHANNELS).catch('SHOWROOM').parse(opts.channel);
-  const { data: visitId, error } = await supabase.rpc('start_customer_visit', { p_customer: customerId, p_brand: use, p_channel: channel });
-  if (error || !visitId) return { ok: false, error: 'Could not start the visit. Try again.' };
-  await activateVisit(customerId, visitId as string, use, customer.segment as Segment);
+  const visit = await startVisit(supabase, customerId, use, channel);
+  if (!visit.ok) return visit;
+  await activateVisit(customerId, visit.visitId, visit.brand, customer.segment as Segment);
   revalidatePath('/', 'layout');
   return { ok: true, data: { redirect: safeNextPath(opts.next, '/catalogue') } };
 }
@@ -153,6 +155,8 @@ export async function startCustomerSession(
 export async function endCustomerSession(): Promise<ActionResult> {
   const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
+  const active = await getActiveCustomer();
+  if (active && !(await closeVisit(active.visitId))) return { ok: false, error: CLOSE_FAILED };
   await deactivateVisit();
   revalidatePath('/', 'layout');
   return { ok: true };
@@ -411,6 +415,9 @@ export async function resumeHandedVisit(visitId: string): Promise<ActionResult> 
   if (Date.now() - new Date(visit.handed_over_at).getTime() > 12 * 60 * 60_000) return { ok: false, error: 'This visit has ended.' };
   const { data: owner } = await supabase.from('customers').select('segment').eq('id', visit.customer_id).maybeSingle();
   if (!owner) return { ok: false, error: 'Customer not found.' };
+  // Claims it for this device (037): refused once it was closed, ran out, or is already open on another of theirs.
+  const { error } = await supabase.rpc('resume_handed_visit', { p_visit: visit.id });
+  if (error) return { ok: false, error: visitLockMessage(error) ?? (error.code === 'P0001' ? `${error.message}.` : 'Could not continue the visit. Try again.') };
   await activateVisit(visit.customer_id, visit.id, (visit.brand_presented as BrandView | null) ?? 'BOTH', owner.segment as Segment);
   revalidatePath('/', 'layout');
   return { ok: true };
@@ -488,6 +495,20 @@ export async function updateFollowupStatus(followupId: string, status: 'OPEN' | 
 }
 
 /**
+ * The owner's and a team manager's emergency release: someone left without closing. The database decides who may.
+ */
+export async function endActiveVisit(visitId: string, customerId: string): Promise<ActionResult> {
+  const auth = await authorizePermission('manage_customers');
+  if (!auth.ok) return auth;
+  if (!canReleaseVisit(auth.profile)) return { ok: false, error: 'Only the owner or your manager can end another person’s visit.' };
+  if (!uuid.safeParse(visitId).success || !uuid.safeParse(customerId).success) return { ok: false, error: 'Unknown visit.' };
+  if (!(await closeVisit(visitId))) return { ok: false, error: 'Could not end that visit. Try again.' };
+  revalidatePath(`/customers/${customerId}`);
+  revalidatePath('/', 'layout');
+  return { ok: true };
+}
+
+/**
  * End the active visit. The shortlist (if any) is saved to the visit's interest first, then the follow-up (if asked); a
  * failure in either keeps the visit open, so nothing the customer picked is lost.
  */
@@ -497,6 +518,8 @@ export async function endCustomerSessionWithFollowup(followup?: { dueDate: strin
   const interest = interestSchema.safeParse(interestedProductIds);
   if (!interest.success) return { ok: false, error: 'The shortlist could not be read. Clear it and try again.' };
   const active = await getActiveCustomer();
+  // Handed over or closed elsewhere while this sheet was open: say so rather than dropping the reminder silently.
+  if (!active && followup) return { ok: false, error: 'This visit has already ended, so no follow-up was saved. Add it from the customer page, or close without one.' };
   if (active && (await recordVisitProducts(active.visitId, interest.data)) === null) {
     return { ok: false, error: 'Could not save the shortlist to this visit. The visit is still active.' };
   }
@@ -521,6 +544,7 @@ export async function endCustomerSessionWithFollowup(followup?: { dueDate: strin
     if (error) return { ok: false, error: 'Could not save the follow-up reminder. The visit is still active.' };
     revalidatePath(`/customers/${active.customerId}`);
   }
+  if (active && !(await closeVisit(active.visitId))) return { ok: false, error: CLOSE_FAILED };
   await deactivateVisit();
   revalidatePath('/', 'layout');
   return { ok: true };
