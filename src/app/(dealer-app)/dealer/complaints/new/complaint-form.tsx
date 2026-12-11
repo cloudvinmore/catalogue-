@@ -1,12 +1,12 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
-import { ScanLine, Search, X } from 'lucide-react';
+import { useEffect, useRef, useState, useTransition } from 'react';
+import { ImageOff, Loader2, ScanLine, Search, Send, X } from 'lucide-react';
 import { PhotoPicker, type PickedPhoto } from '@/components/complaints/photo-picker';
 import { QrScanner } from '@/components/qr-scanner';
 import { Button } from '@/components/ui/button';
-import { Field, Input, Textarea } from '@/components/ui/form';
+import { Input, Textarea } from '@/components/ui/form';
 import { VoiceRecorder, type VoiceNote } from '@/components/voice-recorder';
 import { voiceExtension } from '@/lib/audio/mime';
 import { removeComplaintFiles, uploadComplaintFile } from '@/lib/complaints/upload';
@@ -15,70 +15,101 @@ import { fetchJson } from '@/lib/net';
 import { parseProductQr } from '@/lib/qr/payload';
 import { submitComplaint } from '../actions';
 
-type Picked = { id: string | null; name: string };
+/** `id` is null for a typed name: an older or unlisted item. */
+type Picked = { id: string | null; name: string; thumbUrl: string | null };
 
-/** Register a complaint: optional product (search, scan or typed), words and / or a voice note, up to three photos. */
+/** Register a complaint in three cards: the product (optional), the problem in words or voice, and up to three photos. */
 export function ComplaintForm({ initialProduct }: { initialProduct: Picked | null }) {
   const router = useRouter();
   const [product, setProduct] = useState<Picked | null>(initialProduct);
-  const [finding, setFinding] = useState<'search' | 'scan' | null>(null);
+  const [finding, setFinding] = useState<'search' | 'scan'>('search');
   const [term, setTerm] = useState('');
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [description, setDescription] = useState('');
   const [voice, setVoice] = useState<VoiceNote | null>(null);
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [step, setStep] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
   const [pending, start] = useTransition();
+  const asked = useRef(0);
+  const words = useRef<HTMLTextAreaElement>(null);
+
+  // Leaving by reload or closing the tab loses the recording and the photos, so the browser asks first.
+  const dirty = !sent && Boolean(description.trim() || voice || photos.length);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
 
   async function search(q: string) {
     setTerm(q);
+    const turn = ++asked.current; // a slower, older answer must not replace a newer one
     if (q.trim().length < 2) return setHits([]);
     try {
       const res = await fetchJson(`/api/dealer/search?q=${encodeURIComponent(q.trim())}`);
-      setHits(res.ok ? ((await res.json()) as { hits: SearchHit[] }).hits : []);
+      const found = res.ok ? ((await res.json()) as { hits: SearchHit[] }).hits : [];
+      if (turn === asked.current) setHits(found);
     } catch {
-      setHits([]);
+      if (turn === asked.current) setHits([]);
     }
+  }
+
+  function choose(next: Picked) {
+    asked.current++;
+    setProduct(next);
+    setHits([]);
+    setTerm('');
   }
 
   // A scanned sticker in this firm's catalogue picks the product; one outside it is kept as typed text.
   async function scanned(text: string) {
     const sku = parseProductQr(text, [window.location.host]);
-    setFinding(null);
+    setFinding('search');
     if (!sku) return setError('That is not an INDFURN sticker.');
     setError(null);
     try {
       const res = await fetchJson(`/api/dealer/search?q=${encodeURIComponent(sku)}`);
       const found = res.ok ? ((await res.json()) as { hits: SearchHit[] }).hits[0] : null;
-      setProduct(found ? { id: found.id, name: found.name } : { id: null, name: sku });
+      choose(found ? { id: found.id, name: found.name, thumbUrl: found.thumbUrl } : { id: null, name: sku, thumbUrl: null });
     } catch {
-      setProduct({ id: null, name: sku });
+      choose({ id: null, name: sku, thumbUrl: null });
     }
   }
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!description.trim() && !voice) return setError('Describe the problem in words or record a voice note.');
+    if (!description.trim() && !voice) {
+      words.current?.focus();
+      return setError('Describe the problem in words or record a voice note.');
+    }
     start(async () => {
       const uploaded: string[] = [];
+      const fail = async (message: string) => {
+        await removeComplaintFiles(uploaded);
+        setStep(null);
+        setError(message);
+      };
       let voicePath: string | null = null;
       if (voice) {
+        setStep('Uploading voice note…');
         const up = await uploadComplaintFile('complaints', voice.blob, voiceExtension(voice.mime), voice.mime);
-        if (!up.ok) return setError(up.error);
+        if (!up.ok) return fail(up.error);
         uploaded.push(up.path);
         voicePath = up.path;
       }
       const photoPaths: string[] = [];
-      for (const p of photos) {
+      for (const [i, p] of photos.entries()) {
+        setStep(`Uploading photo ${i + 1} of ${photos.length}…`);
         const up = await uploadComplaintFile('complaints', p.blob, 'webp', 'image/webp');
-        if (!up.ok) {
-          await removeComplaintFiles(uploaded);
-          return setError(up.error);
-        }
+        if (!up.ok) return fail(up.error);
         uploaded.push(up.path);
         photoPaths.push(up.path);
       }
+      setStep('Submitting…');
       const res = await submitComplaint({
         productId: product?.id ?? null,
         productText: product && !product.id ? product.name : null,
@@ -86,31 +117,32 @@ export function ComplaintForm({ initialProduct }: { initialProduct: Picked | nul
         voicePath,
         photos: photoPaths,
       });
-      if (!res.ok) {
-        await removeComplaintFiles(uploaded);
-        return setError(res.error);
-      }
+      if (!res.ok) return fail(res.error);
+      setSent(true);
       router.push(`/dealer/complaints/${res.data.id}`);
     });
   }
 
+  const typed = term.trim();
+
   return (
-    <form onSubmit={submit} className="flex flex-col gap-6">
-      <section aria-labelledby="cmp-product" className="flex flex-col gap-3">
-        <h2 id="cmp-product" className="text-base font-semibold">
-          Which product?
-        </h2>
+    <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+      <StepCard step="01" id="cmp-product" title="Product" note="Optional">
         {product ? (
-          <div className="flex items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3">
-            <p className="min-w-0 text-sm font-semibold break-words">{product.name}</p>
-            <Button type="button" variant="ghost" size="icon" aria-label="Remove product" onClick={() => setProduct(null)}>
+          <div className="fade-in flex items-center gap-3 rounded-full border border-line bg-tint py-1.5 pr-1.5 pl-1.5">
+            <Thumb url={product.thumbUrl} round />
+            <p className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold">{product.name}</span>
+              <span className="block text-xs text-muted">{product.id ? 'From your catalogue' : 'Typed name'}</span>
+            </p>
+            <Button type="button" variant="ghost" size="icon" aria-label="Remove product" onClick={() => setProduct(null)} disabled={pending}>
               <X aria-hidden />
             </Button>
           </div>
         ) : finding === 'scan' ? (
           <div className="flex flex-col gap-2">
             <QrScanner onResult={(t) => void scanned(t)} />
-            <Button type="button" variant="ghost" onClick={() => setFinding(null)}>
+            <Button type="button" variant="ghost" onClick={() => setFinding('search')}>
               Cancel scan
             </Button>
           </div>
@@ -119,62 +151,97 @@ export function ComplaintForm({ initialProduct }: { initialProduct: Picked | nul
             <div className="flex gap-2">
               <div className="relative min-w-0 flex-1">
                 <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" aria-hidden />
-                <Input value={term} onChange={(e) => void search(e.target.value)} placeholder="Product name or code…" aria-label="Search for the product" name="product-search" className="pl-10" autoComplete="off" spellCheck={false} />
+                <Input
+                  value={term}
+                  onChange={(e) => void search(e.target.value)}
+                  // Enter here picks nothing: it must not submit the whole complaint.
+                  onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
+                  placeholder="Name or model…"
+                  aria-label="Search your catalogue or type a model name"
+                  name="product-search"
+                  className="pl-10"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
               </div>
               <Button type="button" variant="outline" onClick={() => setFinding('scan')}>
                 <ScanLine aria-hidden /> Scan
               </Button>
             </div>
             {hits.length ? (
-              <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
+              <ul className="divide-y divide-line overflow-hidden rounded-field border border-line bg-surface">
                 {hits.map((h) => (
                   <li key={h.id}>
-                    <button type="button" className="flex min-h-12 w-full flex-col items-start justify-center px-4 py-2 text-left hover:bg-tint/50" onClick={() => (setProduct({ id: h.id, name: h.name }), setHits([]), setTerm(''))}>
-                      <span className="text-sm font-semibold">{h.name}</span>
-                      <span className="text-xs text-muted tabular-nums">{h.sku_code}</span>
+                    <button type="button" className="flex min-h-14 w-full items-center gap-3 px-2.5 py-1.5 text-left hover:bg-tint/60 focus-visible:-outline-offset-2" onClick={() => choose({ id: h.id, name: h.name, thumbUrl: h.thumbUrl })}>
+                      <Thumb url={h.thumbUrl} />
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold">{h.name}</span>
+                        <span className="block truncate text-xs text-muted tabular-nums">{h.sku_code}</span>
+                      </span>
                     </button>
                   </li>
                 ))}
               </ul>
             ) : null}
-            {term.trim().length >= 2 ? (
-              <Button type="button" variant="link" className="self-start" onClick={() => (setProduct({ id: null, name: term.trim() }), setHits([]), setTerm(''))}>
-                Use “{term.trim()}” as typed
+            {typed.length >= 2 ? (
+              <Button type="button" variant="outline" className="max-w-full self-start" onClick={() => choose({ id: null, name: typed, thumbUrl: null })}>
+                <span className="truncate">Use “{typed}” as typed</span>
               </Button>
-            ) : (
-              <p className="text-xs text-muted">Optional. Type a name if it is not in your catalogue.</p>
-            )}
+            ) : null}
+            <p className="text-xs text-muted">Skip if older or unlisted item.</p>
           </div>
         )}
-      </section>
+      </StepCard>
 
-      <section aria-labelledby="cmp-what" className="flex flex-col gap-3">
-        <h2 id="cmp-what" className="text-base font-semibold">
-          What is wrong?
-        </h2>
-        <Field label="Describe the problem" hint="Words, a voice note, or both.">
-          <Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={4} maxLength={2000} />
-        </Field>
+      <StepCard step="02" id="cmp-what" title="Describe the issue" note="Words, voice or both">
+        <Textarea ref={words} value={description} onChange={(e) => setDescription(e.target.value)} rows={4} maxLength={2000} aria-labelledby="cmp-what" name="description" autoComplete="off" disabled={pending} className="rounded-field py-3" />
         <VoiceRecorder value={voice} onChange={setVoice} disabled={pending} />
-      </section>
+      </StepCard>
 
-      <section aria-labelledby="cmp-photos" className="flex flex-col gap-3">
-        <h2 id="cmp-photos" className="text-base font-semibold">
-          Photos
-        </h2>
+      <StepCard step="03" id="cmp-photos" title="Photos" note="Optional">
         <PhotoPicker value={photos} onChange={setPhotos} disabled={pending} />
-      </section>
+      </StepCard>
 
-      {error ? (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      ) : null}
-      <div>
-        <Button type="submit" size="lg" disabled={pending}>
-          {pending ? 'Registering…' : 'Register complaint'}
+      {/* Stays above the dock while the form is on screen. */}
+      <div className="glass sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 flex flex-col gap-2 rounded-panel border border-line/70 p-2 shadow-float">
+        {error ? (
+          <p role="alert" className="px-2 pt-1 text-sm text-danger">
+            {error}
+          </p>
+        ) : null}
+        <Button type="submit" size="lg" disabled={pending} className="w-full">
+          {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
+          {pending ? (step ?? 'Submitting…') : 'Submit complaint'}
         </Button>
+        <p role="status" className="sr-only">
+          {pending ? step : ''}
+        </p>
       </div>
     </form>
+  );
+}
+
+function StepCard({ step, id, title, note, children }: { step: string; id: string; title: string; note: string; children: React.ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+        <span aria-hidden className="rounded-full bg-tint px-2.5 py-1 text-[11px] leading-none font-bold text-ink-2 tabular-nums">
+          {step}
+        </span>
+        <h2 id={id} className="font-display text-xl font-bold tracking-[-0.02em]">
+          {title}
+        </h2>
+        <span className="ml-auto text-xs text-muted">{note}</span>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Thumb({ url, round = false }: { url: string | null; round?: boolean }) {
+  return (
+    <span className={`grid size-11 shrink-0 place-items-center overflow-hidden bg-tint text-muted ${round ? 'rounded-full' : 'rounded-tag'}`}>
+      {url ? <img src={url} alt="" width={44} height={44} className="size-full object-cover object-[50%_82%]" /> : <ImageOff className="size-4" strokeWidth={1.5} aria-hidden />}
+    </span>
   );
 }

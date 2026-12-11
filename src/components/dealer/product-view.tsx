@@ -61,7 +61,7 @@ export function DealerProductView({ viewer, product, initialSku }: { viewer: Dea
       <p className="-mt-3 text-sm text-muted">
         Something wrong with this product?{' '}
         <Link href={`/dealer/complaints/new?product=${product.id}`} className="inline-flex min-h-11 items-center font-semibold text-primary">
-          Register a complaint
+          New complaint
         </Link>
       </p>
 

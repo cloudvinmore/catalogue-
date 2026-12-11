@@ -212,6 +212,51 @@ export async function dealerLinePhotos(lines: { productId: string; variantId: st
   return paths.map((p) => (p ? (urls[p] ?? null) : null));
 }
 
+export type DealerBrief = { name: string; brand: Brand; thumbUrl: string | null };
+
+/** Name, brand and one photo of each of these products, as this login sees them. No price column is selected. */
+export async function dealerProductBriefs(ids: string[]): Promise<Map<string, DealerBrief>> {
+  const out = new Map<string, DealerBrief>();
+  const unique = [...new Set(ids)];
+  if (!unique.length) return out;
+  const supabase = await createClient();
+  const [{ data, error }, variants] = await Promise.all([supabase.from('dealer_products').select(CARD_COLS).in('id', unique), variantsOf(supabase, unique)]);
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as unknown as { id: string; name: string; brand: Brand }[];
+  const urls = await signDealerImages(rows.map((r) => heroPath(variants.get(r.id))).filter((p): p is string => !!p));
+  for (const r of rows) {
+    const hero = heroPath(variants.get(r.id));
+    out.set(r.id, { name: r.name, brand: r.brand, thumbUrl: hero ? (urls[hero] ?? null) : null });
+  }
+  assertPriceFree([...out.values()], 'dealer product briefs');
+  return out;
+}
+
+export type DealerLineDetail = { brand: Brand; colourHex: string | null; thumbUrl: string | null };
+
+/**
+ * What a cart row shows beside the saved name: brand, finish dot and photo, in the order asked. Null where this login can no
+ * longer see the product. Read from the dealer views with no price column.
+ */
+export async function dealerLineDetails(lines: { productId: string; variantId: string | null }[]): Promise<(DealerLineDetail | null)[]> {
+  const ids = [...new Set(lines.map((l) => l.productId))];
+  if (!ids.length) return [];
+  const supabase = await createClient();
+  const [{ data, error }, variants] = await Promise.all([supabase.from('dealer_products').select('id, brand').in('id', ids), variantsOf(supabase, ids)]);
+  if (error) throw new Error(error.message);
+  const brands = new Map(((data ?? []) as { id: string; brand: Brand }[]).map((r) => [r.id, r.brand]));
+  const found = lines.map((l) => {
+    const all = variants.get(l.productId);
+    const variant = all?.find((v) => v.id === l.variantId) ?? null;
+    return { brand: brands.get(l.productId) ?? null, colourHex: variant?.color_hex ?? null, path: variant?.images[0] ?? heroPath(all) };
+  });
+  const urls = await signDealerImages(found.map((f) => f.path).filter((p): p is string => !!p));
+  return assertPriceFree(
+    found.map((f) => (f.brand ? { brand: f.brand, colourHex: f.colourHex, thumbUrl: f.path ? (urls[f.path] ?? null) : null } : null)),
+    'dealer cart',
+  );
+}
+
 /** A sticker SKU (colour or product) this dealer may see; null otherwise, so an unassigned brand is simply "not found". */
 export async function resolveDealerSku(sku: string): Promise<{ productId: string; variantSku: string | null } | null> {
   const supabase = await createClient();

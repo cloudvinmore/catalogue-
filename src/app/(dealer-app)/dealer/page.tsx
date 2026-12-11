@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ListChecks, MessageCircle, MessageSquareWarning, Phone } from 'lucide-react';
+import { MessageCircle, MessageSquareWarning, Phone, ShoppingBag } from 'lucide-react';
 import { DEALER_GRID, DealerProductCard } from '@/components/dealer/dealer-card';
 import { PriceToggle } from '@/components/dealer/price-toggle';
 import { DealerWatermark } from '@/components/dealer/watermark';
@@ -35,13 +35,13 @@ export default async function DealerHomePage() {
         {/* Buttons never wrap their own text, so the row must: two up on a phone (the long one full width), a line from 640px. */}
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           <Link href="/dealer/enquiry" className={buttonVariants({ variant: 'outline' })}>
-            <ListChecks aria-hidden /> Enquiry list
+            <ShoppingBag aria-hidden /> Cart
           </Link>
           <Link href="/dealer/complaints" className={buttonVariants({ variant: 'outline' })}>
             Complaints
           </Link>
           <Link href="/dealer/complaints/new" className={cn(buttonVariants({ variant: 'outline' }), 'col-span-2')}>
-            <MessageSquareWarning aria-hidden /> Register a complaint
+            <MessageSquareWarning aria-hidden /> New complaint
           </Link>
         </div>
       </header>

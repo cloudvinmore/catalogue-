@@ -1,14 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ImagePlus, X } from 'lucide-react';
+import { Camera, Loader2, X } from 'lucide-react';
 import { MAX_COMPLAINT_PHOTOS } from '@/lib/complaints/shared';
 import { compressToWebp } from '@/lib/images/compress';
 
 export type PickedPhoto = { id: string; blob: Blob; url: string };
 
-/** Up to three photos, each compressed to WebP in the browser. Photos only: a video is refused. */
-export function PhotoPicker({ value, onChange, disabled, label = 'Add a photo', max = MAX_COMPLAINT_PHOTOS }: { value: PickedPhoto[]; onChange: (next: PickedPhoto[]) => void; disabled?: boolean; label?: string; max?: number }) {
+/** Up to three photo slots, each photo compressed to WebP in the browser. Photos only: a video is refused. */
+export function PhotoPicker({ value, onChange, disabled, label = 'Add photo', max = MAX_COMPLAINT_PHOTOS }: { value: PickedPhoto[]; onChange: (next: PickedPhoto[]) => void; disabled?: boolean; label?: string; max?: number }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +24,10 @@ export function PhotoPicker({ value, onChange, disabled, label = 'Add a photo', 
     setError(null);
     const room = max - value.length;
     const picked = [...files].slice(0, room);
-    if (picked.some((f) => !f.type.startsWith('image/'))) return setError('Only photos can be attached. Videos are not accepted.');
+    if (picked.some((f) => !f.type.startsWith('image/'))) {
+      if (input.current) input.current.value = '';
+      return setError('Only photos can be attached. Videos are not accepted.');
+    }
     setBusy(true);
     try {
       const next = [...value];
@@ -43,38 +46,37 @@ export function PhotoPicker({ value, onChange, disabled, label = 'Add a photo', 
     }
   }
 
+  const empty = Math.max(0, max - value.length);
+
   return (
     <div className="flex flex-col gap-2">
-      <ul className="flex flex-wrap gap-2">
-        {value.map((p) => (
-          <li key={p.id} className="relative size-24 overflow-hidden rounded-card border border-line bg-tint">
-            <img src={p.url} alt="Attached photo" width={96} height={96} className="size-full object-cover" />
-            <button
-              type="button"
-              aria-label="Remove photo"
-              disabled={disabled}
-              onClick={() => onChange(value.filter((x) => x.id !== p.id))}
-              className="glass-scrim press-sm absolute top-1 right-1 grid size-8 place-items-center rounded-full text-white"
-            >
-              <X className="size-4" aria-hidden />
+      <ul className="grid grid-cols-3 gap-2 sm:gap-3">
+        {value.map((p, i) => (
+          <li key={p.id} className="fade-in relative aspect-square overflow-hidden rounded-field bg-tint">
+            <img src={p.url} alt={`Attached photo ${i + 1}`} width={160} height={160} className="size-full object-cover outline-1 -outline-offset-1 outline-black/10" />
+            <button type="button" aria-label={`Remove photo ${i + 1}`} disabled={disabled} onClick={() => onChange(value.filter((x) => x.id !== p.id))} className="press-sm absolute top-0 right-0 grid size-11 place-items-center rounded-full">
+              <span className="glass-scrim grid size-8 place-items-center rounded-full text-on-scrim">
+                <X className="size-4" aria-hidden />
+              </span>
             </button>
           </li>
         ))}
-        {value.length < max ? (
-          <li>
+        {Array.from({ length: empty }, (_, i) => (
+          <li key={`slot-${value.length + i}`} className="aspect-square">
             <button
               type="button"
               onClick={() => input.current?.click()}
               disabled={disabled || busy}
-              className="press flex size-24 flex-col items-center justify-center gap-1 rounded-card border border-dashed border-line-strong bg-surface text-xs font-medium text-ink-2 hover:bg-tint disabled:opacity-50"
+              aria-label={i === 0 ? undefined : `${label}, slot ${value.length + i + 1}`}
+              className="press flex size-full flex-col items-center justify-center gap-1.5 rounded-field border border-dashed border-line-strong bg-paper/60 px-1 text-center text-xs font-medium text-ink-2 hover:border-field hover:bg-tint disabled:opacity-50"
             >
-              <ImagePlus className="size-5" aria-hidden />
-              {busy ? 'Preparing…' : label}
+              {busy && i === 0 ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <Camera className="size-5" strokeWidth={1.6} aria-hidden />}
+              {i === 0 ? (busy ? 'Preparing…' : label) : null}
             </button>
           </li>
-        ) : null}
+        ))}
       </ul>
-      <input ref={input} type="file" accept="image/*" multiple className="sr-only" tabIndex={-1} aria-label={label} onChange={(e) => void add(e.target.files)} />
+      <input ref={input} type="file" accept="image/*" multiple={max > 1} className="sr-only" tabIndex={-1} aria-label={label} onChange={(e) => void add(e.target.files)} />
       <p className="text-xs text-muted">{max === 1 ? 'One photo. No videos.' : `Up to ${max} photos. No videos.`}</p>
       {error ? (
         <p role="alert" className="text-sm text-danger">

@@ -34,18 +34,99 @@ export const RECOMMENDATION_LABEL: Record<Recommendation, string> = { ...DECISIO
 /** These approvals need something collected, so they get a pickup QR. */
 export const needsPickup = (decision: string | null) => decision === 'RETURN' || decision === 'REPLACEMENT' || decision === 'SERVICE';
 
-/** Steps drawn on the dealer's timeline, for the path this complaint is on. */
-export function timelineSteps(status: ComplaintStatus, decision: ComplaintDecision | null): { key: ComplaintStatus; label: string }[] {
-  const steps: { key: ComplaintStatus; label: string }[] = [
-    { key: 'REGISTERED', label: DEALER_STATUS_TEXT.REGISTERED },
-    { key: 'AWAITING_INSPECTION', label: DEALER_STATUS_TEXT.AWAITING_INSPECTION },
-    { key: 'INSPECTED', label: DEALER_STATUS_TEXT.INSPECTED },
-    status === 'REJECTED' ? { key: 'REJECTED', label: DEALER_STATUS_TEXT.REJECTED } : { key: 'APPROVED', label: decision ? `Approved · ${DECISION_LABEL[decision]}` : 'Approved' },
-  ];
-  if (needsPickup(decision)) steps.push({ key: 'PICKED_UP', label: DEALER_STATUS_TEXT.PICKED_UP });
-  steps.push({ key: 'CLOSED', label: DEALER_STATUS_TEXT.CLOSED });
-  return steps;
+/** The short word on a list card, where the full status text would not fit beside the number and date. */
+export const CARD_STATUS_TEXT: Record<ComplaintStatus, string> = {
+  REGISTERED: 'Registered',
+  AWAITING_INSPECTION: 'Inspection',
+  INSPECTED: 'Inspected',
+  APPROVED: 'Approved',
+  REJECTED: 'Not approved',
+  PICKED_UP: 'Picked up',
+  CLOSED: 'Closed',
+};
+export const STAFF_CARD_STATUS_TEXT: Record<ComplaintStatus, string> = { ...CARD_STATUS_TEXT, INSPECTED: 'Needs decision' };
+
+/** The list filters. `statuses: null` is everything. A rejected complaint is finished for the dealer, so it sits under Closed. */
+export const COMPLAINT_FILTERS = [
+  { key: 'all', label: 'All', statuses: null },
+  { key: 'registered', label: 'Registered', statuses: ['REGISTERED'] },
+  { key: 'inspection', label: 'Inspection', statuses: ['AWAITING_INSPECTION', 'INSPECTED'] },
+  { key: 'approved', label: 'Approved', statuses: ['APPROVED'] },
+  { key: 'picked-up', label: 'Picked up', statuses: ['PICKED_UP'] },
+  { key: 'closed', label: 'Closed', statuses: ['CLOSED', 'REJECTED'] },
+] as const satisfies readonly { key: string; label: string; statuses: readonly ComplaintStatus[] | null }[];
+export type ComplaintFilter = (typeof COMPLAINT_FILTERS)[number];
+
+export const parseComplaintFilter = (raw: unknown): ComplaintFilter => COMPLAINT_FILTERS.find((f) => f.key === raw) ?? COMPLAINT_FILTERS[0];
+export const matchesFilter = (filter: ComplaintFilter, status: ComplaintStatus) => !filter.statuses || (filter.statuses as readonly ComplaintStatus[]).includes(status);
+
+export type StepState = 'done' | 'current' | 'upcoming' | 'rejected';
+export type ProgressStep = { key: 'registered' | 'inspection' | 'decision' | 'pickup' | 'closed'; label: string; state: StepState };
+
+const STEP_LABEL: Record<ProgressStep['key'], string> = { registered: 'Registered', inspection: 'Inspection', decision: 'Decision', pickup: 'Pickup', closed: 'Closed' };
+
+/**
+ * The horizontal track: Registered, Inspection, Decision, Pickup, Closed. Pickup drops out once the decision is known to need
+ * nothing collected (credit note, or not approved). A closed complaint with no decision was not approved: that is the only way
+ * to close one without it.
+ */
+export function progressSteps(status: ComplaintStatus, decision: ComplaintDecision | null): ProgressStep[] {
+  const rejected = status === 'REJECTED' || (status === 'CLOSED' && !decision);
+  const keys: ProgressStep['key'][] = ['registered', 'inspection', 'decision'];
+  if (!rejected && decision !== 'CREDIT_NOTE') keys.push('pickup');
+  keys.push('closed');
+  const at: Record<ComplaintStatus, ProgressStep['key'] | null> = {
+    REGISTERED: 'registered',
+    AWAITING_INSPECTION: 'inspection',
+    INSPECTED: 'decision',
+    APPROVED: needsPickup(decision) ? 'pickup' : 'closed',
+    REJECTED: 'closed',
+    PICKED_UP: 'closed',
+    CLOSED: null,
+  };
+  const current = at[status];
+  const now = current ? keys.indexOf(current) : keys.length;
+  return keys.map((key, i) => ({
+    key,
+    label: STEP_LABEL[key],
+    state: key === 'decision' && rejected ? 'rejected' : i < now ? 'done' : i === now ? 'current' : 'upcoming',
+  }));
 }
+
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const istDay = (d: Date) => Math.floor((d.getTime() + IST_OFFSET_MS) / 86_400_000);
+const istYear = (d: Date) => new Date(d.getTime() + IST_OFFSET_MS).getUTCFullYear();
+
+/** "Today", "Yesterday", "3 days ago", then "12 Nov" (with the year once it is not this one). Indian time. */
+export function complaintDate(iso: string, now = new Date()): string {
+  const then = new Date(iso);
+  const days = istDay(now) - istDay(then);
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  if (days < 7) return `${days} days ago`;
+  return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: istYear(then) === istYear(now) ? undefined : 'numeric', timeZone: 'Asia/Kolkata' }).format(then);
+}
+
+export const complaintStamp = (iso: string) =>
+  new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }).format(new Date(iso));
+
+/** One card on a complaint list. Dealer-safe by shape: there is no field for anything from an inspection. */
+export type ComplaintTicket = {
+  id: string;
+  href: string;
+  tokenNo: string;
+  status: ComplaintStatus;
+  statusText: string;
+  createdAt: string;
+  item: string | null;
+  /** Staff lists only: which dealer. */
+  firm?: string;
+  dealerCode?: string | null;
+  preview: string | null;
+  hasVoice: boolean;
+  photoCount: number;
+  thumbUrl: string | null;
+};
 
 export type DealerComplaint = {
   id: string;

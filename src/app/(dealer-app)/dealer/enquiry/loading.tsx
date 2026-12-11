@@ -1,5 +1,5 @@
 import { ListPageSkeleton } from '@/components/page-skeletons';
 
 export default function Loading() {
-  return <ListPageSkeleton label="Loading enquiry list" narrow />;
+  return <ListPageSkeleton label="Loading cart" narrow thumb />;
 }

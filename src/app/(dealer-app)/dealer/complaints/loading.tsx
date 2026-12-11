@@ -1,5 +1,5 @@
 import { ListPageSkeleton } from '@/components/page-skeletons';
 
 export default function Loading() {
-  return <ListPageSkeleton label="Loading complaints" narrow />;
+  return <ListPageSkeleton label="Loading complaints" narrow thumb />;
 }

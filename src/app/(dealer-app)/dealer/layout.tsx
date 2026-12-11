@@ -5,6 +5,8 @@ import { requireDealer } from '@/lib/auth/session';
 import { getDealerContext } from '@/lib/dealer/context';
 import { DEALER_METADATA } from '@/lib/dealer/metadata';
 import { DEALER_TERMS_VERSION } from '@/lib/dealer/shared';
+import { CartBar } from '@/components/dealer/cart-bar';
+import { CartButton } from '@/components/dealer/cart-button';
 import { DealerDock } from '@/components/dealer/dock';
 import { DealerShield } from '@/components/dealer/shield';
 import { NavProgress } from '@/components/nav-progress';
@@ -34,11 +36,14 @@ export default async function DealerAppLayout({ children }: { children: React.Re
           <Link href="/dealer" className="font-wordmark inline-flex min-h-11 items-center text-lg" translate="no">
             INDFURN
           </Link>
-          <form action={dealerSignOut}>
-            <Button type="submit" variant="ghost" size="icon" aria-label="Sign out">
-              <LogOut aria-hidden />
-            </Button>
-          </form>
+          <div className="flex items-center gap-1">
+            {ready ? <CartButton /> : null}
+            <form action={dealerSignOut}>
+              <Button type="submit" variant="ghost" size="icon" aria-label="Sign out">
+                <LogOut aria-hidden />
+              </Button>
+            </form>
+          </div>
         </div>
       </header>
       <main id="main" className="mx-auto w-full max-w-5xl overflow-x-clip px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8">
@@ -50,6 +55,7 @@ export default async function DealerAppLayout({ children }: { children: React.Re
             <p className="max-w-sm text-sm text-pretty text-muted">Contact your INDFURN salesperson, then sign in again.</p>
           </div>
         )}
+        {ready ? <CartBar /> : null}
       </main>
       {ready && context ? <DealerDock team={context.me.role === 'dealer_owner'} /> : null}
     </div>

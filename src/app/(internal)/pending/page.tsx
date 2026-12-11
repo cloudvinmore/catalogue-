@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { CheckCheck, Clock3, Plus } from 'lucide-react';
 import { ComplaintList } from '@/components/complaints/complaint-list';
-import { listComplaintsInternal } from '@/lib/complaints/internal';
+import { listComplaintsInternal, toComplaintTickets } from '@/lib/complaints/internal';
 import { dealerRequests } from '@/lib/dealer/requests';
 import { CountBadge } from '@/components/count-badge';
 import { PillLinks } from '@/components/pill-links';
@@ -110,7 +110,8 @@ async function Queue({ tab, profile }: { tab: PendingTab; profile: SessionProfil
   }
 
   if (tab === 'complaints') {
-    return <ComplaintList rows={await listComplaintsInternal('open')} empty="No open complaints" />;
+    const tickets = await toComplaintTickets(await listComplaintsInternal('open'));
+    return <ComplaintList tickets={tickets} emptyTitle="No open complaints" emptyText="Complaints your dealers register show up here." />;
   }
 
   if (tab === 'details') {

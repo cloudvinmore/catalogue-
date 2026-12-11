@@ -622,3 +622,10 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] "Share photo" on the dealer product page and "Share with photos" on `/dealer/enquiry` (logged first; up to 5 photos, else a drawn summary card; price-free)
 - [x] Dealer lookbook PDF: diagonal watermark and trace code removed; priced screens unchanged. Dealer terms sentence corrected to match (terms version not bumped)
 - [ ] After deploy, on Android and iPhone: share one product and a list; the photo and text arrive in WhatsApp ("Send the text" if the caption is dropped); the link opens the product for a signed-in salesperson; a dealer lookbook PDF is clean
+
+## Complaints redesign and dealer Cart (2026-12-11, no SQL)
+- [x] Complaint screens rebuilt for dealer and staff: ticket cards, status filters, progress stepper, section cards, 3-step form
+- [x] Inspection and office decision cards marked internal and kept out of every `/dealer` route
+- [x] "Enquiry list" renamed to Cart: Add to cart with quantity stepper, header badge, floating pill, rebuilt cart page (still price-free)
+- [x] typecheck, lint, build; layouts checked at 375 / 390 / 768 / 1280px on made-up data
+- [ ] After deploy, signed in on a phone: register a complaint with voice and photos, inspect and decide it, send and share a cart

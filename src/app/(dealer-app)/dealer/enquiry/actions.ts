@@ -2,7 +2,7 @@
 
 import { z } from 'zod';
 import { authorizeDealer } from '@/lib/auth/session';
-import { dealerLinePhotos } from '@/lib/dealer/catalogue';
+import { dealerLineDetails, dealerLinePhotos, type DealerLineDetail } from '@/lib/dealer/catalogue';
 import { MAX_ENQUIRY_LINES, MAX_ENQUIRY_QTY } from '@/lib/dealer/enquiry-storage';
 import { SHARE_MAX_PHOTOS } from '@/lib/dealer/share-files';
 import { authorizeDealerViewer } from '@/lib/dealer/viewer';
@@ -18,8 +18,8 @@ const Items = z
       qty: z.number().int().min(1).max(MAX_ENQUIRY_QTY),
     }),
   )
-  .min(1, 'Add a product to the enquiry first.')
-  .max(MAX_ENQUIRY_LINES, `An enquiry holds up to ${MAX_ENQUIRY_LINES} products.`);
+  .min(1, 'Add a product to your cart first.')
+  .max(MAX_ENQUIRY_LINES, `A cart holds up to ${MAX_ENQUIRY_LINES} products.`);
 
 export type EnquirySent = {
   target: 'SALESPERSON' | 'DEALER_OWNER';
@@ -64,4 +64,19 @@ export async function dealerEnquiryPhotos(input: z.input<typeof PhotoLines>): Pr
   if (!parsed.success) return { ok: false, error: 'Those products could not be read.' };
   if (!rateLimit(`dealer-photos:${auth.profileId}`, 60, 60_000).ok) return { ok: false, error: 'Too many requests. Wait a minute.' };
   return { ok: true, data: { urls: await dealerLinePhotos(parsed.data) } };
+}
+
+const CartLines = z
+  .array(z.object({ productId: z.string().uuid(), variantId: z.string().uuid().nullable() }))
+  .min(1)
+  .max(MAX_ENQUIRY_LINES);
+
+/** Brand, finish dot and photo for the cart's rows. Price-free: ids in, nothing but what a row shows comes back. */
+export async function dealerCartDetails(input: z.input<typeof CartLines>): Promise<ActionResult<{ lines: (DealerLineDetail | null)[] }>> {
+  const auth = await authorizeDealerViewer();
+  if (!auth.ok) return { ok: false, error: auth.error };
+  const parsed = CartLines.safeParse(input);
+  if (!parsed.success) return { ok: false, error: 'Those products could not be read.' };
+  if (!rateLimit(`dealer-cart:${auth.profileId}`, 60, 60_000).ok) return { ok: false, error: 'Too many requests. Wait a minute.' };
+  return { ok: true, data: { lines: await dealerLineDetails(parsed.data) } };
 }

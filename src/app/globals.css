@@ -872,6 +872,45 @@ html[data-nav='done'] .nav-progress {
   }
 }
 
+/* The voice recorder's bars while it listens (a pulse, not a level meter). Transform only. */
+.voice-bar {
+  animation: voice-bar 900ms ease-in-out infinite alternate;
+}
+@keyframes voice-bar {
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/* The dealer's floating cart pill: rises in once, and steps aside while the page's own "View cart" link is on screen. */
+.cart-float {
+  animation: rise-in 280ms var(--ease-arch) both;
+  transition:
+    opacity 180ms var(--ease-arch),
+    transform 180ms var(--ease-arch),
+    visibility 180ms;
+}
+html[data-cart-inline] .cart-float {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-bar {
+    animation: none;
+  }
+  .cart-float {
+    animation: fade-in 220ms var(--ease-arch) both;
+  }
+  html[data-cart-inline] .cart-float {
+    transform: none;
+  }
+}
+
 /*
   Dealer app web deterrents (with DealerShield). A browser cannot block screenshots; these only close the easy ways of lifting a
   photo or a price list, and the watermark names whoever does it anyway.
