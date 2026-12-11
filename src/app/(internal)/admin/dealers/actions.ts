@@ -84,7 +84,8 @@ export async function createReinstallCode(profileId: string): Promise<ActionResu
 
 async function write(fn: string, args: Record<string, unknown>): Promise<ActionResult> {
   const { error } = await (await createClient()).rpc(fn, args);
-  revalidatePath('/admin/dealers'); // also after a refusal: someone else may have decided it first
+  // The whole shell, so Pending and its badge follow. Also after a refusal: someone else may have decided it first.
+  revalidatePath('/', 'layout');
   return error ? { ok: false, error: dbError(error) } : { ok: true };
 }
 

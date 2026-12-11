@@ -5,8 +5,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Camera, ChevronDown, Clock3, KeyRound, Loader2, Printer, Trash2, UserPlus, UsersRound } from 'lucide-react';
+import { Camera, ChevronDown, Clock3, KeyRound, Loader2, Printer, Smartphone, Trash2, UserPlus, UsersRound } from 'lucide-react';
 import { PageBackLink } from '@/components/page-back-link';
+import { Sheet } from '@/components/sheet';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -28,10 +29,12 @@ import { DEFAULT_TEAM_ROLE, TEAM_ROLES, canAddMarketing, defaultPermissions, eff
 import { BLOOD_GROUPS, teamMemberSchema, type TeamMemberInput } from '@/lib/validation/employee';
 import { ROLE_LABEL, type EmployeeRow } from '@/lib/types';
 import { cn, upperCaseInput } from '@/lib/utils';
-import { addTeamMember, resetMemberPassword, setMemberActive, renewMemberCard, setMemberCard, setMemberPermissions } from './actions';
+import { addTeamMember, resetMemberPassword, resetTeamMemberDevice, setMemberActive, renewMemberCard, setMemberCard, setMemberPermissions } from './actions';
 
 type Props = {
   team: EmployeeRow[];
+  /** Each member's registered device (null = none yet). Null when devices cannot be read: the device parts are left out. */
+  devices: Record<string, string | null> | null;
   leaderId: string;
   leaderDepartment: string | null;
   leaderOrganisation: string | null;
@@ -48,7 +51,7 @@ function startingFlags(role: string, department: string | null, holder?: Permiss
   return Object.fromEntries(PERMISSIONS.map((k) => [k, eff[k] && (holder[k] || (k === 'manage_media' && holder.manage_products))])) as PermissionSet;
 }
 
-export function TeamView({ team, leaderId, leaderDepartment, leaderOrganisation, holder, asOwner }: Props) {
+export function TeamView({ team, devices, leaderId,leaderDepartment, leaderOrganisation, holder, asOwner }: Props) {
   const [showAdd, setShowAdd] = useState(team.length === 0);
   const [waitingOnly, setWaitingOnly] = useState(false);
   const [printing, setPrinting] = useState(false);
@@ -125,7 +128,7 @@ export function TeamView({ team, leaderId, leaderDepartment, leaderOrganisation,
       {visibleTeam.length ? (
         <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
           {visibleTeam.map((m) => (
-            <Member key={m.id} member={m} leaderId={leaderId} holder={holder} asOwner={asOwner} />
+            <Member key={m.id} member={m} device={devices ? (devices[m.id] ?? null) : undefined} leaderId={leaderId} holder={holder} asOwner={asOwner} />
           ))}
         </ul>
       ) : (
@@ -373,7 +376,70 @@ function AddMember({
   );
 }
 
-function Member({ member: m, leaderId, holder, asOwner }: { member: EmployeeRow; leaderId: string; holder?: PermissionSet; asOwner: boolean }) {
+/** The registered device and its reset, behind a confirmation. */
+function MemberDevice({ name, device, pending, onReset }: { name: string; device: string; pending: boolean; onReset: (removePasskeys: boolean) => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const [passkeys, setPasskeys] = useState(false);
+  const close = () => {
+    setConfirming(false);
+    setPasskeys(false);
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-card bg-tint/60 p-3.5">
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium">Device</p>
+        <p className="text-sm text-ink-2">{device}</p>
+      </div>
+      <Button variant="outline" size="sm" className="hit-44" disabled={pending} onClick={() => setConfirming(true)}>
+        Reset device
+      </Button>
+
+      <Sheet
+        open={confirming}
+        onClose={close}
+        focusField={false}
+        title="Reset device"
+        note={`${name} is signed out, and their next sign-in registers the phone or PC they use.`}
+      >
+        <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
+          <input type="checkbox" checked={passkeys} onChange={(ev) => setPasskeys(ev.target.checked)} className="mt-0.5 size-[18px] accent-[var(--ink)]" />
+          <span>Also remove Face ID / Fingerprint passkeys (for a lost phone)</span>
+        </label>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            disabled={pending}
+            onClick={() => {
+              const remove = passkeys;
+              close();
+              onReset(remove);
+            }}
+          >
+            Reset device
+          </Button>
+          <Button variant="ghost" onClick={close}>
+            Cancel
+          </Button>
+        </div>
+      </Sheet>
+    </div>
+  );
+}
+
+function Member({
+  member: m,
+  device,
+  leaderId,
+  holder,
+  asOwner,
+}: {
+  member: EmployeeRow;
+  /** Undefined = devices unavailable; null = no device bound yet. */
+  device: string | null | undefined;
+  leaderId: string;
+  holder?: PermissionSet;
+  asOwner: boolean;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
@@ -402,6 +468,12 @@ function Member({ member: m, leaderId, holder, asOwner }: { member: EmployeeRow;
             <span className="block truncate text-sm text-muted">
               {m.employee_code} · {m.designation ?? ROLE_LABEL[m.role]}
             </span>
+            {device !== undefined ? (
+              <span className="mt-1 flex items-start gap-1.5 text-xs text-muted">
+                <Smartphone className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                <span className="min-w-0">{device ?? 'No device bound yet'}</span>
+              </span>
+            ) : null}
           </span>
           {m.is_active && !m.avatar_path ? (
             <Badge className="shrink-0 border-accent/35 bg-accent/[0.08] text-accent-strong">Photo Pending · Sent to Graphics</Badge>
@@ -423,6 +495,16 @@ function Member({ member: m, leaderId, holder, asOwner }: { member: EmployeeRow;
             {ROLE_LABEL[m.role]}
             {m.phone ? ` · ${m.phone}` : ''}
           </p>
+          {device ? (
+            <MemberDevice
+              name={m.full_name}
+              device={device}
+              pending={pending}
+              onReset={(removePasskeys) =>
+                run(() => resetTeamMemberDevice(m.id, removePasskeys, owner), removePasskeys ? 'Device reset and Face ID / fingerprint removed.' : 'Device reset.')
+              }
+            />
+          ) : null}
           <div>
             <p className="mb-2 text-sm font-medium">Features</p>
             <PermissionSwitches

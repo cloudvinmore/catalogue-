@@ -137,7 +137,7 @@ export async function redeemInvite(input: { code: string; token: string; mobile:
   return { ok: true, kind: invite.kind, dealerCode: result.dealer_code, approved: result.org_status === 'ACTIVE' };
 }
 
-export type DealerStep = { step: 'password' } | { step: 'waiting' } | { step: 'activate'; userId: string; code: string };
+export type DealerStep = { step: 'password' } | { step: 'waiting' } | { step: 'activate'; userId: string; code: string; firm: string };
 
 /**
  * What the dealer door shows for a Dealer ID. Anything other than "type your password" is said only to the phone registered
@@ -149,13 +149,13 @@ export async function dealerStep(raw: string): Promise<DealerStep> {
   if (!DEALER_CODE_RE.test(code)) return password;
   const { data } = await createAdminClient()
     .from('profiles')
-    .select('id, role, is_active, approval_status, activated_at, dealer_orgs!profiles_dealer_org_id_fkey(status)')
+    .select('id, role, is_active, approval_status, activated_at, dealer_orgs!profiles_dealer_org_id_fkey(status, shop_name)')
     .eq('employee_code', code)
     .in('role', ['dealer_owner', 'dealer_staff'])
     .maybeSingle();
   if (!data || !data.is_active || !(await isDealerDevice(data.id))) return password;
-  const org = data.dealer_orgs as unknown as { status: string } | null;
+  const org = data.dealer_orgs as unknown as { status: string; shop_name: string } | null;
   if (data.approval_status === 'PENDING') return { step: 'waiting' };
-  if (data.approval_status === 'APPROVED' && org?.status === 'ACTIVE' && !data.activated_at) return { step: 'activate', userId: data.id, code };
+  if (data.approval_status === 'APPROVED' && org?.status === 'ACTIVE' && !data.activated_at) return { step: 'activate', userId: data.id, code, firm: org.shop_name };
   return password;
 }

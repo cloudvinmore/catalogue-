@@ -7,6 +7,7 @@ import { canAddMarketing, canManageTeam, isTeamRole, PERMISSIONS, type Permissio
 import { employeeEmail } from '@/lib/auth/employee';
 import { clearFailures, signInKey } from '@/lib/auth/attempts';
 import { rotateCardToken, writeCardChange } from '@/lib/staff-card-write';
+import { resetPersonalDevice } from '@/lib/device/team';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { password, permissionsSchema, teamMemberSchema } from '@/lib/validation/employee';
@@ -16,9 +17,9 @@ import type { SessionProfile } from '@/lib/types';
 /**
  * Team console writes. Who may do what is decided in Postgres (profiles_insert_manager / profiles_update_manager RLS plus the
  * app.guard_profile_write trigger: own team only, operational roles only, never a flag the manager lacks), and every profile write
- * here runs on the CALLER'S session so those rules apply. The service role is used only for what Auth needs: creating the login,
- * banning / unbanning it, and resetting a password. Each of those happens only AFTER the session write proved the person is on
- * the caller's team.
+ * here runs on the CALLER'S session so those rules apply. The service role is used only for what Auth needs (creating the login,
+ * banning / unbanning it, resetting a password) and for resetting a member's registered device (the device tables have no
+ * policies). Each of those happens only AFTER the caller's session proved the person is on the caller's team.
  */
 
 const uuid = z.string().uuid();
@@ -182,6 +183,27 @@ export async function resetMemberPassword(id: string, newPassword: string, leade
   // Service role, only after loadMember proved the person is on this team.
   const { data: person, error: flagError } = await admin.from('profiles').update({ must_change_password: true }).eq('id', id).select('employee_code').maybeSingle();
   if (flagError) return { ok: false, error: 'The password was reset, but the account was not marked. Try again.' };
+  if (person?.employee_code) await clearFailures(signInKey(person.employee_code));
+  return { ok: true };
+}
+
+/**
+ * Unbinds a direct report's phone or PC (new handset, cleared browser data). A manager reaches only their own team:
+ * `gate` fixes the team to the caller, and `loadMember` refuses anyone else, the owner and managers included.
+ */
+export async function resetTeamMemberDevice(id: string, removePasskeys = false, leaderId?: string): Promise<ActionResult> {
+  const g = await gate(leaderId);
+  if (!g.ok) return g;
+  if (!uuid.safeParse(id).success || !z.boolean().safeParse(removePasskeys).success) return { ok: false, error: 'That request is not valid.' };
+  if (!(await loadMember(id, g.leaderId))) return { ok: false, error: 'That person is not on your team.' };
+
+  const failure = await resetPersonalDevice(id, removePasskeys);
+  // Also after a part failure: the device may already be gone.
+  revalidatePath('/team');
+  revalidatePath('/admin/employees');
+  if (failure) return { ok: false, error: failure };
+
+  const { data: person } = await createAdminClient().from('profiles').select('employee_code').eq('id', id).maybeSingle();
   if (person?.employee_code) await clearFailures(signInKey(person.employee_code));
   return { ok: true };
 }

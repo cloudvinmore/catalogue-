@@ -871,3 +871,28 @@ html[data-nav='done'] .nav-progress {
     opacity: 0.6;
   }
 }
+
+/*
+  Dealer app web deterrents (with DealerShield). A browser cannot block screenshots; these only close the easy ways of lifting a
+  photo or a price list, and the watermark names whoever does it anyway.
+*/
+.dealer-guard img {
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.dealer-guard:has([data-watermark]) {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.dealer-guard :is(input, textarea) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+@media print {
+  body:has(.dealer-guard) {
+    display: none !important;
+  }
+}

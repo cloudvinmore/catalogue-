@@ -279,7 +279,7 @@ export function canSubmitStaffRequests(profile: WithPermissions): boolean {
   return profile?.role === 'super_admin' || isGraphics(profile);
 }
 
-export const PENDING_TABS = ['photos', 'pricing', 'staff-photo', 'staff-verify', 'details', 'waiting', 'mine', 'complaints'] as const;
+export const PENDING_TABS = ['photos', 'pricing', 'staff-photo', 'staff-verify', 'details', 'waiting', 'mine', 'dealers', 'complaints'] as const;
 export type PendingTab = (typeof PENDING_TABS)[number];
 
 /**
@@ -287,6 +287,7 @@ export type PendingTab = (typeof PENDING_TABS)[number];
  * `photos`, `staff-photo` and `details` (live products missing photos, MOQ, packing or availability): the owner and everyone
  * with media rights, any role. `waiting`: the owner, and managers without
  * media rights, so what they sent for photos stays in sight. `mine`: what Graphics sent for review.
+ * `dealers` (registrations and seat requests) and `complaints`: whoever approves dealers.
  */
 export function pendingTabs(profile: WithPermissions): PendingTab[] {
   if (!profile) return [];
@@ -294,7 +295,7 @@ export function pendingTabs(profile: WithPermissions): PendingTab[] {
   return PENDING_TABS.filter((tab) => {
     if (tab === 'photos' || tab === 'staff-photo' || tab === 'details') return media;
     if (tab === 'pricing') return profile.permissions.manage_products;
-    if (tab === 'complaints') return canApproveDealers(profile);
+    if (tab === 'dealers' || tab === 'complaints') return canApproveDealers(profile);
     if (tab === 'staff-verify') return canManageTeam(profile);
     if (tab === 'waiting') return profile.role === 'super_admin' || (!media && (canManageTeam(profile) || (profile.role === 'manager' && profile.permissions.manage_products)));
     return canSubmitStaffRequests(profile);

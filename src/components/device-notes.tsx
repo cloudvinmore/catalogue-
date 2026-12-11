@@ -10,7 +10,7 @@ export function DeviceBlockedNote({ owner = false }: { owner?: boolean }) {
       <ShieldAlert className="mt-0.5 size-4 shrink-0 text-gold-ink" aria-hidden />
       <p>
         You were signed out because this device is no longer registered for your account.{' '}
-        {owner ? 'Sign in again. If it stays blocked, run the device reset.' : 'Sign in again, or ask the owner to reset your device.'}
+        {owner ? 'Sign in again. If it stays blocked, run the device reset.' : 'Sign in again. If it stays blocked, ask your manager to reset it.'}
       </p>
     </div>
   );

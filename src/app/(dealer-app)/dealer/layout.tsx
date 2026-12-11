@@ -6,6 +6,7 @@ import { getDealerContext } from '@/lib/dealer/context';
 import { DEALER_METADATA } from '@/lib/dealer/metadata';
 import { DEALER_TERMS_VERSION } from '@/lib/dealer/shared';
 import { DealerDock } from '@/components/dealer/dock';
+import { DealerShield } from '@/components/dealer/shield';
 import { NavProgress } from '@/components/nav-progress';
 import { Button } from '@/components/ui/button';
 import { dealerSignOut } from './actions';
@@ -21,7 +22,9 @@ export default async function DealerAppLayout({ children }: { children: React.Re
   const ready = context?.me.terms_version === DEALER_TERMS_VERSION;
 
   return (
-    <div className="min-h-dvh bg-paper">
+    // `dealer-guard`: no printing, no photo menu or drag, and no text selection while a price is on screen (globals.css).
+    <div className="dealer-guard min-h-dvh bg-paper">
+      <DealerShield />
       <NavProgress />
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-surface focus:px-4 focus:py-2">
         Skip to content
@@ -38,7 +41,7 @@ export default async function DealerAppLayout({ children }: { children: React.Re
           </form>
         </div>
       </header>
-      <main id="main" className="mx-auto w-full max-w-5xl px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8">
+      <main id="main" className="mx-auto w-full max-w-5xl overflow-x-clip px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8">
         {context ? (
           children
         ) : (

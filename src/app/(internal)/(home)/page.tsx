@@ -223,6 +223,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     const [waiting, categories, hero] = await Promise.all([pendingRead, browse ? getCategoryChips(view) : [], browse ? getHeroBannerSlides(view) : null]);
     const cards = placed([
       ...tools.filter((a) => can(profile, a.cap)),
+      // A manager without MRP still runs dealers: this branch has no Manage section of its own.
+      ...manage.filter((a) => a.cap === 'dealers' && can(profile, a.cap)),
       ...(browse && can(profile, 'showroom') ? [{ href: '/kiosk', label: 'Showroom Kiosk', icon: MonitorPlay, cap: 'showroom' as const }] : []),
     ]);
 

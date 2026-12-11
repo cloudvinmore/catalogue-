@@ -1,0 +1,109 @@
+'use client';
+
+import { useState, useTransition } from 'react';
+import Link from 'next/link';
+import { CheckCheck } from 'lucide-react';
+import { ConfirmButton } from '@/components/confirm-button';
+import { Sheet } from '@/components/sheet';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Alert } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import type { DealerRequests } from '@/lib/dealer/requests';
+import type { DealerRecord } from '@/lib/dealer/shared';
+import type { ActionResult } from '@/lib/utils';
+import { decideDealer, decideSeatRequest } from '../admin/dealers/actions';
+import { ApproveForm } from '../admin/dealers/dealers-view';
+
+const OFFLINE = { ok: false as const, error: 'No connection. Check the network and try again.' };
+
+/** Dealer registrations and seat requests, decided right here. Everything else about a firm is on /admin/dealers. */
+export function DealerQueue({ requests, isOwner }: { requests: DealerRequests; isOwner: boolean }) {
+  const { approvals, seats, salespeople } = requests;
+  const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [approving, setApproving] = useState<DealerRecord | null>(null);
+  const [busy, start] = useTransition();
+
+  const run = (action: () => Promise<ActionResult>, done: string) =>
+    start(async () => {
+      setMsg(null);
+      const res = await action().catch(() => OFFLINE);
+      setMsg(res.ok ? { tone: 'ok', text: done } : { tone: 'error', text: res.error });
+    });
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div aria-live="polite">{msg ? <Alert tone={msg.tone}>{msg.text}</Alert> : null}</div>
+
+      {approvals.length || seats.length ? (
+        <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
+          {approvals.map((d) => (
+            <li key={`new-${d.id}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+              <Firm dealer={d}>New registration</Firm>
+              <div className="flex gap-2">
+                <Button size="sm" className="hit-44" disabled={busy} onClick={() => setApproving(d)}>
+                  Approve
+                </Button>
+                <ConfirmButton size="sm" variant="outline" className="hit-44" disabled={busy} confirmLabel="Tap again to reject" onConfirm={() => run(() => decideDealer({ approve: false, orgId: d.id }), `${d.firm} was rejected.`)}>
+                  Reject
+                </ConfirmButton>
+              </div>
+            </li>
+          ))}
+          {seats.map((d) => (
+            <li key={`seats-${d.id}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+              <Firm dealer={d}>
+                Asks for <span className="font-semibold tabular-nums">{d.seats_requested}</span> team logins, has <span className="tabular-nums">{d.max_sub_users}</span>
+              </Firm>
+              <div className="flex gap-2">
+                <Button size="sm" className="hit-44" disabled={busy} onClick={() => run(() => decideSeatRequest(d.id, true), `${d.firm} now has ${d.seats_requested} team logins.`)}>
+                  Allow
+                </Button>
+                <Button size="sm" variant="outline" className="hit-44" disabled={busy} onClick={() => run(() => decideSeatRequest(d.id, false), `Request from ${d.firm} declined.`)}>
+                  Decline
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <EmptyState icon={<CheckCheck />} title="No dealer is waiting">
+          New registrations and requests for more team logins appear here.
+        </EmptyState>
+      )}
+
+      <Link href="/admin/dealers" className={buttonVariants({ variant: 'outline', className: 'self-start' })}>
+        Manage all dealers
+      </Link>
+
+      <Sheet open={!!approving} onClose={() => setApproving(null)} title="Approve dealer" note={approving ? `${approving.firm}, ${approving.dealer_code}` : undefined} focusField={false}>
+        {approving ? (
+          <ApproveForm
+            key={approving.id}
+            dealer={approving}
+            salespeople={salespeople}
+            isOwner={isOwner}
+            onDone={() => {
+              setMsg({ tone: 'ok', text: `${approving.firm} is approved. Send the access message from Dealers.` });
+              setApproving(null);
+            }}
+          />
+        ) : null}
+      </Sheet>
+    </div>
+  );
+}
+
+function Firm({ dealer: d, children }: { dealer: DealerRecord; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-sm font-semibold break-words">{d.firm}</p>
+      <p className="text-xs break-words text-muted">
+        <span className="tabular-nums" translate="no">
+          {d.dealer_code}
+        </span>
+        {[d.contact_name, d.mobile].filter(Boolean).map((v) => `, ${v}`)}
+      </p>
+      <p className="mt-0.5 text-[13px] text-ink-2">{children}</p>
+    </div>
+  );
+}

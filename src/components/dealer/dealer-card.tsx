@@ -26,12 +26,13 @@ export function DealerProductCard({
   return (
     <Link
       href={`/dealer/products/${card.id}`}
+      draggable={false}
       className={cn('press group flex w-full flex-col', virtualize && '[contain-intrinsic-size:auto_300px] [content-visibility:auto]', rise !== undefined && 'card-rise')}
       style={rise === undefined ? undefined : ({ '--i': rise } as React.CSSProperties)}
     >
       <span className="relative block aspect-square overflow-hidden rounded-panel bg-tint shadow-contact after:pointer-events-none after:absolute after:inset-0 after:rounded-panel after:ring-1 after:ring-black/10 after:ring-inset">
         {card.heroUrl ? (
-          <img src={card.heroUrl} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" className="size-full object-cover object-[50%_82%]" />
+          <img src={card.heroUrl} alt="" draggable={false} loading={eager ? 'eager' : 'lazy'} decoding="async" className="size-full object-cover object-[50%_82%]" />
         ) : (
           <span className="flex size-full items-center justify-center text-muted">
             <ImageOff className="size-6" strokeWidth={1.5} aria-label="No photo yet" />

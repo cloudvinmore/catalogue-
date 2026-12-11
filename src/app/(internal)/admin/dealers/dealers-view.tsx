@@ -352,6 +352,7 @@ function PriceFields({ value, onChange, isOwner }: { value: PriceForm; onChange:
           {PRICE_POLICIES.map((p) => (
             <option key={p} value={p} disabled={p === 'DP' && !isOwner}>
               {PRICE_POLICY_LABEL[p]}
+              {p === 'DP' && !isOwner ? ' · owner only' : ''}
             </option>
           ))}
         </Select>
@@ -393,7 +394,8 @@ function PricingForm({ dealer, isOwner, onDone }: { dealer: DealerRecord; isOwne
   );
 }
 
-function ApproveForm({ dealer, salespeople, isOwner, onDone }: { dealer: DealerRecord; salespeople: DealerOverview['salespeople']; isOwner: boolean; onDone: () => void }) {
+/** Also the approval sheet of /pending's Dealers tab. */
+export function ApproveForm({ dealer, salespeople, isOwner, onDone }: { dealer: DealerRecord; salespeople: DealerOverview['salespeople']; isOwner: boolean; onDone: () => void }) {
   const [price, setPrice] = useState(() => priceForm(dealer));
   const [brands, setBrands] = useState<Brand[]>(() => [...new Set<Brand>([...dealer.allowed_brands, 'GENERAL'])]);
   const [salespersonId, setSalesperson] = useState(salespeople.some((p) => p.id === dealer.salesperson_id) ? dealer.salesperson_id! : '');

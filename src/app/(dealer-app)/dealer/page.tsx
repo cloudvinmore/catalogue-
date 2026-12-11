@@ -24,22 +24,25 @@ export default async function DealerHomePage() {
   return (
     <div className="flex flex-col gap-7">
       <DealerWatermark viewer={viewer} />
-      <header className="reveal flex flex-wrap items-end justify-between gap-3">
+      <header className="reveal flex flex-col gap-4">
         <div className="min-w-0">
           <h1 className="page-title break-words">{org.firm}</h1>
-          <p className="mt-1 text-sm text-muted">Welcome, {me.full_name}</p>
+          <div className="mt-1 flex items-center justify-between gap-3">
+            <p className="min-w-0 text-sm break-words text-muted">Welcome, {me.full_name}</p>
+            {viewer.hasPrices ? <PriceToggle hidden={viewer.hidden} /> : null}
+          </div>
         </div>
-        <div className="flex items-center gap-2">
+        {/* Buttons never wrap their own text, so the row must: two up on a phone (the long one full width), a line from 640px. */}
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           <Link href="/dealer/enquiry" className={buttonVariants({ variant: 'outline' })}>
             <ListChecks aria-hidden /> Enquiry list
           </Link>
-          <Link href="/dealer/complaints/new" className={buttonVariants({ variant: 'outline' })}>
-            <MessageSquareWarning aria-hidden /> Register a complaint
-          </Link>
-          <Link href="/dealer/complaints" className={buttonVariants({ variant: 'ghost' })}>
+          <Link href="/dealer/complaints" className={buttonVariants({ variant: 'outline' })}>
             Complaints
           </Link>
-          {viewer.hasPrices ? <PriceToggle hidden={viewer.hidden} /> : null}
+          <Link href="/dealer/complaints/new" className={cn(buttonVariants({ variant: 'outline' }), 'col-span-2')}>
+            <MessageSquareWarning aria-hidden /> Register a complaint
+          </Link>
         </div>
       </header>
 

@@ -5,6 +5,7 @@ import { Suspense } from 'react';
 import { CheckCheck, Clock3, Plus } from 'lucide-react';
 import { ComplaintList } from '@/components/complaints/complaint-list';
 import { listComplaintsInternal } from '@/lib/complaints/internal';
+import { dealerRequests } from '@/lib/dealer/requests';
 import { CountBadge } from '@/components/count-badge';
 import { PillLinks } from '@/components/pill-links';
 import { Badge } from '@/components/ui/badge';
@@ -22,6 +23,7 @@ import { createClient } from '@/lib/supabase/server';
 import type { SessionProfile, UserRole } from '@/lib/types';
 import { ROLE_LABEL } from '@/lib/types';
 import type { MediaStaff } from '../admin/staff-media/staff-media-view';
+import { DealerQueue } from './dealer-queue';
 import { PendingInbox, type SentStaffRequest } from './pending-inbox';
 import type { PendingStaffRequest } from './staff-requests';
 
@@ -36,6 +38,7 @@ const TAB: Record<PendingTab, { label: string; heading: string; count: (c: Pendi
   details: { label: 'Needs details', heading: 'Live products missing details', count: (c) => c.productsNeedDetails },
   waiting: { label: 'Waiting on Graphics', heading: 'Waiting on Graphics', count: (c) => c.waitingOnGraphics },
   mine: { label: 'My Submissions', heading: 'My Submissions', count: (c) => c.mySubmissions },
+  dealers: { label: 'Dealers', heading: 'Dealer Requests', count: (c) => c.dealerApprovals + c.dealerSeats },
   complaints: { label: 'Complaints', heading: 'Dealer Complaints', count: (c) => c.complaints },
 };
 
@@ -97,6 +100,13 @@ async function Queue({ tab, profile }: { tab: PendingTab; profile: SessionProfil
   if (tab === 'photos') {
     const { products, urls } = await productList(awaitsPhotos);
     return products.length ? <PendingInbox key={tab} kind="products" products={products} urls={urls} /> : <Done title="No product is waiting for photos" />;
+  }
+
+  if (tab === 'dealers') {
+    const requests = await dealerRequests();
+    // Without this a failed read would say there is nothing to approve.
+    if (!requests) throw new Error('The dealer requests could not be loaded.');
+    return <DealerQueue requests={requests} isOwner={profile.role === 'super_admin'} />;
   }
 
   if (tab === 'complaints') {

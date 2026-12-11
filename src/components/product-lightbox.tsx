@@ -263,7 +263,7 @@ export function ProductLightbox({
                     i === index ? 'border-on-scrim opacity-100' : 'border-transparent opacity-60 hover:opacity-100',
                   )}
                 >
-                  <img src={src} alt="" loading="lazy" className="size-full object-cover" />
+                  <img src={src} alt="" draggable={false} loading="lazy" className="size-full object-cover" />
                 </button>
               ))}
             </div>

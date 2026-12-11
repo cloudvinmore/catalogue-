@@ -596,3 +596,12 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] App: stale or foreign visit cookies resolve to no customer; Close session, sign-out and lock end the visit; locked pill and disabled start on Customers, customer page, returning visitor, Who's calling / Home search and the quote picker; emergency "End active visit" for owner / team manager
 - [ ] Paste 037 into Cloud, then deploy (in that order)
 - [ ] Two devices against Cloud: second Start is refused, handover and Continue move the lock, Close and sign-out free it, manager release works
+
+## Dealer portal fixes and manager approvals (2026-12-11, no SQL)
+- [x] Dealer Home phone overflow fixed (a non-wrapping button row widened the page and pushed the dock off screen)
+- [x] "Show prices" asks for the account password (5 wrong in 15 minutes signs out); Hide stays one tap
+- [x] Two-tone watermark, no photo saving or printing shortcuts on dealer screens
+- [x] Dealer registrations and team-login requests on `/pending` and the Home strip for owner and approving managers
+- [x] Six-clause dealer agreement, terms version 2 (every dealer accepts again)
+- [ ] Test on a real phone after deploy: password reveal, dock, lightbox watermark, activate and terms
+- [x] Owner decision (2026-12-11): dealer price stays owner-only and the markup range is unchanged; no migration

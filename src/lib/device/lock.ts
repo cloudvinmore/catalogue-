@@ -15,7 +15,10 @@ import { summarizeUserAgent } from './ua';
 export type DeviceLockMode = 'off' | 'audit' | 'enforce';
 export type BlockReason = 'other_device' | 'no_key' | 'unregistered_session' | 'shared_not_allowed';
 
-export const DEVICE_BLOCKED_ERROR = 'This account is locked to another registered device. Ask the owner to reset it.';
+export const DEVICE_BLOCKED_ERROR = 'This account is locked to another registered device. Ask your manager to reset it.';
+/** The owner door has no manager above it. */
+export const OWNER_BLOCKED_ERROR =
+  'This account is locked to another registered device. Sign in on that device and reset it under Admin, Staff, or run the break-glass device reset.';
 export const DEALER_BLOCKED_ERROR = 'This dealer account is locked to another phone. Ask your INDFURN salesperson for a re-install code.';
 const CHECK_FAILED = 'Could not check this device. Try again.';
 export const OWNER_ON_TABLET_ERROR = 'Owner login is disabled on shared showroom tablets. Use your personal phone or PC.';
@@ -165,6 +168,9 @@ export async function checkAndBindDevice(input: {
       });
       // 23505 = another sign-in bound a device at the same moment (one live personal device per person): re-read it.
       if (error && error.code !== '23505') throw new Error(error.message);
+      // The key goes to the browser as soon as the row holds its hash. A sign-in that fails after this point (passkey session
+      // not minted, session not registered) must not leave the person bound to a key their own browser never received.
+      if (!error) await setDeviceCookie(key);
       mine = ok(await mineQuery()) as DeviceRow | null;
       if (mine && mine.key_hash === hashDeviceKey(key)) return { allowed: true, mode, deviceId: mine.id, key };
     }
@@ -174,7 +180,7 @@ export async function checkAndBindDevice(input: {
     const reason: BlockReason = !cookie ? 'no_key' : row?.kind === 'shared' ? 'shared_not_allowed' : 'other_device';
     await logBlock({ profileId, employeeCode, reason, portal, headers });
     if (mode === 'audit') return { allowed: true, mode, deviceId: null, key: cookie };
-    return { allowed: false, error: DEVICE_BLOCKED_ERROR };
+    return { allowed: false, error: portal === 'owner' ? OWNER_BLOCKED_ERROR : DEVICE_BLOCKED_ERROR };
   } catch (e) {
     console.error('[device] check failed', e);
     // Off means off: a broken or not-yet-created device table never stops the showroom signing in.

@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireRole } from '@/lib/auth/session';
-import { TEAM_ROLES } from '@/lib/auth/permissions';
+import { TEAM_ROLES, canManageTeam, isTeamRole } from '@/lib/auth/permissions';
+import { readTeamDevices } from '@/lib/device/team';
 import { createClient } from '@/lib/supabase/server';
 import { withAvatarUrls } from '@/lib/staff-avatars';
 import { Select } from '@/components/ui/form';
@@ -52,6 +53,9 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
 
   const { data } = await (teamRead ?? readTeam(leader.id));
   const team = await withAvatarUrls((data ?? []) as EmployeeRow[]);
+  // Service role read, so the ids are filtered again here: only people reporting to this team, never the owner or a manager.
+  // Checked here and not only in the layout, which renders alongside the page.
+  const devices = canManageTeam(me) ? await readTeamDevices(team.filter((m) => m.manager_id === leader.id && isTeamRole(m.role)).map((m) => m.id)) : null;
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
@@ -80,6 +84,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
 
       <TeamView
         team={team}
+        devices={devices}
         leaderId={leader.id}
         leaderDepartment={leader.department}
         leaderOrganisation={leader.organisation}

@@ -64,6 +64,26 @@ export async function recordPresentExitFailure(uid: string, ip: string): Promise
   return Number(data ?? 0);
 }
 
+/**
+ * Wrong passwords typed at a dealer's "Show prices": 5 in 15 minutes end the session (fail-closed). Per login, not per address:
+ * whoever holds the phone is the one guessing.
+ */
+export const DEALER_REVEAL_MAX_FAILURES = 5;
+export const dealerRevealKey = (uid: string) => `dealer-reveal:${uid}`;
+
+/**
+ * Counts a try BEFORE the password is checked, so tries sent side by side cannot all get in under the limit; a correct password
+ * clears the count. Returns the tries now in the window, or null when it could not be recorded (the caller refuses).
+ */
+export async function countAttempt(key: string, ip: string): Promise<number | null> {
+  const { data, error } = await createAdminClient().rpc('auth_fail', { p_key: clip(key), p_ip: ip });
+  if (error) {
+    console.error('[auth] attempt not recorded', error.message);
+    return null;
+  }
+  return Number(data ?? 0);
+}
+
 /** Clears every address's failures for the account (a correct sign-in, or an owner / manager password reset). */
 export async function clearFailures(key: string): Promise<void> {
   const { error } = await createAdminClient().rpc('auth_fail_clear', { p_key: clip(key) });

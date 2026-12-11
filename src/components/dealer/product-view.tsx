@@ -34,6 +34,7 @@ export function DealerProductView({ viewer, product, initialSku }: { viewer: Dea
         }}
         initialSku={initialSku}
         mode="sales"
+        protectPhotos
         overlay={viewer.showPrices ? <DealerWatermark viewer={viewer} place="lightbox" /> : null}
         actions={
           <EnquiryActions
