@@ -77,6 +77,12 @@ export const completeProfileSchema = z.object({
 });
 export type CompleteProfileInput = z.input<typeof completeProfileSchema>;
 
+/** "Edit details" on a saved customer. The customer type is not editable: it decides which prices they may see. */
+export const editCustomerSchema = completeProfileSchema.omit({ card_front_url: true, card_back_url: true }).extend({
+  full_name: z.string().trim().min(2, 'Enter the customer’s name (at least 2 letters)').max(100),
+  mobile_number: requiredMobile,
+});
+
 export const lookupSchema = z.object({
   gstin: z.string().trim().toUpperCase().optional(),
   mobile: z.string().trim().max(30).optional(),

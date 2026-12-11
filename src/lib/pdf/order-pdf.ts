@@ -1,13 +1,13 @@
 import 'server-only';
 import { jsPDF } from 'jspdf';
 import { amountInWordsINR, formatRsPlain, orderTotals } from '@/lib/money';
-import type { OrderLine, OrderView } from '@/lib/orders-shared';
-import type { OrderSettings } from '@/lib/orders';
+import { QUOTE_VALIDITY_DAYS, type OrderLine, type OrderView } from '@/lib/orders-shared';
+import type { OrderSettings, QuoteExtras } from '@/lib/orders';
 import { loadPdfThumbs } from '@/lib/pdf/pdf-images';
 
 /*
  * Branded A4 PDFs, drawn directly with jsPDF (built-in Helvetica: the rupee sign is written "Rs.").
- *   Quotation: header, customer, items (thumbnail, SKU, product/colour, qty, rate, discount, net), GST summary, total + words, disclaimer.
+ *   Quotation: header (with validity), customer, salesperson, items (thumbnail, SKU, product/colour, qty, rate, discount, net), GST summary, total + words, disclaimer.
  *   Locked PI: header with GSTIN, bill-to + ship-to, itemised GST table with thumbnails, totals + words, advance block, bank + UPI, terms, signatory.
  * The caller has already checked the role; this module only formats what loadOrder returned.
  */
@@ -27,7 +27,7 @@ const dateIN = (iso: string) => new Intl.DateTimeFormat('en-IN', { day: '2-digit
 
 type Col = { key: string; label: string; w: number; align: 'left' | 'right' | 'center' };
 
-export async function buildOrderPdf(order: OrderView, settings: OrderSettings): Promise<{ bytes: Uint8Array; filename: string }> {
+export async function buildOrderPdf(order: OrderView, settings: OrderSettings, quote?: QuoteExtras): Promise<{ bytes: Uint8Array; filename: string }> {
   const isPI = order.docType === 'PI';
   const lines = order.items.filter((l) => l.qty > 0);
   const thumbs = await loadPdfThumbs(lines.map((l) => l.imageUrl));
@@ -62,7 +62,12 @@ export async function buildOrderPdf(order: OrderView, settings: OrderSettings): 
   for (const a of addr) hy += text(a, M, hy, { size: 8, color: MUTED, maxW: 95 }) * 3.6;
   text(isPI ? 'PROFORMA INVOICE' : 'QUOTATION', RIGHT, y + 6, { size: 14, bold: true, align: 'right' });
   text(`No: ${order.docNumber ?? '-'}`, RIGHT, y + 12, { size: 9.5, bold: true, align: 'right' });
-  text(`Date: ${dateIN(isPI ? (order.lockedAt ?? order.updatedAt) : order.updatedAt)}`, RIGHT, y + 17, { size: 9, color: MUTED, align: 'right' });
+  const issuedAt = quote?.issuedAt ?? order.updatedAt;
+  text(`Date: ${dateIN(isPI ? (order.lockedAt ?? order.updatedAt) : issuedAt)}`, RIGHT, y + 17, { size: 9, color: MUTED, align: 'right' });
+  if (!isPI && order.status !== 'CANCELLED') {
+    const until = new Date(new Date(issuedAt).getTime() + QUOTE_VALIDITY_DAYS * 86_400_000).toISOString();
+    text(`Valid until: ${dateIN(until)} (${QUOTE_VALIDITY_DAYS} days)`, RIGHT, y + 22, { size: 9, bold: true, align: 'right' });
+  }
   if (isPI && order.revisionOfNumber) text(`Revision of ${order.revisionOfNumber}`, RIGHT, y + 22, { size: 8, color: MUTED, align: 'right' });
   y = Math.max(hy, y + 24) + 2;
   rule(y);
@@ -70,9 +75,9 @@ export async function buildOrderPdf(order: OrderView, settings: OrderSettings): 
 
   /* ---- parties ---- */
   const c = order.customer;
-  const party = (title: string, x: number, lines: string[]) => {
-    text(title, x, y, { size: 8, bold: true, color: MUTED });
-    let py = y + 5;
+  const party = (title: string, x: number, lines: string[], top = y) => {
+    text(title, x, top, { size: 8, bold: true, color: MUTED });
+    let py = top + 5;
     for (const l of lines.filter(Boolean)) py += text(l, x, py, { size: 9, maxW: 80 }) * 4;
     return py;
   };
@@ -81,6 +86,10 @@ export async function buildOrderPdf(order: OrderView, settings: OrderSettings): 
   let right = y;
   if (isPI) right = party('SHIP TO', M + 95, [c.business ?? c.name, c.shipping ?? c.billing ?? '']);
   else right = party('PLACE OF SUPPLY', M + 95, [order.gstType === 'INTRA_STATE' ? `${settings.company.state} (intra-state)` : 'Other state (inter-state)']);
+  if (!isPI && quote?.contact) {
+    const phone = quote.contact.phone;
+    right = party('YOUR INDFURN CONTACT', M + 95, [quote.contact.name, phone ? `Phone: ${phone}` : ''], right + 3);
+  }
   y = Math.max(left, right) + 3;
 
   /* ---- items table ---- */

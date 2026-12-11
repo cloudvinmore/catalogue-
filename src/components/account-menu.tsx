@@ -1,17 +1,20 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { Fingerprint, Lock, QrCode } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { SETTLE } from '@/components/motion/presets';
 import { LockNowButton } from '@/components/locked-note';
+import { getMyCardLink } from '@/app/(internal)/customers/actions';
+import type { CardLink } from '@/components/my-card-sheet';
 import { Avatar } from '@/components/avatar';
 import { cn } from '@/lib/utils';
 
-// Loaded on the first tap: the QR code library stays out of every page's first bundle.
-const MyCardSheet = dynamic(() => import('@/components/my-card-sheet').then((mod) => mod.MyCardSheet), { ssr: false });
+// Its own chunk: the QR code library stays out of every page's first bundle. Fetched ahead of the tap (see below).
+const loadSheet = () => import('@/components/my-card-sheet');
+const MyCardSheet = dynamic(() => loadSheet().then((mod) => mod.MyCardSheet), { ssr: false });
 
 /**
  * Every screen size: the signed-in person's portrait, name and department, Show my card (only for people who hand out their
@@ -33,6 +36,30 @@ export function AccountMenu({
   const [open, setOpen] = useState(false);
   const [cardOpen, setCardOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+
+  /*
+   * "Show my card" is used face to face, so nothing is fetched on the tap: the sheet's code and the link are loaded shortly
+   * after the app opens and checked again whenever this menu opens ("Regenerate QR" changes it). The link is kept in this
+   * component only, which goes away on sign out.
+   */
+  const [card, setCard] = useState<CardLink>({ url: null, error: null });
+  const loadCard = useCallback(() => {
+    void loadSheet();
+    getMyCardLink()
+      .then((res) => setCard(res.ok ? { url: res.data.url, error: null } : { url: null, error: res.error }))
+      .catch(() =>
+        // a card already loaded still works with no connection
+        setCard((c) => (c.url ? c : { url: null, error: navigator.onLine ? 'Your card could not be loaded. Try again.' : 'You appear offline. Your card needs a connection.' })),
+      );
+  }, []);
+  useEffect(() => {
+    if (!showCard) return;
+    const t = setTimeout(loadCard, 1500);
+    return () => clearTimeout(t);
+  }, [showCard, loadCard]);
+  useEffect(() => {
+    if (showCard && (open || cardOpen)) loadCard();
+  }, [showCard, open, cardOpen, loadCard]);
 
   useEffect(() => {
     if (!open) return;
@@ -96,7 +123,7 @@ export function AccountMenu({
         </m.div>
       ) : null}
       </AnimatePresence>
-      {showCard && cardOpen ? <MyCardSheet fullName={fullName} detail={department && department !== role ? `${role}, ${department}` : role} avatarUrl={avatarUrl} onClose={() => setCardOpen(false)} /> : null}
+      {showCard && cardOpen ? <MyCardSheet fullName={fullName} detail={department && department !== role ? `${role}, ${department}` : role} avatarUrl={avatarUrl} link={card} onClose={() => setCardOpen(false)} /> : null}
     </div>
   );
 }

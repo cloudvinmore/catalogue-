@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { guardSalesRoute, json, UUID_RE } from '@/lib/api-utils';
-import { getOrderSettings, loadOrder } from '@/lib/orders';
+import { getOrderSettings, loadOrder, loadQuoteExtras } from '@/lib/orders';
 import { nextSteps } from '@/lib/orders-shared';
 import { buildOrderPdf } from '@/lib/pdf/order-pdf';
 
@@ -15,7 +15,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!order) return json({ ok: false, error: 'Document not found.' }, 404);
   if (!nextSteps(order.status).hasPdf || !order.docNumber) return json({ ok: false, error: 'Create the quotation first.' }, 409);
 
-  const { bytes, filename } = await buildOrderPdf(order, await getOrderSettings());
+  const [settings, quote] = await Promise.all([getOrderSettings(), order.docType === 'PI' ? undefined : loadQuoteExtras(id)]);
+  const { bytes, filename } = await buildOrderPdf(order, settings, quote);
   return new NextResponse(Buffer.from(bytes), {
     headers: {
       'Content-Type': 'application/pdf',

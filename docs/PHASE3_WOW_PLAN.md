@@ -5,6 +5,7 @@ Each batch runs in its own fresh Sonnet session. Each starts by reading `CLAUDE.
 
 ## Progress checklist
 - [x] **Batch A** (Dec 10–11, no SQL): expo print kit, in-house only: tent cards + visitor scan-to-WhatsApp QR
+- Removed 2026-12-11 (owner's call): the kiosk visitor QR and the scoreboard's "Copy today's summary" from Wow-1. Their mentions below are history.
 - [x] **Batch Wow-1 "The stand"** (Dec 11–12, no SQL): kiosk visitor QR, Wi-Fi-proof kiosk loop, owner "Copy today's summary" (built 2026-12-10; signed-in browser and phone checks still to run)
 - [x] **Batch Wow-2 "The goodbye"** (Dec 13–14, no SQL): close-session card link, contact QR in the staff lookbook, "Show my card" QR (built 2026-12-10; signed-in browser and phone checks still to run)
 - [ ] Verification Dec 12–16 on `npm run dev`, alongside Wow-1 / Wow-2: Phase 2 (dealer onboarding, payloads per price policy, enquiry, complaints, pickup) + Batch A prints and scans, then Wow-1 / Wow-2

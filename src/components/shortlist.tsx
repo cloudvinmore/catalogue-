@@ -204,7 +204,8 @@ export function ShortlistBar({ canQuote, customerName }: ShortlistRights) {
     <>
       {shown ? (
         <div role="region" aria-label="Shortlist" className="pointer-events-none fixed inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-20 flex justify-center lg:bottom-28">
-          <div className="glass pointer-events-auto flex w-full max-w-2xl flex-col gap-2 rounded-panel border border-line/80 p-2 shadow-float sm:flex-row sm:items-center">
+          {/* One row at every size: on a phone the actions live in the sheet, so the bar covers as little of the page as it can. */}
+          <div className="glass pointer-events-auto flex w-full max-w-2xl items-center gap-2 rounded-panel border border-line/80 p-2 shadow-float">
             <div className="flex min-w-0 flex-1 items-center gap-1">
               <button type="button" onClick={() => list.review(true)} aria-haspopup="dialog" className="press-sm flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-full pr-2 pl-1 text-left">
                 <span aria-hidden className="flex -space-x-2">
@@ -223,7 +224,10 @@ export function ShortlistBar({ canQuote, customerName }: ShortlistRights) {
                 <X className="size-4" aria-hidden />
               </button>
             </div>
-            <div className="flex shrink-0 gap-1.5 *:flex-1 sm:*:flex-none">
+            <button type="button" onClick={() => list.review(true)} aria-haspopup="dialog" className={cn(action, 'shrink-0 border-primary bg-primary px-4 text-on-primary hover:bg-primary-hover sm:hidden')}>
+              Options
+            </button>
+            <div className="hidden shrink-0 gap-1.5 sm:flex">
               {many ? (
                 <button type="button" onClick={() => list.review(true)} aria-haspopup="dialog" className={action}>
                   Compare

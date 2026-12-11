@@ -31,6 +31,9 @@ export type PriceDrift = { itemId: string; name: string; color: string | null; o
 export const usesVerifiedQty = (s: OrderStatus) => s === 'STOCK_VERIFIED' || isLockedStatus(s);
 export const effectiveQty = (requested: number, verified: number | null, status: OrderStatus) => (usesVerifiedQty(status) ? (verified ?? requested) : requested);
 
+/** How long a quotation's prices hold, counted from the day it was issued. Printed on the PDF. */
+export const QUOTE_VALIDITY_DAYS = 15;
+
 export type OrderLine = {
   id: string;
   productId: string | null;

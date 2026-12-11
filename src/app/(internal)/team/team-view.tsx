@@ -273,7 +273,7 @@ function AddMember({
                 upperCaseInput(e); // before React Hook Form reads the value
                 void codeField.onChange(e);
               }}
-              placeholder="IN1026"
+              placeholder="IN0000"
               autoCapitalize="characters"
               autoComplete="off"
               spellCheck={false}
@@ -295,7 +295,7 @@ function AddMember({
           <Field label="Initial password" error={err.password?.message} hint="8+ characters with a letter and a number">
             <PasswordInput autoComplete="new-password" {...register('password')} />
           </Field>
-          <p className="text-sm text-muted sm:col-span-2">In production, staff will be prompted to choose their own personal password on first sign-in.</p>
+          <p className="text-sm text-muted sm:col-span-2">They choose their own password when they first sign in.</p>
           <div className="rounded-panel border border-line bg-tint/45 p-4 sm:col-span-2">
             <div className="flex flex-wrap items-center gap-4">
               <Portrait name={fullName || 'Staff'} src={photoPreview} className="size-16 text-xl" />
@@ -438,7 +438,7 @@ function Member({ member: m, leaderId, holder, asOwner }: { member: EmployeeRow;
             />
           </div>
 
-          <Field label="New password" hint="8+ characters with a letter and a number. In production, staff will be prompted to choose their own personal password on first sign-in.">
+          <Field label="New password" hint="8+ characters with a letter and a number. They choose their own password when they next sign in.">
             <div className="flex gap-2">
               <PasswordInput autoComplete="new-password" value={newPassword} onChange={(ev) => setNewPassword(ev.target.value)} />
               <Button

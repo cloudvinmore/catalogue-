@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, ChevronRight, Maximize, Minimize, Pause, Play, QrCode, Sparkles, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Maximize, Minimize, Pause, Play, Sparkles, X } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { lockSession } from '@/app/login/actions';
 import { EASE_ARCH, GLIDE } from '@/components/motion/presets';
@@ -18,7 +18,6 @@ import {
   type KioskSpeedMs,
 } from '@/lib/kiosk-shared';
 import { cn, safeNextPath } from '@/lib/utils';
-import { formatKioskMobile, useVisitorQr, VisitorQrCard, VisitorQrSettings } from './visitor-qr';
 
 /** Refresh signed Supabase media links and session periodically while playing on a showroom TV. */
 const REFRESH_MS = 30 * 60 * 1000;
@@ -31,6 +30,7 @@ const BRAND_FILTER_OPTIONS: { value: KioskBrandFilter; label: string; dotClass?:
   { value: 'ALL', label: 'All' },
   { value: 'WESTLA', label: 'VESLA', dotClass: 'bg-brand-vesla' },
   { value: 'WONDERWOOD', label: 'Wonderwud', dotClass: 'bg-brand-wonderwud' },
+  { value: 'GENERAL', label: 'General', dotClass: 'bg-brand-general' },
 ];
 
 const slideVariants = {
@@ -160,7 +160,6 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
   const [speedMs, setSpeedMs] = useState<KioskSpeedMs>(DEFAULT_KIOSK_SPEED_MS);
   const [[rawIndex, direction], setSlideNav] = useState<[number, number]>([0, 1]);
   const [paused, setPaused] = useState(false);
-  const [hovered, setHovered] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [controlsPinned, setControlsPinned] = useState(false);
   const [still, setStill] = useState(false);
@@ -170,8 +169,6 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
   const [videoProgress, setVideoProgress] = useState(0);
   const [brokenVideos, setBrokenVideos] = useState<Set<string>>(() => new Set());
   const [progressEpoch, setProgressEpoch] = useState(0);
-  const [visitorQr, saveVisitorQr] = useVisitorQr();
-  const [qrSettingsOpen, setQrSettingsOpen] = useState(false);
   const { sourceOf, retry: retryImages } = useMemoryImages(slides);
 
   const filteredSlides = useMemo(
@@ -183,7 +180,8 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
   const current = total ? ((rawIndex % total) + total) % total : 0;
   const slide = filteredSlides[current];
   const playsVideo = slide?.kind === 'banner' && slide.media === 'video' && !still && !brokenVideos.has(slide.key);
-  const effectivelyPaused = paused || hovered;
+  // Only the Pause button or the space bar stops the show: a mouse left lying on the picture (a laptop mirrored to a TV) must not.
+  const effectivelyPaused = paused;
   const activeTheme = themeForSlide(slide, brandFilter);
 
   const hideTimerRef = useRef<number | null>(null);
@@ -261,12 +259,6 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
       }, CONTROLS_HIDE_MS);
     }
   }, [controlsPinned]);
-
-  // The form unmounts while focused, which fires no blur: unpin here or the capsule would stay on the screen.
-  const closeQrSettings = useCallback(() => {
-    setQrSettingsOpen(false);
-    setControlsPinned(false);
-  }, []);
 
   // Respect prefers-reduced-motion cleanly.
   useEffect(() => {
@@ -460,12 +452,6 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       wakeControls();
-      if (qrSettingsOpen && e.key === 'Escape') {
-        e.preventDefault();
-        closeQrSettings();
-        return;
-      }
-      if (e.target instanceof HTMLElement && e.target.closest('form')) return; // typing, not a kiosk shortcut
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
         go(-1);
@@ -485,7 +471,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [go, exit, wakeControls, qrSettingsOpen, closeQrSettings]);
+  }, [go, exit, wakeControls]);
 
   const handleVideoEnded = () => {
     if (total < 2) return;
@@ -521,7 +507,9 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
   const chapterStart = total > STORY_WINDOW ? Math.floor(current / STORY_WINDOW) * STORY_WINDOW : 0;
   const chapterCount = total ? Math.min(STORY_WINDOW, total - chapterStart) : 0;
 
-  const brandMeta = slide ? BRAND_DISPLAY[slide.brand] : null;
+  const brandMeta = slide?.brand ? BRAND_DISPLAY[slide.brand] : null;
+  // An All brands banner carries the company name, not a brand's.
+  const brandName = slide?.brand ? formatBrandLabel(slide.brand) : 'INDFURN';
   const slideCounter = total ? `${String(current + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}` : '00 / 00';
   const kenBurnsStyle =
     !still && total > 0
@@ -596,8 +584,8 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
               translate="no"
               className="hidden items-center gap-2 rounded-full border border-line bg-surface/85 px-3.5 py-1.5 shadow-contact sm:inline-flex"
             >
-              <span className={cn('size-2 rounded-full', brandDot[slide.brand])} aria-hidden />
-              <span className="micro text-ink">{formatBrandLabel(slide.brand)}</span>
+              {slide.brand ? <span className={cn('size-2 rounded-full', brandDot[slide.brand])} aria-hidden /> : null}
+              <span className="micro text-ink">{brandName}</span>
               {brandMeta?.tagline ? (
                 <span className="micro hidden text-muted md:inline">· {brandMeta.tagline}</span>
               ) : slide.kind === 'banner' ? (
@@ -617,15 +605,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
 
       {/* Main Editorial Stage */}
       <div className="relative mx-auto flex min-h-0 w-full max-w-[1440px] flex-1 flex-col px-4 pt-1 pb-10 sm:px-8 sm:pb-12 lg:px-12 lg:pb-14">
-        <div
-          className="relative min-h-0 flex-1 overflow-hidden"
-          onPointerEnter={(e) => {
-            if (e.pointerType === 'mouse') setHovered(true);
-          }}
-          onPointerLeave={(e) => {
-            if (e.pointerType === 'mouse') setHovered(false);
-          }}
-        >
+        <div className="relative min-h-0 flex-1 overflow-hidden">
           {slide ? (
             <AnimatePresence initial={false} mode="popLayout" custom={direction}>
               <m.div
@@ -665,7 +645,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
                     ) : slide.media === 'video' && !slide.posterUrl ? (
                       <div className="flex size-full flex-col items-center justify-center gap-3 bg-tint/70 p-8 text-center">
                         <span translate="no" className="font-display text-3xl font-semibold text-ink sm:text-5xl">
-                          {formatBrandLabel(slide.brand)}
+                          {brandName}
                         </span>
                         {brandMeta?.tagline ? <p className="micro text-muted">{brandMeta.tagline}</p> : null}
                       </div>
@@ -674,7 +654,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
                         <img
                           key={`kb-${slideSignature}`}
                           src={imageSrc}
-                          alt={`${formatBrandLabel(slide.brand)} showroom showcase`}
+                          alt={`${brandName} showroom showcase`}
                           width={1600}
                           height={900}
                           fetchPriority="high"
@@ -693,7 +673,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
                     <figcaption className="glass-scrim pointer-events-none absolute bottom-4 left-4 flex items-center gap-2.5 rounded-full px-4 py-2 text-on-scrim sm:bottom-6 sm:left-6">
                       <Sparkles className="size-3.5 text-on-scrim/85" aria-hidden />
                       <span translate="no" className="text-xs font-semibold tracking-[0.04em]">
-                        {formatBrandLabel(slide.brand)}
+                        {brandName}
                         {brandMeta?.tagline ? ` · ${brandMeta.tagline}` : ' · Featured Collection'}
                       </span>
                     </figcaption>
@@ -744,11 +724,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
                           variants={itemVariants}
                           initial="hidden"
                           animate="visible"
-                          className={cn(
-                            'font-display line-clamp-2 text-3xl leading-[1.03] font-semibold tracking-[-0.03em] text-balance text-ink sm:text-5xl md:text-[clamp(2.25rem,3.8vw,3.75rem)]',
-                            // The QR takes room at the bottom of the column: two lines of name, not three.
-                            !visitorQr.on && 'md:line-clamp-3',
-                          )}
+                          className="font-display line-clamp-2 text-3xl leading-[1.03] font-semibold tracking-[-0.03em] text-balance text-ink sm:text-5xl md:line-clamp-3 md:text-[clamp(2.25rem,3.8vw,3.75rem)]"
                         >
                           {slide.name}
                         </m.h2>
@@ -795,10 +771,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
                             {slide.highlights.slice(0, 4).map((spec, idx) => (
                               <div
                                 key={spec.label}
-                                className={cn(
-                                  'rounded-card border border-line bg-surface/85 px-3 py-2 shadow-contact sm:px-3.5 sm:py-2.5',
-                                  idx >= 2 && (visitorQr.on ? 'hidden [@media(min-height:900px)]:sm:block' : 'hidden sm:block'),
-                                )}
+                                className={cn('rounded-card border border-line bg-surface/85 px-3 py-2 shadow-contact sm:px-3.5 sm:py-2.5', idx >= 2 && 'hidden sm:block')}
                               >
                                 <dt className="micro truncate text-muted">{spec.label}</dt>
                                 <dd className="mt-0.5 line-clamp-1 text-xs font-semibold text-ink sm:line-clamp-2 sm:text-[13px]">
@@ -809,15 +782,6 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
                           </m.dl>
                         ) : null}
                       </div>
-                      {/* Corner card: its own space under the details from md, over the photo's corner on a phone. */}
-                      {visitorQr.on ? (
-                        <VisitorQrCard
-                          qr={visitorQr}
-                          name={slide.name}
-                          sku={slide.sku}
-                          className="absolute right-2 bottom-[calc(42%+1rem)] md:static md:self-end"
-                        />
-                      ) : null}
                     </figcaption>
                   </figure>
                 )}
@@ -901,7 +865,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
 
       {/* Auto-hiding floating glass control capsule */}
       <AnimatePresence>
-        {controlsVisible || qrSettingsOpen ? (
+        {controlsVisible ? (
           <m.div
             key="kiosk-dock"
             data-kiosk-controls
@@ -938,8 +902,6 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
                 {problem}
               </p>
             ) : null}
-
-            {qrSettingsOpen ? <VisitorQrSettings value={visitorQr} onSave={saveVisitorQr} onClose={closeQrSettings} /> : null}
 
             <div
               role="group"
@@ -1006,19 +968,6 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
                   })}
                 </div>
 
-                <button
-                  type="button"
-                  aria-expanded={qrSettingsOpen}
-                  aria-label={visitorQr.on ? `Visitor QR on, WhatsApp ${formatKioskMobile(visitorQr.phone)}. Change` : 'Set up the visitor QR'}
-                  onClick={() => {
-                    wakeControls();
-                    setQrSettingsOpen((open) => !open);
-                  }}
-                  className="press-sm hit-44 inline-flex h-9 items-center gap-1.5 rounded-full bg-tint/75 px-3 text-xs font-semibold whitespace-nowrap text-ink-2 tabular-nums transition-colors hover:text-ink sm:h-10"
-                >
-                  <QrCode className="size-4" aria-hidden />
-                  {visitorQr.on ? formatKioskMobile(visitorQr.phone) : 'Visitor QR'}
-                </button>
               </div>
 
               <span className="hidden h-5 w-px bg-line-strong lg:block" aria-hidden />

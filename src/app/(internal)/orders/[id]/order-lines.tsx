@@ -60,10 +60,9 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
 
   const discount = value === '' ? 0 : Number(value);
   const problem = Number.isFinite(discount) ? discountError(line.base, type, discount) : 'Enter a number.';
-  // A value that cannot be saved is never priced on screen: the line then shows what is stored, matching the total below.
-  const fig = problem
-    ? lineFigures({ base: line.base, qty: line.requestedQty, discountType: line.discountType, discountValue: line.discountValue, gstRate: line.gstRate, gstInclusive })
-    : lineFigures({ base: line.base, qty, discountType: type, discountValue: discount, gstRate: line.gstRate, gstInclusive });
+  // The discount priced on screen is always the stored one: a new one appears once the server has accepted it, so a figure
+  // the salesperson may not give is never shown, even for a moment. Quantity follows the taps.
+  const fig = lineFigures({ base: line.base, qty: problem ? line.requestedQty : qty, discountType: line.discountType, discountValue: line.discountValue, gstRate: line.gstRate, gstInclusive });
 
   useEffect(() => {
     if (first.current) {

@@ -14,7 +14,7 @@ export const KIOSK_SPEED_PRESETS = [3000, 5000, 8000] as const;
 export type KioskSpeedMs = (typeof KIOSK_SPEED_PRESETS)[number];
 export const DEFAULT_KIOSK_SPEED_MS: KioskSpeedMs = 3000;
 
-export const KIOSK_BRAND_FILTERS = ['ALL', 'WESTLA', 'WONDERWOOD'] as const;
+export const KIOSK_BRAND_FILTERS = ['ALL', 'WESTLA', 'WONDERWOOD', 'GENERAL'] as const;
 export type KioskBrandFilter = (typeof KIOSK_BRAND_FILTERS)[number];
 
 export type KioskSpecHighlight = { label: string; value: string };
@@ -25,7 +25,6 @@ export const SHOWCASE_DWELL_MS = 7000;
 /** One complete product for the idle showcase: a real photo AND real details (the server drops anything thinner). No price field, ever. */
 export type ShowcaseSlide = {
   key: string;
-  sku: string;
   name: string;
   brand: Brand;
   subBrand: string | null;
@@ -44,7 +43,8 @@ export type KioskSlide =
   | {
       kind: 'banner';
       key: string;
-      brand: Brand;
+      /** null = an All brands banner, which belongs to no single brand. */
+      brand: Brand | null;
       url: string;
       media: 'image' | 'video';
       posterUrl: string | null;
@@ -54,7 +54,6 @@ export type KioskSlide =
   | {
       kind: 'product';
       key: string;
-      sku: string;
       name: string;
       brand: Brand;
       subBrand: string | null;

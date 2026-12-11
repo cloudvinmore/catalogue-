@@ -20,6 +20,7 @@ import { HandoverSheet } from '@/components/handover-sheet';
 import { OrderStatusBadge } from '@/components/order-status-badge';
 import { listSalesExecutives } from '@/lib/customers';
 import { CompleteProfileForm } from './complete-profile-form';
+import { EditCustomer } from './edit-customer';
 import { InviteDealer } from './invite-dealer';
 import { safeNextPath } from '@/lib/utils';
 import { CustomerGst, StartVisitButton } from './detail-actions';
@@ -42,7 +43,12 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   const { customer: c, visits, drafts, cardFront, cardBack } = detail;
   // Service-role read of the cache, only after requirePermission above (RLS makes gst_cache admin-only for sessions).
   const gst = c.gstin ? await peekGstProfile(c.gstin) : null;
-  const executives = c.profile_complete === false ? await listSalesExecutives() : [];
+  const executives = await listSalesExecutives();
+  // Whoever is assigned now stays selectable in "Edit details", so saving never drops them by accident.
+  const assignable =
+    c.assigned_salesman_id && !executives.some((x) => x.id === c.assigned_salesman_id)
+      ? [...executives, { id: c.assigned_salesman_id as string, full_name: `${c.salesman?.full_name ?? 'Current salesperson'} (current)` }]
+      : executives;
   const wa = c.whatsapp_number ?? c.mobile_number;
   const isAttendingThis = activeCustomer?.customerId === c.id;
   const attendingOther = Boolean(activeCustomer && activeCustomer.customerId !== c.id);
@@ -127,7 +133,24 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       )}
 
       <section className="rounded-card border border-line bg-surface p-5 sm:p-6">
-        <h2 className="mb-4 font-display text-[22px] leading-tight font-medium tracking-[-0.01em]">Contact</h2>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display text-[22px] leading-tight font-medium tracking-[-0.01em]">Contact</h2>
+          <EditCustomer
+            customerId={c.id}
+            takesGstin={c.segment === 'B2B_REGISTERED' || c.segment === 'ARCHITECT_DESIGNER'}
+            executives={assignable}
+            initial={{
+              full_name: c.full_name,
+              mobile_number: c.mobile_number,
+              whatsapp_number: c.whatsapp_number ?? '',
+              business_name: c.business_name ?? '',
+              gstin: c.gstin ?? '',
+              billing_address: c.billing_address ?? '',
+              shipping_address: c.shipping_address ?? '',
+              assigned_salesman_id: c.assigned_salesman_id ?? '',
+            }}
+          />
+        </div>
         <dl className="divide-y divide-line border-t border-line text-sm">
           <div className="grid gap-1.5 py-3 sm:grid-cols-[11rem_1fr] sm:items-center sm:gap-4">
             <dt className="micro text-muted">Mobile</dt>

@@ -15,7 +15,7 @@ import { MAX_SHORTLIST } from '@/lib/shortlist-storage';
 import { isB2B, SESSION_BRANDS, VISIT_CHANNELS, type Segment, type SessionBrand, type VisitChannel } from '@/lib/customer-shared';
 import { getPresentMode } from '@/lib/present';
 import { firstNameOf, readMyCardUrl } from '@/lib/my-card';
-import { cardPathFor, completeProfileSchema, onboardingSchema, quickCustomerSchema } from '@/lib/validation/customer';
+import { cardPathFor, completeProfileSchema, editCustomerSchema, onboardingSchema, quickCustomerSchema } from '@/lib/validation/customer';
 import type { BrandView } from '@/lib/catalogue-shared';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -312,6 +312,64 @@ export async function completeCustomerProfile(customerId: string, input: unknown
   if (error || !updated?.length) return { ok: false, error: 'Could not save the profile. Try again.' };
   revalidatePath(`/customers/${customerId}`);
   revalidatePath('/customers');
+  return { ok: true };
+}
+
+/** Corrects a saved customer's contact details, with the staff member's own session (RLS). Never the customer type. */
+export async function updateCustomerDetails(customerId: string, input: unknown): Promise<{ ok: true } | { ok: false; error: string; existingId?: string }> {
+  const auth = await authorizePermission('manage_customers');
+  if (!auth.ok) return auth;
+  if (!uuid.safeParse(customerId).success) return { ok: false, error: 'Unknown customer.' };
+  const parsed = editCustomerSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the form.' };
+  const f = parsed.data;
+
+  const supabase = await createClient();
+  const { data: customer } = await supabase.from('customers').select('id, segment, mobile_number, gstin, assigned_salesman_id').eq('id', customerId).maybeSingle();
+  if (!customer) return { ok: false, error: 'Customer not found.' };
+
+  if (f.mobile_number !== customer.mobile_number) {
+    const { data: other } = await supabase.from('customers').select('id, full_name').eq('mobile_number', f.mobile_number).neq('id', customerId).limit(1).maybeSingle();
+    if (other) return { ok: false, error: `This mobile number is already saved for ${other.full_name}.`, existingId: other.id as string };
+  }
+
+  const takesGstin = customer.segment === 'B2B_REGISTERED' || customer.segment === 'ARCHITECT_DESIGNER';
+  const gstinChanged = takesGstin && f.gstin !== (customer.gstin ?? '');
+  let health = 'NOT_CHECKED';
+  if (gstinChanged && f.gstin) {
+    health = await getGstProfile(f.gstin).then(
+      (r): string => r.profile.health,
+      (): string => 'NOT_CHECKED', // non-blocking, as in onboarding
+    );
+  }
+
+  // An unchanged assignment is left alone, even if that person has since lost customer rights.
+  let salesman = (customer.assigned_salesman_id as string | null) ?? null;
+  if (f.assigned_salesman_id !== (salesman ?? '')) {
+    salesman = (await validSalesperson(f.assigned_salesman_id)) || null;
+    if (f.assigned_salesman_id && !salesman) return { ok: false, error: 'That person cannot be assigned customers.' };
+  }
+
+  const { data: updated, error } = await supabase
+    .from('customers')
+    .update({
+      full_name: f.full_name,
+      mobile_number: f.mobile_number,
+      whatsapp_number: f.whatsapp_number || f.mobile_number,
+      business_name: f.business_name || null,
+      billing_address: f.billing_address || null,
+      shipping_address: (f.shipping_same ? f.billing_address : f.shipping_address) || null,
+      assigned_salesman_id: salesman,
+      ...(gstinChanged ? { gstin: f.gstin || null, gst_health_status: health } : {}),
+    })
+    .eq('id', customerId)
+    .select('id');
+  if (error?.code === '23505') {
+    const other = await findReturningCustomer({ gstin: f.gstin });
+    return { ok: false, error: `This GSTIN belongs to ${other?.business_name || other?.full_name || 'another customer'}.`, existingId: other?.id };
+  }
+  if (error || !updated?.length) return { ok: false, error: 'Could not save the details. Try again.' };
+  revalidatePath('/', 'layout'); // the customer strip shows the name on every screen
   return { ok: true };
 }
 

@@ -13,8 +13,28 @@ import type { InviteKind } from '@/lib/dealer/shared';
 /**
  * Register this phone with an invite: firm and name (new dealers only), the mobile number the invite was made for, and the
  * registration token the salesperson reads out. The token is never part of the link.
+ *
+ * Registering sets the phone's cookie, which re-renders the invite page with the invite now used. So that page always renders
+ * this component, in the same place: `closed` is what to say about an invite that cannot be used, and `registered` is what the
+ * server knows when this very phone redeemed it (a reload). Neither ever replaces the success screen.
  */
-export function RegisterForm({ code, kind, firm, name }: { code: string; kind: InviteKind; firm: string; name: string }) {
+export function RegisterForm({
+  code,
+  kind: kindNow,
+  firm: firmNow,
+  name,
+  closed = null,
+  registered = null,
+}: {
+  code: string;
+  kind: InviteKind;
+  firm: string;
+  name: string;
+  closed?: React.ReactNode;
+  registered?: Registered | null;
+}) {
+  // As first shown: the re-render of a used invite carries no kind or firm.
+  const [{ kind, firm }] = useState({ kind: kindNow, firm: firmNow });
   const [form, setForm] = useState({ firm, name, mobile: '', token: '' });
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Registered | null>(null);
@@ -24,26 +44,30 @@ export function RegisterForm({ code, kind, firm, name }: { code: string; kind: I
     setError(null);
   };
 
-  if (done) {
-    const ready = done.kind === 'REINSTALL' && done.approved;
+  const result = done ?? registered;
+  if (result) {
+    // Straight from the form, `approved` is the firm's standing; from the server on a reload, this login's own.
+    const ready = done ? done.kind === 'REINSTALL' && done.approved : result.approved;
     return (
       <div role="status" className="tick-in flex flex-col gap-4 text-center">
         <h2 className="font-display text-[28px] leading-tight font-medium text-balance">{ready ? 'Phone registered' : 'Registration received'}</h2>
         <p className="text-sm text-pretty text-ink-2">
           {ready
-            ? 'Choose a new password to finish.'
-            : done.kind === 'STAFF'
+            ? result.kind === 'REINSTALL'
+              ? 'Choose a new password to finish.'
+              : 'You are approved. Choose your password to finish.'
+            : result.kind === 'STAFF'
               ? 'Your firm’s owner approves your login.'
               : 'Access will be activated after INDFURN office approval.'}
         </p>
         <div>
           <p className="micro text-muted">Your Dealer ID</p>
           <p className="mt-1 text-2xl font-semibold tracking-wide tabular-nums" translate="no">
-            {done.dealerCode}
+            {result.dealerCode}
           </p>
         </div>
         {ready ? (
-          <Link href={`/dealer/activate?id=${done.dealerCode}`} className={buttonVariants({ size: 'lg' })}>
+          <Link href={`/dealer/activate?id=${result.dealerCode}`} className={buttonVariants({ size: 'lg' })}>
             Set password
           </Link>
         ) : (
@@ -57,6 +81,8 @@ export function RegisterForm({ code, kind, firm, name }: { code: string; kind: I
       </div>
     );
   }
+
+  if (closed && !busy) return closed;
 
   return (
     <form

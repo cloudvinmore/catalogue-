@@ -1,5 +1,7 @@
 import 'server-only';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { effectivePermissions } from '@/lib/auth/permissions';
 import { sanitizeSearch, signPrivatePaths } from '@/lib/products';
 import { normalizePhone } from '@/lib/validation/employee';
 import { gstinCompact, mobileDigits } from '@/lib/search-normalize';
@@ -227,10 +229,25 @@ export async function getCustomerDetail(id: string) {
   };
 }
 
+/**
+ * Who a customer can be assigned to: active sales staff and managers who hold `manage_customers`.
+ * The database list (034) already checks managers but returns every sales person, switched off or not. The switches are private
+ * columns, so the server reads them (service role) only to filter that list; nothing but ids and names leaves.
+ */
 export async function listSalesExecutives(): Promise<{ id: string; full_name: string }[]> {
   const supabase = await createClient();
-  // Sales staff, and the managers who handle customers (a warehouse or media manager is not a salesperson). The database
-  // decides from the effective flags, which are not readable from profiles itself (034).
   const { data } = await supabase.rpc('list_sales_executives');
-  return ((data ?? []) as { id: string; full_name: string }[]).map((p) => ({ id: p.id, full_name: p.full_name }));
+  const people = ((data ?? []) as { id: string; full_name: string }[]).map((p) => ({ id: p.id, full_name: p.full_name }));
+  if (!people.length) return people;
+
+  const { data: rows, error } = await createAdminClient()
+    .from('profiles')
+    .select('id, role, department, permissions')
+    .in('id', people.map((p) => p.id));
+  if (error) {
+    console.error('[customers] salesperson rights', error.message);
+    return people; // the database's own list rather than an empty dropdown
+  }
+  const allowed = new Set((rows ?? []).filter((r) => effectivePermissions(r.role, r.department, r.permissions).manage_customers).map((r) => r.id as string));
+  return people.filter((p) => allowed.has(p.id));
 }

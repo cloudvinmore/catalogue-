@@ -2,6 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import { canAccess } from '@/lib/auth/permissions';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import type { Viewer } from '@/lib/catalogue';
 import { isMrpOnlySegment, type Segment } from '@/lib/customer-shared';
 import { getDiscountCaps } from '@/lib/discounts';
@@ -82,6 +83,31 @@ export async function getOrderSettings(supabase?: Sb): Promise<OrderSettings> {
     disclaimer: typeof s.quotation_disclaimer === 'string' && s.quotation_disclaimer ? s.quotation_disclaimer : 'Subject to stock availability at the time of order confirmation.',
     piTerms: typeof s.pi_terms === 'string' ? s.pi_terms : '',
   };
+}
+
+/** What a quotation PDF prints besides the order itself: when it was issued, and whom the customer can call. */
+export type QuoteExtras = { issuedAt: string | null; contact: { name: string; phone: string } | null };
+
+/**
+ * The contact is the customer's assigned salesperson, else whoever made the quotation; only a sales person or manager who is
+ * still active (never the owner). The order is read with the caller's session, so RLS decides who gets this far. The phone is
+ * a private column (034) that is printed on purpose: the service role reads that one name and number.
+ */
+export async function loadQuoteExtras(orderId: string): Promise<QuoteExtras> {
+  const supabase = await createClient();
+  const { data } = await supabase.from('orders_quotes').select('quoted_at, created_by, customer:customers(assigned_salesman_id)').eq('id', orderId).maybeSingle();
+  const row = data as unknown as { quoted_at: string | null; created_by: string | null; customer: { assigned_salesman_id: string | null } | null } | null;
+  if (!row) return { issuedAt: null, contact: null };
+
+  const ids = [row.customer?.assigned_salesman_id, row.created_by].filter((id): id is string => Boolean(id));
+  let contact: QuoteExtras['contact'] = null;
+  if (ids.length) {
+    const { data: people, error } = await createAdminClient().from('profiles').select('id, full_name, phone, role, is_active').in('id', ids);
+    if (error) console.error('[orders] quotation contact', error.message);
+    const person = ids.map((id) => (people ?? []).find((p) => p.id === id)).find((p) => p?.is_active && (p.role === 'sales_staff' || p.role === 'manager'));
+    if (person) contact = { name: person.full_name as string, phone: (person.phone as string | null) ?? '' };
+  }
+  return { issuedAt: row.quoted_at, contact };
 }
 
 /* ----------------------------------------------------------------------------- the open draft */

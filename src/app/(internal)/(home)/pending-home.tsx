@@ -27,7 +27,7 @@ export function PendingBanner({ counts }: { counts: PendingCounts }) {
         </div>
       </div>
       <Link href="/pending" className={cn(buttonVariants(), 'sm:shrink-0')}>
-        Review & Upload <ArrowRight aria-hidden />
+        Open Pending <ArrowRight aria-hidden />
       </Link>
     </section>
   );

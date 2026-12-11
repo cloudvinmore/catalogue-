@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { PhotoPicker, type PickedPhoto } from '@/components/complaints/photo-picker';
+import { Sheet } from '@/components/sheet';
 import { Button } from '@/components/ui/button';
 import { Field, Select, Textarea } from '@/components/ui/form';
 import { COMPLAINT_DECISIONS, DECISION_LABEL, RECOMMENDATIONS, RECOMMENDATION_LABEL, needsPickup, type ComplaintDecision, type Recommendation } from '@/lib/complaints/shared';
@@ -105,10 +106,17 @@ export function DecisionPanel({ id, suggested }: { id: string; suggested: Recomm
   const [message, setMessage] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  // A decision cannot be taken back, so it is asked once more before anything is sent.
+  const [asking, setAsking] = useState<'APPROVE' | 'REJECT' | null>(null);
 
-  function run(outcome: 'APPROVE' | 'REJECT') {
+  function ask(outcome: 'APPROVE' | 'REJECT') {
     setError(null);
     if (outcome === 'APPROVE' && !decision) return setError('Pick a decision first.');
+    setAsking(outcome);
+  }
+
+  function run(outcome: 'APPROVE' | 'REJECT') {
+    setAsking(null);
     start(async () => {
       const r = await decideComplaint(outcome === 'APPROVE' ? { id, outcome, decision: decision as ComplaintDecision, message } : { id, outcome, message });
       if (!r.ok) return setError(r.error);
@@ -133,13 +141,35 @@ export function DecisionPanel({ id, suggested }: { id: string; suggested: Recomm
       </Field>
       <Err text={error} />
       <div className="flex flex-wrap gap-2">
-        <Button size="lg" disabled={pending} onClick={() => run('APPROVE')}>
-          Approve
+        <Button size="lg" disabled={pending} onClick={() => ask('APPROVE')}>
+          {pending ? 'Saving…' : 'Approve'}
         </Button>
-        <Button size="lg" variant="outline" disabled={pending} onClick={() => run('REJECT')}>
+        <Button size="lg" variant="outline" disabled={pending} onClick={() => ask('REJECT')}>
           Do not approve
         </Button>
       </div>
+      <Sheet
+        open={asking !== null}
+        onClose={() => setAsking(null)}
+        title={asking === 'REJECT' ? 'Do not approve this complaint?' : 'Approve this complaint?'}
+        note="The dealer sees the result at once. It cannot be changed afterwards."
+        focusField={false}
+      >
+        {asking === 'APPROVE' && decision ? (
+          <p className="text-sm">
+            Decision: <span className="font-semibold">{DECISION_LABEL[decision]}</span>
+            {needsPickup(decision) ? '. The dealer gets a pickup QR.' : ''}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap gap-2">
+          <Button size="lg" onClick={() => asking && run(asking)}>
+            {asking === 'REJECT' ? 'Yes, do not approve' : 'Yes, approve'}
+          </Button>
+          <Button size="lg" variant="outline" onClick={() => setAsking(null)}>
+            Go back
+          </Button>
+        </div>
+      </Sheet>
     </div>
   );
 }

@@ -1,6 +1,5 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { PhotoPicker, type PickedPhoto } from '@/components/complaints/photo-picker';
 import { Button } from '@/components/ui/button';
@@ -8,8 +7,8 @@ import { SuccessNotice } from '@/components/ui/notice';
 import { removeComplaintFiles, uploadComplaintFile } from '@/lib/complaints/upload';
 import { confirmPickup } from '../actions';
 
-export function ConfirmPickup({ token }: { token: string }) {
-  const router = useRouter();
+/** `open` is false once the code is used or inactive; whoever just confirmed here still sees their own confirmation. */
+export function ConfirmPickup({ token, open, closedNote }: { token: string; open: boolean; closedNote: string }) {
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -17,7 +16,14 @@ export function ConfirmPickup({ token }: { token: string }) {
 
   if (done) {
     return (
-      <SuccessNotice title={`${done} picked up`} actions={<Button onClick={() => router.push('/pickup')}>Scan another</Button>} />
+      <SuccessNotice title={`Pickup confirmed: ${done}`}>The goods are marked as collected.</SuccessNotice>
+    );
+  }
+  if (!open && !pending) {
+    return (
+      <p role="status" className="rounded-card bg-tint p-3 text-sm">
+        {closedNote}
+      </p>
     );
   }
 

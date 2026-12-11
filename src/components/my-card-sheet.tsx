@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import QRCode from 'qrcode';
 import { Loader2, X } from 'lucide-react';
-import { getMyCardLink } from '@/app/(internal)/customers/actions';
 import { Avatar } from '@/components/avatar';
+
+/** The signed-in person's card link as the account menu has it: loading while both are null. */
+export type CardLink = { url: string | null; error: string | null };
 
 /**
  * "Show my card": the salesperson's public card (`/id/<token>`) as one large QR, full screen on `scrim`, for a contact
@@ -12,28 +14,13 @@ import { Avatar } from '@/components/avatar';
  * link: nothing here points into the app. Opened from the account menu, never for the owner, Digital Marketing, the
  * driver or in Present mode (`sharesOwnCard`; `getMyCardLink` refuses them again on the server).
  */
-export function MyCardSheet({ fullName, detail, avatarUrl, onClose }: { fullName: string; detail: string | null; avatarUrl: string | null; onClose: () => void }) {
+export function MyCardSheet({ fullName, detail, avatarUrl, link, onClose }: { fullName: string; detail: string | null; avatarUrl: string | null; link: CardLink; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [url, setUrl] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { url, error } = link;
 
   useLayoutEffect(() => {
     const el = dialog.current;
     if (el && !el.open) el.showModal();
-  }, []);
-
-  useEffect(() => {
-    let live = true;
-    getMyCardLink()
-      .then((res) => {
-        if (!live) return;
-        if (res.ok) setUrl(res.data.url);
-        else setError(res.error);
-      })
-      .catch(() => live && setError(navigator.onLine ? 'Your card could not be loaded. Try again.' : 'You appear offline. Your card needs a connection.'));
-    return () => {
-      live = false;
-    };
   }, []);
 
   return (

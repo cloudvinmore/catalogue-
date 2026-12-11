@@ -10,7 +10,6 @@ import { ErrorNotice } from '@/components/ui/notice';
 import { requireRole } from '@/lib/auth/session';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
 import { CHANNEL_LABEL, SEGMENTS, SEGMENT_LABEL, SESSION_BRANDS, SESSION_BRAND_LABEL, VISIT_CHANNELS } from '@/lib/customer-shared';
-import { formatINR } from '@/lib/money';
 import {
   AUDIT_ACTIONS,
   AUDIT_ACTION_LABEL,
@@ -24,7 +23,6 @@ import {
   type Scoreboard,
 } from '@/lib/scoreboard';
 import { cn } from '@/lib/utils';
-import { CopySummary } from './copy-summary';
 import { DateControls } from './date-controls';
 
 export const metadata: Metadata = { title: 'Scoreboard & Audit' };
@@ -32,7 +30,6 @@ export const dynamic = 'force-dynamic';
 
 const dayName = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' });
 const stamp = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Kolkata' });
-const whole = (n: number) => formatINR(Math.round(n), { whole: true });
 
 type Search = AuditFilters & { tab?: string };
 
@@ -71,10 +68,7 @@ async function BoardTab({ asked }: { asked?: string }) {
   return (
     <div className="flex flex-col gap-5">
       <DateControls date={date} today={today} yesterday={yesterday} />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">{day}, India time</p>
-        {board && split ? <CopySummary text={summaryText(day, board, split)} label={date === today ? "Copy today's summary" : 'Copy summary'} /> : null}
-      </div>
+      <p className="text-sm text-muted">{day}, India time</p>
       {board ? <Board board={board} split={split} /> : <ErrorNotice title="The scoreboard could not be loaded">{NOT_LOADED}</ErrorNotice>}
     </div>
   );
@@ -91,26 +85,6 @@ function splitRows(board: Scoreboard, split: DaySplit) {
     segments: SEGMENTS.map((k) => [SEGMENT_LABEL[k], split.segments[k]] as const),
     brands: SESSION_BRANDS.map((b) => [SESSION_BRAND_LABEL[b], split.brands[b]] as const),
   };
-}
-
-/** Plain text for WhatsApp. Counts, model names and codes only: never an amount, a customer name or a phone number. */
-function summaryText(day: string, board: Scoreboard, split: DaySplit): string {
-  const rows = splitRows(board, split);
-  const line = (list: readonly (readonly [string, number])[]) => list.map(([label, n]) => `${label} ${n}`).join(', ');
-  const models = board.topProducts.slice(0, 5).map((p, i) => `${i + 1}. ${p.name} (${p.sku})`);
-  return [
-    `INDFURN, ${day}`,
-    '',
-    `Visits: ${board.summary.totalVisits}`,
-    `By channel: ${line(rows.channels)}`,
-    `By customer type: ${line(rows.segments)}`,
-    `By catalogue: ${line(rows.brands)}`,
-    '',
-    'Top models:',
-    ...(models.length ? models : ['None yet']),
-    '',
-    `${followUpLabel(board.date)}: ${split.followUpsNextDay}`,
-  ].join('\n');
 }
 
 function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
@@ -143,11 +117,10 @@ function Board({ board, split }: { board: Scoreboard; split: DaySplit | null }) 
   const s = board.summary;
   return (
     <>
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {/* Locked PIs and their value are not shown: PI locking was retired (028), so both would read zero for ever. */}
+      <dl className="grid grid-cols-2 gap-3">
         <Tile label="Total visits" value={String(s.totalVisits)} note={`Showroom ${s.showroomVisits} · Phone ${s.phoneVisits} · Expo ${s.expoVisits} · Field ${s.fieldVisits}`} />
         <Tile label="Quotations" value={String(s.quotationsCount)} />
-        <Tile label="Locked PIs" value={String(s.lockedPiCount)} />
-        <Tile label="Locked PI value" value={whole(s.lockedPiValue)} note="Including GST" />
       </dl>
 
       {split ? (
@@ -171,7 +144,7 @@ function Board({ board, split }: { board: Scoreboard; split: DaySplit | null }) 
           {board.leaderboard.length ? (
             <ol className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
               {board.leaderboard.map((row, i) => {
-                const idle = !row.visitsCount && !row.quotationsCount && !row.lockedPiCount;
+                const idle = !row.visitsCount && !row.quotationsCount;
                 return (
                   <li key={row.staffId} className="flex flex-col gap-2.5 px-4 py-3.5 sm:flex-row sm:items-center sm:gap-4 sm:px-5">
                     <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -183,11 +156,9 @@ function Board({ board, split }: { board: Scoreboard; split: DaySplit | null }) 
                         </p>
                       </div>
                     </div>
-                    <dl className="grid grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,2fr)] gap-2 pl-9 text-right sm:w-[22rem] sm:shrink-0 sm:pl-0">
+                    <dl className="grid grid-cols-2 gap-2 pl-9 text-right sm:w-40 sm:shrink-0 sm:pl-0">
                       <Figure label="Visits" value={String(row.visitsCount)} />
                       <Figure label="Quotes" value={String(row.quotationsCount)} />
-                      <Figure label="Locked PIs" value={String(row.lockedPiCount)} />
-                      <Figure label="₹ Closed" value={whole(row.lockedPiValue)} strong />
                     </dl>
                   </li>
                 );
@@ -234,11 +205,11 @@ function Board({ board, split }: { board: Scoreboard; split: DaySplit | null }) 
   );
 }
 
-function Figure({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+function Figure({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
       <dt className="truncate text-[11px] text-muted">{label}</dt>
-      <dd className={cn('truncate text-sm tabular-nums', strong ? 'font-bold text-ink' : 'font-medium text-ink-2')}>{value}</dd>
+      <dd className="truncate text-sm font-medium text-ink-2 tabular-nums">{value}</dd>
     </div>
   );
 }

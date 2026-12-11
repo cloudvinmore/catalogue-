@@ -42,7 +42,7 @@ const FILTER_ROLE: Record<Exclude<RoleFilter, 'All'>, InternalRole> = {
   Sales: 'sales_staff',
   'Digital Marketing': 'marketing_staff',
 };
-const FIRST_SIGN_IN_NOTE = 'In production, staff will be prompted to choose their own personal password on first sign-in.';
+const FIRST_SIGN_IN_NOTE = 'They choose their own password when they first sign in.';
 
 /** People a person can report to: managers and the owner. */
 const isLeader = (e: EmployeeRow) => e.role === 'manager' || e.role === 'super_admin';
@@ -438,7 +438,7 @@ function CreateEmployee({ adding, leaders, onDone }: { adding: Adding; leaders: 
                 upperCaseInput(e); // before React Hook Form reads the value
                 void codeField.onChange(e);
               }}
-              placeholder="IN1026"
+              placeholder="IN0000"
               autoCapitalize="characters"
               autoComplete="off"
               spellCheck={false}

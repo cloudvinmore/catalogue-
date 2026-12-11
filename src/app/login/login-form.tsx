@@ -46,7 +46,7 @@ export function LoginForm({ next }: { next: string }) {
     const value = normalizeEmployeeCode(raw);
     setLookupError(null);
     if (!EMPLOYEE_CODE_RE.test(value)) {
-      setLookupError('Enter your staff ID, for example IN1026 or VN1001.');
+      setLookupError('Enter your staff ID, for example IN0000.');
       return;
     }
     ask({ employee_code: value }, () => setLookupError(`No active staff account for ${value}. Check the ID or ask the admin.`));
@@ -151,7 +151,7 @@ export function LoginForm({ next }: { next: string }) {
               autoComplete="username"
               autoCapitalize="characters"
               spellCheck={false}
-              placeholder="IN1026"
+              placeholder="IN0000"
               value={code}
               onChange={(e) => {
                 setCode(upperCaseInput(e));

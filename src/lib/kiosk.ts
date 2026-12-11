@@ -157,7 +157,6 @@ async function completeProducts(view: BrandView | null, limit: number): Promise<
       return [
         {
           key: c.p.id,
-          sku: c.p.sku_code,
           name: c.p.name.trim(),
           brand,
           subBrand: c.p.sub_brand ?? null,
@@ -205,7 +204,7 @@ export async function getKioskSlides(view: BrandView | null = null): Promise<Kio
 
   const banners: KioskSlide[] = [];
   const seenUrls = new Set<string>();
-  const addCustom = (hero: Awaited<ReturnType<typeof getHeroBannerSlides>>, brand: Brand, prefix: string) => {
+  const addCustom = (hero: Awaited<ReturnType<typeof getHeroBannerSlides>>, brand: Brand | null, prefix: string) => {
     hero.slides.forEach((s, i) => {
       if (seenUrls.has(s.url)) return;
       seenUrls.add(s.url);
@@ -225,7 +224,7 @@ export async function getKioskSlides(view: BrandView | null = null): Promise<Kio
   // Brand pools first: All brands may repeat their banners, which then keep the brand's own label.
   addCustom(westlaHero, 'WESTLA', 'vesla');
   addCustom(wonderwoodHero, 'WONDERWOOD', 'wonderwud');
-  addCustom(bothHero, 'GENERAL', 'all');
+  addCustom(bothHero, null, 'all');
   addCustom(generalHero, 'GENERAL', 'general');
 
   const slides: KioskSlide[] = [];

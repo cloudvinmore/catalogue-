@@ -579,3 +579,14 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 ## Password open on step 2 of staff sign-in (UI only, 2026-12-10)
 - [x] `/login` keeps two steps (ID only, then password); step 2 shows the focused password box even with a passkey, Face ID / fingerprint above it; "Use password instead" removed. `/owner/login` is one screen and unchanged
 - [ ] On a real tablet and phone: Face ID unlock, a scanned ID card, password autofill
+
+## Pre-demo QA fixes (11 Dec 2026, no SQL)
+- [x] Dealer registration and pickup confirmation screens survive the page re-render
+- [x] Salesperson lists only people who handle customers; Edit details on the customer page
+- [x] Quotation PDF: validity date and salesperson name and phone
+- [x] Discount shown only once accepted; one-step confirm on complaint decisions; Show my card loaded ahead of the tap
+- [x] Scoreboard locked-PI figures removed; kiosk General filter, shared banner label, smaller phone QR; one-row phone shortlist bar; wording
+- [ ] Click through the changed screens on the deployed site (not browser-tested yet)
+- [x] Kiosk visitor QR removed; a resting mouse no longer pauses the show
+- [x] Scoreboard "Copy today's summary" removed
+- [x] Live demo records deleted (Kallayi, Veko, DL1001, 2 invites, product koko, 2 lookbooks); PI / DL / LB numbering restarts at 1

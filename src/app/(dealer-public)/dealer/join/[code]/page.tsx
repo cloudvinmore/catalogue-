@@ -6,7 +6,7 @@ import { isDealerRole } from '@/lib/auth/roles';
 import { buttonVariants } from '@/components/ui/button';
 import { DealerDoor } from '@/components/dealer/door';
 import { RegisterForm } from '@/components/dealer/register-form';
-import { INVITE_PROBLEM, peekInvite } from '@/lib/dealer/registration';
+import { INVITE_PROBLEM, peekInvite, registeredOnThisPhone } from '@/lib/dealer/registration';
 import { INVITE_CODE_LENGTH, normalizeInviteValue } from '@/lib/dealer/shared';
 
 export const metadata: Metadata = { title: 'Dealer invite', referrer: 'no-referrer' };
@@ -40,28 +40,33 @@ export default async function DealerJoinPage({ params }: { params: Promise<{ cod
 
   const code = normalizeInviteValue(raw, INVITE_CODE_LENGTH);
   const invite = code ? await peekInvite(code) : ({ state: 'invalid' } as const);
-  if (!code || invite.state !== 'open') {
-    return (
-      <DealerDoor>
-        <Notice title="Invite not available">{INVITE_PROBLEM[invite.state === 'open' ? 'invalid' : invite.state]}</Notice>
-      </DealerDoor>
-    );
-  }
+  const open = code && invite.state === 'open' ? invite : null;
+  const registered = code && invite.state === 'used' ? await registeredOnThisPhone(code) : null;
 
+  // One tree for every state of the invite: see RegisterForm.
   return (
     <DealerDoor
       footer={
-        <div className="mt-5 rounded-card border border-line bg-surface p-4 text-sm text-ink-2">
-          <p className="text-pretty">
-            Using an iPhone or iPad? Add this app to your Home Screen first, open it there, choose “I have an invite code” and enter:
-          </p>
-          <p className="mt-2 text-center text-lg font-semibold tracking-[0.18em] text-ink tabular-nums select-all" translate="no">
-            {code.slice(0, 5)}-{code.slice(5)}
-          </p>
-        </div>
+        open && code ? (
+          <div className="mt-5 rounded-card border border-line bg-surface p-4 text-sm text-ink-2">
+            <p className="text-pretty">
+              Using an iPhone or iPad? Add this app to your Home Screen first, open it there, choose “I have an invite code” and enter:
+            </p>
+            <p className="mt-2 text-center text-lg font-semibold tracking-[0.18em] text-ink tabular-nums select-all" translate="no">
+              {code.slice(0, 5)}-{code.slice(5)}
+            </p>
+          </div>
+        ) : null
       }
     >
-      <RegisterForm code={code} kind={invite.kind} firm={invite.firm} name={invite.name} />
+      <RegisterForm
+        code={code ?? ''}
+        kind={open?.kind ?? 'OWNER'}
+        firm={open?.firm ?? ''}
+        name={open?.name ?? ''}
+        registered={registered}
+        closed={open ? null : <Notice title="Invite not available">{INVITE_PROBLEM[invite.state === 'open' ? 'invalid' : invite.state]}</Notice>}
+      />
     </DealerDoor>
   );
 }

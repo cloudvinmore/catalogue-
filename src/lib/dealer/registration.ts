@@ -39,6 +39,28 @@ export async function peekInvite(code: string): Promise<InviteState> {
   return { state: 'open', kind: data.kind as InviteKind, firm: data.firm_name ?? '', name: data.contact_name ?? '' };
 }
 
+/**
+ * A used invite opened again on the very phone that redeemed it (a reload right after registering): that login's Dealer ID and
+ * where it stands, so the confirmation is never lost. Anyone else, or an already activated login, gets null.
+ */
+export async function registeredOnThisPhone(code: string): Promise<{ kind: InviteKind; dealerCode: string; approved: boolean } | null> {
+  const cookie = await readDeviceKey();
+  if (!cookie) return null;
+  const admin = createAdminClient();
+  const { data: invite } = await admin.from('dealer_invites').select('kind, profile_id, used_at').eq('code_hash', hashInviteCode(code)).maybeSingle();
+  if (!invite?.used_at || !invite.profile_id) return null;
+  const { data: device } = await admin.from('staff_devices').select('kind, profile_id, revoked_at').eq('key_hash', hashDeviceKey(cookie)).maybeSingle();
+  if (!device || device.kind !== 'dealer' || device.revoked_at || device.profile_id !== invite.profile_id) return null;
+  const { data: profile } = await admin
+    .from('profiles')
+    .select('employee_code, is_active, approval_status, activated_at, dealer_orgs!profiles_dealer_org_id_fkey(status)')
+    .eq('id', invite.profile_id)
+    .maybeSingle();
+  if (!profile?.is_active || profile.activated_at || !['PENDING', 'APPROVED'].includes(profile.approval_status)) return null;
+  const org = profile.dealer_orgs as unknown as { status: string } | null;
+  return { kind: invite.kind as InviteKind, dealerCode: profile.employee_code, approved: profile.approval_status === 'APPROVED' && org?.status === 'ACTIVE' };
+}
+
 export type Redeemed = { ok: true; kind: InviteKind; dealerCode: string; approved: boolean } | { ok: false; error: string };
 
 const OTHER_ACCOUNT = 'This phone is already registered to another INDFURN account. Open the invite on your own phone.';

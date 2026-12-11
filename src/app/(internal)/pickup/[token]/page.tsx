@@ -46,13 +46,8 @@ export default async function PickupTokenPage({ params }: { params: Promise<{ to
               <dt className="text-muted">Collect for</dt>
               <dd>{DECISION_LABEL[info.decision]}</dd>
             </dl>
-            {ready ? (
-              <ConfirmPickup token={token} />
-            ) : (
-              <p role="status" className="rounded-card bg-tint p-3 text-sm">
-                {info.picked_up_at ? 'This pickup was already confirmed. A code works once.' : 'This code is not active.'}
-              </p>
-            )}
+            {/* always rendered: confirming re-renders this page, which must not replace the "Pickup confirmed" screen */}
+            <ConfirmPickup token={token} open={ready} closedNote={info.picked_up_at ? 'This pickup was already confirmed. A code works once.' : 'This code is not active.'} />
           </CardContent>
         </Card>
       )}

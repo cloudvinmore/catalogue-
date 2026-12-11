@@ -380,7 +380,7 @@ export function LookbookBuilder({
                     <p className="truncate text-sm font-semibold text-ink">{p.name}</p>
                     <p className="truncate text-xs text-muted tabular-nums">
                       {formatBrandLabel(p.brand)} · {p.sku_code}
-                      {p.swatches.length ? ` · ${p.swatches.length} finishes` : ''}
+                      {p.swatches.length ? ` · ${p.swatches.length} ${p.swatches.length === 1 ? 'finish' : 'finishes'}` : ''}
                     </p>
                   </div>
                   <Button type="button" size="sm" variant="outline" disabled={full} onClick={() => addItem(toSelected(p))} className="shrink-0">

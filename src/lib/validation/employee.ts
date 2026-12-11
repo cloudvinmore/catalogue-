@@ -85,7 +85,7 @@ export const permissionsSchema = z
 export const managerId = z.union([z.string().uuid(), z.literal('')]).default('');
 
 export const employeeSchema = z.object({
-  employee_code: z.string().trim().toUpperCase().regex(EMPLOYEE_CODE_RE, 'Like IN1026 or EMP-014 (letters, numbers, dash)'),
+  employee_code: z.string().trim().toUpperCase().regex(EMPLOYEE_CODE_RE, 'Like IN0000 or EMP-000 (letters, numbers, dash)'),
   full_name: z.string().trim().min(2, 'Enter the full name').max(100),
   phone: mobile,
   designation: z.string().trim().max(60).default(''),

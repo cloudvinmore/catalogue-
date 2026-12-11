@@ -1,6 +1,7 @@
 import 'server-only';
 import { createClient } from '@/lib/supabase/server';
 import { signPrivatePaths } from '@/lib/products';
+import { listSalesExecutives } from '@/lib/customers';
 import { CHANNEL_LABEL, type HealthStatus, type Segment, type VisitChannel } from '@/lib/customer-shared';
 
 export type LeadRow = {
@@ -60,10 +61,10 @@ export async function listLeads(f: LeadFilters): Promise<{ rows: LeadRow[]; tags
   if (f.health && HEALTHS.includes(f.health)) q = q.eq('gst_health_status', f.health as HealthStatus);
   if (f.salesman && /^[0-9a-f-]{36}$/i.test(f.salesman)) q = q.eq('assigned_salesman_id', f.salesman);
 
-  const [{ data, error }, { data: tagRows }, { data: people }] = await Promise.all([
+  const [{ data, error }, { data: tagRows }, people] = await Promise.all([
     q,
     supabase.from('customer_visits').select('event_tag').limit(5000),
-    supabase.from('profiles').select('id, full_name').eq('role', 'sales_staff').eq('is_active', true).order('full_name'),
+    listSalesExecutives(),
   ]);
   if (error) throw new Error(error.message);
   const customers = (data ?? []) as unknown as Record<string, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -119,7 +120,7 @@ export async function listLeads(f: LeadFilters): Promise<{ rows: LeadRow[]; tags
   return {
     rows,
     tags: [...new Set((tagRows ?? []).map((r) => r.event_tag as string))].sort(),
-    salesmen: (people ?? []) as { id: string; full_name: string }[],
+    salesmen: people,
     truncated,
   };
 }
