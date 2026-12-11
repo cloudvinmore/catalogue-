@@ -168,10 +168,13 @@ export function heroStageHeight(bp: HeroBreakpoint, width: number, viewportH: nu
   return Math.min(max, Math.max(f.minH, width / f.aspect));
 }
 
-/** CSS variables the hero stage reads: `--hero-ar-*`, `--hero-min-*`, `--hero-max-*` on phone and tablet, a height and floor on desktop. */
-export function heroFrameVars(): Record<string, string> {
+/**
+ * CSS variables the hero stage reads: `--hero-ar-*`, `--hero-min-*`, `--hero-max-*` on phone and tablet, a height and floor on desktop.
+ * `headroom`: what else sits above the stage on the desktop first screen (the dealer Home's firm name).
+ */
+export function heroFrameVars(headroom = 0): Record<string, string> {
   const { minH, maxH } = FRAMES.desktop;
-  const room = `calc(100svh - ${DESKTOP_FIT.reserve}px)`;
+  const room = `calc(100svh - ${DESKTOP_FIT.reserve + headroom}px)`;
   const out: Record<string, string> = {
     '--hero-h-desktop': `min(${DESKTOP_FIT.share}svh, ${maxH}px, ${room})`,
     '--hero-min-desktop': `min(${minH}px, ${room})`,

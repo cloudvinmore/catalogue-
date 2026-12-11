@@ -9,15 +9,26 @@ import { cn } from '@/lib/utils';
 
 const exploreHref = (view: BrandView) => `/catalogue?brand=${view}`;
 
+/** What another Home may change. The staff Home passes none of it. */
+type HeroText = {
+  /** Where Explore goes. */
+  ctaHref?: string;
+  /** The link's words in the bar from 768px. */
+  ctaLabel?: string;
+  /** The heading and picture names, where the view's own name would be wrong (a firm with two of the three brands). */
+  title?: string;
+  headingAs?: 'h1' | 'h2';
+};
+
 /** Previous / next in the desktop bar: a 36px hairline circle with a 44px hit area. */
 const SLIDE_BUTTON =
   'press-sm hit-44 flex size-9 items-center justify-center rounded-full border border-line bg-surface text-ink hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
 /** The one control on the hero media on phones. From 768px the same link sits in the bar under the stage. */
-function ExplorePill({ view, className, label = 'Explore', solid = false }: { view: BrandView; className?: string; label?: string; solid?: boolean }) {
+function ExplorePill({ view, href, title, className, label = 'Explore', solid = false }: { view: BrandView; href?: string; title?: string; className?: string; label?: string; solid?: boolean }) {
   return (
     <Link
-      href={exploreHref(view)}
+      href={href ?? exploreHref(view)}
       className={cn(
         'press group/pill pointer-events-auto inline-flex h-11 items-center rounded-full px-5 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2',
         solid
@@ -26,7 +37,7 @@ function ExplorePill({ view, className, label = 'Explore', solid = false }: { vi
         className,
       )}
     >
-      {label} <span className="sr-only">{BRAND_VIEW_LABEL[view]}</span>
+      {label} <span className="sr-only">{title ?? BRAND_VIEW_LABEL[view]}</span>
       {solid ? <ArrowRight className="ml-1.5 size-3.5 transition-transform duration-200 group-hover/pill:translate-x-0.5 motion-reduce:transition-none" aria-hidden /> : null}
     </Link>
   );
@@ -36,10 +47,12 @@ function ExplorePill({ view, className, label = 'Explore', solid = false }: { vi
  * Home hero. With banners: the carousel below. Without: the brand's name set large in its own palette. Another pool's photo,
  * or a stock one, never stands in.
  */
-export function HomeHero({ view, slides, delayMs = 4500 }: { view: BrandView; slides: HeroSlide[]; delayMs?: number }) {
-  if (slides.length) return <HeroCarousel view={view} slides={slides} delayMs={delayMs} />;
+export function HomeHero({ view, slides, delayMs = 4500, headroom = 0, ...text }: { view: BrandView; slides: HeroSlide[]; delayMs?: number; headroom?: number } & HeroText) {
+  if (slides.length) return <HeroCarousel view={view} slides={slides} delayMs={delayMs} headroom={headroom} {...text} />;
   const copy = BRAND_VIEW_HERO[view];
-  const name = view === 'BOTH' ? 'INDFURN' : BRAND_VIEW_LABEL[view];
+  const name = text.title ?? (view === 'BOTH' ? 'INDFURN' : BRAND_VIEW_LABEL[view]);
+  const wordmark = view === 'BOTH' && !text.title;
+  const Heading = text.headingAs ?? 'h1';
   return (
     <section
       aria-labelledby="hero-h"
@@ -47,21 +60,22 @@ export function HomeHero({ view, slides, delayMs = 4500 }: { view: BrandView; sl
       className="relative flex min-h-[240px] flex-col justify-between gap-8 overflow-hidden rounded-gallery bg-primary p-6 text-on-primary md:min-h-[300px] md:p-10 xl:min-h-[420px] xl:p-14"
     >
       <div className="flex flex-col gap-3">
-        <h1 id="hero-h" className="flex flex-col gap-3">
+        <Heading id="hero-h" className="flex flex-col gap-3">
           <span
             translate="no"
             className={cn(
               'leading-[0.95] break-words',
-              view === 'BOTH' ? 'font-wordmark text-[34px] md:text-[54px] xl:text-[72px]' : 'font-display text-[52px] font-semibold md:text-[76px] xl:text-[104px]',
+              wordmark ? 'font-wordmark text-[34px] md:text-[54px] xl:text-[72px]' : 'font-display font-semibold',
+              !wordmark && (text.title ? 'text-[34px] md:text-[56px] xl:text-[72px]' : 'text-[52px] md:text-[76px] xl:text-[104px]'),
               view === 'WESTLA' && 'tracking-[0.2em] uppercase',
             )}
           >
             {name}
           </span>
           <span className="max-w-md text-[15px] font-medium text-balance md:text-lg">{copy.tagline ?? copy.headline}</span>
-        </h1>
+        </Heading>
       </div>
-      <ExplorePill view={view} className="self-end" />
+      <ExplorePill view={view} href={text.ctaHref} title={text.title} className="self-end" />
     </section>
   );
 }
@@ -80,11 +94,11 @@ export function HomeHero({ view, slides, delayMs = 4500 }: { view: BrandView; sl
  * plays, and nothing plays while the hero is scrolled away, the tab is hidden or the person asked for reduced motion (then the
  * poster still shows). Touch, drag and hover pause auto-advance.
  */
-function HeroCarousel({ view, slides, delayMs }: { view: BrandView; slides: HeroSlide[]; delayMs: number }) {
+function HeroCarousel({ view, slides, delayMs, headroom, ctaHref, ctaLabel = 'Explore collection', title, headingAs: Heading = 'h1' }: { view: BrandView; slides: HeroSlide[]; delayMs: number; headroom: number } & HeroText) {
   const total = slides.length;
-  const frameVars = heroFrameVars() as React.CSSProperties;
+  const frameVars = heroFrameVars(headroom) as React.CSSProperties;
   const safeDelay = clampBannerDelay(delayMs);
-  const name = view === 'BOTH' ? 'INDFURN' : BRAND_VIEW_LABEL[view];
+  const name = title ?? (view === 'BOTH' ? 'INDFURN' : BRAND_VIEW_LABEL[view]);
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [interactionTick, setInteractionTick] = useState(0);
@@ -229,7 +243,7 @@ function HeroCarousel({ view, slides, delayMs }: { view: BrandView; slides: Hero
     }
   };
 
-  const alt = (i: number) => `${BRAND_VIEW_LABEL[view]} showcase slide ${i + 1}`;
+  const alt = (i: number) => `${title ?? BRAND_VIEW_LABEL[view]} showcase slide ${i + 1}`;
 
   return (
     <section
@@ -336,7 +350,7 @@ function HeroCarousel({ view, slides, delayMs }: { view: BrandView; slides: Hero
           ) : (
             <span />
           )}
-          <ExplorePill view={view} />
+          <ExplorePill view={view} href={ctaHref} title={title} />
         </div>
 
         {/* Desktop: the media carries nothing at all. Controls, brand name and Explore sit in the bar below it. */}
@@ -368,10 +382,10 @@ function HeroCarousel({ view, slides, delayMs }: { view: BrandView; slides: Hero
             )}
           </span>
         ) : null}
-        <h1 id="hero-h" translate="no" className="sr-only min-w-0 font-display font-semibold tracking-[-0.01em] text-ink md:not-sr-only md:truncate md:text-[22px] md:leading-none">
+        <Heading id="hero-h" translate="no" className="sr-only min-w-0 font-display font-semibold tracking-[-0.01em] text-ink md:not-sr-only md:truncate md:text-[22px] md:leading-none">
           {name}
-          {view === 'BOTH' ? <span className="hidden xl:inline"> Collection</span> : null}
-        </h1>
+          {view === 'BOTH' && !title ? <span className="hidden xl:inline"> Collection</span> : null}
+        </Heading>
         {/* Below 1280px this wrapper is `contents`: the bar lays out exactly as if it were not there. */}
         <div className="contents xl:flex xl:shrink-0 xl:items-center xl:gap-5">
           {/* Desktop with a mouse or trackpad only (1280px and up, hover and fine pointer). Touch screens swipe. */}
@@ -388,7 +402,7 @@ function HeroCarousel({ view, slides, delayMs }: { view: BrandView; slides: Hero
               </button>
             </div>
           ) : null}
-          <ExplorePill view={view} label="Explore collection" solid className="hidden shrink-0 md:inline-flex" />
+          <ExplorePill view={view} href={ctaHref} title={title} label={ctaLabel} solid className="hidden shrink-0 md:inline-flex" />
         </div>
       </div>
     </section>

@@ -629,3 +629,9 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] "Enquiry list" renamed to Cart: Add to cart with quantity stepper, header badge, floating pill, rebuilt cart page (still price-free)
 - [x] typecheck, lint, build; layouts checked at 375 / 390 / 768 / 1280px on made-up data
 - [ ] After deploy, signed in on a phone: register a complaint with voice and photos, inspect and decide it, send and share a cart
+
+## Dealer Home redesign (2026-12-11, no SQL)
+- [x] Quiet header, brand-locked hero (the Home banners, only the firm's brands), brand cards with design counts, category chips
+- [x] New arrivals rail, Cart / Lookbook PDF / Complaints tiles, INDFURN contact card
+- [x] Banner brand rule checked on made-up settings (one, two and three brands, wrongly named uploads); typecheck, lint, build; layouts checked at 375 / 390 / 768 / 1280px on made-up data
+- [ ] After deploy, signed in on a phone: a one-brand dealer sees only that brand's banner (photo and video play), Hide prices removes every price, Lookbook PDF downloads

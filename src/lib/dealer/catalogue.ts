@@ -157,6 +157,18 @@ export async function dealerCategories(brand?: Brand | null): Promise<string[]> 
   return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([c]) => c);
 }
 
+/** How many designs of each of these brands this login can see. */
+export async function dealerBrandCounts(brands: Brand[]): Promise<Partial<Record<Brand, number>>> {
+  const supabase = await createClient();
+  const counts = await Promise.all(
+    brands.map(async (brand) => {
+      const { count } = await supabase.from('dealer_products').select('id', { count: 'exact', head: true }).eq('brand', brand);
+      return [brand, count ?? 0] as const;
+    }),
+  );
+  return Object.fromEntries(counts);
+}
+
 export async function getDealerProduct(viewer: DealerViewer, productId: string): Promise<DealerProduct | null> {
   if (!/^[0-9a-f-]{36}$/i.test(productId)) return null;
   const supabase = await createClient();

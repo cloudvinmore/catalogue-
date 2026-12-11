@@ -229,6 +229,11 @@ Each action has one obvious home per viewport:
 - **Password fields**: `PasswordInput` everywhere (eye / eye-off toggle on the right, 44px target, `aria-pressed`).
 - **Inputs**: 44px, 12px radius, `field` outline, `primary` focus ring at 14% opacity.
 - **Strips and sheets**: the account menu, sheets and install sheet float on `surface` with `shadow-float`.
+- **Dealer home** (`/dealer`): one quiet header (partner line, firm name in the display serif, the Hide / Show prices pill), then
+  the same hero as Home with the firm's own banners only ("Explore catalogue"; a two-brand firm's bar names both brands). Below it:
+  airy brand cards with design counts (2+ brands), one row of category chips, a snapping New arrivals rail (a mouse keeps its
+  scrollbar), three equal tiles (Cart, Lookbook PDF, Complaints, with a `CountBadge`) and the "Your INDFURN contact" card with
+  Call and WhatsApp. Chips and rail scroll edge to edge inside themselves; the page never scrolls sideways.
 - **Complaint tickets** (`complaints/complaint-list.tsx`, dealer and staff): one card per complaint. Token in tabular figures,
   `StatusPill` (tinted dot and word), a relative date; then a 64px product photo, the product, the firm and Dealer ID (staff only),
   two lines of the issue and small tags for a voice note and photos. Filters are one scrolling `PillLinks` row; Rejected sits under Closed.
