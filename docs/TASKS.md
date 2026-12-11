@@ -605,3 +605,8 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Six-clause dealer agreement, terms version 2 (every dealer accepts again)
 - [ ] Test on a real phone after deploy: password reveal, dock, lightbox watermark, activate and terms
 - [x] Owner decision (2026-12-11): dealer price stays owner-only and the markup range is unchanged; no migration
+
+## Faint dealer watermark and screenshot inspector (2026-12-11, no SQL)
+- [x] Watermark at 2.4% (black and white rows, no outline), starts with the login’s Dealer ID
+- [x] `/admin/dealers` "Inspect screenshot": local canvas, nothing uploaded
+- [ ] After deploy: screenshot a priced page on a phone, send it through WhatsApp and check the inspector reads it
