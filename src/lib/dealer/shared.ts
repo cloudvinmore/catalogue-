@@ -4,7 +4,7 @@ import { BRANDS, type Brand } from '@/lib/types';
 
 /**
  * The version of the legal documents (./legal-documents). Bump it when their wording changes: every dealer is then asked
- * to accept again before using the app. dealer_accept_terms (030) stores the number and takes 1 to 1000.
+ * to accept again before using the app. dealer_accept_terms (041) stores the number and takes 1 to 1000.
  */
 export const DEALER_TERMS_VERSION = 3;
 

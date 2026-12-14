@@ -12,13 +12,15 @@ function jump(e: React.MouseEvent<HTMLAnchorElement>, id: string) {
   heading.focus({ preventScroll: true });
 }
 
-function List({ items }: { items: { id: string; title: string }[] }) {
+type Item = { id: string; numeral: string; title: string };
+
+function List({ items }: { items: Item[] }) {
   return (
     <ol className="flex flex-col">
-      {items.map((item, i) => (
+      {items.map((item) => (
         <li key={item.id}>
           <a href={`#${item.id}`} onClick={(e) => jump(e, item.id)} className="grid min-h-11 grid-cols-[1.75rem_minmax(0,1fr)] content-center rounded-field px-2 py-2 text-[13px] leading-snug text-ink-2 hover:bg-tint hover:text-ink">
-            <span className="text-muted tabular-nums">{i + 1}.</span>
+            <span className="text-muted">{item.numeral}.</span>
             <span>{item.title}</span>
           </a>
         </li>
@@ -27,8 +29,8 @@ function List({ items }: { items: { id: string; title: string }[] }) {
   );
 }
 
-/** `rail` is the desktop contents column; `menu` is the collapsed "Jump to section" of a phone. */
-export function LegalContents({ items, variant }: { items: { id: string; title: string }[]; variant: 'rail' | 'menu' }) {
+/** `rail` is the desktop contents column; `menu` is the collapsed "Jump to part" of a phone. */
+export function LegalContents({ items, variant }: { items: Item[]; variant: 'rail' | 'menu' }) {
   if (variant === 'rail') {
     return (
       <nav aria-label="Contents" className="sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto">
@@ -40,7 +42,7 @@ export function LegalContents({ items, variant }: { items: { id: string; title: 
   return (
     <details className="group mt-5 rounded-field border border-line-strong print:hidden">
       <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-3.5 text-sm font-semibold [&::-webkit-details-marker]:hidden">
-        Jump to section
+        Jump to part
         <ChevronDown className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180" aria-hidden />
       </summary>
       <div className="border-t border-line p-1.5">

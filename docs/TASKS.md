@@ -698,3 +698,12 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] Paste the cloud SQL (or 041 alone) into the Supabase SQL Editor and deploy the app at the same time; read the check row (2, false, false, 1, 2)
 - [ ] After that: activate or re-accept with a test dealer and check one row appears
 - [ ] Counsel: does the privacy policy's "version and time of your acceptance" cover a kept history and fingerprint?
+
+## One Partner Agreement, layered consent (2026-12-14, no SQL)
+- [x] Three documents merged into one agreement in three parts (`/dealer/legal/agreement`, about 4 A4 pages); `/terms`, `/nda`, `/privacy` redirect to `#part-1` to `#part-3`
+- [x] Consent screen: four plain points, one link, no section numbers; Account and `/dealer/terms` show one "Partner Agreement" link
+- [x] 041 hashing unchanged in mechanism; the stored text is now the agreement, summary, tick sentence and record note. Terms version stays 3 (checked 2026-12-14: no dealer had accepted 3)
+- [ ] Deploy before any dealer accepts version 3. If one accepts the old three documents first, bump `DEALER_TERMS_VERSION` to 4
+- [x] Consent points shortened for phones; point 4 says "may lead to legal action", matching the agreement
+- [ ] Counsel / management: review the merged wording and confirm `LEGAL_ENTITY`
+- [ ] After deploy, on a real dealer phone: activate, open the agreement, Android back closes it with the tick kept, Print / Save PDF

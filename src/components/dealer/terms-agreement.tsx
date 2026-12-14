@@ -1,13 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { LegalDocumentList } from '@/components/dealer/legal-document-list';
+import { AgreementLink } from '@/components/dealer/agreement-link';
 import { LegalReader } from '@/components/dealer/legal-reader';
-import { ACCEPTANCE_RECORD_NOTE, LEGAL_SUMMARY, LEGAL_VERSION, acceptanceWording, isTeamPartnerId, type LegalSlug } from '@/lib/dealer/legal-documents';
+import { ACCEPTANCE_RECORD_NOTE, LEGAL_SUMMARY, LEGAL_VERSION, acceptanceWording, isTeamPartnerId } from '@/lib/dealer/legal-documents';
 import { cn } from '@/lib/utils';
 
 /*
- * The consent screen of the partner agreement: who is contracting, the four binding obligations, the three full documents
+ * The consent screen of the partner agreement: who it is for, four plain points, one row that opens the full agreement
  * and the electronic acceptance. Used on the activation screen and /dealer/terms, so both ask in the same words.
  */
 export function LegalConsent({
@@ -23,86 +23,71 @@ export function LegalConsent({
   partnerId: string;
   accepted: boolean;
   onAcceptedChange: (accepted: boolean) => void;
-  /** What closing a document goes back to. */
+  /** What closing the agreement goes back to. */
   returnLabel: string;
   headingRef?: React.Ref<HTMLHeadingElement>;
   /** The button (and any error) under the tick. */
   children: React.ReactNode;
 }) {
-  const [reading, setReading] = useState<LegalSlug | null>(null);
+  const [reading, setReading] = useState(false);
   const wording = acceptanceWording(isTeamPartnerId(partnerId));
-  const [first, second, third] = wording.names;
-  const party: [string, string][] = [
-    ['Firm name', firm],
-    ['Partner ID', partnerId],
-    ['Agreement version', LEGAL_VERSION],
-  ];
 
   return (
     <>
       <div className="overflow-hidden rounded-card border border-line bg-surface shadow-contact">
-        <header className="px-5 pt-7 pb-5 sm:px-8">
-          <p className="micro text-muted">INDFURN · Partner legal agreement</p>
-          <h1 ref={headingRef} tabIndex={-1} className="mt-2.5 font-display text-[30px] leading-[1.15] font-semibold text-balance focus:outline-none sm:text-[34px]">
-            Review &amp; Accept Partner Agreement
+        <header className="px-5 pt-6 pb-4 sm:px-8 sm:pt-7">
+          <p className="micro text-muted">INDFURN · Partner agreement</p>
+          <h1 ref={headingRef} tabIndex={-1} className="mt-2 font-display text-[32px] leading-[1.15] font-semibold text-balance focus:outline-none sm:text-[36px]">
+            Before you continue
           </h1>
         </header>
 
-        <section aria-labelledby="party-h" className="border-y border-line bg-paper/60 px-5 py-4 sm:px-8">
-          <h2 id="party-h" className="micro text-muted">
-            Contracting party
-          </h2>
-          <dl className="mt-2.5 grid gap-x-6 gap-y-2.5 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-            {party.map(([label, value]) => (
-              <div key={label} className="flex items-baseline justify-between gap-4 sm:flex-col sm:justify-start sm:gap-0.5">
-                <dt className="shrink-0 text-xs text-muted">{label}</dt>
-                <dd className="min-w-0 text-right text-sm font-semibold break-words tabular-nums sm:text-left">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-y border-line bg-paper/60 px-5 py-3 text-[13px] sm:px-8">
+          <p className="min-w-0 break-words text-muted">
+            Prepared for <span className="font-semibold text-ink">{firm}</span> ·{' '}
+            <span className="font-semibold whitespace-nowrap text-ink tabular-nums" translate="no">
+              {partnerId}
+            </span>
+          </p>
+          <p className="text-muted tabular-nums">Version {LEGAL_VERSION}</p>
+        </div>
 
-        <section aria-labelledby="summary-h" className="px-5 pt-5 sm:px-8">
-          <h2 id="summary-h" className="text-sm font-bold">
-            Summary of binding obligations
-          </h2>
-          <ol className="mt-1 divide-y divide-line">
-            {LEGAL_SUMMARY.map((point) => (
-              <li key={point.numeral} className="grid grid-cols-[2.25rem_minmax(0,1fr)] py-4">
-                <span className="font-display text-lg leading-6 font-semibold text-gold-ink">{point.numeral}.</span>
-                <div className="max-w-[62ch]">
-                  <h3 className="text-sm leading-6 font-bold">{point.title}</h3>
-                  <p className="mt-1 text-sm leading-[1.7] text-ink-2">{point.text}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </section>
+        <ul className="divide-y divide-line px-5 sm:px-8">
+          {LEGAL_SUMMARY.map((point) => (
+            <li key={point.title} className="py-3.5">
+              <h2 className="text-sm leading-6 font-bold">{point.title}</h2>
+              <p className="mt-0.5 text-sm leading-relaxed text-pretty text-ink-2">{point.text}</p>
+              {point.note ? <p className="mt-1 text-[13px] leading-relaxed text-pretty text-muted">{point.note}</p> : null}
+            </li>
+          ))}
+        </ul>
 
-        <section aria-labelledby="documents-h" className="border-t border-line px-5 pt-5 pb-2 sm:px-8">
-          <h2 id="documents-h" className="text-sm font-bold">
-            Full legal documents
-          </h2>
-          <LegalDocumentList onOpen={setReading} />
-        </section>
+        <div className="border-t border-line px-5 py-3 sm:px-8">
+          <AgreementLink
+            label="Read full Partner Agreement"
+            detail="Terms of access, confidentiality (NDA) & privacy"
+            onOpen={() => setReading(true)}
+            className="press rounded-field border border-line-strong px-3.5"
+          />
+        </div>
 
         <div className="flex flex-col gap-3 border-t border-line bg-paper/60 p-5 sm:px-8 sm:py-6">
           {/* The whole row is the target, and its edge says it is ticked. */}
-          <label className={cn('press flex min-h-14 cursor-pointer items-start gap-3 rounded-field border bg-surface p-3.5 text-sm leading-[1.65] text-pretty', accepted ? 'border-primary' : 'border-field')}>
+          <label className={cn('press flex min-h-14 cursor-pointer items-start gap-3 rounded-field border bg-surface p-3.5 text-sm leading-relaxed text-pretty', accepted ? 'border-primary' : 'border-field')}>
             <input type="checkbox" name="accept" checked={accepted} onChange={(e) => onAcceptedChange(e.target.checked)} aria-describedby="acceptance-record" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" />
-            <span>
+            <span className="min-w-0 break-words">
               {wording.before}
-              <strong className="font-semibold">{first}</strong>, the <strong className="font-semibold">{second}</strong>, and the <strong className="font-semibold">{third}</strong>
+              <strong className="font-semibold">{firm}</strong>
               {wording.after}
             </span>
           </label>
-          <p id="acceptance-record" className="text-[13px] leading-relaxed text-muted">
+          <p id="acceptance-record" className="text-[13px] leading-relaxed text-pretty text-muted">
             {ACCEPTANCE_RECORD_NOTE}
           </p>
           {children}
         </div>
       </div>
-      <LegalReader slug={reading} onSelect={setReading} onClose={() => setReading(null)} returnLabel={returnLabel} />
+      <LegalReader open={reading} onClose={() => setReading(false)} returnLabel={returnLabel} />
     </>
   );
 }

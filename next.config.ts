@@ -57,6 +57,14 @@ const nextConfig: NextConfig = {
     // 25 MB hero banner video on its way to the local Supabase. Real Supabase is reached directly by the browser, so production keeps the default.
     ...(localSupabase ? { middlewareClientMaxBodySize: '26mb' as const } : {}),
   },
+  // The partner legal framework was three pages before it became one agreement in three parts; old links still land.
+  async redirects() {
+    return [
+      { source: '/dealer/legal/terms', destination: '/dealer/legal/agreement#part-1', permanent: false },
+      { source: '/dealer/legal/nda', destination: '/dealer/legal/agreement#part-2', permanent: false },
+      { source: '/dealer/legal/privacy', destination: '/dealer/legal/agreement#part-3', permanent: false },
+    ];
+  },
   async rewrites() {
     return localSupabase ? [{ source: '/api/local-supabase/:path*', destination: `${localSupabase}/:path*` }] : [];
   },

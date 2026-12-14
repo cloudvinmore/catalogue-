@@ -4,16 +4,19 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { createClient } from '@/lib/supabase/server';
-import { ACCEPTANCE_RECORD_NOTE, LEGAL_DOCUMENTS, LEGAL_SUMMARY, acceptanceWording, isTeamPartnerId } from './legal-documents';
+import { ACCEPTANCE_RECORD_NOTE, LEGAL_SUMMARY, PARTNER_AGREEMENT, acceptanceWording, isTeamPartnerId } from './legal-documents';
 import { DEALER_TERMS_VERSION } from './shared';
 
 export const AGREEMENT_CHANGED = 'The agreement has changed since this page opened. Reload the page and read it again.';
 
-/** Everything the consent screen binds: the three documents, the summary, the tick-box sentence and the note under it. */
+/**
+ * Everything the consent screen binds: the Partner Agreement, the summary, the tick-box sentence and the note under it.
+ * The sentence is kept without the firm's name, which the acceptance row itself records.
+ */
 function agreementText(partnerId: string): string {
   return JSON.stringify({
     version: DEALER_TERMS_VERSION,
-    documents: LEGAL_DOCUMENTS,
+    agreement: PARTNER_AGREEMENT,
     summary: LEGAL_SUMMARY,
     consent: acceptanceWording(isTeamPartnerId(partnerId)),
     recordNote: ACCEPTANCE_RECORD_NOTE,

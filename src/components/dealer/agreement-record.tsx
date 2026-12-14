@@ -1,9 +1,9 @@
-import { LegalDocumentList } from '@/components/dealer/legal-document-list';
+import { AgreementLink } from '@/components/dealer/agreement-link';
 import { LEGAL_VERSION } from '@/lib/dealer/legal-documents';
 
 const stamp = new Intl.DateTimeFormat('en-IN', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Asia/Kolkata' });
 
-/** The accepted agreement as a record (/dealer/terms and /dealer/account), with the three documents to read or print. */
+/** The accepted agreement as a record (/dealer/terms and /dealer/account), with the agreement itself to read or print. */
 export function AgreementRecord({ firm, partnerId, acceptedAt, from }: { firm: string; partnerId: string; acceptedAt: string | null; from: 'terms' | 'account' }) {
   const rows: [string, string][] = [
     ['Agreement version', LEGAL_VERSION],
@@ -24,7 +24,7 @@ export function AgreementRecord({ firm, partnerId, acceptedAt, from }: { firm: s
           </div>
         ))}
       </dl>
-      <LegalDocumentList from={from} className="px-5" />
+      <AgreementLink label="Partner Agreement" detail="Read, print or save as PDF" from={from} className="px-5" />
     </section>
   );
 }

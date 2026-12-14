@@ -1,35 +1,33 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { LegalContents } from '@/components/dealer/legal-contents';
-import { LegalDocumentBody, LegalTabs, legalSectionId } from '@/components/dealer/legal-document-view';
-import { legalDocument, type LegalSlug } from '@/lib/dealer/legal-documents';
+import { AgreementBody, agreementContents } from '@/components/dealer/legal-document-view';
+import { PARTNER_AGREEMENT } from '@/lib/dealer/legal-documents';
 
 /**
- * A full document over the consent screen: full screen on a phone, a slide-over from 1024px. A native modal <dialog>, so
- * nothing underneath unmounts (the tick and the step survive), and Escape, the close button or Android's back closes it.
+ * The full agreement over the consent screen: full screen on a phone, a slide-over from 1024px. A native modal <dialog>,
+ * so nothing underneath unmounts (the tick and the step survive), and Escape, the close button or Android's back closes it.
  */
-export function LegalReader({ slug, onSelect, onClose, returnLabel }: { slug: LegalSlug | null; onSelect: (slug: LegalSlug) => void; onClose: () => void; returnLabel: string }) {
+export function LegalReader({ open, onClose, returnLabel }: { open: boolean; onClose: () => void; returnLabel: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  // Kept while the dialog closes, so it does not leave empty.
-  const [shown, setShown] = useState<LegalSlug>('terms');
-  if (slug && slug !== shown) setShown(slug);
-  const doc = legalDocument(slug ?? shown)!;
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (slug && !dialog.open) dialog.showModal();
-    else if (!slug && dialog.open) dialog.close();
-    scroller.current?.scrollTo({ top: 0 });
-  }, [slug]);
+    if (open && !dialog.open) {
+      dialog.showModal();
+      // Always from the top, and only once shown: a hidden box cannot be scrolled.
+      scroller.current?.scrollTo({ top: 0 });
+    } else if (!open && dialog.open) dialog.close();
+  }, [open]);
 
   return (
     <dialog
       ref={ref}
-      aria-label={doc.title}
+      aria-label={PARTNER_AGREEMENT.title}
       // Escape and Android's back arrive here. The event is queued, so ignore one that lands after a reopen.
       onClose={() => {
         if (!ref.current?.open) onClose();
@@ -41,15 +39,8 @@ export function LegalReader({ slug, onSelect, onClose, returnLabel }: { slug: Le
           <ChevronLeft className="size-4" strokeWidth={1.75} aria-hidden /> {returnLabel}
         </button>
       </div>
-      <LegalTabs current={doc.slug} onSelect={onSelect} className="shrink-0 px-3" />
-      <div ref={scroller} tabIndex={0} role="region" aria-label="Document text" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(2.5rem+env(safe-area-inset-bottom))] sm:px-8">
-        <LegalDocumentBody
-          key={doc.slug}
-          doc={doc}
-          heading="h2"
-          idPrefix="reader-"
-          contents={<LegalContents variant="menu" items={doc.sections.map((s, i) => ({ id: legalSectionId('reader-', i), title: s.title }))} />}
-        />
+      <div ref={scroller} tabIndex={0} role="region" aria-label="Agreement text" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(2.5rem+env(safe-area-inset-bottom))] sm:px-8">
+        <AgreementBody heading="h2" idPrefix="reader-" contents={<LegalContents variant="menu" items={agreementContents('reader-')} />} />
       </div>
     </dialog>
   );
