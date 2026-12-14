@@ -8,6 +8,7 @@ import { PickupQr } from '@/components/complaints/pickup-qr';
 import { ResolutionCard } from '@/components/complaints/resolution-card';
 import { StatusPill } from '@/components/complaints/status-pill';
 import { ProgressStepper } from '@/components/complaints/status-timeline';
+import { MarkRead } from '@/components/mark-read';
 import { PageBackLink } from '@/components/page-back-link';
 import { COMPLAINT_BUCKET, complaintStamp, DEALER_COMPLAINT_COLS, DEALER_STATUS_TEXT, needsPickup, type DealerComplaint } from '@/lib/complaints/shared';
 import { dealerProductBriefs } from '@/lib/dealer/catalogue';
@@ -42,6 +43,7 @@ export default async function DealerComplaintPage({ params }: { params: Promise<
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
       {c.status !== 'CLOSED' ? <LiveRefresh /> : null}
+      <MarkRead entityId={c.id} />
       <header className="reveal">
         <PageBackLink href="/dealer/complaints" label="Complaints" />
         <h1 className="page-title break-words lining-nums tabular-nums" translate="no">

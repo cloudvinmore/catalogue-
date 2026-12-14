@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { DRAFT_KEPT_MESSAGE, LOCK_MESSAGE, type ExitReason } from '@/lib/idle';
 import { DRAFT_FLAG, anyDraft } from '@/lib/form-draft';
+import { PUSH_SAVED_KEY } from '@/lib/notifications/shared';
 import { clearShortlist } from '@/lib/shortlist-storage';
 
 /**
@@ -17,6 +18,7 @@ export function LockedNote({ reason }: { reason: ExitReason | null }) {
     for (const key of Object.keys(sessionStorage)) if (key.startsWith('indfurn_last_active:')) sessionStorage.removeItem(key);
     if (reason && sessionStorage.getItem(DRAFT_FLAG) && anyDraft(sessionStorage)) setKept(true);
     sessionStorage.removeItem(DRAFT_FLAG);
+    sessionStorage.removeItem(PUSH_SAVED_KEY); // the next sign-in saves this browser's alerts again
     clearShortlist();
   }, [reason]);
   if (!reason) return null;

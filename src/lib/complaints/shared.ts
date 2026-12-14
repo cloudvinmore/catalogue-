@@ -126,7 +126,39 @@ export type ComplaintTicket = {
   hasVoice: boolean;
   photoCount: number;
   thumbUrl: string | null;
+  /** Staff lists only (040): who to ring about it, and who is ringing. Never set on a dealer screen. */
+  contact?: { name: string | null; mobile: string | null; staffName: string };
 };
+
+/** The staff board: four piles, in the order a complaint moves through them. */
+export const STAFF_BUCKETS = [
+  { key: 'new', label: 'New', statuses: ['REGISTERED'] },
+  { key: 'inspect', label: 'To inspect', statuses: ['AWAITING_INSPECTION'] },
+  { key: 'office', label: 'Sent to office', statuses: ['INSPECTED'] },
+  { key: 'decided', label: 'Decided', statuses: ['APPROVED', 'REJECTED', 'PICKED_UP', 'CLOSED'] },
+] as const satisfies readonly { key: string; label: string; statuses: readonly ComplaintStatus[] }[];
+export type StaffBucket = (typeof STAFF_BUCKETS)[number];
+
+/** `?status=` on the staff board (null = everything); the older filter names still land in the right pile. */
+export function parseStaffBucket(raw: unknown): StaffBucket | null {
+  const old: Record<string, string> = { registered: 'new', inspection: 'inspect', approved: 'decided', 'picked-up': 'decided', closed: 'decided' };
+  const key = typeof raw === 'string' ? (old[raw] ?? raw) : '';
+  return STAFF_BUCKETS.find((b) => b.key === key) ?? null;
+}
+
+export const telHref = (mobile: string) => `tel:${mobile.replace(/[^\d+]/g, '')}`;
+export const complaintGreeting = (contact: string | null, staff: string, tokenNo: string) =>
+  `Hello${contact ? ` ${contact}` : ''}, this is ${staff} from INDFURN about complaint ${tokenNo}.`;
+
+/** "Just now", "5m ago", "3h ago", "2d ago", then the date. */
+export function complaintAgo(iso: string, now = new Date()): string {
+  const minutes = Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000);
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}h ago`;
+  if (minutes < 7 * 24 * 60) return `${Math.floor(minutes / (24 * 60))}d ago`;
+  return complaintDate(iso, now);
+}
 
 export type DealerComplaint = {
   id: string;

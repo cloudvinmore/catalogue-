@@ -1,7 +1,8 @@
 import { Suspense } from 'react';
 import Link from '@/components/app-link';
-import { LogOut, MonitorPlay } from 'lucide-react';
+import { LogOut, MessageSquareWarning, MonitorPlay } from 'lucide-react';
 import { signOut } from '@/app/login/actions';
+import { CountBadge } from '@/components/count-badge';
 import { AccountMenu } from '@/components/account-menu';
 import { ShellMenu } from '@/components/shell-menu';
 import { ShortlistCount } from '@/components/shortlist';
@@ -36,6 +37,7 @@ export function TopBar({
   ordersPlacement = null,
   more = [],
   manage = [],
+  complaintCount = null,
 }: {
   profile: SessionProfile;
   categories: CategoryChip[];
@@ -49,19 +51,24 @@ export function TopBar({
   /** The top-bar menu's two groups (sideExtraNav, manageNav). */
   more?: NavItem[];
   manage?: NavItem[];
+  /** Open complaints waiting on this person; null = no complaint work (no button). */
+  complaintCount?: number | null;
 }) {
   // Everyone with a queue sees its count up here as well as on the dock tab.
   const pendingButton = pendingTabs(profile).length > 0;
+  // Salespeople have no Pending list: their complaints get the same one-tap button. Approvers reach theirs through Pending.
+  const complaintButton = complaintCount !== null && !pendingButton;
+  const sixControls = pendingButton || complaintButton;
   const showroom = can(profile, 'showroom'); // kiosk and Present mode: never Digital Marketing
   return (
     <header className="glass sticky top-0 z-30 border-b border-line/70 transition-colors duration-300">
       <div
         className={cn(
           'mx-auto flex h-14 w-full max-w-[1440px] items-center justify-between gap-3 px-4 md:px-8 lg:px-12',
-          pendingButton && 'max-[439px]:gap-1 max-[439px]:px-3',
+          sixControls && 'max-[439px]:gap-1 max-[439px]:px-3',
         )}
       >
-        <div className={cn('min-w-0 overflow-hidden', pendingButton && 'topbar-mark-compact')}>
+        <div className={cn('min-w-0 overflow-hidden', sixControls && 'topbar-mark-compact')}>
         <Suspense
           fallback={
             <Link href="/" translate="no" className="font-wordmark inline-flex h-11 items-center pl-[0.2em] text-[18px] text-ink max-[439px]:pl-0 max-[439px]:text-[15px] max-[439px]:tracking-[0.14em]" aria-label="INDFURN home">
@@ -75,12 +82,27 @@ export function TopBar({
         <div
           className={cn(
             'flex shrink-0 items-center gap-0.5 sm:gap-1',
-            pendingButton &&
+            sixControls &&
               'max-[439px]:gap-0 max-[439px]:[&>a]:w-10 max-[439px]:[&>button]:w-10 max-[439px]:[&>div>button]:w-10 max-[439px]:[&>div>button]:min-w-10 max-[439px]:[&>div>button]:px-0 max-[439px]:[&>form>button]:w-10',
           )}
         >
           <ConnectionBadge />
           {pendingButton ? <PendingButton /> : null}
+          {complaintButton ? (
+            <Link
+              href="/complaints"
+              aria-label={complaintCount ? `Complaints, ${complaintCount} waiting` : 'Complaints'}
+              className="press-sm relative flex size-11 shrink-0 items-center justify-center gap-1.5 rounded-full text-sm font-semibold text-ink-2 transition-colors hover:text-ink sm:w-auto sm:border sm:border-line sm:bg-surface/70 sm:px-3.5 sm:hover:border-line-strong"
+            >
+              <MessageSquareWarning className="size-[18px]" strokeWidth={1.8} aria-hidden />
+              <span className="hidden sm:inline">Complaints</span>
+              {complaintCount ? (
+                <span aria-hidden className="absolute top-0.5 right-0 flex sm:static">
+                  <CountBadge n={complaintCount} className="ring-2 ring-surface sm:ring-0" />
+                </span>
+              ) : null}
+            </Link>
+          ) : null}
           {canAccess(profile, 'manage_customers') ? <PhoneOrderSheet canOpenOrders={canOpen(profile, '/orders')} canCreateOrders={canAccess(profile, 'create_orders')} /> : null}
           {profile.permissions.view_catalogue ? <GlobalSearch categories={categories} /> : null}
           <ShortlistCount />

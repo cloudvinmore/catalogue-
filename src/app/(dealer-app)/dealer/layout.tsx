@@ -9,6 +9,7 @@ import { DealerAvatar } from '@/components/dealer/dealer-avatar';
 import { DealerDock } from '@/components/dealer/dock';
 import { DealerShield } from '@/components/dealer/shield';
 import { NavProgress } from '@/components/nav-progress';
+import { NotificationBridge } from '@/components/notification-bridge';
 import { Button } from '@/components/ui/button';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
 import { signMediaPaths } from '@/lib/storage-urls';
@@ -33,6 +34,7 @@ export default async function DealerAppLayout({ children }: { children: React.Re
     <div className="dealer-guard min-h-dvh bg-paper">
       <DealerShield />
       <NavProgress />
+      {ready ? <NotificationBridge /> : null}
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-surface focus:px-4 focus:py-2">
         Skip to content
       </a>

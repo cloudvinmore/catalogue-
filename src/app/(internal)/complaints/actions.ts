@@ -1,9 +1,11 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 import { z } from 'zod';
 import { authorize, authorizePermission } from '@/lib/auth/session';
 import { COMPLAINT_DECISIONS, MAX_COMPLAINT_PHOTOS, RECOMMENDATIONS } from '@/lib/complaints/shared';
+import { notifyComplaintDecided, notifyComplaintInspected } from '@/lib/notifications/complaints';
 import { createClient } from '@/lib/supabase/server';
 import type { ActionResult } from '@/lib/utils';
 
@@ -45,7 +47,9 @@ export async function submitInspection(input: z.input<typeof Inspection>): Promi
   if (!auth.ok) return auth;
   const p = Inspection.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
-  return call('sales_submit_inspection', { p_id: p.data.id, p_recommendation: p.data.recommendation, p_notes: p.data.notes || null, p_photos: p.data.photos });
+  const result = await call('sales_submit_inspection', { p_id: p.data.id, p_recommendation: p.data.recommendation, p_notes: p.data.notes || null, p_photos: p.data.photos });
+  if (result.ok) after(() => notifyComplaintInspected(p.data.id, { id: auth.profile.id, name: auth.profile.full_name }));
+  return result;
 }
 
 const Decision = z.discriminatedUnion('outcome', [
@@ -57,7 +61,9 @@ export async function decideComplaint(input: z.input<typeof Decision>): Promise<
   if (!auth.ok) return auth;
   const p = Decision.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
-  return call('office_decide_complaint', { p_id: p.data.id, p_outcome: p.data.outcome, p_decision: p.data.outcome === 'APPROVE' ? p.data.decision : null, p_message: p.data.message || null });
+  const result = await call('office_decide_complaint', { p_id: p.data.id, p_outcome: p.data.outcome, p_decision: p.data.outcome === 'APPROVE' ? p.data.decision : null, p_message: p.data.message || null });
+  if (result.ok) after(() => notifyComplaintDecided(p.data.id, auth.profile.id));
+  return result;
 }
 
 export async function closeComplaint(input: { id: string; message?: string }): Promise<ActionResult> {

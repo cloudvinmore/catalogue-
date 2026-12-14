@@ -4,7 +4,8 @@ import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { CheckCheck, Clock3, Plus } from 'lucide-react';
 import { ComplaintList } from '@/components/complaints/complaint-list';
-import { listComplaintsInternal, toComplaintTickets } from '@/lib/complaints/internal';
+import { queueTickets } from '@/lib/complaints/internal';
+import { listComplaintQueue } from '@/lib/complaints/queue';
 import { listDealerBranding, needsLogo, withLogoUrls } from '@/lib/dealer/branding';
 import { dealerRequests } from '@/lib/dealer/requests';
 import { CountBadge } from '@/components/count-badge';
@@ -142,7 +143,10 @@ async function Queue({ tab, profile }: { tab: PendingTab; profile: SessionProfil
   }
 
   if (tab === 'complaints') {
-    const tickets = await toComplaintTickets(await listComplaintsInternal('open'));
+    const rows = await listComplaintQueue('all');
+    // Without this a failed read would say there is no complaint.
+    if (!rows) throw new Error('The complaints could not be loaded.');
+    const tickets = await queueTickets(rows.filter((r) => r.status !== 'CLOSED'), profile.full_name);
     return <ComplaintList tickets={tickets} emptyTitle="No open complaints" emptyText="Complaints your dealers register show up here." />;
   }
 

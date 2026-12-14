@@ -3,6 +3,7 @@ import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
 import { MEDIA_ACCESS, canAccess, pendingTabs } from '@/lib/auth/permissions';
 import { createClient } from '@/lib/supabase/server';
+import { getComplaintCounts } from '@/lib/complaints/queue';
 import { needsLogo } from '@/lib/dealer/branding';
 import { waitingOnIndfurn } from '@/lib/dealer/requests';
 import type { DealerBrandingFirm, DealerOverview } from '@/lib/dealer/shared';
@@ -75,12 +76,12 @@ export const getPendingCounts = cache(async (profile: SessionProfile): Promise<P
     canReadProductMedia && (has('waiting') || has('mine')) ? openProducts(supabase).catch(() => []) : ([] as Queued[]),
     has('mine') ? supabase.from('staff_requests').select('id', { count: 'exact', head: true }).eq('submitted_by', profile.id).eq('status', 'PENDING') : null,
     has('details') ? detailsCount(supabase).catch(() => 0) : 0,
-    has('complaints') ? supabase.rpc('get_complaint_counts') : null,
+    has('complaints') ? getComplaintCounts() : null, // shared with the shell's Complaints badge
     has('dealers') ? dealerCounts(supabase).catch(() => null) : null,
     has('photos') ? logoCount(supabase).catch(() => 0) : 0,
     has('mine') ? supabase.from('product_update_requests').select('id', { count: 'exact', head: true }).eq('submitted_by', profile.id).eq('status', 'PENDING') : null,
   ]);
-  const cc = (complaintRes?.data ?? {}) as { to_inspect?: number; to_decide?: number; to_close?: number };
+  const cc = complaintRes ?? { to_inspect: 0, to_decide: 0, to_close: 0 };
   // Only the keys this app still has (the function also returns numbers for modules retired in 028).
   const data = (base.data ?? {}) as Partial<PendingCounts> & { productsAwaitingApproval?: number; productUpdateRequests?: number };
   const counts: PendingCounts = {
@@ -95,7 +96,7 @@ export const getPendingCounts = cache(async (profile: SessionProfile): Promise<P
     dealerSeats: dealers?.seats ?? 0,
     dealerStaff: dealers?.staff ?? 0,
     dealerLogos: logos,
-    complaints: has('complaints') ? (cc.to_inspect ?? 0) + (cc.to_decide ?? 0) + (cc.to_close ?? 0) : 0,
+    complaints: has('complaints') ? cc.to_inspect + cc.to_decide + cc.to_close : 0,
     productApprovals: has('approvals') ? (data.productsAwaitingApproval ?? 0) + (data.productUpdateRequests ?? 0) : 0,
     myChangesRequested: has('mine') ? (data.myChangesRequested ?? 0) : 0,
   };

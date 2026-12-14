@@ -1,0 +1,22 @@
+// Notifications (040): names and checks shared by the server, the browser and the subscribe route.
+export type NotificationKind = 'COMPLAINT_NEW' | 'COMPLAINT_INSPECTED' | 'COMPLAINT_DECIDED' | 'COMPLAINT_PICKED_UP' | 'DEALER_APPROVED';
+
+/** What the service worker posts to open windows when an alert arrives. public/sw.js uses the same string. */
+export const PUSH_MESSAGE = 'indfurn:push';
+/** sessionStorage: who this tab has already re-saved its subscription for. Cleared on the sign-in doors. */
+export const PUSH_SAVED_KEY = 'indfurn_push_saved';
+
+/**
+ * The browser vendors' push services. The server posts to whatever address a browser registered, so anything else is refused
+ * (the database holds the same list in push_subscriptions_shape_check).
+ */
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/, /\.push\.apple\.com$/, /\.push\.services\.mozilla\.com$/, /\.notify\.windows\.com$/];
+
+export function isPushEndpoint(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.port && !url.username && PUSH_HOSTS.some((h) => h.test(url.hostname));
+  } catch {
+    return false;
+  }
+}

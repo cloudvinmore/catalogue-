@@ -17,6 +17,8 @@ claim photo uploads need `log_claims`, `search_products_fuzzy`). Blocks `009:cla
 New enum values are compared as text in 008 because Postgres refuses to use an enum value in the transaction that added it (the SQL editor runs a file as one transaction).
 All files are idempotent; run 001 → … → 024 in order (if you re-run any of 002–009 later, re-run 010, 011 and 013 afterward; after re-running 012 re-run 013; after 008, 013 or 015 re-run 016; after 002, 014, 015 or 016 re-run 017; after any of 002, 003, 008, 009, 013–017 re-run 018 and 020; after 016 (also when one of the rules above sends you to it) re-run 022 and 023, because it brings back the 12-column `list_staff_for_media` and the older photo write rules; after 018 re-run 021, 022, 023 and 024, because it also brings back the ten-flag `effective_permissions` (strips `verify_payments`, `manage_despatch`, `gate_security` on the next write) and the request functions without Security (021 also switches Verify payments / Despatch back on for Accounts and Warehouse accounts); after 022 re-run 023; 002 on its own needs 001 first, because it grants on the older function signatures). Latest: `024_security_staff_requests.sql`. Keep this file in sync.
 
+**Since 040** the chain ends `… 038 → 039 → 040` (040 needs 029 and 033; no earlier file replaces anything it creates).
+
 **Since 039** the chain ends `… 036 → 037 → 038 → 039`: after re-running any earlier file run 030 … 039 again (038 again after any of 014 to 031; 039 again after any of 013, 018, 026 or 036, which bring back the older confirm / resubmit / counts functions).
 
 ## Lean core (028): what is retired
@@ -488,3 +490,19 @@ Blocks `039:schema` (mirrored into `001_initial_schema.sql`) and `039:access` (m
 **Redefined**: `confirm_product_media` (without `manage_products` → `PENDING_APPROVAL` instead of live), `resubmit_product_draft` (priced → `PENDING_APPROVAL`), `get_pending_verification_counts` (adds `productsAwaitingApproval`, `productUpdateRequests`, `myChangesRequested`; the 028-retired keys are gone).
 
 Note: `get_product_submission` lets a media-only account read MRP and DP of a live product, one product at a time, so it can ask for a price change. Catalogue views and `products` RLS are unchanged.
+
+## `040_push_notifications_and_complaint_alerts.sql`
+Blocks `040:schema` (mirrored into `001_initial_schema.sql`) and `040:access` (mirrored into `002_rls_policies.sql`). Run after 039, before deploying the app that uses it.
+
+**Tables**
+- `push_subscriptions` (`id, profile_id` → profiles cascade, `endpoint` unique, `p256dh, auth, user_agent, device_key_hash, created_at, updated_at`; index on `profile_id`). A check allows only the browser vendors' push hosts, so a saved row cannot make the server call anywhere else. RLS: own rows only, with `app.session_ok()`.
+- `user_notifications` (`id, profile_id, kind, title, body, href, entity_id, read_at, created_at`; partial index `(profile_id, created_at desc)` where unread). `kind` is COMPLAINT_NEW / COMPLAINT_INSPECTED / COMPLAINT_DECIDED / COMPLAINT_PICKED_UP / DEALER_APPROVED. RLS: select own rows; the only update grant is `read_at`. No client insert or delete.
+
+**Functions** (security definer, `search_path = ''`, no anon):
+| Function | Who | Rule |
+|---|---|---|
+| `save_push_subscription(endpoint, p256dh, auth, user_agent, device_hash)` | authenticated | registered session, active, password changed; refused on a shared showroom tablet (22023); takes the endpoint over from whoever had it; keeps the newest 10 per person |
+| `complaint_push_targets(id)` | service role only | token, firm, item, status, decision, salesperson, approver ids, dealer ids. Reads nothing from `complaint_inspections` and no price |
+| `list_complaint_queue(scope, id)` | authenticated with `manage_customers` | the complaints `app.can_work_complaint` allows, with the dealer's contact name and mobile; `action` = still waiting on someone; 200 rows, closed last |
+
+**Trigger** `staff_devices_forget_push`: revoking a device (reset, re-pairing) deletes its push subscriptions.

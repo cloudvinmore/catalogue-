@@ -9,11 +9,13 @@ import { Flash } from '@/components/flash';
 import { DraftKeeper } from '@/components/draft-keeper';
 import { OfflineStrip } from '@/components/connection-badge';
 import { brandSwitchAllowed, getBrandView, getCategoryChips, getViewer } from '@/lib/catalogue';
+import { getComplaintCounts } from '@/lib/complaints/queue';
 import { manageNav, navPlacement, primaryNav, sideExtraNav } from '@/lib/nav';
 import { draftItemCount } from '@/lib/orders';
 import { BrandThemeScope } from '@/components/brand-theme-scope';
 import { ShortlistBar, ShortlistProvider, ShortlistSpacer } from '@/components/shortlist';
 import { PresentBar } from '@/components/present-bar';
+import { NotificationBridge } from '@/components/notification-bridge';
 import { BottomNav } from '@/components/nav-links';
 import { NavProgress } from '@/components/nav-progress';
 import { PasskeyPrompt } from '@/components/passkey-prompt';
@@ -66,16 +68,19 @@ export default async function InternalLayout({ children }: { children: React.Rea
     );
   }
   // Orders badge: items in the active customer's open draft. Only people who create orders reach that query (never Digital Marketing).
-  const [categories, draftCount] = await Promise.all([
+  const [categories, draftCount, complaints] = await Promise.all([
     canViewCatalogue ? getCategoryChips(brand) : [],
     canAccess(profile, 'create_orders') && viewer.customer ? draftItemCount(viewer.customer.customerId) : 0,
+    can(profile, 'complaints') ? getComplaintCounts() : null,
   ]);
+  // Waiting on this person: to inspect (their dealers, or all for approvers) plus, for approvers, waiting for a decision.
+  const complaintCount = complaints ? complaints.to_inspect + complaints.to_decide : null;
   // The Pending numbers can take up to five queries; they stream in after the shell (PendingCountSeed) instead of holding it back.
   const hasPendingList = pendingTabs(profile).length > 0;
   const withBadge = (items: ReturnType<typeof primaryNav>) => items.map((i) => (i.icon === 'orders' && draftCount ? { ...i, badge: draftCount } : i));
   const main = withBadge(primaryNav(profile));
   // Everything the five-tab dock has no room for goes in the top bar's More / Manage menu (every screen size; no sidebar).
-  const more = sideExtraNav(profile);
+  const more = sideExtraNav(profile).map((i) => (i.href === '/complaints' && complaintCount ? { ...i, badge: complaintCount } : i));
   const manage = manageNav(profile);
   const ordersPlacement = can(profile, 'orders') ? navPlacement(profile, '/orders') : 'none';
 
@@ -90,7 +95,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
         ) : null}
         <ShortlistProvider enabled={showroom}>
           <div className="flex min-h-dvh flex-col">
-            <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} customer={viewer.customer} brand={brand} priceLocked={viewer.priceLocked} draftCount={draftCount} ordersPlacement={ordersPlacement} more={more} manage={manage} />
+            <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} customer={viewer.customer} brand={brand} priceLocked={viewer.priceLocked} draftCount={draftCount} ordersPlacement={ordersPlacement} more={more} manage={manage} complaintCount={complaintCount} />
             <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 lg:px-12 lg:pb-32">
               <OfflineStrip />
               <PasskeyPrompt userId={profile.id} />
@@ -109,6 +114,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
       </PendingCountProvider>
       <Flash />
       <IdleLock userId={profile.id} />
+      <NotificationBridge />
       {showroom ? <IdleShowcase /> : null}
     </BrandThemeScope>
   );

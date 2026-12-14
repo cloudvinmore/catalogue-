@@ -1834,3 +1834,37 @@ grant execute on function public.approve_product_update_request(uuid, jsonb) to 
 grant execute on function public.reject_product_update_request(uuid, text) to authenticated;
 grant execute on function public.get_pending_verification_counts() to authenticated;
 -- <<< 039:access
+
+-- >>> 040:access
+alter table public.push_subscriptions enable row level security;
+revoke all on public.push_subscriptions from public, anon, authenticated;
+grant select, insert, update, delete on public.push_subscriptions to authenticated;
+grant select, insert, update, delete on public.push_subscriptions to service_role;
+
+drop policy if exists push_subscriptions_own on public.push_subscriptions;
+create policy push_subscriptions_own on public.push_subscriptions for all to authenticated
+  using ((select app.session_ok()) and profile_id = (select auth.uid()))
+  with check ((select app.session_ok()) and profile_id = (select auth.uid()));
+
+alter table public.user_notifications enable row level security;
+revoke all on public.user_notifications from public, anon, authenticated;
+grant select on public.user_notifications to authenticated;
+grant update (read_at) on public.user_notifications to authenticated;
+grant select, insert, update, delete on public.user_notifications to service_role;
+
+drop policy if exists user_notifications_own_select on public.user_notifications;
+create policy user_notifications_own_select on public.user_notifications for select to authenticated
+  using ((select app.session_ok()) and profile_id = (select auth.uid()));
+drop policy if exists user_notifications_own_update on public.user_notifications;
+create policy user_notifications_own_update on public.user_notifications for update to authenticated
+  using ((select app.session_ok()) and profile_id = (select auth.uid()))
+  with check ((select app.session_ok()) and profile_id = (select auth.uid()));
+
+revoke all on function app.forget_push_on_device_revoke() from public, anon, authenticated;
+revoke all on function public.save_push_subscription(text, text, text, text, text) from public, anon;
+grant execute on function public.save_push_subscription(text, text, text, text, text) to authenticated;
+revoke all on function public.complaint_push_targets(uuid) from public, anon, authenticated;
+grant execute on function public.complaint_push_targets(uuid) to service_role;
+revoke all on function public.list_complaint_queue(text, uuid) from public, anon;
+grant execute on function public.list_complaint_queue(text, uuid) to authenticated;
+-- <<< 040:access

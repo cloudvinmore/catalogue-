@@ -662,3 +662,12 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 ## Supabase egress and duplicate queries (2026-12-14)
 - [x] One shared signed link per file for staff and dealers (Data Cache); hero mounts only the on-screen video; no prefetch of heavy pages; lighter badge counts
 - [ ] After deploy: in Supabase logs, the same photo keeps one `?token=` for hours and opening Home gives no burst; watch Cached Egress for a day
+
+## Complaint alerts and salesperson workspace (2026-12-14, migration 040)
+- [x] 040: `push_subscriptions`, `user_notifications`, `save_push_subscription`, `complaint_push_targets`, `list_complaint_queue` (mirrored into 001 / 002; `cloud:sql` regenerated)
+- [x] Web Push (VAPID) with in-app rows: registered, inspected and decided alerts; service worker push and tap handlers; "Turn on instant alerts" card
+- [x] Home complaint card with Call and Open, `/complaints` board with four counts and Call / WhatsApp, Complaints button with a count, dealer Home decision banner
+- [ ] Paste 040 into the Supabase SQL Editor BEFORE deploying, and read the check row (2, false, false, 0)
+- [ ] Add the three VAPID variables to `.env.local` and Vercel, then redeploy
+- [ ] After deploy, signed in on real phones: register → salesperson alert, Home card and Call; inspect → manager alert; approve → dealer alert and Home banner
+- [ ] Next: send `DEALER_APPROVED` and picked-up alerts through `notifyUsers`

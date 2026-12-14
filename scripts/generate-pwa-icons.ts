@@ -88,7 +88,16 @@ async function main() {
   await png(ownerAny, 512, path.join(icons, 'owner-512.png'));
   await png(ownerMaskable, 512, path.join(icons, 'owner-maskable-512.png'));
   await png(ownerBleed, 180, path.join(icons, 'owner-apple-touch-icon.png'));
+  // The small mark Android shows in the status bar beside an alert (040): white on nothing, only its shape is used.
+  await png(BADGE, 96, path.join(icons, 'badge-96.png'));
 }
+
+/** The monogram alone, cropped to it (same rectangles as `svg`). */
+const BADGE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="126 126 260 260" width="512" height="512" fill="#ffffff">
+  <rect x="142" y="146" width="34" height="220"/><rect x="212" y="146" width="34" height="220"/>
+  <rect x="212" y="146" width="110" height="34"/><rect x="212" y="240" width="86" height="32"/>
+  <rect x="336" y="332" width="34" height="34"/>
+</svg>`;
 
 main().catch((e) => {
   console.error(e);

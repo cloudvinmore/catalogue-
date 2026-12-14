@@ -1,13 +1,16 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { ComplaintDetails, type StoredFile } from '@/components/complaints/complaint-details';
+import { ContactButtons } from '@/components/complaints/contact-buttons';
 import { ResolutionCard } from '@/components/complaints/resolution-card';
 import { StatusPill } from '@/components/complaints/status-pill';
 import { ProgressStepper } from '@/components/complaints/status-timeline';
+import { MarkRead } from '@/components/mark-read';
 import { PageBackLink } from '@/components/page-back-link';
 import { canApproveDealers } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
 import { complaintProductThumbs, getComplaintInternal } from '@/lib/complaints/internal';
+import { listComplaintQueue } from '@/lib/complaints/queue';
 import { complaintStamp, STAFF_STATUS_TEXT } from '@/lib/complaints/shared';
 import { InspectionSummary, InternalCard } from './internal-cards';
 import { AcknowledgeButton, CloseButton, DecisionPanel, InspectionForm } from './working-panels';
@@ -20,8 +23,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default async function ComplaintPage({ params }: { params: Promise<{ id: string }> }) {
   const [profile, { id }] = await Promise.all([requirePermission('manage_customers'), params]);
   if (!UUID.test(id)) notFound();
-  const c = await getComplaintInternal(id);
+  const [c, queue] = await Promise.all([getComplaintInternal(id), listComplaintQueue('all', id)]);
   if (!c) notFound();
+  const contact = { name: queue?.[0]?.contact_name ?? null, mobile: queue?.[0]?.contact_mobile ?? c.firm_mobile, staffName: profile.full_name };
   const thumbs = await complaintProductThumbs(c.product_id ? [c.product_id] : []);
   const approver = canApproveDealers(profile);
   const toInspect = c.status === 'REGISTERED' || c.status === 'AWAITING_INSPECTION';
@@ -31,6 +35,8 @@ export default async function ComplaintPage({ params }: { params: Promise<{ id: 
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+      {/* Opening it reads the alerts about it. */}
+      <MarkRead entityId={c.id} />
       <header className="reveal">
         <PageBackLink href="/complaints" label="Complaints" />
         <h1 className="page-title break-words lining-nums tabular-nums" translate="no">
@@ -47,6 +53,20 @@ export default async function ComplaintPage({ params }: { params: Promise<{ id: 
           Registered by {c.raised_by_name ?? 'the dealer'}, {complaintStamp(c.created_at)}
         </p>
       </header>
+
+      {contact.mobile ? (
+        <section aria-label="Dealer contact" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 shadow-contact sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <p className="text-sm break-words">
+              <span className="font-bold">{contact.name ?? 'Dealer'}</span> <span className="text-ink-2 tabular-nums">· {contact.mobile}</span>
+            </p>
+            {toInspect ? <p className="mt-0.5 text-[13px] text-muted">Call the dealer first, or inspect now.</p> : null}
+          </div>
+          <div className="flex gap-2 sm:w-64 sm:shrink-0">
+            <ContactButtons contact={contact} tokenNo={c.token_no} />
+          </div>
+        </section>
+      ) : null}
 
       <ProgressStepper status={c.status} decision={c.decision} />
 

@@ -40,6 +40,7 @@ Work top to bottom. Tick each box on the real project, not on `dev:local`.
 | `NEXT_PUBLIC_APP_URL` | the final https domain. Passkeys and QR stickers bind to it: set it before anyone enrols or prints |
 | `VISIT_COOKIE_SECRET` | 32+ random characters (`openssl rand -base64 48`). **The app errors on visits without it** |
 | `TRUSTED_PROXY_HOPS` | Vercel: 1. Caddy only: 1. CDN in front of Caddy: 2 |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push alerts (040). Make the pair once with `npx web-push generate-vapid-keys`; subject `mailto:support@indfurn.com`. The private key is server only. Without them alerts stay in-app |
 | `GST_MOCK_MODE` | `false` for real checks (needs `GST_API_KEY`, `GST_API_SECRET`) |
 | `PAYMENT_MOCK_MODE` | anything but `true` in production, plus `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` |
 | `CSP_REPORT_ONLY` | `true` on staging for a day, then unset |
@@ -206,3 +207,12 @@ Run `supabase/migrations/039_product_approval_gate.sql` as one query, after 038 
 What changes for people: Digital Marketing and Graphics now submit products with prices for approval (Products > Submit new product) and ask for price or detail changes on live products; their photo and colour edits still save straight away. Managers with `manage_products` and the owner approve on Pending > Product Approvals. Check that the Sales Manager has `manage_products`, or only the owner can approve.
 
 Check after deploy: submit a product as Digital Marketing, confirm it is not in the catalogue or search, approve it as the manager, confirm it now is.
+
+## Migration 040 (push alerts and complaint alerts)
+Run `supabase/migrations/040_push_notifications_and_complaint_alerts.sql` as one query, after 039 and **before** deploying the app that goes with it. The last row reads `rls_tables_expect_2 = 2`, both `expect_false` columns `false` and `anon_can_call_expect_0 = 0`.
+
+Then set the three VAPID variables (section 2) and rebuild: the public key is read at build time. Keep the pair: a new one means every phone subscribes again.
+
+Each person turns alerts on once ("Turn on instant alerts" on Home). iPhone and iPad: add the app to the Home Screen first (iOS 16.4 or later), then turn alerts on inside it. Shared showroom tablets get no alerts.
+
+Check after deploy: a test dealer registers a complaint; the salesperson's phone gets the alert, Home shows the card and Call dials the dealer. Submit the inspection; the manager is alerted. Approve; the dealer is alerted and their Home shows the banner.

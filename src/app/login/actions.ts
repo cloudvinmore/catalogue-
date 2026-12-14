@@ -17,6 +17,7 @@ import { signInKey } from '@/lib/auth/attempts';
 import { readSession } from '@/lib/auth/session';
 import { lockTarget, type LockReason } from '@/lib/idle';
 import { safeNextPath } from '@/lib/utils';
+import { forgetPushOnThisBrowser } from '@/lib/notifications/subscriptions';
 
 export type SignInState = { error?: string };
 
@@ -77,6 +78,7 @@ export async function signOut() {
   if (deviceBlocked) redirect('/auth/device-check');
   const supabase = await createClient();
   await releaseSessionVisits(supabase); // before the session goes: a signed-out device holds no customer
+  if (profile) await forgetPushOnThisBrowser(supabase, profile.id); // no alerts on a browser nobody is signed in to
   await endDeviceSession(supabase); // the device stays bound; only this session's row goes
   await supabase.auth.signOut();
   await deactivateVisit();

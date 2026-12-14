@@ -17,6 +17,7 @@ import { DEALER_TERMS_VERSION } from '@/lib/dealer/shared';
 import { SUPABASE_ANON_KEY, SUPABASE_URL, assertPublicEnv } from '@/lib/env';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
+import { forgetPushOnThisBrowser } from '@/lib/notifications/subscriptions';
 import { removeMedia } from '@/lib/storage-urls';
 import { newPasswordSchema, type OwnPasswordState } from '@/lib/validation/password';
 import type { ActionResult } from '@/lib/utils';
@@ -29,8 +30,9 @@ async function endDealerSession() {
 }
 
 export async function dealerSignOut() {
-  const { deviceBlocked } = await readSession();
+  const { profile, deviceBlocked } = await readSession();
   if (deviceBlocked) redirect('/auth/device-check');
+  if (profile) await forgetPushOnThisBrowser(await createClient(), profile.id); // before the session goes
   await endDealerSession();
   redirect(DEALER_LOGIN_PATH);
 }

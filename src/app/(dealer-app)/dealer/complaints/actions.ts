@@ -1,9 +1,11 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 import { z } from 'zod';
 import { authorizeDealer } from '@/lib/auth/session';
 import { MAX_COMPLAINT_PHOTOS } from '@/lib/complaints/shared';
+import { notifyComplaintRegistered } from '@/lib/notifications/complaints';
 import { rateLimit } from '@/lib/rate-limit';
 import { createClient } from '@/lib/supabase/server';
 import type { ActionResult } from '@/lib/utils';
@@ -47,5 +49,6 @@ export async function submitComplaint(input: z.input<typeof Complaint>): Promise
   }
   revalidatePath('/dealer/complaints');
   const r = data as { id: string; token_no: string };
+  after(() => notifyComplaintRegistered(r.id)); // the salesperson hears of it; the dealer does not wait
   return { ok: true, data: { id: r.id, tokenNo: r.token_no } };
 }

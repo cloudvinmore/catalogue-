@@ -75,6 +75,62 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(cacheFirst(request));
 });
 
+/*
+ * Web Push (040). The server sends { title, body, url, tag }: no prices, and nothing internal to a dealer. Every push shows a
+ * notification (iOS requires it) and tells open windows to re-read their alerts.
+ */
+/** A path inside this app, else Home. */
+const appPath = (value) => (typeof value === 'string' && /^\/[a-z0-9]/i.test(value) ? value : '/');
+
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    // not JSON: show a plain notification rather than none
+  }
+  event.waitUntil(
+    (async () => {
+      await self.registration.showNotification(data.title || 'INDFURN', {
+        body: data.body || '',
+        icon: '/icons/icon-192.png',
+        badge: '/icons/badge-96.png',
+        tag: data.tag || undefined,
+        renotify: Boolean(data.tag),
+        data: { url: appPath(data.url) },
+      });
+      for (const client of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) client.postMessage({ type: 'indfurn:push' });
+    })(),
+  );
+});
+
+/* Tapping one focuses the app's window (dealer alerts the dealer app, staff alerts the staff app), else opens a new one. */
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const path = appPath(event.notification.data && event.notification.data.url);
+  const url = new URL(path, self.location.origin).href;
+  const forDealer = path.startsWith('/dealer');
+  event.waitUntil(
+    (async () => {
+      const windows = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter((client) => {
+        const open = new URL(client.url).pathname;
+        return !open.startsWith('/id/') && open.startsWith('/dealer') === forDealer;
+      });
+      const already = windows.find((client) => client.url === url);
+      if (already) return already.focus();
+      if (windows.length) {
+        try {
+          await windows[0].focus();
+          if (await windows[0].navigate(url)) return;
+        } catch {
+          // a window this worker does not control cannot be moved: open one
+        }
+      }
+      await self.clients.openWindow(url);
+    })(),
+  );
+});
+
 async function cacheFirst(request) {
   const cache = await caches.open(STATIC_CACHE);
   const hit = await cache.match(request);

@@ -1,10 +1,13 @@
 import Link from '@/components/app-link';
 import { Camera, ImageOff, MessageSquareWarning, Mic } from 'lucide-react';
+import { ContactButtons } from '@/components/complaints/contact-buttons';
 import { StatusPill } from '@/components/complaints/status-pill';
+import { buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { complaintDate, type ComplaintTicket } from '@/lib/complaints/shared';
+import { cn } from '@/lib/utils';
 
-/** The ticket cards on both complaint lists (dealer and staff). */
+/** The ticket cards on both complaint lists (dealer and staff). Staff cards carry the dealer's contact and three actions. */
 export function ComplaintList({ tickets, emptyTitle, emptyText, emptyAction }: { tickets: ComplaintTicket[]; emptyTitle: string; emptyText: string; emptyAction?: React.ReactNode }) {
   if (!tickets.length) {
     return (
@@ -17,16 +20,43 @@ export function ComplaintList({ tickets, emptyTitle, emptyText, emptyAction }: {
     <ul className="flex flex-col gap-3">
       {tickets.map((t, i) => (
         <li key={t.id} className="stagger-in" style={{ '--i': i } as React.CSSProperties}>
-          <TicketCard ticket={t} />
+          {t.contact ? <StaffCard ticket={t} contact={t.contact} /> : <Link href={t.href} className="press flex flex-col gap-3 rounded-card border border-line bg-surface p-4 shadow-contact hover:border-line-strong">
+            <TicketBody ticket={t} />
+          </Link>}
         </li>
       ))}
     </ul>
   );
 }
 
-function TicketCard({ ticket: t }: { ticket: ComplaintTicket }) {
+function StaffCard({ ticket: t, contact }: { ticket: ComplaintTicket; contact: NonNullable<ComplaintTicket['contact']> }) {
+  const toInspect = t.status === 'REGISTERED' || t.status === 'AWAITING_INSPECTION';
   return (
-    <Link href={t.href} className="press flex flex-col gap-3 rounded-card border border-line bg-surface p-4 shadow-contact hover:border-line-strong">
+    <div className="flex flex-col rounded-card border border-line bg-surface shadow-contact">
+      <Link href={t.href} className="press flex flex-col gap-3 rounded-card p-4 pb-3">
+        <TicketBody ticket={t} />
+      </Link>
+      <div className="flex flex-col gap-2 border-t border-line px-4 pt-3 pb-4">
+        {contact.name || contact.mobile ? (
+          <p className="truncate text-[13px] text-ink-2">
+            <span className="font-semibold text-ink">{contact.name ?? 'Dealer'}</span>
+            {contact.mobile ? <span className="tabular-nums"> · {contact.mobile}</span> : null}
+          </p>
+        ) : null}
+        <div className="flex gap-2">
+          <ContactButtons contact={contact} tokenNo={t.tokenNo} />
+          <Link href={t.href} aria-label={`${toInspect ? 'Inspect' : 'Open'} ${t.tokenNo}`} className={cn(buttonVariants(), 'min-w-0 flex-1 px-2 text-[13px]')}>
+            {toInspect ? 'Inspect' : 'Open'}
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TicketBody({ ticket: t }: { ticket: ComplaintTicket }) {
+  return (
+    <>
       <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
         <span className="text-sm font-bold tracking-[-0.01em] tabular-nums" translate="no">
           {t.tokenNo}
@@ -43,10 +73,11 @@ function TicketCard({ ticket: t }: { ticket: ComplaintTicket }) {
           )}
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-[15px] font-semibold">{t.item ?? 'No product named'}</span>
-          {t.firm ? (
+          {/* A staff card leads with the firm; a dealer's own list leads with the piece. */}
+          <span className="truncate text-[15px] font-semibold">{t.contact ? t.firm : (t.item ?? 'No product named')}</span>
+          {t.contact ? (
             <span className="truncate text-xs text-muted">
-              {t.firm}
+              {t.item ?? 'No product named'}
               {t.dealerCode ? ` · ${t.dealerCode}` : ''}
             </span>
           ) : null}
@@ -67,6 +98,6 @@ function TicketCard({ ticket: t }: { ticket: ComplaintTicket }) {
           ) : null}
         </span>
       </span>
-    </Link>
+    </>
   );
 }

@@ -6,6 +6,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { ChevronDown, EyeOff, LayoutGrid, Loader2, MonitorPlay, Presentation } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { beginPresenting } from '@/app/(internal)/actions';
+import { CountBadge } from '@/components/count-badge';
 import { showFlash } from '@/components/flash';
 import { SETTLE } from '@/components/motion/presets';
 import { NavIcon } from '@/components/nav-links';
@@ -87,6 +88,7 @@ export function ShellMenu({
                 >
                   <NavIcon icon={item.icon} className={cn('size-[18px]', active && 'text-primary')} strokeWidth={active ? 2 : 1.6} />
                   {item.label}
+                  {item.badge ? <CountBadge n={item.badge} className="ml-auto" /> : null}
                 </Link>
               </li>
             );
