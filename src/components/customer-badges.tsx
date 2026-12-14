@@ -20,10 +20,10 @@ export function HealthBadge({ status, className }: { status: HealthStatus; class
   );
 }
 
-export function SegmentBadge({ segment, short = false, className }: { segment: Segment; short?: boolean; className?: string }) {
+export function SegmentBadge({ segment, short = false, label, className }: { segment: Segment; short?: boolean; /** Overrides the standard wording. */ label?: string; className?: string }) {
   return (
     <span className={cn('inline-flex items-center rounded-full border border-line bg-tint px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-ink', className)}>
-      {short ? SEGMENT_SHORT[segment] : SEGMENT_LABEL[segment]}
+      {label ?? (short ? SEGMENT_SHORT[segment] : SEGMENT_LABEL[segment])}
     </span>
   );
 }

@@ -8,6 +8,7 @@ export default function CustomersLoading() {
         <SkeletonHeader />
         <Skeleton className="h-11 w-36 rounded-full" />
       </div>
+      <Skeleton className="h-52 w-full rounded-panel sm:h-44 lg:h-32" />
       <Skeleton className="h-11 w-full rounded-full" />
       <SkeletonChips count={4} />
       <SkeletonListPanel rows={6} />

@@ -4,48 +4,60 @@ import { CheckCircle2, MessageCircle, Phone, Search, SearchX, UserPlus, UsersRou
 import { EmptyState } from '@/components/ui/empty-state';
 import { EndCustomerVisitButton } from '@/components/attending-actions';
 import { SegmentBadge } from '@/components/customer-badges';
-import { groupByMonth, LedgerPanel, ledgerRow } from '@/components/ledger';
+import { groupByMonth, LedgerPanel } from '@/components/ledger';
 import { buttonVariants } from '@/components/ui/button';
 import { requirePermission } from '@/lib/auth/session';
 import { canWorkOrders } from '@/lib/auth/permissions';
 import { navPlacement } from '@/lib/nav';
 import { getActiveCustomer } from '@/lib/customer-session';
-import { getCustomerDetail, listCustomers } from '@/lib/customers';
+import { countCustomers, getCustomerDetail, listCustomerRows } from '@/lib/customers';
 import { getVisitLocks } from '@/lib/visit-lock';
-import { VisitLockPill } from '@/components/visit-lock';
-import { SEGMENTS, SEGMENT_LABEL, SEGMENT_SHORT, SESSION_BRAND_LABEL, type Segment, type SessionBrand } from '@/lib/customer-shared';
+import { formatDay, formatDayLong, formatDayRange, istDay, istDayEnd, istDayStart, weekStart } from '@/lib/ist-date';
+import { SEGMENTS, SEGMENT_LABEL, SESSION_BRAND_LABEL, type Segment, type SessionBrand } from '@/lib/customer-shared';
 import { readSearch } from '@/lib/search-cookie';
 import { cn, safeNextPath } from '@/lib/utils';
 import { searchCustomers } from './actions';
+import { CustomerRow } from './customer-row';
 
 export const metadata: Metadata = { title: 'Customers' };
 
 const PAGE = 40;
-type Search = { s?: string; segment?: string; when?: string; from?: string; to?: string; show?: string; find?: string; next?: string; incomplete?: string };
+type Search = { s?: string; segment?: string; date?: string; from?: string; to?: string; show?: string; find?: string; next?: string; incomplete?: string };
+type View = 'today' | 'week' | 'all' | 'incomplete' | 'range';
+type Days = { from: string; to: string };
 
-const DAY_MS = 86_400_000;
 const isDate = (v: string | undefined): v is string => Boolean(v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)));
-const istMidnight = (date: string) => Date.parse(`${date}T00:00:00+05:30`);
-
-/** The last-visit window asked for, in India's calendar days. "This week" starts on Monday; a range includes both ends. */
-function visitWindow(sp: Search): { since?: string; until?: string } {
-  const today = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
-  if (sp.when === 'today') return { since: new Date(istMidnight(today)).toISOString() };
-  if (sp.when === 'week') {
-    const sinceMonday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
-    return { since: new Date(istMidnight(today) - sinceMonday * DAY_MS).toISOString() };
-  }
-  return {
-    ...(isDate(sp.from) ? { since: new Date(istMidnight(sp.from)).toISOString() } : {}),
-    ...(isDate(sp.to) ? { until: new Date(istMidnight(sp.to) + DAY_MS).toISOString() } : {}),
-  };
+/** The From and To days asked for ('' when open), put the right way round if picked back to front. */
+function askedDays(sp: Search): Days {
+  const from = isDate(sp.from) ? sp.from : '';
+  const to = isDate(sp.to) ? sp.to : '';
+  return from && to && from > to ? { from: to, to: from } : { from, to };
 }
+
+/**
+ * Which list is on screen. With nothing asked for it is Today; a search with no date asked for looks across all customers.
+ * From and To both set to today is Today again (the inputs arrive filled in, so Show can be pressed unchanged).
+ */
+function viewOf(sp: Search, searching: boolean, today: string): View {
+  if (sp.incomplete === '1') return 'incomplete';
+  if (sp.date === 'today' || sp.date === 'week' || sp.date === 'all') return sp.date;
+  const { from, to } = askedDays(sp);
+  if (from || to) return from === today && to === today ? 'today' : 'range';
+  return searching ? 'all' : 'today';
+}
+
+/** The days a view covers, both ends included, as the From and To inputs show them. "This week" starts on Monday. */
+function daysOf(view: View, sp: Search, today: string): Days {
+  if (view === 'today') return { from: today, to: today };
+  if (view === 'week') return { from: weekStart(today), to: today };
+  return view === 'range' ? askedDays(sp) : { from: '', to: '' };
+}
+
+const visitWindow = ({ from, to }: Days) => ({ ...(from ? { since: istDayStart(from) } : {}), ...(to ? { until: istDayEnd(to) } : {}) });
 
 const chipOn = 'border-primary bg-primary text-on-primary';
 const chipOff = 'border-line bg-surface text-ink-2 hover:bg-tint hover:text-ink';
-const chip = 'press hit-44 inline-flex h-10 shrink-0 items-center whitespace-nowrap rounded-full border px-4 text-[13.5px] font-medium';
-const lastSeen = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
-const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+const chip = 'press hit-44 inline-flex h-10 shrink-0 items-center whitespace-nowrap rounded-full border px-3 text-[13.5px] font-medium tabular-nums sm:px-4';
 
 export default async function CustomersPage({ searchParams }: { searchParams: Promise<Search> }) {
   const profile = await requirePermission('manage_customers'); // warehouse is redirected home, never shown a customer
@@ -59,25 +71,36 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const finding = sp.find === '1';
   const next = safeNextPath(sp.next, '') || undefined; // the product that sent them here, carried to "Start session"
   const nextQuery = next ? `?next=${encodeURIComponent(next)}` : '';
-  const incomplete = sp.incomplete === '1';
-  const visited = visitWindow(sp);
-  const dated = Boolean(visited.since || visited.until);
-  // Search first: nothing is listed until a search, a date or the incomplete queue asks for it.
-  const showResults = Boolean(q || dated || incomplete);
+  const today = istDay();
+  const view = viewOf(sp, Boolean(q), today);
+  const days = daysOf(view, sp, today);
+  const spanned = view === 'week' || view === 'range';
+  const incomplete = view === 'incomplete';
+  const filters = { q, segment: sp.segment };
 
-  const [{ rows, hasMore }, activeDetail] = await Promise.all([
-    showResults ? listCustomers({ q, segment: sp.segment, ...visited, incomplete, limit }) : Promise.resolve({ rows: [], hasMore: false }),
+  const [{ rows, hasMore }, todayCount, activeDetail] = await Promise.all([
+    listCustomerRows({ ...filters, ...visitWindow(days), incomplete, limit }),
+    countCustomers({ ...filters, ...visitWindow({ from: today, to: today }) }),
     activeCustomer ? getCustomerDetail(activeCustomer.customerId) : Promise.resolve(null),
   ]);
 
   const href = (patch: Partial<Search>) => {
     const next = new URLSearchParams();
-    for (const [k, v] of Object.entries({ s: q ? '1' : undefined, segment: sp.segment, when: sp.when, from: sp.from, to: sp.to, find: sp.find, next: sp.next, incomplete: sp.incomplete, ...patch })) if (v) next.set(k, String(v));
+    for (const [k, v] of Object.entries({ s: q ? '1' : undefined, segment: sp.segment, date: sp.date, from: sp.from, to: sp.to, find: sp.find, next: sp.next, incomplete: sp.incomplete, ...patch })) if (v) next.set(k, String(v));
     const qs = next.toString();
     return qs ? `/customers?${qs}` : '/customers';
   };
+  /** A date pill replaces whatever date, range or queue was on. */
+  const viewHref = (patch: Partial<Search>) => href({ date: undefined, from: undefined, to: undefined, incomplete: undefined, show: undefined, ...patch });
 
   const locks = await getVisitLocks(rows.map((r) => r.id));
+  const inSession = activeCustomer ? { id: activeCustomer.customerId, name: activeCustomer.business_name || activeCustomer.full_name } : null;
+  const pills: { id: View; label: string; href: string }[] = [
+    { id: 'today', label: `Today (${todayCount})`, href: viewHref({ date: 'today' }) },
+    { id: 'week', label: 'This week', href: viewHref({ date: 'week' }) },
+    { id: 'all', label: 'All', href: viewHref({ date: 'all' }) },
+    { id: 'incomplete', label: 'Incomplete', href: viewHref({ incomplete: '1' }) },
+  ];
   const attending = activeDetail?.customer ?? null;
   const recentVisits = activeDetail?.visits.slice(0, 3) ?? [];
   const seenProducts = [...new Map(recentVisits.flatMap((v) => v.products).map((p) => [p.id, p])).values()].slice(0, 6);
@@ -85,14 +108,46 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   return (
     <div className="flex flex-col gap-6 pb-24 lg:pb-10">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="page-title">Customers</h1>
-          <p className="mt-1.5 text-sm text-muted sm:text-[15px]">Dealers and visitors saved from every visit.</p>
-        </div>
+        <h1 className="page-title">Customers</h1>
         <Link href={`/customers/new${nextQuery}`} className={cn(buttonVariants(), 'shrink-0')}>
           <UserPlus /> Add customer
         </Link>
       </div>
+
+      <section aria-label="Visit dates" className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 rounded-panel border border-line bg-surface p-4 sm:p-5">
+        <div className="min-w-0">
+          <p className="micro text-muted">{view === 'week' ? 'This week' : view === 'range' ? 'Showing' : 'Today'}</p>
+          <p className="mt-1 font-display text-[28px] leading-tight font-semibold text-ink lining-nums tabular-nums sm:text-[34px]">
+            {spanned ? formatDayRange(days.from, days.to) : formatDayLong(today)}
+          </p>
+          {spanned ? <p className="mt-1 text-[13px] text-muted tabular-nums">Today: {formatDay(today)}</p> : null}
+        </div>
+
+        <form action="/customers" key={`${view}:${days.from}:${days.to}`} aria-label="Last visit between two dates" className="grid w-full grid-cols-2 items-end gap-2 sm:flex sm:w-auto">
+          {(['from', 'to'] as const).map((side) => (
+            <label key={side} className="flex min-w-0 flex-col gap-1 text-xs font-medium text-muted sm:w-40">
+              {side === 'from' ? 'From' : 'To'}
+              <input
+                type="date"
+                name={side}
+                defaultValue={days[side]}
+                className="h-11 w-full min-w-0 rounded-field border border-field bg-surface px-3 text-sm text-ink tabular-nums focus-visible:border-primary focus-visible:outline-none"
+              />
+            </label>
+          ))}
+          {q ? <input type="hidden" name="s" value="1" /> : null}
+          {sp.segment ? <input type="hidden" name="segment" value={sp.segment} /> : null}
+          {next ? <input type="hidden" name="next" value={next} /> : null}
+          <button type="submit" className={cn(buttonVariants({ variant: 'outline' }), 'h-11', view !== 'range' && 'col-span-2')}>
+            Apply
+          </button>
+          {view === 'range' ? (
+            <Link href={viewHref({ date: 'today' })} className={cn(buttonVariants({ variant: 'ghost' }), 'h-11 px-3')}>
+              Reset to today
+            </Link>
+          ) : null}
+        </form>
+      </section>
 
       {activeCustomer ? (
         <section aria-label="Currently attending" className="rounded-card border border-primary/35 bg-surface p-5 sm:p-6">
@@ -135,7 +190,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                   <ul className="flex flex-col gap-1.5 text-xs text-ink-2">
                     {recentVisits.map((v) => (
                       <li key={v.id} className="flex flex-wrap items-baseline justify-between gap-2 tabular-nums">
-                        <span className="font-medium text-ink">{fmtDate(v.visited_at)}</span>
+                        <span className="font-medium text-ink">{formatDay(istDay(new Date(v.visited_at)))}</span>
                         <span className="text-muted">
                           {v.brand_presented ? SESSION_BRAND_LABEL[v.brand_presented as SessionBrand] ?? v.brand_presented : 'Visit'}
                         </span>
@@ -184,67 +239,26 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           enterKeyHint="search"
           defaultValue={q}
           autoFocus={finding}
-          placeholder="Name, business, mobile or GSTIN"
+          placeholder="Search by name, firm, mobile, or GSTIN…"
           aria-label="Search customers"
           autoComplete="off"
           className="h-12 w-full rounded-full border border-field bg-surface pr-4 pl-11 text-[15px] text-ink shadow-[inset_0_1px_2px_color-mix(in_srgb,var(--shadow-tint)_4%,transparent)] transition-[border-color,box-shadow] duration-200 placeholder:text-muted hover:border-ink/30 focus-visible:border-primary focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_14%,transparent)] focus-visible:outline-none"
         />
         {sp.segment ? <input type="hidden" name="segment" value={sp.segment} /> : null}
-        {sp.when ? <input type="hidden" name="when" value={sp.when} /> : null}
-        {sp.from ? <input type="hidden" name="from" value={sp.from} /> : null}
-        {sp.to ? <input type="hidden" name="to" value={sp.to} /> : null}
         {finding ? <input type="hidden" name="find" value="1" /> : null}
         {next ? <input type="hidden" name="next" value={next} /> : null}
-        {incomplete ? <input type="hidden" name="incomplete" value="1" /> : null}
       </form>
 
       <div className="flex flex-col gap-2.5">
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Last visit">
-          {(
-            [
-              { id: 'today', label: 'Today' },
-              { id: 'week', label: 'This week' },
-            ] as const
-          ).map((o) => (
-            <Link
-              key={o.id}
-              href={href({ when: sp.when === o.id ? undefined : o.id, from: undefined, to: undefined, show: undefined })}
-              aria-current={sp.when === o.id ? 'true' : undefined}
-              className={cn(chip, sp.when === o.id ? chipOn : chipOff)}
-            >
-              {o.label}
+        <div className="flex flex-wrap gap-1.5 sm:gap-2" role="group" aria-label="Last visit">
+          {pills.map((p) => (
+            <Link key={p.id} href={p.href} aria-current={view === p.id ? 'true' : undefined} className={cn(chip, view === p.id ? chipOn : chipOff)}>
+              {p.label}
             </Link>
           ))}
-          <Link
-            href={href({ incomplete: incomplete ? undefined : '1', show: undefined })}
-            aria-current={incomplete ? 'true' : undefined}
-            className={cn(chip, incomplete ? chipOn : chipOff)}
-          >
-            Incomplete
-          </Link>
         </div>
 
-        <form action="/customers" key={`${sp.from ?? ''}:${sp.to ?? ''}`} aria-label="Last visit between two dates" className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 sm:flex">
-          {(['from', 'to'] as const).map((side) => (
-            <label key={side} className="flex min-w-0 flex-col gap-1 text-xs font-medium text-muted">
-              {side === 'from' ? 'From' : 'To'}
-              <input
-                type="date"
-                name={side}
-                defaultValue={isDate(sp[side]) ? sp[side] : undefined}
-                className="h-11 w-full min-w-0 rounded-field border border-field bg-surface px-3 text-sm text-ink focus-visible:border-primary focus-visible:outline-none"
-              />
-            </label>
-          ))}
-          {q ? <input type="hidden" name="s" value="1" /> : null}
-          {sp.segment ? <input type="hidden" name="segment" value={sp.segment} /> : null}
-          {next ? <input type="hidden" name="next" value={next} /> : null}
-          <button type="submit" className={cn(buttonVariants({ variant: 'outline' }), 'h-11')}>
-            Show
-          </button>
-        </form>
-
-        {showResults ? (
+        {rows.length || sp.segment ? (
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 no-scrollbar md:mx-0 md:flex-wrap md:overflow-visible md:px-0" role="group" aria-label="Customer type">
             <Link href={href({ segment: undefined })} aria-current={!sp.segment ? 'true' : undefined} className={cn(chip, !sp.segment ? chipOn : chipOff)}>
               All types
@@ -258,86 +272,73 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         ) : null}
       </div>
 
-      {showResults ? (
-        <>
-          {rows.length === 0 ? (
-            q ? (
-              <EmptyState
-                icon={<SearchX />}
-                title={`No customer found for “${q}”.`}
-                actions={
-                  <>
-                    <Link href={`/customers/new?quick=1${next ? `&next=${encodeURIComponent(next)}` : ''}`} className={buttonVariants()}>
-                      <Zap aria-hidden /> Quick capture (30 sec)
-                    </Link>
-                    <Link href={`/customers/new${nextQuery}`} className={buttonVariants({ variant: 'outline' })}>
-                      <UserPlus aria-hidden /> Add customer
-                    </Link>
-                    <Link href={href({ s: undefined })} className={buttonVariants({ variant: 'ghost' })}>
-                      Clear search
-                    </Link>
-                  </>
-                }
-              >
-                Search by name, business, 10-digit mobile or GSTIN. Spaces, +91 and lower case are fine.
-              </EmptyState>
-            ) : incomplete ? (
-              <EmptyState icon={<CheckCircle2 />} title="Every quick capture is complete" actions={<Link href={href({ incomplete: undefined })} className={buttonVariants({ variant: 'outline' })}>Show all customers</Link>}>
-                Expo leads saved with Quick capture appear here until their profile is finished.
-              </EmptyState>
-            ) : (
-              <EmptyState
-                icon={<UsersRound />}
-                title={sp.segment ? 'No customer has these filters' : 'No visits in these dates'}
-                actions={
-                  <Link href={sp.segment ? href({ segment: undefined }) : '/customers'} className={buttonVariants({ variant: 'outline' })}>
-                    Clear filters
-                  </Link>
-                }
-              >
-                Try another date or search by name or mobile.
-              </EmptyState>
-            )
-          ) : (
-            <LedgerPanel
-              label="Customers"
-              groups={groupByMonth(rows, (c) => c.last_visited_at)}
-              rowKey={(c) => c.id}
-              renderRow={(c) => (
-                <Link href={`/customers/${c.id}${nextQuery}`} className={cn(ledgerRow, 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 md:grid-cols-[minmax(0,1fr)_14rem_6.5rem]')}>
-                  <div className="min-w-0">
-                    <p className="truncate text-[15px] font-bold text-ink">{c.business_name || c.full_name}</p>
-                    <p className="truncate text-xs text-muted tabular-nums">
-                      {c.business_name ? `${c.full_name}, ` : ''}
-                      {c.mobile_number}
-                    </p>
-                  </div>
-                  <div className="text-right md:order-last">
-                    <p className="text-[15px] font-semibold text-ink tabular-nums">
-                      {c.visit_count} <span className="text-xs font-medium text-muted">{c.visit_count === 1 ? 'visit' : 'visits'}</span>
-                    </p>
-                    <p className="text-xs text-muted tabular-nums">{lastSeen(c.last_visited_at)}</p>
-                  </div>
-                  <div className="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-1 md:col-span-1 md:flex-col md:items-start md:gap-1">
-                    <span className="text-xs font-medium text-ink-2">{SEGMENT_SHORT[c.segment]}</span>
-                    {locks.has(c.id) ? <VisitLockPill lock={locks.get(c.id)!} /> : null}
-                  </div>
+      {rows.length === 0 ? (
+        q ? (
+          <EmptyState
+            icon={<SearchX />}
+            title={`No customer found for “${q}”.`}
+            actions={
+              <>
+                <Link href={`/customers/new?quick=1${next ? `&next=${encodeURIComponent(next)}` : ''}`} className={buttonVariants()}>
+                  <Zap aria-hidden /> Quick capture (30 sec)
                 </Link>
-              )}
-            />
-          )}
-
-          {hasMore ? (
-            <Link href={href({ show: String(limit + PAGE) })} scroll={false} className={cn(buttonVariants({ variant: 'outline' }), 'self-center')}>
-              Show more customers
-            </Link>
-          ) : null}
-        </>
+                <Link href={`/customers/new${nextQuery}`} className={buttonVariants({ variant: 'outline' })}>
+                  <UserPlus aria-hidden /> Add customer
+                </Link>
+                {view !== 'all' ? (
+                  <Link href={viewHref({ date: 'all' })} className={buttonVariants({ variant: 'outline' })}>
+                    Search all customers
+                  </Link>
+                ) : null}
+                <Link href={viewHref({ s: undefined })} className={buttonVariants({ variant: 'ghost' })}>
+                  Clear search
+                </Link>
+              </>
+            }
+          >
+            Search by name, business, 10-digit mobile or GSTIN. Spaces, +91 and lower case are fine.
+          </EmptyState>
+        ) : sp.segment ? (
+          <EmptyState
+            icon={<UsersRound />}
+            title="No customer has these filters"
+            actions={
+              <Link href={href({ segment: undefined })} className={buttonVariants({ variant: 'outline' })}>
+                Show all types
+              </Link>
+            }
+          />
+        ) : incomplete ? (
+          <EmptyState icon={<CheckCircle2 />} title="Every quick capture is complete" actions={<Link href={viewHref({ date: 'all' })} className={buttonVariants({ variant: 'outline' })}>Show all customers</Link>}>
+            Expo leads saved with Quick capture appear here until their profile is finished.
+          </EmptyState>
+        ) : view === 'today' ? (
+          <EmptyState
+            icon={<UsersRound />}
+            title="No customers logged today yet"
+            actions={
+              <Link href={`/customers/new${nextQuery}`} className={buttonVariants()}>
+                <UserPlus aria-hidden /> Add customer
+              </Link>
+            }
+          />
+        ) : (
+          <EmptyState icon={<UsersRound />} title={view === 'all' ? 'No customers yet' : 'No visits in these dates'} />
+        )
       ) : (
-        <EmptyState icon={<Search />} title="Find a customer">
-          Search by name, business, mobile or GSTIN, or pick the day they last visited.
-        </EmptyState>
+        <LedgerPanel
+          label="Customers"
+          groups={view === 'today' ? [{ key: 'today', label: '', rows }] : groupByMonth(rows, (c) => c.last_visited_at)}
+          rowKey={(c) => c.id}
+          renderRow={(c) => <CustomerRow row={c} href={`/customers/${c.id}${nextQuery}`} lock={locks.get(c.id)} attending={inSession} next={next} />}
+        />
       )}
+
+      {hasMore ? (
+        <Link href={href({ show: String(limit + PAGE) })} scroll={false} className={cn(buttonVariants({ variant: 'outline' }), 'self-center')}>
+          Show more customers
+        </Link>
+      ) : null}
     </div>
   );
 }

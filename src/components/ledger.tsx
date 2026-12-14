@@ -38,10 +38,12 @@ export function LedgerPanel<T>({
   return (
     <div aria-label={label} role="region" className={cn('divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface', className)}>
       {groups.map((g) => (
-        <section key={g.key} aria-labelledby={`ledger-${g.key}`}>
-          <h2 id={`ledger-${g.key}`} className="micro border-b border-line bg-tint/55 px-4 py-2 text-muted sm:px-5">
-            {g.label}
-          </h2>
+        <section key={g.key} aria-labelledby={g.label ? `ledger-${g.key}` : undefined}>
+          {g.label ? (
+            <h2 id={`ledger-${g.key}`} className="micro border-b border-line bg-tint/55 px-4 py-2 text-muted sm:px-5">
+              {g.label}
+            </h2>
+          ) : null}
           <ul className="divide-y divide-line">
             {g.rows.map((r) => (
               <li key={rowKey(r)} className="[contain-intrinsic-size:auto_76px] [content-visibility:auto]">

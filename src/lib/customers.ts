@@ -148,13 +148,11 @@ export type CustomerListItem = {
   last_visited_at: string;
 };
 
-export async function listCustomers(opts: { q?: string; segment?: string; /** Last visit on or after / before (ISO instants). */ since?: string; until?: string; incomplete?: boolean; limit: number }): Promise<{ rows: CustomerListItem[]; hasMore: boolean }> {
-  const supabase = await createClient();
-  let query = supabase
-    .from('customers')
-    .select('id, full_name, business_name, mobile_number, gstin, segment, gst_health_status, visit_count, last_visited_at')
-    .order('last_visited_at', { ascending: false })
-    .limit(opts.limit + 1);
+export type CustomerFilters = { q?: string; segment?: string; /** Last visit on or after / before (ISO instants). */ since?: string; until?: string; incomplete?: boolean };
+
+/** One query builder for the list, its rows and the count, so a filter pill's number always matches what tapping it shows. */
+function customerQuery(supabase: Supabase, columns: string, opts: CustomerFilters, head?: { count: 'exact'; head: true }) {
+  let query = supabase.from('customers').select(columns, head);
   const term = sanitizeSearch(opts.q);
   if (term) {
     // "+91 98470 12345" / "098470-12345" -> the 10 stored digits; a GSTIN typed with spaces or in lower case is compacted.
@@ -168,10 +166,52 @@ export async function listCustomers(opts: { q?: string; segment?: string; /** La
   if (opts.since) query = query.gte('last_visited_at', opts.since);
   if (opts.until) query = query.lt('last_visited_at', opts.until);
   if (opts.incomplete) query = query.eq('profile_complete', false);
-  const { data, error } = await query;
+  return query;
+}
+
+export async function listCustomers(opts: CustomerFilters & { limit: number }): Promise<{ rows: CustomerListItem[]; hasMore: boolean }> {
+  const supabase = await createClient();
+  const { data, error } = await customerQuery(supabase, 'id, full_name, business_name, mobile_number, gstin, segment, gst_health_status, visit_count, last_visited_at', opts)
+    .order('last_visited_at', { ascending: false })
+    .limit(opts.limit + 1);
   if (error) throw new Error(error.message);
-  const rows = (data ?? []) as CustomerListItem[];
+  const rows = (data ?? []) as unknown as CustomerListItem[];
   return { rows: rows.slice(0, opts.limit), hasMore: rows.length > opts.limit };
+}
+
+export type CustomerRow = {
+  id: string;
+  full_name: string;
+  business_name: string | null;
+  mobile_number: string;
+  whatsapp_number: string | null;
+  segment: Segment;
+  profile_complete: boolean;
+  visit_count: number;
+  last_visited_at: string;
+  /** Their most recent visit only. */
+  visits: { visited_at: string; channel: VisitChannel; brand_presented: BrandView | null }[];
+};
+
+/** The Customers page rows: newest activity first, each with its latest visit. No GSTIN and no GST health: neither is shown there. */
+export async function listCustomerRows(opts: CustomerFilters & { limit: number }): Promise<{ rows: CustomerRow[]; hasMore: boolean }> {
+  const supabase = await createClient();
+  const columns = 'id, full_name, business_name, mobile_number, whatsapp_number, segment, profile_complete, visit_count, last_visited_at, visits:customer_visits(visited_at, channel, brand_presented)';
+  const { data, error } = await customerQuery(supabase, columns, opts)
+    .order('last_visited_at', { ascending: false })
+    .order('visited_at', { referencedTable: 'visits', ascending: false })
+    .limit(1, { referencedTable: 'visits' })
+    .limit(opts.limit + 1);
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as unknown as CustomerRow[];
+  return { rows: rows.slice(0, opts.limit), hasMore: rows.length > opts.limit };
+}
+
+export async function countCustomers(opts: CustomerFilters): Promise<number> {
+  const supabase = await createClient();
+  const { count, error } = await customerQuery(supabase, 'id', opts, { count: 'exact', head: true });
+  if (error) throw new Error(error.message);
+  return count ?? 0;
 }
 
 export type VisitRow = {

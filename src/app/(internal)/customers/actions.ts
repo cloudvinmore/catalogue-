@@ -26,8 +26,8 @@ const uuid = z.string().uuid();
 const CLOSE_FAILED = 'Could not close the session. The visit is still active, try again.';
 
 const searchTerm = z.string().trim().max(60).catch('');
-/** The filters the Customers search box carries along. None of them is personal, so they stay in the URL. */
-const CUSTOMER_FILTERS = ['segment', 'when', 'from', 'to', 'find', 'next', 'incomplete'] as const;
+/** The filters the Customers search box carries along (never the date: a search looks across all customers). None is personal. */
+const CUSTOMER_FILTERS = ['segment', 'find', 'next'] as const;
 
 /** The Customers search box. The term (name, mobile, GSTIN) arrives in the POST body and never reaches the URL. */
 export async function searchCustomers(form: FormData): Promise<void> {

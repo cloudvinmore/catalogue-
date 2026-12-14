@@ -671,3 +671,7 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] Add the three VAPID variables to `.env.local` and Vercel, then redeploy
 - [ ] After deploy, signed in on real phones: register → salesperson alert, Home card and Call; inspect → manager alert; approve → dealer alert and Home banner
 - [ ] Next: send `DEALER_APPROVED` and picked-up alerts through `notifyUsers`
+
+## Customers list defaults to Today (2026-12-14)
+- [x] `/customers` opens on Today with its count; Today / This week / All / Incomplete and the date range; date box with today's IST date and From / To filled from the view; compact rows with Call, WhatsApp and Start
+- [ ] After deploy, signed in on a phone: Today lists today's customers, Start opens the catalogue, Start on a second customer asks first
