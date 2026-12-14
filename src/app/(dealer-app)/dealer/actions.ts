@@ -147,7 +147,7 @@ export async function changeDealerPassword(_prev: OwnPasswordState, formData: Fo
   const auth = await authorizeDealer();
   if (!auth.ok) return { error: auth.error };
   const { id, employee_code: code } = auth.profile;
-  if (!code) return { error: 'Your account has no Dealer ID. Contact INDFURN.' };
+  if (!code) return { error: 'Your account has no Partner ID. Contact INDFURN.' };
   const current = z.string().min(1).max(200).safeParse(formData.get('current') ?? '');
   if (!current.success) return { error: 'Enter your current password.' };
   const parsed = newPasswordSchema.safeParse({ password: formData.get('password') ?? '', confirm: formData.get('confirm') ?? '' });

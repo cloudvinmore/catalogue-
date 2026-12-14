@@ -1,29 +1,66 @@
 'use client';
 
-import { useTransition } from 'react';
+import { useEffect, useRef, useTransition } from 'react';
 import { MessageCircle, Phone } from 'lucide-react';
 import { ConfirmButton } from '@/components/confirm-button';
+import { CopyButton } from '@/components/copy-button';
 import { buttonVariants } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
+import { approvalMessage } from '@/lib/dealer/messages';
 import type { PendingDealerStaff } from '@/lib/dealer/requests';
+import type { DealerRecord } from '@/lib/dealer/shared';
 import { whatsappLink } from '@/lib/money';
 import { getQrBaseUrl } from '@/lib/qr/base-url';
 import { decideDealerStaff } from './actions';
 
-export type DealerMessage = { tone: 'ok' | 'error'; text: string; /** A WhatsApp message ready to send. */ whatsapp?: string } | null;
+export type DealerMessage = {
+  tone: 'ok' | 'error';
+  text: string;
+  /** Who was just approved: shown with a copy button, so it is never retyped. */
+  partnerId?: string;
+  /** A WhatsApp message ready to send. */
+  whatsapp?: string;
+} | null;
+
+const signInLink = () => `${getQrBaseUrl()}/dealer/login`;
+
+/** What to say once a firm is approved, with the welcome message for the dealer. */
+export function firmApproved(dealer: DealerRecord): DealerMessage {
+  const message = approvalMessage({ name: dealer.contact_name, firm: dealer.firm, partnerId: dealer.dealer_code, link: signInLink() });
+  return { tone: 'ok', text: `${dealer.firm} is approved.`, partnerId: dealer.dealer_code, ...(dealer.mobile ? { whatsapp: whatsappLink(dealer.mobile, message) } : {}) };
+}
 
 /** What to say after a decision: kept by the screen, so it stays when the decided row leaves the list. */
 export function DealerNotice({ message }: { message: DealerMessage }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (message) ref.current?.scrollIntoView({ block: 'nearest' });
+  }, [message]);
   return (
-    <div aria-live="polite">
+    <div ref={ref} aria-live="polite" className="scroll-mt-24">
       {message ? (
         <Alert tone={message.tone}>
-          <span className="flex flex-wrap items-center justify-between gap-2">
+          <span className="flex flex-col gap-3">
             <span className="min-w-0">{message.text}</span>
-            {message.whatsapp ? (
-              <a href={message.whatsapp} target="_blank" rel="noreferrer" className={buttonVariants({ size: 'sm', variant: 'outline', className: 'hit-44' })}>
-                <MessageCircle aria-hidden /> Send WhatsApp
-              </a>
+            {message.partnerId || message.whatsapp ? (
+              <span className="flex flex-wrap items-center gap-2">
+                {message.partnerId ? (
+                  <>
+                    <span className="mr-1 text-ink">
+                      Partner ID{' '}
+                      <strong className="text-lg font-bold tabular-nums select-all" translate="no">
+                        {message.partnerId}
+                      </strong>
+                    </span>
+                    <CopyButton key={message.partnerId} text={message.partnerId} label="Copy" aria-label={`Copy Partner ID ${message.partnerId}`} />
+                  </>
+                ) : null}
+                {message.whatsapp ? (
+                  <a href={message.whatsapp} target="_blank" rel="noreferrer" className={buttonVariants()}>
+                    <MessageCircle aria-hidden /> Send on WhatsApp
+                  </a>
+                ) : null}
+              </span>
             ) : null}
           </span>
         </Alert>
@@ -41,8 +78,8 @@ export function useStaffDecision(notify: (message: DealerMessage) => void) {
       const res = await decideDealerStaff(member.id, decision).catch(() => ({ ok: false as const, error: 'No connection. Check the network and try again.' }));
       if (!res.ok) return notify({ tone: 'error', text: res.error });
       if (decision === 'REJECT') return notify({ tone: 'ok', text: `${member.name} was rejected.` });
-      const text = `Hello ${member.name}, your INDFURN dealer login for ${firm.firm} is approved.\nDealer ID: ${member.code}\nOpen on your registered phone: ${getQrBaseUrl()}/dealer/login`;
-      notify({ tone: 'ok', text: `${member.name} is approved.`, ...(member.mobile ? { whatsapp: whatsappLink(member.mobile, text) } : {}) });
+      const message = approvalMessage({ name: member.name, firm: firm.firm, partnerId: member.code, link: signInLink(), team: true });
+      notify({ tone: 'ok', text: `${member.name} is approved.`, partnerId: member.code, ...(member.mobile ? { whatsapp: whatsappLink(member.mobile, message) } : {}) });
     });
   return { busy, decide };
 }

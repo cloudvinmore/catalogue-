@@ -15,3 +15,10 @@ export const newPasswordSchema = z
     confirm: z.string(),
   })
   .refine((v) => v.password === v.confirm, { path: ['confirm'], message: 'The two passwords do not match. Type the same password in both boxes.' });
+
+/** The same rules as newPasswordSchema, one by one, for the live ticks on the activation screen. */
+export const passwordChecks = (password: string, confirm: string): { label: string; met: boolean }[] => [
+  { label: 'At least 10 characters', met: password.length >= 10 && password.length <= 72 },
+  { label: 'A letter and a number', met: /[A-Za-z]/.test(password) && /\d/.test(password) },
+  { label: 'Both passwords match', met: confirm.length > 0 && password === confirm },
+];

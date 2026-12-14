@@ -103,7 +103,9 @@ Two working families since the showroom overhaul (owner's brief, 2026-12-04; thi
 hero headline, the chooser portals and tiles, and the VESLA / Wonderwud brand marks; **Plus Jakarta Sans** (variable 400 to 700)
 for every control, label, body line and number. Prices and quantities are always the sans, in `tabular-nums`. Sentence case everywhere
 ("Save product", "New customer visit"). The only uppercase is the `micro` caption utility (data captions, table heads, group labels),
-and the INDFURN and VESLA wordmarks. Brand names are printed through `formatBrandLabel` / `BRAND_DISPLAY`: **INDFURN**, **VESLA**, **Wonderwud**,
+and the INDFURN and VESLA wordmarks. One exception, by the owner's brief: the
+headlines and main buttons of partner onboarding are Title Case ("Registration Received", "Secure Your Account", "Agree &
+Continue"). Brand names are printed through `formatBrandLabel` / `BRAND_DISPLAY`: **INDFURN**, **VESLA**, **Wonderwud**,
 **General**. The stored enum values (`WESTLA`, `WONDERWOOD`) never reach the screen.
 
 **The INDFURN wordmark** has a face of its own: **Cinzel** 600 (Roman inscriptional capitals, `--font-wordmark`, utility
@@ -241,7 +243,7 @@ Each action has one obvious home per viewport:
   scrollbar), three equal tiles (Cart, Lookbook PDF, Complaints, with a `CountBadge`) and the "Your INDFURN contact" card with
   Call and WhatsApp. Chips and rail scroll edge to edge inside themselves; the page never scrolls sideways.
 - **Dealer account** (`/dealer/account`): a read-only firm card (logo whole on white in a framed panel, firm name in the display
-  serif, Dealer ID, city and address, brands) closed by a `tint` line with a lock: "Firm logo and details are managed by INDFURN."
+  serif, Partner ID, city and address, brands) closed by a `tint` line with a lock: "Firm logo and details are managed by INDFURN."
   A team login gets a "Your photo" card; then details, password, terms, install and Sign out.
 - **Dealer team** (`/dealer/team`): one card per person with their photo (add, change, two-tap remove). A login waiting for
   approval carries a "Pending INDFURN approval" badge and one sentence; the firm has no approve or reject.
@@ -260,6 +262,19 @@ Each action has one obvious home per viewport:
   number can be typed) with View cart beside it. The dock's Cart tab carries a `CountBadge` and bounces when something is added,
   on every screen. The cart page
   is item cards and a sticky bar: Send, Share with photos.
+
+### Partner onboarding (`/dealer/join/<code>`, `/dealer/login`, `/dealer/activate`, `/dealer/terms`)
+A private invitation, not a form on a system. Dealers read **Partner ID** and **Verification code**, never token, session or
+device binding. The door is the wordmark, one `micro` caption and one card: no install pill, footer note or code chip under it.
+The one exception is a single quiet line for iPhone and iPad on an open invitation (the Home Screen app keeps its own sign-in).
+- **Registration**: 48px fields; the 6-character code is 56px, centred, monospaced and widely spaced (the one monospace field).
+- **Status** (after registering, and on reload on that phone): a brass `SealCheck` that draws itself, the serif headline, the
+  framed **Partner ID** card with Copy, then a three-step journey (done tick, pulsing current step, hollow next step).
+- **Activation**: "Step 1 of 2 · Partner Agreement", a sheet whose text scrolls between a fixed header and the acceptance row;
+  then "Step 2 of 2 · Create Password" with three requirement ticks (colour only, no motion while typing); then
+  "Account Activated ✓" for 1.6s before `/dealer`. `/dealer/terms` is the same document scrolling with the page.
+- **Handing over**: the issued invite gives the code and the link their own Copy buttons and one Send on WhatsApp; the code is
+  never in the message. The approval banner shows the Partner ID with Copy beside the welcome message.
 
 ## 7. Motion
 
@@ -289,6 +304,8 @@ the keyframes, never into the curve. Only `transform`, `translate`, `scale`, `op
 | Quantity stepper | The number settles 3px in the tap's direction on +/- only (`settle`, WAAPI), never while typing |
 | Totals (order summary, advance panel) | `SettleValue`: `tick-in` when a figure changes, never on first paint |
 | QR scanner lock-on | Our four corners tighten to 0.94 and turn `scan-ok` in 180ms, 30ms vibration, result handed over after 160ms |
+| Onboarding seal | Ring then tick drawn with `stroke-dashoffset` (about 1s) while the mark settles (scale and fade); reduced motion fades it in complete |
+| Waiting step | A slow ring spreads from the current step's dot (scale + opacity); hidden under reduced motion |
 | Public credential | One `credential-sweep` across the card, 900ms after a 420ms wait (transform + opacity); none under reduced motion |
 | Sign-in doors | `door-in` once: wordmark, caption +120ms, card +200ms (opacity, y 6px, blur 6px, 700ms) |
 | Drawers, slide-down search, account menu | Height / y + opacity, 240 to 320ms, no bounce |

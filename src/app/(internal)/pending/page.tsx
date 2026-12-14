@@ -61,6 +61,8 @@ export default async function PendingPage({ searchParams }: { searchParams: Prom
   // Pricing a price-free draft is rare since 039: its tab shows only while something waits there.
   const tabs = allowed.filter((t) => t !== 'pricing' || counts.productsNeedPricing > 0 || asked === 'pricing');
   const tab = tabs.find((t) => t === asked) ?? tabs.find((t) => TAB[t].count(counts) > 0) ?? tabs[0];
+  // Keep the Dealers queue on screen once its count drops to 0: the approval banner there carries the Partner ID to send.
+  if (tab === 'dealers' && asked !== 'dealers') redirect('/pending?tab=dealers');
 
   return (
     <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4 pb-24 lg:pb-10">

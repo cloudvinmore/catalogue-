@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
+import { Check } from 'lucide-react';
 import { requireDealer } from '@/lib/auth/session';
 import { getDealerContext } from '@/lib/dealer/context';
 import { DEALER_TERMS_VERSION } from '@/lib/dealer/shared';
-import { TermsAgreement } from '@/components/dealer/terms-agreement';
-import { Card, CardContent } from '@/components/ui/card';
+import { TermsSheet } from '@/components/dealer/terms-sheet';
 import { AcceptTerms } from './accept-terms';
 
-export const metadata: Metadata = { title: 'Terms of access' };
+export const metadata: Metadata = { title: 'Partner agreement' };
 
 const date = new Intl.DateTimeFormat('en-IN', { dateStyle: 'long', timeZone: 'Asia/Kolkata' });
 
@@ -18,21 +18,17 @@ export default async function DealerTermsPage() {
   const accepted = me.terms_version === DEALER_TERMS_VERSION;
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
-      <Card>
-        <CardContent className="sm:p-8">
-          <TermsAgreement firm={org.firm} dealerId={me.code} headingLevel="h1" />
-        </CardContent>
-      </Card>
-      {accepted ? (
-        <p className="text-sm text-muted">You accepted this version{me.terms_accepted_at ? ` on ${date.format(new Date(me.terms_accepted_at))}` : ''}.</p>
-      ) : (
-        <Card>
-          <CardContent>
-            <AcceptTerms />
-          </CardContent>
-        </Card>
-      )}
+    <div className="mx-auto w-full max-w-2xl">
+      <TermsSheet firm={org.firm} partnerId={me.code}>
+        {accepted ? (
+          <p className="flex items-start justify-center gap-2 text-sm text-ink-2">
+            <Check className="mt-0.5 size-4 shrink-0 text-ok" strokeWidth={2.5} aria-hidden />
+            You accepted this version{me.terms_accepted_at ? ` on ${date.format(new Date(me.terms_accepted_at))}` : ''}.
+          </p>
+        ) : (
+          <AcceptTerms />
+        )}
+      </TermsSheet>
     </div>
   );
 }

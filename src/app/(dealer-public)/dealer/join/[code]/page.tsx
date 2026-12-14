@@ -5,20 +5,25 @@ import { readSession } from '@/lib/auth/session';
 import { isDealerRole } from '@/lib/auth/roles';
 import { buttonVariants } from '@/components/ui/button';
 import { DealerDoor } from '@/components/dealer/door';
+import { IosSetup } from '@/components/dealer/ios-setup';
 import { RegisterForm } from '@/components/dealer/register-form';
 import { INVITE_PROBLEM, peekInvite, registeredOnThisPhone } from '@/lib/dealer/registration';
 import { INVITE_CODE_LENGTH, normalizeInviteValue } from '@/lib/dealer/shared';
 
-export const metadata: Metadata = { title: 'Dealer invite', referrer: 'no-referrer' };
+export const metadata: Metadata = { title: 'Partner invitation', referrer: 'no-referrer' };
 
-function Notice({ title, children }: { title: string; children: React.ReactNode }) {
+const EYEBROW = 'Private partner invitation';
+
+function Notice({ title, children, signIn = true }: { title: string; children: React.ReactNode; signIn?: boolean }) {
   return (
     <div className="flex flex-col gap-4 text-center">
-      <h2 className="font-display text-[28px] leading-tight font-medium text-balance">{title}</h2>
+      <h1 className="font-display text-[32px] leading-tight font-medium text-balance">{title}</h1>
       <p className="text-sm text-pretty text-ink-2">{children}</p>
-      <Link href="/dealer/login" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
-        Go to dealer sign in
-      </Link>
+      {signIn ? (
+        <Link href="/dealer/login" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
+          Go to sign in
+        </Link>
+      ) : null}
     </div>
   );
 }
@@ -29,11 +34,10 @@ export default async function DealerJoinPage({ params }: { params: Promise<{ cod
   if (profile && isDealerRole(profile.role)) redirect('/dealer');
   if (profile) {
     return (
-      <DealerDoor>
-        <div className="flex flex-col gap-3 text-center">
-          <h2 className="font-display text-[28px] leading-tight font-medium">This invite is for the dealer</h2>
-          <p className="text-sm text-pretty text-ink-2">You are signed in on this device. Send the link to the dealer and let them open it on their own phone.</p>
-        </div>
+      <DealerDoor eyebrow={EYEBROW}>
+        <Notice title="This invitation is for your partner" signIn={false}>
+          You are signed in on this device. Send the link to the dealer and let them open it on their own phone.
+        </Notice>
       </DealerDoor>
     );
   }
@@ -45,27 +49,14 @@ export default async function DealerJoinPage({ params }: { params: Promise<{ cod
 
   // One tree for every state of the invite: see RegisterForm.
   return (
-    <DealerDoor
-      footer={
-        open && code ? (
-          <div className="mt-5 rounded-card border border-line bg-surface p-4 text-sm text-ink-2">
-            <p className="text-pretty">
-              Using an iPhone or iPad? Add this app to your Home Screen first, open it there, choose “I have an invite code” and enter:
-            </p>
-            <p className="mt-2 text-center text-lg font-semibold tracking-[0.18em] text-ink tabular-nums select-all" translate="no">
-              {code.slice(0, 5)}-{code.slice(5)}
-            </p>
-          </div>
-        ) : null
-      }
-    >
+    <DealerDoor eyebrow={EYEBROW} footer={open && code ? <IosSetup code={code} /> : null}>
       <RegisterForm
         code={code ?? ''}
         kind={open?.kind ?? 'OWNER'}
         firm={open?.firm ?? ''}
         name={open?.name ?? ''}
         registered={registered}
-        closed={open ? null : <Notice title="Invite not available">{INVITE_PROBLEM[invite.state === 'open' ? 'invalid' : invite.state]}</Notice>}
+        closed={open ? null : <Notice title="Invitation not available">{INVITE_PROBLEM[invite.state === 'open' ? 'invalid' : invite.state]}</Notice>}
       />
     </DealerDoor>
   );

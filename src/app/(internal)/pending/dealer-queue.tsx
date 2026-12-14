@@ -12,7 +12,7 @@ import type { DealerRecord } from '@/lib/dealer/shared';
 import type { ActionResult } from '@/lib/utils';
 import { decideDealer, decideSeatRequest } from '../admin/dealers/actions';
 import { ApproveForm } from '../admin/dealers/dealers-view';
-import { DealerNotice, PendingStaffList, useStaffDecision, type DealerMessage } from '../admin/dealers/staff-approval';
+import { DealerNotice, PendingStaffList, firmApproved, useStaffDecision, type DealerMessage } from '../admin/dealers/staff-approval';
 
 const OFFLINE = { ok: false as const, error: 'No connection. Check the network and try again.' };
 
@@ -93,7 +93,7 @@ export function DealerQueue({ requests, isOwner }: { requests: DealerRequests; i
             salespeople={salespeople}
             isOwner={isOwner}
             onDone={() => {
-              setMsg({ tone: 'ok', text: `${approving.firm} is approved. Send the access message from Dealers.` });
+              setMsg(firmApproved(approving));
               setApproving(null);
             }}
           />

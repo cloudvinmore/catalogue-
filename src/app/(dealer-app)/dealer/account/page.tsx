@@ -29,7 +29,7 @@ export default async function DealerAccountPage() {
   const where = [org.firm_address, org.firm_city].filter(Boolean).join(', ');
 
   const firmRows: [string, string][] = [
-    ['Dealer ID', org.dealer_code],
+    ['Partner ID', org.dealer_code],
     ['City and address', where || 'Not added yet'],
     ['Brands', brandNames(org.allowed_brands) || 'None yet'],
   ];

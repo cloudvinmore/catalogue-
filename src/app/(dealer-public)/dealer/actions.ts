@@ -2,6 +2,7 @@
 
 // Actions a dealer uses BEFORE signing in. They are public by nature, so each one validates with Zod, is rate limited, and the
 // work behind it (src/lib/dealer/registration.ts) proves an invite + token + mobile, or the registered phone.
+import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
@@ -19,7 +20,7 @@ import { INVITE_PROBLEM, dealerStep, peekInvite, redeemInvite, type InviteState 
 import { DEALER_TERMS_VERSION, INVITE_CODE_LENGTH, INVITE_TOKEN_LENGTH, normalizeInviteValue, type InviteKind } from '@/lib/dealer/shared';
 import type { ActionResult } from '@/lib/utils';
 
-const SIGN_IN_ERROR = 'Dealer ID or password is incorrect.';
+const SIGN_IN_ERROR = 'Partner ID or password is incorrect.';
 const SIGNED_IN = 'Someone is already signed in on this phone. Sign out first, then open the invite again.';
 
 const inviteValue = (length: number, message: string) =>
@@ -29,7 +30,7 @@ const inviteValue = (length: number, message: string) =>
     .transform((v) => normalizeInviteValue(v, length) ?? '')
     .pipe(z.string().length(length, message));
 const InviteCode = inviteValue(INVITE_CODE_LENGTH, `The invite code has ${INVITE_CODE_LENGTH} letters and numbers`);
-const DealerCode = z.string().max(20).transform(normalizeEmployeeCode).pipe(z.string().regex(DEALER_CODE_RE, 'Enter your Dealer ID, for example DL1001'));
+const DealerCode = z.string().max(20).transform(normalizeEmployeeCode).pipe(z.string().regex(DEALER_CODE_RE, 'Enter your Partner ID, for example DL1001'));
 
 /** Per address, across lookups and redemptions: codes cannot be guessed in bulk. */
 async function inviteLimit(): Promise<string | null> {
@@ -49,7 +50,7 @@ export async function lookupInvite(code: string): Promise<ActionResult<Extract<I
 
 const Registration = z.object({
   code: InviteCode,
-  token: inviteValue(INVITE_TOKEN_LENGTH, `The registration token has ${INVITE_TOKEN_LENGTH} letters and numbers`),
+  token: inviteValue(INVITE_TOKEN_LENGTH, `The verification code has ${INVITE_TOKEN_LENGTH} letters and numbers`),
   mobile: requiredMobile,
   firm: z.string().trim().max(120),
   name: z.string().trim().max(80),
@@ -72,6 +73,8 @@ export async function registerFromInvite(input: z.input<typeof Registration>): P
   if (invite.kind === 'STAFF' && parsed.data.name.length < 2) return { ok: false, error: 'Enter your name.' };
   const result = await redeemInvite({ ...parsed.data, headers: await headers() });
   if (!result.ok) return { ok: false, error: result.error };
+  // Staff see the waiting partner at once: this also drops the cached Pending count.
+  revalidatePath('/', 'layout');
   return { ok: true, data: { dealerCode: result.dealerCode, kind: result.kind, approved: result.approved } };
 }
 
@@ -113,7 +116,7 @@ export async function dealerSignIn(_prev: DealerSignInState, formData: FormData)
   redirect('/dealer');
 }
 
-export type ActivateState = { error?: string; field?: 'password' | 'confirm' | 'accept' };
+export type ActivateState = { error?: string; field?: 'password' | 'confirm' | 'accept'; done?: boolean };
 
 /** First sign-in after approval: accept the terms and choose a password, on the registered phone only. */
 export async function activateDealer(_prev: ActivateState, formData: FormData): Promise<ActivateState> {
@@ -143,5 +146,6 @@ export async function activateDealer(_prev: ActivateState, formData: FormData): 
   // If this fails the terms screen asks again after the redirect, and records both.
   const { error: termsError } = await result.supabase.rpc('dealer_accept_terms', { p_version: DEALER_TERMS_VERSION });
   if (termsError) console.error('[dealer] accept terms', termsError.message);
-  redirect('/dealer');
+  // No redirect: the screen confirms the activation first, then opens the portal (ActivateFlow).
+  return { done: true };
 }

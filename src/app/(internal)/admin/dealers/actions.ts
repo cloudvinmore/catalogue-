@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { authorize, authorizePermission } from '@/lib/auth/session';
@@ -8,6 +9,7 @@ import { canApproveDealers } from '@/lib/auth/permissions';
 import { hashInviteCode, hashInviteToken, mintInviteCode, mintInviteToken } from '@/lib/dealer/invites';
 import { DEALER_BRANDS, DEALER_STATUS_LABEL, MARKUP_LIMITS, MAX_SEATS, PRICE_POLICIES, type DealerOverview, type TracedAccount } from '@/lib/dealer/shared';
 import { dealerTraceCode, normalizeTraceCode } from '@/lib/dealer/trace-code';
+import { notifyDealerApproved } from '@/lib/notifications/dealers';
 import { requiredMobile } from '@/lib/validation/customer';
 import { isB2B, type Segment } from '@/lib/customer-shared';
 import type { Brand } from '@/lib/types';
@@ -90,6 +92,17 @@ async function write(fn: string, args: Record<string, unknown>): Promise<ActionR
   return error ? { ok: false, error: dbError(error) } : { ok: true };
 }
 
+/** Tells a login just approved. Which login and which Partner ID come from the database, read with the approver's session. */
+async function alertApproved(pick: (overview: DealerOverview) => { id: string; partnerId: string } | null) {
+  const supabase = await createClient();
+  after(async () => {
+    const { data, error } = await supabase.rpc('admin_list_dealers');
+    if (error) return console.error('[notify] dealer approval', error.message);
+    const login = pick(data as DealerOverview);
+    if (login) await notifyDealerApproved(login.id, login.partnerId);
+  });
+}
+
 const markupRange = `The markup is ${MARKUP_LIMITS.min} to ${MARKUP_LIMITS.max} per cent`;
 const pricing = z
   .object({ policy: z.enum(PRICE_POLICIES), markup: z.number().min(MARKUP_LIMITS.min, markupRange).max(MARKUP_LIMITS.max, markupRange).nullable() })
@@ -121,10 +134,17 @@ export async function decideDealer(input: z.input<typeof Decision>): Promise<Act
     const set = await write('admin_set_dealer_pricing', pricingArgs(d.orgId, d.pricing));
     if (!set.ok) return set;
   }
-  return write(
+  const result = await write(
     'admin_decide_dealer',
     d.approve ? { p_org: d.orgId, p_approve: true, p_brands: d.brands, p_salesperson: d.salespersonId, p_seats: d.seats } : { p_org: d.orgId, p_approve: false },
   );
+  if (result.ok && d.approve) {
+    await alertApproved((o) => {
+      const firm = o.dealers.find((f) => f.id === d.orgId);
+      return firm?.owner ? { id: firm.owner.id, partnerId: firm.dealer_code } : null;
+    });
+  }
+  return result;
 }
 
 const StatusChange = z.object({ orgId: z.uuid(), status: z.enum(['ACTIVE', 'SUSPENDED', 'REVOKED']) });
@@ -170,7 +190,14 @@ export async function decideDealerStaff(profileId: string, decision: 'APPROVE' |
   if (!auth.ok) return auth;
   const parsed = z.object({ id: z.uuid(), decision: z.enum(['APPROVE', 'REJECT']) }).safeParse({ id: profileId, decision });
   if (!parsed.success) return { ok: false, error: FAILED };
-  return write('admin_decide_dealer_staff', { p_profile_id: parsed.data.id, p_decision: parsed.data.decision });
+  const result = await write('admin_decide_dealer_staff', { p_profile_id: parsed.data.id, p_decision: parsed.data.decision });
+  if (result.ok && parsed.data.decision === 'APPROVE') {
+    await alertApproved((o) => {
+      const member = o.dealers.flatMap((f) => f.staff ?? []).find((s) => s.id === parsed.data.id);
+      return member ? { id: member.id, partnerId: member.code } : null;
+    });
+  }
+  return result;
 }
 
 /** Switching off ends the login's sessions at once, and the firm cannot switch it back on. */

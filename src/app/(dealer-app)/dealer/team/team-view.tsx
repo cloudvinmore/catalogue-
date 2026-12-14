@@ -75,7 +75,7 @@ export function TeamView({ team, firm, ownerName, photos, logo }: { team: Dealer
         <InviteForm firm={firm} ownerName={ownerName} />
       </Sheet>
       <Sheet open={issued !== null} onClose={() => setIssued(null)} title="New phone code" note="Their old phone is signed out. This code is shown once." focusField={false}>
-        {issued ? <IssuedInvitePanel invite={issued} from={ownerName} /> : null}
+        {issued ? <IssuedInvitePanel invite={issued} kind="REINSTALL" from={ownerName} /> : null}
       </Sheet>
     </>
   );
@@ -87,7 +87,7 @@ function InviteForm({ firm, ownerName }: { firm: string; ownerName: string }) {
   const [invite, setInvite] = useState<IssuedInvite | null>(null);
   const [busy, start] = useTransition();
 
-  if (invite) return <IssuedInvitePanel invite={invite} from={ownerName} />;
+  if (invite) return <IssuedInvitePanel invite={invite} kind="STAFF" from={ownerName} />;
   return (
     <form
       className="flex flex-col gap-4"

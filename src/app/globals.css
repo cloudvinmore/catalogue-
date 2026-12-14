@@ -892,6 +892,65 @@ html[data-nav='done'] .nav-progress {
 }
 
 /*
+  Partner onboarding's one signature moment (SealCheck): the ring draws itself, then the tick, while the seal settles from 0.92.
+  Both paths carry pathLength="1". The waiting step's dot sends out a slow, faint ring while the office has not answered.
+*/
+.seal {
+  animation: seal-settle 700ms var(--ease-arch) both;
+}
+.seal-ring,
+.seal-tick {
+  stroke-dasharray: 1;
+  animation: seal-draw 720ms var(--ease-arch) both;
+}
+.seal-tick {
+  animation-duration: 420ms;
+  animation-delay: 460ms;
+}
+@keyframes seal-settle {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+@keyframes seal-draw {
+  from {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  4% {
+    opacity: 1;
+  }
+}
+.pulse-ring {
+  animation: pulse-ring 2.4s var(--ease-arch) infinite;
+}
+@keyframes pulse-ring {
+  from {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  70%,
+  to {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seal {
+    animation-name: fade-in;
+  }
+  .seal-ring,
+  .seal-tick,
+  .pulse-ring {
+    animation: none;
+  }
+  .pulse-ring {
+    opacity: 0;
+  }
+}
+
+/*
   Dealer app web deterrents (with DealerShield). A browser cannot block screenshots; these only close the easy ways of lifting a
   photo or a price list, and the watermark names whoever does it anyway.
 */

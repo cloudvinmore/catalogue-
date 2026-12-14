@@ -29,11 +29,12 @@ import {
   type PricePolicy,
 } from '@/lib/dealer/shared';
 import type { PendingDealerStaff } from '@/lib/dealer/requests';
+import { approvalMessage } from '@/lib/dealer/messages';
 import { whatsappLink } from '@/lib/money';
 import { getQrBaseUrl } from '@/lib/qr/base-url';
 import type { Brand } from '@/lib/types';
 import type { ActionResult } from '@/lib/utils';
-import { DealerNotice, PendingStaffList, useStaffDecision, type DealerMessage } from './staff-approval';
+import { DealerNotice, PendingStaffList, firmApproved, useStaffDecision, type DealerMessage } from './staff-approval';
 import { createReinstallCode, decideDealer, decideSeatRequest, resetDealerDevice, setDealerPersonActive, setDealerPricing, setDealerStatus } from './actions';
 
 const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
@@ -183,7 +184,7 @@ export function DealersView({ overview, isOwner, enquiries }: { overview: Dealer
                         ) : null}
                         {d.status === 'ACTIVE' && d.mobile ? (
                           <a
-                            href={whatsappLink(d.mobile, `INDFURN dealer access granted for ${d.firm}.\nDealer ID: ${d.dealer_code}\nOpen on your registered phone: ${getQrBaseUrl()}/dealer/login`)}
+                            href={whatsappLink(d.mobile, approvalMessage({ name: d.contact_name, firm: d.firm, partnerId: d.dealer_code, link: `${getQrBaseUrl()}/dealer/login`, activated: !!d.owner?.activated_at }))}
                             target="_blank"
                             rel="noreferrer"
                             className={buttonVariants({ size: 'sm', variant: 'outline' })}
@@ -303,7 +304,7 @@ export function DealersView({ overview, isOwner, enquiries }: { overview: Dealer
             salespeople={salespeople}
             isOwner={isOwner}
             onDone={() => {
-              setMsg({ tone: 'ok', text: `${approving.firm} is approved. Send the access message from the Active list.` });
+              setMsg(firmApproved(approving));
               setApproving(null);
             }}
           />
@@ -323,7 +324,7 @@ export function DealersView({ overview, isOwner, enquiries }: { overview: Dealer
         ) : null}
       </Sheet>
       <Sheet open={!!reinstall} onClose={() => setReinstall(null)} title="Re-install code" note="For a new phone or a cleared browser." focusField={false}>
-        {reinstall ? <IssuedInvitePanel key={reinstall.code} invite={reinstall} /> : null}
+        {reinstall ? <IssuedInvitePanel key={reinstall.code} invite={reinstall} kind="REINSTALL" /> : null}
       </Sheet>
     </div>
   );

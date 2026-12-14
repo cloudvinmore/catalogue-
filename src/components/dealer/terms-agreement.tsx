@@ -1,40 +1,52 @@
-import { DEALER_TERMS, DEALER_TERMS_TITLE, DEALER_TERMS_UPDATED, DEALER_TERMS_VERSION } from '@/lib/dealer/shared';
+import { DEALER_TERMS, DEALER_TERMS_ACCEPT, DEALER_TERMS_TITLE, DEALER_TERMS_UPDATED, DEALER_TERMS_VERSION } from '@/lib/dealer/shared';
+import { cn } from '@/lib/utils';
 
-/**
- * The dealer agreement as a document: title, which version this is and who it binds, then the numbered clauses. Used on the
- * activation screen and /dealer/terms, so both always show the same wording.
+/*
+ * The partner agreement as a document: a header (which version, and whom it binds), the numbered clauses, and the row that
+ * accepts it. Used on the activation screen and /dealer/terms, so both always show the same wording.
  */
-export function TermsAgreement({ firm, dealerId, headingLevel: Heading = 'h2' }: { firm: string; dealerId: string; headingLevel?: 'h1' | 'h2' | 'h3' }) {
-  const facts: [string, string][] = [
-    ['Firm', firm],
-    ['Dealer ID', dealerId],
-    ['Version', String(DEALER_TERMS_VERSION)],
-    ['Last updated', DEALER_TERMS_UPDATED],
-  ];
+
+export function TermsHeader({ firm, partnerId, className }: { firm: string; partnerId: string; className?: string }) {
   return (
-    <article className="flex flex-col">
-      <Heading className="font-display text-2xl leading-tight font-bold tracking-[-0.02em] text-balance text-ink">{DEALER_TERMS_TITLE}</Heading>
-      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-y border-line-strong py-3">
-        {facts.map(([label, value]) => (
-          <div key={label} className="min-w-0">
-            <dt className="text-xs text-muted">{label}</dt>
-            <dd className="text-sm font-semibold break-words text-ink tabular-nums">{value}</dd>
+    <header className={cn('flex flex-col items-center gap-2 border-b border-line px-5 pt-6 pb-4 text-center sm:px-8', className)}>
+      <h1 className="font-display text-[28px] leading-tight font-semibold text-balance text-ink">{DEALER_TERMS_TITLE}</h1>
+      <p className="text-sm text-pretty text-muted">
+        Prepared for <span className="font-semibold break-words text-ink">{firm}</span> ·{' '}
+        <span className="font-semibold whitespace-nowrap text-ink tabular-nums" translate="no">
+          {partnerId}
+        </span>
+      </p>
+      <p className="rounded-full border border-gold/40 bg-gold-soft/50 px-3 py-1 text-xs font-semibold text-gold-ink tabular-nums">
+        Version {DEALER_TERMS_VERSION} · {DEALER_TERMS_UPDATED}
+      </p>
+    </header>
+  );
+}
+
+export function TermsClauses({ className }: { className?: string }) {
+  return (
+    <ol className={cn('divide-y divide-line px-5 sm:px-8', className)}>
+      {DEALER_TERMS.map((clause, i) => (
+        <li key={clause.title} className="grid grid-cols-[1.75rem_minmax(0,1fr)] py-5">
+          <span aria-hidden className="font-display text-xl leading-6 font-semibold text-gold-ink">
+            {i + 1}
+          </span>
+          <div className="max-w-[65ch]">
+            <h2 className="text-sm leading-6 font-bold text-ink">{clause.title}</h2>
+            <p className="mt-1.5 text-sm leading-[1.75] text-pretty text-ink-2">{clause.body}</p>
           </div>
-        ))}
-      </dl>
-      <ol className="divide-y divide-line">
-        {DEALER_TERMS.map((clause, i) => (
-          <li key={clause.title} className="grid grid-cols-[1.75rem_minmax(0,1fr)] py-4 last:pb-0">
-            <span aria-hidden className="text-sm font-bold text-ink tabular-nums">
-              {i + 1}.
-            </span>
-            <p className="max-w-[65ch] text-sm leading-relaxed text-pretty text-ink-2">
-              <strong className="mb-1 block font-bold text-ink">{clause.title}</strong>
-              {clause.body}
-            </p>
-          </li>
-        ))}
-      </ol>
-    </article>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** The acceptance row: the whole card is the target, and its edge says it is ticked. */
+export function TermsAcceptRow({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label className={cn('press flex min-h-14 cursor-pointer items-start gap-3 rounded-field border bg-surface p-3.5 text-sm text-pretty text-ink', checked ? 'border-primary' : 'border-field')}>
+      <input type="checkbox" name="accept" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" />
+      <span>{DEALER_TERMS_ACCEPT}</span>
+    </label>
   );
 }

@@ -83,7 +83,7 @@ export async function redeemInvite(input: { code: string; token: string; mobile:
   }
   const invite = check as { status: 'ok' | 'wrong' | 'invalid' | 'used' | 'expired' | 'locked'; left?: number; id: string; kind: InviteKind; profile_id: string | null };
   if (invite.status === 'wrong') {
-    return { ok: false, error: `The registration token or mobile number does not match. ${invite.left} ${invite.left === 1 ? 'try' : 'tries'} left.` };
+    return { ok: false, error: `The verification code or mobile number does not match. ${invite.left} ${invite.left === 1 ? 'try' : 'tries'} left.` };
   }
   if (invite.status !== 'ok') return { ok: false, error: INVITE_PROBLEM[invite.status] };
 

@@ -2,10 +2,12 @@
 
 import { useActionState, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
+import { DoorCard } from '@/components/dealer/door';
+import { OnboardingStatus } from '@/components/dealer/onboarding-status';
 import { RegisterForm } from '@/components/dealer/register-form';
 import { upperCaseInput } from '@/lib/utils';
 import type { InviteKind } from '@/lib/dealer/shared';
@@ -19,76 +21,60 @@ type View =
   | { at: 'register'; code: string; kind: InviteKind; firm: string; name: string };
 
 const OFFLINE = { ok: false as const, error: 'No connection. Check the network and try again.' };
+const quiet = 'inline-flex min-h-11 items-center rounded-field px-3 text-sm font-semibold text-ink-2 underline-offset-4 hover:text-ink hover:underline';
+const title = 'text-center font-display text-[32px] leading-tight font-medium text-balance';
 
 /**
- * Dealer ID first, then the password (or, on the registered phone, the activation screen). "I have an invite code" is for the
- * installed Home Screen app, which cannot receive the invite link.
+ * Partner ID first, then the password (or, on the registered phone, the activation screen). "Have an invite code?" is for the
+ * installed Home Screen app, which cannot receive the invite link. One card, and one quiet link under it.
  */
-export function DealerLoginForm({ startWithCode }: { startWithCode: boolean }) {
+export function DealerLoginForm({ startWithCode, initialId, notice }: { startWithCode: boolean; initialId: string; notice?: React.ReactNode }) {
   const router = useRouter();
   const [view, setView] = useState<View>(startWithCode ? { at: 'invite' } : { at: 'id' });
-  const [value, setValue] = useState('');
+  const [value, setValue] = useState(startWithCode ? '' : initialId);
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
   const [state, formAction, signingIn] = useActionState<DealerSignInState, FormData>(dealerSignIn, {});
 
-  const go = (next: View) => {
+  const go = (next: View, typed = '') => {
     setView(next);
-    setValue('');
+    setValue(typed);
     setError(null);
   };
-  const back = (
-    <Button variant="ghost" onClick={() => go({ at: 'id' })}>
-      <ArrowLeft aria-hidden /> Back to Dealer ID
-    </Button>
-  );
 
-  if (view.at === 'register') {
-    return (
-      <div className="flex flex-col gap-4">
-        <RegisterForm code={view.code} kind={view.kind} firm={view.firm} name={view.name} />
-        {back}
-      </div>
-    );
-  }
+  const card = () => {
+    if (view.at === 'register') {
+      return <RegisterForm code={view.code} kind={view.kind} firm={view.firm} name={view.name} onSignIn={() => go({ at: 'id' })} />;
+    }
 
-  if (view.at === 'waiting') {
-    return (
-      <div role="status" className="flex flex-col gap-4 text-center">
-        <h2 className="font-display text-[28px] leading-tight font-medium">Waiting for approval</h2>
-        <p className="text-sm text-pretty text-ink-2">
-          {view.code.includes('-S')
-            ? `Our INDFURN manager will verify and activate ${view.code}. Try again once they confirm it.`
-            : `Access for ${view.code} will be activated after INDFURN office approval. Try again once your salesperson confirms it.`}
-        </p>
-        {back}
-      </div>
-    );
-  }
+    if (view.at === 'waiting') {
+      return (
+        <div role="status">
+          <OnboardingStatus code={view.code} step={2} title="Waiting for approval" note="Your request is with the INDFURN office. Sign in here again once it is approved." />
+        </div>
+      );
+    }
 
-  if (view.at === 'password') {
-    return (
-      <div className="flex flex-col gap-4">
+    if (view.at === 'password') {
+      return (
         <form action={formAction} className="flex flex-col gap-4">
           <input type="hidden" name="code" value={view.code} />
-          <p className="text-sm text-muted">
-            Dealer ID <span className="font-semibold text-ink tabular-nums">{view.code}</span>
+          <h1 className={title}>Partner sign in</h1>
+          <p className="self-center rounded-full border border-line bg-tint/60 px-4 py-1.5 text-sm text-muted">
+            Partner ID <span className="ml-1 font-semibold text-ink tabular-nums">{view.code}</span>
           </p>
-          <Field label="Password" error={state.error}>
+          <Field label="Password" error={state.error} hint={view.code.includes('-S') ? 'Forgot it? Ask your firm’s owner.' : 'Forgot it? Ask your INDFURN salesperson.'}>
             <PasswordInput name="password" autoComplete="current-password" required className="h-12 text-base" />
           </Field>
           <Button type="submit" size="lg" disabled={signingIn}>
             {signingIn ? <Loader2 className="animate-spin" aria-hidden /> : null} Sign in
           </Button>
         </form>
-        {back}
-      </div>
-    );
-  }
+      );
+    }
 
-  const invite = view.at === 'invite';
-  return (
-    <div className="flex flex-col gap-4">
+    const invite = view.at === 'invite';
+    return (
       <form
         className="flex flex-col gap-4"
         onSubmit={(e) => {
@@ -108,7 +94,8 @@ export function DealerLoginForm({ startWithCode }: { startWithCode: boolean }) {
           });
         }}
       >
-        <Field label={invite ? 'Invite code' : 'Dealer ID'} error={error ?? undefined} hint={invite ? 'Ten letters and numbers from the invite.' : undefined}>
+        <h1 className={title}>{invite ? 'Enter your invite code' : 'Partner sign in'}</h1>
+        <Field label={invite ? 'Invite code' : 'Partner ID'} error={error ?? undefined} hint={invite ? '10 characters, from your invitation.' : undefined}>
           <Input
             key={view.at}
             name={invite ? 'invite' : 'username'}
@@ -129,12 +116,23 @@ export function DealerLoginForm({ startWithCode }: { startWithCode: boolean }) {
           {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Continue
         </Button>
       </form>
-      {invite ? (
-        back
+    );
+  };
+
+  return (
+    <div className="flex flex-col items-center gap-3">
+      <DoorCard className="w-full">
+        {notice}
+        {card()}
+      </DoorCard>
+      {view.at === 'id' ? (
+        <button type="button" onClick={() => go({ at: 'invite' })} className={quiet}>
+          Have an invite code?
+        </button>
       ) : (
-        <Button variant="ghost" onClick={() => go({ at: 'invite' })}>
-          I have an invite code
-        </Button>
+        <button type="button" onClick={() => go({ at: 'id' })} className={quiet}>
+          Back to Partner ID
+        </button>
       )}
     </div>
   );

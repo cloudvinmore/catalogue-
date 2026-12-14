@@ -2,31 +2,30 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { readSession } from '@/lib/auth/session';
 import { getHomeRouteForUser } from '@/lib/auth/permissions';
+import { isDealerRole } from '@/lib/auth/roles';
+import { normalizeEmployeeCode } from '@/lib/auth/employee';
 import { DealerDoor } from '@/components/dealer/door';
-import { TermsAgreement } from '@/components/dealer/terms-agreement';
 import { dealerStep } from '@/lib/dealer/registration';
-import { ActivateForm } from './activate-form';
+import { ActivateFlow } from './activate-flow';
 
-export const metadata: Metadata = { title: 'Activate dealer access' };
+export const metadata: Metadata = { title: 'Activate partner access' };
 
 export default async function DealerActivatePage({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
   const { id } = await searchParams;
+  const typed = typeof id === 'string' ? normalizeEmployeeCode(id.slice(0, 20)) : '';
   const { profile } = await readSession();
-  if (profile) redirect(getHomeRouteForUser(profile));
-  // Only the registered phone of an approved, not yet activated dealer sees this; anyone else goes to the door.
-  const step = await dealerStep(typeof id === 'string' ? id.slice(0, 20) : '');
-  if (step.step !== 'activate') redirect('/dealer/login');
+  // Signed in under this very ID: they have just activated here (see ActivateFlow). Anyone else signed in goes home.
+  const activated = !!profile && isDealerRole(profile.role) && profile.employee_code === typed;
+  if (profile && !activated) redirect(getHomeRouteForUser(profile));
 
+  // Only the registered phone of an approved, not yet activated dealer sees the form; anyone else goes to the door.
+  const step = activated ? null : await dealerStep(typed);
+  if (step && step.step !== 'activate') redirect('/dealer/login');
+
+  // One tree for both states, so the flow keeps its place when the sign-in re-renders this page.
   return (
-    <DealerDoor wide>
-      <div className="flex flex-col gap-4">
-        <h2 className="font-display text-[28px] leading-tight font-medium text-balance">Accept the agreement and set a password</h2>
-        {/* Focusable, so the keyboard can scroll it. */}
-        <div tabIndex={0} role="region" aria-label="Agreement text" className="max-h-[min(24rem,52svh)] overflow-y-auto overscroll-contain rounded-card border border-line-strong bg-paper p-4 sm:p-5">
-          <TermsAgreement firm={step.firm} dealerId={step.code} headingLevel="h3" />
-        </div>
-        <ActivateForm code={step.code} />
-      </div>
+    <DealerDoor wide bare eyebrow="Private partner access">
+      <ActivateFlow code={step ? step.code : typed} firm={step ? step.firm : ''} activated={activated} />
     </DealerDoor>
   );
 }

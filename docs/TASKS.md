@@ -675,3 +675,12 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 ## Customers list defaults to Today (2026-12-14)
 - [x] `/customers` opens on Today with its count; Today / This week / All / Incomplete and the date range; date box with today's IST date and From / To filled from the view; compact rows with Call, WhatsApp and Start
 - [ ] After deploy, signed in on a phone: Today lists today's customers, Start opens the catalogue, Start on a second customer asks first
+
+## Partner onboarding redesign (2026-12-14, no SQL)
+- [x] Dealer door without the install pill and footer notes; sign-in, invitation and registration rebuilt; "Partner ID" and "Verification code" wording
+- [x] "Registration Received" screen (drawn seal, Partner ID with Copy, three-step journey), kept on reload on that phone
+- [x] Two-step activation (agreement, password, "Account Activated") and the same document on `/dealer/terms`; agreement title and tick-box label renamed, clauses and `DEALER_TERMS_VERSION` unchanged
+- [x] New invite and approval WhatsApp messages; Copy buttons on the issued invite; Partner ID with Copy on the approval banner
+- [x] `DEALER_APPROVED` sent through `notifyUsers` after an approval; registering refreshes `/pending` and `/admin/dealers`
+- [ ] After deploy, on a real phone: invite, register, approve, send the WhatsApp, activate; then an iPhone installed to the Home Screen
+- [ ] Note: a login approved for the first time has no saved browser, so only the WhatsApp message reaches them

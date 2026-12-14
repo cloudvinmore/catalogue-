@@ -8,8 +8,8 @@ import { BRANDS, type Brand } from '@/lib/types';
  */
 export const DEALER_TERMS_VERSION = 2;
 export const DEALER_TERMS_UPDATED = '11 December 2026';
-export const DEALER_TERMS_TITLE = 'INDFURN Dealer Portal\u00a0— Terms of Access & Confidentiality Agreement';
-export const DEALER_TERMS_ACCEPT = 'I have read and agree to the INDFURN Dealer Terms of Access & Confidentiality Agreement';
+export const DEALER_TERMS_TITLE = 'INDFURN Partner Agreement';
+export const DEALER_TERMS_ACCEPT = 'I have read and agree to the INDFURN Partner Terms & Confidentiality Agreement';
 export const DEALER_TERMS: readonly { title: string; body: string }[] = [
   {
     title: 'Strict confidentiality and non-disclosure',
