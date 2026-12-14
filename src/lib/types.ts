@@ -42,9 +42,11 @@ export interface SessionProfile {
   mustChangePassword: boolean;
   /** Short-lived signed link to their own portrait (staff-avatars), or null. */
   avatarUrl: string | null;
+  /** A salesperson the owner's switch currently lets approve their own dealers (043). Unset for everyone else. */
+  dealerSelfApproval?: boolean;
 }
 
-export interface EmployeeRow extends Omit<SessionProfile, 'permissions' | 'manager_id' | 'mustChangePassword' | 'avatarUrl'> {
+export interface EmployeeRow extends Omit<SessionProfile, 'permissions' | 'manager_id' | 'mustChangePassword' | 'avatarUrl' | 'dealerSelfApproval'> {
   /** Reporting line: the manager (or owner) this person reports to. */
   manager_id: string | null;
   /** Stored flags (the effective set comes from effectivePermissions(role, department, permissions)). */

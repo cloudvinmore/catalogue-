@@ -32,15 +32,16 @@ export const brandNames = (brands: readonly string[]) =>
     .map((b) => b.label)
     .join(', ');
 
-/** Price options (031). NO_PRICE is the default; DP is granted by the INDFURN owner only. */
-export const PRICE_POLICIES = ['NO_PRICE', 'SRP', 'DP', 'MARKUP'] as const;
+/** Price options (031, MRP from 043). NO_PRICE is the default; DP is granted by the INDFURN owner only. */
+export const PRICE_POLICIES = ['NO_PRICE', 'MRP', 'SRP', 'DP', 'MARKUP'] as const;
 export type PricePolicy = (typeof PRICE_POLICIES)[number];
 /** Wording on /admin/dealers. */
 export const PRICE_POLICY_LABEL: Record<PricePolicy, string> = {
-  NO_PRICE: 'No prices',
-  SRP: 'SRP (GST included)',
-  DP: 'Dealer price (+ GST)',
-  MARKUP: 'Dealer price plus a markup (+ GST)',
+  NO_PRICE: 'No price',
+  MRP: 'MRP (GST incl.)',
+  SRP: 'SRP (GST incl.)',
+  DP: 'Dealer Price (+ GST)',
+  MARKUP: 'DP + Markup (+ GST)',
 };
 /** Wording on the dealer's own team page: never says what their own price is built from. */
 export const STAFF_PRICE_LABEL: Record<PricePolicy, string> = { ...PRICE_POLICY_LABEL, MARKUP: 'Your price plus a markup (+ GST)' };
@@ -93,6 +94,18 @@ export type DealerContext = {
 
 /** The login a catalogue reference belongs to (`traceDealerRefCode`). */
 export type TracedAccount = { code: string; name: string; firm: string; mobile: string | null; role: 'Firm login' | 'Team login'; status: string };
+
+/** One of a salesperson's own waiting registrations (SQL: sales_list_my_pending_dealers, 043). No price, no other firm. */
+export type OwnPendingDealer = {
+  id: string;
+  dealer_code: string;
+  firm: string;
+  contact_name: string | null;
+  mobile: string | null;
+  allowed_brands: Brand[];
+  /** The firm's own login, told once it is approved. */
+  owner_id: string | null;
+};
 
 /** Shape of admin_list_dealers(). */
 export type DealerRecord = {

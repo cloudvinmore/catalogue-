@@ -779,6 +779,7 @@ async function main() {
     const m039 = read('039_product_approval_gate.sql');
     const m040 = read('040_push_notifications_and_complaint_alerts.sql');
     const m042 = read('042_price_read_lockdown.sql');
+    const m043 = read('043_salesperson_dealer_approval_and_mrp_policy.sql');
     const m001 = read('001_initial_schema.sql');
     const m002 = read('002_rls_policies.sql');
     const blockOf = (src: string, tag: string) => {
@@ -811,6 +812,7 @@ async function main() {
       ['039:schema', m039, m001], ['039:access', m039, m002],
       ['040:schema', m040, m001], ['040:access', m040, m002],
       ['042:schema', m042, m001], ['042:access', m042, m002],
+      ['043:schema', m043, m001], ['043:access', m043, m002],
     ];
     for (const [tag, source, mirror] of mirrors) {
       const src = blockOf(source, tag);

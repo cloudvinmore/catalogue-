@@ -1,9 +1,9 @@
 import type { DisplayPrice } from '@/lib/catalogue-shared';
 import { formatRupees } from '@/lib/money';
 
-/** The tax basis is part of the price: SRP includes GST, trade prices are quoted before it. */
+/** The tax basis is part of the price: MRP and SRP include GST, trade prices are quoted before it. */
 const basis = (price: DisplayPrice) => (price.taxIncluded ? 'GST included' : '+ GST');
-/** "SRP" and "DP" say what the figure is; a marked-up figure needs no label of its own. */
+/** "MRP", "SRP" and "DP" say what the figure is; a marked-up figure needs no label of its own. */
 const tag = (price: DisplayPrice) => (price.label === 'Price' ? null : price.label);
 
 /**
@@ -43,10 +43,10 @@ export function DealerPriceFigure({ price, note }: { price: DisplayPrice; note?:
           </span>
         ) : null}
       </p>
-      {/* SRP is the retail price, so only trade figures (DP, marked up) are called a private trade rate. */}
+      {/* MRP and SRP are retail prices, so only trade figures (DP, marked up) are called a private trade rate. */}
       {note ? (
         <p className="mt-2 text-xs font-medium break-words text-muted">
-          {price.label === 'SRP' ? null : 'Private trade rate · '}Prepared for {note.firm}
+          {price.label === 'DP' || price.label === 'Price' ? 'Private trade rate · ' : null}Prepared for {note.firm}
         </p>
       ) : null}
     </>

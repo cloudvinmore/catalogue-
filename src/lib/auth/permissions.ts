@@ -96,7 +96,7 @@ export function effectivePermissions(role: UserRole | string | null | undefined,
   };
 }
 
-type WithPermissions = { role: UserRole; permissions: PermissionSet } | null | undefined;
+type WithPermissions = { role: UserRole; permissions: PermissionSet; dealerSelfApproval?: boolean } | null | undefined;
 
 /** One flag, or any of several. UI and routing hint only: RLS and the SQL guards are the real gate. */
 export function canAccess(profile: { permissions: PermissionSet } | null | undefined, permission: Permission | readonly Permission[]): boolean {
@@ -126,6 +126,19 @@ export function canWorkOrders(profile: WithPermissions): boolean {
 /** /admin/dealers: the owner, and managers who handle customers (SQL: app.can_approve_dealers). */
 export function canApproveDealers(profile: WithPermissions): boolean {
   return !!profile && (profile.role === 'super_admin' || (profile.role === 'manager' && profile.permissions.manage_customers));
+}
+
+/**
+ * A salesperson approving the dealers they invited, with MRP only, while the owner's switch is on (043, SQL:
+ * app.salesperson_can_approve_dealers). Not an approver: /admin/dealers and every other dealer control stay closed.
+ */
+export function canSelfApproveDealers(profile: WithPermissions): boolean {
+  return !!profile && profile.role === 'sales_staff' && profile.permissions.manage_customers && profile.dealerSelfApproval === true;
+}
+
+/** That salesperson has no other Pending list: their dock stays as it is and the top bar shows Pending only when one waits. */
+export function ownDealersOnly(profile: WithPermissions): boolean {
+  return canSelfApproveDealers(profile) && pendingTabs(profile).length === 1;
 }
 
 /** May open /team: managers (with manage_team) and the owner. */
@@ -288,7 +301,8 @@ export type PendingTab = (typeof PENDING_TABS)[number];
  * with media rights, any role. `waiting`: the owner, and managers without
  * media rights, so what they sent for photos stays in sight. `mine`: what Graphics and other media-only people sent for review.
  * `approvals` (039: submitted products and price / detail change requests): whoever publishes products (manage_products).
- * `dealers` (registrations and seat requests) and `complaints`: whoever approves dealers.
+ * `dealers` (registrations and seat requests) and `complaints`: whoever approves dealers. A salesperson has `dealers`
+ * alone, for their own registrations, while the owner's switch is on (043).
  */
 export function pendingTabs(profile: WithPermissions): PendingTab[] {
   if (!profile) return [];
@@ -296,7 +310,8 @@ export function pendingTabs(profile: WithPermissions): PendingTab[] {
   return PENDING_TABS.filter((tab) => {
     if (tab === 'photos' || tab === 'staff-photo' || tab === 'details') return media;
     if (tab === 'approvals' || tab === 'pricing') return profile.permissions.manage_products;
-    if (tab === 'dealers' || tab === 'complaints') return canApproveDealers(profile);
+    if (tab === 'dealers') return canApproveDealers(profile) || canSelfApproveDealers(profile);
+    if (tab === 'complaints') return canApproveDealers(profile);
     if (tab === 'staff-verify') return canManageTeam(profile);
     if (tab === 'waiting') return profile.role === 'super_admin' || (!media && (canManageTeam(profile) || (profile.role === 'manager' && profile.permissions.manage_products)));
     return canSubmitStaffRequests(profile) || (media && !profile.permissions.manage_products);

@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
 import { authorize } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 import { discountCapsSchema, settingsSchema } from '@/lib/validation/employee';
@@ -21,6 +22,24 @@ export async function saveSettings(input: unknown): Promise<ActionResult> {
   const { error } = await supabase.from('app_settings').upsert(rows, { onConflict: 'key' });
   if (error) return { ok: false, error: error.message };
   revalidatePath('/admin/settings');
+  return { ok: true };
+}
+
+/**
+ * Owner only: whether salespeople may approve the dealers they invited, with MRP only (043). The database reads this
+ * setting on every approval, so switching it off stops them at once.
+ */
+export async function saveSalespersonDealerApproval(enabled: boolean): Promise<ActionResult> {
+  const auth = await authorize(['super_admin']);
+  if (!auth.ok) return auth;
+  const parsed = z.boolean().safeParse(enabled);
+  if (!parsed.success) return { ok: false, error: 'Choose on or off.' };
+
+  const supabase = await createClient();
+  const { error } = await supabase.from('app_settings').upsert({ key: 'salesperson_dealer_approval', value: { enabled: parsed.data } }, { onConflict: 'key' });
+  if (error) return { ok: false, error: error.message };
+  // The whole shell: Home, Pending and its badge all follow this switch.
+  revalidatePath('/', 'layout');
   return { ok: true };
 }
 

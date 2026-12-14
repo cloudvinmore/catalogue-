@@ -1898,3 +1898,60 @@ grant execute on function public.dealer_accept_terms(int, text) to authenticated
 -- a browser is saved only through save_push_subscription, which keeps the per-person cap; reading and removing stay
 revoke insert, update on public.push_subscriptions from authenticated;
 -- <<< 042:access
+
+-- >>> 043:access
+-- The dealer catalogue views (031) with MRP. Same columns: one display price, its label and whether GST is in it.
+create or replace view public.dealer_products with (security_invoker = false, security_barrier = true) as
+  select p.id, p.sku_code, p.name, p.brand, p.sub_brand, p.categories, p.description,
+         p.specs, p.manufacturer_info, p.pieces_per_set, p.tags, p.is_active,
+         p.created_at, p.updated_at, p.search_text,
+         (case r.policy
+           when 'SRP'    then p.mrp_price
+           when 'MRP'    then p.mrp_price
+           when 'DP'     then p.dp_price
+           when 'MARKUP' then round(p.dp_price * r.factor, 2)
+         end)::numeric(12,2) as price,
+         case r.policy when 'SRP' then 'SRP' when 'MRP' then 'MRP' when 'DP' then 'DP' when 'MARKUP' then 'Price' end as price_label,
+         case r.policy when 'SRP' then true when 'MRP' then true when 'DP' then false when 'MARKUP' then false end as gst_included
+    from app.dealer_price_rule() r
+    join public.products p on p.brand = any(r.brands)
+    left join public.dealer_catalogue_rules c on c.dealer_org_id = r.org_id and c.product_id = p.id
+   where p.is_active and p.publish_status = 'PUBLISHED' and coalesce(c.is_visible, true);
+
+create or replace view public.dealer_variants with (security_invoker = false, security_barrier = true) as
+  select v.id, v.product_id, v.variant_sku, v.color_name, v.color_hex, v.images, v.is_hero, v.is_active,
+         (case r.policy
+           when 'SRP'    then p.mrp_price + v.price_delta
+           when 'MRP'    then p.mrp_price + v.price_delta
+           when 'DP'     then p.dp_price + v.price_delta
+           when 'MARKUP' then round((p.dp_price + v.price_delta) * r.factor, 2)
+         end)::numeric(12,2) as price,
+         case r.policy when 'SRP' then 'SRP' when 'MRP' then 'MRP' when 'DP' then 'DP' when 'MARKUP' then 'Price' end as price_label,
+         case r.policy when 'SRP' then true when 'MRP' then true when 'DP' then false when 'MARKUP' then false end as gst_included
+    from app.dealer_price_rule() r
+    join public.products p on p.brand = any(r.brands)
+    join public.product_variants v on v.product_id = p.id
+    left join public.dealer_catalogue_rules c on c.dealer_org_id = r.org_id and c.product_id = p.id
+   where v.is_active and p.is_active and p.publish_status = 'PUBLISHED' and coalesce(c.is_visible, true);
+
+revoke all on public.dealer_products, public.dealer_variants from public, anon, authenticated;
+grant select on public.dealer_products, public.dealer_variants to authenticated;
+
+-- The five-argument form (030) would make a call ambiguous.
+drop function if exists public.admin_decide_dealer(uuid, boolean, text[], uuid, int);
+
+-- Used only inside the definer functions above.
+revoke all on function app.salesperson_can_approve_dealers() from public, anon, authenticated;
+revoke all on function app.salesperson_owns_dealer(uuid) from public, anon, authenticated;
+
+revoke all on function public.admin_decide_dealer(uuid, boolean, text[], uuid, int, text, numeric) from public, anon;
+grant execute on function public.admin_decide_dealer(uuid, boolean, text[], uuid, int, text, numeric) to authenticated;
+revoke all on function public.admin_set_dealer_pricing(uuid, text, numeric) from public, anon;
+grant execute on function public.admin_set_dealer_pricing(uuid, text, numeric) to authenticated;
+revoke all on function public.can_self_approve_dealers() from public, anon;
+grant execute on function public.can_self_approve_dealers() to authenticated;
+revoke all on function public.sales_list_my_pending_dealers() from public, anon;
+grant execute on function public.sales_list_my_pending_dealers() to authenticated;
+revoke all on function public.get_pending_verification_counts() from public, anon;
+grant execute on function public.get_pending_verification_counts() to authenticated;
+-- <<< 043:access

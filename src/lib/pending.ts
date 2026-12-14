@@ -1,7 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
-import { MEDIA_ACCESS, canAccess, pendingTabs } from '@/lib/auth/permissions';
+import { MEDIA_ACCESS, canAccess, canApproveDealers, pendingTabs } from '@/lib/auth/permissions';
 import { createClient } from '@/lib/supabase/server';
 import { getComplaintCounts } from '@/lib/complaints/queue';
 import { needsLogo } from '@/lib/dealer/branding';
@@ -77,13 +77,14 @@ export const getPendingCounts = cache(async (profile: SessionProfile): Promise<P
     has('mine') ? supabase.from('staff_requests').select('id', { count: 'exact', head: true }).eq('submitted_by', profile.id).eq('status', 'PENDING') : null,
     has('details') ? detailsCount(supabase).catch(() => 0) : 0,
     has('complaints') ? getComplaintCounts() : null, // shared with the shell's Complaints badge
-    has('dealers') ? dealerCounts(supabase).catch(() => null) : null,
+    // Approvers only: this number is shared between everyone who asks. A salesperson's own comes from the caller-scoped count.
+    has('dealers') && canApproveDealers(profile) ? dealerCounts(supabase).catch(() => null) : null,
     has('photos') ? logoCount(supabase).catch(() => 0) : 0,
     has('mine') ? supabase.from('product_update_requests').select('id', { count: 'exact', head: true }).eq('submitted_by', profile.id).eq('status', 'PENDING') : null,
   ]);
   const cc = complaintRes ?? { to_inspect: 0, to_decide: 0, to_close: 0 };
   // Only the keys this app still has (the function also returns numbers for modules retired in 028).
-  const data = (base.data ?? {}) as Partial<PendingCounts> & { productsAwaitingApproval?: number; productUpdateRequests?: number };
+  const data = (base.data ?? {}) as Partial<PendingCounts> & { productsAwaitingApproval?: number; productUpdateRequests?: number; myDealerApprovals?: number };
   const counts: PendingCounts = {
     ...NO_PENDING,
     productsNeedMedia: data.productsNeedMedia ?? 0,
@@ -92,7 +93,7 @@ export const getPendingCounts = cache(async (profile: SessionProfile): Promise<P
     staffToVerify: data.staffToVerify ?? 0,
     productsNeedDetails: missing,
     teamStaffNeedPhoto: data.teamStaffNeedPhoto ?? 0,
-    dealerApprovals: dealers?.approvals ?? 0,
+    dealerApprovals: dealers?.approvals ?? (has('dealers') ? (data.myDealerApprovals ?? 0) : 0),
     dealerSeats: dealers?.seats ?? 0,
     dealerStaff: dealers?.staff ?? 0,
     dealerLogos: logos,

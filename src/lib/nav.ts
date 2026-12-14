@@ -1,5 +1,5 @@
 import { can } from '@/lib/auth/roles';
-import { MEDIA_ACCESS, canAccess, isPickupOnly, canApproveDealers, canManageStaffPhotos, canManageTeam, isDigitalMarketing, isGraphics, pendingTabs, type Permission } from '@/lib/auth/permissions';
+import { MEDIA_ACCESS, canAccess, isPickupOnly, canApproveDealers, canManageStaffPhotos, canManageTeam, isDigitalMarketing, isGraphics, ownDealersOnly, pendingTabs, type Permission } from '@/lib/auth/permissions';
 import type { SessionProfile } from '@/lib/types';
 
 export type IconKey = 'home' | 'catalogue' | 'scan' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders' | 'idcard' | 'pending' | 'banners' | 'scoreboard' | 'devices' | 'dealers' | 'complaints';
@@ -16,7 +16,7 @@ export type NavItem = {
   badge?: number;
 };
 
-type NavProfile = Pick<SessionProfile, 'role' | 'permissions'>;
+type NavProfile = Pick<SessionProfile, 'role' | 'permissions' | 'dealerSelfApproval'>;
 
 const HOME: NavItem = { href: '/', label: 'Home', icon: 'home', exact: true };
 const PENDING: NavItem = { href: '/pending', label: 'Pending', icon: 'pending', prefixes: ['/pending'] };
@@ -47,7 +47,8 @@ const GRAPHICS_JOBS: NavItem[] = [
 export function primaryNav(profile: NavProfile): NavItem[] {
   if (isGraphics(profile)) return [HOME, PENDING, ...GRAPHICS_JOBS];
   if (isPickupOnly(profile)) return [HOME, PICKUP];
-  const pending = can(profile, 'pending');
+  // A salesperson's own dealer approvals (043) do not move their selling tabs: the top bar and Home carry those.
+  const pending = can(profile, 'pending') && !ownDealersOnly(profile);
   const items: NavItem[] = pending ? [HOME, PENDING] : [HOME];
   if (can(profile, 'catalogue')) items.push(CATALOGUE);
   if (profile.role === 'super_admin') {

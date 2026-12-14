@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { Store, ArrowRight, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, IdCard, ImageIcon, Inbox, MonitorPlay, QrCode, ScanLine, Settings, ShieldAlert, Smartphone, MessageSquareWarning, PackageCheck, Trophy, UserPlus, Users, UsersRound } from 'lucide-react';
 import { can, type Capability } from '@/lib/auth/roles';
-import { canAccess, canApproveDealers, getStartScreenForUser, isDigitalMarketing, isGraphics, PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
+import { canAccess, canApproveDealers, getStartScreenForUser, isDigitalMarketing, isGraphics, ownDealersOnly, PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
 import { getPendingCounts } from '@/lib/pending';
 import { NO_PENDING } from '@/lib/pending-shared';
 import { buttonVariants } from '@/components/ui/button';
@@ -320,7 +320,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   // "Add customer" sits in the customer bar below the hero, so it is not repeated in the quick links.
   const quickTools = placed(tools.filter((a) => can(profile, a.cap) && !(canCustomers && a.href === '/customers/new')));
-  const manageActions = graphics ? [] : placed(manage.filter((a) => can(profile, a.cap)));
+  // A salesperson waiting dealers are on the Pending banner above; they manage nothing else here.
+  const manageActions = graphics ? [] : placed(manage.filter((a) => can(profile, a.cap) && !(a.cap === 'pending' && ownDealersOnly(profile))));
   const manageTitle = manageActions.some((a) => a.cap !== 'manageProducts' && a.cap !== 'manageMedia' && a.cap !== 'qrStudio') ? 'Manage the catalogue and team' : 'Manage the catalogue';
   // The owner lands on Home too: their console is the first thing under the hero, every link one tap (never hidden by the nav).
   const ownerConsole = isOwner ? manage.filter((a) => can(profile, a.cap) && canOpen(profile, a.href)) : [];

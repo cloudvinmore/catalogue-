@@ -354,13 +354,13 @@ Blocks `030:schema` (mirrored into `001_initial_schema.sql`) and `030:access` (m
 ## `031_dealer_pricing_catalogue_team.sql`
 Blocks `031:schema` (mirrored into `001_initial_schema.sql`) and `031:access` (mirrored into `002_rls_policies.sql`). Run after 030, and again after re-running any earlier file.
 
-**Table** `dealer_pricing` (RLS on, no policies, nothing granted to anon or authenticated): `dealer_org_id`, `profile_id` (null = the firm's row), `policy` `NO_PRICE` | `SRP` | `DP` | `MARKUP`, `markup_pct` (1 to 500, only with `MARKUP`), `updated_by`, `updated_at`. One firm row per firm, one row per person.
+**Table** `dealer_pricing` (RLS on, no policies, nothing granted to anon or authenticated): `dealer_org_id`, `profile_id` (null = the firm's row), `policy` `NO_PRICE` | `SRP` | `MRP` (043) | `DP` | `MARKUP`, `markup_pct` (1 to 500, only with `MARKUP`), `updated_by`, `updated_at`. One firm row per firm, one row per person.
 
 **Column** `profiles.dealer_blocked`: INDFURN switched this dealer login off; the firm cannot switch it on.
 
 **Views** (`security_invoker = false`, `security_barrier`; select only, authenticated): `dealer_products` (product fields without any price or tax column + `price`, `price_label`, `gst_included`) and `dealer_variants` (colour fields + the same three). Rows exist only for a registered session of a usable dealer login whose firm is `ACTIVE`: published active product, assigned brand, not hidden in `dealer_catalogue_rules`. `price`: `SRP` = MRP + colour delta; `DP` = dealer price + delta; `MARKUP` = that times the firm's and the person's markup factors.
 
-**Rules**: `app.dealer_staff_options` (firm `NO_PRICE` → NO_PRICE; `SRP` → NO_PRICE, SRP; `DP` → all four; `MARKUP` → NO_PRICE, SRP, MARKUP); `app.dealer_price_rule()` clamps a team login to them on every read.
+**Rules**: `app.dealer_staff_options` (firm `NO_PRICE` → NO_PRICE; `SRP` → NO_PRICE, SRP; `MRP` → NO_PRICE, MRP (043); `DP` → NO_PRICE, SRP, DP, MARKUP; `MARKUP` → NO_PRICE, SRP, MARKUP); `app.dealer_price_rule()` clamps a team login to them on every read.
 
 **Functions**: approvers: `admin_set_dealer_pricing` (`DP` owner only), `admin_decide_seat_request`, `admin_set_dealer_person_active`, `admin_list_dealers` (now with pricing, seat request and team). Firm login: `dealer_list_team`, `dealer_invite_staff`, `dealer_decide_staff`, `dealer_set_staff_pricing`, `dealer_set_staff_active`, `dealer_reset_staff_device`, `dealer_request_seats`. Service role: `dealer_reserve_staff_code`; `register_dealer_from_invite` now handles `STAFF` invites. Switching a login off deletes its `auth_device_sessions` rows.
 
@@ -539,3 +539,21 @@ Blocks `042:schema` (mirrored into `001_initial_schema.sql`) and `042:access` (m
 | `resubmit_product_draft(id)` | media-only: only their own, or an ownerless, sent-back product |
 
 **Grant**: `authenticated` loses `insert` and `update` on `push_subscriptions` (select and delete stay). `save_push_subscription` is the only writer, so the 10-browser cap holds.
+
+## `043_salesperson_dealer_approval_and_mrp_policy.sql`
+Blocks `043:schema` (mirrored into `001_initial_schema.sql`) and `043:access` (mirrored into `002_rls_policies.sql`). No new tables. Run after 042, and again after re-running 030, 031, 036 or 039 (they restore the older functions and views).
+
+**Price option `MRP`**: `dealer_pricing.policy` accepts it. In `dealer_products` / `dealer_variants` it is the MRP (plus the colour delta) with `price_label = 'MRP'` and `gst_included = true`. A firm on `MRP` can give a team login `MRP` or `NO_PRICE` only.
+
+**Setting**: `app_settings.salesperson_dealer_approval` = `{"enabled": true}` (seeded on; owner-only write).
+
+**Salesperson approval**: `app.salesperson_can_approve_dealers()` (registered session, active `sales_staff` with `manage_customers`, switch on) and `app.salesperson_owns_dealer(org)` (`dealer_orgs.salesperson_id` or `created_by` is the caller).
+
+| Function | Who, and what |
+|---|---|
+| `admin_decide_dealer(org, approve, brands, salesperson, seats, pricing_policy, markup)` | Replaces the five-argument form. Owner / manager with customers: as before, and may send a price option (`DP` owner only). Salesperson: own `PENDING` dealer, approve only, `pricing_policy` must be `MRP`; markup, salesperson and seats are ignored (the firm keeps its salesperson, 2 seats) |
+| `sales_list_my_pending_dealers()` | Salesperson with the switch on: own waiting registrations only (firm, contact, mobile, brands, owner login id). No price |
+| `can_self_approve_dealers()` | Boolean the app reads with the session |
+| `get_pending_verification_counts()` | Adds `myDealerApprovals` (0 while the switch is off), included in `total` |
+
+`admin_set_dealer_pricing` accepts `MRP` and stays owner / manager only. `guard_profile_write` gains one path: a salesperson may move the pending firm login of their own dealer to `APPROVED`.

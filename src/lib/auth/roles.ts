@@ -1,7 +1,7 @@
 import { MEDIA_ACCESS, canAccess, canApproveDealers, canManageStaffPhotos, canManageTeam, canWorkOrders, isDigitalMarketing, pendingTabs, type PermissionSet } from '@/lib/auth/permissions';
 import { DEALER_ROLES, INTERNAL_ROLES, type UserRole } from '@/lib/types';
 
-type Who = { role: UserRole; permissions: PermissionSet } | null | undefined;
+type Who = { role: UserRole; permissions: PermissionSet; dealerSelfApproval?: boolean } | null | undefined;
 
 /**
  * Capability map for nav and home tiles, driven by the person's effective permissions (owner-only pages stay owner-only).

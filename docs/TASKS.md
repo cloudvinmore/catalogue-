@@ -723,3 +723,10 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] M2: fill `LEGAL_ENTITY` (registered name, office address, legal email) before the first dealer accepts
 - [ ] M3: production domain and VAPID keys before anything is printed
 - [ ] After the Expo: L3 (terms acceptance enforced by the app only), L5 (behavioural tests for 035 to 042)
+
+## MRP dealer price option and salesperson instant approval (2026-12-14, migration 043)
+- [x] 043: `MRP` price option (views, constraint, team cap); owner switch `salesperson_dealer_approval`; salesperson approves only their own pending dealers, MRP only; mirrored into 001 / 002; `cloud:sql` regenerated
+- [x] Settings switch, salesperson Dealers tab under Pending with Partner ID and WhatsApp handover, five price options for managers, dealer screens label MRP
+- [ ] Paste 043 into the Supabase SQL Editor (after 042) and deploy the app at the same time; read the check row (1, true, 0, false, false, false, true)
+- [ ] Live test: salesperson approves their own invited dealer; switch off and check the controls vanish
+- [ ] Counsel / management: the Partner Agreement names "suggested retail price" and "Dealer Price", not MRP. A wording change bumps `DEALER_TERMS_VERSION`

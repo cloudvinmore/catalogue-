@@ -5,9 +5,9 @@ import { after } from 'next/server';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { authorize, authorizePermission } from '@/lib/auth/session';
-import { canApproveDealers } from '@/lib/auth/permissions';
+import { canApproveDealers, canSelfApproveDealers } from '@/lib/auth/permissions';
 import { hashInviteCode, hashInviteToken, mintInviteCode, mintInviteToken } from '@/lib/dealer/invites';
-import { DEALER_BRANDS, DEALER_STATUS_LABEL, MARKUP_LIMITS, MAX_SEATS, PRICE_POLICIES, type DealerOverview, type TracedAccount } from '@/lib/dealer/shared';
+import { DEALER_BRANDS, DEALER_STATUS_LABEL, MARKUP_LIMITS, MAX_SEATS, PRICE_POLICIES, type DealerOverview, type OwnPendingDealer, type TracedAccount } from '@/lib/dealer/shared';
 import { dealerTraceCode, normalizeTraceCode } from '@/lib/dealer/trace-code';
 import { notifyDealerApproved } from '@/lib/notifications/dealers';
 import { requiredMobile } from '@/lib/validation/customer';
@@ -144,6 +144,30 @@ export async function decideDealer(input: z.input<typeof Decision>): Promise<Act
       return firm?.owner ? { id: firm.owner.id, partnerId: firm.dealer_code } : null;
     });
   }
+  return result;
+}
+
+const OwnApproval = z.object({ orgId: z.uuid(), brands: z.array(brand).min(1, 'Choose at least one brand') });
+
+/**
+ * A salesperson approving a dealer they invited (043). The price option is not an input: it is always MRP, and the
+ * database refuses anything else, another person's dealer, and every approval while the owner's switch is off.
+ */
+export async function approveOwnDealer(input: z.input<typeof OwnApproval>): Promise<ActionResult> {
+  const auth = await authorize(['sales_staff']);
+  if (!auth.ok) return auth;
+  if (!canSelfApproveDealers(auth.profile)) return { ok: false, error: NOT_ALLOWED };
+  const parsed = OwnApproval.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const { orgId, brands } = parsed.data;
+
+  // Read before the approval: it leaves the waiting list the moment it succeeds.
+  const { data } = await (await createClient()).rpc('sales_list_my_pending_dealers');
+  const waiting = ((data ?? []) as OwnPendingDealer[]).find((d) => d.id === orgId);
+
+  const result = await write('admin_decide_dealer', { p_org: orgId, p_approve: true, p_brands: brands, p_pricing_policy: 'MRP' });
+  const login = waiting?.owner_id;
+  if (result.ok && waiting && login) after(() => notifyDealerApproved(login, waiting.dealer_code));
   return result;
 }
 

@@ -11,7 +11,7 @@ import { PresentationControls } from '@/components/presentation-controls';
 import { PhoneOrderSheet } from '@/components/phone-order-sheet';
 import { ConnectionBadge } from '@/components/connection-badge';
 import { PendingButton } from '@/components/pending-count';
-import { canAccess, pendingTabs, sharesOwnCard } from '@/lib/auth/permissions';
+import { canAccess, ownDealersOnly, pendingTabs, sharesOwnCard } from '@/lib/auth/permissions';
 import { canOpen, type NavItem } from '@/lib/nav';
 import { can } from '@/lib/auth/roles';
 import { TopBarMark } from '@/components/top-bar-mark';
@@ -56,8 +56,9 @@ export function TopBar({
 }) {
   // Everyone with a queue sees its count up here as well as on the dock tab.
   const pendingButton = pendingTabs(profile).length > 0;
-  // Salespeople have no Pending list: their complaints get the same one-tap button. Approvers reach theirs through Pending.
-  const complaintButton = complaintCount !== null && !pendingButton;
+  // Salespeople have no complaints tab under Pending: theirs get the same one-tap button. Approvers reach theirs through Pending.
+  const ownOnly = ownDealersOnly(profile);
+  const complaintButton = complaintCount !== null && (!pendingButton || ownOnly);
   const sixControls = pendingButton || complaintButton;
   const showroom = can(profile, 'showroom'); // kiosk and Present mode: never Digital Marketing
   return (
@@ -82,14 +83,17 @@ export function TopBar({
         <div
           className={cn(
             'flex shrink-0 items-center gap-0.5 sm:gap-1',
+            // A phone has room for one of the two: while a dealer waits, Complaints stays in the menu only.
+            'max-[439px]:has-[[data-own-pending]]:[&>[data-complaints]]:hidden',
             sixControls &&
               'max-[439px]:gap-0 max-[439px]:[&>a]:w-10 max-[439px]:[&>button]:w-10 max-[439px]:[&>div>button]:w-10 max-[439px]:[&>div>button]:min-w-10 max-[439px]:[&>div>button]:px-0 max-[439px]:[&>form>button]:w-10',
           )}
         >
           <ConnectionBadge />
-          {pendingButton ? <PendingButton /> : null}
+          {pendingButton ? <PendingButton hideWhenEmpty={ownOnly} /> : null}
           {complaintButton ? (
             <Link
+              data-complaints
               href="/complaints"
               aria-label={complaintCount ? `Complaints, ${complaintCount} waiting` : 'Complaints'}
               className="press-sm relative flex size-11 shrink-0 items-center justify-center gap-1.5 rounded-full text-sm font-semibold text-ink-2 transition-colors hover:text-ink sm:w-auto sm:border sm:border-line sm:bg-surface/70 sm:px-3.5 sm:hover:border-line-strong"

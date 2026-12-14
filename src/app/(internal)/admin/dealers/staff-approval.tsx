@@ -25,7 +25,7 @@ export type DealerMessage = {
 const signInLink = () => `${getQrBaseUrl()}/dealer/login`;
 
 /** What to say once a firm is approved, with the welcome message for the dealer. */
-export function firmApproved(dealer: DealerRecord): DealerMessage {
+export function firmApproved(dealer: Pick<DealerRecord, 'firm' | 'contact_name' | 'mobile' | 'dealer_code'>): DealerMessage {
   const message = approvalMessage({ name: dealer.contact_name, firm: dealer.firm, partnerId: dealer.dealer_code, link: signInLink() });
   return { tone: 'ok', text: `${dealer.firm} is approved.`, partnerId: dealer.dealer_code, ...(dealer.mobile ? { whatsapp: whatsappLink(dealer.mobile, message) } : {}) };
 }

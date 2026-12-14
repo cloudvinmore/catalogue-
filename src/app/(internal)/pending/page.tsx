@@ -7,14 +7,14 @@ import { ComplaintList } from '@/components/complaints/complaint-list';
 import { queueTickets } from '@/lib/complaints/internal';
 import { listComplaintQueue } from '@/lib/complaints/queue';
 import { listDealerBranding, needsLogo, withLogoUrls } from '@/lib/dealer/branding';
-import { dealerRequests } from '@/lib/dealer/requests';
+import { dealerRequests, ownPendingDealers } from '@/lib/dealer/requests';
 import { CountBadge } from '@/components/count-badge';
 import { PillLinks } from '@/components/pill-links';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SkeletonListPanel } from '@/components/ui/skeleton';
-import { MEDIA_ACCESS, canAccess, canSubmitStaffRequests, pendingTabs, type PendingTab, type RequestRole } from '@/lib/auth/permissions';
+import { MEDIA_ACCESS, canAccess, canApproveDealers, canSubmitStaffRequests, pendingTabs, type PendingTab, type RequestRole } from '@/lib/auth/permissions';
 import { requireSession } from '@/lib/auth/session';
 import { awaitsGraphics, awaitsPhotos, getPendingCounts } from '@/lib/pending';
 import type { PendingCounts } from '@/lib/pending-shared';
@@ -29,6 +29,7 @@ import { DealerLogos } from '../admin/staff-media/dealer-logos';
 import type { MediaStaff } from '../admin/staff-media/staff-media-view';
 import { ApprovalQueue } from './approval-queue';
 import { DealerQueue } from './dealer-queue';
+import { OwnDealerQueue } from './own-dealer-queue';
 import { MySubmissions, type OwnUpdate } from './my-submissions';
 import { PendingInbox, type SentStaffRequest } from './pending-inbox';
 import type { PendingStaffRequest } from './staff-requests';
@@ -138,6 +139,12 @@ async function Queue({ tab, profile }: { tab: PendingTab; profile: SessionProfil
   }
 
   if (tab === 'dealers') {
+    // A salesperson (043) sees only their own waiting registrations, from a list that carries nothing commercial.
+    if (!canApproveDealers(profile)) {
+      const own = await ownPendingDealers();
+      if (!own) throw new Error('Your dealer registrations could not be loaded.');
+      return <OwnDealerQueue dealers={own} />;
+    }
     const requests = await dealerRequests();
     // Without this a failed read would say there is nothing to approve.
     if (!requests) throw new Error('The dealer requests could not be loaded.');

@@ -108,12 +108,17 @@ export function usePendingTotal(): number {
   return useContext(Count);
 }
 
-/** The top bar's way to the queue for everyone who has one: an icon with its count on phones, a labelled pill from 640px. */
-export function PendingButton() {
+/**
+ * The top bar's way to the queue for everyone who has one: an icon with its count on phones, a labelled pill from 640px.
+ * `hideWhenEmpty` (a salesperson's own dealers) shows it only while something waits.
+ */
+export function PendingButton({ hideWhenEmpty = false }: { hideWhenEmpty?: boolean }) {
   const total = usePendingTotal();
   const active = usePathname().startsWith('/pending');
+  if (hideWhenEmpty && !total) return null;
   return (
     <Link
+      data-own-pending={hideWhenEmpty || undefined}
       href="/pending"
       aria-current={active ? 'page' : undefined}
       aria-label={total ? `Pending, ${total} waiting` : 'Pending'}

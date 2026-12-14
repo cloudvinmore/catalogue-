@@ -45,6 +45,8 @@ export const readSession = cache(async (): Promise<SessionRead> => {
     { data },
     // An error (029 not applied yet) leaves the status empty: the database policies are what protect the data.
     { data: deviceStatus },
+    // False for anyone but a salesperson with the owner's switch on (043), and when 043 is not applied yet.
+    { data: selfApproval },
   ] = await Promise.all([
     supabase.auth.getUser(),
     // Own row through my_profile() (034): permissions and must_change_password are not readable from the table itself.
@@ -54,6 +56,7 @@ export const readSession = cache(async (): Promise<SessionRead> => {
       .eq('id', claimedId)
       .maybeSingle(),
     supabase.rpc('my_device_status', { p_key_hash: deviceKey ? hashDeviceKey(deviceKey) : '' }),
+    supabase.rpc('can_self_approve_dealers'),
   ]);
   if (!user) return SIGNED_OUT;
   // The development bypass skips only the device comparison: an unregistered session still reads no profile row.
@@ -72,6 +75,7 @@ export const readSession = cache(async (): Promise<SessionRead> => {
     manager_id: data.manager_id ?? null,
     permissions: effectivePermissions(data.role, data.department, data.permissions),
     mustChangePassword: data.must_change_password === true,
+    dealerSelfApproval: selfApproval === true,
     // Path read from the person's OWN profile row.
     avatarUrl: data.avatar_path ? ((await signMediaPaths('staff-avatars', [data.avatar_path]))[data.avatar_path] ?? null) : null,
   };

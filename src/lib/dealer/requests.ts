@@ -1,7 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { createClient } from '@/lib/supabase/server';
-import type { DealerOverview, DealerRecord, DealerStaff } from './shared';
+import type { DealerOverview, DealerRecord, DealerStaff, OwnPendingDealer } from './shared';
 
 /** A team login waiting for INDFURN, with the firm it belongs to. */
 export type PendingDealerStaff = { firm: DealerRecord; member: DealerStaff };
@@ -28,6 +28,16 @@ export function waitingOnIndfurn(dealers: DealerRecord[]): Pick<DealerRequests, 
     seats: dealers.filter((d) => d.seats_requested != null && d.status !== 'REVOKED'),
     staff: pendingStaff(dealers),
   };
+}
+
+/** A salesperson's own waiting registrations (043), with their session. Null when it could not be read. */
+export async function ownPendingDealers(): Promise<OwnPendingDealer[] | null> {
+  const { data, error } = await (await createClient()).rpc('sales_list_my_pending_dealers');
+  if (error) {
+    console.error('[dealers] own requests', error.message);
+    return null;
+  }
+  return data as OwnPendingDealer[];
 }
 
 /**
