@@ -13,7 +13,7 @@ import { dealerEmail } from '@/lib/auth/employee';
 import { endDeviceSession } from '@/lib/device/lock';
 import { setPricesHidden } from '@/lib/dealer/hide-prices';
 import { dealerAttemptKey } from '@/lib/dealer/registration';
-import { DEALER_TERMS_VERSION } from '@/lib/dealer/shared';
+import { AGREEMENT_CHANGED, agreementHash, recordAcceptance } from '@/lib/dealer/legal-record';
 import { SUPABASE_ANON_KEY, SUPABASE_URL, assertPublicEnv } from '@/lib/env';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
@@ -103,11 +103,10 @@ export async function acceptDealerTerms(_prev: TermsState, formData: FormData): 
   const auth = await authorizeDealer();
   if (!auth.ok) return { error: auth.error };
   if (formData.get('accept') !== 'on') return { error: 'Tick the box to accept the terms.' };
-  const { error } = await (await createClient()).rpc('dealer_accept_terms', { p_version: DEALER_TERMS_VERSION });
-  if (error) {
-    console.error('[dealer] accept terms', error.message);
-    return { error: 'Could not save your acceptance. Try again.' };
-  }
+  const partnerId = auth.profile.employee_code;
+  if (!partnerId) return { error: 'Your session has ended. Sign in again.' };
+  if (formData.get('documentHash') !== agreementHash(partnerId)) return { error: AGREEMENT_CHANGED };
+  if (!(await recordAcceptance(await createClient(), partnerId))) return { error: 'Could not save your acceptance. Try again.' };
   revalidatePath('/dealer', 'layout');
   redirect('/dealer');
 }

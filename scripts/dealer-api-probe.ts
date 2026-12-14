@@ -30,6 +30,8 @@ const TABLES = [
   'dealer_pricing',
   'dealer_orgs',
   'dealer_invites',
+  'dealer_terms_documents',
+  'dealer_terms_acceptances',
   'dealer_catalogue_rules',
   'profiles',
   'customers',

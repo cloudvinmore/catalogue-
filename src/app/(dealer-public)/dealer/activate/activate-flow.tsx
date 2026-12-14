@@ -40,7 +40,7 @@ function StepIndicator({ step }: { step: 1 | 2 }) {
  * `activated`: signing in sets cookies, which re-renders the page for a signed-in dealer. The page then renders this same
  * component in the same place, so the confirmation is shown instead of being swept away.
  */
-export function ActivateFlow({ code, firm, activated }: { code: string; firm: string; activated: boolean }) {
+export function ActivateFlow({ code, firm, documentHash, activated }: { code: string; firm: string; documentHash: string; activated: boolean }) {
   const router = useRouter();
   const [state, action, busy] = useActionState<ActivateState, FormData>(activateDealer, {});
   const [step, setStep] = useState<1 | 2>(1);
@@ -110,6 +110,7 @@ export function ActivateFlow({ code, firm, activated }: { code: string; firm: st
           >
             <input type="hidden" name="code" value={code} />
             <input type="hidden" name="accept" value={accepted ? 'on' : ''} />
+            <input type="hidden" name="documentHash" value={documentHash} />
             {/* Password managers file the new password under this name. */}
             <input type="text" name="username" autoComplete="username" value={code} readOnly hidden />
             <div className="flex flex-col items-center gap-2.5 text-center">

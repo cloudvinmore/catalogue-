@@ -6,6 +6,7 @@ import { isDealerRole } from '@/lib/auth/roles';
 import { normalizeEmployeeCode } from '@/lib/auth/employee';
 import { DealerDoor } from '@/components/dealer/door';
 import { dealerStep } from '@/lib/dealer/registration';
+import { agreementHash } from '@/lib/dealer/legal-record';
 import { ActivateFlow } from './activate-flow';
 
 export const metadata: Metadata = { title: 'Activate partner access' };
@@ -25,7 +26,7 @@ export default async function DealerActivatePage({ searchParams }: { searchParam
   // One tree for both states, so the flow keeps its place when the sign-in re-renders this page.
   return (
     <DealerDoor wide bare eyebrow="Private partner access">
-      <ActivateFlow code={step ? step.code : typed} firm={step ? step.firm : ''} activated={activated} />
+      <ActivateFlow code={step ? step.code : typed} firm={step ? step.firm : ''} documentHash={agreementHash(step ? step.code : typed)} activated={activated} />
     </DealerDoor>
   );
 }

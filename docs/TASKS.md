@@ -691,3 +691,10 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] Counsel / management: confirm `LEGAL_ENTITY` (registered name, address, legal email, jurisdiction, effective date) and review the wording BEFORE deploying
 - [ ] After deploy, on a real phone: activate, open each document, Android back closes the reader, Print / Save PDF; a signed-in dealer accepts version 3
 - [ ] Later (needs a migration): an append-only acceptance log (version, time, document hash); today only the latest version and time are kept
+
+## Record of partner agreement acceptances (2026-12-14, migration 041)
+- [x] 041: `dealer_terms_documents` + `dealer_terms_acceptances` (append-only; owner and dealer approvers read), `dealer_accept_terms(version, hash)`; mirrored into 001 / 002; `cloud:sql` regenerated
+- [x] App stores the accepted wording, sends its hash, and refuses a consent screen left open across a wording change
+- [ ] Paste the cloud SQL (or 041 alone) into the Supabase SQL Editor and deploy the app at the same time; read the check row (2, false, false, 1, 2)
+- [ ] After that: activate or re-accept with a test dealer and check one row appears
+- [ ] Counsel: does the privacy policy's "version and time of your acceptance" cover a kept history and fingerprint?

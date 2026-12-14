@@ -1868,3 +1868,28 @@ grant execute on function public.complaint_push_targets(uuid) to service_role;
 revoke all on function public.list_complaint_queue(text, uuid) from public, anon;
 grant execute on function public.list_complaint_queue(text, uuid) to authenticated;
 -- <<< 040:access
+
+-- >>> 041:access
+-- The one-argument version saves no record. Dropped here, after 030's grant lines have run.
+drop function if exists public.dealer_accept_terms(int);
+
+alter table public.dealer_terms_documents enable row level security;
+revoke all on public.dealer_terms_documents from public, anon, authenticated, service_role;
+grant select on public.dealer_terms_documents to authenticated;
+grant select, insert on public.dealer_terms_documents to service_role;
+drop policy if exists dealer_terms_documents_approvers on public.dealer_terms_documents;
+create policy dealer_terms_documents_approvers on public.dealer_terms_documents for select to authenticated
+  using ((select app.can_approve_dealers()));
+
+alter table public.dealer_terms_acceptances enable row level security;
+revoke all on public.dealer_terms_acceptances from public, anon, authenticated, service_role;
+grant select on public.dealer_terms_acceptances to authenticated;
+grant select on public.dealer_terms_acceptances to service_role;
+drop policy if exists dealer_terms_acceptances_approvers on public.dealer_terms_acceptances;
+create policy dealer_terms_acceptances_approvers on public.dealer_terms_acceptances for select to authenticated
+  using ((select app.can_approve_dealers()));
+
+revoke all on function app.refuse_record_change() from public, anon, authenticated;
+revoke all on function public.dealer_accept_terms(int, text) from public, anon;
+grant execute on function public.dealer_accept_terms(int, text) to authenticated;
+-- <<< 041:access

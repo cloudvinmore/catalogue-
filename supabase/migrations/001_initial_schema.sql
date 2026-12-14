@@ -10832,3 +10832,88 @@ begin
   return v_rows;
 end $$;
 -- <<< 040:schema
+
+-- >>> 041:schema
+-- ---------------------------------------------------------------------
+-- 1. The wording. The app server stores a text before a dealer accepts it (service role); nobody can change it after.
+-- ---------------------------------------------------------------------
+create table if not exists public.dealer_terms_documents (
+  document_hash text primary key,
+  version       int not null check (version between 1 and 1000),
+  body          text not null check (char_length(body) between 1 and 200000),
+  published_at  timestamptz not null default now()
+);
+alter table public.dealer_terms_documents drop constraint if exists dealer_terms_documents_hash_check;
+alter table public.dealer_terms_documents add constraint dealer_terms_documents_hash_check
+  check (document_hash = encode(sha256(convert_to(body, 'UTF8')), 'hex'));
+
+-- ---------------------------------------------------------------------
+-- 2. The acceptances. No foreign key to the login or the firm: removing either must neither delete nor block the
+--    evidence, so the names and codes are copied in at the time.
+-- ---------------------------------------------------------------------
+create table if not exists public.dealer_terms_acceptances (
+  id            uuid primary key default gen_random_uuid(),
+  profile_id    uuid not null,
+  partner_code  text not null,
+  person_name   text not null,
+  role          text not null,
+  dealer_org_id uuid not null,
+  dealer_code   text not null,
+  firm_name     text not null,
+  terms_version int not null,
+  document_hash text not null references public.dealer_terms_documents(document_hash),
+  accepted_at   timestamptz not null default now()
+);
+create index if not exists dealer_terms_acceptances_profile_idx on public.dealer_terms_acceptances(profile_id, accepted_at desc);
+create index if not exists dealer_terms_acceptances_org_idx on public.dealer_terms_acceptances(dealer_org_id, accepted_at desc);
+create index if not exists dealer_terms_acceptances_document_idx on public.dealer_terms_acceptances(document_hash);
+
+-- ---------------------------------------------------------------------
+-- 3. Append-only, for every role including the service role.
+-- ---------------------------------------------------------------------
+create or replace function app.refuse_record_change() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  raise exception '% is append-only', tg_table_name using errcode = '42501';
+end $$;
+drop trigger if exists dealer_terms_documents_append_only on public.dealer_terms_documents;
+create trigger dealer_terms_documents_append_only before update or delete or truncate on public.dealer_terms_documents
+  for each statement execute function app.refuse_record_change();
+drop trigger if exists dealer_terms_acceptances_append_only on public.dealer_terms_acceptances;
+create trigger dealer_terms_acceptances_append_only before update or delete or truncate on public.dealer_terms_acceptances
+  for each statement execute function app.refuse_record_change();
+
+-- ---------------------------------------------------------------------
+-- 4. Accepting. The 030 checks and profile write, plus one record. A dealer can call this straight against Supabase,
+--    so only the hash of a text the app server stored for that version is taken.
+-- ---------------------------------------------------------------------
+create or replace function public.dealer_accept_terms(p_version int, p_document_hash text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null or app.dealer_org_id() is null then
+    raise exception 'Sign in again' using errcode = '42501';
+  end if;
+  if not exists (select 1 from public.dealer_terms_documents d
+                  where d.document_hash = p_document_hash and d.version = p_version) then
+    raise exception 'Unknown terms' using errcode = '22023';
+  end if;
+  perform set_config('app.dealer_target', v_uid::text, true);
+  update public.profiles
+     set terms_version = p_version, terms_accepted_at = now(), activated_at = coalesce(activated_at, now())
+   where id = v_uid;
+  perform set_config('app.dealer_target', '', true);
+
+  -- A repeat of the same text within a minute is one acceptance (double taps, and no flooding a table nobody can clear).
+  insert into public.dealer_terms_acceptances
+    (profile_id, partner_code, person_name, role, dealer_org_id, dealer_code, firm_name, terms_version, document_hash)
+  select p.id, p.employee_code, p.full_name, p.role::text, o.id, o.dealer_code, o.shop_name, p_version, p_document_hash
+    from public.profiles p
+    join public.dealer_orgs o on o.id = p.dealer_org_id
+   where p.id = v_uid
+     and not exists (select 1 from public.dealer_terms_acceptances a
+                      where a.profile_id = v_uid and a.document_hash = p_document_hash
+                        and a.accepted_at > now() - interval '1 minute');
+end $$;
+-- <<< 041:schema

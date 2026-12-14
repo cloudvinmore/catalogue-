@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { LegalDocumentList } from '@/components/dealer/legal-document-list';
 import { LegalReader } from '@/components/dealer/legal-reader';
-import { ACCEPTANCE_RECORD_NOTE, LEGAL_SUMMARY, LEGAL_VERSION, acceptanceWording, type LegalSlug } from '@/lib/dealer/legal-documents';
+import { ACCEPTANCE_RECORD_NOTE, LEGAL_SUMMARY, LEGAL_VERSION, acceptanceWording, isTeamPartnerId, type LegalSlug } from '@/lib/dealer/legal-documents';
 import { cn } from '@/lib/utils';
 
 /*
@@ -30,8 +30,7 @@ export function LegalConsent({
   children: React.ReactNode;
 }) {
   const [reading, setReading] = useState<LegalSlug | null>(null);
-  // Team logins are "DL1001-S1": they accept as users of the firm, not on its behalf.
-  const wording = acceptanceWording(/-S\d+$/.test(partnerId));
+  const wording = acceptanceWording(isTeamPartnerId(partnerId));
   const [first, second, third] = wording.names;
   const party: [string, string][] = [
     ['Firm name', firm],

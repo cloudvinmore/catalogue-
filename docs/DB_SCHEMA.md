@@ -349,7 +349,7 @@ Blocks `030:schema` (mirrored into `001_initial_schema.sql`) and `030:access` (m
 
 **Removed**: view `products_dealer`, policies `dealer_orgs_owner_update` and `dealer_orgs_member_select`, dealer read on `product-images`.
 
-**Functions** (`security definer`): `create_dealer_invite`, `admin_list_dealers`, `admin_decide_dealer`, `admin_set_dealer_status`, `admin_reset_dealer_device`, `dealer_accept_terms`, `my_dealer_context`; service role only: `dealer_invite_check`, `dealer_reserve_code`, `register_dealer_from_invite`; helpers `app.is_dealer_uid`, `app.can_approve_dealers`, `app.is_dealer_salesperson`, `app.next_internal_number`. Where an older section above mentions `products_dealer` or dealer access to product photos, this section replaces it.
+**Functions** (`security definer`): `create_dealer_invite`, `admin_list_dealers`, `admin_decide_dealer`, `admin_set_dealer_status`, `admin_reset_dealer_device`, `dealer_accept_terms` (two arguments since 041), `my_dealer_context`; service role only: `dealer_invite_check`, `dealer_reserve_code`, `register_dealer_from_invite`; helpers `app.is_dealer_uid`, `app.can_approve_dealers`, `app.is_dealer_salesperson`, `app.next_internal_number`. Where an older section above mentions `products_dealer` or dealer access to product photos, this section replaces it.
 
 ## `031_dealer_pricing_catalogue_team.sql`
 Blocks `031:schema` (mirrored into `001_initial_schema.sql`) and `031:access` (mirrored into `002_rls_policies.sql`). Run after 030, and again after re-running any earlier file.
@@ -506,3 +506,24 @@ Blocks `040:schema` (mirrored into `001_initial_schema.sql`) and `040:access` (m
 | `list_complaint_queue(scope, id)` | authenticated with `manage_customers` | the complaints `app.can_work_complaint` allows, with the dealer's contact name and mobile; `action` = still waiting on someone; 200 rows, closed last |
 
 **Trigger** `staff_devices_forget_push`: revoking a device (reset, re-pairing) deletes its push subscriptions.
+
+## `041_dealer_terms_acceptances.sql`
+Blocks `041:schema` (mirrored into `001_initial_schema.sql`) and `041:access` (mirrored into `002_rls_policies.sql`). Run after 040, together with the app deploy. Run again after re-running 030.
+
+| Table | Columns | Notes |
+|---|---|---|
+| `dealer_terms_documents` | `document_hash` (PK), `version`, `body`, `published_at` | The exact wording, one row per text. A check recomputes `sha256(body)`. Inserted by the app server (service role). |
+| `dealer_terms_acceptances` | `id`, `profile_id`, `partner_code`, `person_name`, `role`, `dealer_org_id`, `dealer_code`, `firm_name`, `terms_version`, `document_hash` (FK), `accepted_at` | One row per acceptance, written only by `dealer_accept_terms`. No FK to the login or firm, so removing either keeps the record. |
+
+Both are append-only (no update or delete grant for any role, and `app.refuse_record_change` refuses UPDATE / DELETE / TRUNCATE). Select: `app.can_approve_dealers()` (owner, or a manager with `manage_customers`). A dealer cannot read them.
+
+**Function**: `dealer_accept_terms(p_version int, p_document_hash text)` (`security definer`) replaces the one-argument version. Same login / ACTIVE firm / registered session checks, refuses a hash that is not stored for that version, updates `profiles.terms_version` / `terms_accepted_at` / `activated_at` as before and inserts the record (a repeat of the same text within a minute is not recorded twice). Acceptances made before 041 have no record.
+
+Read it in the SQL Editor:
+
+```sql
+select a.accepted_at, a.partner_code, a.person_name, a.firm_name, a.terms_version, a.document_hash
+  from public.dealer_terms_acceptances a order by a.accepted_at desc;
+-- the wording behind one record
+select body from public.dealer_terms_documents where document_hash = '<hash>';
+```

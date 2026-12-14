@@ -17,7 +17,8 @@ import { clearPresentMode } from '@/lib/present';
 import { requiredMobile } from '@/lib/validation/customer';
 import { newPasswordSchema } from '@/lib/validation/password';
 import { INVITE_PROBLEM, dealerStep, peekInvite, redeemInvite, type InviteState } from '@/lib/dealer/registration';
-import { DEALER_TERMS_VERSION, INVITE_CODE_LENGTH, INVITE_TOKEN_LENGTH, normalizeInviteValue, type InviteKind } from '@/lib/dealer/shared';
+import { AGREEMENT_CHANGED, agreementHash, recordAcceptance } from '@/lib/dealer/legal-record';
+import { INVITE_CODE_LENGTH, INVITE_TOKEN_LENGTH, normalizeInviteValue, type InviteKind } from '@/lib/dealer/shared';
 import type { ActionResult } from '@/lib/utils';
 
 const SIGN_IN_ERROR = 'Partner ID or password is incorrect.';
@@ -134,6 +135,8 @@ export async function activateDealer(_prev: ActivateState, formData: FormData): 
   // Re-proved now, not taken from the page: approved, firm active, not yet activated, and this is the registered phone.
   const step = await dealerStep(code.data);
   if (step.step !== 'activate') redirect('/dealer/login');
+  // Before the password is saved: an outdated screen must not activate the account.
+  if (formData.get('documentHash') !== agreementHash(step.code)) return { error: AGREEMENT_CHANGED };
   const { error } = await createAdminClient().auth.admin.updateUserById(step.userId, { password: passwords.data.password });
   if (error) {
     console.error('[dealer] activation password', error.message);
@@ -144,8 +147,7 @@ export async function activateDealer(_prev: ActivateState, formData: FormData): 
   await deactivateVisit();
   await clearPresentMode();
   // If this fails the terms screen asks again after the redirect, and records both.
-  const { error: termsError } = await result.supabase.rpc('dealer_accept_terms', { p_version: DEALER_TERMS_VERSION });
-  if (termsError) console.error('[dealer] accept terms', termsError.message);
+  await recordAcceptance(result.supabase, step.code);
   // No redirect: the screen confirms the activation first, then opens the portal (ActivateFlow).
   return { done: true };
 }

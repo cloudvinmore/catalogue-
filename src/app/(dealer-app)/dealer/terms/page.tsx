@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { requireDealer } from '@/lib/auth/session';
 import { getDealerContext } from '@/lib/dealer/context';
+import { agreementHash } from '@/lib/dealer/legal-record';
 import { DEALER_TERMS_VERSION } from '@/lib/dealer/shared';
 import { AgreementRecord } from '@/components/dealer/agreement-record';
 import { AcceptTerms } from './accept-terms';
@@ -21,7 +22,7 @@ export default async function DealerTermsPage() {
           <AgreementRecord firm={org.firm} partnerId={me.code} acceptedAt={me.terms_accepted_at} from="terms" />
         </div>
       ) : (
-        <AcceptTerms firm={org.firm} partnerId={me.code} />
+        <AcceptTerms firm={org.firm} partnerId={me.code} documentHash={agreementHash(me.code)} />
       )}
     </div>
   );

@@ -321,6 +321,9 @@ export const LEGAL_SUMMARY: readonly { numeral: string; title: string; text: str
   { numeral: 'IV', title: 'Electronic binding contract and jurisdiction', text: `Legally binding under Section 10A of the Information Technology Act, 2000. Exclusive jurisdiction of the courts at ${LEGAL_ENTITY.jurisdiction}.` },
 ];
 
+/** Team logins are "DL1001-S1": they accept as users of the firm, not on its behalf. */
+export const isTeamPartnerId = (partnerId: string) => /-S\d+$/.test(partnerId);
+
 /** The tick-box sentence, around the three document names. A team login cannot bind the firm, so its ending differs. */
 export const acceptanceWording = (team: boolean) => ({
   before: 'I confirm that I have read and understood the ',
