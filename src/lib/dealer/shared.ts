@@ -3,39 +3,10 @@ import { BRAND_DISPLAY } from '@/lib/catalogue-shared';
 import { BRANDS, type Brand } from '@/lib/types';
 
 /**
- * Bump when the wording changes, with the date: every dealer is then asked to accept again before using the app.
- * dealer_accept_terms (030) stores the number and takes 1 to 1000.
+ * The version of the legal documents (./legal-documents). Bump it when their wording changes: every dealer is then asked
+ * to accept again before using the app. dealer_accept_terms (030) stores the number and takes 1 to 1000.
  */
-export const DEALER_TERMS_VERSION = 2;
-export const DEALER_TERMS_UPDATED = '11 December 2026';
-export const DEALER_TERMS_TITLE = 'INDFURN Partner Agreement';
-export const DEALER_TERMS_ACCEPT = 'I have read and agree to the INDFURN Partner Terms & Confidentiality Agreement';
-export const DEALER_TERMS: readonly { title: string; body: string }[] = [
-  {
-    title: 'Strict confidentiality and non-disclosure',
-    body: 'All product pricing, commercial terms, catalogues and designs are confidential property of INDFURN. They may never be shared, forwarded, published or disclosed to competitors or unauthorised third parties.',
-  },
-  {
-    title: 'Single-device binding and account security',
-    body: 'Each dealer login is permanently bound to one authorised device, until INDFURN or your firm’s owner issues a re-install code. Sharing credentials, bypassing device locks or attempting unauthorised API or data extraction is strictly prohibited.',
-  },
-  {
-    title: 'Watermarking, traceability and activity audit',
-    body: 'Every priced view carries a watermark that identifies your firm and mobile number. Access attempts, enquiries, lookbook exports and complaints are logged for security and service compliance.',
-  },
-  {
-    title: 'Pricing policies and indicative quotes',
-    body: 'Displayed prices (SRP, Dealer Price or Markup) are governed by the policy INDFURN assigns. They remain subject to final written confirmation, availability and applicable GST.',
-  },
-  {
-    title: 'Dealer team responsibility',
-    body: 'The dealer owner is fully accountable for every team account invited under the firm, and must promptly deactivate departed staff and reset lost devices.',
-  },
-  {
-    title: 'Suspension and immediate revocation',
-    body: 'INDFURN reserves the right to change pricing visibility, revoke device access or end portal access immediately and without prior notice, in the event of a policy breach or suspected data leakage.',
-  },
-];
+export const DEALER_TERMS_VERSION = 3;
 
 /** No I, O, 0 or 1: codes are read off one screen and typed on another. */
 export const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

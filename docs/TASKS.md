@@ -684,3 +684,10 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] `DEALER_APPROVED` sent through `notifyUsers` after an approval; registering refreshes `/pending` and `/admin/dealers`
 - [ ] After deploy, on a real phone: invite, register, approve, send the WhatsApp, activate; then an iPhone installed to the Home Screen
 - [ ] Note: a login approved for the first time has no saved browser, so only the WhatsApp message reaches them
+
+## Partner legal framework (2026-12-14, no SQL)
+- [x] Three documents in `src/lib/dealer/legal-documents.ts` (Terms of Access, Non-Disclosure Schedule, Privacy & Audit Policy), terms version 3 (every dealer accepts again)
+- [x] `/dealer/legal/{terms,nda,privacy}` reader pages (public, printable), consent screen with in-place reader on activation and `/dealer/terms`, agreement record on `/dealer/terms` and Account
+- [ ] Counsel / management: confirm `LEGAL_ENTITY` (registered name, address, legal email, jurisdiction, effective date) and review the wording BEFORE deploying
+- [ ] After deploy, on a real phone: activate, open each document, Android back closes the reader, Print / Save PDF; a signed-in dealer accepts version 3
+- [ ] Later (needs a migration): an append-only acceptance log (version, time, document hash); today only the latest version and time are kept

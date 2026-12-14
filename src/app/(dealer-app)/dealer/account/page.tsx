@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { Lock } from 'lucide-react';
 import { requireDealerReady } from '@/lib/dealer/context';
 import { brandNames } from '@/lib/dealer/shared';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
 import { signMediaPaths } from '@/lib/storage-urls';
+import { AgreementRecord } from '@/components/dealer/agreement-record';
 import { PhotoField } from '@/components/dealer/photo-field';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { InstallAppButton } from '@/components/install-app-button';
 import { OwnPasswordForm } from '@/components/own-password-form';
@@ -14,8 +14,6 @@ import { monogram } from '@/lib/qr/monogram';
 import { changeDealerPassword, dealerSignOut } from '../actions';
 
 export const metadata: Metadata = { title: 'Account' };
-
-const date = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' });
 
 export default async function DealerAccountPage() {
   const context = await requireDealerReady();
@@ -37,7 +35,6 @@ export default async function DealerAccountPage() {
     ...(staff ? ([['Your login', me.code]] as [string, string][]) : []),
     ['Name', me.full_name],
     ['Mobile', me.mobile ?? 'Not recorded'],
-    ['Terms accepted', me.terms_accepted_at ? date.format(new Date(me.terms_accepted_at)) : 'Not yet'],
   ];
 
   return (
@@ -85,13 +82,12 @@ export default async function DealerAccountPage() {
 
       <OwnPasswordForm username={me.code} change={changeDealerPassword} note="Forgot it? Ask for a new phone code, which also sets a new password." />
 
+      <AgreementRecord firm={org.firm} partnerId={me.code} acceptedAt={me.terms_accepted_at} from="account" />
+
       <p className="text-sm text-pretty text-muted">
         This phone is registered to your account. To move to a new phone, ask {staff ? 'your firm’s owner' : 'your INDFURN salesperson'}.
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <Link href="/dealer/terms" className={buttonVariants({ variant: 'outline' })}>
-          Read the terms
-        </Link>
         <InstallAppButton />
         <form action={dealerSignOut}>
           <Button type="submit" variant="ghost">

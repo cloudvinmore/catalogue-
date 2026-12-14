@@ -270,9 +270,20 @@ The one exception is a single quiet line for iPhone and iPad on an open invitati
 - **Registration**: 48px fields; the 6-character code is 56px, centred, monospaced and widely spaced (the one monospace field).
 - **Status** (after registering, and on reload on that phone): a brass `SealCheck` that draws itself, the serif headline, the
   framed **Partner ID** card with Copy, then a three-step journey (done tick, pulsing current step, hollow next step).
-- **Activation**: "Step 1 of 2 · Partner Agreement", a sheet whose text scrolls between a fixed header and the acceptance row;
-  then "Step 2 of 2 · Create Password" with three requirement ticks (colour only, no motion while typing); then
-  "Account Activated ✓" for 1.6s before `/dealer`. `/dealer/terms` is the same document scrolling with the page.
+- **Activation**: "Step 1 of 2 · Partner Agreement" (the consent screen below), then "Step 2 of 2 · Create Password" with three
+  requirement ticks (colour only, no motion while typing), then "Account Activated ✓" for 1.6s before `/dealer`.
+- **Consent screen** (`LegalConsent`, activation and `/dealer/terms`): one sheet that scrolls with the page, never an inner scroll
+  box: `micro` caption, serif "Review & Accept Partner Agreement", a Contracting party strip, four obligations numbered I to IV
+  between hairlines (no icons), the three documents as hairline rows ("8 Sections · Read full document →"), then the tick, the
+  record note and "Accept & Continue". A document opens in a full-screen reader (48rem slide-over from 1024px) with
+  "Return to activation".
+- **Legal documents** (`/dealer/legal/*`): a printed contract, not a card. White page, `max-w-3xl`, a sticky Contents column from
+  1024px and a collapsed "Jump to section" below it. Masthead: `micro` "INDFURN · Legal & compliance", serif title, a control
+  table between hairlines. Sections are `micro` "Section 01" plus a serif heading; clauses are numbered 1.1 with a hanging indent,
+  15px at 1.75. A legal warning is the one place with a left rule (`line-strong` on `tint`), never red. Three-way document tabs
+  top and bottom. Back and Print / Save PDF in the top bar; print keeps the document only.
+- **Agreement record** (accepted: `/dealer/terms` and Account): "Executed Electronic Agreement Record", version, accepted time in
+  IST, Partner ID, firm, then the three documents.
 - **Handing over**: the issued invite gives the code and the link their own Copy buttons and one Send on WhatsApp; the code is
   never in the message. The approval banner shows the Partner ID with Copy beside the welcome message.
 

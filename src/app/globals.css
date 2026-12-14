@@ -974,3 +974,20 @@ html[data-nav='done'] .nav-progress {
     display: none !important;
   }
 }
+
+/*
+  The legal documents (/dealer/legal/*) are the one dealer screen meant to be printed or saved as PDF. They sit outside
+  `.dealer-guard`, so the rule above never reaches them; this gives them a white sheet and page margins.
+*/
+@page legal {
+  margin: 18mm 16mm;
+}
+@media print {
+  body:has(.legal-print) {
+    background: var(--surface);
+  }
+  .legal-print {
+    page: legal;
+    min-height: 0;
+  }
+}

@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Check, Circle, Loader2 } from 'lucide-react';
 import { DoorCard } from '@/components/dealer/door';
 import { SealCheck } from '@/components/dealer/seal-check';
-import { TermsAcceptRow, TermsClauses, TermsHeader } from '@/components/dealer/terms-agreement';
+import { LegalConsent } from '@/components/dealer/terms-agreement';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
@@ -90,22 +90,12 @@ export function ActivateFlow({ code, firm, activated }: { code: string; firm: st
     <div className="flex flex-col gap-4">
       <StepIndicator step={step} />
       {step === 1 ? (
-        <div key="agreement" className="stagger-in overflow-hidden rounded-card border border-line bg-surface shadow-float">
-          <TermsHeader firm={firm} partnerId={code} />
-          <div className="relative">
-            {/* Focusable, so the keyboard can scroll it. */}
-            <div tabIndex={0} role="region" aria-label="Agreement text" className="max-h-[min(26rem,calc(100svh-35rem))] min-h-44 overflow-y-auto overscroll-contain">
-              <TermsClauses />
-            </div>
-            <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-4 bg-gradient-to-b from-surface to-transparent" />
-            <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-surface to-transparent" />
-          </div>
-          <div className="flex flex-col gap-3 border-t border-line bg-paper/60 p-4 sm:px-8 sm:py-5">
-            <TermsAcceptRow checked={accepted} onChange={setAccepted} />
+        <div key="agreement" className="stagger-in">
+          <LegalConsent firm={firm} partnerId={code} accepted={accepted} onAcceptedChange={setAccepted} returnLabel="Return to activation" headingRef={heading}>
             <Button size="lg" disabled={!accepted} onClick={() => go(2)}>
-              Agree &amp; Continue
+              Accept &amp; Continue
             </Button>
-          </div>
+          </LegalConsent>
         </div>
       ) : (
         <DoorCard className="mx-auto w-full max-w-[26rem]">
