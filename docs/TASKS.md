@@ -658,3 +658,7 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] `/pending` Product Approvals tab, review screen with pricing card, Before → After screen for change requests, badge and Home banner
 - [ ] Paste 039 into the Supabase SQL Editor BEFORE deploying, and read the check row (2)
 - [ ] After deploy, signed in: Digital Marketing submits a product with prices (not in `/catalogue`), a manager approves it (now live); a price change request; a send back and resubmit; phone and desktop widths
+
+## Supabase egress and duplicate queries (2026-12-14)
+- [x] One shared signed link per file for staff and dealers (Data Cache); hero mounts only the on-screen video; no prefetch of heavy pages; lighter badge counts
+- [ ] After deploy: in Supabase logs, the same photo keeps one `?token=` for hours and opening Home gives no burst; watch Cached Egress for a day

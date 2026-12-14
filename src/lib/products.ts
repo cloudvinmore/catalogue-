@@ -47,12 +47,12 @@ export async function listCategories(): Promise<string[]> {
   return [...set].sort((a, b) => a.localeCompare(b));
 }
 
-/** Batch-sign product photo paths (at most one request, cached: see storage-urls.ts). Claim photos must use signPrivatePaths. */
+/** Batch-sign product photo paths (at most one request, shared and cached: see signed-url-cache.ts). */
 export function signImagePaths(paths: string[]): Promise<Record<string, string>> {
   return signMediaPaths(PRODUCT_IMAGES_BUCKET, paths);
 }
 
-/** Sign paths in a per-user private bucket (claim photos). Never cached across requests. */
+/** Sign paths of private documents (visiting cards). Never cached across requests; everything else: signMediaPaths. */
 export async function signPrivatePaths(bucket: string, paths: string[], expiresIn = 15 * 60): Promise<Record<string, string>> {
   const unique = [...new Set(paths.filter(Boolean))];
   if (unique.length === 0) return {};
@@ -143,10 +143,10 @@ export async function listPublicVariants(): Promise<PublicVariant[]> {
 
 /**
  * Live products still missing something a buyer asks for: a photo on every colour, MOQ, packing, availability. Product id ->
- * what is missing. Reads only the price-free views, so it is safe for Graphics.
+ * what is missing. Reads only the price-free views, so it is safe for Graphics. Takes the client so the badge can run it inside
+ * a cached read, where cookies() cannot be called.
  */
-export const listMissingDetails = cache(async (): Promise<Map<string, string[]>> => {
-  const supabase = await createClient();
+export async function readMissingDetails(supabase: Awaited<ReturnType<typeof createClient>>): Promise<Map<string, string[]>> {
   const products: { id: string; specs: Record<string, unknown> | null }[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await supabase.from('products_public').select('id, specs').order('id').range(from, from + 999);
@@ -154,7 +154,14 @@ export const listMissingDetails = cache(async (): Promise<Map<string, string[]>>
     products.push(...((data ?? []) as typeof products));
     if ((data?.length ?? 0) < 1000) break;
   }
-  const noPhoto = new Set((await listPublicVariants()).filter((v) => !v.images?.length).map((v) => v.product_id));
+  // Whose colours have no photo at all. Two columns: the names and codes listPublicVariants reads are not needed here.
+  const noPhoto = new Set<string>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from('product_variants_public').select('product_id, images').order('id').range(from, from + 999);
+    if (error) throw new Error(error.message);
+    for (const v of (data ?? []) as { product_id: string; images: string[] | null }[]) if (!v.images?.length) noPhoto.add(v.product_id);
+    if ((data?.length ?? 0) < 1000) break;
+  }
 
   const missing = new Map<string, string[]>();
   for (const p of products) {
@@ -168,7 +175,9 @@ export const listMissingDetails = cache(async (): Promise<Map<string, string[]>>
     if (gaps.length) missing.set(p.id, gaps);
   }
   return missing;
-});
+}
+
+export const listMissingDetails = cache(async () => readMissingDetails(await createClient()));
 
 export async function getProductForMedia(id: string): Promise<MediaProduct | null> {
   const supabase = await createClient();

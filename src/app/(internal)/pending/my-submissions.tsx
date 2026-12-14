@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { ImageOff, PencilLine } from 'lucide-react';
 import { StatusDot } from '@/components/ledger';
 import { BrandBadge } from '@/components/ui/badge';

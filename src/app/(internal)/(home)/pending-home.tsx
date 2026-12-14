@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { ArrowRight, Boxes, IdCard, ImageIcon, Inbox, ShieldAlert } from 'lucide-react';
 import { CountBadge } from '@/components/count-badge';
 import { buttonVariants } from '@/components/ui/button';

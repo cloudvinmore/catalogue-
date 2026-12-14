@@ -90,11 +90,19 @@ export function HomeHero({ view, slides, delayMs = 4500, headroom = 0, ...text }
  * From 1280px the media carries nothing at all (no copy, scrim or controls): slides dissolve, a photo settles from 1.03 to 1, and
  * the bar below also holds previous / 01 / 04 / next for mice and trackpads. Touch screens of any width swipe and never see arrows.
  * The desktop height is capped so the hero and its bar end above the floating dock.
- * Images advance every `delayMs`. A video plays to its end and then advances (a single video loops). Only the slide on screen
- * plays, and nothing plays while the hero is scrolled away, the tab is hidden or the person asked for reduced motion (then the
- * poster still shows). Touch, drag and hover pause auto-advance.
+ * Images advance every `delayMs`. A video plays to its end and then advances (a single video loops). Touch, drag and hover
+ * pause auto-advance.
+ * Data: every slide is its picture (a video's is its WebP poster). A <video> exists only for the slide on screen, once the hero
+ * is in the viewport of a visible tab, and never on mobile data / data saver or with reduced motion; those keep the posters,
+ * which advance like pictures.
  */
-function HeroCarousel({ view, slides, delayMs, headroom, ctaHref, ctaLabel = 'Explore collection', title, headingAs: Heading = 'h1' }: { view: BrandView; slides: HeroSlide[]; delayMs: number; headroom: number } & HeroText) {
+function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLabel = 'Explore collection', title, headingAs: Heading = 'h1' }: { view: BrandView; slides: HeroSlide[]; delayMs: number; headroom: number } & HeroText) {
+  // The links this carousel started with are kept while the files are the same: a new `?token=` on a later render would restart a
+  // playing video and download it again.
+  const mediaKey = latest.map((s) => [s.url.split('?')[0], s.posterUrl?.split('?')[0], s.w, s.h, s.fx, s.fy].join(' ')).join('|');
+  const [held, setHeld] = useState({ key: mediaKey, slides: latest });
+  if (held.key !== mediaKey) setHeld({ key: mediaKey, slides: latest });
+  const slides = held.key === mediaKey ? held.slides : latest;
   const total = slides.length;
   const frameVars = heroFrameVars(headroom) as React.CSSProperties;
   const safeDelay = clampBannerDelay(delayMs);
@@ -106,14 +114,17 @@ function HeroCarousel({ view, slides, delayMs, headroom, ctaHref, ctaLabel = 'Ex
   const [touching, setTouching] = useState(false);
   const [draggingX, setDraggingX] = useState(false);
   const [dragOffset, setDragOffset] = useState(0);
-  const [hiddenTab, setHiddenTab] = useState(false);
+  // Off screen until the browser says otherwise, so the server's HTML never carries a <video>.
+  const [hiddenTab, setHiddenTab] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
-  const [inView, setInView] = useState(true);
+  const [saveData, setSaveData] = useState(false);
+  const [inView, setInView] = useState(false);
+  const [mountedVideo, setMountedVideo] = useState<number | null>(null);
   const [videoProgress, setVideoProgress] = useState(0);
   const [brokenVideos, setBrokenVideos] = useState<Set<number>>(() => new Set());
 
   const sectionRef = useRef<HTMLElement>(null);
-  const videoRefs = useRef<(HTMLVideoElement | null)[]>([]);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const startXRef = useRef(0);
   const startYRef = useRef(0);
   const axisRef = useRef<'x' | 'y' | null>(null);
@@ -121,8 +132,13 @@ function HeroCarousel({ view, slides, delayMs, headroom, ctaHref, ctaLabel = 'Ex
 
   // Keep activeIndex valid if slides length shrinks (e.g., navigation or banner edit).
   const current = activeIndex >= total ? 0 : activeIndex;
-  const isVideo = (i: number) => slides[i]?.kind === 'video' && !brokenVideos.has(i);
+  const isVideo = (i: number) => slides[i]?.kind === 'video' && !saveData && !reducedMotion && !brokenVideos.has(i);
   const currentIsVideo = isVideo(current);
+  const onScreen = inView && !hiddenTab;
+  // Mounted when its slide is first on screen; kept (paused) while it stays the current slide, so scrolling away and back does not
+  // fetch it again.
+  const videoAt = currentIsVideo && (onScreen || mountedVideo === current) ? current : null;
+  if (videoAt !== mountedVideo) setMountedVideo(videoAt);
 
   useEffect(() => {
     const onVisibility = () => setHiddenTab(document.visibilityState === 'hidden');
@@ -139,9 +155,23 @@ function HeroCarousel({ view, slides, delayMs, headroom, ctaHref, ctaLabel = 'Ex
     return () => mq.removeEventListener('change', sync);
   }, []);
 
+  // Data saver or a mobile network: posters only. (Safari does not report this.)
+  useEffect(() => {
+    const connection = (navigator as Navigator & { connection?: EventTarget & { saveData?: boolean; type?: string; effectiveType?: string } }).connection;
+    if (!connection) return;
+    const sync = () => setSaveData(Boolean(connection.saveData) || connection.type === 'cellular' || /(2g|3g)$/.test(connection.effectiveType ?? ''));
+    sync();
+    connection.addEventListener?.('change', sync);
+    return () => connection.removeEventListener?.('change', sync);
+  }, []);
+
   useEffect(() => {
     const el = sectionRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return;
+    if (!el) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setInView(true);
+      return;
+    }
     const io = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting && entry.intersectionRatio > 0.25), { threshold: [0, 0.25, 0.5] });
     io.observe(el);
     return () => io.disconnect();
@@ -151,18 +181,20 @@ function HeroCarousel({ view, slides, delayMs, headroom, ctaHref, ctaLabel = 'Ex
   const interacting = hovered || touching;
   const paused = interacting || hiddenTab || reducedMotion || !inView || total <= 1;
 
-  // Only the slide on screen plays; every other video is paused (and rewound, so it starts cleanly when its turn comes).
+  const markBroken = useCallback((i: number) => setBrokenVideos((s) => new Set(s).add(i)), []);
+
   useEffect(() => {
-    videoRefs.current.forEach((v, i) => {
-      if (!v) return;
-      if (i === current && canPlay) {
-        void v.play().catch(() => undefined); // autoplay refused (power saving): the poster stays, the timer below takes over
-      } else {
-        v.pause();
-        if (i !== current && v.currentTime > 0) v.currentTime = 0;
-      }
+    const v = videoRef.current;
+    if (!v || videoAt === null) return;
+    if (!canPlay) {
+      v.pause();
+      return;
+    }
+    void v.play().catch((error: unknown) => {
+      // Autoplay refused (power saving): show the poster and move on by the timer. A play() cut short by pause() is not that.
+      if (error instanceof DOMException && error.name === 'NotAllowedError') markBroken(videoAt);
     });
-  }, [current, canPlay, slides]);
+  }, [videoAt, canPlay, markBroken]);
 
   // Images advance on a timer; a video advances when it ends (see onEnded). A video that will not play falls back to the timer.
   useEffect(() => {
@@ -171,12 +203,13 @@ function HeroCarousel({ view, slides, delayMs, headroom, ctaHref, ctaLabel = 'Ex
     return () => window.clearTimeout(t);
   }, [current, interactionTick, paused, safeDelay, total, currentIsVideo]);
 
+  useEffect(() => setVideoProgress(0), [current]);
+
   const goTo = useCallback(
     (index: number) => {
       if (total <= 1) return;
       const wrapped = ((index % total) + total) % total;
       setActiveIndex(wrapped);
-      setVideoProgress(0);
       setInteractionTick((k) => k + 1);
     },
     [total],
@@ -184,7 +217,7 @@ function HeroCarousel({ view, slides, delayMs, headroom, ctaHref, ctaLabel = 'Ex
 
   function onVideoEnded(i: number) {
     if (i !== current || total <= 1) return;
-    const v = videoRefs.current[i];
+    const v = videoRef.current;
     if (interacting && v) {
       v.currentTime = 0; // someone is looking: replay instead of moving on
       void v.play().catch(() => undefined);
@@ -280,41 +313,17 @@ function HeroCarousel({ view, slides, delayMs, headroom, ctaHref, ctaLabel = 'Ex
             const backdrop = slide.kind === 'video' ? slide.posterUrl : slide.url;
             const focal = { '--focal': focalPosition(slide) } as React.CSSProperties;
             const fit = whole ? 'object-contain max-md:object-top xl:object-cover xl:[object-position:var(--focal)]' : 'object-cover [object-position:var(--focal)]';
+            const picture = slide.kind === 'video' ? slide.posterUrl : slide.url;
+            const playing = videoAt === i;
             return (
-              <div key={`${slide.url}-${i}`} data-active={i === current} className="hero-slide relative h-full w-full shrink-0 overflow-hidden">
+              <div key={`${slide.url.split('?')[0]}-${i}`} data-active={i === current} className="hero-slide relative h-full w-full shrink-0 overflow-hidden">
                 {whole && backdrop ? (
                   <img src={backdrop} alt="" aria-hidden draggable={false} loading={i === 0 ? 'eager' : 'lazy'} decoding="async" className="absolute inset-0 size-full scale-110 object-cover opacity-60 blur-2xl xl:hidden" />
                 ) : null}
-                {isVideo(i) && !(reducedMotion && slide.posterUrl) ? (
-                  <video
-                    ref={(el) => {
-                      videoRefs.current[i] = el;
-                    }}
-                    src={slide.url}
-                    poster={slide.posterUrl ?? undefined}
-                    autoPlay={i === 0 && canPlay}
-                    muted
-                    loop={total <= 1}
-                    playsInline
-                    preload={i === current ? 'auto' : 'metadata'}
-                    aria-label={`${alt(i)} (video)`}
-                    disablePictureInPicture
-                    onTimeUpdate={(e) => {
-                      if (i !== current || total <= 1) return;
-                      const v = e.currentTarget;
-                      if (v.duration > 0) setVideoProgress(v.currentTime / v.duration);
-                    }}
-                    onEnded={() => onVideoEnded(i)}
-                    onError={() => setBrokenVideos((s) => new Set(s).add(i))}
-                    style={focal}
-                    className={cn('relative h-full w-full', fit)}
-                  />
-                ) : slide.kind === 'video' && !slide.posterUrl ? (
-                  <div className="size-full bg-tint" role="img" aria-label={alt(i)} />
-                ) : (
+                {picture ? (
                   <img
-                    src={slide.kind === 'video' ? (slide.posterUrl as string) : slide.url}
-                    alt={alt(i)}
+                    src={picture}
+                    alt={playing ? '' : alt(i)}
                     width={slide.w}
                     height={slide.h}
                     style={focal}
@@ -322,9 +331,34 @@ function HeroCarousel({ view, slides, delayMs, headroom, ctaHref, ctaLabel = 'Ex
                     loading={i === 0 ? 'eager' : 'lazy'}
                     decoding="async"
                     fetchPriority={i === 0 ? 'high' : 'auto'}
-                    className={cn('hero-settle relative size-full', fit, whole && 'max-xl:animate-none!')}
+                    className={cn('relative size-full', slide.kind !== 'video' && 'hero-settle', fit, whole && 'max-xl:animate-none!')}
                   />
+                ) : playing ? null : (
+                  <div className="size-full bg-tint" role="img" aria-label={alt(i)} />
                 )}
+                {playing ? (
+                  <video
+                    ref={videoRef}
+                    src={slide.url}
+                    poster={slide.posterUrl ?? undefined}
+                    muted
+                    loop={total <= 1}
+                    playsInline
+                    preload="metadata"
+                    aria-label={`${alt(i)} (video)`}
+                    disablePictureInPicture
+                    onTimeUpdate={(e) => {
+                      if (total <= 1) return;
+                      const v = e.currentTarget;
+                      if (v.duration > 0) setVideoProgress(v.currentTime / v.duration);
+                    }}
+                    onEnded={() => onVideoEnded(i)}
+                    // An expired link first gets the newest one the server sent; only then is the clip given up.
+                    onError={() => (latest[i] && latest[i].url !== slide.url ? setHeld({ key: mediaKey, slides: latest }) : markBroken(i))}
+                    style={focal}
+                    className={cn('absolute inset-0 size-full', fit)}
+                  />
+                ) : null}
               </div>
             );
           })}

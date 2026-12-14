@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { Loader2, Repeat2 } from 'lucide-react';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
 import { Button, buttonVariants } from '@/components/ui/button';

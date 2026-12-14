@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState, type ReactNode } from 'react';
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { ImageOff, Pencil } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { DealerPriceFigure, type DealerPriceNote } from '@/components/dealer/dealer-price';

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { redirect } from 'next/navigation';
 import { BookOpen, PackageOpen, ScanLine, SearchX, X } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';

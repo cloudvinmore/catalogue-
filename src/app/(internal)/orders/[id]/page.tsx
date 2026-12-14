@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { notFound } from 'next/navigation';
 import { PageBackLink } from '@/components/page-back-link';
 import { ProductQrPrint, type QrPrintItem } from '@/components/product-qr-print';

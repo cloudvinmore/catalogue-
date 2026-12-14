@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { m } from 'motion/react';
 import { GLIDE } from '@/components/motion/presets';
 import { categoryHref, type CategoryChip } from '@/lib/catalogue-shared';

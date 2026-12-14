@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { Camera, ImageOff, MessageSquareWarning, Mic } from 'lucide-react';
 import { StatusPill } from '@/components/complaints/status-pill';
 import { EmptyState } from '@/components/ui/empty-state';

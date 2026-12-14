@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { usePathname } from 'next/navigation';
 import { Bookmark, BookOpen, Check, ListChecks, ListPlus, Scale, X } from 'lucide-react';
 import { showFlash } from '@/components/flash';

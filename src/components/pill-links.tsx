@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { m } from 'motion/react';
 import { CountBadge } from '@/components/count-badge';
 import { GLIDE } from '@/components/motion/presets';

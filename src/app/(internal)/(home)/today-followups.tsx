@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useTransition } from 'react';
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { useRouter } from 'next/navigation';
 import { CalendarCheck2, Loader2, MessageCircle, Phone } from 'lucide-react';
 import { updateFollowupStatus } from '@/app/(internal)/customers/actions';

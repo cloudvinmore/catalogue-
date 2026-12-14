@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { CheckCheck } from 'lucide-react';
 import { ConfirmButton } from '@/components/confirm-button';
 import { Sheet } from '@/components/sheet';

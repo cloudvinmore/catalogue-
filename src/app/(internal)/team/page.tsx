@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { requireRole } from '@/lib/auth/session';
 import { TEAM_ROLES, canManageTeam, isTeamRole } from '@/lib/auth/permissions';
 import { readTeamDevices } from '@/lib/device/team';

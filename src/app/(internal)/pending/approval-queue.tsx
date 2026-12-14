@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { ImageOff } from 'lucide-react';
 import { BrandBadge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';

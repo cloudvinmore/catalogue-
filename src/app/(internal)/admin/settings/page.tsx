@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { ImageIcon } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { requireRole } from '@/lib/auth/session';

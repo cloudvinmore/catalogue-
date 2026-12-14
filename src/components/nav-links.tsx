@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { usePathname } from 'next/navigation';
 import { Store, IdCard, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, House, Images, Inbox, LayoutGrid, QrCode, ScanLine, Settings, ShieldCheck, Smartphone, Trophy, Users } from 'lucide-react';
 import { m } from 'motion/react';

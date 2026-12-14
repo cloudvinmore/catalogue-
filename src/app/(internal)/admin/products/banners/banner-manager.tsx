@@ -438,8 +438,9 @@ export function BannerManager({
               {working ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <ImagePlus className="size-4" aria-hidden />}
               {working ? busy.label : full ? `${MAX_HERO_SLIDES} slides is the limit` : 'Add photo or video'}
             </span>
-            {!working && !full ? <span className="text-xs text-muted">Any size works.</span> : null}
+            {!working && !full ? <span className="text-xs text-muted">Photos of any size work.</span> : null}
           </button>
+          <p className="mt-2 text-xs text-muted">Videos: a compressed MP4 of 5 MB or less saves data. A WebP photo uses about 50× less than a video.</p>
           {slides.length === 0 && !working ? (
             <p className="mt-2 text-xs text-muted">
               {view === 'BOTH' ? 'With no slides here, Home alternates the VESLA and Wonderwud banners.' : 'With no slides, Home shows a lettered panel in this brand’s colours.'}

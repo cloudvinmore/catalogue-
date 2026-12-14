@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { redirect } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
 import { CountBadge } from '@/components/count-badge';

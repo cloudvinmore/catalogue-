@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { useState } from 'react';
 import { ArrowRightFromLine, ImageOff, Loader2, SearchX } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';

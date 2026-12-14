@@ -12,7 +12,7 @@ import { PageBackLink } from '@/components/page-back-link';
 import { COMPLAINT_BUCKET, complaintStamp, DEALER_COMPLAINT_COLS, DEALER_STATUS_TEXT, needsPickup, type DealerComplaint } from '@/lib/complaints/shared';
 import { dealerProductBriefs } from '@/lib/dealer/catalogue';
 import { requireDealerReady } from '@/lib/dealer/context';
-import { signPrivatePaths } from '@/lib/products';
+import { signMediaPaths } from '@/lib/storage-urls';
 import { createClient } from '@/lib/supabase/server';
 
 export const metadata: Metadata = { title: 'Complaint' };
@@ -31,7 +31,8 @@ export default async function DealerComplaintPage({ params }: { params: Promise<
   const c = data as unknown as DealerComplaint;
   const [products, urls] = await Promise.all([
     dealerProductBriefs(c.product_id ? [c.product_id] : []),
-    signPrivatePaths(COMPLAINT_BUCKET, [...(c.voice_path ? [c.voice_path] : []), ...c.photos, ...(c.pickup_photo_path ? [c.pickup_photo_path] : [])], 60 * 60),
+    // Paths of the row just read through this dealer's session. A shared link, so the 30 s refresh downloads nothing again.
+    signMediaPaths(COMPLAINT_BUCKET, [...(c.voice_path ? [c.voice_path] : []), ...c.photos, ...(c.pickup_photo_path ? [c.pickup_photo_path] : [])]),
   ]);
   const product = c.product_id ? products.get(c.product_id) : undefined;
   const file = (path: string | null): StoredFile | null => (path && urls[path] ? { path, url: urls[path] } : null);

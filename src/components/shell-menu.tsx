@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { ChevronDown, EyeOff, LayoutGrid, Loader2, MonitorPlay, Presentation } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';

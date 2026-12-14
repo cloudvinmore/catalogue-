@@ -1,6 +1,7 @@
 import 'server-only';
 import { COMPLAINT_BUCKET, STAFF_CARD_STATUS_TEXT, type ComplaintDecision, type ComplaintStatus, type ComplaintTicket, type Recommendation } from '@/lib/complaints/shared';
-import { signImagePaths, signPrivatePaths } from '@/lib/products';
+import { signImagePaths } from '@/lib/products';
+import { signMediaPaths } from '@/lib/storage-urls';
 import { createClient } from '@/lib/supabase/server';
 
 export type ComplaintRow = {
@@ -97,5 +98,6 @@ export async function getComplaintInternal(id: string): Promise<(ComplaintDetail
   const c = data as ComplaintDetail | null;
   if (!c) return null;
   const paths = [...(c.voice_path ? [c.voice_path] : []), ...c.photos, ...(c.pickup_photo_path ? [c.pickup_photo_path] : []), ...(c.inspection?.photos ?? [])];
-  return { ...c, urls: await signPrivatePaths(COMPLAINT_BUCKET, paths, 60 * 60) };
+  // The paths came from get_complaint_internal, which decides who may see this complaint.
+  return { ...c, urls: await signMediaPaths(COMPLAINT_BUCKET, paths) };
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { useSearchParams } from 'next/navigation';
 import { ImageOff, SearchX } from 'lucide-react';
 import { Pills } from '@/components/filter-pills';

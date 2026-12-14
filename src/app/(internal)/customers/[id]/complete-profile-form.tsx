@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState, useTransition } from 'react';
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { useRouter } from 'next/navigation';
 import { ShieldCheck, TriangleAlert } from 'lucide-react';
 import { DraftRestoredNote, useFormDraft } from '@/components/draft-keeper';

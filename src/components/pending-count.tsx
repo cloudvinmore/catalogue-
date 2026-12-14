@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { usePathname } from 'next/navigation';
 import { Inbox } from 'lucide-react';
 import { CountBadge } from '@/components/count-badge';
@@ -12,6 +12,8 @@ const SetCount = createContext<((n: number) => void) | null>(null);
 const EVERY = 60_000;
 /** Coming back to the tab asks again only if the number is older than this. */
 const STALE_AFTER = 30_000;
+/** Never two reads closer than this, unless something says the number changed (refreshPendingCounts). */
+const COOLDOWN = 15_000;
 const REFRESH_EVENT = 'indfurn:pending-refresh';
 
 /** Ask every mounted live Pending badge to re-read `/api/pending/counts` right away. */
@@ -23,6 +25,7 @@ export function refreshPendingCounts() {
  * The live number for the dock badge and the top-bar button. It starts from the server render (`initial`; null = this person has
  * no Pending list) and is asked again only when something says it changed (refreshPendingCounts, or a server action that
  * re-renders the layout), when the tab comes back after 30 s, and every minute while it is visible. Page changes ask nothing.
+ * Mounted once per layout; one read at a time.
  */
 export function PendingCountProvider({ initial, children }: { initial: number | null; children: React.ReactNode }) {
   const enabled = initial !== null;
@@ -41,8 +44,16 @@ export function PendingCountProvider({ initial, children }: { initial: number | 
     if (!enabled) return;
     let alive = true;
     let asked = Date.now(); // the server render has just counted
-    const load = async () => {
+    let reading = false;
+    let changedMeanwhile = false; // forced while a read was running: its answer may be from before the change
+    const load = async (forced = false) => {
       if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+      if (reading) {
+        changedMeanwhile ||= forced;
+        return;
+      }
+      if (!forced && Date.now() - asked < COOLDOWN) return;
+      reading = true;
       asked = Date.now();
       try {
         const res = await fetch('/api/pending/counts', { cache: 'no-store' });
@@ -51,21 +62,28 @@ export function PendingCountProvider({ initial, children }: { initial: number | 
         if (alive) setTotal(data.total ?? 0);
       } catch {
         // offline for a moment: keep the last number
+      } finally {
+        reading = false;
+        if (changedMeanwhile && alive) {
+          changedMeanwhile = false;
+          void load(true);
+        }
       }
     };
     const back = () => {
       if (Date.now() - asked > STALE_AFTER) void load();
     };
-    const timer = setInterval(load, EVERY);
+    const changed = () => void load(true);
+    const timer = setInterval(() => void load(), EVERY);
     document.addEventListener('visibilitychange', back);
     window.addEventListener('focus', back);
-    window.addEventListener(REFRESH_EVENT, load);
+    window.addEventListener(REFRESH_EVENT, changed);
     return () => {
       alive = false;
       clearInterval(timer);
       document.removeEventListener('visibilitychange', back);
       window.removeEventListener('focus', back);
-      window.removeEventListener(REFRESH_EVENT, load);
+      window.removeEventListener(REFRESH_EVENT, changed);
     };
   }, [enabled]);
 

@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { brandDot } from '@/components/ui/badge';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
 import { whatsappLink } from '@/lib/money';

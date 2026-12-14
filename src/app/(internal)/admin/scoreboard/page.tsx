@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { ScrollText, Trophy } from 'lucide-react';
 import { LedgerPanel, groupByMonth, ledgerRow } from '@/components/ledger';
 import { PillLinks } from '@/components/pill-links';

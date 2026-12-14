@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { redirect } from 'next/navigation';
 import { getHomeRouteForUser } from '@/lib/auth/permissions';
 import { readSession } from '@/lib/auth/session';

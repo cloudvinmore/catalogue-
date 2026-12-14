@@ -1,5 +1,5 @@
 import 'server-only';
-import { DEFAULT_BANNER_DELAY_MS, HERO_BANNERS_KEY, HERO_VIDEO_BUCKET, normalizeHeroBanners } from '@/lib/catalogue-shared';
+import { DEFAULT_BANNER_DELAY_MS, HERO_BANNERS_KEY, normalizeHeroBanners } from '@/lib/catalogue-shared';
 import type { HeroSlide } from '@/lib/catalogue';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { dealerHeroPick } from './hero-pick';
@@ -20,7 +20,7 @@ export async function getDealerHero(viewer: DealerViewer): Promise<{ slides: Her
     const picked = dealerHeroPick(banners, viewer.context.org.allowed_brands);
     const [images, videos] = await Promise.all([
       signDealerImages(picked.flatMap((s) => (s.kind === 'video' ? (s.posterPath ? [s.posterPath] : []) : [s.path]))),
-      signDealerVideos(HERO_VIDEO_BUCKET, picked.filter((s) => s.kind === 'video').map((s) => s.path)),
+      signDealerVideos(picked.filter((s) => s.kind === 'video').map((s) => s.path)),
     ]);
     // A file that has gone missing is left out, so there is never a broken picture.
     const slides = picked.flatMap((s): HeroSlide[] => {

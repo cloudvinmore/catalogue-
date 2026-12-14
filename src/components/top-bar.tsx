@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import Link from 'next/link';
+import Link from '@/components/app-link';
 import { LogOut, MonitorPlay } from 'lucide-react';
 import { signOut } from '@/app/login/actions';
 import { AccountMenu } from '@/components/account-menu';
