@@ -481,7 +481,7 @@ Blocks `039:schema` (mirrored into `001_initial_schema.sql`) and `039:access` (m
 | Function | Rule |
 |---|---|
 | `submit_product_for_approval(jsonb)` | media rights. New, or an own / ownerless `PENDING_APPROVAL` / `CHANGES_REQUESTED` / `PENDING_PRICING` product. MRP and DP above 0, DP ≤ MRP, at least one photo. Always ends hidden, `PENDING_APPROVAL`, `submitted_by` = caller. Returns `{id, orphans}` |
-| `get_product_submission(id)` | media rights; every field, prices included. Without `manage_products`: live products (for a change request), or own / ownerless unpublished ones |
+| `get_product_submission(id)` | media rights. Without `manage_products`: live products (for a change request, `mrp_price` / `dp_price` / `price_delta` null since 042), or own / ownerless unpublished ones with their prices |
 | `approve_product_submission(id, seen, edits)` | `manage_products` or owner. `PENDING_APPROVAL` only, refused if `updated_at` moved since `seen`; applies edits, checks prices and photo, publishes |
 | `request_product_changes(id, note)` / `reject_product_submission(id, note)` | `manage_products` or owner: `CHANGES_REQUESTED` (note required) / `REJECTED` |
 | `submit_product_update_request(product, changes, note)` | media rights, live product. Replaces your own waiting request; refuses if another person's is waiting |
@@ -489,7 +489,7 @@ Blocks `039:schema` (mirrored into `001_initial_schema.sql`) and `039:access` (m
 
 **Redefined**: `confirm_product_media` (without `manage_products` → `PENDING_APPROVAL` instead of live), `resubmit_product_draft` (priced → `PENDING_APPROVAL`), `get_pending_verification_counts` (adds `productsAwaitingApproval`, `productUpdateRequests`, `myChangesRequested`; the 028-retired keys are gone).
 
-Note: `get_product_submission` lets a media-only account read MRP and DP of a live product, one product at a time, so it can ask for a price change. Catalogue views and `products` RLS are unchanged.
+Note: since 042 a media-only account reads no price of a live product; it proposes new figures without seeing the current ones. Catalogue views and `products` RLS are unchanged.
 
 ## `040_push_notifications_and_complaint_alerts.sql`
 Blocks `040:schema` (mirrored into `001_initial_schema.sql`) and `040:access` (mirrored into `002_rls_policies.sql`). Run after 039, before deploying the app that uses it.
@@ -527,3 +527,15 @@ select a.accepted_at, a.partner_code, a.person_name, a.firm_name, a.terms_versio
 -- the wording behind one record
 select body from public.dealer_terms_documents where document_hash = '<hash>';
 ```
+
+## `042_price_read_lockdown.sql`
+Blocks `042:schema` (mirrored into `001_initial_schema.sql`) and `042:access` (mirrored into `002_rls_policies.sql`). No new tables. Run after 041, and again after re-running 039 or 040 (they restore the older functions and the push write grant). The last statement is a check row: 3, false, true.
+
+**Redefined** (media-only = `app.needs_product_approval()`):
+| Function | Change |
+|---|---|
+| `get_product_submission(id)` | media-only + `PUBLISHED`: `mrp_price`, `dp_price` and every `price_delta` are null. GST rate stays |
+| `app.check_product_changes(product, changes)` | media-only: `mrp_price` and `dp_price` must come together; the "colour brings a price to zero or below" comparison is skipped, and runs when a Manager approves |
+| `resubmit_product_draft(id)` | media-only: only their own, or an ownerless, sent-back product |
+
+**Grant**: `authenticated` loses `insert` and `update` on `push_subscriptions` (select and delete stay). `save_push_subscription` is the only writer, so the 10-browser cap holds.

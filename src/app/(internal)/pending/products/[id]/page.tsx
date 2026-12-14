@@ -119,7 +119,7 @@ export default async function PendingProductPage({ params }: { params: Promise<{
   if (!own) {
     return page(<p className="text-sm text-muted">{status === 'REJECTED' ? 'A rejected product cannot be sent again.' : 'Someone else sent this one. They and the Manager can change it.'}</p>);
   }
-  const price = (n: number) => (Number(n) > 0 ? Number(n) : Number.NaN);
+  const price = (n: number | null) => (Number(n) > 0 ? Number(n) : Number.NaN);
   const initial: ProductInput = {
     id: own.id,
     sku_code: own.sku_code,

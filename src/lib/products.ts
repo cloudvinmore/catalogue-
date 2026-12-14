@@ -186,15 +186,18 @@ export async function getProductForMedia(id: string): Promise<MediaProduct | nul
   return (data as MediaProduct | null) ?? null;
 }
 
-/** get_product_submission (039): everything about one product, prices included, for the submission and change-request forms. */
+/**
+ * get_product_submission (039): everything about one product, for the submission and change-request forms. Since 042 the
+ * price fields of a live product are null for a person without manage_products.
+ */
 export type ProductSubmission = Pick<
   ProductRow,
   'id' | 'sku_code' | 'name' | 'brand' | 'sub_brand' | 'categories' | 'tags' | 'description' | 'specs' | 'manufacturer_info' | 'pieces_per_set' | 'publish_status' | 'is_active' | 'review_note' | 'submitted_by' | 'updated_at'
 > & {
-  mrp_price: number;
-  dp_price: number;
+  mrp_price: number | null;
+  dp_price: number | null;
   gst_rate: number;
-  variants: (Pick<VariantRow, 'id' | 'variant_sku' | 'color_name' | 'color_hex' | 'images' | 'is_hero' | 'is_active'> & { price_delta: number })[];
+  variants: (Pick<VariantRow, 'id' | 'variant_sku' | 'color_name' | 'color_hex' | 'images' | 'is_hero' | 'is_active'> & { price_delta: number | null })[];
 };
 
 /** Null when the database will not show it: someone else's unpublished product, for a person without manage_products. */

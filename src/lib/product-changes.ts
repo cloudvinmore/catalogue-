@@ -34,6 +34,13 @@ type Current = {
   variants: { id: string; color_name: string; price_delta: number | string }[];
 };
 
+/** The sender's side: since 042 a person who may not price holds no current figures (null). */
+type SenderCurrent = Omit<Current, 'mrp_price' | 'dp_price' | 'variants'> & {
+  mrp_price: number | string | null;
+  dp_price: number | string | null;
+  variants: { id: string; price_delta: number | string | null }[];
+};
+
 type Edited = {
   name: string;
   brand: Brand;
@@ -51,8 +58,12 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const sorted = (o: Record<string, string>) => Object.entries(o).sort(([a], [b]) => a.localeCompare(b));
 const flat = (specs: ProductChangesInput['specs']) => specsToJson(specs as ProductData['specs']);
 
+/** A blank box asks for nothing; where the current figure is hidden, anything typed is a change. */
+const asks = (next: number | undefined, current: number | string | null): next is number =>
+  Number.isFinite(next) && (current === null || next !== Number(current));
+
 /** Only what differs from the product as it stands. */
-export function changedFields(current: Current, edited: Edited): ProductChangesInput {
+export function changedFields(current: SenderCurrent, edited: Edited): ProductChangesInput {
   const out: ProductChangesInput = {};
   if (edited.name.trim() !== current.name) out.name = edited.name;
   if (edited.brand !== current.brand) out.brand = edited.brand;
@@ -61,12 +72,12 @@ export function changedFields(current: Current, edited: Edited): ProductChangesI
   if (edited.description.trim() !== (current.description ?? '').trim()) out.description = edited.description;
   const specs = { ...edited.specs, extra: (edited.specs?.extra ?? []).filter((d) => d.key.trim() || d.value.trim()) };
   if (!same(sorted(flat(specs)), sorted(flat(specsFromJson(current.specs))))) out.specs = specs;
-  if (edited.mrp_price !== Number(current.mrp_price)) out.mrp_price = edited.mrp_price;
-  if (edited.dp_price !== Number(current.dp_price)) out.dp_price = edited.dp_price;
+  if (asks(edited.mrp_price, current.mrp_price)) out.mrp_price = edited.mrp_price;
+  if (asks(edited.dp_price, current.dp_price)) out.dp_price = edited.dp_price;
   if (edited.gst_rate !== Number(current.gst_rate)) out.gst_rate = edited.gst_rate;
   const deltas = current.variants.flatMap((v) => {
     const next = edited.deltas[v.id];
-    return next === undefined || next === Number(v.price_delta) ? [] : [{ variant_id: v.id, price_delta: next }];
+    return asks(next, v.price_delta) ? [{ variant_id: v.id, price_delta: next }] : [];
   });
   if (deltas.length) out.variant_deltas = deltas;
   return out;

@@ -1893,3 +1893,8 @@ revoke all on function app.refuse_record_change() from public, anon, authenticat
 revoke all on function public.dealer_accept_terms(int, text) from public, anon;
 grant execute on function public.dealer_accept_terms(int, text) to authenticated;
 -- <<< 041:access
+
+-- >>> 042:access
+-- a browser is saved only through save_push_subscription, which keeps the per-person cap; reading and removing stay
+revoke insert, update on public.push_subscriptions from authenticated;
+-- <<< 042:access

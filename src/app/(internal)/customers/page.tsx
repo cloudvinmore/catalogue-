@@ -22,6 +22,7 @@ import { CustomerRow } from './customer-row';
 export const metadata: Metadata = { title: 'Customers' };
 
 const PAGE = 40;
+const MAX_ROWS = 400;
 type Search = { s?: string; segment?: string; date?: string; from?: string; to?: string; show?: string; find?: string; next?: string; incomplete?: string };
 type View = 'today' | 'week' | 'all' | 'incomplete' | 'range';
 type Days = { from: string; to: string };
@@ -64,7 +65,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   // "Their orders" only where the nav does not already offer Orders (bottom bar: never; sidebar only: until 1024px).
   const ordersPlacement = canWorkOrders(profile) ? navPlacement(profile, '/orders') : 'bar';
   const sp = await searchParams;
-  const limit = Math.min(Math.max(Number(sp.show) || PAGE, PAGE), 400);
+  const limit = Math.min(Math.max(Number(sp.show) || PAGE, PAGE), MAX_ROWS);
   // The term itself is never in the URL (it can be a mobile number): `?s=1` says to read it back from this person's cookie.
   const q = sp.s === '1' ? await readSearch('customers', profile.id) : undefined;
   const activeCustomer = await getActiveCustomer();
@@ -334,11 +335,13 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         />
       )}
 
-      {hasMore ? (
+      {!hasMore ? null : limit < MAX_ROWS ? (
         <Link href={href({ show: String(limit + PAGE) })} scroll={false} className={cn(buttonVariants({ variant: 'outline' }), 'self-center')}>
           Show more customers
         </Link>
-      ) : null}
+      ) : (
+        <p className="self-center text-center text-sm text-muted">Showing the first {MAX_ROWS}. Search or narrow the dates to find others.</p>
+      )}
     </div>
   );
 }

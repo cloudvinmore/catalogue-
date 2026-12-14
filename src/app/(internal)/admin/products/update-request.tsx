@@ -25,8 +25,9 @@ export type OwnRequest = { proposed: ProposedChanges; note: string | null };
 const noWheel = (e: React.WheelEvent<HTMLInputElement>) => e.currentTarget.blur();
 
 /**
- * "Request price / detail update" on a live product (039). The live product and its prices are fetched only when the form is
- * opened; what is sent is only what changed, and nothing changes until a Manager or the owner approves it.
+ * "Request price / detail update" on a live product (039). The live product is fetched only when the form is opened; what is
+ * sent is only what changed, and nothing changes until a Manager or the owner approves it. A person without manage_products
+ * gets no current prices (042): those boxes start blank, and blank asks for no change.
  */
 export function UpdateRequest({ productId, categorySuggestions, pending }: { productId: string; categorySuggestions: string[]; pending: OwnRequest | null }) {
   const [product, setProduct] = useState<ProductSubmission | null>(null);
@@ -71,6 +72,7 @@ export function UpdateRequest({ productId, categorySuggestions, pending }: { pro
 function startValues(p: ProductSubmission, pending: OwnRequest | null): Values {
   const next = { ...p, ...pending?.proposed };
   const asked = new Map(pending?.proposed.variant_deltas?.map((d) => [d.variant_id, d.price_delta]));
+  const amount = (n: number | string | null) => (n === null ? Number.NaN : Number(n)); // hidden: an empty box, never 0
   return {
     name: next.name,
     brand: next.brand,
@@ -78,10 +80,10 @@ function startValues(p: ProductSubmission, pending: OwnRequest | null): Values {
     description: next.description ?? '',
     specs: specsFromJson(next.specs),
     tags: next.tags,
-    mrp_price: Number(next.mrp_price),
-    dp_price: Number(next.dp_price),
+    mrp_price: amount(next.mrp_price),
+    dp_price: amount(next.dp_price),
     gst_rate: Number(next.gst_rate),
-    deltas: Object.fromEntries(p.variants.map((v) => [v.id, asked.get(v.id) ?? Number(v.price_delta)])),
+    deltas: Object.fromEntries(p.variants.map((v) => [v.id, asked.get(v.id) ?? amount(v.price_delta)])),
     note: pending?.note ?? '',
   };
 }
@@ -104,6 +106,7 @@ function RequestForm({
   const form = useForm<Values>({ defaultValues: startValues(product, pending) });
   const { register, getValues, setError: setFieldError, clearErrors, formState } = form;
   const colours = product.variants.filter((v) => v.is_active);
+  const hidden = product.mrp_price === null;
   const gstOptions = [...new Set([...GST_RATES, Number(product.gst_rate)])].sort((a, b) => a - b);
 
   function send() {
@@ -112,6 +115,11 @@ function RequestForm({
     const values = getValues();
     const changes = changedFields(product, values);
     if (!Object.keys(changes).length) return setError('Nothing has changed yet.');
+    if (hidden && (changes.mrp_price === undefined) !== (changes.dp_price === undefined)) {
+      setFieldError(changes.mrp_price === undefined ? 'mrp_price' : 'dp_price', { message: 'Enter this too' });
+      focusFirstInvalid(formEl);
+      return setError('Enter both MRP and DP to change a price.');
+    }
     const checked = productChangesSchema.safeParse(changes);
     if (!checked.success) {
       for (const issue of checked.error.issues) setFieldError(issue.path.join('.') as keyof Values, { message: issue.message });
@@ -148,6 +156,9 @@ function RequestForm({
       >
         <EntryPanel>
           <EntrySection title="New prices">
+            {hidden ? (
+              <p className="text-[13px] text-muted">Current prices are hidden. Leave a box blank to keep its price. To change a price, enter both MRP and DP.</p>
+            ) : null}
             <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-3">
               <Field label="MRP ₹ (incl. GST)" htmlFor="req-mrp" error={formState.errors.mrp_price?.message}>
                 <Input id="req-mrp" type="number" inputMode="decimal" step="0.01" min="0" onWheel={noWheel} className="px-3 tabular-nums" aria-invalid={!!formState.errors.mrp_price} {...register('mrp_price', { valueAsNumber: true })} />
@@ -172,7 +183,7 @@ function RequestForm({
                 {colours.map((v) => (
                   <label key={v.id} className="mt-2 flex items-center justify-between gap-3 text-sm">
                     <span className="min-w-0 truncate">{v.color_name}</span>
-                    <Input type="number" inputMode="decimal" step="0.01" onWheel={noWheel} className="w-32 shrink-0 px-3 tabular-nums" {...register(`deltas.${v.id}`, { valueAsNumber: true })} />
+                    <Input type="number" inputMode="decimal" step="0.01" onWheel={noWheel} placeholder={hidden ? 'No change' : undefined} className="w-32 shrink-0 px-3 tabular-nums" {...register(`deltas.${v.id}`, { valueAsNumber: true })} />
                   </label>
                 ))}
               </fieldset>

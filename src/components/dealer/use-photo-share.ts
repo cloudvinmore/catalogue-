@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import { logEnquiry, type EnquirySender, type LoggedEnquiry } from '@/components/dealer/enquiry-send';
 import type { EnquiryLine } from '@/lib/dealer/enquiry-storage';
 import { canShareFiles } from '@/lib/dealer/share-files';
@@ -28,9 +28,10 @@ type Options<T> = {
 };
 
 /**
- * "Share photo": log the enquiry, then hand the photos and the text to the phone's share sheet. Photos are fetched as soon as
- * the screen shows them, because a browser only opens the sheet shortly after a tap. Where the wait was still too long, the
- * button becomes "Share now" and the second tap sends what is ready, without logging again.
+ * "Share photo": log the enquiry, then hand the photos and the text to the phone's share sheet. Photos are fetched at the
+ * tap, never before it, so a screen that is only looked at downloads nothing extra. A browser only opens the sheet shortly
+ * after a tap: where the wait was too long, the button becomes "Share now" and the second tap sends what is ready, without
+ * logging again.
  */
 export function usePhotoShare<T>({ key, photoKey, lines, sender, loadPhotos, toFiles, onSent }: Options<T>) {
   const supported = useSyncExternalStore(noSubscribe, () => canShareFiles(), () => false);
@@ -52,11 +53,6 @@ export function usePhotoShare<T>({ key, photoKey, lines, sender, loadPhotos, toF
     }
     return photos.current.promise;
   };
-
-  useEffect(() => {
-    if (supported && photoKey) fetchPhotos().catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new selection fetches
-  }, [supported, photoKey]);
 
   const open = async (r: Ready) => {
     try {

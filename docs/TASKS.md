@@ -712,3 +712,14 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Cart clears once WhatsApp has the enquiry; confirmation card (Open WhatsApp again, Restore to cart); price-free history of 10 (5 shown) with Send again / Add to cart; cleared on sign-in and sign-out
 - [x] Fixed: opening WhatsApp also sent the app page to wa.me (`window.open` with `noopener` always returns null)
 - [ ] After deploy, on a real dealer phone (Android and iPhone): send the cart, come back, restore; share with photos and close the sheet (cart stays)
+
+## Pre-Expo audit fixes (2026-12-14, migration 042)
+- [x] H1: a media-only account reads no price of a live product; MRP and DP are proposed together; blank price boxes mean no change
+- [x] M1: dealer phones fetch share photos only when Share is tapped
+- [x] L1: push subscriptions are written only through `save_push_subscription`; L2: a media-only person resubmits only their own or an ownerless product
+- [x] L4: "Show more customers" stops at 400 with a note to search or narrow the dates
+- [ ] Paste 042 into the Supabase SQL Editor and deploy the app at the same time; read the check row (3, false, true)
+- [ ] After deploy, as Digital Marketing: "Request price / detail update" shows empty price boxes; on a dealer phone, Share photo still opens the share sheet
+- [ ] M2: fill `LEGAL_ENTITY` (registered name, office address, legal email) before the first dealer accepts
+- [ ] M3: production domain and VAPID keys before anything is printed
+- [ ] After the Expo: L3 (terms acceptance enforced by the app only), L5 (behavioural tests for 035 to 042)
