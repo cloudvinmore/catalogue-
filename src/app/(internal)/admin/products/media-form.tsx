@@ -11,22 +11,25 @@ import { Alert } from '@/components/ui/card';
 import { Checkbox, Field, Input } from '@/components/ui/form';
 import { presetByName } from '@/lib/color-presets';
 import { suggestColourSku } from '@/lib/sku-suggest';
-import type { ActionResult } from '@/lib/utils';
 import { useBusyLabel } from '@/lib/use-slow-status';
-import { addProductColour, confirmProductMedia, discardUploads, resubmitProductDraft, saveProductMedia } from './actions';
+import { addProductColour, confirmProductMedia, discardUploads, saveProductMedia, saveProductPhotos } from './actions';
+import { SENT_FOR_APPROVAL } from './approval-copy';
 import { ActionBar, CancelButton } from './action-bar';
 import { ColourCard, PresetRow } from './colour-card';
 import { CoreFields, DetailFields, EntryPanel, EntrySection, TagsField, type Details } from './details-fields';
 
 export type MediaVariant = { id: string; variant_sku: string; color_name: string; color_hex: string | null; images: string[]; is_hero: boolean; is_active?: boolean };
 
-/** `confirm`: a manager has priced it, photos put it live. `resubmit`: it was sent back. `edit`: anything else. */
-export type MediaMode = 'edit' | 'confirm' | 'resubmit';
+/**
+ * `confirm`: a manager has priced it and it waits for photos. `edit`: a live product, photos and colours only (its details
+ * change through a request, or in the full form).
+ */
+export type MediaMode = 'edit' | 'confirm';
 
-const NEXT_STEP: Record<Exclude<MediaMode, 'edit'>, { label: string; run: (id: string) => Promise<ActionResult>; done: string }> = {
-  confirm: { label: 'Save & publish', run: confirmProductMedia, done: 'Live in Catalogue!' },
-  resubmit: { label: 'Resubmit for pricing', run: resubmitProductDraft, done: 'Sent to pricing again' },
-};
+type NextStep = { label: string; done: string };
+/** `approval`: this person cannot publish, so the photos send it to a Manager instead. */
+const nextStep = (approval: boolean): NextStep =>
+  approval ? { label: 'Send for Manager Approval', done: SENT_FOR_APPROVAL } : { label: 'Save & publish', done: 'Live in Catalogue!' };
 
 type Colour = { color_name: string; color_hex: string; images: string[]; is_hero: boolean };
 type Values = Details & { tags: string[]; colours: Record<string, Colour> };
@@ -34,9 +37,9 @@ type Values = Details & { tags: string[]; colours: Record<string, Colour> };
 const colourValues = (v: MediaVariant, is_hero = v.is_hero): Colour => ({ color_name: v.color_name, color_hex: v.color_hex ?? '', images: v.images, is_hero });
 
 /**
- * The price-free editor (Graphics, and anyone opening a product that is waiting for photos): photos, colours (names, swatches,
- * new ones), main colour, name, brand, categories, tags, description and specifications. It never receives a price, and saves
- * through database functions that can change nothing else.
+ * The price-free editor: photos, colours (names, swatches, new ones) and main colour; while a product waits for photos, also
+ * name, brand, categories, tags, description and specifications. It never receives a price, and saves through database
+ * functions that can change nothing else.
  */
 export function MediaForm({
   productId,
@@ -47,6 +50,7 @@ export function MediaForm({
   signedUrls,
   categorySuggestions,
   mode = 'edit',
+  approval = false,
   backHref = '/admin/products',
 }: {
   productId: string;
@@ -57,6 +61,7 @@ export function MediaForm({
   signedUrls: Record<string, string>;
   categorySuggestions: string[];
   mode?: MediaMode;
+  approval?: boolean;
   backHref?: string;
 }) {
   const router = useRouter();
@@ -66,7 +71,7 @@ export function MediaForm({
   const [saved, setSaved] = useState(false);
   const uploaded = useRef<string[]>([]);
   const formRef = useRef<HTMLFormElement>(null);
-  const next = mode === 'edit' ? null : NEXT_STEP[mode];
+  const next = mode === 'confirm' ? nextStep(approval) : null;
 
   const form = useForm<Values>({
     defaultValues: { ...initial, tags: storedTags, colours: Object.fromEntries(variants.map((v) => [v.id, colourValues(v)])) },
@@ -88,41 +93,45 @@ export function MediaForm({
   }, [watch]);
 
   /** Saves first; with `then`, the product moves on only after everything on this screen is stored. */
-  function save(then: typeof next) {
+  function save(then: NextStep | null) {
     setError(null);
     setSaved(false);
     if (formRef.current?.querySelector('[data-uploading]')) return setError('Photos are still uploading. Save again in a moment.');
     const values = getValues();
     startSave(async () => {
       try {
-        const res = await saveProductMedia({
-          id: productId,
-          name: values.name,
-          brand: values.brand,
-          categories: values.categories,
-          description: values.description,
-          specs: values.specs,
-          // Tags and colour names travel only when changed.
-          ...(JSON.stringify(values.tags) === JSON.stringify(storedTags) ? {} : { tags: values.tags }),
-          variants: variants.map((v) => {
-            const c = values.colours[v.id] ?? colourValues(v);
-            const renamed = c.color_name !== v.color_name || c.color_hex !== (v.color_hex ?? '');
-            return { id: v.id, images: c.images ?? [], is_hero: !!c.is_hero, ...(renamed ? { color_name: c.color_name, color_hex: c.color_hex } : {}) };
-          }),
+        // Colour names travel only when changed.
+        const colours = variants.map((v) => {
+          const c = values.colours[v.id] ?? colourValues(v);
+          const renamed = c.color_name !== v.color_name || c.color_hex !== (v.color_hex ?? '');
+          return { id: v.id, images: c.images ?? [], is_hero: !!c.is_hero, ...(renamed ? { color_name: c.color_name, color_hex: c.color_hex } : {}) };
         });
+        const res =
+          mode === 'edit'
+            ? await saveProductPhotos({ id: productId, variants: colours })
+            : await saveProductMedia({
+                id: productId,
+                name: values.name,
+                brand: values.brand,
+                categories: values.categories,
+                description: values.description,
+                specs: values.specs,
+                ...(JSON.stringify(values.tags) === JSON.stringify(storedTags) ? {} : { tags: values.tags }),
+                variants: colours,
+              });
         if (!res.ok) return setError(res.error);
         uploaded.current = [];
         if (then) {
-          const moved = await then.run(productId);
+          const moved = await confirmProductMedia(productId);
           if (!moved.ok) return setError(moved.error);
           showFlash(then.done);
           refreshPendingCounts();
-          // Published: this page now renders the "Live in Catalogue!" panel with the link to the product.
-          if (mode === 'confirm') {
+          if (approval) {
+            router.push('/pending?tab=mine');
+          } else {
+            // Published: this page now renders the "Live in Catalogue!" panel with the link to the product.
             router.refresh();
             window.scrollTo({ top: 0 });
-          } else {
-            router.push('/pending');
           }
           return;
         }
@@ -161,9 +170,11 @@ export function MediaForm({
         noValidate
       >
         <EntryPanel>
-          <EntrySection title="Product">
-            <CoreFields categorySuggestions={categorySuggestions} sku={false} />
-          </EntrySection>
+          {mode === 'confirm' ? (
+            <EntrySection title="Product">
+              <CoreFields categorySuggestions={categorySuggestions} sku={false} />
+            </EntrySection>
+          ) : null}
 
           <EntrySection title="Colours and photos" aside={<Checkbox label="Stamp brand and SKU on new photos" checked={watermark} onChange={(e) => setWatermark(e.target.checked)} />}>
             {variants.length === 0 ? <Alert>This product has no colours yet. Add one below.</Alert> : null}
@@ -175,10 +186,12 @@ export function MediaForm({
             <AddColour productId={productId} skuCode={skuCode} />
           </EntrySection>
 
-          <EntrySection title="Details and search tags">
-            <DetailFields />
-            <TagsField />
-          </EntrySection>
+          {mode === 'confirm' ? (
+            <EntrySection title="Details and search tags">
+              <DetailFields />
+              <TagsField />
+            </EntrySection>
+          ) : null}
         </EntryPanel>
 
         <SaveBar next={next} variants={variants} saving={saving} error={error} saved={saved} onSaveOnly={() => save(null)} onCancel={cancel} />
@@ -218,7 +231,7 @@ function SaveBar({
   onSaveOnly,
   onCancel,
 }: {
-  next: (typeof NEXT_STEP)[keyof typeof NEXT_STEP] | null;
+  next: NextStep | null;
   variants: MediaVariant[];
   saving: boolean;
   error: string | null;
@@ -229,7 +242,7 @@ function SaveBar({
   const { control } = useFormContext<Values>();
   const colours = useWatch({ control, name: 'colours' });
   const hasPhoto = variants.some((v) => (v.is_active ?? true) && ((colours?.[v.id]?.images ?? v.images).length ?? 0) > 0);
-  const saveLabel = useBusyLabel(saving, 'Saving…', next ? 'Save for later' : 'Save product');
+  const saveLabel = useBusyLabel(saving, 'Saving…', next ? 'Save for later' : 'Save photos');
   return (
     <ActionBar
       status={

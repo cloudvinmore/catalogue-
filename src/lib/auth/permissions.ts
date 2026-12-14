@@ -279,14 +279,15 @@ export function canSubmitStaffRequests(profile: WithPermissions): boolean {
   return profile?.role === 'super_admin' || isGraphics(profile);
 }
 
-export const PENDING_TABS = ['photos', 'pricing', 'staff-photo', 'staff-verify', 'details', 'waiting', 'mine', 'dealers', 'complaints'] as const;
+export const PENDING_TABS = ['approvals', 'photos', 'pricing', 'staff-photo', 'staff-verify', 'details', 'waiting', 'mine', 'dealers', 'complaints'] as const;
 export type PendingTab = (typeof PENDING_TABS)[number];
 
 /**
  * The /pending lists this person sees. Empty = no Pending page.
  * `photos`, `staff-photo` and `details` (live products missing photos, MOQ, packing or availability): the owner and everyone
  * with media rights, any role. `waiting`: the owner, and managers without
- * media rights, so what they sent for photos stays in sight. `mine`: what Graphics sent for review.
+ * media rights, so what they sent for photos stays in sight. `mine`: what Graphics and other media-only people sent for review.
+ * `approvals` (039: submitted products and price / detail change requests): whoever publishes products (manage_products).
  * `dealers` (registrations and seat requests) and `complaints`: whoever approves dealers.
  */
 export function pendingTabs(profile: WithPermissions): PendingTab[] {
@@ -294,10 +295,10 @@ export function pendingTabs(profile: WithPermissions): PendingTab[] {
   const media = canManageStaffPhotos(profile); // media rights and the owner
   return PENDING_TABS.filter((tab) => {
     if (tab === 'photos' || tab === 'staff-photo' || tab === 'details') return media;
-    if (tab === 'pricing') return profile.permissions.manage_products;
+    if (tab === 'approvals' || tab === 'pricing') return profile.permissions.manage_products;
     if (tab === 'dealers' || tab === 'complaints') return canApproveDealers(profile);
     if (tab === 'staff-verify') return canManageTeam(profile);
     if (tab === 'waiting') return profile.role === 'super_admin' || (!media && (canManageTeam(profile) || (profile.role === 'manager' && profile.permissions.manage_products)));
-    return canSubmitStaffRequests(profile);
+    return canSubmitStaffRequests(profile) || (media && !profile.permissions.manage_products);
   });
 }

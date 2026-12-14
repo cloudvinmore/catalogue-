@@ -17,7 +17,7 @@ claim photo uploads need `log_claims`, `search_products_fuzzy`). Blocks `009:cla
 New enum values are compared as text in 008 because Postgres refuses to use an enum value in the transaction that added it (the SQL editor runs a file as one transaction).
 All files are idempotent; run 001 → … → 024 in order (if you re-run any of 002–009 later, re-run 010, 011 and 013 afterward; after re-running 012 re-run 013; after 008, 013 or 015 re-run 016; after 002, 014, 015 or 016 re-run 017; after any of 002, 003, 008, 009, 013–017 re-run 018 and 020; after 016 (also when one of the rules above sends you to it) re-run 022 and 023, because it brings back the 12-column `list_staff_for_media` and the older photo write rules; after 018 re-run 021, 022, 023 and 024, because it also brings back the ten-flag `effective_permissions` (strips `verify_payments`, `manage_despatch`, `gate_security` on the next write) and the request functions without Security (021 also switches Verify payments / Despatch back on for Accounts and Warehouse accounts); after 022 re-run 023; 002 on its own needs 001 first, because it grants on the older function signatures). Latest: `024_security_staff_requests.sql`. Keep this file in sync.
 
-**Since 038** the chain ends `… 036 → 037 → 038`: after re-running any earlier file run 030 … 038 again (038 again after any of 014 to 031).
+**Since 039** the chain ends `… 036 → 037 → 038 → 039`: after re-running any earlier file run 030 … 039 again (038 again after any of 014 to 031; 039 again after any of 013, 018, 026 or 036, which bring back the older confirm / resubmit / counts functions).
 
 ## Lean core (028): what is retired
 - `user_role` keeps `warehouse_staff`, `accounts_staff`, `production_staff`, `security_staff` for history only: those accounts are inactive and the constraint `profiles_retired_roles_inactive` keeps them so. Internal roles: super_admin, manager, sales_staff, marketing_staff.
@@ -53,7 +53,7 @@ All files are idempotent; run 001 → … → 024 in order (if you re-run any of
 |---|---|---|
 | 1 | profiles | id (PK→auth.users, cascade), employee_code (unique, UPPER, required for internal roles), username (unique), full_name, phone, designation, department, organisation ('Indfurn'), doj (date), blood_group (`A|B|AB|O` + `+ve`/`-ve`), emergency_phone (`^[6-9]\d{9}$`), role, dealer_org_id→dealer_orgs, approval_status (APPROVED), assigned_salesman_id→profiles, can_share (false), is_active (true), created_at, updated_at, manager_id→profiles (set null, indexed; must be a manager or the owner; 008), permissions jsonb (`{}`; ten boolean flags, stored already clamped; 008). Checks: `profiles_internal_has_code` (every internal role incl. manager/accounts/production), `profiles_permissions_object`, `profiles_dp_needs_mrp`, `profiles_price_ceiling` |
 | 2 | dealer_orgs *(P2)* | id, shop_name, gstin, assigned_brand brand_view (BOTH), default_markup_type (PERCENT), default_markup_value (0), created_at |
-| 3 | products | id, sku_code (unique, UPPER, 2–40), name, brand brand_pool, sub_brand, categories text[] (GIN), description, specs jsonb (flat text; app keys availability, moq, packing, frame_material, leg_base, dimensions, finish, weight, warranty, manufacturer + custom), manufacturer_info, dp_price numeric(10,2), mrp_price numeric(10,2), gst_rate (18.00, 0–28), pieces_per_set (1), tags text[] (GIN, lowercased), is_active, created_at, updated_at, search_text (lowercase SKU + name + sub-brand + categories + tags, trigger-maintained, trigram index). Trigram index on name. 018: `publish_status` (PUBLISHED / PENDING_MEDIA / PENDING_PRICING / CHANGES_REQUESTED), `submitted_by`→profiles, `review_note` (≤500) |
+| 3 | products | id, sku_code (unique, UPPER, 2–40), name, brand brand_pool, sub_brand, categories text[] (GIN), description, specs jsonb (flat text; app keys availability, moq, packing, frame_material, leg_base, dimensions, finish, weight, warranty, manufacturer + custom), manufacturer_info, dp_price numeric(10,2), mrp_price numeric(10,2), gst_rate (18.00, 0–28), pieces_per_set (1), tags text[] (GIN, lowercased), is_active, created_at, updated_at, search_text (lowercase SKU + name + sub-brand + categories + tags, trigger-maintained, trigram index). Trigram index on name. 018 + 039: `publish_status` (PUBLISHED / PENDING_MEDIA / PENDING_PRICING / CHANGES_REQUESTED / PENDING_APPROVAL / REJECTED), `submitted_by`→profiles, `review_note` (≤500) |
 | 4 | product_variants | id, product_id→products (cascade), variant_sku (unique, UPPER), color_name, color_hex (#RRGGBB), price_delta (0), images text[] (storage paths in `product-images`), is_hero (max one per product, partial unique index), is_active, created_at, updated_at |
 | 5 | dealer_catalogue_rules *(P2)* | id, dealer_org_id→dealer_orgs, product_id→products, is_visible (true), custom_markup_override; unique(dealer_org_id, product_id) |
 | 6 | customers | id, full_name, mobile_number (indexed, `^[6-9]\d{9}$`), whatsapp_number, business_name, segment, gstin (unique, GSTIN regex, UPPER), gst_health_status (NOT_CHECKED), billing_address, shipping_address, assigned_salesman_id→profiles, default_brand_view (BOTH), card_front_url, card_back_url, visit_count (1), last_visited_at, notes, created_by→profiles, created_at |
@@ -461,3 +461,30 @@ Blocks `038:schema` (mirrored into `001_initial_schema.sql`) and `038:access` (m
 | `dealer_decide_staff(...)` | always `42501` "Dealer staff approvals are handled by INDFURN" |
 
 **Redefined**: `my_dealer_context()` (`me.avatar_url` and `me.photo_folder`; `org.firm_logo_path`, `firm_city`, `firm_address`), `dealer_list_team()` (`staff[].avatar_path`, `photo_folder`), storage policy `staff avatars: internal read` (excludes `dealer-staff-avatars`). The two paths are Storage paths, signed by the app with the caller's session.
+
+## `039_product_approval_gate.sql`
+Blocks `039:schema` (mirrored into `001_initial_schema.sql`) and `039:access` (mirrored into `002_rls_policies.sql`). Run after 038, before deploying the app that uses it. 018's status check was widened to match, so the whole bundle stays re-runnable.
+
+**Rule**: media rights without `manage_products` (Digital Marketing, Graphics) may enter complete products, prices included; only `manage_products` or the owner publishes them or changes a live product's details and prices.
+
+**Statuses added**: `PENDING_APPROVAL`, `REJECTED` (both inactive by `products_pending_is_hidden`, so every catalogue, search, kiosk and dealer read leaves them out).
+
+**Triggers** (the hard lock, whatever function or policy the write comes through; `app.needs_product_approval()` = a signed-in user who is neither the owner nor holds `manage_products`):
+- `products_zz_approval_guard`: no insert or update to published / active; no change to a `PUBLISHED` row; `PENDING_APPROVAL` / `REJECTED` rows change only through `submit_product_for_approval`; no delete of a live product.
+- `product_variants_zz_approval_guard`: on a live product no delete, no `price_delta` / SKU / availability change, new colours at delta 0 only (photos, hero, colour name and swatch stay open); waiting products as above.
+
+**Table** `product_update_requests` (`id, product_id` → products cascade, `proposed_changes` jsonb, `note`, `status` PENDING / APPROVED / REJECTED, `submitted_by, reviewed_by, review_note, created_at, reviewed_at`; one PENDING per product). RLS select: your own with media rights, or `manage_products`, or owner. No insert / update / delete grant: written only by the functions.
+
+**Functions** (security definer, `search_path = ''`, no anon):
+| Function | Rule |
+|---|---|
+| `submit_product_for_approval(jsonb)` | media rights. New, or an own / ownerless `PENDING_APPROVAL` / `CHANGES_REQUESTED` / `PENDING_PRICING` product. MRP and DP above 0, DP ≤ MRP, at least one photo. Always ends hidden, `PENDING_APPROVAL`, `submitted_by` = caller. Returns `{id, orphans}` |
+| `get_product_submission(id)` | media rights; every field, prices included. Without `manage_products`: live products (for a change request), or own / ownerless unpublished ones |
+| `approve_product_submission(id, seen, edits)` | `manage_products` or owner. `PENDING_APPROVAL` only, refused if `updated_at` moved since `seen`; applies edits, checks prices and photo, publishes |
+| `request_product_changes(id, note)` / `reject_product_submission(id, note)` | `manage_products` or owner: `CHANGES_REQUESTED` (note required) / `REJECTED` |
+| `submit_product_update_request(product, changes, note)` | media rights, live product. Replaces your own waiting request; refuses if another person's is waiting |
+| `approve_product_update_request(id, overrides)` / `reject_product_update_request(id, note)` | `manage_products` or owner; approval applies everything in one transaction |
+
+**Redefined**: `confirm_product_media` (without `manage_products` → `PENDING_APPROVAL` instead of live), `resubmit_product_draft` (priced → `PENDING_APPROVAL`), `get_pending_verification_counts` (adds `productsAwaitingApproval`, `productUpdateRequests`, `myChangesRequested`; the 028-retired keys are gone).
+
+Note: `get_product_submission` lets a media-only account read MRP and DP of a live product, one product at a time, so it can ask for a price change. Catalogue views and `products` RLS are unchanged.

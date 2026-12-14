@@ -8,7 +8,9 @@ import { MEDIA_ACCESS, canAccess } from '@/lib/auth/permissions';
 import { getAdminProduct, getProductForMedia, listCategories, signImagePaths } from '@/lib/products';
 import { PUBLISH_LABEL } from '@/lib/publish';
 import { specsFromJson, type ProductInput } from '@/lib/validation/product';
+import { createClient } from '@/lib/supabase/server';
 import { MediaForm } from '../media-form';
+import { UpdateRequest, type OwnRequest } from '../update-request';
 import { ProductForm } from '../product-form';
 import { ProductQrCard } from '../product-qr-card';
 import { Alert } from '@/components/ui/card';
@@ -27,12 +29,12 @@ export default async function EditProductPage({
   const [{ id }, { created }] = await Promise.all([params, searchParams]);
   if (!z.string().uuid().safeParse(id).success) notFound();
 
-  if (!canAccess(profile, 'manage_products')) return <MediaEditor id={id} />;
+  if (!canAccess(profile, 'manage_products')) return <MediaEditor id={id} userId={profile.id} />;
 
   const [product, categories] = await Promise.all([getAdminProduct(id), listCategories()]);
   if (!product) notFound();
-  // Waiting for a price (or sent back): it has none yet, so it is handled on the review screen, not in the full form.
-  if (product.publish_status === 'PENDING_PRICING' || product.publish_status === 'CHANGES_REQUESTED') redirect(`/pending/products/${id}`);
+  // Waiting for a price or an approval, sent back or rejected: handled on the review screen, not in the full form.
+  if (product.publish_status !== 'PUBLISHED' && product.publish_status !== 'PENDING_MEDIA') redirect(`/pending/products/${id}`);
 
   const signedUrls = await signImagePaths(product.product_variants.flatMap((v) => v.images));
   const initial: ProductInput = {
@@ -103,8 +105,8 @@ export default async function EditProductPage({
 }
 
 /** manage_media without manage_products: the price-free editor. Nothing on this path reads a price column. */
-async function MediaEditor({ id }: { id: string }) {
-  const [product, categories] = await Promise.all([getProductForMedia(id), listCategories()]);
+async function MediaEditor({ id, userId }: { id: string; userId: string }) {
+  const [product, categories, pending] = await Promise.all([getProductForMedia(id), listCategories(), ownRequest(id, userId)]);
   if (!product) notFound();
   if (product.publish_status !== 'PUBLISHED') redirect(`/pending/products/${id}`);
   const signedUrls = await signImagePaths(product.variants.flatMap((v) => v.images));
@@ -117,7 +119,8 @@ async function MediaEditor({ id }: { id: string }) {
           {product.name} <span className="font-sans text-base font-medium tracking-normal text-muted">{product.sku_code}</span>
         </h1>
       </div>
-      <p className="text-sm text-muted">You can change photos, colours, tags and the product details. Prices, product codes and visibility are set by whoever manages products.</p>
+      <p className="text-sm text-muted">Photos and colours save straight away. Prices, name and details change after a Manager approves your request.</p>
+      <UpdateRequest productId={product.id} categorySuggestions={categories} pending={pending} />
       <ProductQrCard
         productName={product.name}
         skuCode={product.sku_code}
@@ -137,4 +140,17 @@ async function MediaEditor({ id }: { id: string }) {
       />
     </div>
   );
+}
+
+/** This person's own waiting change request, if any (RLS shows them no one else's). */
+async function ownRequest(productId: string, userId: string): Promise<OwnRequest | null> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from('product_update_requests')
+    .select('proposed_changes, note')
+    .eq('product_id', productId)
+    .eq('submitted_by', userId)
+    .eq('status', 'PENDING')
+    .maybeSingle();
+  return data ? { proposed: data.proposed_changes as OwnRequest['proposed'], note: data.note as string | null } : null;
 }

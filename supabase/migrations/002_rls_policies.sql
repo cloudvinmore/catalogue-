@@ -1788,3 +1788,49 @@ grant execute on function public.my_dealer_context() to authenticated;
 revoke all on function public.dealer_list_team() from public, anon;
 grant execute on function public.dealer_list_team() to authenticated;
 -- <<< 038:access
+
+-- >>> 039:access
+alter table public.product_update_requests enable row level security;
+drop policy if exists product_update_requests_select on public.product_update_requests;
+create policy product_update_requests_select on public.product_update_requests for select to authenticated
+  using (
+    (submitted_by = (select auth.uid()) and (select app.can_manage_media()))
+    or (select app.has_permission('manage_products'))
+    or (select app.is_admin())
+  );
+-- no insert / update / delete for anyone signed in: the functions above are the only writers
+revoke all on public.product_update_requests from anon, authenticated;
+grant select on public.product_update_requests to authenticated;
+
+revoke all on function app.needs_product_approval() from public, anon, authenticated;
+revoke all on function app.guard_product_approval() from public, anon, authenticated;
+revoke all on function app.guard_variant_approval() from public, anon, authenticated;
+revoke all on function app.assert_product_tags(jsonb) from public, anon, authenticated;
+revoke all on function app.assert_product_prices(numeric, numeric, numeric) from public, anon, authenticated;
+revoke all on function app.json_amount(jsonb) from public, anon, authenticated;
+revoke all on function app.check_product_changes(uuid, jsonb) from public, anon, authenticated;
+revoke all on function app.apply_product_changes(uuid, jsonb) from public, anon, authenticated;
+
+revoke all on function public.submit_product_for_approval(jsonb) from public, anon;
+revoke all on function public.get_product_submission(uuid) from public, anon;
+revoke all on function public.confirm_product_media(uuid) from public, anon;
+revoke all on function public.resubmit_product_draft(uuid) from public, anon;
+revoke all on function public.approve_product_submission(uuid, timestamptz, jsonb) from public, anon;
+revoke all on function public.request_product_changes(uuid, text) from public, anon;
+revoke all on function public.reject_product_submission(uuid, text) from public, anon;
+revoke all on function public.submit_product_update_request(uuid, jsonb, text) from public, anon;
+revoke all on function public.approve_product_update_request(uuid, jsonb) from public, anon;
+revoke all on function public.reject_product_update_request(uuid, text) from public, anon;
+revoke all on function public.get_pending_verification_counts() from public, anon;
+grant execute on function public.submit_product_for_approval(jsonb) to authenticated;
+grant execute on function public.get_product_submission(uuid) to authenticated;
+grant execute on function public.confirm_product_media(uuid) to authenticated;
+grant execute on function public.resubmit_product_draft(uuid) to authenticated;
+grant execute on function public.approve_product_submission(uuid, timestamptz, jsonb) to authenticated;
+grant execute on function public.request_product_changes(uuid, text) to authenticated;
+grant execute on function public.reject_product_submission(uuid, text) to authenticated;
+grant execute on function public.submit_product_update_request(uuid, jsonb, text) to authenticated;
+grant execute on function public.approve_product_update_request(uuid, jsonb) to authenticated;
+grant execute on function public.reject_product_update_request(uuid, text) to authenticated;
+grant execute on function public.get_pending_verification_counts() to authenticated;
+-- <<< 039:access

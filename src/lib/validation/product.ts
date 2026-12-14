@@ -169,37 +169,48 @@ export const productMediaSchema = z.strictObject({
     .refine((v) => v.filter((x) => x.is_hero).length <= 1, 'Only one colour can be the main colour'),
 });
 export type ProductMediaInput = z.input<typeof productMediaSchema>;
+
+/** A live product edited by someone who cannot publish: its colours and photos, nothing else. */
+export const productPhotosSchema = productMediaSchema.pick({ id: true, variants: true });
 export type ProductData = z.output<typeof productSchema>;
 
-/** A Graphics draft (create_product_draft): photos and details, no price of any kind. Strict for the same reason. */
-export const productDraftSchema = z
-  .strictObject({
-    sku_code: sku(40),
-    ...details,
-    description: optionalText(4000).default(''),
-    specs: specsSchema.default(emptySpecs),
-    variants: z
-      .array(
-        z.strictObject({
-          variant_sku: sku(50),
-          color_name: z.string().trim().min(1, 'Colour name is required').max(60),
-          color_hex: z.string().trim().regex(/^(#[0-9A-Fa-f]{6})?$/, 'Use #RRGGBB').default(''),
-          images: z.array(z.string().min(1).max(300)).max(10, 'At most 10 photos per colour').default([]),
-          is_hero: z.boolean().default(false),
-        }),
-      )
-      .min(1, 'Add at least one colour')
-      .max(30),
-  })
-  .superRefine((p, ctx) => {
-    const seen = new Set<string>();
-    p.variants.forEach((v, i) => {
-      if (seen.has(v.variant_sku)) ctx.addIssue({ code: 'custom', path: ['variants', i, 'variant_sku'], message: 'Duplicate colour SKU' });
-      seen.add(v.variant_sku);
-    });
-    if (!p.variants.some((v) => v.images.length)) ctx.addIssue({ code: 'custom', path: ['variants'], message: 'Add at least one photo' });
-  });
-export type ProductDraftInput = z.input<typeof productDraftSchema>;
+/** What a Manager may correct while approving, and what a change request may ask for. Only changed keys are sent. */
+const changes = {
+  name: details.name.optional(),
+  brand: details.brand.optional(),
+  categories: details.categories.optional(),
+  tags: z.array(z.string().trim().min(1).max(40)).max(20, 'At most 20 tags').optional(),
+  description: optionalText(4000).optional(),
+  specs: specsSchema.optional(),
+  mrp_price: money.optional(),
+  dp_price: money.optional(),
+  gst_rate: gstRate.optional(),
+  variant_deltas: z
+    .array(z.strictObject({ variant_id: z.string().uuid(), price_delta: z.number().finite().min(-99_99_999).max(99_99_999) }))
+    .max(60)
+    .optional(),
+};
+export const productChangesSchema = z.strictObject(changes);
+export type ProductChangesInput = z.input<typeof productChangesSchema>;
+
+export const approveSubmissionSchema = z.strictObject({
+  id: z.string().uuid(),
+  /** `updated_at` as the reviewer saw it: a product resubmitted since then is not published unseen. */
+  seen: z.string().min(1).max(40),
+  edits: productChangesSchema.optional(),
+});
+export const rejectSchema = z.strictObject({ id: z.string().uuid(), note: z.string().trim().max(500, 'At most 500 characters').default('') });
+export const updateRequestSchema = z.strictObject({
+  product_id: z.string().uuid(),
+  changes: productChangesSchema,
+  note: z.string().trim().max(500, 'At most 500 characters').default(''),
+});
+export const approveUpdateSchema = z.strictObject({ id: z.string().uuid(), overrides: productChangesSchema.optional() });
+
+/** The database's shape of a change: specs flat, only the keys that were sent. */
+export function changesToJson({ specs, ...rest }: z.output<typeof productChangesSchema>) {
+  return { ...rest, ...(specs ? { specs: specsToJson(specs) } : {}) };
+}
 
 /** A manager pricing a Graphics draft. */
 export const productPricingSchema = z

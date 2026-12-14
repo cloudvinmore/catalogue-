@@ -1,0 +1,204 @@
+'use client';
+
+import { useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { FormProvider, useForm } from 'react-hook-form';
+import { PencilLine } from 'lucide-react';
+import { showFlash } from '@/components/flash';
+import { refreshPendingCounts } from '@/components/pending-count';
+import { Button } from '@/components/ui/button';
+import { Alert } from '@/components/ui/card';
+import { Field, Input, Select, Textarea } from '@/components/ui/form';
+import { focusFirstInvalid } from '@/lib/form-focus';
+import { changedFields, type ProposedChanges } from '@/lib/product-changes';
+import type { ProductSubmission } from '@/lib/products';
+import { GST_RATES, productChangesSchema, specsFromJson } from '@/lib/validation/product';
+import { loadProductForRequest, requestProductUpdate } from './actions';
+import { ActionBar, CancelButton } from './action-bar';
+import { CoreFields, DetailFields, EntryPanel, EntrySection, TagsField, type Details } from './details-fields';
+import { PriceWarning } from './price-warning';
+
+type Values = Details & { tags: string[]; mrp_price: number; dp_price: number; gst_rate: number; deltas: Record<string, number>; note: string };
+
+export type OwnRequest = { proposed: ProposedChanges; note: string | null };
+
+const noWheel = (e: React.WheelEvent<HTMLInputElement>) => e.currentTarget.blur();
+
+/**
+ * "Request price / detail update" on a live product (039). The live product and its prices are fetched only when the form is
+ * opened; what is sent is only what changed, and nothing changes until a Manager or the owner approves it.
+ */
+export function UpdateRequest({ productId, categorySuggestions, pending }: { productId: string; categorySuggestions: string[]; pending: OwnRequest | null }) {
+  const [product, setProduct] = useState<ProductSubmission | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, startLoad] = useTransition();
+
+  if (product) {
+    return <RequestForm product={product} categorySuggestions={categorySuggestions} pending={pending} onClose={() => setProduct(null)} />;
+  }
+  return (
+    <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
+      <p className="text-sm text-ink-2">
+        {pending
+          ? 'Your change request is waiting for a Manager. Open it to change what you asked for.'
+          : 'Prices, name and details of a live product change after a Manager approves them.'}
+      </p>
+      {error ? <Alert tone="error">{error}</Alert> : null}
+      <Button
+        variant="outline"
+        className="self-start max-sm:w-full"
+        disabled={loading}
+        onClick={() => {
+          setError(null);
+          startLoad(async () => {
+            try {
+              const res = await loadProductForRequest(productId);
+              if (!res.ok) return setError(res.error);
+              setProduct(res.data.product);
+            } catch {
+              setError('That did not load. Check the connection and try again.');
+            }
+          });
+        }}
+      >
+        <PencilLine aria-hidden /> {loading ? 'Opening…' : 'Request price / detail update'}
+      </Button>
+    </div>
+  );
+}
+
+/** Current values with anything already asked for laid over them, so sending again keeps the earlier request. */
+function startValues(p: ProductSubmission, pending: OwnRequest | null): Values {
+  const next = { ...p, ...pending?.proposed };
+  const asked = new Map(pending?.proposed.variant_deltas?.map((d) => [d.variant_id, d.price_delta]));
+  return {
+    name: next.name,
+    brand: next.brand,
+    categories: next.categories,
+    description: next.description ?? '',
+    specs: specsFromJson(next.specs),
+    tags: next.tags,
+    mrp_price: Number(next.mrp_price),
+    dp_price: Number(next.dp_price),
+    gst_rate: Number(next.gst_rate),
+    deltas: Object.fromEntries(p.variants.map((v) => [v.id, asked.get(v.id) ?? Number(v.price_delta)])),
+    note: pending?.note ?? '',
+  };
+}
+
+function RequestForm({
+  product,
+  categorySuggestions,
+  pending,
+  onClose,
+}: {
+  product: ProductSubmission;
+  categorySuggestions: string[];
+  pending: OwnRequest | null;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const [sending, startSend] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [formEl, setFormEl] = useState<HTMLFormElement | null>(null);
+  const form = useForm<Values>({ defaultValues: startValues(product, pending) });
+  const { register, getValues, setError: setFieldError, clearErrors, formState } = form;
+  const colours = product.variants.filter((v) => v.is_active);
+  const gstOptions = [...new Set([...GST_RATES, Number(product.gst_rate)])].sort((a, b) => a - b);
+
+  function send() {
+    setError(null);
+    clearErrors();
+    const values = getValues();
+    const changes = changedFields(product, values);
+    if (!Object.keys(changes).length) return setError('Nothing has changed yet.');
+    const checked = productChangesSchema.safeParse(changes);
+    if (!checked.success) {
+      for (const issue of checked.error.issues) setFieldError(issue.path.join('.') as keyof Values, { message: issue.message });
+      focusFirstInvalid(formEl);
+      return setError(checked.error.issues[0]?.message ?? 'Check the highlighted fields.');
+    }
+    const mrp = values.mrp_price;
+    const dp = values.dp_price;
+    if (dp > mrp) return setError('DP cannot be above MRP.');
+    startSend(async () => {
+      try {
+        const res = await requestProductUpdate({ product_id: product.id, changes, note: values.note });
+        if (!res.ok) return setError(res.error);
+        showFlash('Sent for Manager approval. The live product changes once approved.');
+        refreshPendingCounts();
+        onClose();
+        router.refresh();
+      } catch {
+        setError('That did not send. Check the connection and try again.');
+      }
+    });
+  }
+
+  return (
+    <FormProvider {...form}>
+      <form
+        ref={setFormEl}
+        onSubmit={(e) => {
+          e.preventDefault();
+          send();
+        }}
+        className="fast-entry flex flex-col gap-4"
+        noValidate
+      >
+        <EntryPanel>
+          <EntrySection title="New prices">
+            <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-3">
+              <Field label="MRP ₹ (incl. GST)" htmlFor="req-mrp" error={formState.errors.mrp_price?.message}>
+                <Input id="req-mrp" type="number" inputMode="decimal" step="0.01" min="0" onWheel={noWheel} className="px-3 tabular-nums" aria-invalid={!!formState.errors.mrp_price} {...register('mrp_price', { valueAsNumber: true })} />
+              </Field>
+              <Field label="DP ₹ (+ GST)" htmlFor="req-dp" error={formState.errors.dp_price?.message}>
+                <Input id="req-dp" type="number" inputMode="decimal" step="0.01" min="0" onWheel={noWheel} className="px-3 tabular-nums" aria-invalid={!!formState.errors.dp_price} {...register('dp_price', { valueAsNumber: true })} />
+              </Field>
+              <Field label="GST %" htmlFor="req-gst">
+                <Select id="req-gst" className="px-3 tabular-nums" {...register('gst_rate', { valueAsNumber: true })}>
+                  {gstOptions.map((r) => (
+                    <option key={r} value={r}>
+                      {r}%
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+            <PriceWarning />
+            {colours.length ? (
+              <fieldset className="flex flex-col gap-2">
+                <legend className="text-[13px] font-semibold text-ink-2">Price delta per colour (₹, added to DP and MRP)</legend>
+                {colours.map((v) => (
+                  <label key={v.id} className="mt-2 flex items-center justify-between gap-3 text-sm">
+                    <span className="min-w-0 truncate">{v.color_name}</span>
+                    <Input type="number" inputMode="decimal" step="0.01" onWheel={noWheel} className="w-32 shrink-0 px-3 tabular-nums" {...register(`deltas.${v.id}`, { valueAsNumber: true })} />
+                  </label>
+                ))}
+              </fieldset>
+            ) : null}
+          </EntrySection>
+
+          <EntrySection title="Product">
+            <CoreFields categorySuggestions={categorySuggestions} sku={false} />
+          </EntrySection>
+
+          <EntrySection title="Details and search tags">
+            <DetailFields />
+            <TagsField />
+            <Field label="Note for the Manager" htmlFor="req-note" hint="Optional, e.g. why the price changed.">
+              <Textarea id="req-note" rows={2} maxLength={500} {...register('note')} />
+            </Field>
+          </EntrySection>
+        </EntryPanel>
+
+        <ActionBar status={error ? <span className="text-danger">{error}</span> : null}>
+          <Button type="submit" disabled={sending}>
+            {sending ? 'Sending…' : 'Send for Manager Approval'}
+          </Button>
+          <CancelButton onClick={onClose} disabled={sending} />
+        </ActionBar>
+      </form>
+    </FormProvider>
+  );
+}

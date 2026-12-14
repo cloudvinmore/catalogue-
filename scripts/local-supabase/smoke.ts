@@ -776,6 +776,7 @@ async function main() {
     const m027 = read('027_accounts_verify_send_to_warehouse.sql');
     const m028 = read('028_lean_core_roles.sql');
     const m029 = read('029_single_device_lock.sql');
+    const m039 = read('039_product_approval_gate.sql');
     const m001 = read('001_initial_schema.sql');
     const m002 = read('002_rls_policies.sql');
     const blockOf = (src: string, tag: string) => {
@@ -805,6 +806,7 @@ async function main() {
       ['027:schema', m027, m001], ['027:access', m027, m002],
       ['028:schema', m028, m001], ['028:access', m028, m002],
       ['029:schema', m029, m001], ['029:access', m029, m002],
+      ['039:schema', m039, m001], ['039:access', m039, m002],
     ];
     for (const [tag, source, mirror] of mirrors) {
       const src = blockOf(source, tag);
@@ -2225,9 +2227,11 @@ async function main() {
         for (const route of ['/admin/products', `/admin/products/${zzId}`, '/admin/products/banners']) {
           const r = await call(route, { cookie: mkCk });
           const body = await r.text();
-          check(`013 marketing opens ${route} with no price, add, import or delete control`, r.status === 200 && !PRICE_LEAK.test(body) && !/href="\/admin\/products\/(new|import)"|Delete product|Dealer price \(DP\)/.test(body), { status: r.status, leak: body.match(PRICE_LEAK)?.[0] });
+          check(`013 marketing opens ${route} with no price, import or delete control`, r.status === 200 && !PRICE_LEAK.test(body) && !/href="\/admin\/products\/import"|Delete product|Dealer price \(DP\)/.test(body), { status: r.status, leak: body.match(PRICE_LEAK)?.[0] });
         }
-        for (const route of ['/admin/products/new', '/admin/products/import', '/admin/employees', '/admin/settings']) {
+        // 039: marketing opens the new-product form and sends it for approval
+        check('039 marketing opens /admin/products/new', (await call('/admin/products/new', { cookie: mkCk })).status === 200);
+        for (const route of ['/admin/products/import', '/admin/employees', '/admin/settings']) {
           const r = await call(route, { cookie: mkCk });
           check(`013 marketing is refused ${route}`, r.status === 307 && pathOf(r) === '/', { status: r.status, to: r.headers.get('location') });
         }

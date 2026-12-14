@@ -6,16 +6,32 @@ import { z } from 'zod';
 import { MEDIA_ACCESS } from '@/lib/auth/permissions';
 import { authorizePermission } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
-import { PRODUCT_IMAGES_BUCKET } from '@/lib/products';
-import { newColourSchema, productDraftSchema, productMediaSchema, productPricingSchema, productSchema, sendBackSchema, specsToJson, toRpcProduct } from '@/lib/validation/product';
+import { PRODUCT_IMAGES_BUCKET, getProductSubmission, type ProductSubmission } from '@/lib/products';
+import {
+  approveSubmissionSchema,
+  approveUpdateSchema,
+  changesToJson,
+  newColourSchema,
+  productMediaSchema,
+  productPhotosSchema,
+  productPricingSchema,
+  productSchema,
+  rejectSchema,
+  sendBackSchema,
+  specsToJson,
+  toRpcProduct,
+  updateRequestSchema,
+} from '@/lib/validation/product';
 import type { PublishStatus } from '@/lib/publish';
 import type { ActionResult } from '@/lib/utils';
 
 /*
  * Product writes for the owner and catalogue editors (manage_products: needs dealer price, never warehouse / production).
  * Every write goes through the caller's session, so RLS (migration 009) and admin_upsert_products re-check the same flag.
- * Graphics (manage_media) gets the price-free actions only: drafts, details, photos, confirm and resubmit, each through a
- * database function that cannot read out or accept a price (migrations 013 and 018).
+ * Media-only people (manage_media: Graphics, Digital Marketing) prepare products, prices included, and ask for approval
+ * (039): submit_product_for_approval and submit_product_update_request. Nothing of theirs goes live, and no live price or
+ * detail changes, until a Manager or the owner approves; the database refuses it (triggers on the product tables). Their
+ * direct writes stay photos, colours and the main colour.
  */
 
 function friendlyDbError(message: string): string {
@@ -34,7 +50,7 @@ function rpcMessage(error: { code?: string; message: string }, fallback: string)
 /** Pages and the Pending badge (it lives in the shell) all move with a product's status. */
 const refresh = (id?: string) => {
   revalidatePath('/', 'layout');
-  for (const path of ['/catalogue', '/pending', '/admin/products']) revalidatePath(path);
+  for (const path of ['/', '/catalogue', '/pending', '/admin/products']) revalidatePath(path);
   if (id) {
     revalidatePath(`/pending/products/${id}`);
     revalidatePath(`/admin/products/${id}`);
@@ -110,19 +126,11 @@ export async function deleteProduct(id: string): Promise<ActionResult> {
   return { ok: true };
 }
 
-/** Name, brand, categories, tags, description, specifications, colour names, photos and main colour. Prices, SKUs and status cannot be sent. */
-export async function saveProductMedia(input: unknown): Promise<ActionResult> {
-  const auth = await authorizePermission(MEDIA_ACCESS);
-  if (!auth.ok) return auth;
-  const parsed = productMediaSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the highlighted fields.' };
-  const { id, name, brand, categories, tags, description, specs, variants } = parsed.data;
+type Client = Awaited<ReturnType<typeof createClient>>;
+type MediaColours = z.output<typeof productMediaSchema>['variants'];
 
-  const supabase = await createClient();
-  const details = { name, brand, categories, description, specs: specsToJson(specs), ...(tags ? { tags } : {}) };
-  const { error } = await supabase.rpc('update_product_details', { p_product_id: id, p_details: details });
-  if (error) return { ok: false, error: rpcMessage(error, 'The details were not saved.') };
-
+/** Colour names, photos and main colour, colour by colour, then the storage files nothing uses any more. */
+async function saveColours(supabase: Client, variants: MediaColours): Promise<ActionResult> {
   const orphans: string[] = [];
   for (const v of variants) {
     if (v.color_name !== undefined) {
@@ -134,8 +142,43 @@ export async function saveProductMedia(input: unknown): Promise<ActionResult> {
     orphans.push(...((res.data as string[] | null) ?? []));
   }
   if (orphans.length) await removeMedia(supabase, PRODUCT_IMAGES_BUCKET, orphans);
+  return { ok: true };
+}
+
+/**
+ * Name, brand, categories, tags, description, specifications, colour names, photos and main colour. Prices, SKUs and status
+ * cannot be sent. For a live product the database takes these details from a Manager or the owner only (039): everyone
+ * else saves its photos with saveProductPhotos and asks for the rest.
+ */
+export async function saveProductMedia(input: unknown): Promise<ActionResult> {
+  const auth = await authorizePermission(MEDIA_ACCESS);
+  if (!auth.ok) return auth;
+  const parsed = productMediaSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the highlighted fields.' };
+  const { id, name, brand, categories, tags, description, specs, variants } = parsed.data;
+
+  const supabase = await createClient();
+  const details = { name, brand, categories, description, specs: specsToJson(specs), ...(tags ? { tags } : {}) };
+  const { error } = await supabase.rpc('update_product_details', { p_product_id: id, p_details: details });
+  if (error) return { ok: false, error: rpcMessage(error, 'The details were not saved.') };
+  const colours = await saveColours(supabase, variants);
+  if (!colours.ok) return colours;
 
   refresh(id);
+  return { ok: true };
+}
+
+/** Photos, colour names and main colour only: what anyone with media rights may change on a live product. */
+export async function saveProductPhotos(input: unknown): Promise<ActionResult> {
+  const auth = await authorizePermission(MEDIA_ACCESS);
+  if (!auth.ok) return auth;
+  const parsed = productPhotosSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the colours.' };
+
+  const supabase = await createClient();
+  const colours = await saveColours(supabase, parsed.data.variants);
+  if (!colours.ok) return colours;
+  refresh(parsed.data.id);
   return { ok: true };
 }
 
@@ -154,22 +197,120 @@ export async function addProductColour(input: unknown): Promise<ActionResult> {
   return { ok: true };
 }
 
-/** Graphics: a new product from photos and details. It stays hidden, without a price, until a manager prices it. */
-export async function createProductDraft(input: unknown): Promise<ActionResult<{ id: string }>> {
+/**
+ * A new product, or one not live yet, with everything on it (prices included): it is saved hidden, waiting for a Manager
+ * or the owner (039). Nothing sent here can publish; the database sets the status itself.
+ */
+export async function submitProductForApproval(input: unknown): Promise<ActionResult<{ id: string }>> {
   const auth = await authorizePermission(MEDIA_ACCESS);
   if (!auth.ok) return auth;
-  const parsed = productDraftSchema.safeParse(input);
+  const parsed = productSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the highlighted fields.' };
-  const { specs, ...draft } = parsed.data;
+  if (!parsed.data.variants.some((v) => v.is_active && v.images.length)) return { ok: false, error: 'Add at least one photo before sending.' };
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc('create_product_draft', { p_product: { ...draft, specs: specsToJson(specs) } });
-  if (error) return { ok: false, error: rpcMessage(error, 'The draft was not saved.') };
-  refresh(data as string);
-  return { ok: true, data: { id: data as string } };
+  const { data, error } = await supabase.rpc('submit_product_for_approval', { p_product: toRpcProduct(parsed.data) });
+  if (error) return { ok: false, error: rpcMessage(error, friendlyDbError(error.message)) };
+  const { id, orphans } = data as { id: string; orphans: string[] };
+  if (orphans.length) await removeMedia(supabase, PRODUCT_IMAGES_BUCKET, orphans);
+  refresh(id);
+  return { ok: true, data: { id } };
 }
 
-/** Photos are on a product a manager already priced: it goes live (the database checks the photo and the prices). */
+/** The live product as it stands, prices included, asked for only when somebody opens the change-request form. */
+export async function loadProductForRequest(id: string): Promise<ActionResult<{ product: ProductSubmission }>> {
+  const auth = await authorizePermission(MEDIA_ACCESS);
+  if (!auth.ok) return auth;
+  if (!uuid.safeParse(id).success) return { ok: false, error: 'Unknown product.' };
+  const product = await getProductSubmission(id).catch(() => null);
+  if (!product || product.publish_status !== 'PUBLISHED') return { ok: false, error: 'This product cannot take a change request.' };
+  return { ok: true, data: { product } };
+}
+
+/** Ask for new prices or details on a live product. The live product is not touched. */
+export async function requestProductUpdate(input: unknown): Promise<ActionResult> {
+  const auth = await authorizePermission(MEDIA_ACCESS);
+  if (!auth.ok) return auth;
+  const parsed = updateRequestSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the highlighted fields.' };
+  const { product_id, changes, note } = parsed.data;
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('submit_product_update_request', { p_product_id: product_id, p_changes: changesToJson(changes), p_note: note || null });
+  if (error) return { ok: false, error: rpcMessage(error, 'The request was not sent.') };
+  refresh(product_id);
+  return { ok: true };
+}
+
+/* Decisions: a Manager (manage_products) or the owner. The database checks the same right again. */
+
+export async function approveSubmission(input: unknown): Promise<ActionResult> {
+  const auth = await authorizePermission('manage_products');
+  if (!auth.ok) return auth;
+  const parsed = approveSubmissionSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the prices.' };
+  const { id, seen, edits } = parsed.data;
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('approve_product_submission', { p_product_id: id, p_seen: seen, p_edits: edits ? changesToJson(edits) : null });
+  if (error) return { ok: false, error: rpcMessage(error, friendlyDbError(error.message)) };
+  refresh(id);
+  return { ok: true };
+}
+
+export async function requestSubmissionChanges(input: unknown): Promise<ActionResult> {
+  const auth = await authorizePermission('manage_products');
+  if (!auth.ok) return auth;
+  const parsed = sendBackSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Say what needs changing.' };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('request_product_changes', { p_product_id: parsed.data.id, p_review_note: parsed.data.note });
+  if (error) return { ok: false, error: rpcMessage(error, 'The product was not sent back.') };
+  refresh(parsed.data.id);
+  return { ok: true };
+}
+
+export async function rejectSubmission(input: unknown): Promise<ActionResult> {
+  const auth = await authorizePermission('manage_products');
+  if (!auth.ok) return auth;
+  const parsed = rejectSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the note.' };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('reject_product_submission', { p_product_id: parsed.data.id, p_review_note: parsed.data.note || null });
+  if (error) return { ok: false, error: rpcMessage(error, 'The product was not rejected.') };
+  refresh(parsed.data.id);
+  return { ok: true };
+}
+
+export async function approveUpdateRequest(input: unknown): Promise<ActionResult> {
+  const auth = await authorizePermission('manage_products');
+  if (!auth.ok) return auth;
+  const parsed = approveUpdateSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the prices.' };
+  const { id, overrides } = parsed.data;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('approve_product_update_request', { p_request_id: id, p_overrides: overrides ? changesToJson(overrides) : null });
+  if (error) return { ok: false, error: rpcMessage(error, friendlyDbError(error.message)) };
+  refresh();
+  return { ok: true };
+}
+
+export async function rejectUpdateRequest(input: unknown): Promise<ActionResult> {
+  const auth = await authorizePermission('manage_products');
+  if (!auth.ok) return auth;
+  const parsed = rejectSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the note.' };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('reject_product_update_request', { p_request_id: parsed.data.id, p_review_note: parsed.data.note || null });
+  if (error) return { ok: false, error: rpcMessage(error, 'The request was not rejected.') };
+  refresh();
+  return { ok: true };
+}
+
+/**
+ * Photos are on a product a manager already priced: from a Manager or the owner it goes live, from anyone else it now waits
+ * for one of them (the database decides, after checking the photo and the prices).
+ */
 export async function confirmProductMedia(id: string): Promise<ActionResult> {
   const auth = await authorizePermission(MEDIA_ACCESS);
   if (!auth.ok) return auth;
@@ -177,18 +318,6 @@ export async function confirmProductMedia(id: string): Promise<ActionResult> {
   const supabase = await createClient();
   const { error } = await supabase.rpc('confirm_product_media', { p_product_id: id });
   if (error) return { ok: false, error: rpcMessage(error, 'The product was not added to the catalogue.') };
-  refresh(id);
-  return { ok: true };
-}
-
-/** A draft that was sent back, fixed, goes to pricing again. */
-export async function resubmitProductDraft(id: string): Promise<ActionResult> {
-  const auth = await authorizePermission(MEDIA_ACCESS);
-  if (!auth.ok) return auth;
-  if (!uuid.safeParse(id).success) return { ok: false, error: 'Unknown product.' };
-  const supabase = await createClient();
-  const { error } = await supabase.rpc('resubmit_product_draft', { p_product_id: id });
-  if (error) return { ok: false, error: rpcMessage(error, 'The draft was not resubmitted.') };
   refresh(id);
   return { ok: true };
 }

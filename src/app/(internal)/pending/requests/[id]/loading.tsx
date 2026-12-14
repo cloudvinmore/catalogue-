@@ -1,5 +1,5 @@
 import { FormPageSkeleton } from '@/components/page-skeletons';
 
 export default function Loading() {
-  return <FormPageSkeleton label="Loading draft form" />;
+  return <FormPageSkeleton label="Loading change request" />;
 }

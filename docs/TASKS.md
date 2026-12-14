@@ -650,3 +650,11 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Layouts checked at 375 / 390 / 768 / 1280px for both dealer roles on made-up data
 - [ ] Paste 038 into the Supabase SQL Editor BEFORE deploying, and read the check row (3, 0, false, 4, 1, 2, 6, 0)
 - [ ] After deploy, signed in: media person uploads a logo (sees no price or approval); the dealer sees it and cannot change it; a team login adds a photo; a firm owner cannot approve; a manager calls, approves and the person activates
+
+## Digital Marketing product entry with Manager approval (2026-12-14, migration 039)
+- [x] 039: `PENDING_APPROVAL` / `REJECTED`, submit / approve / send back / reject functions, `product_update_requests`, database triggers that block media-only publishing and live price or detail changes (mirrored into 001 / 002; `cloud:sql` regenerated)
+- [x] "Submit new product" form with prices for media-only people (replaces the price-free draft form); Edit & Resubmit
+- [x] "Request price / detail update" on live products; My Submissions with statuses and the Manager's note
+- [x] `/pending` Product Approvals tab, review screen with pricing card, Before → After screen for change requests, badge and Home banner
+- [ ] Paste 039 into the Supabase SQL Editor BEFORE deploying, and read the check row (2)
+- [ ] After deploy, signed in: Digital Marketing submits a product with prices (not in `/catalogue`), a manager approves it (now live); a price change request; a send back and resubmit; phone and desktop widths

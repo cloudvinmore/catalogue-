@@ -177,6 +177,25 @@ export async function getProductForMedia(id: string): Promise<MediaProduct | nul
   return (data as MediaProduct | null) ?? null;
 }
 
+/** get_product_submission (039): everything about one product, prices included, for the submission and change-request forms. */
+export type ProductSubmission = Pick<
+  ProductRow,
+  'id' | 'sku_code' | 'name' | 'brand' | 'sub_brand' | 'categories' | 'tags' | 'description' | 'specs' | 'manufacturer_info' | 'pieces_per_set' | 'publish_status' | 'is_active' | 'review_note' | 'submitted_by' | 'updated_at'
+> & {
+  mrp_price: number;
+  dp_price: number;
+  gst_rate: number;
+  variants: (Pick<VariantRow, 'id' | 'variant_sku' | 'color_name' | 'color_hex' | 'images' | 'is_hero' | 'is_active'> & { price_delta: number })[];
+};
+
+/** Null when the database will not show it: someone else's unpublished product, for a person without manage_products. */
+export async function getProductSubmission(id: string): Promise<ProductSubmission | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('get_product_submission', { p_product_id: id });
+  if (error) throw new Error(error.message);
+  return (data as ProductSubmission | null) ?? null;
+}
+
 export function heroImagePath(variants: Pick<VariantRow, 'is_hero' | 'images'>[]): string | null {
   const hero = variants.find((v) => v.is_hero && v.images.length) ?? variants.find((v) => v.images.length);
   return hero?.images[0] ?? null;

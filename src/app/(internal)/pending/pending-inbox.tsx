@@ -37,7 +37,7 @@ type Queue =
   | { kind: 'products'; products: MediaListItem[]; urls: Record<string, string> }
   | { kind: 'staff-photo'; staff: MediaStaff[] }
   | { kind: 'staff-verify'; requests: PendingStaffRequest[]; holder?: PermissionSet }
-  | { kind: 'mine'; products: MediaListItem[]; urls: Record<string, string>; requests: SentStaffRequest[] };
+  | { kind: 'mine'; requests: SentStaffRequest[] };
 
 /** A shorter list is read at a glance. */
 const SEARCH_FROM = 4;
@@ -55,7 +55,7 @@ export function PendingInbox(queue: Queue) {
         ? queue.staff.length
         : queue.kind === 'staff-verify'
           ? queue.requests.length
-          : queue.products.length + queue.requests.length;
+          : queue.requests.length;
   const searchable = total >= SEARCH_FROM;
   // A box that has gone (the queue got short) must not keep filtering.
   const words = searchable ? searchWords(q) : [];
@@ -76,23 +76,12 @@ export function PendingInbox(queue: Queue) {
     found = requests.length;
     list = <StaffRequests requests={requests} holder={queue.holder} />;
   } else {
-    const products = by(queue.products, productKey);
     const requests = by(queue.requests, personKey);
-    found = products.length + requests.length;
+    found = requests.length;
     list = (
-      <div className="flex flex-col gap-5">
-        {products.length ? (
-          <div className="flex flex-col gap-2">
-            <h3 className="micro text-muted">Products</h3>
-            <ProductQueue products={products} urls={queue.urls} />
-          </div>
-        ) : null}
-        {requests.length ? (
-          <div className="flex flex-col gap-2">
-            <h3 className="micro text-muted">New staff</h3>
-            <SentRequests requests={requests} />
-          </div>
-        ) : null}
+      <div className="flex flex-col gap-2">
+        <h3 className="micro text-muted">New staff</h3>
+        <SentRequests requests={requests} />
       </div>
     );
   }
@@ -103,7 +92,7 @@ export function PendingInbox(queue: Queue) {
         <SearchField
           name="pending-search"
           label="Search this list by name, SKU, Staff ID or department"
-          placeholder={queue.kind === 'products' ? 'Name or SKU…' : queue.kind === 'mine' ? 'Name, SKU or Staff ID…' : 'Name, Staff ID or department…'}
+          placeholder={queue.kind === 'products' ? 'Name or SKU…' : queue.kind === 'mine' ? 'Name or Staff ID…' : 'Name, Staff ID or department…'}
           value={q}
           onChange={setQ}
         />

@@ -36,8 +36,7 @@ const PUBLIC_APP_FILES = ['/manifest.webmanifest', '/owner/manifest.webmanifest'
  */
 type Gate = { prefix: string; roles: readonly string[]; permission?: readonly Permission[] };
 const ROLE_GATES: Gate[] = [
-  // Creating and bulk-importing products (prices) stays manage_products; the rest of /admin/products also admits manage_media.
-  { prefix: '/admin/products/new', roles: ['super_admin'], permission: ['manage_products'] },
+  // Bulk import stays manage_products; the rest of /admin/products also admits manage_media (who submit for approval, 039).
   { prefix: '/admin/products/import', roles: ['super_admin'], permission: ['manage_products'] },
   { prefix: '/admin/products', roles: ['super_admin'], permission: MEDIA_ACCESS },
   { prefix: '/admin/qr-studio', roles: ['super_admin'], permission: MEDIA_ACCESS },

@@ -1,14 +1,16 @@
-// Product publish states (public.products.publish_status, migration 018). Client-safe.
-// Only PUBLISHED and active products reach the catalogue; the others wait on the Pending page.
+// Product publish states (public.products.publish_status, migrations 018 and 039). Client-safe.
+// Only PUBLISHED and active products reach the catalogue; the others wait on the Pending page (REJECTED ones stay off it).
 
-export const PUBLISH_STATUSES = ['PUBLISHED', 'PENDING_MEDIA', 'PENDING_PRICING', 'CHANGES_REQUESTED'] as const;
+export const PUBLISH_STATUSES = ['PUBLISHED', 'PENDING_MEDIA', 'PENDING_PRICING', 'CHANGES_REQUESTED', 'PENDING_APPROVAL', 'REJECTED'] as const;
 export type PublishStatus = (typeof PUBLISH_STATUSES)[number];
 
 export const PUBLISH_LABEL: Record<PublishStatus, string> = {
   PUBLISHED: 'Live',
   PENDING_MEDIA: 'Needs photos',
   PENDING_PRICING: 'Needs pricing',
-  CHANGES_REQUESTED: 'Sent back',
+  CHANGES_REQUESTED: 'Changes requested',
+  PENDING_APPROVAL: 'Awaiting approval',
+  REJECTED: 'Rejected',
 };
 
 export const PUBLISH_DOT: Record<PublishStatus, string> = {
@@ -16,4 +18,6 @@ export const PUBLISH_DOT: Record<PublishStatus, string> = {
   PENDING_MEDIA: 'bg-gold',
   PENDING_PRICING: 'bg-gold',
   CHANGES_REQUESTED: 'bg-danger',
+  PENDING_APPROVAL: 'bg-gold',
+  REJECTED: 'bg-danger',
 };

@@ -204,7 +204,7 @@ alter table public.products add column if not exists review_note text;
 
 alter table public.products drop constraint if exists products_publish_status_check;
 alter table public.products add constraint products_publish_status_check
-  check (publish_status in ('PUBLISHED','PENDING_MEDIA','PENDING_PRICING','CHANGES_REQUESTED'));
+  check (publish_status in ('PUBLISHED','PENDING_MEDIA','PENDING_PRICING','CHANGES_REQUESTED','PENDING_APPROVAL','REJECTED'));
 alter table public.products drop constraint if exists products_review_note_length;
 alter table public.products add constraint products_review_note_length
   check (review_note is null or length(review_note) <= 500);

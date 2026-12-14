@@ -27,7 +27,10 @@ const STATUSES = [
   { slug: 'all', label: 'All', test: () => true },
   { slug: 'published', label: 'Published', test: (p: ProductListRow) => p.publish_status === 'PUBLISHED' && p.is_active },
   { slug: 'pending-photos', label: 'Pending photos', test: (p: ProductListRow) => p.publish_status === 'PENDING_MEDIA' },
-  { slug: 'pending-pricing', label: 'Pending pricing', test: (p: ProductListRow) => p.publish_status === 'PENDING_PRICING' || p.publish_status === 'CHANGES_REQUESTED' },
+  { slug: 'awaiting-approval', label: 'Awaiting approval', test: (p: ProductListRow) => p.publish_status === 'PENDING_APPROVAL' },
+  { slug: 'changes-requested', label: 'Changes requested', test: (p: ProductListRow) => p.publish_status === 'CHANGES_REQUESTED' },
+  { slug: 'pending-pricing', label: 'Pending pricing', test: (p: ProductListRow) => p.publish_status === 'PENDING_PRICING' },
+  { slug: 'rejected', label: 'Rejected', test: (p: ProductListRow) => p.publish_status === 'REJECTED' },
   { slug: 'missing-photos', label: 'Missing photos', test: (p: ProductListRow) => p.colours === 0 || p.uncovered > 0 },
   // Waiting products are saved switched off; "Inactive" means a live one that somebody hid.
   { slug: 'inactive', label: 'Inactive', test: (p: ProductListRow) => p.publish_status === 'PUBLISHED' && !p.is_active },
@@ -86,7 +89,7 @@ export function ProductsManagerView({ rows, full }: { rows: ProductListRow[]; fu
   }, [rows, deferredQ, brand, inCategory, status]);
 
   // A pill stays while it has products at all, or is part of this person's job.
-  const relevant: StatusSlug[] = full ? ['all', 'published', 'pending-photos', 'pending-pricing'] : ['all', 'published', 'pending-photos', 'missing-photos'];
+  const relevant: StatusSlug[] = full ? ['all', 'published', 'awaiting-approval', 'pending-photos'] : ['all', 'published', 'awaiting-approval', 'pending-photos', 'missing-photos'];
   const statusOptions = STATUSES.filter((s) => s.slug === status || relevant.includes(s.slug) || rows.some(s.test)).map((s) => s.label);
   const statusLabel = (STATUSES.find((s) => s.slug === status) ?? STATUSES[0]).label;
 

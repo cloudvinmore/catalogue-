@@ -13,8 +13,9 @@ export const metadata: Metadata = { title: 'Products' };
 export const dynamic = 'force-dynamic';
 
 /**
- * Owner and catalogue editors (manage_products, which always comes with dealer price) get everything. Graphics (manage_media
- * only) gets a price-free list, the photo editor and "New product draft": no import and no prices of any kind.
+ * Owner and catalogue editors (manage_products, which always comes with dealer price) get everything. Media-only people
+ * (Graphics, Digital Marketing) get a price-free list, the photo editor and "Submit new product", which a Manager approves
+ * before it is live (039): no import and no direct publishing.
  */
 export default async function ProductsPage() {
   const profile = await requirePermission(MEDIA_ACCESS);
@@ -45,8 +46,8 @@ export default async function ProductsPage() {
               Bulk import
             </Link>
           ) : null}
-          <Link href={full ? '/admin/products/new' : '/admin/products/draft'} className={buttonVariants()}>
-            <Plus /> {full ? 'Add product' : 'New product draft'}
+          <Link href="/admin/products/new" className={buttonVariants()}>
+            <Plus aria-hidden /> {full ? 'Add product' : 'Submit new product'}
           </Link>
         </div>
       </div>
@@ -66,13 +67,13 @@ export default async function ProductsPage() {
                 </Link>
               </>
             ) : (
-              <Link href="/admin/products/draft" className={buttonVariants()}>
-                <Plus aria-hidden /> New product draft
+              <Link href="/admin/products/new" className={buttonVariants()}>
+                <Plus aria-hidden /> Submit new product
               </Link>
             )
           }
         >
-          {full ? 'Add one at a time, or upload the Excel template to add many at once.' : 'Start a draft with photos and details; a manager adds the price.'}
+          {full ? 'Add one at a time, or upload the Excel template to add many at once.' : 'Add the photos, details and prices; a Manager approves it before it shows in the catalogue.'}
         </EmptyState>
       ) : (
         <ProductsManagerView rows={rows} full={full} />

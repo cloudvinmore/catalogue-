@@ -199,3 +199,10 @@ Work top to bottom. Tick each box on the real project, not on `dev:local`.
 
 ## Migration 027 (Accounts verify, Send to Warehouse)
 Run `supabase/migrations/027_accounts_verify_send_to_warehouse.sql` (or the regenerated `cloud_setup/03`) as one query, after 026. Then sign in as IN1037: Home shows "payments waiting for Accounts verification", `/orders` opens on Payments to Verify, and each pending advance has "Verify & Send to Warehouse".
+
+## Migration 039 (product approval gate)
+Run `supabase/migrations/039_product_approval_gate.sql` as one query, after 038 and **before** deploying the app that goes with it. The last row reads `approval_guard_triggers_expect_2 = 2`. Run it again after re-running 013, 018, 026 or 036.
+
+What changes for people: Digital Marketing and Graphics now submit products with prices for approval (Products > Submit new product) and ask for price or detail changes on live products; their photo and colour edits still save straight away. Managers with `manage_products` and the owner approve on Pending > Product Approvals. Check that the Sales Manager has `manage_products`, or only the owner can approve.
+
+Check after deploy: submit a product as Digital Marketing, confirm it is not in the catalogue or search, approve it as the manager, confirm it now is.

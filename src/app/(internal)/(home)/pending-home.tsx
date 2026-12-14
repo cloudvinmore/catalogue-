@@ -26,8 +26,8 @@ export function PendingBanner({ counts }: { counts: PendingCounts }) {
           <p className="mt-0.5 text-[13px] text-pretty text-ink-2">{pendingSummary(counts).join(' · ')}</p>
         </div>
       </div>
-      <Link href="/pending" className={cn(buttonVariants(), 'sm:shrink-0')}>
-        Open Pending <ArrowRight aria-hidden />
+      <Link href={counts.productApprovals ? '/pending?tab=approvals' : '/pending'} className={cn(buttonVariants(), 'sm:shrink-0')}>
+        {counts.productApprovals ? 'Review now' : 'Open Pending'} <ArrowRight aria-hidden />
       </Link>
     </section>
   );
@@ -54,7 +54,7 @@ export function BlockedSignInsBanner({ count, mode }: { count: number; mode: 'of
 export function GraphicsCards({ waiting }: { waiting: number }) {
   const jobs = [
     { href: '/pending', label: 'Pending Queue', note: waiting ? `${waiting} waiting` : 'Nothing waiting', icon: Inbox },
-    { href: '/admin/products', label: 'Product Photos & Details', note: 'Photos, details, new drafts', icon: Boxes },
+    { href: '/admin/products', label: 'Product Photos & Details', note: 'Photos, prices, new products', icon: Boxes },
     { href: '/admin/products/banners', label: 'Hero Banners', note: 'Photos and videos on Home', icon: ImageIcon },
     { href: '/admin/staff-media', label: 'Staff Photos & IDs', note: 'Portraits, cards, dealer logos', icon: IdCard },
   ];

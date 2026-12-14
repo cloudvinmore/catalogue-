@@ -153,7 +153,6 @@ export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Per
   { prefix: '/customers', need: 'manage_customers' },
   { prefix: '/orders', need: 'create_orders' },
   { prefix: '/complaints', need: 'manage_customers' },
-  { prefix: '/admin/products/new', need: 'manage_products' },
   { prefix: '/admin/products/import', need: 'manage_products' },
   { prefix: '/admin/products', need: MEDIA_ACCESS },
   { prefix: '/admin/qr-studio', need: MEDIA_ACCESS },

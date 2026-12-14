@@ -13,10 +13,11 @@ import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SkeletonListPanel } from '@/components/ui/skeleton';
-import { MEDIA_ACCESS, canAccess, pendingTabs, type PendingTab, type RequestRole } from '@/lib/auth/permissions';
+import { MEDIA_ACCESS, canAccess, canSubmitStaffRequests, pendingTabs, type PendingTab, type RequestRole } from '@/lib/auth/permissions';
 import { requireSession } from '@/lib/auth/session';
-import { awaitsPhotos, getPendingCounts } from '@/lib/pending';
+import { awaitsGraphics, awaitsPhotos, getPendingCounts } from '@/lib/pending';
 import type { PendingCounts } from '@/lib/pending-shared';
+import { listApprovals } from '@/lib/product-approvals';
 import { listMissingDetails, listProductsForMedia, signImagePaths, type MediaListItem } from '@/lib/products';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
 import { signMediaPaths } from '@/lib/storage-urls';
@@ -25,7 +26,9 @@ import type { SessionProfile, UserRole } from '@/lib/types';
 import { ROLE_LABEL } from '@/lib/types';
 import { DealerLogos } from '../admin/staff-media/dealer-logos';
 import type { MediaStaff } from '../admin/staff-media/staff-media-view';
+import { ApprovalQueue } from './approval-queue';
 import { DealerQueue } from './dealer-queue';
+import { MySubmissions, type OwnUpdate } from './my-submissions';
 import { PendingInbox, type SentStaffRequest } from './pending-inbox';
 import type { PendingStaffRequest } from './staff-requests';
 
@@ -33,6 +36,7 @@ export const metadata: Metadata = { title: 'Pending' };
 export const dynamic = 'force-dynamic';
 
 const TAB: Record<PendingTab, { label: string; heading: string; count: (c: PendingCounts) => number }> = {
+  approvals: { label: 'Product Approvals', heading: 'Product Approvals', count: (c) => c.productApprovals },
   photos: { label: 'Needs Photos', heading: 'Waiting for Photos', count: (c) => c.productsNeedMedia + c.dealerLogos },
   pricing: { label: 'To Price', heading: 'Products Awaiting Pricing', count: (c) => c.productsNeedPricing },
   'staff-photo': { label: 'Staff Photos', heading: 'Staff Awaiting ID Photo', count: (c) => c.staffNeedPhoto },
@@ -46,13 +50,15 @@ const TAB: Record<PendingTab, { label: string; heading: string; count: (c: Pendi
 
 /**
  * Everything waiting for this person, one queue per tab. The tabs follow the person's rights (pendingTabs, mirrored by the
- * database functions each queue reads through). No queue selects a price.
+ * database functions each queue reads through). Only the approvals queue (manage_products) selects a price.
  */
 export default async function PendingPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const [profile, { tab: asked }] = await Promise.all([requireSession(), searchParams]);
-  const tabs = pendingTabs(profile);
-  if (!tabs.length) redirect('/?denied=1');
+  const allowed = pendingTabs(profile);
+  if (!allowed.length) redirect('/?denied=1');
   const counts = await getPendingCounts(profile);
+  // Pricing a price-free draft is rare since 039: its tab shows only while something waits there.
+  const tabs = allowed.filter((t) => t !== 'pricing' || counts.productsNeedPricing > 0 || asked === 'pricing');
   const tab = tabs.find((t) => t === asked) ?? tabs.find((t) => TAB[t].count(counts) > 0) ?? tabs[0];
 
   return (
@@ -99,6 +105,11 @@ async function productList(filter: (p: MediaListItem) => boolean, pendingOnly = 
 
 // Each PendingInbox is keyed by tab: a search typed on one tab does not follow to the next.
 async function Queue({ tab, profile }: { tab: PendingTab; profile: SessionProfile }) {
+  if (tab === 'approvals') {
+    const { rows, urls } = await listApprovals();
+    return rows.length ? <ApprovalQueue rows={rows} urls={urls} /> : <Done title="No product is waiting for approval">Products and price changes sent for approval appear here.</Done>;
+  }
+
   if (tab === 'photos') {
     const [{ products, urls }, firms] = await Promise.all([productList(awaitsPhotos), listDealerBranding()]);
     const logos = await withLogoUrls((firms ?? []).filter(needsLogo));
@@ -140,7 +151,11 @@ async function Queue({ tab, profile }: { tab: PendingTab; profile: SessionProfil
     const { products, urls } = await productList((p) => missing.has(p.id), false);
     return products.length ? (
       <div className="flex flex-col gap-2">
-        <p className="text-sm text-muted">Already in the catalogue. Open one to add its colour photos, MOQ, packing or availability.</p>
+        <p className="text-sm text-muted">
+          {canAccess(profile, 'manage_products')
+            ? 'Already in the catalogue. Open one to add its colour photos, MOQ, packing or availability.'
+            : 'Already in the catalogue. Open one to add colour photos, or to send MOQ, packing and availability for Manager approval.'}
+        </p>
         <PendingInbox key={tab} kind="products" products={products.map((p) => ({ ...p, missing: missing.get(p.id) }))} urls={urls} />
       </div>
     ) : (
@@ -152,7 +167,7 @@ async function Queue({ tab, profile }: { tab: PendingTab; profile: SessionProfil
     const canMediaProducts = profile.role === 'super_admin' || canAccess(profile, MEDIA_ACCESS);
     const supabase = await createClient();
     const [{ products, urls }, teamRes] = await Promise.all([
-      canMediaProducts ? productList(awaitsPhotos) : Promise.resolve({ products: [] as MediaListItem[], urls: {} as Record<string, string> }),
+      canMediaProducts ? productList(awaitsGraphics) : Promise.resolve({ products: [] as MediaListItem[], urls: {} as Record<string, string> }),
       profile.role === 'manager'
         ? supabase
             .from('profiles')
@@ -231,7 +246,7 @@ async function Queue({ tab, profile }: { tab: PendingTab; profile: SessionProfil
     );
   }
 
-  return <MySubmissions userId={profile.id} />;
+  return <Mine profile={profile} />;
 }
 
 /** Requests waiting for approval. RLS already limits a manager to their own; the filter says the same thing. */
@@ -271,34 +286,48 @@ async function staffRequests(managerId: string | null): Promise<PendingStaffRequ
   }));
 }
 
-/** What this person sent: product drafts and new-staff requests, with where each one stands. */
-async function MySubmissions({ userId }: { userId: string }) {
+/** What this person sent: products, price or detail requests and new-staff requests, with where each one stands. */
+async function Mine({ profile }: { profile: SessionProfile }) {
   const supabase = await createClient();
-  const [{ products, urls }, { data: requests }] = await Promise.all([
-    productList((p) => p.submitted_by === userId, false),
+  const canProducts = profile.role === 'super_admin' || canAccess(profile, MEDIA_ACCESS);
+  const canStaff = canSubmitStaffRequests(profile);
+  const [all, updatesRes, { data: requests }] = await Promise.all([
+    canProducts ? listProductsForMedia({ pendingOnly: false }) : Promise.resolve([] as MediaListItem[]),
+    supabase
+      .from('product_update_requests')
+      .select('id, product_id, status, review_note, created_at')
+      .eq('submitted_by', profile.id)
+      .order('created_at', { ascending: false })
+      .limit(20),
     supabase
       .from('staff_requests')
       .select('id, employee_code, full_name, department, target_role, status, review_note')
-      .eq('submitted_by', userId)
+      .eq('submitted_by', profile.id)
       .order('created_at', { ascending: false })
       .limit(30),
   ]);
+  const products = all.filter((p) => p.submitted_by === profile.id);
+  const updates = (updatesRes.data ?? []) as OwnUpdate[];
+  const urls = await signImagePaths(products.flatMap((p) => (p.hero_path ? [p.hero_path] : [])));
+  const nothing = !products.length && !updates.length && !requests?.length;
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap gap-2">
-        <Link href="/admin/products/draft" className={buttonVariants({ variant: 'outline' })}>
-          <Plus aria-hidden /> New product draft
-        </Link>
-        <Link href="/admin/staff-media" className={buttonVariants({ variant: 'outline' })}>
-          <Plus aria-hidden /> New staff request
-        </Link>
+        {canProducts ? (
+          <Link href="/admin/products/new" className={buttonVariants({ variant: 'outline' })}>
+            <Plus aria-hidden /> Submit new product
+          </Link>
+        ) : null}
+        {canStaff ? (
+          <Link href="/admin/staff-media" className={buttonVariants({ variant: 'outline' })}>
+            <Plus aria-hidden /> New staff request
+          </Link>
+        ) : null}
       </div>
-      {!products.length && !requests?.length ? (
-        <Done title="Nothing sent yet">Product drafts and new staff you send for approval are listed here.</Done>
-      ) : (
-        <PendingInbox key="mine" kind="mine" products={products} urls={urls} requests={(requests ?? []) as SentStaffRequest[]} />
-      )}
+      {nothing ? <Done title="Nothing sent yet">What you send for approval is listed here with where it stands.</Done> : null}
+      <MySubmissions products={products} urls={urls} updates={updates} names={new Map(all.map((p) => [p.id, p]))} />
+      {requests?.length ? <PendingInbox key="mine" kind="mine" requests={requests as SentStaffRequest[]} /> : null}
     </div>
   );
 }

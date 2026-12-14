@@ -17,7 +17,9 @@ import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
 import { BRANDS } from '@/lib/types';
 import { GST_RATES, emptySpecs, productSchema, type ProductData, type ProductInput } from '@/lib/validation/product';
 import type { PublishStatus } from '@/lib/publish';
-import { deleteProduct, discardUploads, saveProduct } from './actions';
+import { deleteProduct, discardUploads, saveProduct, submitProductForApproval } from './actions';
+import { SENT_FOR_APPROVAL } from './approval-copy';
+import { PriceWarning } from './price-warning';
 import { ActionBar, CancelButton } from './action-bar';
 import { ColourCard } from './colour-card';
 import { CoreFields, DetailFields, EntryPanel, EntrySection, TagsField, useFieldError } from './details-fields';
@@ -54,11 +56,15 @@ type Props = {
   categorySuggestions: string[];
   signedUrls: Record<string, string>;
   status?: PublishStatus;
+  /** `approval` (039): for people who cannot publish. Everything is entered, prices included, and sent to a Manager. */
+  mode?: 'direct' | 'approval';
+  backHref?: string;
 };
 
 /**
- * Full product editor (prices included, manage_products only). A new product without photos goes to Graphics: it is saved
- * as PENDING_MEDIA, hidden, and goes live when they add one. `status` is the stored state of an existing product.
+ * Full product editor, prices included. Direct (manage_products): a new product without photos goes to Graphics, saved as
+ * PENDING_MEDIA, hidden, and goes live when they add one. Approval (media-only, e.g. Digital Marketing): the same fields,
+ * saved hidden as PENDING_APPROVAL; nothing here can publish. `status` is the stored state of an existing product.
  */
 export function ProductForm(props: Props) {
   // A new round remounts the editor: the one reliable way to clear every box, photo strip and draft at once.
@@ -69,9 +75,17 @@ export function ProductForm(props: Props) {
     <>
       {added ? (
         <p role="status" className="rounded-card border border-line bg-surface px-4 py-3 text-sm">
-          <span className="font-semibold text-ok">Saved {added.name}.</span>{' '}
-          {added.status === 'PENDING_MEDIA' ? 'It is waiting for photos in Pending.' : 'It is live in the catalogue.'}{' '}
-          <Link href={`/admin/products/${added.id}`} className="hit-44 font-semibold underline underline-offset-4">
+          {added.status === 'PENDING_APPROVAL' ? (
+            <>
+              <span className="font-semibold text-ok">{added.name}.</span> {SENT_FOR_APPROVAL}{' '}
+            </>
+          ) : (
+            <>
+              <span className="font-semibold text-ok">Saved {added.name}.</span>{' '}
+              {added.status === 'PENDING_MEDIA' ? 'It is waiting for photos in Pending.' : 'It is live in the catalogue.'}{' '}
+            </>
+          )}
+          <Link href={added.status === 'PENDING_APPROVAL' ? `/pending/products/${added.id}` : `/admin/products/${added.id}`} className="hit-44 font-semibold underline underline-offset-4">
             Open it
           </Link>
         </p>
@@ -97,6 +111,8 @@ function ProductEditor({
   categorySuggestions,
   signedUrls,
   status,
+  mode = 'direct',
+  backHref = '/admin/products',
   seed,
   onRestart,
   onAnother,
@@ -122,6 +138,7 @@ function ProductEditor({
   const { control, handleSubmit, setValue, getValues, watch } = form;
   const variants = useFieldArray({ control, name: 'variants', keyName: 'key' });
   const isNew = !initial?.id;
+  const approval = mode === 'approval';
   const waiting = !!status && status !== 'PUBLISHED';
   const autoSku = useAutoSku(form, { product: isNew });
 
@@ -156,6 +173,23 @@ function ProductEditor({
       if (formRef.current?.querySelector('[data-uploading]')) return setServerError('Photos are still uploading. Save again in a moment.');
       const publish_status = intent.current;
       const another = again.current;
+      const carryOn = (added: Added) => {
+        const v = getValues();
+        onAnother({ brand: v.brand, sub_brand: v.sub_brand, categories: v.categories, gst_rate: v.gst_rate, pieces_per_set: v.pieces_per_set }, added);
+      };
+      if (approval) {
+        if (!data.variants.some((v) => v.is_active && v.images.length)) return setServerError('Add at least one photo before sending.');
+        return startSave(async () => {
+          const res = await submitProductForApproval(data);
+          if (!res.ok) return setServerError(res.error);
+          uploadedThisSession.current = [];
+          draft.done();
+          refreshPendingCounts();
+          showFlash(SENT_FOR_APPROVAL);
+          if (another) return carryOn({ id: res.data.id, name: data.name, status: 'PENDING_APPROVAL' });
+          router.push('/pending?tab=mine');
+        });
+      }
       startSave(async () => {
         const res = await saveProduct({ ...data, publish_status });
         if (!res.ok) return setServerError(res.error);
@@ -163,12 +197,8 @@ function ProductEditor({
         draft.done();
         refreshPendingCounts();
         if (another) {
-          const v = getValues();
           showFlash(`Saved ${data.name}`);
-          return onAnother(
-            { brand: v.brand, sub_brand: v.sub_brand, categories: v.categories, gst_rate: v.gst_rate, pieces_per_set: v.pieces_per_set },
-            { id: res.data.id, name: data.name, status: res.data.status },
-          );
+          return carryOn({ id: res.data.id, name: data.name, status: res.data.status });
         }
         // A waiting product's switch is off only because it was waiting. The form keeps its first values across a refresh,
         // so without this the next "Save product" would hide the product that has just gone live.
@@ -216,7 +246,7 @@ function ProductEditor({
 
   async function cancel() {
     if (uploadedThisSession.current.length) await discardUploads(uploadedThisSession.current);
-    router.push('/admin/products');
+    router.push(backHref);
   }
 
   function remove_() {
@@ -278,23 +308,28 @@ function ProductEditor({
             </EntrySection>
           </EntryPanel>
 
-          <Visibility
-            isNew={isNew}
-            waiting={waiting}
-            saving={saving}
-            onSendForPhotos={() => {
-              requestSave('PENDING_MEDIA', false);
-              formRef.current?.requestSubmit();
-            }}
-          />
+          {approval ? (
+            <Alert>A Manager checks every detail and price before this shows in the catalogue.</Alert>
+          ) : (
+            <Visibility
+              isNew={isNew}
+              waiting={waiting}
+              saving={saving}
+              onSendForPhotos={() => {
+                requestSave('PENDING_MEDIA', false);
+                formRef.current?.requestSubmit();
+              }}
+            />
+          )}
 
-          {initial?.id ? (
+          {initial?.id && !approval ? (
             <Button variant="ghost" className="self-start text-danger" disabled={saving} onClick={remove_}>
               <Trash2 /> Delete product
             </Button>
           ) : null}
 
           <SaveBar
+            approval={approval}
             isNew={isNew}
             waiting={waiting}
             saving={saving}
@@ -338,11 +373,11 @@ const PricingFields = memo(function PricingFields() {
   const pieces = useFieldError('pieces_per_set');
   return (
     <>
-      <div className="grid grid-cols-3 items-start gap-3">
-        <Field label="MRP ₹" htmlFor="mrp_price" error={mrp}>
+      <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-3">
+        <Field label="MRP ₹ (incl. GST)" htmlFor="mrp_price" error={mrp}>
           <Input id="mrp_price" type="number" inputMode="decimal" step="0.01" min="0" onWheel={noWheel} className="px-3 tabular-nums" aria-invalid={!!mrp} {...register('mrp_price', { valueAsNumber: true })} />
         </Field>
-        <Field label="DP ₹" htmlFor="dp_price" error={dp}>
+        <Field label="DP ₹ (+ GST)" htmlFor="dp_price" error={dp}>
           <Input id="dp_price" type="number" inputMode="decimal" step="0.01" min="0" onWheel={noWheel} className="px-3 tabular-nums" aria-invalid={!!dp} {...register('dp_price', { valueAsNumber: true })} />
         </Field>
         <Field label="GST %" htmlFor="gst_rate" error={gst}>
@@ -355,6 +390,7 @@ const PricingFields = memo(function PricingFields() {
           </Select>
         </Field>
       </div>
+      <PriceWarning />
       <div className="grid items-start gap-4 sm:grid-cols-2">
         <Field label="Sub-brand" htmlFor="sub_brand" hint="Optional, e.g. Mango">
           <Input id="sub_brand" maxLength={60} {...register('sub_brand')} />
@@ -431,6 +467,7 @@ function Visibility({ isNew, waiting, saving, onSendForPhotos }: { isNew: boolea
 }
 
 function SaveBar({
+  approval,
   isNew,
   waiting,
   saving,
@@ -438,6 +475,7 @@ function SaveBar({
   onIntent,
   onCancel,
 }: {
+  approval: boolean;
   isNew: boolean;
   waiting: boolean;
   saving: boolean;
@@ -449,6 +487,22 @@ function SaveBar({
   const publish = waiting && hasPhoto;
   const forPhotos = isNew && !hasPhoto;
   const label = useBusyLabel(saving, 'Saving…', 'Save product');
+  const sending = useBusyLabel(saving, 'Sending…', 'Send for Manager Approval');
+  if (approval) {
+    return (
+      <ActionBar status={status ?? (hasPhoto ? null : <span className="text-muted">Add at least one photo first.</span>)}>
+        <Button type="submit" disabled={saving} onClick={() => onIntent(undefined, false)}>
+          {sending}
+        </Button>
+        {isNew ? (
+          <Button type="submit" variant="outline" className="max-sm:hidden" disabled={saving} onClick={() => onIntent(undefined, true)}>
+            Send &amp; add another
+          </Button>
+        ) : null}
+        <CancelButton onClick={onCancel} disabled={saving} />
+      </ActionBar>
+    );
+  }
   return (
     <ActionBar status={status}>
       <Button type="submit" disabled={saving} onClick={() => onIntent(publish || (isNew && hasPhoto) ? 'PUBLISHED' : forPhotos ? 'PENDING_MEDIA' : undefined, false)}>
