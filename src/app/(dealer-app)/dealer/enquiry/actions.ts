@@ -22,6 +22,8 @@ const Items = z
   .max(MAX_ENQUIRY_LINES, `A cart holds up to ${MAX_ENQUIRY_LINES} products.`);
 
 export type EnquirySent = {
+  /** The logged enquiry's id. */
+  id: string;
   target: 'SALESPERSON' | 'DEALER_OWNER';
   name: string | null;
   phone: string;
@@ -47,8 +49,8 @@ export async function sendDealerEnquiry(input: z.input<typeof Items>): Promise<A
     console.error('[dealer enquiry]', error.message);
     return { ok: false, error: 'Could not send that. Try again.' };
   }
-  const r = data as { target: EnquirySent['target']; name: string | null; phone: string; items: { name: string; sku: string; colour: string | null; qty: number }[] };
-  return { ok: true, data: { target: r.target, name: r.name, phone: r.phone, items: r.items.map((i) => ({ name: i.name, sku: i.sku, colour: i.colour, qty: i.qty })) } };
+  const r = data as { id: string; target: EnquirySent['target']; name: string | null; phone: string; items: { name: string; sku: string; colour: string | null; qty: number }[] };
+  return { ok: true, data: { id: r.id, target: r.target, name: r.name, phone: r.phone, items: r.items.map((i) => ({ name: i.name, sku: i.sku, colour: i.colour, qty: i.qty })) } };
 }
 
 const PhotoLines = z

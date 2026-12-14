@@ -79,7 +79,10 @@ export function EnquiryActions({ product, initialSku, sender, salespersonPhone, 
   };
   const send = () => {
     setError(null);
-    start(async () => setError(await logAndOpenWhatsApp([line()], sender)));
+    start(async () => {
+      const sent = await logAndOpenWhatsApp([line()], sender);
+      setError(sent.ok ? null : sent.error);
+    });
   };
 
   return (

@@ -707,3 +707,8 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Consent points shortened for phones; point 4 says "may lead to legal action", matching the agreement
 - [ ] Counsel / management: review the merged wording and confirm `LEGAL_ENTITY`
 - [ ] After deploy, on a real dealer phone: activate, open the agreement, Android back closes it with the tick kept, Print / Save PDF
+
+## Dealer cart empties on send, with recovery and "Recently sent" (2026-12-14, no SQL)
+- [x] Cart clears once WhatsApp has the enquiry; confirmation card (Open WhatsApp again, Restore to cart); price-free history of 10 (5 shown) with Send again / Add to cart; cleared on sign-in and sign-out
+- [x] Fixed: opening WhatsApp also sent the app page to wa.me (`window.open` with `noopener` always returns null)
+- [ ] After deploy, on a real dealer phone (Android and iPhone): send the cart, come back, restore; share with photos and close the sheet (cart stays)

@@ -261,7 +261,9 @@ Each action has one obvious home per viewport:
 - **Dealer cart** (`/dealer/enquiry`, price-free): Add to cart flashes "Added" (`ok`) and becomes a `QtyStepper` (44px, the
   number can be typed) with View cart beside it. The dock's Cart tab carries a `CountBadge` and bounces when something is added,
   on every screen. The cart page
-  is item cards and a sticky bar: Send, Share with photos.
+  is item cards and a sticky bar: Send, Share with photos. Once WhatsApp has the enquiry the cart empties and a card takes its
+  place ("Sent to <name>": Open WhatsApp again, Restore to cart). Below, **Recently sent** is one panel with hairline rows (time,
+  items, Send again, Add to cart): a record of messages, never an order or stock status.
 
 ### Partner onboarding (`/dealer/join/<code>`, `/dealer/login`, `/dealer/activate`, `/dealer/terms`)
 A private invitation, not a form on a system. Dealers read **Partner ID** and **Verification code**, never token, session or

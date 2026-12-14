@@ -9,13 +9,16 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { SkeletonListPanel } from '@/components/ui/skeleton';
 import { logAndOpenWhatsApp, type EnquirySender } from '@/components/dealer/enquiry-send';
 import { QtyStepper } from '@/components/dealer/qty-stepper';
+import { RecentlySent, SentCard } from '@/components/dealer/sent-enquiries';
 import { cartPieces, removeCartLine, setCartQty, useCartLines, useHydrated } from '@/components/dealer/use-cart';
-import { usePhotoShare } from '@/components/dealer/use-photo-share';
+import { usePhotoShare, type HandedOff } from '@/components/dealer/use-photo-share';
+import { useJustSent, useSentEnquiries } from '@/components/dealer/use-sent';
 import { SETTLE } from '@/components/motion/presets';
 import { dealerCartDetails, dealerEnquiryPhotos } from '@/app/(dealer-app)/dealer/enquiry/actions';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
 import type { DealerLineDetail } from '@/lib/dealer/catalogue';
-import { clearEnquiry, lineKey, type EnquiryLine } from '@/lib/dealer/enquiry-storage';
+import { clearEnquiry, lineKey, readEnquiry, writeEnquiry, type EnquiryLine } from '@/lib/dealer/enquiry-storage';
+import { dismissJustSent, recordSent } from '@/lib/dealer/sent-storage';
 import { canShareFiles, photoFile, SHARE_MAX_PHOTOS, summaryCardFile } from '@/lib/dealer/share-files';
 import { fetchLookbookPdf } from '@/lib/lookbook-client';
 import { LOOKBOOK_MAX_PRODUCTS } from '@/lib/lookbook-shared';
@@ -58,9 +61,17 @@ function useRowDetails(lines: EnquiryLine[]) {
   return details;
 }
 
+/** WhatsApp has the enquiry: take those lines out of the cart and keep a price-free record to bring them back from. */
+function moveToSent({ id, recipientName, text, phone, lines }: HandedOff) {
+  const gone = new Set(lines.map(lineKey));
+  writeEnquiry(readEnquiry().filter((l) => !gone.has(lineKey(l))));
+  recordSent({ id, sentAt: new Date().toISOString(), recipientName, items: lines }, { justSent: { phone, text } });
+  window.scrollTo({ top: 0 }); // the confirmation is at the top, and the tap was usually at the bottom
+}
+
 /**
  * The dealer's cart: change quantities, send it on WhatsApp with or without photos (logged first), or download it as a
- * price-free lookbook. No prices, no checkout.
+ * price-free lookbook. A sent cart empties, and can be restored or sent again from the list below. No prices, no checkout.
  */
 export function EnquiryList({ sender, isOwner }: Props) {
   const hydrated = useHydrated();
@@ -69,7 +80,16 @@ export function EnquiryList({ sender, isOwner }: Props) {
   const [pending, start] = useTransition();
   const [pdfBusy, setPdfBusy] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
-  const [note, setNote] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const history = useSentEnquiries();
+  const message = useJustSent();
+  const justSent = history.find((s) => s.id === message?.id) ?? null;
+  const confirmation = hydrated && lines.length === 0 ? justSent : null;
+
+  // The card says the cart was cleared: once something is in it again, the card is over for good.
+  useEffect(() => {
+    if (lines.length && message) dismissJustSent();
+  }, [lines.length, message]);
 
   const photo = usePhotoShare({
     key: lines.map((l) => `${lineKey(l)}:${l.qty}`).join('|'),
@@ -78,17 +98,20 @@ export function EnquiryList({ sender, isOwner }: Props) {
     sender,
     loadPhotos: () => listPhotos(lines),
     toFiles: (photos) => listFiles(sender.firm, lines, photos),
+    onSent: moveToSent,
   });
 
   const send = () =>
     start(async () => {
-      setNote(null);
-      const error = await logAndOpenWhatsApp(lines, sender);
-      setNote(error ? { tone: 'error', text: error } : { tone: 'ok', text: 'Opened WhatsApp. Your cart stays here until you clear it.' });
+      setError(null);
+      const sent = await logAndOpenWhatsApp(lines, sender);
+      if (!sent.ok) return setError(sent.error);
+      photo.forget();
+      moveToSent({ ...sent, lines });
     });
 
   const lookbook = async () => {
-    setNote(null);
+    setError(null);
     setPdfBusy(true);
     try {
       const productIds = [...new Set(lines.map((l) => l.productId))].slice(0, LOOKBOOK_MAX_PRODUCTS);
@@ -100,7 +123,7 @@ export function EnquiryList({ sender, isOwner }: Props) {
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch (e) {
-      setNote({ tone: 'error', text: e instanceof Error ? e.message : 'Could not build the lookbook.' });
+      setError(e instanceof Error ? e.message : 'Could not build the lookbook.');
     } finally {
       setPdfBusy(false);
     }
@@ -133,15 +156,21 @@ export function EnquiryList({ sender, isOwner }: Props) {
           <Button variant="ghost" onClick={() => setConfirmClear(false)}>
             Keep cart
           </Button>
-          <Button variant="destructive" onClick={() => (clearEnquiry(), setConfirmClear(false), setNote(null))}>
+          <Button variant="destructive" onClick={() => (clearEnquiry(), setConfirmClear(false), setError(null))}>
             Clear all
           </Button>
         </div>
       ) : null}
 
+      {/* Always in the page, so a screen reader hears the cart being sent. */}
+      <p role="status" className="sr-only">
+        {confirmation ? 'Sent. Your cart has been cleared.' : ''}
+      </p>
+      {confirmation && message ? <SentCard entry={confirmation} message={message} isOwner={isOwner} /> : null}
+
       {!hydrated ? (
         <SkeletonListPanel rows={3} thumb />
-      ) : lines.length === 0 ? (
+      ) : confirmation ? null : lines.length === 0 ? (
         <EmptyState
           icon={<ShoppingBag />}
           title="Your cart is empty"
@@ -183,13 +212,13 @@ export function EnquiryList({ sender, isOwner }: Props) {
                 {photo.error}
               </p>
             ) : null}
-            {note ? (
-              <p role={note.tone === 'error' ? 'alert' : 'status'} className={note.tone === 'error' ? 'px-1 text-sm text-danger' : 'px-1 text-sm text-ink-2'}>
-                {note.text}
+            {error ? (
+              <p role="alert" className="px-1 text-sm text-danger">
+                {error}
               </p>
             ) : null}
             {photo.textLink ? (
-              <a href={photo.textLink} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center px-1 text-sm font-semibold text-primary">
+              <a href={photo.textLink} onClick={photo.textSent} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center px-1 text-sm font-semibold text-primary">
                 Message missing in WhatsApp? Send the text
               </a>
             ) : null}
@@ -198,7 +227,7 @@ export function EnquiryList({ sender, isOwner }: Props) {
                 <MessageCircle aria-hidden /> {pending ? 'Sending…' : isOwner ? 'Send cart on WhatsApp' : 'Send cart to my owner'}
               </Button>
               {photo.supported ? (
-                <Button size="lg" variant="outline" onClick={() => (setNote(null), void photo.share())} disabled={photo.busy} className="sm:flex-1">
+                <Button size="lg" variant="outline" onClick={() => (setError(null), void photo.share())} disabled={photo.busy} className="sm:flex-1">
                   <Share2 aria-hidden /> {photo.busy ? 'Preparing…' : photo.needsTap ? 'Share now' : 'Share with photos'}
                 </Button>
               ) : null}
@@ -209,6 +238,9 @@ export function EnquiryList({ sender, isOwner }: Props) {
           </div>
         </>
       )}
+
+      {/* While the card is up, its own entry is left out of the list: one set of actions per enquiry. */}
+      {hydrated ? <RecentlySent entries={history.filter((s) => s.id !== confirmation?.id)} cart={lines} sender={sender} /> : null}
     </div>
   );
 }

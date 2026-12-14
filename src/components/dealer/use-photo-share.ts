@@ -1,14 +1,17 @@
 'use client';
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { logEnquiry, type EnquirySender } from '@/components/dealer/enquiry-send';
+import { logEnquiry, type EnquirySender, type LoggedEnquiry } from '@/components/dealer/enquiry-send';
 import type { EnquiryLine } from '@/lib/dealer/enquiry-storage';
 import { canShareFiles } from '@/lib/dealer/share-files';
 import { whatsappLink } from '@/lib/money';
 
 const noSubscribe = () => () => {};
 
-type Ready = { key: string; files: File[]; text: string; phone: string };
+/** An enquiry that has left the phone: what was logged, and the lines it was logged with. */
+export type HandedOff = LoggedEnquiry & { lines: EnquiryLine[] };
+
+type Ready = HandedOff & { key: string; files: File[] };
 
 type Options<T> = {
   /** Names what would be sent (products, colours, quantities): a change drops anything already prepared. */
@@ -20,6 +23,8 @@ type Options<T> = {
   loadPhotos: () => Promise<T>;
   /** Makes the files to share out of the fetched photos, at the tap. */
   toFiles: (photos: T) => File[] | Promise<File[]>;
+  /** The share sheet took the enquiry, or the dealer sent the text instead. Never called for a closed sheet. */
+  onSent?: (sent: HandedOff) => void;
 };
 
 /**
@@ -27,7 +32,7 @@ type Options<T> = {
  * the screen shows them, because a browser only opens the sheet shortly after a tap. Where the wait was still too long, the
  * button becomes "Share now" and the second tap sends what is ready, without logging again.
  */
-export function usePhotoShare<T>({ key, photoKey, lines, sender, loadPhotos, toFiles }: Options<T>) {
+export function usePhotoShare<T>({ key, photoKey, lines, sender, loadPhotos, toFiles, onSent }: Options<T>) {
   const supported = useSyncExternalStore(noSubscribe, () => canShareFiles(), () => false);
   const photos = useRef<{ key: string; promise: Promise<T> } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,7 +63,8 @@ export function usePhotoShare<T>({ key, photoKey, lines, sender, loadPhotos, toF
       await navigator.share({ files: r.files, text: r.text });
       setReady(null);
       setBlocked(false);
-      setSent(r);
+      setSent(onSent ? null : r); // a screen that takes over (the cart) offers its own way back to WhatsApp
+      onSent?.(r);
     } catch (e) {
       const name = e instanceof Error ? e.name : '';
       if (name === 'AbortError') return; // the sheet was closed: the next tap shares the same thing
@@ -81,7 +87,8 @@ export function usePhotoShare<T>({ key, photoKey, lines, sender, loadPhotos, toF
       }
       setReady(null);
       setBlocked(false);
-      const logged = await logEnquiry(lines(), sender);
+      const sending = lines();
+      const logged = await logEnquiry(sending, sender);
       if (!logged.ok) {
         setError(logged.error);
         return;
@@ -93,7 +100,7 @@ export function usePhotoShare<T>({ key, photoKey, lines, sender, loadPhotos, toF
         setError('Could not load the photo. Refresh the page and try again.');
         return;
       }
-      const next: Ready = { key, files: loaded, text: logged.text, phone: logged.phone };
+      const next: Ready = { ...logged, key, files: loaded, lines: sending };
       setReady(next);
       await open(next);
     } catch {
@@ -103,7 +110,24 @@ export function usePhotoShare<T>({ key, photoKey, lines, sender, loadPhotos, toF
     }
   };
 
+  /** Drops anything prepared or offered, once the enquiry has gone another way. */
+  const forget = () => {
+    setReady(null);
+    setBlocked(false);
+    setSent(null);
+    setError(null);
+  };
+
   return {
+    forget,
+    /** The dealer followed `textLink`. Waits a tick so the link is still on screen while the browser follows it. */
+    textSent: () => {
+      if (!sent || !onSent) return;
+      window.setTimeout(() => {
+        forget();
+        onSent(sent);
+      }, 0);
+    },
     supported,
     busy,
     error,
