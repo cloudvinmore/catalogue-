@@ -38,7 +38,8 @@ export default async function AccountPage() {
       <PasskeyManager userId={profile.id} items={(data ?? []) as PasskeyItem[]} remove={removePasskey} />
       <OwnPasswordForm username={profile.employee_code ?? ''} change={changeOwnPassword} note="Face ID and fingerprint keep working after a change." />
       {/* Staff app only. Not for the owner: the staff app opens the staff door when signed out, which refuses the owner. */}
-      {profile.role !== 'super_admin' ? (
+      {/* Not for INDFURN Team either: this page carries the Sales manifest, and their app installs from /ops/login. */}
+      {profile.role !== 'super_admin' && profile.role !== 'ops_staff' ? (
         <InstallAppButton variant="card" title="Install INDFURN App" description="Open the catalogue from your home screen, full screen, without the browser bar." />
       ) : null}
     </div>

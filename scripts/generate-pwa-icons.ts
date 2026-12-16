@@ -8,12 +8,13 @@
  *   public/icons/apple-touch-icon.png       180, staff, full bleed (iOS rounds it)
  *   public/icons/owner-192.png, owner-512.png, owner-maskable-512.png, owner-apple-touch-icon.png
  *   public/icons/partner-192.png, partner-512.png, partner-maskable-512.png, partner-apple-touch-icon.png   dealer app
+ *   public/icons/team-192.png, team-512.png, team-maskable-512.png, team-apple-touch-icon.png               INDFURN Team app
  *
  * The mark is an architectural "IF" monogram drawn from rectangles (no font needed) with a square full stop, the "." of the
  * indfurn. wordmark. Staff: Gallery Alabaster ground, carbon mark, brushed champagne stop. Owner: Obsidian Carbon ground,
  * Bone mark, champagne stop and a hairline mat, so the owner tells the two home-screen icons apart at a glance. Dealer app:
  * the same mark on warm ivory with a small italic "Partner" below it (the one piece of text: set in the machine's Georgia
- * when the PNGs are drawn, so look at them after re-running elsewhere).
+ * when the PNGs are drawn, so look at them after re-running elsewhere). Team app: the same mark in bone on deep slate.
  * Rendered with sharp (already installed with Next). Re-run after changing the colours below.
  */
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -25,6 +26,7 @@ type Palette = { ground: string; mark: string; stop: string; mat: string | null;
 const STAFF: Palette = { ground: '#F4F4F2', mark: '#161615', stop: '#A6895B', mat: '#161615', matOpacity: 0.14 };
 const OWNER: Palette = { ground: '#0D0E10', mark: '#F2F2EF', stop: '#C9AD7D', mat: '#F0EFEA', matOpacity: 0.36 };
 const PARTNER: Palette = { ground: '#F6EEDD', mark: '#2B2418', stop: '#A6895B', mat: '#2B2418', matOpacity: 0.14, cue: { text: 'Partner', fill: '#6E5A36' } };
+const TEAM: Palette = { ground: '#2F3B47', mark: '#F2F2EF', stop: '#C9AD7D', mat: '#F0EFEA', matOpacity: 0.22 };
 
 /**
  * One 512-unit icon. `rounded` gives the "any" icons soft corners (transparent outside); maskable and Apple icons are full bleed.
@@ -102,6 +104,10 @@ async function main() {
   await png(svg(PARTNER, { rounded: true }), 512, path.join(icons, 'partner-512.png'));
   await png(svg(PARTNER, { rounded: false, scale: 0.86, mat: false }), 512, path.join(icons, 'partner-maskable-512.png'));
   await png(partnerBleed, 180, path.join(icons, 'partner-apple-touch-icon.png'));
+  await png(svg(TEAM, { rounded: true }), 192, path.join(icons, 'team-192.png'));
+  await png(svg(TEAM, { rounded: true }), 512, path.join(icons, 'team-512.png'));
+  await png(svg(TEAM, { rounded: false, scale: 0.86, mat: false }), 512, path.join(icons, 'team-maskable-512.png'));
+  await png(svg(TEAM, { rounded: false }), 180, path.join(icons, 'team-apple-touch-icon.png'));
   // The small mark Android shows in the status bar beside an alert (040): white on nothing, only its shape is used.
   await png(BADGE, 96, path.join(icons, 'badge-96.png'));
 }

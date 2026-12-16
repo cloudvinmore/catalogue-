@@ -2,7 +2,7 @@ import type { PublishStatus } from '@/lib/publish';
 import type { PermissionSet } from '@/lib/auth/permissions';
 
 /** Owner → Managers → feature-controlled staff. Order = the order roles are offered in pickers. */
-export const INTERNAL_ROLES = ['super_admin', 'manager', 'sales_staff', 'marketing_staff'] as const;
+export const INTERNAL_ROLES = ['super_admin', 'manager', 'sales_staff', 'marketing_staff', 'ops_staff'] as const;
 /** Retired in Phase 1 (028): no sign-in and no rights. Kept so old records still read correctly. */
 export const RETIRED_ROLES = ['warehouse_staff', 'production_staff', 'accounts_staff', 'security_staff'] as const;
 export const DEALER_ROLES = ['dealer_owner', 'dealer_staff'] as const;
@@ -19,6 +19,7 @@ export const ROLE_LABEL: Record<UserRole, string> = {
   manager: 'Manager',
   sales_staff: 'Sales',
   marketing_staff: 'Digital Marketing',
+  ops_staff: 'Team',
   warehouse_staff: 'Warehouse (retired)',
   accounts_staff: 'Accounts (retired)',
   production_staff: 'Production (retired)',

@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { RotateCcw, X } from 'lucide-react';
+import { staffDoorFor } from '@/lib/auth/portal';
 import { DRAFT_FLAG, FLUSH_EVENT, clearDraft, loadDraft, purgeOtherUsers, saveDraft } from '@/lib/form-draft';
 import { SESSION_ENDED_EVENT } from '@/lib/net';
 import { safeNextPath } from '@/lib/utils';
@@ -12,7 +13,7 @@ const DraftOwner = createContext<string | null>(null);
  * Mounted once by the internal layout. Purges every other person's drafts DURING the first client render (before any child
  * form's effect can try to restore), then tells forms whose drafts they may read.
  */
-export function DraftKeeper({ userId, ownerDoor = false, children }: { userId: string; ownerDoor?: boolean; children: React.ReactNode }) {
+export function DraftKeeper({ userId, role, children }: { userId: string; role: string; children: React.ReactNode }) {
   // A 401 from any client request: keep the open forms, then sign in again (the owner at the owner door, never named to staff).
   useEffect(() => {
     let gone = false;
@@ -21,11 +22,12 @@ export function DraftKeeper({ userId, ownerDoor = false, children }: { userId: s
       gone = true;
       flushDrafts();
       const next = safeNextPath(window.location.pathname + window.location.search, '/');
-      window.location.assign(ownerDoor ? '/owner/login?expired=1' : next === '/' ? '/login?expired=1' : `/login?expired=1&next=${encodeURIComponent(next)}`);
+      const door = staffDoorFor(role);
+      window.location.assign(role === 'super_admin' ? '/owner/login?expired=1' : next === '/' ? `${door}?expired=1` : `${door}?expired=1&next=${encodeURIComponent(next)}`);
     };
     window.addEventListener(SESSION_ENDED_EVENT, ended);
     return () => window.removeEventListener(SESSION_ENDED_EVENT, ended);
-  }, [ownerDoor]);
+  }, [role]);
   useState(() => {
     if (typeof window !== 'undefined') {
       try {

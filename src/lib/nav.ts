@@ -1,8 +1,8 @@
 import { can } from '@/lib/auth/roles';
-import { MEDIA_ACCESS, canAccess, isPickupOnly, canApproveDealers, canManageStaffPhotos, canManageTeam, isDigitalMarketing, isGraphics, ownDealersOnly, pendingTabs, type Permission } from '@/lib/auth/permissions';
+import { MEDIA_ACCESS, canAccess, isPickupOnly, canApproveDealers, canManageStaffPhotos, canManageTeam, isDigitalMarketing, isGraphics, isOpsStaff, isShowroomClosed, ownDealersOnly, pendingTabs, type Permission } from '@/lib/auth/permissions';
 import type { SessionProfile } from '@/lib/types';
 
-export type IconKey = 'home' | 'catalogue' | 'scan' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders' | 'idcard' | 'pending' | 'banners' | 'scoreboard' | 'devices' | 'dealers' | 'complaints';
+export type IconKey = 'home' | 'catalogue' | 'scan' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders' | 'idcard' | 'pending' | 'banners' | 'scoreboard' | 'devices' | 'dealers' | 'complaints' | 'jobs' | 'account';
 
 export type NavItem = {
   href: string;
@@ -29,6 +29,10 @@ const DEALERS: NavItem = { href: '/admin/dealers', label: 'Dealers', icon: 'deal
 const PICKUP: NavItem = { href: '/pickup', label: 'Pickup', icon: 'scan', prefixes: ['/pickup'] };
 const COMPLAINTS: NavItem = { href: '/complaints', label: 'Complaints', icon: 'complaints', prefixes: ['/complaints'] };
 const TEAM: NavItem = { href: '/team', label: 'Team', icon: 'staff', prefixes: ['/team'] };
+/** INDFURN Team (045): their app opens on /ops, and Account is a dock tab. */
+const OPS_HOME: NavItem = { href: '/ops', label: 'Home', icon: 'home', exact: true };
+const OPS_JOBS: NavItem = { href: '/ops/jobs', label: 'Jobs', icon: 'jobs', prefixes: ['/ops/jobs'] };
+const ACCOUNT: NavItem = { href: '/account', label: 'Account', icon: 'account', prefixes: ['/account'] };
 /** A catalogue editor's way into the product pages (bottom bar); the owner reaches them through the Admin tab. */
 const PRODUCTS_EDITOR: NavItem = { href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products', '/admin/qr-studio'] };
 /** Graphics & Digital Marketing: their three jobs are dock tabs on every screen size. */
@@ -43,8 +47,10 @@ const GRAPHICS_JOBS: NavItem[] = [
  * permissions. Customers and Orders need their flags, which Digital Marketing can never hold.
  * Graphics: Home, Pending, Products, Banners, Staff IDs. Anyone else with a Pending list (owner, managers, catalogue editors)
  * gets Pending as the second tab, and what no longer fits moves to the top bar's menu.
+ * INDFURN Team: Home, Catalogue, Scan, Jobs, Account. With the catalogue switched off, Scan opens the pickup scanner.
  */
 export function primaryNav(profile: NavProfile): NavItem[] {
+  if (isOpsStaff(profile)) return can(profile, 'catalogue') ? [OPS_HOME, CATALOGUE, { ...SCAN, prefixes: ['/scan', '/pickup'] }, OPS_JOBS, ACCOUNT] : [OPS_HOME, { ...PICKUP, label: 'Scan' }, OPS_JOBS, ACCOUNT];
   if (isGraphics(profile)) return [HOME, PENDING, ...GRAPHICS_JOBS];
   if (isPickupOnly(profile)) return [HOME, PICKUP];
   // A salesperson's own dealer approvals (043) do not move their selling tabs: the top bar and Home carry those.
@@ -144,7 +150,7 @@ export function isActive(item: NavItem, pathname: string): boolean {
  * What each destination needs. Mirrors the page guards exactly (requirePermission / requireRole in each page, and ROLE_GATES in
  * src/middleware.ts): change them together. Used to decide whether an in-page link is shown at all, never as the security check.
  */
-export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Permission[] | 'owner' | 'team' | 'staff-photos' | 'pending' | 'dealers' }[] = [
+export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Permission[] | 'owner' | 'team' | 'staff-photos' | 'pending' | 'dealers' | 'ops' }[] = [
   { prefix: '/catalogue/lookbook', need: 'view_catalogue' },
   { prefix: '/catalogue', need: 'view_catalogue' },
   { prefix: '/kiosk', need: 'view_catalogue' },
@@ -163,15 +169,19 @@ export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Per
   { prefix: '/admin', need: 'owner' },
   { prefix: '/team', need: 'team' },
   { prefix: '/pending', need: 'pending' },
+  { prefix: '/ops', need: 'ops' },
 ];
 
 /** Customer-facing and sales pages a Digital Marketing login never opens, whatever its flags (the pages refuse it too). */
 const MARKETING_CLOSED = ['/orders', '/customers', '/complaints', '/pickup', '/kiosk', '/catalogue/lookbook'];
+/** The same for INDFURN Team, which keeps return pickup. Orders, customers and complaints are already closed by its flags. */
+const SHOWROOM_CLOSED = ['/kiosk', '/catalogue/lookbook'];
 
 /** Whether this person would get the page rather than a "denied" redirect. Longest prefix wins; unlisted paths (/, /account) are open. */
 export function canOpen(profile: NavProfile, href: string): boolean {
   const path = href.split(/[?#]/)[0];
-  if (isDigitalMarketing(profile) && MARKETING_CLOSED.some((p) => path === p || path.startsWith(`${p}/`))) return false;
+  const closed = isDigitalMarketing(profile) ? MARKETING_CLOSED : isShowroomClosed(profile) ? SHOWROOM_CLOSED : [];
+  if (closed.some((p) => path === p || path.startsWith(`${p}/`))) return false;
   const rule = ROUTE_PERMISSION.filter((r) => path === r.prefix || path.startsWith(`${r.prefix}/`)).sort((a, b) => b.prefix.length - a.prefix.length)[0];
   if (!rule) return true;
   if (rule.need === 'owner') return profile.role === 'super_admin';
@@ -179,5 +189,6 @@ export function canOpen(profile: NavProfile, href: string): boolean {
   if (rule.need === 'staff-photos') return canManageStaffPhotos(profile);
   if (rule.need === 'pending') return pendingTabs(profile).length > 0;
   if (rule.need === 'dealers') return canApproveDealers(profile);
+  if (rule.need === 'ops') return can(profile, 'ops');
   return canAccess(profile, rule.need);
 }

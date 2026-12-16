@@ -170,6 +170,8 @@ Written 2026-12-16 from a read-only audit of the code at commit `0324329`. Each 
 
 ## Batch B3 (post-Expo): INDFURN Team foundation
 
+**Done 2026-12-16** (code and migration file; pasting 045 on Cloud and the device checks under Verification are open in `docs/TASKS.md`). The driver move takes every `marketing_staff` account with all switches off, whatever its designation.
+
 **Migration** `supabase/migrations/045_ops_role_and_duties.sql` (run after 044; again after re-running 028, 036 or 043).
 
 ### Start here

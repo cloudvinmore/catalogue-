@@ -1,8 +1,16 @@
 // Shared (client + server) permission model for the Owner → Managers → feature-controlled staff hierarchy.
 // The database is the real gate: app.effective_permissions / app.has_permission / app.guard_profile_write in
-// supabase/migrations/008_manager_hierarchy_permissions.sql, with the current ceilings in 036_marketing_mrp_toggle.sql. This file mirrors those rules for routing and UI, and
+// supabase/migrations/008_manager_hierarchy_permissions.sql, with the current keys and ceilings in 045_ops_role_and_duties.sql. This file mirrors those rules for routing and UI, and
 // `npm run local:smoke` checks that both give the same answer. Change them together.
 import { DEALER_ROLES, INTERNAL_ROLES, RETIRED_ROLES, type InternalRole, type UserRole } from '@/lib/types';
+
+/** The INDFURN Team duties (045): flags only an `ops_staff` account (and the owner) ever holds. No duty at all = a driver. */
+export const OPS_DUTIES = ['ops_dispatch', 'ops_receiving', 'ops_warehouse', 'ops_service', 'ops_accounts'] as const;
+export type OpsDuty = (typeof OPS_DUTIES)[number];
+
+export function isOpsDuty(key: string): key is OpsDuty {
+  return (OPS_DUTIES as readonly string[]).includes(key);
+}
 
 export const PERMISSIONS = [
   'view_catalogue',
@@ -13,6 +21,7 @@ export const PERMISSIONS = [
   'manage_products',
   'manage_team',
   'manage_media',
+  ...OPS_DUTIES,
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 export type PermissionSet = Record<Permission, boolean>;
@@ -27,6 +36,11 @@ export const PERMISSION_LABEL: Record<Permission, { label: string; note: string 
   manage_products: { label: 'Manage products', note: 'Products, prices, photos, QR stickers and Home banners (needs dealer price)' },
   manage_team: { label: 'Manage team', note: 'Managers only: add and edit their own staff' },
   manage_media: { label: 'Product images & banners', note: 'Product photos and details, Home banners and staff ID photos. Never prices' },
+  ops_dispatch: { label: 'Dispatch', note: 'Pickups, replacement and spare deliveries' },
+  ops_receiving: { label: 'Receiving', note: 'Returns arriving at the warehouse' },
+  ops_warehouse: { label: 'Warehouse manager', note: 'Confirms what happens to a return, follows overdue ones' },
+  ops_service: { label: 'Service', note: 'Repairs, spare parts and technical guidance' },
+  ops_accounts: { label: 'Accounts', note: 'Credit note references. Never amounts' },
 };
 
 /** Roles a manager may create and manage. Never super_admin, manager or dealer roles. */
@@ -49,6 +63,7 @@ const ROLE_DEFAULTS: Record<InternalRole, readonly Permission[]> = {
   manager: ['view_catalogue', 'view_mrp', 'view_dp', 'manage_customers', 'create_orders', 'manage_team'],
   sales_staff: ['view_catalogue', 'view_mrp', 'view_dp', 'manage_customers', 'create_orders'],
   marketing_staff: ['view_catalogue', 'manage_media'],
+  ops_staff: ['view_catalogue'],
 };
 
 const PRICE_BLOCKED_DEPARTMENT = /(warehouse|production)/i;
@@ -64,8 +79,9 @@ export function defaultPermissions(role: UserRole | string | null | undefined): 
   return fromList(ROLE_DEFAULTS[role as InternalRole] ?? []);
 }
 
-/** Retired roles and anyone in a Warehouse or Production department: no prices, customers or orders (SQL: app.is_price_blocked). */
+/** INDFURN Team, retired roles and anyone in a Warehouse or Production department: no prices, customers or orders (SQL: app.is_price_blocked). */
 export function isPriceBlocked(role: UserRole | string | null | undefined, department: string | null | undefined): boolean {
+  if (role === 'ops_staff') return true;
   if ((RETIRED_ROLES as readonly string[]).includes(role ?? '')) return true;
   return role !== 'super_admin' && PRICE_BLOCKED_DEPARTMENT.test(department ?? '');
 }
@@ -79,12 +95,15 @@ export function effectivePermissions(role: UserRole | string | null | undefined,
   if (!(INTERNAL_ROLES as readonly string[]).includes(role ?? '')) return { ...NO_PERMISSIONS };
   const f = (stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {}) as Record<string, unknown>;
   const on = (k: Permission) => f[k] === true;
+  // INDFURN Team: built up from all-false. No other stored flag is even read for this role.
+  if (role === 'ops_staff') return { ...NO_PERMISSIONS, view_catalogue: on('view_catalogue'), ...Object.fromEntries(OPS_DUTIES.map((k) => [k, on(k)])) };
   const blocked = isPriceBlocked(role, department);
   // Digital Marketing: MRP only when the owner switches "Show MRP" on; never dealer price, customers, orders or product pricing.
   const mkt = role === 'marketing_staff';
   const mrp = on('view_mrp') && !blocked;
   const dp = on('view_dp') && mrp && !mkt;
   return {
+    ...NO_PERMISSIONS, // every ops_* duty stays false outside the Team role
     view_catalogue: on('view_catalogue'),
     view_mrp: mrp,
     view_dp: dp,
@@ -176,22 +195,36 @@ export function isDigitalMarketing(profile: WithPermissions): boolean {
   return !!profile && profile.role === 'marketing_staff' && !isPickupOnly(profile);
 }
 
+/** An INDFURN Team login (045): the /ops app, the price-free catalogue and return pickup. Never customers, orders or prices. */
+export function isOpsStaff(profile: { role: string } | null | undefined): boolean {
+  return profile?.role === 'ops_staff';
+}
+
+/**
+ * Logins that never open the customer-facing tools, whatever their flags: kiosk, shortlist, compare, lookbook and Present
+ * mode. Digital Marketing and INDFURN Team.
+ */
+export function isShowroomClosed(profile: WithPermissions): boolean {
+  return isDigitalMarketing(profile) || isOpsStaff(profile);
+}
+
 /**
  * Who hands their own public ID card (`/id/<token>`) to a customer: the "Show my card" QR, the close-session card link and the
- * contact QR in the staff lookbook. Never the owner (no public card), Digital Marketing (no customer work, 036) or the driver.
+ * contact QR in the staff lookbook. Never the owner (no public card), Digital Marketing (no customer work, 036), INDFURN Team or a driver.
  */
 export function sharesOwnCard(profile: WithPermissions): boolean {
   return (
     !!profile &&
     profile.role !== 'super_admin' &&
     (INTERNAL_ROLES as readonly string[]).includes(profile.role) &&
-    !isDigitalMarketing(profile) &&
+    !isShowroomClosed(profile) &&
     !isPickupOnly(profile)
   );
 }
 
 export function getHomeRouteForUser(profile: WithPermissions): string {
   if (!profile) return '/login';
+  if (isOpsStaff(profile)) return '/ops';
   if (isPickupOnly(profile)) return '/pickup';
   // Dealers have their own app: sending them to '/' would bounce between the internal layout and /login.
   return (DEALER_ROLES as readonly string[]).includes(profile.role) ? '/dealer' : '/';
@@ -204,6 +237,7 @@ export function getHomeRouteForUser(profile: WithPermissions): string {
 export function getStartScreenForUser(profile: WithPermissions): string {
   if (!profile) return '/login';
   if (profile.role === 'super_admin') return '/admin/employees';
+  if (isOpsStaff(profile)) return '/ops';
   if (canManageTeam(profile)) return '/team';
   const p = profile.permissions;
   if (p.view_catalogue && p.manage_customers) return '/catalogue'; // sales
@@ -230,6 +264,8 @@ const OWNER_ONLY_REASON = 'Only the owner can switch this on or off';
 /** The `view_mrp` switch reads differently on a Digital Marketing account, where only the owner may flip it (SQL: guard_profile_write). */
 export const MARKETING_MRP_LABEL = { label: 'Show MRP', note: 'MRP in the catalogue, view only. Never dealer price, GST, orders or customers' };
 const MARKETING_BLOCK_REASON = 'Not available to Digital Marketing';
+const OPS_BLOCK_REASON = 'Not available to INDFURN Team';
+const DUTY_BLOCK_REASON = 'Only for the Team role';
 export type PermissionState = { checked: boolean; disabled: boolean; reason?: string };
 
 /**
@@ -249,7 +285,9 @@ export function permissionStates(
   const out = {} as Record<Permission, PermissionState>;
   for (const key of PERMISSIONS) {
     let reason: string | undefined;
-    if (blocked && PRICE_DEPENDENT.includes(key)) reason = PRICE_BLOCK_REASON;
+    if (role === 'ops_staff' && key !== 'view_catalogue' && !isOpsDuty(key)) reason = OPS_BLOCK_REASON;
+    else if (role !== 'ops_staff' && role !== 'super_admin' && isOpsDuty(key)) reason = DUTY_BLOCK_REASON;
+    else if (blocked && PRICE_DEPENDENT.includes(key)) reason = PRICE_BLOCK_REASON;
     else if (role === 'marketing_staff' && MARKETING_BLOCKED.includes(key)) reason = MARKETING_BLOCK_REASON;
     else if ((key === 'view_dp' || key === 'create_orders') && !eff.view_mrp) reason = 'Switch on "See MRP" first';
     else if (key === 'manage_products' && !eff.view_dp) reason = 'Switch on "See dealer price" first';

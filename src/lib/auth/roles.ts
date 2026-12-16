@@ -1,4 +1,4 @@
-import { MEDIA_ACCESS, canAccess, canApproveDealers, canManageStaffPhotos, canManageTeam, canWorkOrders, isDigitalMarketing, pendingTabs, type PermissionSet } from '@/lib/auth/permissions';
+import { MEDIA_ACCESS, canAccess, canApproveDealers, canManageStaffPhotos, canManageTeam, canWorkOrders, isDigitalMarketing, isOpsStaff, isShowroomClosed, pendingTabs, type PermissionSet } from '@/lib/auth/permissions';
 import { DEALER_ROLES, INTERNAL_ROLES, type UserRole } from '@/lib/types';
 
 type Who = { role: UserRole; permissions: PermissionSet; dealerSelfApproval?: boolean } | null | undefined;
@@ -33,10 +33,18 @@ export const CAPABILITIES = {
   scan: (p: Who) => canAccess(p, 'view_catalogue'),
   /** Dealer complaints: the firm's salesperson works them, approvers decide (the database narrows the list). */
   complaints: (p: Who) => canAccess(p, 'manage_customers'),
-  /** Return pickup: any active internal login, even one with every switch off. Never Digital Marketing. */
+  /** The INDFURN Team app (`/ops`): Team logins with or without a duty (no duty = driver), and the owner. */
+  ops: (p: Who) => isOpsStaff(p) || p?.role === 'super_admin',
+  /** One per duty queue. The owner holds them all. */
+  opsDispatch: (p: Who) => canAccess(p, 'ops_dispatch'),
+  opsReceiving: (p: Who) => canAccess(p, 'ops_receiving'),
+  opsWarehouse: (p: Who) => canAccess(p, 'ops_warehouse'),
+  opsService: (p: Who) => canAccess(p, 'ops_service'),
+  opsAccounts: (p: Who) => canAccess(p, 'ops_accounts'),
+  /** Return pickup: any active internal login, INDFURN Team included, even one with every switch off. Never Digital Marketing. */
   pickup: (p: Who) => isInternalRole(p?.role) && !isDigitalMarketing(p),
-  /** Showroom tools that face a customer: kiosk, shortlist, lookbook, Present mode. Never Digital Marketing. */
-  showroom: (p: Who) => canAccess(p, 'view_catalogue') && !isDigitalMarketing(p),
+  /** Showroom tools that face a customer: kiosk, shortlist, lookbook, Present mode. Never Digital Marketing or INDFURN Team. */
+  showroom: (p: Who) => canAccess(p, 'view_catalogue') && !isShowroomClosed(p),
 } as const satisfies Record<string, (p: Who) => boolean>;
 
 export type Capability = keyof typeof CAPABILITIES;

@@ -336,17 +336,18 @@ export async function runImport(opts: {
         opts.log(`  skip    ${code}: has a retired role, left alone`);
         return;
       }
-      // Someone the owner or manager moved to Digital Marketing stays there: the sheet has no column for it, and putting
-      // them back into the department's team role would hand them dealer price again.
-      if (existing.role === 'marketing_staff' && !p.isManager) {
-        const rest = { ...details(p, managerId), role: undefined }; // undefined is not sent
+      // Someone moved to Digital Marketing or INDFURN Team stays there: the sheet has no column for either, and putting them
+      // back into the department's team role would hand them dealer price again. A Team account reports to the owner.
+      const team = existing.role === 'ops_staff';
+      if (team || (existing.role === 'marketing_staff' && !p.isManager)) {
+        const rest = { ...details(p, team ? null : managerId), role: undefined }; // undefined is not sent
         const kept = await db.from('profiles').update(rest).eq('id', existing.id);
         if (kept.error) throw new Error(`${code}: ${kept.error.message}`);
         const ban = await db.auth.admin.updateUserById(existing.id, { ban_duration: p.active ? 'none' : BAN_FOREVER });
         if (ban.error) throw new Error(`${code}: ${ban.error.message}`);
         ids.set(code, existing.id);
         out.updated.push(code);
-        opts.log(`  update  ${code}  marketing_staff (role and features kept)${p.active ? '' : ' (inactive)'}`);
+        opts.log(`  update  ${code}  ${existing.role} (role and features kept)${p.active ? '' : ' (inactive)'}`);
         return;
       }
       // Two writes on purpose: a role change alone makes the trigger reset the flags to the new role's defaults, the second write then sets ours.

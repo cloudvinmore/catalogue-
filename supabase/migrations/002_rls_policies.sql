@@ -1977,3 +1977,45 @@ grant execute on function public.my_dealer_complaints_open() to authenticated;
 revoke all on function public.dealer_submit_complaint(uuid, uuid, text, text, text, text[]) from public, anon;
 grant execute on function public.dealer_submit_complaint(uuid, uuid, text, text, text, text[]) to authenticated;
 -- <<< 044:access
+
+-- >>> 045:access
+revoke all on function app.has_ops_duty(text) from public, anon;
+grant execute on function app.has_ops_duty(text) to authenticated, service_role;
+
+-- Colleagues see each other in the staff directory (names and card columns only, see 034). 013 policy plus ops_staff.
+drop policy if exists profiles_select_internal on public.profiles;
+create policy profiles_select_internal on public.profiles for select to authenticated
+  using ((select app.is_internal()) and role::text in ('super_admin','manager','sales_staff','warehouse_staff','accounts_staff','production_staff','marketing_staff','ops_staff'));
+
+-- Dealer enquiries are sales conversations: the 032 policy, closed to a Team account named as an old salesperson.
+drop policy if exists dealer_enquiries_internal_select on public.dealer_enquiries;
+create policy dealer_enquiries_internal_select on public.dealer_enquiries for select to authenticated using (
+  app.session_ok() and (
+    app.can_approve_dealers()
+    or ((select app.role()::text) is distinct from 'ops_staff'
+        and exists (select 1 from public.dealer_orgs o
+                     where o.id = dealer_enquiries.dealer_org_id and o.salesperson_id = (select auth.uid())))
+  )
+);
+
+-- Team members carry the same staff ID card. The 014 function with ops_staff in its list: without it, a driver's
+-- printed QR would stop resolving the moment the account moves.
+create or replace function public.get_public_staff_card(p_token text)
+returns table (status text, employee_code text, full_name text, designation text, department text, organisation text, avatar_path text, public_phone text)
+language sql stable security definer set search_path = '' as $$
+  select case when l.live then 'ACTIVE' else 'INACTIVE' end,
+         case when l.live then p.employee_code end,
+         case when l.live then p.full_name end,
+         case when l.live then p.designation end,
+         case when l.live then p.department end,
+         case when l.live then p.organisation end,
+         case when l.live then p.avatar_path end,
+         case when l.live and p.show_phone_on_card then p.phone end
+    from public.profiles p
+   cross join lateral (select p.is_active and p.approval_status::text = 'APPROVED' as live) l
+   where p.id_card_token = p_token
+     and p.role::text in ('manager','sales_staff','warehouse_staff','accounts_staff','production_staff','marketing_staff','ops_staff')
+$$;
+revoke all on function public.get_public_staff_card(text) from public;
+grant execute on function public.get_public_staff_card(text) to anon, authenticated, service_role;
+-- <<< 045:access

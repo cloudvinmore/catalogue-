@@ -32,6 +32,7 @@ export function safeNextPath(next: unknown, fallback = '/'): string {
     const path = url.pathname.toLowerCase();
     if (path === '/owner' || path.startsWith('/owner/')) return fallback;
     if (path === '/login' || path.startsWith('/login/')) return fallback;
+    if (path === '/ops/login' || path.startsWith('/ops/login/')) return fallback;
     if (path === '/api' || path.startsWith('/api/')) return fallback;
     return `${url.pathname}${url.search}${url.hash}`;
   } catch {

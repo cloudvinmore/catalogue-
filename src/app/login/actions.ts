@@ -11,7 +11,7 @@ import { effectivePermissions, getHomeRouteForUser } from '@/lib/auth/permission
 import { deactivateVisit } from '@/lib/customer-session';
 import { releaseSessionVisits } from '@/lib/visit-lock';
 import { clearPresentMode } from '@/lib/present';
-import { OWNER_LOGIN_PATH, STAFF_LOGIN_PATH, parsePortal } from '@/lib/auth/portal';
+import { OWNER_LOGIN_PATH, parsePortal, staffDoorFor } from '@/lib/auth/portal';
 import type { UserRole } from '@/lib/types';
 import { signInKey } from '@/lib/auth/attempts';
 import { readSession } from '@/lib/auth/session';
@@ -83,7 +83,7 @@ export async function signOut() {
   await supabase.auth.signOut();
   await deactivateVisit();
   await clearPresentMode();
-  redirect(profile?.role === 'super_admin' && !(await ownerOnSharedTablet(profile.role)) ? OWNER_LOGIN_PATH : STAFF_LOGIN_PATH);
+  redirect(profile?.role === 'super_admin' && !(await ownerOnSharedTablet(profile.role)) ? OWNER_LOGIN_PATH : staffDoorFor(profile?.role));
 }
 
 /**

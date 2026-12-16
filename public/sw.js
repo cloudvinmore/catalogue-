@@ -4,13 +4,14 @@
  *
  *   cached (cache-first):   /_next/static/* (content-hashed JS, CSS, fonts), /icons/*, /icon.svg, the offline page
  *   never cached:           every page navigation, /api/*, RSC requests, /catalogue, /products/*, /p/*, /orders/*, /customers/*,
- *                           /admin/*, /team/*, /claims/*, /dealer/*, Supabase / storage URLs, anything cross-origin, anything not GET
+ *                           /admin/*, /team/*, /claims/*, /dealer/*, /ops/*, /complaints/*, /pickup/*, /pending/*, Supabase /
+ *                           storage URLs, anything cross-origin, anything not GET
  *
  * A navigation always goes to the network; only when that fails (no connection) does the offline page answer. Registered by
  * src/components/service-worker-register.tsx; `?mode=dev` (next dev, whose chunk names are not hashed) caches nothing.
  */
 const DEV = new URL(self.location.href).searchParams.get('mode') === 'dev';
-const STATIC_CACHE = 'indfurn-static-v1';
+const STATIC_CACHE = 'indfurn-static-v2';
 const OFFLINE_CACHE = 'indfurn-offline-v4'; // v4: warm alabaster palette (v3: light-only offline page) (v2: checks the connection before reloading)
 const OFFLINE_URL = '/offline.html';
 /** The offline page and the one image it shows, stored at install so they work with no connection (also in dev mode). */
@@ -18,7 +19,7 @@ const OFFLINE_ASSETS = [OFFLINE_URL, '/icons/icon-192.png'];
 const MAX_STATIC_ENTRIES = 300;
 
 /** Paths that must never be served from or written to a cache, whatever else matches. */
-const NEVER = [/^\/api\//, /^\/catalogue/, /^\/products\//, /^\/p\//, /^\/orders/, /^\/customers/, /^\/admin/, /^\/team/, /^\/claims/, /^\/account/, /^\/scan/, /^\/login/, /^\/owner\//, /^\/dealer/];
+const NEVER = [/^\/api\//, /^\/catalogue/, /^\/products\//, /^\/p\//, /^\/orders/, /^\/customers/, /^\/admin/, /^\/team/, /^\/claims/, /^\/account/, /^\/scan/, /^\/login/, /^\/owner\//, /^\/dealer/, /^\/ops(\/|$)/, /^\/complaints/, /^\/pickup/, /^\/pending/];
 
 function isStaticAsset(url) {
   return url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/icons/') || url.pathname === '/icon.svg';
@@ -104,17 +105,20 @@ self.addEventListener('push', (event) => {
   );
 });
 
-/* Tapping one focuses the app's window (dealer alerts the dealer app, staff alerts the staff app), else opens a new one. */
+/** Which of the three apps on this origin a path belongs to. */
+const appOf = (path) => (/^\/dealer(\/|$)/.test(path) ? 'dealer' : /^\/ops(\/|$)/.test(path) ? 'ops' : 'staff');
+
+/* Tapping one focuses that app's window (dealer, INDFURN Team, or the staff app for everything else), else opens a new one. */
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const path = appPath(event.notification.data && event.notification.data.url);
   const url = new URL(path, self.location.origin).href;
-  const forDealer = path.startsWith('/dealer');
+  const app = appOf(new URL(url).pathname);
   event.waitUntil(
     (async () => {
       const windows = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter((client) => {
         const open = new URL(client.url).pathname;
-        return !open.startsWith('/id/') && open.startsWith('/dealer') === forDealer;
+        return !open.startsWith('/id/') && appOf(open) === app;
       });
       const already = windows.find((client) => client.url === url);
       if (already) return already.focus();

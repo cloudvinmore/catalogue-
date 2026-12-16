@@ -1,7 +1,7 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { readSession } from '@/lib/auth/session';
-import { DEALER_LOGIN_PATH, OWNER_LOGIN_PATH, STAFF_LOGIN_PATH } from '@/lib/auth/portal';
+import { DEALER_LOGIN_PATH, OWNER_LOGIN_PATH, STAFF_LOGIN_PATH, staffDoorFor } from '@/lib/auth/portal';
 import { isDealerRole } from '@/lib/auth/roles';
 import { deactivateVisit } from '@/lib/customer-session';
 import { clearPresentMode } from '@/lib/present';
@@ -43,6 +43,7 @@ export async function GET() {
     // Never the owner door on a shared showroom tablet.
     if (profile?.role === 'super_admin') door = (await sharedTabletState(cookie)) === true ? STAFF_LOGIN_PATH : OWNER_LOGIN_PATH;
     else if (dealer) door = DEALER_LOGIN_PATH;
+    else door = staffDoorFor(profile?.role);
     await logBlock({
       profileId: user.id,
       employeeCode: profile?.employee_code ?? null,

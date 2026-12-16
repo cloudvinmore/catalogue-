@@ -37,14 +37,16 @@ type DeptFilter = 'All' | (typeof DEPARTMENTS)[number];
 const VIEWS: ViewMode[] = ['By team', 'All staff'];
 const STATUSES: StatusFilter[] = ['All', 'Active', 'Inactive'];
 const DEPT_FILTERS: DeptFilter[] = ['All', ...DEPARTMENTS];
-const ROLE_FILTERS = ['All', 'Managers', 'Sales', 'Digital Marketing'] as const;
+const ROLE_FILTERS = ['All', 'Managers', 'Sales', 'Digital Marketing', 'Team'] as const;
 type RoleFilter = (typeof ROLE_FILTERS)[number];
 const ENTITY_FILTERS = ['All', ...ENTITY_LIST.map((e) => e.label)];
 const FILTER_ROLE: Record<Exclude<RoleFilter, 'All'>, InternalRole> = {
   Managers: 'manager',
   Sales: 'sales_staff',
   'Digital Marketing': 'marketing_staff',
+  Team: 'ops_staff',
 };
+const OPS_REPORTS_NOTE = 'Team accounts report to the owner';
 const FIRST_SIGN_IN_NOTE = 'They choose their own password when they first sign in.';
 
 /** People a person can report to: managers and the owner. */
@@ -410,7 +412,7 @@ function CreateEmployee({ adding, leaders, onDone }: { adding: Adding; leaders: 
 
   // Suggest the manager of the chosen department, only when exactly one fits.
   useEffect(() => {
-    if (isManager || choseManager.current || role === 'super_admin') return;
+    if (isManager || choseManager.current || role === 'super_admin' || role === 'ops_staff') return;
     const fits = leaders.filter((l) => l.role === 'manager' && l.is_active && sameDepartment(l.department, department));
     setValue('manager_id', fits.length === 1 ? fits[0].id : '');
   }, [department, role, isManager, leaders, setValue]);
@@ -430,7 +432,7 @@ function CreateEmployee({ adding, leaders, onDone }: { adding: Adding; leaders: 
             start(async () => {
               setError(null);
               if (isManager && !data.department) return setError('Choose the department this manager runs.');
-              const res = await createEmployee({ ...data, manager_id: data.role === 'super_admin' ? '' : data.manager_id, permissions: flags });
+              const res = await createEmployee({ ...data, manager_id: data.role === 'super_admin' || data.role === 'ops_staff' ? '' : data.manager_id, permissions: flags });
               if (!res.ok) return setError(res.error);
               onDone();
               router.refresh();
@@ -469,9 +471,9 @@ function CreateEmployee({ adding, leaders, onDone }: { adding: Adding; leaders: 
                   ))}
                 </Select>
               </Field>
-              <Field label="Reports to" error={err.manager_id?.message} hint={role === 'super_admin' ? 'The owner has no manager' : undefined}>
+              <Field label="Reports to" error={err.manager_id?.message} hint={role === 'super_admin' ? 'The owner has no manager' : role === 'ops_staff' ? OPS_REPORTS_NOTE : undefined}>
                 <ManagerSelect
-                  value={role === 'super_admin' ? '' : managerId}
+                  value={role === 'super_admin' || role === 'ops_staff' ? '' : managerId}
                   onChange={(v) => {
                     choseManager.current = true;
                     setValue('manager_id', v);
@@ -673,8 +675,8 @@ function EmployeeItem({
             <Field label="Department">
               <DepartmentSelect value={form.department} onChange={(department) => setForm({ ...form, department })} />
             </Field>
-            <Field label="Reports to">
-              <ManagerSelect value={form.role === 'super_admin' ? '' : form.manager_id} onChange={(v) => setForm({ ...form, manager_id: v })} leaders={leaders} selfId={e.id} />
+            <Field label="Reports to" hint={form.role === 'ops_staff' ? OPS_REPORTS_NOTE : undefined}>
+              <ManagerSelect value={form.role === 'super_admin' || form.role === 'ops_staff' ? '' : form.manager_id} onChange={(v) => setForm({ ...form, manager_id: v })} leaders={leaders} selfId={e.id} />
             </Field>
             <EntityPicker value={form.organisation} code={e.employee_code} onChange={(organisation) => setForm({ ...form, organisation })} />
             <Field label="Date of joining">

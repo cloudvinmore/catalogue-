@@ -565,3 +565,27 @@ Blocks `044:schema` (mirrored into `001_initial_schema.sql`) and `044:access` (m
 - **`app.dealer_complaints_open(p_org uuid)`** (definer, not callable by signed-in users): true when `enabled` is true or the firm's id is in `pilot_org_ids`. A missing row or a null firm is closed.
 - **`public.my_dealer_complaints_open()`** (definer, authenticated): the same answer for the caller's own firm. A dealer session cannot read `app_settings`; the dealer app asks this (`src/lib/dealer/features.ts`) and treats an error as closed.
 - **`public.dealer_submit_complaint`**: the 033 function with one added check after the sign-in check; a closed firm gets 42501 "Complaints are not open yet". Existing complaints, staff screens, inspection and pickup are untouched.
+
+## 045_ops_role_and_duties.sql
+
+INDFURN Team: internal role `ops_staff` and five duty flags. Run after 044, as one query (a `commit;` after the enum value). Run it again after re-running 008, 013, 014, 021, 028, 032, 033, 036 or 043.
+
+| Object | Change |
+|---|---|
+| enum `user_role` | adds `ops_staff` |
+| `app.permission_keys()` | 8 to 13: adds `ops_dispatch`, `ops_receiving`, `ops_warehouse`, `ops_service`, `ops_accounts` |
+| `app.is_internal_role` | includes `ops_staff` |
+| `app.is_price_blocked` | true for `ops_staff`, whatever the department |
+| `app.default_permissions` | `ops_staff` = `view_catalogue` only; owner = all 13 |
+| `app.effective_permissions` | always 13 keys. `ops_staff` keeps only `view_catalogue` and `ops_*`; every other internal role has `ops_*` false |
+| `profiles_ops_ceiling` (check) | an `ops_staff` row can never store a price, customer, order, product, team or media flag as true |
+| `profiles_internal_has_code` (check) | `ops_staff` needs a Staff ID |
+| `app.has_ops_duty(text)` | new, security definer: the named duty is effective for the caller (through `app.has_permission`). authenticated + service_role only |
+| `app.guard_profile_write` | a manager cannot create, change, or move anyone into or out of `ops_staff` |
+| `app.can_work_complaint` | the salesperson branch is closed to `ops_staff` |
+| `dealer_enquiries_internal_select` | the salesperson branch is closed to `ops_staff` |
+| `profiles_select_internal` | staff directory includes `ops_staff` rows (column grants unchanged) |
+| `get_public_staff_card` | resolves `ops_staff` ID cards |
+| data | `marketing_staff` accounts with every switch off (the driver accounts) become `ops_staff` with no duty |
+
+Return pickup functions are unchanged and open to `ops_staff` as an internal role. Product reads for the role go through `products_public` / `product_variants_public`.

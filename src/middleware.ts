@@ -7,27 +7,28 @@ import { safeNextPath } from '@/lib/utils';
 import { contentSecurityPolicy } from '@/lib/csp';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 import { PRESENT_COOKIE, PRESENT_EXPIRED_PATH, parsePresentCookie, presentAllows } from '@/lib/present-shared';
-import { OWNER_LOGIN_PATH, OWNER_MANIFEST_PATH, staffDoorInstead } from '@/lib/auth/portal';
+import { OPS_LOGIN_PATH, OPS_MANIFEST_PATH, OWNER_LOGIN_PATH, OWNER_MANIFEST_PATH, STAFF_LOGIN_PATH, staffDoorInstead } from '@/lib/auth/portal';
 import { DEVICE_COOKIE } from '@/lib/device/device-cookie';
 import { sharedTabletState } from '@/lib/device/shared-tablet';
 
 /** A picture file at the root of public/ (never a page or an API path). */
 const PUBLIC_PICTURE = /^\/[^/]+\.(jpe?g|png|webp)$/i;
 
-// Public on purpose: both sign-in doors (/owner/login is unlisted and matched exactly), the pre-login greeting, the passkey
+// Public on purpose: the sign-in doors (/owner/login is unlisted and matched exactly; /ops/login is the staff door under the
+// INDFURN Team app's name), the pre-login greeting, the passkey
 // sign-in endpoints (they verify a signed WebAuthn assertion themselves) and /id/<token> (public ID card). Everything else needs a session;
 // /admin/* and /team/* also need the right role or flag. (The dev-only local Supabase proxy never reaches middleware: see `config`.)
 // /auth/device-check signs out a session the device lock refused; /api/devices/pair checks a one-time code itself (029).
 // The dealer door, invite link and activation check their own codes and the registered phone (030).
 // /dealer/legal/* is the partner contract text only (no session, no database), read before the first sign-in too.
-const PUBLIC_PATHS = ['/login', '/owner/login', '/api/auth/employee-lookup', '/api/webauthn/login/', '/id/', '/auth/device-check', '/api/devices/pair', '/dealer/login', '/dealer/join/', '/dealer/activate', '/dealer/legal/'];
+const PUBLIC_PATHS = ['/login', '/owner/login', '/ops/login', '/api/auth/employee-lookup', '/api/webauthn/login/', '/id/', '/auth/device-check', '/api/devices/pair', '/dealer/login', '/dealer/join/', '/dealer/activate', '/dealer/legal/'];
 
 /**
  * Installable-app files a browser fetches without the session (they hold no data: names, colours, icons, a static offline page and
  * the service worker that caches only static files). Most never reach middleware (see `config.matcher`); listed here too so a
  * matcher change cannot turn them into a /login redirect. The owner manifest is reached only from the owner door's own HTML.
  */
-const PUBLIC_APP_FILES = ['/manifest.webmanifest', '/owner/manifest.webmanifest', '/dealer/manifest.webmanifest', '/sw.js', '/offline.html', '/icon.svg', '/favicon.ico', '/apple-touch-icon.png', '/icons/'];
+const PUBLIC_APP_FILES = ['/manifest.webmanifest', '/owner/manifest.webmanifest', '/ops/manifest.webmanifest', '/dealer/manifest.webmanifest', '/sw.js', '/offline.html', '/icon.svg', '/favicon.ico', '/apple-touch-icon.png', '/icons/'];
 
 /**
  * Role / flag gates, checked here as well as in the server layouts, pages and actions (defence in depth). First match wins, so
@@ -49,6 +50,8 @@ const ROLE_GATES: Gate[] = [
   { prefix: '/admin/scoreboard', roles: ['super_admin'] },
   { prefix: '/admin', roles: ['super_admin'] },
   { prefix: '/team', roles: ['super_admin', 'manager'] },
+  // INDFURN Team app (045). Its door and manifest are public and never reach the gate.
+  { prefix: '/ops', roles: ['super_admin', 'ops_staff'] },
 ];
 
 function gateFor(pathname: string) {
@@ -125,10 +128,12 @@ async function handle(request: NextRequest): Promise<NextResponse> {
   // A paired showroom tablet never sees the owner door or its installable app, whoever is signed in on it. This is the one
   // database read middleware makes, and only on these two paths. A POST goes on to the sign-in action, which refuses with words.
   const path = request.nextUrl.pathname;
-  if ((path === OWNER_LOGIN_PATH && (request.method === 'GET' || request.method === 'HEAD')) || path === OWNER_MANIFEST_PATH) {
+  // The INDFURN Team manifest is refused there too (the Team door itself stays open).
+  const manifest = path === OWNER_MANIFEST_PATH || path === OPS_MANIFEST_PATH;
+  if ((path === OWNER_LOGIN_PATH && (request.method === 'GET' || request.method === 'HEAD')) || manifest) {
     const tablet = await sharedTabletState(request.cookies.get(DEVICE_COOKIE)?.value);
     // Cannot tell: the manifest fails closed (a browser simply asks again later), the page is left to its own check.
-    if (path === OWNER_MANIFEST_PATH && tablet !== false) return new NextResponse(null, { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
+    if (manifest && tablet !== false) return new NextResponse(null, { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
     if (path === OWNER_LOGIN_PATH && tablet) {
       const redirect = redirectTo(request, staffDoorInstead((name) => request.nextUrl.searchParams.get(name)));
       redirect.headers.set('Cache-Control', 'private, no-store');
@@ -169,7 +174,9 @@ async function handle(request: NextRequest): Promise<NextResponse> {
     // Dealers have their own door and no `next`: their app always opens at its Home.
     const dealerArea = pathname === '/dealer' || pathname.startsWith('/dealer/');
     const target = !dealerArea && pathname !== '/' ? safeNextPath(`${pathname}${search}`, '') : '';
-    const redirect = redirectTo(request, dealerArea ? '/dealer/login' : target ? `/login?next=${encodeURIComponent(target)}` : '/login');
+    // A signed-out INDFURN Team app comes back to its own door.
+    const door = pathname === '/ops' || pathname.startsWith('/ops/') ? OPS_LOGIN_PATH : STAFF_LOGIN_PATH;
+    const redirect = redirectTo(request, dealerArea ? '/dealer/login' : target ? `${door}?next=${encodeURIComponent(target)}` : door);
     response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
     return redirect;
   }
@@ -197,7 +204,7 @@ async function handle(request: NextRequest): Promise<NextResponse> {
     }
   }
 
-  const gate = userId ? gateFor(pathname) : undefined;
+  const gate = userId && !isPublic(pathname) ? gateFor(pathname) : undefined;
   if (gate) {
     // Own row through my_profile() (034): permissions are not readable from the table itself.
     const { data: me } = await supabase.rpc('my_profile').select('role, department, permissions, is_active, approval_status').maybeSingle();

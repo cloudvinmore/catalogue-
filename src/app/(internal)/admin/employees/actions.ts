@@ -48,7 +48,8 @@ export async function createEmployee(input: unknown): Promise<ActionResult> {
     blood_group: e.blood_group || null,
     emergency_phone: e.emergency_phone || null,
     role: e.role,
-    manager_id: e.manager_id || null,
+    // INDFURN Team accounts are the owner's alone (045), so they never sit in a manager's team.
+    manager_id: e.role === 'ops_staff' ? null : e.manager_id || null,
     // Empty = the role's defaults (trigger). Anything sent is clamped by the ceilings in app.guard_profile_write.
     permissions: e.permissions ?? {},
     approval_status: 'APPROVED',
@@ -97,7 +98,7 @@ export async function updateEmployee(input: unknown): Promise<ActionResult> {
       blood_group: u.blood_group || null,
       emergency_phone: u.emergency_phone || null,
       role: u.role,
-      manager_id: u.role === 'super_admin' ? null : u.manager_id || null,
+      manager_id: u.role === 'super_admin' || u.role === 'ops_staff' ? null : u.manager_id || null,
       // Left out = the trigger keeps the flags (or resets them to the new role's defaults when the role changed).
       ...(u.permissions ? { permissions: u.permissions } : {}),
     })

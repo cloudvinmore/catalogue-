@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { refuseDigitalMarketing, requirePermission } from '@/lib/auth/session';
+import { refuseShowroom, requirePermission } from '@/lib/auth/session';
 import { getViewer, lockedBrandView } from '@/lib/catalogue';
 import { getKioskSlides } from '@/lib/kiosk';
 import { KioskPlayer } from './kiosk-player';
@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic';
  */
 export default async function KioskPage() {
   const profile = await requirePermission('view_catalogue');
-  refuseDigitalMarketing(profile);
+  refuseShowroom(profile);
   // Only the NAME of the locked catalogue is read here (an open customer visit); no customer, price or visit detail reaches the player.
   const locked = lockedBrandView(await getViewer());
   // A visit locked to one catalogue offers no brand buttons: the others would only show an empty screen.

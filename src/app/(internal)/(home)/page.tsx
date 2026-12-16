@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { Store, ArrowRight, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, IdCard, ImageIcon, Inbox, MonitorPlay, QrCode, ScanLine, Settings, ShieldAlert, Smartphone, MessageSquareWarning, PackageCheck, Trophy, UserPlus, Users, UsersRound } from 'lucide-react';
 import { can, type Capability } from '@/lib/auth/roles';
-import { canAccess, getStartScreenForUser, isDigitalMarketing, isGraphics, ownDealersOnly, PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
+import { canAccess, getStartScreenForUser, isDigitalMarketing, isGraphics, isOpsStaff, ownDealersOnly, PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
 import { getPendingCounts } from '@/lib/pending';
 import { NO_PENDING } from '@/lib/pending-shared';
 import { buttonVariants } from '@/components/ui/button';
@@ -172,6 +172,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   // A presented screen has no Home: it is locked to its catalogue (middleware sends it there; this is the second lock).
   if (viewer.present) redirect('/catalogue');
   const { profile } = viewer;
+  // INDFURN Team's Home is their own dashboard; a refused page's note travels with them.
+  if (isOpsStaff(profile)) redirect(denied ? '/ops?denied=1' : '/ops');
   const first = profile.full_name.split(/\s+/)[0];
   const roleSubtitle = profile.designation ?? ROLE_LABEL[profile.role];
   const missing = PERMISSIONS.includes(denied as Permission) ? PERMISSION_LABEL[denied as Permission].label : null;

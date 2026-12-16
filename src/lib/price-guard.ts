@@ -1,7 +1,7 @@
 import 'server-only';
 import { canAccess, type PermissionSet } from '@/lib/auth/permissions';
 
-const PRICE_KEY = /(^|_)(dp|mrp|price|prices|delta|gst|markup|rate)(_|$)|price/i;
+const PRICE_KEY = /(^|_)(dp|mrp|price|prices|delta|gst|markup|rate)(_|$)|price|cost/i;
 const DP_KEY = /(^|_)dp(_|$)|dealer_?price/i;
 
 /** What a payload may carry: no prices, MRP only, MRP + dealer price, or a dealer login's one display price. */

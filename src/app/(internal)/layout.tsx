@@ -54,7 +54,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
             <PresentBar brand={viewer.present.brand} prices={viewer.present.prices} categories={presentChips} expiresAt={viewer.present.expiresAt} />
             <main className="mx-auto w-full max-w-[1440px] px-4 pt-6 pb-16 md:px-8 md:pt-8 lg:px-12">
               <OfflineStrip />
-              <DraftKeeper userId={profile.id} ownerDoor={profile.role === 'super_admin'}>
+              <DraftKeeper userId={profile.id} role={profile.role}>
                 {children}
               </DraftKeeper>
             </main>
@@ -99,7 +99,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
             <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 lg:px-12 lg:pb-32">
               <OfflineStrip />
               <PasskeyPrompt userId={profile.id} />
-              <DraftKeeper userId={profile.id} ownerDoor={profile.role === 'super_admin'}>
+              <DraftKeeper userId={profile.id} role={profile.role}>
                 {children}
               </DraftKeeper>
               <ShortlistSpacer />

@@ -1,6 +1,6 @@
 'use client';
 
-import { MARKETING_MRP_LABEL, PERMISSIONS, PERMISSION_LABEL, PRICE_BLOCK_REASON, isPriceBlocked, permissionStates, togglePermission, type Permission, type PermissionSet } from '@/lib/auth/permissions';
+import { MARKETING_MRP_LABEL, OPS_DUTIES, PERMISSIONS, PERMISSION_LABEL, PRICE_BLOCK_REASON, isOpsDuty, isPriceBlocked, permissionStates, togglePermission, type Permission, type PermissionSet } from '@/lib/auth/permissions';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 
@@ -27,14 +27,14 @@ export function PermissionSwitches({
   onChange: (next: PermissionSet) => void;
 }) {
   const states = permissionStates(role, department, stored, holder);
-  const keys = PERMISSIONS.filter((k) => k !== 'manage_team' || role === 'manager');
+  const team = role === 'ops_staff';
+  // INDFURN Team has one feature and five duties. Every other role never sees the duties.
+  const keys = team ? (['view_catalogue'] as const) : PERMISSIONS.filter((k) => !isOpsDuty(k) && (k !== 'manage_team' || role === 'manager'));
   // One note above the list instead of the same sentence on every locked row.
   const ceiling = isPriceBlocked(role, department) ? `${PRICE_BLOCK_REASON}.` : null;
-  return (
-    <div className="flex flex-col gap-2">
-      {ceiling ? <p className="text-sm text-muted">{ceiling}</p> : null}
-    <ul className="divide-y divide-line/80 rounded-card bg-tint/55" aria-label="Features">
-      {keys.map((key: Permission) => {
+  const list = (items: readonly Permission[], label: string) => (
+    <ul className="divide-y divide-line/80 rounded-card bg-tint/55" aria-label={label}>
+      {items.map((key) => {
         const st = states[key];
         const label = key === 'view_mrp' && role === 'marketing_staff' ? MARKETING_MRP_LABEL : PERMISSION_LABEL[key];
         const locked = st.disabled || busy || (key === 'manage_team' && !!holder);
@@ -49,6 +49,18 @@ export function PermissionSwitches({
         );
       })}
     </ul>
+  );
+  return (
+    <div className="flex flex-col gap-2">
+      {ceiling ? <p className="text-sm text-muted">{ceiling}</p> : null}
+      {list(keys, 'Features')}
+      {team ? (
+        <>
+          <p className="mt-2 text-sm font-medium">Operations</p>
+          {list(OPS_DUTIES, 'Operations')}
+          {OPS_DUTIES.some((k) => states[k].checked) ? null : <p className="text-sm text-muted">With no duty on, this person is a driver and sees return pickups only.</p>}
+        </>
+      ) : null}
     </div>
   );
 }

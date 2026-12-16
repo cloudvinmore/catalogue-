@@ -754,3 +754,14 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] After deploy, on a dealer phone: product page with prices hidden and shown, photograph it, trace the code on `/admin/dealers`
 - [ ] After deploy, at 375 / 768 / 1024px: Organisation picker on `/admin/employees` and `/team`, the Organisation filter
 - [ ] After deploy: install both apps on one Android phone and one iPhone, and note whether an already-installed icon changes its name or picture
+
+## Batch B3: INDFURN Team foundation (2026-12-16)
+- [x] Migration 045: `ops_staff` role, five `ops_*` duty keys (13 permission keys), ceilings, `app.has_ops_duty`, owner-only Team accounts, driver accounts moved, check row
+- [x] TypeScript parity: permissions, price block, capabilities, staff door, `cost` keys in `assertPriceFree`
+- [x] `/ops` home and `/ops/jobs` with empty duty queues, Team dock, middleware gate
+- [x] `/ops/login` door, `/ops/manifest.webmanifest`, deep slate icons
+- [x] `/admin/employees`: Team role, Operations switches
+- [x] Service worker: `/ops`, `/complaints`, `/pickup`, `/pending` never cached; three-way notification click
+- [ ] Owner: run the 045 preview query, paste 045 in the Cloud SQL Editor (before deploying this code) and read the check row
+- [ ] Owner / tester: sign in as a test Team account on Cloud; catalogue, product page, scan and search carry no price key; `/customers`, `/orders`, `/admin/*` refuse
+- [ ] Tester: install Sales, Team and dealer apps side by side on one Android phone and one iPhone

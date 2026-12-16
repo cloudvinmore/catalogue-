@@ -1,4 +1,5 @@
 // Idle-lock rules (pure: the component, the server action and `local:smoke` share them).
+import { staffDoorFor } from './auth/portal';
 import { safeNextPath } from './utils';
 
 /** Locked after 30 minutes without use. */
@@ -48,6 +49,7 @@ export function lockTarget(role: string | null | undefined, path: string, reason
   const why: LockReason = reason === 'manual' ? 'manual' : 'idle';
   // An owner left signed in on a shared showroom tablet goes to the staff door, without the owner screen they were on.
   if (role === 'super_admin') return sharedTablet ? `/login?locked=${why}` : `/owner/login?locked=${why}`;
+  const door = staffDoorFor(role);
   const next = safeNextPath(path, '/');
-  return next === '/' ? `/login?locked=${why}` : `/login?locked=${why}&next=${encodeURIComponent(next)}`;
+  return next === '/' ? `${door}?locked=${why}` : `${door}?locked=${why}&next=${encodeURIComponent(next)}`;
 }
