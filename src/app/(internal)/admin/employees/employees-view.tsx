@@ -15,6 +15,8 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { Switch } from '@/components/ui/switch';
 import { Pills } from '@/components/filter-pills';
 import { CardSettings } from '@/components/staff/card-settings';
+import { EntityPicker } from '@/components/staff/entity-picker';
+import { ENTITY_LIST, entityOf } from '@/lib/entities';
 import { CardPreview, printIdCards, toCard } from '@/components/staff/id-card';
 import { PermissionSwitches } from '@/components/staff/permission-switches';
 import { Disclosure } from '@/components/ui/disclosure';
@@ -37,6 +39,7 @@ const STATUSES: StatusFilter[] = ['All', 'Active', 'Inactive'];
 const DEPT_FILTERS: DeptFilter[] = ['All', ...DEPARTMENTS];
 const ROLE_FILTERS = ['All', 'Managers', 'Sales', 'Digital Marketing'] as const;
 type RoleFilter = (typeof ROLE_FILTERS)[number];
+const ENTITY_FILTERS = ['All', ...ENTITY_LIST.map((e) => e.label)];
 const FILTER_ROLE: Record<Exclude<RoleFilter, 'All'>, InternalRole> = {
   Managers: 'manager',
   Sales: 'sales_staff',
@@ -63,6 +66,7 @@ export function EmployeesView({ employees, currentUserId, devices }: { employees
   const [role, setRole] = useState<RoleFilter>('All');
   const [dept, setDept] = useState<DeptFilter>('All');
   const [status, setStatus] = useState<StatusFilter>('All');
+  const [entity, setEntity] = useState('All');
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<Set<string>>(new Set());
 
@@ -75,14 +79,15 @@ export function EmployeesView({ employees, currentUserId, devices }: { employees
   const inRole = (e: EmployeeRow, r: RoleFilter) => r === 'All' || e.role === FILTER_ROLE[r];
   const inStatus = (e: EmployeeRow) => status === 'All' || (status === 'Active') === e.is_active;
   const inDept = (e: EmployeeRow, d: string) => d === 'All' || sameDepartment(e.department, d);
+  const inEntity = (e: EmployeeRow, label: string) => label === 'All' || entityOf(e).label === label;
   const inSearch = (e: EmployeeRow) =>
     !needle || `${e.full_name} ${e.employee_code} ${e.designation ?? ''}`.toLowerCase().includes(needle) || (digits.length >= 4 && (e.phone ?? '').includes(digits));
-  const matches = (e: EmployeeRow) => inRole(e, role) && inDept(e, dept) && inStatus(e) && inSearch(e);
+  const matches = (e: EmployeeRow) => inRole(e, role) && inDept(e, dept) && inEntity(e, entity) && inStatus(e) && inSearch(e);
   const visible = employees.filter(matches);
 
   // A role or a search is a hunt for particular people: show them flat, wherever they sit in the hierarchy.
   const flat = view === 'All staff' || role !== 'All' || needle !== '';
-  const filtering = dept !== 'All' || status !== 'All';
+  const filtering = dept !== 'All' || entity !== 'All' || status !== 'All';
   const managerIds = new Set(managers.map((m) => m.id));
   const teams = managers
     .map((m) => {
@@ -93,11 +98,12 @@ export function EmployeesView({ employees, currentUserId, devices }: { employees
   // Nobody is lost: everyone who is not a manager and not on a manager's team.
   const direct = employees.filter((e) => e.role !== 'manager' && !(e.manager_id && managerIds.has(e.manager_id)) && matches(e));
 
-  const roleCounts = Object.fromEntries(ROLE_FILTERS.map((r) => [r, employees.filter((e) => inRole(e, r) && inDept(e, dept) && inStatus(e) && inSearch(e)).length]));
-  const deptCounts = Object.fromEntries(DEPT_FILTERS.map((d) => [d, employees.filter((e) => inRole(e, role) && inDept(e, d) && inStatus(e) && inSearch(e)).length]));
+  const roleCounts = Object.fromEntries(ROLE_FILTERS.map((r) => [r, employees.filter((e) => inRole(e, r) && inDept(e, dept) && inEntity(e, entity) && inStatus(e) && inSearch(e)).length]));
+  const deptCounts = Object.fromEntries(DEPT_FILTERS.map((d) => [d, employees.filter((e) => inRole(e, role) && inDept(e, d) && inEntity(e, entity) && inStatus(e) && inSearch(e)).length]));
+  const entityCounts = Object.fromEntries(ENTITY_FILTERS.map((o) => [o, employees.filter((e) => inRole(e, role) && inDept(e, dept) && inEntity(e, o) && inStatus(e) && inSearch(e)).length]));
   const statusCounts: Record<string, number> = { All: 0, Active: 0, Inactive: 0 };
   for (const e of employees) {
-    if (!inRole(e, role) || !inDept(e, dept) || !inSearch(e)) continue;
+    if (!inRole(e, role) || !inDept(e, dept) || !inEntity(e, entity) || !inSearch(e)) continue;
     statusCounts.All++;
     statusCounts[e.is_active ? 'Active' : 'Inactive']++;
   }
@@ -184,6 +190,7 @@ export function EmployeesView({ employees, currentUserId, devices }: { employees
         </div>
         <Pills label="Role" value={role} options={ROLE_FILTERS} counts={roleCounts} onChange={setRole} />
         <Pills label="Department" value={dept} options={DEPT_FILTERS} counts={deptCounts} onChange={setDept} />
+        <Pills label="Organisation" value={entity} options={ENTITY_FILTERS} counts={entityCounts} onChange={setEntity} />
         <Pills label="Status" value={status} options={STATUSES} counts={statusCounts} onChange={setStatus} />
       </div>
 
@@ -267,6 +274,7 @@ export function EmployeesView({ employees, currentUserId, devices }: { employees
                       <span className="block truncate text-sm text-muted">{m.employee_code}</span>
                       <span className="mt-1.5 flex flex-wrap gap-1.5">
                         <Badge>{m.department ?? 'No department'}</Badge>
+                        <Badge translate="no">{entityOf(m).label}</Badge>
                         {!m.is_active ? <Badge className="border-danger/40 text-danger">Inactive</Badge> : null}
                         <span className="rounded-full bg-tint px-2.5 py-0.5 text-xs font-semibold text-ink tabular-nums">
                           {team.length} staff · {active} active
@@ -376,7 +384,7 @@ function CreateEmployee({ adding, leaders, onDone }: { adding: Adding; leaders: 
       phone: '',
       designation: '',
       department: lead?.department ?? '',
-      organisation: lead?.organisation ?? 'Indfurn',
+      organisation: lead ? entityOf(lead).value : 'Indfurn',
       doj: '',
       blood_group: '',
       emergency_phone: '',
@@ -390,6 +398,7 @@ function CreateEmployee({ adding, leaders, onDone }: { adding: Adding; leaders: 
   const role = watch('role') ?? firstRole;
   const department = watch('department') ?? '';
   const managerId = watch('manager_id') ?? '';
+  const organisation = watch('organisation');
   const [flags, setFlags] = useState<PermissionSet>(() => effectivePermissions(firstRole, lead?.department ?? '', defaultPermissions(firstRole)));
   // Once the owner has chosen who this person reports to ("Direct to Owner" included), it is not suggested again.
   const choseManager = useRef(Boolean(lead));
@@ -431,6 +440,7 @@ function CreateEmployee({ adding, leaders, onDone }: { adding: Adding; leaders: 
           <Field label="Full name" error={err.full_name?.message}>
             <Input {...register('full_name')} autoComplete="off" />
           </Field>
+          <EntityPicker value={organisation} onChange={(v) => setValue('organisation', v)} error={err.organisation?.message} />
           <Field label="Staff ID" error={err.employee_code?.message}>
             <Input
               {...codeField}
@@ -438,7 +448,7 @@ function CreateEmployee({ adding, leaders, onDone }: { adding: Adding; leaders: 
                 upperCaseInput(e); // before React Hook Form reads the value
                 void codeField.onChange(e);
               }}
-              placeholder="IN0000"
+              placeholder={`${entityOf({ organisation }).idPrefix}0000`}
               autoCapitalize="characters"
               autoComplete="off"
               spellCheck={false}
@@ -479,13 +489,10 @@ function CreateEmployee({ adding, leaders, onDone }: { adding: Adding; leaders: 
           </Field>
           <p className="text-sm text-muted sm:col-span-3">{FIRST_SIGN_IN_NOTE}</p>
 
-          <Disclosure label="ID card details (optional)" forceOpen={Boolean(err.designation || err.doj || err.blood_group || err.emergency_phone || err.organisation)}>
+          <Disclosure label="ID card details (optional)" forceOpen={Boolean(err.designation || err.doj || err.blood_group || err.emergency_phone)}>
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Designation" error={err.designation?.message}>
                 <Input {...register('designation')} />
-              </Field>
-              <Field label="Organisation" error={err.organisation?.message}>
-                <Input {...register('organisation')} />
               </Field>
               <Field label="Date of joining" error={err.doj?.message}>
                 <Input type="date" {...register('doj')} />
@@ -606,9 +613,15 @@ function EmployeeItem({
             ) : null}
             <span className="mt-1 flex flex-wrap gap-1.5 sm:hidden">
               <Badge>{ROLE_LABEL[e.role]}</Badge>
+              <Badge translate="no">{entityOf(e).label}</Badge>
               {!e.is_active ? <Badge className="border-danger/40 text-danger">Inactive</Badge> : null}
             </span>
           </span>
+          {variant === 'own' ? null : (
+            <Badge translate="no" className="hidden shrink-0 sm:inline-flex">
+              {entityOf(e).label}
+            </Badge>
+          )}
           <Badge className={cn('hidden shrink-0 sm:inline-flex', variant === 'own' && 'sm:hidden')}>{ROLE_LABEL[e.role]}</Badge>
           <ChevronDown className={cn('size-4 shrink-0 text-muted transition-transform', open && 'rotate-180')} aria-hidden />
         </button>
@@ -663,9 +676,7 @@ function EmployeeItem({
             <Field label="Reports to">
               <ManagerSelect value={form.role === 'super_admin' ? '' : form.manager_id} onChange={(v) => setForm({ ...form, manager_id: v })} leaders={leaders} selfId={e.id} />
             </Field>
-            <Field label="Organisation">
-              <Input value={form.organisation} onChange={(ev) => setForm({ ...form, organisation: ev.target.value })} />
-            </Field>
+            <EntityPicker value={form.organisation} code={e.employee_code} onChange={(organisation) => setForm({ ...form, organisation })} />
             <Field label="Date of joining">
               <Input type="date" value={form.doj} onChange={(ev) => setForm({ ...form, doj: ev.target.value })} />
             </Field>

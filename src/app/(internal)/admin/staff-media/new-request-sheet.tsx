@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { Camera, Loader2 } from 'lucide-react';
 import { Sheet } from '@/components/sheet';
+import { EntityPicker } from '@/components/staff/entity-picker';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { Field, Input, Select } from '@/components/ui/form';
@@ -11,7 +12,8 @@ import { DEFAULT_TEAM_ROLE, REQUEST_ROLES, canAddMarketing, type RequestRole } f
 import { uploadRequestPhoto } from '@/lib/images/staff-photo';
 import { ROLE_LABEL } from '@/lib/types';
 import { upperCaseInput } from '@/lib/utils';
-import { ORGANISATIONS, staffRequestSchema } from '@/lib/validation/employee';
+import { entityOf } from '@/lib/entities';
+import { staffRequestSchema } from '@/lib/validation/employee';
 import { submitStaffRequest } from '../../pending/actions';
 import { Portrait } from './portrait';
 
@@ -109,10 +111,11 @@ function RequestForm({ managers, onSent }: { managers: ManagerOption[]; onSent: 
       <Field label="Full name" error={errors.full_name}>
         <Input name="full_name" autoComplete="off" value={form.full_name} onChange={(e) => set({ full_name: e.target.value })} />
       </Field>
+      <EntityPicker value={form.organisation} onChange={(organisation) => set({ organisation })} error={errors.organisation} />
       <Field label="Staff ID" error={errors.employee_code}>
         <Input
           name="employee_code"
-          placeholder="IN1042"
+          placeholder={`${entityOf({ organisation: form.organisation }).idPrefix}1042`}
           autoCapitalize="characters"
           autoComplete="off"
           spellCheck={false}
@@ -123,15 +126,6 @@ function RequestForm({ managers, onSent }: { managers: ManagerOption[]; onSent: 
       </Field>
       <Field label="Designation" error={errors.designation}>
         <Input name="designation" autoComplete="off" value={form.designation} onChange={(e) => set({ designation: e.target.value })} />
-      </Field>
-      <Field label="Organisation" error={errors.organisation}>
-        <Select name="organisation" value={form.organisation} onChange={(e) => set({ organisation: e.target.value })}>
-          {ORGANISATIONS.map((o) => (
-            <option key={o} value={o}>
-              {o}
-            </option>
-          ))}
-        </Select>
       </Field>
       <Field label="Role" error={errors.target_role}>
         <Select

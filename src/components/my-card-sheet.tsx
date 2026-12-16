@@ -1,9 +1,9 @@
 'use client';
 
 import { useLayoutEffect, useMemo, useRef } from 'react';
-import QRCode from 'qrcode';
 import { Loader2, X } from 'lucide-react';
 import { Avatar } from '@/components/avatar';
+import { CARD_QR_LOGO_SRC, cardQr } from '@/lib/qr/card-qr';
 
 /** The signed-in person's card link as the account menu has it: loading while both are null. */
 export type CardLink = { url: string | null; error: string | null };
@@ -70,20 +70,14 @@ export function MyCardSheet({ fullName, detail, avatarUrl, link, onClose }: { fu
   );
 }
 
-/** The card link as one SVG path: sharp at any size, ink on white with the standard 4-module quiet zone. */
+/** The card link as one SVG path with the INDFURN mark in the middle: sharp at any size, ink on white, 4-module quiet zone. */
 function CardQr({ text, label }: { text: string; label: string }) {
-  const { path, size } = useMemo(() => {
-    const { modules } = QRCode.create(text, { errorCorrectionLevel: 'M' });
-    let d = '';
-    for (let row = 0; row < modules.size; row++) {
-      for (let col = 0; col < modules.size; col++) if (modules.get(row, col)) d += `M${col} ${row}h1v1h-1z`;
-    }
-    return { path: d, size: modules.size };
-  }, [text]);
+  const { path, size, logo } = useMemo(() => cardQr(text), [text]);
 
   return (
-    <svg viewBox={`-4 -4 ${size + 8} ${size + 8}`} role="img" aria-label={label} shapeRendering="crispEdges" className="fade-in size-full text-ink">
-      <path d={path} fill="currentColor" />
+    <svg viewBox={`-4 -4 ${size + 8} ${size + 8}`} role="img" aria-label={label} className="fade-in size-full text-ink">
+      <path d={path} fill="currentColor" shapeRendering="crispEdges" />
+      {logo ? <image href={CARD_QR_LOGO_SRC} x={logo.at} y={logo.at} width={logo.side} height={logo.side} /> : null}
     </svg>
   );
 }

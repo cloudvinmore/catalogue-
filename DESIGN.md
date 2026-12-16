@@ -109,7 +109,8 @@ Continue"). Brand names are printed through `formatBrandLabel` / `BRAND_DISPLAY`
 **General**. The stored enum values (`WESTLA`, `WONDERWOOD`) never reach the screen.
 
 **The INDFURN wordmark** has a face of its own: **Cinzel** 600 (Roman inscriptional capitals, `--font-wordmark`, utility
-`font-wordmark`: uppercase, `0.2em` spacing). It is used for the word INDFURN as a logo and nowhere else: top bar (15px at
+`font-wordmark`: uppercase, `0.2em` spacing). It is used for the word INDFURN as a logo (and VINMORE in the same place on a Vinmore
+employee's credential and printed card) and nowhere else: top bar (15px at
 `0.14em` under 440px), both sign-in doors, the public and `/account` ID card masthead, and the printed staff card (drawn as a
 picture, since jsPDF has only built-in fonts). Never for headings, labels, prices, VESLA or Wonderwud.
 

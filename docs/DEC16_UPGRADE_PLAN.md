@@ -132,6 +132,8 @@ Written 2026-12-16 from a read-only audit of the code at commit `0324329`. Each 
 
 ## Batch A2 (pre-Expo): reference code, ID card, Vinmore, app names
 
+**Done 2026-12-16** (code; the phone, print and install checks under Verification are open in `docs/TASKS.md`).
+
 **No migration.**
 
 ### Start here

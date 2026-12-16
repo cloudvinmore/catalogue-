@@ -3,9 +3,11 @@ import { EnquiryActions } from '@/components/dealer/enquiry-actions';
 import { DealerWatermark } from '@/components/dealer/watermark';
 import { PageBackLink } from '@/components/page-back-link';
 import { PriceToggle } from '@/components/dealer/price-toggle';
+import { RefTag } from '@/components/dealer/ref-tag';
 import { ProductShowcase } from '@/components/product-showcase';
 import type { DealerProduct } from '@/lib/dealer/catalogue';
 import { dealerComplaintsOpen } from '@/lib/dealer/features';
+import { dealerProductRef } from '@/lib/dealer/trace-code';
 import type { DealerViewer } from '@/lib/dealer/viewer';
 import { isOutOfStock, specRows } from '@/lib/specs';
 
@@ -14,6 +16,8 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
   const { me, org, salesperson } = viewer.context;
   const phone = salesperson?.phone ?? null;
   const specs = specRows(product.specs);
+  // This login's reference for this product: on the photo, on the full-screen photos and, when there is one, beside the price.
+  const ref = dealerProductRef(me.code, product.id);
   const complaintsOpen = await dealerComplaintsOpen();
 
   return (
@@ -38,17 +42,16 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
         mode="sales"
         outOfStock={isOutOfStock(product.specs.availability)}
         protectPhotos
-        priceNote={viewer.traceRef ? { traceRef: viewer.traceRef, firm: org.firm } : undefined}
+        priceNote={viewer.showPrices ? { traceRef: ref, firm: org.firm } : undefined}
+        photoTag={<RefTag code={ref} />}
         overlay={
-          viewer.traceRef ? (
-            <>
-              <DealerWatermark viewer={viewer} place="lightbox" />
-              {/* Above the thumbnail strip, so it never covers a control. */}
-              <p className="absolute right-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] rounded-tag bg-scrim/60 px-2 py-1 text-[11px] font-medium text-on-scrim tabular-nums" translate="no">
-                Ref · {viewer.traceRef}
-              </p>
-            </>
-          ) : null
+          <>
+            <DealerWatermark viewer={viewer} place="lightbox" />
+            {/* Above the thumbnail strip, so it never covers a control. */}
+            <div className="absolute inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] flex justify-center">
+              <RefTag code={ref} tone="scrim" />
+            </div>
+          </>
         }
         actions={
           <EnquiryActions

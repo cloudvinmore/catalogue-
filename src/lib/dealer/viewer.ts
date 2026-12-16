@@ -19,8 +19,11 @@ export type DealerViewer = {
   hidden: boolean;
   /** Select price columns and draw the watermark. */
   showPrices: boolean;
-  /** This login's catalogue reference, shown beside prices (`trace-code.ts`). Null whenever no price is shown. */
-  traceRef: string | null;
+  /**
+   * The login part of this login's catalogue reference (`trace-code.ts`), priced or not. A product screen prints it with the
+   * product's four characters (`dealerProductRef`). It says nothing about prices: ask `showPrices` for that.
+   */
+  traceRef: string;
 };
 
 async function build(context: DealerContext): Promise<DealerViewer> {
@@ -32,7 +35,7 @@ async function build(context: DealerContext): Promise<DealerViewer> {
   if (error) console.error('[dealer] price check', error.message);
   const hasPrices = Boolean(data?.length);
   const showPrices = hasPrices && !hidden;
-  return { context, hasPrices, hidden, showPrices, traceRef: showPrices ? dealerTraceCode(context.me.code) : null };
+  return { context, hasPrices, hidden, showPrices, traceRef: dealerTraceCode(context.me.code) };
 }
 
 /** Pages. Null when the firm's access is not available (the layout says so). */

@@ -7,8 +7,8 @@ const basis = (price: DisplayPrice) => (price.taxIncluded ? 'GST included' : '+ 
 const tag = (price: DisplayPrice) => (price.label === 'Price' ? null : price.label);
 
 /**
- * `traceRef` is the login's catalogue reference (`lib/dealer/trace-code.ts`) and `firm` its name: both sit right beside the
- * figure so a photo of the price carries them.
+ * `traceRef` is the login's catalogue reference for this product, `<login 6>-<product 4>` (`lib/dealer/trace-code.ts`), and
+ * `firm` its name: both sit right beside the figure so a photo of the price carries them.
  */
 export type DealerPriceNote = { traceRef: string; firm: string };
 

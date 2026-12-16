@@ -1,6 +1,7 @@
 'use client';
 
 import type { StaffCard } from '@/lib/auth/employee';
+import { entityOf } from '@/lib/entities';
 import { getQrBaseUrl } from '@/lib/qr/base-url';
 import { monogram } from '@/lib/qr/monogram';
 
@@ -17,10 +18,49 @@ export function cardLink(token: string): string {
   return `${getQrBaseUrl()}/id/${token}`;
 }
 
-/** QR a phone camera opens as the public ID card. Without a token (never for a stored person) it holds the Staff ID. */
+let logoPicture: Promise<ImageBitmap | null> | null = null;
+
+/** The INDFURN mark, loaded once. Null when it cannot be loaded (tried again next time). */
+function loadLogo(src: string): Promise<ImageBitmap | null> {
+  logoPicture ??= fetch(src)
+    .then(async (res) => (res.ok ? createImageBitmap(await res.blob()) : null))
+    .catch(() => null)
+    .then((bitmap) => {
+      if (!bitmap) logoPicture = null;
+      return bitmap;
+    });
+  return logoPicture;
+}
+
+/** White modules kept around the code inside the picture; the white card or frame adds the rest of the quiet zone. */
+const QR_MARGIN = 2;
+
+/**
+ * QR a phone camera opens as the public ID card, at error correction H with the INDFURN mark in the middle (every
+ * organisation's cards). Without a token (never for a stored person) it holds the Staff ID.
+ */
 export async function cardQrDataUrl(card: StaffCard, width = 480): Promise<string> {
-  const QRCode = await import('qrcode');
-  return QRCode.toDataURL(card.card_token ? cardLink(card.card_token) : card.employee_code, { errorCorrectionLevel: 'M', margin: 1, width });
+  const { CARD_QR_LOGO_SRC, cardQr } = await import('@/lib/qr/card-qr');
+  const qr = cardQr(card.card_token ? cardLink(card.card_token) : card.employee_code);
+  // Without the mark the window simply stays white: level H reads it either way.
+  const logo = qr.logo ? await loadLogo(CARD_QR_LOGO_SRC) : null;
+  // Whole pixels per module, so no module edge is blurred by resampling.
+  const px = Math.max(1, Math.round(width / (qr.size + 2 * QR_MARGIN)));
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = (qr.size + 2 * QR_MARGIN) * px;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('This browser cannot draw the QR code.');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#000000';
+  for (let row = 0; row < qr.size; row++) {
+    for (let col = 0; col < qr.size; col++) if (qr.isDark(col, row)) ctx.fillRect((col + QR_MARGIN) * px, (row + QR_MARGIN) * px, px, px);
+  }
+  if (logo && qr.logo) {
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(logo, (qr.logo.at + QR_MARGIN) * px, (qr.logo.at + QR_MARGIN) * px, qr.logo.side * px, qr.logo.side * px);
+  }
+  return canvas.toDataURL('image/png');
 }
 
 /** The portrait cropped to 4:5 as JPEG (jsPDF cannot embed WebP everywhere). Null when it cannot be loaded. */
@@ -48,20 +88,21 @@ const CARD_H = 54;
 const MASTHEAD_MM = (9 * 25.4) / 72; // the card's 9 pt masthead
 
 /**
- * The INDFURN wordmark in its own face (`--font-wordmark`, the file the screen uses), drawn to a picture because jsPDF only
- * carries built-in fonts. Same spacing as `.font-wordmark`. Null when the face cannot be loaded: the card prints Helvetica.
+ * A company masthead (INDFURN or VINMORE) in the wordmark face (`--font-wordmark`, the file the screen uses), drawn to a picture
+ * because jsPDF only carries built-in fonts. Same spacing as `.font-wordmark`. Null when the face cannot be loaded: the card
+ * prints Helvetica.
  */
-async function wordmarkPicture(): Promise<{ data: string; width: number; height: number; baseline: number } | null> {
+async function wordmarkPicture(word: string): Promise<{ data: string; width: number; height: number; baseline: number } | null> {
   try {
     const family = getComputedStyle(document.documentElement).getPropertyValue('--font-wordmark').trim();
     if (!family) return null;
     const size = 160;
     const font = `600 ${size}px ${family}`;
-    if (!(await document.fonts.load(font, 'INDFURN')).length) return null;
+    if (!(await document.fonts.load(font, word)).length) return null;
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
-    const letters = [...'INDFURN'];
+    const letters = [...word];
     const gap = size * 0.2;
     ctx.font = font;
     const widths = letters.map((letter) => ctx.measureText(letter).width);
@@ -89,7 +130,7 @@ async function wordmarkPicture(): Promise<{ data: string; width: number; height:
 export async function buildIdCardPdf(cards: StaffCard[]): Promise<Blob> {
   const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ unit: 'mm', format: [CARD_W, CARD_H], orientation: 'landscape', compress: true });
-  const mark = await wordmarkPicture();
+  const marks = new Map<string, Awaited<ReturnType<typeof wordmarkPicture>>>();
   for (let i = 0; i < cards.length; i++) {
     if (i > 0) doc.addPage([CARD_W, CARD_H], 'landscape');
     const c = cards[i];
@@ -101,10 +142,11 @@ export async function buildIdCardPdf(cards: StaffCard[]): Promise<Blob> {
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9);
-    // The brand masthead is the wordmark; another organisation (Vinmore) is plain text.
-    const organisation = (c.organisation || 'Indfurn').toUpperCase();
-    if (organisation === 'INDFURN' && mark) doc.addImage(mark.data, 'PNG', 5, 7 - mark.baseline, mark.width, mark.height, 'indfurn-wordmark');
-    else doc.text(organisation, 5, 7);
+    const entity = entityOf(c);
+    if (!marks.has(entity.masthead)) marks.set(entity.masthead, await wordmarkPicture(entity.masthead));
+    const mark = marks.get(entity.masthead);
+    if (mark) doc.addImage(mark.data, 'PNG', 5, 7 - mark.baseline, mark.width, mark.height, `wordmark-${entity.masthead}`);
+    else doc.text(entity.masthead, 5, 7);
 
     if (photo) doc.addImage(photo, 'JPEG', 5, 10, 17, 21.25);
     else {
@@ -121,16 +163,23 @@ export async function buildIdCardPdf(cards: StaffCard[]): Promise<Blob> {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(6.5);
     let y = 14 + Math.min(name.length, 2) * 4.2 + 1;
+    // With an address to print, the details stop a little higher and leave it the strip above the barcode.
+    const address = entity.address?.trim();
+    const floor = address ? 33.2 : 36;
     for (const line of [c.designation, c.department, c.employee_code && `ID  ${c.employee_code}`, c.doj && `DOJ  ${c.doj.split('-').reverse().join('-')}`, c.blood_group && `Blood  ${c.blood_group}`, c.emergency_phone && `Emergency  ${c.emergency_phone}`]) {
-      if (!line || y > 36) continue;
+      if (!line || y > floor) continue;
       for (const part of (doc.splitTextToSize(String(line), 28) as string[]).slice(0, 2)) {
-        if (y > 36) break;
+        if (y > floor) break;
         doc.text(part, 24, y);
         y += 3.2;
       }
     }
 
-    doc.addImage(qr, 'PNG', 53, 4, 28, 28);
+    doc.addImage(qr, 'PNG', 52.6, 3, 30, 30);
+    if (address) {
+      doc.setFontSize(5);
+      doc.text((doc.splitTextToSize(address, 76) as string[]).slice(0, 2), 5, 35.6, { lineHeightFactor: 1.1 });
+    }
     doc.addImage(bar, 'PNG', 5, 38, 76, 12);
     doc.setFontSize(6);
     doc.text(c.employee_code, CARD_W / 2, 52.4, { align: 'center' });

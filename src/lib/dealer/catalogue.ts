@@ -9,6 +9,7 @@ import { alternateSearch, searchFilter } from '@/lib/search-normalize';
 import type { DisplayPrice, SearchHit, Swatch } from '@/lib/catalogue-shared';
 import type { Brand } from '@/lib/types';
 import { signDealerImages } from './media';
+import { dealerProductRef } from './trace-code';
 import { dealerPayloadAccess, type DealerViewer } from './viewer';
 
 /*
@@ -24,6 +25,8 @@ export type DealerCard = {
   brand: Brand;
   heroUrl: string | null;
   swatches: Swatch[];
+  /** This login's catalogue reference for the product (`trace-code.ts`), priced or not. */
+  ref: string;
   /** `specs.availability`, only when the product records one. "Out of stock" dims the photo. */
   availability?: string;
   price?: DisplayPrice;
@@ -98,7 +101,7 @@ export function dealerListing(viewer: DealerViewer, params: { brand?: string; q?
   const q = (typeof params.q === 'string' ? params.q : '').slice(0, 60).trim();
   const category = (typeof params.category === 'string' ? params.category : '').slice(0, 60);
   const scope = createHash('sha256')
-    .update(JSON.stringify(['availability', me.code, viewer.showPrices, org.allowed_brands, brand, q, category]))
+    .update(JSON.stringify(['ref', me.code, viewer.showPrices, org.allowed_brands, brand, q, category]))
     .digest('base64url')
     .slice(0, 22);
   return { brand, q, category, scope };
@@ -142,6 +145,7 @@ export async function listDealerCatalogue(viewer: DealerViewer, query: DealerQue
       brand: r.brand as Brand,
       heroUrl: hero ? (urls[hero] ?? null) : null,
       swatches: (variants.get(r.id) ?? []).map((v) => ({ name: v.color_name, hex: v.color_hex })),
+      ref: dealerProductRef(viewer.context.me.code, r.id),
     };
     if (typeof r.availability === 'string' && r.availability) card.availability = r.availability;
     const price = viewer.showPrices ? toPrice(r) : null;

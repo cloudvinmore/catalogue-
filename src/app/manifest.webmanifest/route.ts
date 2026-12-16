@@ -1,13 +1,13 @@
 /**
  * Staff app manifest, served at /manifest.webmanifest. Linked by the root layout's staff metadata only: the owner door links
  * its own, and the public ID card (/id/*) links none. (A route, not app/manifest.ts, because Next adds that file's link to
- * every page.) Installing from any staff screen gives the "INDFURN" home-screen app, which opens at "/" (signed out: /login).
+ * every page.) Installing from any staff screen gives the "INDFURN Sales" home-screen app, which opens at "/" (signed out: /login).
  * This file never names the owner door.
  */
 const STAFF_MANIFEST = {
   id: '/',
-  name: 'INDFURN Catalogue',
-  short_name: 'INDFURN',
+  name: 'INDFURN Sales',
+  short_name: 'INDFURN Sales',
   description: 'INDFURN showroom catalogue for staff',
   start_url: '/',
   scope: '/',

@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { ArrowRight, Camera, Loader2, Printer, Trash2 } from 'lucide-react';
 import { Sheet } from '@/components/sheet';
+import { EntityPicker } from '@/components/staff/entity-picker';
 import { CardPreview, printIdCards, toCard } from '@/components/staff/id-card';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
-import { Field, Input, Select } from '@/components/ui/form';
+import { Field, Input } from '@/components/ui/form';
 import { Switch } from '@/components/ui/switch';
 import { uploadStaffPhoto } from '@/lib/images/staff-photo';
-import { ORGANISATIONS, staffMediaSchema } from '@/lib/validation/employee';
+import { staffMediaSchema } from '@/lib/validation/employee';
 import { saveStaffMedia } from './actions';
 import { Portrait } from './portrait';
 import type { MediaStaff } from './staff-media-view';
@@ -88,8 +89,6 @@ function Editor({
     form.organisation !== (person.organisation ?? '') ||
     form.phone !== (person.phone ?? '') ||
     form.show_phone_on_card !== person.show_phone_on_card;
-  const organisations: string[] = [...ORGANISATIONS];
-  if (person.organisation && !organisations.includes(person.organisation)) organisations.push(person.organisation);
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
 
   function save(event: React.FormEvent<HTMLFormElement>) {
@@ -178,16 +177,7 @@ function Editor({
         <Field label="Designation" error={errors.designation}>
           <Input name="designation" autoComplete="off" value={form.designation} onChange={(e) => set({ designation: e.target.value })} />
         </Field>
-        <Field label="Organisation">
-          <Select name="organisation" value={form.organisation} onChange={(e) => set({ organisation: e.target.value })}>
-            <option value="">Not set</option>
-            {organisations.map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <EntityPicker value={form.organisation} code={person.employee_code} onChange={(organisation) => set({ organisation })} />
         <Field label="Work phone (optional)" error={errors.phone}>
           <Input name="phone" type="tel" inputMode="tel" autoComplete="off" value={form.phone} onChange={(e) => set({ phone: e.target.value })} />
         </Field>

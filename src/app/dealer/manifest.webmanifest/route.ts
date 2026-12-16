@@ -1,12 +1,13 @@
 /**
  * Dealer app manifest, served at /dealer/manifest.webmanifest and linked only by the dealer layouts. Its own id and scope
- * make "INDFURN Dealer" a separate home-screen app that opens at the dealer door. Reuses the staff icons for now.
+ * make it a separate home-screen app, "INDFURN", that opens at the dealer door, with the ivory Partner icons (`npm run icons`).
+ * A partner's customer may see their phone, so nothing here says "dealer". Never change `id`: installed apps are matched by it.
  */
 const DEALER_MANIFEST = {
   id: '/dealer',
-  name: 'INDFURN Dealer',
-  short_name: 'INDFURN Dealer',
-  description: 'INDFURN catalogue for registered dealers',
+  name: 'INDFURN',
+  short_name: 'INDFURN',
+  description: 'INDFURN furniture catalogue',
   start_url: '/dealer/login',
   scope: '/dealer',
   display: 'standalone',
@@ -16,9 +17,9 @@ const DEALER_MANIFEST = {
   dir: 'ltr',
   categories: ['business'],
   icons: [
-    { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-    { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-    { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    { src: '/icons/partner-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: '/icons/partner-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+    { src: '/icons/partner-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
   ],
 } as const;
 

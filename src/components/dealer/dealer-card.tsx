@@ -6,14 +6,13 @@ import type { DealerCard } from '@/lib/dealer/catalogue';
 import { OUT_OF_STOCK, isOutOfStock } from '@/lib/specs';
 import { cn } from '@/lib/utils';
 
-/** A dealer catalogue tile: photo, name, price if there is one, finish dots. No shortlist, no product code. */
+/** A dealer catalogue tile: photo, name, price if there is one, finish dots, this login's reference in small text. No shortlist, no product code. */
 export function DealerProductCard({
   card,
   eager = false,
   showBrand = false,
   virtualize = true,
   rise,
-  traceRef,
 }: {
   card: DealerCard;
   eager?: boolean;
@@ -22,8 +21,6 @@ export function DealerProductCard({
   virtualize?: boolean;
   /** Position in its batch: the tile rises into place, staggered. */
   rise?: number;
-  /** The dealer login's catalogue reference; only drawn with a price. */
-  traceRef?: string | null;
 }) {
   const shown = card.swatches.slice(0, 5);
   const extra = card.swatches.length - shown.length;
@@ -48,7 +45,14 @@ export function DealerProductCard({
       </span>
       <span className="flex flex-col gap-1.5 px-0.5 pt-3">
         <span className="line-clamp-2 text-[15px] leading-[1.3] font-semibold tracking-[-0.01em] break-words text-ink group-hover:text-primary">{card.name}</span>
-        {card.price ? <DealerPriceLine price={card.price} traceRef={traceRef} /> : null}
+        {/* With a price the reference sits on its line, so a photo of the figure carries it. */}
+        {card.price ? (
+          <DealerPriceLine price={card.price} traceRef={card.ref} />
+        ) : (
+          <span className="text-[11px] text-muted tabular-nums" translate="no">
+            Ref {card.ref}
+          </span>
+        )}
         {shown.length ? (
           <span role="img" className="mt-0.5 flex items-center gap-1" aria-label={`${card.swatches.length} ${card.swatches.length === 1 ? 'colour' : 'colours'}`}>
             {shown.map((s, i) => (

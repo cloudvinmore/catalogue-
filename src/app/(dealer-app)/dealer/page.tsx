@@ -155,7 +155,7 @@ export default async function DealerHomePage() {
           <ul className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pt-1 pb-4 pointer-coarse:no-scrollbar md:-mx-8 md:scroll-px-8 md:gap-4 md:px-8">
             {cards.map((card, i) => (
               <li key={card.id} className="w-[44vw] max-w-56 shrink-0 snap-start sm:w-52 lg:w-56">
-                <DealerProductCard card={card} eager={i < 3} virtualize={false} showBrand={brands.length > 1} traceRef={viewer.traceRef} />
+                <DealerProductCard card={card} eager={i < 3} virtualize={false} showBrand={brands.length > 1} />
               </li>
             ))}
           </ul>

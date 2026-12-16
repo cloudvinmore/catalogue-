@@ -99,7 +99,17 @@ export type DealerContext = {
 };
 
 /** The login a catalogue reference belongs to (`traceDealerRefCode`). */
-export type TracedAccount = { code: string; name: string; firm: string; mobile: string | null; role: 'Firm login' | 'Team login'; status: string };
+export type TracedAccount = {
+  code: string;
+  name: string;
+  firm: string;
+  mobile: string | null;
+  role: 'Firm login' | 'Team login';
+  status: string;
+  /** Only when the code had a product part: what it names for this login. Empty when nothing in today's catalogue matches. */
+  products?: TracedProduct[];
+};
+export type TracedProduct = { id: string; sku: string; name: string; thumbUrl: string | null };
 
 /** One of a salesperson's own waiting registrations (SQL: sales_list_my_pending_dealers, 043). No price, no other firm. */
 export type OwnPendingDealer = {

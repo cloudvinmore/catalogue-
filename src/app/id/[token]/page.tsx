@@ -25,8 +25,8 @@ export default async function PublicStaffCardPage({ params }: { params: Promise<
     return (
       <CardShell>
         <div className="glass flex flex-col gap-3 rounded-gallery border border-gold/40 px-6 py-12 text-center shadow-float">
-          <h1 className="font-display text-2xl font-bold tracking-[-0.02em] text-ink">ID card inactive</h1>
-          <p className="text-sm text-pretty text-ink-2">This INDFURN employee credential is no longer active.</p>
+          <h1 className="font-display text-2xl font-bold tracking-[-0.02em] text-ink">Inactive credential</h1>
+          <p className="text-sm text-pretty text-ink-2">Not an active employee</p>
         </div>
       </CardShell>
     );
@@ -44,8 +44,8 @@ export default async function PublicStaffCardPage({ params }: { params: Promise<
           sweep
           footer={
             <>
-              <span aria-hidden className="size-1.5 rounded-full bg-ok" />
-              Active credential, checked {checked}
+              <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-ok" />
+              <span className="text-center text-balance">Verified employee · Active credential · Checked {checked}</span>
             </>
           }
         />

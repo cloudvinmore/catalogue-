@@ -1,3 +1,4 @@
+import { entityOf } from '@/lib/entities';
 import { dialDigits, getPublicStaffCard } from '@/lib/staff-card';
 
 const esc = (v: string) => v.replace(/\\/g, '\\\\').replace(/([,;])/g, '\\$1').replace(/\r?\n/g, ' ');
@@ -12,7 +13,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
     'VERSION:3.0',
     `FN:${esc(card.full_name)}`,
     `N:;${esc(card.full_name)};;;`,
-    `ORG:${esc(card.organisation || 'Indfurn')}`,
+    `ORG:${esc(entityOf(card).value)}`,
     card.designation ? `TITLE:${esc(card.designation)}` : null,
     `TEL;TYPE=CELL:+${dialDigits(card.phone)}`,
     'END:VCARD',

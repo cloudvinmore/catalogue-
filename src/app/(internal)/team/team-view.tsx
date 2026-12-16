@@ -21,7 +21,9 @@ import { showFlash } from '@/components/flash';
 import { refreshPendingCounts } from '@/components/pending-count';
 import { CardSettings } from '@/components/staff/card-settings';
 import { CardPreview, printIdCards, toCard } from '@/components/staff/id-card';
+import { EntityPicker } from '@/components/staff/entity-picker';
 import { PermissionSwitches } from '@/components/staff/permission-switches';
+import { entityOf } from '@/lib/entities';
 import { Portrait } from '@/app/(internal)/admin/staff-media/portrait';
 import { compressToWebp } from '@/lib/images/compress';
 import { uploadStaffPhoto } from '@/lib/images/staff-photo';
@@ -176,7 +178,7 @@ function AddMember({
   const [photoKb, setPhotoKb] = useState<number | null>(null);
   const [compressing, setCompressing] = useState(false);
   const firstRole = DEFAULT_TEAM_ROLE;
-  const { register, handleSubmit, formState, reset, watch } = useForm<TeamMemberInput>({
+  const { register, handleSubmit, formState, reset, watch, setValue } = useForm<TeamMemberInput>({
     resolver: zodResolver(teamMemberSchema),
     defaultValues: {
       employee_code: '',
@@ -195,6 +197,7 @@ function AddMember({
   const err = formState.errors;
   const role = watch('role') ?? firstRole;
   const fullName = watch('full_name') ?? '';
+  const chosenOrganisation = watch('organisation');
   const [flags, setFlags] = useState<PermissionSet>(() => startingFlags(firstRole, department, holder));
   useEffect(() => setFlags(startingFlags(role, department, holder)), [role, department, holder]);
   useEffect(() => {
@@ -269,6 +272,7 @@ function AddMember({
           <Field label="Full name" error={err.full_name?.message}>
             <Input {...register('full_name')} />
           </Field>
+          <EntityPicker value={chosenOrganisation} onChange={(v) => setValue('organisation', v)} error={err.organisation?.message} />
           <Field label="Staff ID" error={err.employee_code?.message}>
             <Input
               {...codeField}
@@ -276,7 +280,7 @@ function AddMember({
                 upperCaseInput(e); // before React Hook Form reads the value
                 void codeField.onChange(e);
               }}
-              placeholder="IN0000"
+              placeholder={`${entityOf({ organisation: chosenOrganisation }).idPrefix}0000`}
               autoCapitalize="characters"
               autoComplete="off"
               spellCheck={false}

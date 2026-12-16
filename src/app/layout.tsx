@@ -28,9 +28,9 @@ const STAFF_METADATA: Metadata = {
   title: { default: 'INDFURN Catalogue', template: '%s · INDFURN' },
   description: 'INDFURN internal showroom catalogue',
   robots: { index: false, follow: false },
-  applicationName: 'INDFURN',
+  applicationName: 'INDFURN Sales',
   manifest: '/manifest.webmanifest',
-  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'INDFURN' },
+  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'INDFURN Sales' },
   icons: {
     icon: [
       { url: '/icon.svg', type: 'image/svg+xml' },

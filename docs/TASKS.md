@@ -743,3 +743,14 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] Paste 044 into the Supabase SQL Editor and deploy the app at the same time; read the check row. Until 044 is in, complaints are hidden from every dealer
 - [ ] After that: switch off = no Complaints tab for a dealer and `/dealer/complaints` goes to Home; tick a pilot firm = it appears for that firm only; `npm run dealer:probe`
 - [ ] After deploy, at 375 / 768 / 1024px: top bar with Pending + Complaints; an out-of-stock product on both catalogues, both product pages and absent from the kiosk; a lookbook with a location
+
+## Batch A2: reference code, ID card QR, Vinmore, app names (2026-12-16, no migration)
+- [x] Dealer reference `<login 6>-<product 4>` on the product photo, the full-screen photos and as small text on cards, with or without prices; `/admin/dealers` "Trace ref code" reads old 6-character and new codes and shows the product
+- [x] Staff card QR at error correction H with the INDFURN mark (printed cards, card previews, "Show my card"); new public card wording, active and inactive
+- [x] INDFURN / Vinmore picker on staff add and edit forms, staff studio and new-staff requests; chip and filter on `/admin/employees`; entity name on the card masthead
+- [x] Dealer app installs as "INDFURN" with ivory Partner icons, staff app as "INDFURN Sales"; manifest ids unchanged
+- [ ] Management: give the INDFURN and Vinmore office addresses for `src/lib/entities.ts` (the card prints no address line until then)
+- [ ] After deploy: print one INDFURN and one Vinmore card, scan both with an Android and an iPhone camera; switch a test person off and reload their card page
+- [ ] After deploy, on a dealer phone: product page with prices hidden and shown, photograph it, trace the code on `/admin/dealers`
+- [ ] After deploy, at 375 / 768 / 1024px: Organisation picker on `/admin/employees` and `/team`, the Organisation filter
+- [ ] After deploy: install both apps on one Android phone and one iPhone, and note whether an already-installed icon changes its name or picture
