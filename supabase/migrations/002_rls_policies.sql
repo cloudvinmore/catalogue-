@@ -1955,3 +1955,25 @@ grant execute on function public.sales_list_my_pending_dealers() to authenticate
 revoke all on function public.get_pending_verification_counts() from public, anon;
 grant execute on function public.get_pending_verification_counts() to authenticated;
 -- <<< 043:access
+
+-- >>> 044:access
+-- Only the owner writes the gate. Restrictive, so no permissive policy added later for another key can open it.
+drop policy if exists settings_dealer_complaints_owner_insert on public.app_settings;
+create policy settings_dealer_complaints_owner_insert on public.app_settings as restrictive for insert to authenticated
+  with check (key <> 'dealer_complaints' or (select app.is_admin()));
+drop policy if exists settings_dealer_complaints_owner_update on public.app_settings;
+create policy settings_dealer_complaints_owner_update on public.app_settings as restrictive for update to authenticated
+  using (key <> 'dealer_complaints' or (select app.is_admin()))
+  with check (key <> 'dealer_complaints' or (select app.is_admin()));
+drop policy if exists settings_dealer_complaints_owner_delete on public.app_settings;
+create policy settings_dealer_complaints_owner_delete on public.app_settings as restrictive for delete to authenticated
+  using (key <> 'dealer_complaints' or (select app.is_admin()));
+
+-- Used only inside the definer functions above.
+revoke all on function app.dealer_complaints_open(uuid) from public, anon, authenticated;
+
+revoke all on function public.my_dealer_complaints_open() from public, anon;
+grant execute on function public.my_dealer_complaints_open() to authenticated;
+revoke all on function public.dealer_submit_complaint(uuid, uuid, text, text, text, text[]) from public, anon;
+grant execute on function public.dealer_submit_complaint(uuid, uuid, text, text, text, text[]) to authenticated;
+-- <<< 044:access

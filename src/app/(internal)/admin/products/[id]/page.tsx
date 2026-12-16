@@ -9,6 +9,7 @@ import { getAdminProduct, getProductForMedia, listCategories, signImagePaths } f
 import { PUBLISH_LABEL } from '@/lib/publish';
 import { specsFromJson, type ProductInput } from '@/lib/validation/product';
 import { createClient } from '@/lib/supabase/server';
+import { AvailabilityCard } from '../availability-card';
 import { MediaForm } from '../media-form';
 import { UpdateRequest, type OwnRequest } from '../update-request';
 import { ProductForm } from '../product-form';
@@ -99,6 +100,7 @@ export default async function EditProductPage({
         }))}
         justCreated={created === '1'}
       />
+      <AvailabilityCard productId={product.id} initial={initial.specs?.availability ?? ''} />
       <ProductForm initial={initial} categorySuggestions={categories} signedUrls={signedUrls} status={product.publish_status} />
     </div>
   );

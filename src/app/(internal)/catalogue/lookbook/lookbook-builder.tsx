@@ -95,6 +95,7 @@ export function LookbookBuilder({
 
   const [selected, setSelected] = useState<SelectedItem[]>(() => initialProducts.map(toSelected));
   const [customerName, setCustomerName] = useState(() => customerPrefill?.displayName ?? '');
+  const [location, setLocation] = useState('');
   const [note, setNote] = useState('');
 
   const [q, setQ] = useState('');
@@ -160,8 +161,8 @@ export function LookbookBuilder({
   }, [term]);
 
   const currentSignature = useMemo(
-    () => JSON.stringify({ ids: selected.map((s) => s.id), customerName: customerName.trim(), note: note.trim() }),
-    [selected, customerName, note],
+    () => JSON.stringify({ ids: selected.map((s) => s.id), customerName: customerName.trim(), location: location.trim(), note: note.trim() }),
+    [selected, customerName, location, note],
   );
   const readyPdf = generated?.signature === currentSignature ? generated : null;
 
@@ -208,6 +209,7 @@ export function LookbookBuilder({
         ...(await fetchLookbookPdf({
           productIds: selected.map((s) => s.id),
           customerName: customerName.trim() || undefined,
+          customerLocation: location.trim() || undefined,
           note: note.trim() || undefined,
         })),
         signature: currentSignature,
@@ -488,6 +490,9 @@ export function LookbookBuilder({
               placeholder="e.g. Aravind Nair / Studio Terra"
               className="h-11"
             />
+          </Field>
+          <Field label="Location (optional)" hint="Printed under the name on the cover">
+            <Input name="lookbook-location" value={location} onChange={(e) => setLocation(e.target.value)} maxLength={120} placeholder="e.g. Kochi" autoComplete="off" className="h-11" />
           </Field>
           <Field label="Personal note (optional)" hint="Never include pricing here">
             <Textarea

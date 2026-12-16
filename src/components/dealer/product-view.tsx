@@ -5,14 +5,16 @@ import { PageBackLink } from '@/components/page-back-link';
 import { PriceToggle } from '@/components/dealer/price-toggle';
 import { ProductShowcase } from '@/components/product-showcase';
 import type { DealerProduct } from '@/lib/dealer/catalogue';
+import { dealerComplaintsOpen } from '@/lib/dealer/features';
 import type { DealerViewer } from '@/lib/dealer/viewer';
-import { specRows } from '@/lib/specs';
+import { isOutOfStock, specRows } from '@/lib/specs';
 
 /** Shared body of /dealer/products/[id] and /dealer/p/[sku]. `product` is already projected for this login. */
-export function DealerProductView({ viewer, product, initialSku }: { viewer: DealerViewer; product: DealerProduct; initialSku: string | null }) {
+export async function DealerProductView({ viewer, product, initialSku }: { viewer: DealerViewer; product: DealerProduct; initialSku: string | null }) {
   const { me, org, salesperson } = viewer.context;
   const phone = salesperson?.phone ?? null;
   const specs = specRows(product.specs);
+  const complaintsOpen = await dealerComplaintsOpen();
 
   return (
     <div className="flex flex-col gap-8">
@@ -34,6 +36,7 @@ export function DealerProductView({ viewer, product, initialSku }: { viewer: Dea
         }}
         initialSku={initialSku}
         mode="sales"
+        outOfStock={isOutOfStock(product.specs.availability)}
         protectPhotos
         priceNote={viewer.traceRef ? { traceRef: viewer.traceRef, firm: org.firm } : undefined}
         overlay={
@@ -58,12 +61,14 @@ export function DealerProductView({ viewer, product, initialSku }: { viewer: Dea
         }
       />
 
-      <p className="-mt-3 text-sm text-muted">
-        Something wrong with this product?{' '}
-        <Link href={`/dealer/complaints/new?product=${product.id}`} className="inline-flex min-h-11 items-center font-semibold text-primary">
-          New complaint
-        </Link>
-      </p>
+      {complaintsOpen ? (
+        <p className="-mt-3 text-sm text-muted">
+          Something wrong with this product?{' '}
+          <Link href={`/dealer/complaints/new?product=${product.id}`} className="inline-flex min-h-11 items-center font-semibold text-primary">
+            New complaint
+          </Link>
+        </p>
+      ) : null}
 
       <section className="grid gap-8 border-t border-line pt-8 md:grid-cols-2 md:gap-12">
         <div>

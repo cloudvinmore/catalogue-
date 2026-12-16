@@ -2,7 +2,11 @@
 // custom details. Client-safe (used by the product form, the Excel import and the product page). Specs are shown to EVERY
 // internal role, price-free ones included, so they must never carry a price: `specPriceProblem` refuses anything that looks like one.
 
-export const AVAILABILITY_OPTIONS = ['Ready stock', 'Made to order', 'Limited stock'] as const;
+export const OUT_OF_STOCK = 'Out of stock';
+export const AVAILABILITY_OPTIONS = ['Ready stock', 'Made to order', 'Limited stock', OUT_OF_STOCK] as const;
+
+/** True for a stored `specs.availability` of "Out of stock". Cards, product pages, the kiosk and the enquiry text all ask here. */
+export const isOutOfStock = (availability: unknown): boolean => typeof availability === 'string' && availability.trim().toLowerCase() === 'out of stock';
 
 export const SPEC_FIELDS = [
   { key: 'availability', label: 'Availability', placeholder: '', max: 40 },

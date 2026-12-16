@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState, useTransition } from 'react';
-import { FileText, ImageOff, MessageCircle, Share2, ShoppingBag, X } from 'lucide-react';
+import { ChevronDown, FileText, ImageOff, MessageCircle, Share2, ShoppingBag, X } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Field, Input } from '@/components/ui/form';
 import { SkeletonListPanel } from '@/components/ui/skeleton';
 import { logAndOpenWhatsApp, type EnquirySender } from '@/components/dealer/enquiry-send';
 import { QtyStepper } from '@/components/dealer/qty-stepper';
@@ -79,6 +80,8 @@ export function EnquiryList({ sender, isOwner }: Props) {
   const details = useRowDetails(lines);
   const [pending, start] = useTransition();
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfFor, setPdfFor] = useState('');
+  const [pdfPlace, setPdfPlace] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const history = useSentEnquiries();
@@ -115,7 +118,7 @@ export function EnquiryList({ sender, isOwner }: Props) {
     setPdfBusy(true);
     try {
       const productIds = [...new Set(lines.map((l) => l.productId))].slice(0, LOOKBOOK_MAX_PRODUCTS);
-      const { blob, filename } = await fetchLookbookPdf({ productIds }, '/api/dealer/lookbook-pdf');
+      const { blob, filename } = await fetchLookbookPdf({ productIds, customerName: pdfFor.trim() || undefined, customerLocation: pdfPlace.trim() || undefined }, '/api/dealer/lookbook-pdf');
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -198,6 +201,20 @@ export function EnquiryList({ sender, isOwner }: Props) {
             <Button variant="ghost" onClick={lookbook} disabled={pdfBusy}>
               <FileText aria-hidden /> {pdfBusy ? 'Preparing…' : 'Download lookbook (PDF)'}
             </Button>
+            <details className="group w-full">
+              <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 px-5 text-sm font-semibold text-primary [&::-webkit-details-marker]:hidden">
+                <ChevronDown className="size-4 shrink-0 group-open:rotate-180" aria-hidden />
+                Add a customer name or location
+              </summary>
+              <div className="mt-1 grid gap-3 px-1 pb-2 sm:grid-cols-2">
+                <Field label="Prepared for (optional)" htmlFor="lookbook-for">
+                  <Input id="lookbook-for" name="lookbook-for" value={pdfFor} onChange={(e) => setPdfFor(e.target.value)} maxLength={100} placeholder="e.g. Aravind Nair" autoComplete="off" />
+                </Field>
+                <Field label="Location (optional)" htmlFor="lookbook-place">
+                  <Input id="lookbook-place" name="lookbook-place" value={pdfPlace} onChange={(e) => setPdfPlace(e.target.value)} maxLength={120} placeholder="e.g. Kochi" autoComplete="off" />
+                </Field>
+              </div>
+            </details>
             {photo.supported && lines.length > SHARE_MAX_PHOTOS ? (
               <p className="px-5 text-xs text-pretty text-muted">
                 Share with photos sends the first {SHARE_MAX_PHOTOS} photos. The message lists all {lines.length}.

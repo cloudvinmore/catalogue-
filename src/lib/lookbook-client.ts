@@ -2,7 +2,7 @@
 
 export type LookbookPdf = { blob: Blob; file: File; filename: string };
 
-export async function fetchLookbookPdf(input: { productIds: string[]; customerName?: string; note?: string }, endpoint = '/api/docs/lookbook-pdf'): Promise<LookbookPdf> {
+export async function fetchLookbookPdf(input: { productIds: string[]; customerName?: string; customerLocation?: string; note?: string }, endpoint = '/api/docs/lookbook-pdf'): Promise<LookbookPdf> {
   const res = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

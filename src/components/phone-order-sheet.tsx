@@ -400,7 +400,7 @@ export function PhoneOrderSheet(rights: CallerRights) {
   if (pathname === '/') return null;
   return (
     <>
-      <button type="button" aria-label="Who's calling?" aria-haspopup="dialog" onClick={() => setOpen(true)} className="press flex size-11 items-center justify-center rounded-full text-ink hover:bg-tint">
+      <button type="button" data-phone-order aria-label="Who's calling?" aria-haspopup="dialog" onClick={() => setOpen(true)} className="press flex size-11 items-center justify-center rounded-full text-ink hover:bg-tint">
         <Phone className="size-[18px]" strokeWidth={1.7} aria-hidden />
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="Who's calling?">

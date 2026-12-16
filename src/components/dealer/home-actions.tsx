@@ -11,10 +11,10 @@ import { LOOKBOOK_MAX_PRODUCTS } from '@/lib/lookbook-shared';
 const TILE = 'press flex min-h-24 w-full min-w-0 flex-col items-center justify-center gap-1.5 rounded-card border border-line bg-surface px-1.5 py-3 text-center shadow-contact hover:border-line-strong';
 
 /**
- * Home's three shortcuts. The lookbook is the price-free PDF: of the cart when it holds something, else of the new arrivals
- * on the screen.
+ * Home's shortcuts. The lookbook is the price-free PDF: of the cart when it holds something, else of the new arrivals
+ * on the screen. `openComplaints` is null while complaints are closed for the firm (044): there is no tile then.
  */
-export function HomeActions({ openComplaints, arrivalIds }: { openComplaints: number; arrivalIds: string[] }) {
+export function HomeActions({ openComplaints, arrivalIds }: { openComplaints: number | null; arrivalIds: string[] }) {
   const lines = useCartLines();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +41,7 @@ export function HomeActions({ openComplaints, arrivalIds }: { openComplaints: nu
 
   return (
     <div className="flex flex-col gap-2">
-      <ul className="grid grid-cols-3 gap-2 sm:gap-3">
+      <ul className={`grid gap-2 sm:gap-3 ${openComplaints === null ? 'grid-cols-2' : 'grid-cols-3'}`}>
         <li className="min-w-0">
           <Link href="/dealer/enquiry" className={TILE}>
             <Icon count={lines.length}>
@@ -56,14 +56,16 @@ export function HomeActions({ openComplaints, arrivalIds }: { openComplaints: nu
             <Label name="Lookbook PDF" note={busy ? 'Preparing…' : fromCart ? 'Your cart' : 'New arrivals'} />
           </button>
         </li>
-        <li className="min-w-0">
-          <Link href="/dealer/complaints" className={TILE}>
-            <Icon count={openComplaints}>
-              <MessageSquareWarning />
-            </Icon>
-            <Label name="Complaints" note={openComplaints ? `${openComplaints} open` : 'None open'} />
-          </Link>
-        </li>
+        {openComplaints === null ? null : (
+          <li className="min-w-0">
+            <Link href="/dealer/complaints" className={TILE}>
+              <Icon count={openComplaints}>
+                <MessageSquareWarning />
+              </Icon>
+              <Label name="Complaints" note={openComplaints ? `${openComplaints} open` : 'None open'} />
+            </Link>
+          </li>
+        )}
       </ul>
       {error ? (
         <p role="alert" className="text-sm text-danger">

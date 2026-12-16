@@ -45,10 +45,14 @@ function CartIcon({ count, pieces, active }: { count: number; pieces: number; ac
   );
 }
 
-/** The dealer app's own floating dock (the staff dock and its destinations never appear here). Five tabs, Scan in the middle. */
-export function DealerDock({ owner }: { owner: boolean }) {
+/**
+ * The dealer app's own floating dock (the staff dock and its destinations never appear here). Five tabs, Scan in the middle;
+ * a team login has four while complaints are closed for its firm (044).
+ */
+export function DealerDock({ owner, complaints }: { owner: boolean; complaints: boolean }) {
   const pathname = usePathname();
-  const tabs = [...TABS, owner ? TEAM : COMPLAINTS];
+  const fifth = owner ? TEAM : complaints ? COMPLAINTS : null;
+  const tabs = fifth ? [...TABS, fifth] : TABS;
   const lines = useCartLines();
   const count = lines.length;
   // A tapped tab takes the highlight at once, before the server answers (the staff dock does the same).
@@ -56,7 +60,7 @@ export function DealerDock({ owner }: { owner: boolean }) {
   useEffect(() => setTapped(null), [pathname]);
   return (
     <nav aria-label="Main" className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
-      <ul className="glass pointer-events-auto grid h-16 w-full max-w-lg grid-cols-5 rounded-gallery border border-line/70 p-1.5 shadow-float">
+      <ul className={cn('glass pointer-events-auto grid h-16 w-full max-w-lg rounded-gallery border border-line/70 p-1.5 shadow-float', fifth ? 'grid-cols-5' : 'grid-cols-4')}>
         {tabs.map((tab) => {
           const current = tab.href === '/dealer' ? pathname === tab.href : [tab.href, ...tab.also].some((h) => under(pathname, h));
           const active = tapped ? tapped === tab.href : current;

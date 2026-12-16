@@ -10,6 +10,8 @@ import type { Brand } from '@/lib/types';
 
 export type LookbookMeta = {
   customerName?: string | null;
+  /** Where the customer is, printed under their name on the cover. Never stored. */
+  customerLocation?: string | null;
   note?: string | null;
   salespersonName?: string | null;
   salespersonPhone?: string | null;
@@ -25,6 +27,9 @@ export type LookbookMeta = {
   /** Signed URL of the same person's portrait (staff-avatars), drawn in the contact block. */
   contactPhoto?: string | null;
 };
+
+const COLOUR_DISCLAIMER =
+  'Colours and finishes are shown as accurately as photography and screens allow. Natural materials, production batches and lighting can make the delivered piece differ slightly in shade, grain and texture. Please see a physical sample when an exact colour match matters.';
 
 const CARD_URL_RE = /^https?:\/\/[^\s/?#]+\/id\/[0-9a-f]{48}$/;
 
@@ -99,6 +104,7 @@ export async function buildLookbookPdf(
   }).format(new Date());
 
   const cleanCustomer = meta.customerName ? safeEditorialText(meta.customerName).slice(0, 100) : '';
+  const cleanLocation = meta.customerLocation ? safeEditorialText(meta.customerLocation).slice(0, 120) : '';
   const cleanNote = meta.note ? safeEditorialText(meta.note).slice(0, 300) : '';
   const cleanSalesName = meta.salespersonName ? safeEditorialText(meta.salespersonName).slice(0, 80) : '';
   const cleanSalesPhone = meta.salespersonPhone ? safeEditorialText(meta.salespersonPhone).slice(0, 24) : '';
@@ -138,10 +144,11 @@ export async function buildLookbookPdf(
   txt(`${products.length} ${products.length === 1 ? 'selected piece' : 'selected pieces'}`, M, 76, { size: 20, bold: true, color: INK });
 
   let cy = 92;
-  if (cleanCustomer) {
+  if (cleanCustomer || cleanLocation) {
     txt('PREPARED FOR', M, cy, { size: 7.5, bold: true, color: MUTED });
     cy += 6;
-    cy += txt(cleanCustomer, M, cy, { size: 15, bold: true, color: INK, maxW: CONTENT_W }) * 6.4;
+    if (cleanCustomer) cy += txt(cleanCustomer, M, cy, { size: 15, bold: true, color: INK, maxW: CONTENT_W }) * 6.4;
+    if (cleanLocation) cy += txt(cleanLocation, M, cy, { size: 10, color: INK_2, maxW: CONTENT_W }) * 4.6;
   }
   if (cleanBy) {
     cy += 3;
@@ -303,7 +310,30 @@ export async function buildLookbookPdf(
     const specBlock = specRows(p.specs)
       .sort((a, b) => specRank(a.key) - specRank(b.key))
       .slice(0, 6);
-    const maxDescBottom = cardY + cardH - pad - (specBlock.length ? Math.ceil(specBlock.length / 2) * 8.5 + 8 : 2);
+    const colW = (dw - 4) / 2;
+    // Measured in the font it is drawn in (jsPDF splits by the current font), and cut with an ellipsis inside the column.
+    const fitColumn = (value: string, size: number, bold: boolean, maxLines: number): string[] => {
+      doc.setFont('helvetica', bold ? 'bold' : 'normal');
+      doc.setFontSize(size);
+      const lines = doc.splitTextToSize(value, colW) as string[];
+      if (lines.length <= maxLines) return lines;
+      const kept = lines.slice(0, maxLines);
+      let last = kept[maxLines - 1].trimEnd();
+      while (last && doc.getTextWidth(`${last}…`) > colW) last = last.slice(0, -1).trimEnd();
+      kept[maxLines - 1] = `${last}…`;
+      return kept;
+    };
+    const specLines: { cells: { label: string[]; value: string[] }[]; extra: number }[] = [];
+    for (let i = 0; i < specBlock.length; i += 2) {
+      const cells = specBlock.slice(i, i + 2).map((s) => ({
+        label: fitColumn(safeEditorialText(s.label).toUpperCase(), 6.5, true, 1),
+        value: fitColumn(safeEditorialText(s.value), 8, false, 2),
+      }));
+      // A value on two lines makes its row one line taller.
+      specLines.push({ cells, extra: (Math.max(1, ...cells.map((c) => c.value.length)) - 1) * 3.3 });
+    }
+    const specHeight = specLines.reduce((h, row) => h + 8.5 + row.extra, 0);
+    const maxDescBottom = cardY + cardH - pad - (specLines.length ? specHeight + 8 : 2);
     if (p.description && dy + 5 < maxDescBottom) {
       const wrappedDesc = doc.splitTextToSize(safeEditorialText(p.description), dw) as string[];
       const maxLines = Math.max(1, Math.min(3, Math.floor((maxDescBottom - dy) / 3.8)));
@@ -325,27 +355,20 @@ export async function buildLookbookPdf(
       doc.line(dx, dy, dx + dw, dy);
       dy += 4.2;
 
-      const colW = (dw - 4) / 2;
-      for (let i = 0; i < specBlock.length; i += 2) {
-        if (dy + 7 > cardY + cardH - pad + 1) break;
-        const leftSpec = specBlock[i];
-        const rightSpec = specBlock[i + 1];
-
-        txt(safeEditorialText(leftSpec.label).toUpperCase(), dx, dy, { size: 6.5, bold: true, color: MUTED, maxW: colW });
-        const lv = (doc.splitTextToSize(safeEditorialText(leftSpec.value), colW) as string[])[0] ?? '';
-        txt(lv, dx, dy + 3.4, { size: 8, color: INK });
-
-        if (rightSpec) {
-          txt(safeEditorialText(rightSpec.label).toUpperCase(), dx + colW + 4, dy, {
-            size: 6.5,
-            bold: true,
-            color: MUTED,
-            maxW: colW,
-          });
-          const rv = (doc.splitTextToSize(safeEditorialText(rightSpec.value), colW) as string[])[0] ?? '';
-          txt(rv, dx + colW + 4, dy + 3.4, { size: 8, color: INK });
-        }
-        dy += 8.5;
+      for (const row of specLines) {
+        if (dy + 7 + row.extra > cardY + cardH - pad + 1) break;
+        row.cells.forEach((cell, col) => {
+          const x = dx + col * (colW + 4);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(6.5);
+          doc.setTextColor(...MUTED);
+          doc.text(cell.label, x, dy);
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(8);
+          doc.setTextColor(...INK);
+          doc.text(cell.value, x, dy + 3.4);
+        });
+        dy += 8.5 + row.extra;
       }
     }
   };
@@ -468,10 +491,14 @@ export async function buildLookbookPdf(
     doc.setDrawColor(...HAIR);
     doc.setLineWidth(0.2);
     doc.line(M, H - 15, RIGHT, H - 15);
-    txt('Specifications and finishes for reference. A formal quotation is shared separately.', M, H - 11.5, { size: 7, color: MUTED });
+    txt('Colours and finishes may differ slightly from the delivered piece. A formal quotation is shared separately.', M, H - 11.5, { size: 7, color: MUTED });
     txt(footerLine, M, H - 7.5, { size: 7.5, color: INK_2, maxW: CONTENT_W - 24 });
     txt(`Page ${page} of ${totalPages}`, RIGHT, H - 7.5, { size: 7.5, color: MUTED, align: 'right' });
   }
+
+  // In full on the last page, in the space the cards leave above the footer rule.
+  doc.setPage(totalPages);
+  txt(COLOUR_DISCLAIMER, M, H - 21.5, { size: 7, color: MUTED, maxW: CONTENT_W });
 
   const bytes = new Uint8Array(doc.output('arraybuffer'));
   return { bytes, filename: cleanRef ? `INDFURN-Lookbook-${cleanRef}.pdf` : `INDFURN-Lookbook-${istDay}.pdf` };

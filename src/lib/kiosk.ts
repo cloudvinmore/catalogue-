@@ -3,7 +3,7 @@ import { brandsForView, parseBrand, type BrandView } from '@/lib/catalogue-share
 import type { KioskSpecHighlight, ShowcasePayload, ShowcaseSlide } from '@/lib/kiosk-shared';
 import { assertPriceFree } from '@/lib/price-guard';
 import { signImagePaths } from '@/lib/products';
-import { SPEC_DEFAULTS, specPriceProblem, specRows, type SpecKey } from '@/lib/specs';
+import { SPEC_DEFAULTS, isOutOfStock, specPriceProblem, specRows, type SpecKey } from '@/lib/specs';
 import { createClient } from '@/lib/supabase/server';
 import type { Brand } from '@/lib/types';
 
@@ -91,7 +91,7 @@ const MAX_SLIDES = 36;
 
 /**
  * Complete products only: active and published (the views hold nothing else), in `view`'s pool (null = every brand), with a
- * real photo AND real details. A product with just a picture, or just a name, is never returned.
+ * real photo AND real details. A product with just a picture, or just a name, is never returned, nor one that is out of stock.
  *   details = a real description, OR at least two facts among: a recorded spec, a category, a real (non-generic) colour.
  * A single brand's pool holds only that brand (`brandsForView`). Price-free by construction.
  */
@@ -109,7 +109,7 @@ async function completeProducts(view: BrandView | null, limit: number): Promise<
     console.error('[kiosk] products', error.code, error.message);
     return [];
   }
-  const products = ((data ?? []) as ProductRow[]).filter((p) => p.name?.trim());
+  const products = ((data ?? []) as ProductRow[]).filter((p) => p.name?.trim() && !isOutOfStock(p.specs?.availability));
   if (!products.length) return [];
 
   const { data: variantRows } = await supabase

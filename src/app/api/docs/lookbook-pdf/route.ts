@@ -18,6 +18,7 @@ const requestSchema = z.object({
     .min(1, 'Pick at least one product for the lookbook.')
     .max(LOOKBOOK_MAX_PRODUCTS, `Select at most ${LOOKBOOK_MAX_PRODUCTS} products per Lookbook.`),
   customerName: z.string().trim().max(100).optional(),
+  customerLocation: z.string().trim().max(120).optional(), // printed on the cover only, not stored
   note: z.string().trim().max(300).optional(),
 });
 
@@ -91,6 +92,7 @@ export async function POST(req: Request) {
     ref,
     preparedBy: staffName,
     customerName: parsed.data.customerName,
+    customerLocation: parsed.data.customerLocation,
     note: parsed.data.note,
     salespersonName: staffName,
     salespersonPhone: (callerProfile?.phone as string | null) ?? null,

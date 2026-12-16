@@ -19,6 +19,7 @@ import { GST_RATES, emptySpecs, productSchema, type ProductData, type ProductInp
 import type { PublishStatus } from '@/lib/publish';
 import { deleteProduct, discardUploads, saveProduct, submitProductForApproval } from './actions';
 import { SENT_FOR_APPROVAL } from './approval-copy';
+import { AVAILABILITY_EVENT } from './availability-card';
 import { PriceWarning } from './price-warning';
 import { ActionBar, CancelButton } from './action-bar';
 import { ColourCard } from './colour-card';
@@ -141,6 +142,14 @@ function ProductEditor({
   const approval = mode === 'approval';
   const waiting = !!status && status !== 'PUBLISHED';
   const autoSku = useAutoSku(form, { product: isNew });
+
+  // The "Out of stock" switch above this form saves by itself; the form's own availability follows it.
+  useEffect(() => {
+    if (isNew) return;
+    const onSaved = (e: Event) => setValue('specs.availability', (e as CustomEvent<NonNullable<ProductInput['specs']>['availability']>).detail);
+    window.addEventListener(AVAILABILITY_EVENT, onSaved);
+    return () => window.removeEventListener(AVAILABILITY_EVENT, onSaved);
+  }, [isNew, setValue]);
 
   // Text fields survive an idle lock for the same editor (2 h, this tab). Never prices, colours or photos.
   const draft = useFormDraft(

@@ -557,3 +557,11 @@ Blocks `043:schema` (mirrored into `001_initial_schema.sql`) and `043:access` (m
 | `get_pending_verification_counts()` | Adds `myDealerApprovals` (0 while the switch is off), included in `total` |
 
 `admin_set_dealer_pricing` accepts `MRP` and stays owner / manager only. `guard_profile_write` gains one path: a salesperson may move the pending firm login of their own dealer to `APPROVED`.
+
+## `044_dealer_complaints_gate.sql`
+Blocks `044:schema` (mirrored into `001_initial_schema.sql`) and `044:access` (mirrored into `002_rls_policies.sql`). No new tables. Run after 043, and again after re-running 033 (it restores the ungated `dealer_submit_complaint`).
+
+- **Setting** `app_settings.dealer_complaints` = `{ "enabled": false, "pilot_org_ids": [] }`, seeded closed, never overwritten by a re-run. Written by the owner from `/admin/settings`; three restrictive policies (`settings_dealer_complaints_owner_insert` / `_update` / `_delete`) keep every other writer out.
+- **`app.dealer_complaints_open(p_org uuid)`** (definer, not callable by signed-in users): true when `enabled` is true or the firm's id is in `pilot_org_ids`. A missing row or a null firm is closed.
+- **`public.my_dealer_complaints_open()`** (definer, authenticated): the same answer for the caller's own firm. A dealer session cannot read `app_settings`; the dealer app asks this (`src/lib/dealer/features.ts`) and treats an error as closed.
+- **`public.dealer_submit_complaint`**: the 033 function with one added check after the sign-in check; a closed firm gets 42501 "Complaints are not open yet". Existing complaints, staff screens, inspection and pickup are untouched.

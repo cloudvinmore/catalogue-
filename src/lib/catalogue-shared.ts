@@ -284,6 +284,8 @@ export type CatalogueCard = {
   heroUrl: string | null;
   swatches: Swatch[];
   price?: Price;
+  /** `specs.availability`, only when the product records one. "Out of stock" dims the photo. */
+  availability?: string;
   /** "Added today", "Updated 2h ago": only for products changed in the last 7 days. */
   recency?: string;
 };

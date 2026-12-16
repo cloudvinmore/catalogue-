@@ -4,6 +4,7 @@ import { ShortlistToggle } from '@/components/shortlist';
 import { BrandBadge } from '@/components/ui/badge';
 import type { CatalogueCard } from '@/lib/catalogue-shared';
 import { formatINR } from '@/lib/money';
+import { OUT_OF_STOCK, isOutOfStock } from '@/lib/specs';
 import { cn } from '@/lib/utils';
 
 /**
@@ -29,6 +30,7 @@ export function ProductCard({
   const shown = card.swatches.slice(0, 5);
   const extra = card.swatches.length - shown.length;
   const price = card.price;
+  const soldOut = isOutOfStock(card.availability);
 
   return (
     <div
@@ -56,7 +58,10 @@ export function ProductCard({
                 alt={card.name}
                 loading={eager ? 'eager' : 'lazy'}
                 decoding="async"
-                className="size-full object-cover object-[50%_82%] transition-transform duration-500 ease-[var(--ease-out)] group-hover:scale-[1.06] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                className={cn(
+                  'size-full object-cover object-[50%_82%] transition-transform duration-500 ease-[var(--ease-out)] group-hover:scale-[1.06] motion-reduce:transition-none motion-reduce:group-hover:scale-100',
+                  soldOut && 'blur-[2px] saturate-50',
+                )}
               />
             ) : (
               <span className="flex size-full items-center justify-center text-muted">
@@ -64,7 +69,9 @@ export function ProductCard({
               </span>
             )}
             {showBrand ? <BrandBadge brand={card.brand} className="absolute top-2.5 left-2.5 z-10" /> : null}
-            {showRecency && card.recency ? (
+            {soldOut ? (
+              <span className="glass absolute bottom-2.5 left-2.5 z-10 rounded-tag px-2 py-0.5 text-[11px] font-semibold text-ink">{OUT_OF_STOCK}</span>
+            ) : showRecency && card.recency ? (
               <span className="glass absolute bottom-2.5 left-2.5 z-10 rounded-tag px-2 py-0.5 text-[11px] font-semibold text-ink">{card.recency}</span>
             ) : null}
           </span>

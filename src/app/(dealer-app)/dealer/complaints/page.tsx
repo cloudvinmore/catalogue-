@@ -16,6 +16,7 @@ import {
 } from '@/lib/complaints/shared';
 import { dealerProductBriefs } from '@/lib/dealer/catalogue';
 import { requireDealerReady } from '@/lib/dealer/context';
+import { requireDealerComplaintsOpen } from '@/lib/dealer/features';
 import { getSessionProfile } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 
@@ -25,6 +26,7 @@ export const dynamic = 'force-dynamic';
 export default async function DealerComplaintsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const [context, { status }] = await Promise.all([requireDealerReady(), searchParams]);
   if (!context) return null;
+  await requireDealerComplaintsOpen();
   const [supabase, profile] = await Promise.all([createClient(), getSessionProfile()]);
   const { data, error } = await supabase.from('dealer_complaints').select(DEALER_COMPLAINT_COLS).order('created_at', { ascending: false }).limit(100);
   // A failed read must not look like "nothing registered".

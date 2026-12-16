@@ -7,6 +7,7 @@ import { MAX_ENQUIRY_LINES, MAX_ENQUIRY_QTY } from '@/lib/dealer/enquiry-storage
 import { SHARE_MAX_PHOTOS } from '@/lib/dealer/share-files';
 import { authorizeDealerViewer } from '@/lib/dealer/viewer';
 import { rateLimit } from '@/lib/rate-limit';
+import { isOutOfStock } from '@/lib/specs';
 import { createClient } from '@/lib/supabase/server';
 import type { ActionResult } from '@/lib/utils';
 
@@ -27,7 +28,7 @@ export type EnquirySent = {
   target: 'SALESPERSON' | 'DEALER_OWNER';
   name: string | null;
   phone: string;
-  items: { name: string; sku: string; colour: string | null; qty: number }[];
+  items: { name: string; sku: string; colour: string | null; qty: number; outOfStock?: true }[];
 };
 
 /**
@@ -41,7 +42,8 @@ export async function sendDealerEnquiry(input: z.input<typeof Items>): Promise<A
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   if (!rateLimit(`dealer-enquiry:${auth.profile.id}`, 20, 60_000).ok) return { ok: false, error: 'Too many enquiries. Wait a minute.' };
 
-  const { data, error } = await (await createClient()).rpc('log_dealer_enquiry', {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('log_dealer_enquiry', {
     p_items: parsed.data.map((l) => ({ product_id: l.productId, variant_id: l.variantId, qty: l.qty })),
   });
   if (error) {
@@ -49,8 +51,15 @@ export async function sendDealerEnquiry(input: z.input<typeof Items>): Promise<A
     console.error('[dealer enquiry]', error.message);
     return { ok: false, error: 'Could not send that. Try again.' };
   }
-  const r = data as { id: string; target: EnquirySent['target']; name: string | null; phone: string; items: { name: string; sku: string; colour: string | null; qty: number }[] };
-  return { ok: true, data: { id: r.id, target: r.target, name: r.name, phone: r.phone, items: r.items.map((i) => ({ name: i.name, sku: i.sku, colour: i.colour, qty: i.qty })) } };
+  const r = data as { id: string; target: EnquirySent['target']; name: string | null; phone: string; items: { product_id: string; name: string; sku: string; colour: string | null; qty: number }[] };
+  // Stock state for the message, from the dealer view (no price column). The enquiry is already logged: a failed read only drops the note.
+  const { data: stock } = await supabase
+    .from('dealer_products')
+    .select('id, availability:specs->>availability')
+    .in('id', [...new Set(r.items.map((i) => i.product_id))]);
+  const soldOut = new Set(((stock ?? []) as { id: string; availability: string | null }[]).filter((p) => isOutOfStock(p.availability)).map((p) => p.id));
+  const items = r.items.map((i) => ({ name: i.name, sku: i.sku, colour: i.colour, qty: i.qty, ...(soldOut.has(i.product_id) ? { outOfStock: true as const } : {}) }));
+  return { ok: true, data: { id: r.id, target: r.target, name: r.name, phone: r.phone, items } };
 }
 
 const PhotoLines = z

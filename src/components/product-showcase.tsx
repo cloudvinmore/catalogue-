@@ -12,6 +12,7 @@ import { ShortlistToggle } from '@/components/shortlist';
 import { formatBrandLabel, type DetailVariant, type DisplayPrice, type Price, type ProductDetail } from '@/lib/catalogue-shared';
 import { formatINR, gstBasisLabel } from '@/lib/money';
 import { buttonVariants } from '@/components/ui/button';
+import { OUT_OF_STOCK } from '@/lib/specs';
 import { cn } from '@/lib/utils';
 
 /** Staff screens carry MRP / DP; the dealer portal carries its one display price. */
@@ -25,6 +26,8 @@ type Props = {
   quote?: QuoteTarget;
   /** Present mode: product and colour codes stay off the screen. */
   presenting?: boolean;
+  /** `specs.availability` is "Out of stock": softened photos and a label. Every action stays. */
+  outOfStock?: boolean;
   /** Replaces the shortlist, quote and edit row (the dealer portal has none of them). */
   actions?: ReactNode;
   /** Drawn over the full-screen photos (the dealer watermark): a modal dialog sits above anything on the page. */
@@ -43,7 +46,7 @@ type Props = {
  * new photos crossfade in over 300ms while settling from 101.5% to 100%, and the finish name and price swap with a soft fade.
  * Under reduced motion the ring jumps and the photos only crossfade (MotionConfig reducedMotion="user").
  */
-export function ProductShowcase({ product, initialSku, mode, quote, presenting = false, actions, overlay, protectPhotos = false, priceNote }: Props) {
+export function ProductShowcase({ product, initialSku, mode, quote, presenting = false, outOfStock = false, actions, overlay, protectPhotos = false, priceNote }: Props) {
   const startIndex = Math.max(0, product.variants.findIndex((v) => v.variant_sku === initialSku));
   const [index, setIndex] = useState(startIndex);
   const active: ShowcaseVariant | undefined = product.variants[index];
@@ -68,7 +71,7 @@ export function ProductShowcase({ product, initialSku, mode, quote, presenting =
               animate={{ opacity: 1, scale: 1, x: 0, transition: { type: 'spring', stiffness: 260, damping: 30, mass: 0.8, opacity: { duration: 0.3, ease: EASE_ARCH } } }}
               exit={{ opacity: 0, transition: { duration: 0.2, ease: EASE_ARCH } }}
             >
-              <Gallery key={active?.id ?? 'none'} ringId={`thumb-ring-${active?.id ?? 'none'}`} images={active?.images ?? []} alt={`${product.name}${active ? ` in ${active.color_name}` : ''}`} overlay={overlay} protectPhotos={protectPhotos} />
+              <Gallery key={active?.id ?? 'none'} ringId={`thumb-ring-${active?.id ?? 'none'}`} images={active?.images ?? []} alt={`${product.name}${active ? ` in ${active.color_name}` : ''}`} overlay={overlay} protectPhotos={protectPhotos} outOfStock={outOfStock} />
             </m.div>
           </AnimatePresence>
         </div>
@@ -187,7 +190,7 @@ function PriceBlock({ price, gstRate, note }: { price: Price | DisplayPrice; gst
  * Swipeable multi-angle gallery: scroll-snap track, dots, and thumbnails. Whole photo is always visible; with a mouse, hovering
  * zooms to 160% around the pointer. A tap or click opens the same colour's photos full screen (`ProductLightbox`).
  */
-function Gallery({ images, alt, ringId, overlay, protectPhotos }: { images: string[]; alt: string; /** One per colour, so the ring never glides across two galleries mid-crossfade. */ ringId: string; overlay?: ReactNode; protectPhotos: boolean }) {
+function Gallery({ images, alt, ringId, overlay, protectPhotos, outOfStock }: { images: string[]; alt: string; /** One per colour, so the ring never glides across two galleries mid-crossfade. */ ringId: string; overlay?: ReactNode; protectPhotos: boolean; outOfStock: boolean }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(0);
   const [open, setOpen] = useState<number | null>(null);
@@ -197,6 +200,7 @@ function Gallery({ images, alt, ringId, overlay, protectPhotos }: { images: stri
       <div className="flex aspect-[4/5] items-center justify-center rounded-gallery bg-tint text-sm text-muted sm:aspect-square">
         <span className="flex flex-col items-center gap-2">
           <ImageOff className="size-8" strokeWidth={1.5} /> No photo for this colour yet
+          {outOfStock ? <span className="glass rounded-tag px-2.5 py-1 text-xs font-semibold text-ink">{OUT_OF_STOCK}</span> : null}
         </span>
       </div>
     );
@@ -245,11 +249,17 @@ function Gallery({ images, alt, ringId, overlay, protectPhotos }: { images: stri
                 draggable={!protectPhotos}
                 loading={i === 0 ? 'eager' : 'lazy'}
                 decoding="async"
-                className="size-full origin-[var(--zx,50%)_var(--zy,50%)] object-contain transition-transform duration-500 ease-[var(--ease-arch)] motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover/slide:scale-[1.6]"
+                className={cn(
+                  'size-full origin-[var(--zx,50%)_var(--zy,50%)] object-contain transition-transform duration-500 ease-[var(--ease-arch)] motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover/slide:scale-[1.6]',
+                  outOfStock && 'blur-[2px] saturate-50',
+                )}
               />
             </button>
           ))}
         </div>
+        {outOfStock ? (
+          <span className="glass pointer-events-none absolute top-4 left-4 rounded-tag px-2.5 py-1 text-xs font-semibold text-ink">{OUT_OF_STOCK}</span>
+        ) : null}
         {images.length > 1 ? (
           <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center">
             <span className="glass flex gap-1.5 rounded-full px-2.5 py-1.5 shadow-sheen">

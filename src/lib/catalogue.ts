@@ -157,13 +157,13 @@ export async function getCatalogueListing(viewer: Viewer, params: { brand?: stri
   // unless one is in the address. Never while locked: the locked catalogue is the only one there.
   const listView: BrandView = !locked && !params.brand && (q || choosing || params.sort) ? 'BOTH' : view;
   const scope = createHash('sha256')
-    .update(JSON.stringify([viewer.profile.id, payloadAccess(viewer), listView, locked, viewer.customer?.visitId ?? null, viewer.present !== null, q ?? '', category ?? '', sort]))
+    .update(JSON.stringify(['availability', viewer.profile.id, payloadAccess(viewer), listView, locked, viewer.customer?.visitId ?? null, viewer.present !== null, q ?? '', category ?? '', sort]))
     .digest('base64url')
     .slice(0, 22);
   return { view, listView, locked, choosing, q, category, sort, scope };
 }
 
-const CARD_COLS = 'id, sku_code, name, brand, sub_brand, created_at, updated_at';
+const CARD_COLS = 'id, sku_code, name, brand, sub_brand, created_at, updated_at, availability:specs->>availability';
 const DETAIL_COLS = 'id, sku_code, name, brand, sub_brand, categories, description, specs, manufacturer_info, pieces_per_set, is_active';
 
 /** What this viewer's product payloads may carry right now (dealer mode only when view_dp allowed it in getViewer). */
@@ -287,6 +287,7 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
       swatches: (byProduct.get(r.id) ?? []).map((v) => ({ name: v.color_name, hex: v.color_hex })),
     };
     if (viewer.priced && viewer.priceMode) card.price = toPrice(r, viewer.priceMode);
+    if (typeof r.availability === 'string' && r.availability) card.availability = r.availability;
     const recency = recencyLabel(r.created_at as string, r.updated_at as string);
     if (recency) card.recency = recency;
     return card;

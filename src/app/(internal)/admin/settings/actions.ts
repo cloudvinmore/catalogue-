@@ -43,6 +43,29 @@ export async function saveSalespersonDealerApproval(enabled: boolean): Promise<A
   return { ok: true };
 }
 
+const dealerComplaintsGateSchema = z.object({
+  enabled: z.boolean(),
+  pilotIds: z.array(z.string().uuid()).max(500, 'That is too many pilot firms.'),
+});
+
+/**
+ * Owner only: whether dealers see and can register complaints, for every firm or only the pilot firms (044). The database
+ * reads this setting on every new complaint, so closing it stops them at once.
+ */
+export async function saveDealerComplaintsGate(input: unknown): Promise<ActionResult> {
+  const auth = await authorize(['super_admin']);
+  if (!auth.ok) return auth;
+  const parsed = dealerComplaintsGateSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the pilot firms.' };
+
+  const value = { enabled: parsed.data.enabled, pilot_org_ids: [...new Set(parsed.data.pilotIds)] };
+  const supabase = await createClient();
+  const { error } = await supabase.from('app_settings').upsert({ key: 'dealer_complaints', value }, { onConflict: 'key' });
+  if (error) return { ok: false, error: error.message };
+  revalidatePath('/admin/settings');
+  return { ok: true };
+}
+
 /** Owner only: how much staff and managers may discount before an approval is needed. The database reads this setting. */
 export async function saveDiscountCaps(input: unknown): Promise<ActionResult> {
   const auth = await authorize(['super_admin']);

@@ -734,3 +734,12 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 ## Invite to Dealer Portal from the customer profile (2026-12-16, no migration)
 - [x] B2B `/customers/[id]`: Dealer Portal card under the title (invite, invite sent with expiry, or Partner ID and status), sheet filled from the profile with brand ticks, duplicate invite refused for a linked firm
 - [ ] After deploy, as a salesperson on a phone: invite a B2B customer, register on the dealer's phone, check it appears under Pending and approves with MRP
+
+## Batch A1: complaints gate, Home, out of stock, lookbook (2026-12-16, migration 044)
+- [x] 044: owner switch + pilot firms on `/admin/settings`; dealer complaint pages, dock tab, Home tile and product-page link gated; new complaints refused in the database; mirrored into 001 / 002; `cloud:sql` regenerated
+- [x] Sales Home: complaint alert card removed; the top-bar Complaints button and count show for everyone with complaint work, beside Pending
+- [x] Out of stock: availability option (form, import), label and softened photo on staff and dealer cards and product pages, left out of the kiosk, "(out of stock)" in dealer enquiry text, one-tap switch on `/admin/products/[id]`
+- [x] Lookbook: optional location under "Prepared for" (staff builder, dealer cart), colour and shade disclaimer on the last page and a short footer note
+- [ ] Paste 044 into the Supabase SQL Editor and deploy the app at the same time; read the check row. Until 044 is in, complaints are hidden from every dealer
+- [ ] After that: switch off = no Complaints tab for a dealer and `/dealer/complaints` goes to Home; tick a pilot firm = it appears for that firm only; `npm run dealer:probe`
+- [ ] After deploy, at 375 / 768 / 1024px: top bar with Pending + Complaints; an out-of-stock product on both catalogues, both product pages and absent from the kiosk; a lookbook with a location

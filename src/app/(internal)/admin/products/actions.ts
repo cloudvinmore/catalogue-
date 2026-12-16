@@ -23,6 +23,7 @@ import {
   updateRequestSchema,
 } from '@/lib/validation/product';
 import type { PublishStatus } from '@/lib/publish';
+import { AVAILABILITY_OPTIONS, structuredFieldFor } from '@/lib/specs';
 import type { ActionResult } from '@/lib/utils';
 
 /*
@@ -109,6 +110,33 @@ export async function saveProduct(input: unknown): Promise<ActionResult<{ id: st
 
   refresh(id);
   return { ok: true, data: { id, status: status ?? current ?? 'PUBLISHED' } };
+}
+
+const availabilitySchema = z.object({ id: z.string().uuid(), availability: z.enum(AVAILABILITY_OPTIONS) });
+
+/** The "Out of stock" switch on the product's edit page: only `specs.availability` changes, with the caller's session. */
+export async function setProductAvailability(input: unknown): Promise<ActionResult> {
+  const auth = await authorizePermission('manage_products');
+  if (!auth.ok) return auth;
+  const parsed = availabilitySchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: 'Choose an availability.' };
+  const { id, availability } = parsed.data;
+
+  const supabase = await createClient();
+  const { data: row, error: readError } = await supabase.from('products').select('specs').eq('id', id).maybeSingle();
+  if (readError || !row) return { ok: false, error: 'Product not found.' };
+  // An availability typed as a custom detail before the field existed would otherwise stay beside the new value.
+  const kept = Object.entries((row.specs ?? {}) as Record<string, unknown>).filter(([key]) => structuredFieldFor(key)?.key !== 'availability');
+  const { data: saved, error } = await supabase
+    .from('products')
+    .update({ specs: { ...Object.fromEntries(kept), availability } })
+    .eq('id', id)
+    .select('id')
+    .maybeSingle();
+  if (error || !saved) return { ok: false, error: 'The availability was not saved. Try again.' };
+
+  refresh(id);
+  return { ok: true };
 }
 
 export async function deleteProduct(id: string): Promise<ActionResult> {

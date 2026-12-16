@@ -3,6 +3,7 @@ import { ImageOff } from 'lucide-react';
 import { DealerPriceLine } from '@/components/dealer/dealer-price';
 import { BrandBadge } from '@/components/ui/badge';
 import type { DealerCard } from '@/lib/dealer/catalogue';
+import { OUT_OF_STOCK, isOutOfStock } from '@/lib/specs';
 import { cn } from '@/lib/utils';
 
 /** A dealer catalogue tile: photo, name, price if there is one, finish dots. No shortlist, no product code. */
@@ -26,6 +27,7 @@ export function DealerProductCard({
 }) {
   const shown = card.swatches.slice(0, 5);
   const extra = card.swatches.length - shown.length;
+  const soldOut = isOutOfStock(card.availability);
   return (
     <Link
       href={`/dealer/products/${card.id}`}
@@ -35,13 +37,14 @@ export function DealerProductCard({
     >
       <span className="relative block aspect-square overflow-hidden rounded-panel bg-tint shadow-contact after:pointer-events-none after:absolute after:inset-0 after:rounded-panel after:ring-1 after:ring-black/10 after:ring-inset">
         {card.heroUrl ? (
-          <img src={card.heroUrl} alt="" draggable={false} loading={eager ? 'eager' : 'lazy'} decoding="async" className="size-full object-cover object-[50%_82%]" />
+          <img src={card.heroUrl} alt="" draggable={false} loading={eager ? 'eager' : 'lazy'} decoding="async" className={cn('size-full object-cover object-[50%_82%]', soldOut && 'blur-[2px] saturate-50')} />
         ) : (
           <span className="flex size-full items-center justify-center text-muted">
             <ImageOff className="size-6" strokeWidth={1.5} aria-label="No photo yet" />
           </span>
         )}
         {showBrand ? <BrandBadge brand={card.brand} className="absolute top-2.5 left-2.5" /> : null}
+        {soldOut ? <span className="glass absolute bottom-2.5 left-2.5 rounded-tag px-2 py-0.5 text-[11px] font-semibold text-ink">{OUT_OF_STOCK}</span> : null}
       </span>
       <span className="flex flex-col gap-1.5 px-0.5 pt-3">
         <span className="line-clamp-2 text-[15px] leading-[1.3] font-semibold tracking-[-0.01em] break-words text-ink group-hover:text-primary">{card.name}</span>

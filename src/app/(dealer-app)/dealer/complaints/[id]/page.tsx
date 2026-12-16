@@ -13,6 +13,7 @@ import { PageBackLink } from '@/components/page-back-link';
 import { COMPLAINT_BUCKET, complaintStamp, DEALER_COMPLAINT_COLS, DEALER_STATUS_TEXT, needsPickup, type DealerComplaint } from '@/lib/complaints/shared';
 import { dealerProductBriefs } from '@/lib/dealer/catalogue';
 import { requireDealerReady } from '@/lib/dealer/context';
+import { requireDealerComplaintsOpen } from '@/lib/dealer/features';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { createClient } from '@/lib/supabase/server';
 
@@ -24,6 +25,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default async function DealerComplaintPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!(await requireDealerReady())) return null;
+  await requireDealerComplaintsOpen();
   if (!UUID.test(id)) notFound();
   const supabase = await createClient();
   // Only the dealer-safe columns exist on this table; the inspection lives in a table a dealer cannot read.

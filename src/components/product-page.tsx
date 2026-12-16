@@ -12,7 +12,7 @@ import { isMrpOnlySegment } from '@/lib/customer-shared';
 import { draftLinesFor } from '@/lib/orders';
 import { guardPricePayload } from '@/lib/price-guard';
 import { canAccess } from '@/lib/auth/permissions';
-import { specRows } from '@/lib/specs';
+import { isOutOfStock, specRows } from '@/lib/specs';
 
 /**
  * Where "Add to quote" would write. Order handlers with a customer in session only: everyone else gets nothing, not even a
@@ -70,6 +70,7 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
         product={showcase}
         initialSku={initialSku}
         mode={mode}
+        outOfStock={isOutOfStock(detail.specs.availability)}
         {...(quote ? { quote } : {})}
         {...(presenting ? { presenting } : {})}
       />

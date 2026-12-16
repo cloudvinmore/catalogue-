@@ -56,9 +56,9 @@ export function TopBar({
 }) {
   // Everyone with a queue sees its count up here as well as on the dock tab.
   const pendingButton = pendingTabs(profile).length > 0;
-  // Salespeople have no complaints tab under Pending: theirs get the same one-tap button. Approvers reach theirs through Pending.
+  // Everyone with complaint work has the Complaints button and its count, beside Pending when they have that too.
   const ownOnly = ownDealersOnly(profile);
-  const complaintButton = complaintCount !== null && (!pendingButton || ownOnly);
+  const complaintButton = complaintCount !== null;
   const sixControls = pendingButton || complaintButton;
   const showroom = can(profile, 'showroom'); // kiosk and Present mode: never Digital Marketing
   return (
@@ -83,8 +83,8 @@ export function TopBar({
         <div
           className={cn(
             'flex shrink-0 items-center gap-0.5 sm:gap-1',
-            // A phone has room for one of the two: while a dealer waits, Complaints stays in the menu only.
-            'max-[439px]:has-[[data-own-pending]]:[&>[data-complaints]]:hidden',
+            // A phone has no room for Pending, Complaints and the phone-order icon: the icon gives way (Home has the same search).
+            'max-[519px]:[&:has(>[data-pending]):has(>[data-complaints])>[data-phone-order]]:hidden',
             sixControls &&
               'max-[439px]:gap-0 max-[439px]:[&>a]:w-10 max-[439px]:[&>button]:w-10 max-[439px]:[&>div>button]:w-10 max-[439px]:[&>div>button]:min-w-10 max-[439px]:[&>div>button]:px-0 max-[439px]:[&>form>button]:w-10',
           )}
@@ -96,13 +96,17 @@ export function TopBar({
               data-complaints
               href="/complaints"
               aria-label={complaintCount ? `Complaints, ${complaintCount} waiting` : 'Complaints'}
-              className="press-sm relative flex size-11 shrink-0 items-center justify-center gap-1.5 rounded-full text-sm font-semibold text-ink-2 transition-colors hover:text-ink sm:w-auto sm:border sm:border-line sm:bg-surface/70 sm:px-3.5 sm:hover:border-line-strong"
+              className={cn(
+                'press-sm relative flex size-11 shrink-0 items-center justify-center gap-1.5 rounded-full text-sm font-semibold text-ink-2 transition-colors hover:text-ink',
+                // Beside Pending the label waits for 1024px, or a tablet's bar would clip the mark.
+                pendingButton ? 'lg:w-auto lg:border lg:border-line lg:bg-surface/70 lg:px-3.5 lg:hover:border-line-strong' : 'sm:w-auto sm:border sm:border-line sm:bg-surface/70 sm:px-3.5 sm:hover:border-line-strong',
+              )}
             >
               <MessageSquareWarning className="size-[18px]" strokeWidth={1.8} aria-hidden />
-              <span className="hidden sm:inline">Complaints</span>
+              <span className={cn('hidden', pendingButton ? 'lg:inline' : 'sm:inline')}>Complaints</span>
               {complaintCount ? (
-                <span aria-hidden className="absolute top-0.5 right-0 flex sm:static">
-                  <CountBadge n={complaintCount} className="ring-2 ring-surface sm:ring-0" />
+                <span aria-hidden className={cn('absolute top-0.5 right-0 flex', pendingButton ? 'lg:static' : 'sm:static')}>
+                  <CountBadge n={complaintCount} className={cn('ring-2 ring-surface', pendingButton ? 'lg:ring-0' : 'sm:ring-0')} />
                 </span>
               ) : null}
             </Link>

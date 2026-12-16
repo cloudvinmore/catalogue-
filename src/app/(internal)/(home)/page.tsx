@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { Store, ArrowRight, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, IdCard, ImageIcon, Inbox, MonitorPlay, QrCode, ScanLine, Settings, ShieldAlert, Smartphone, MessageSquareWarning, PackageCheck, Trophy, UserPlus, Users, UsersRound } from 'lucide-react';
 import { can, type Capability } from '@/lib/auth/roles';
-import { canAccess, canApproveDealers, getStartScreenForUser, isDigitalMarketing, isGraphics, ownDealersOnly, PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
+import { canAccess, getStartScreenForUser, isDigitalMarketing, isGraphics, ownDealersOnly, PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
 import { getPendingCounts } from '@/lib/pending';
 import { NO_PENDING } from '@/lib/pending-shared';
 import { buttonVariants } from '@/components/ui/button';
@@ -15,9 +15,7 @@ import { getCustomerBarFacts, listHandedVisits } from '@/lib/customers';
 import { listTodayFollowups } from '@/lib/followups';
 import { getDailyPulse } from '@/lib/pulse';
 import { HandedVisits } from '@/components/handed-visits';
-import { ComplaintAlertCard, complaintAlert } from '@/components/complaints/alert-card';
 import { PushOptIn } from '@/components/push-opt-in';
-import { listComplaintQueue } from '@/lib/complaints/queue';
 import { canOpen, navPlacement, shortcutClass } from '@/lib/nav';
 import { ROLE_LABEL } from '@/lib/types';
 import { HomeCustomerBar, type ActiveBarCustomer } from '@/components/home-customer-bar';
@@ -215,15 +213,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   // What is waiting for this person (0 for anyone without a queue); started here, awaited with the hero.
   const pendingRead = can(profile, 'pending') ? getPendingCounts(profile) : Promise.resolve(NO_PENDING);
   const graphics = isGraphics(profile);
-  // Open dealer complaints for the big card at the top (nothing is read for anyone without complaint work).
-  const complaintsUser = can(profile, 'complaints');
-  const complaintsRead = complaintsUser ? listComplaintQueue('action') : Promise.resolve(null);
-  // The hero leads the page from 1280px (xl:order-first), so the card takes the same order and, coming first here, stays above it.
-  const alertCard = (rows: Awaited<typeof complaintsRead>) => {
-    const alert = complaintAlert(rows, canApproveDealers(profile));
-    return alert ? <ComplaintAlertCard alert={alert} className={denied ? undefined : 'xl:order-first'} /> : null;
-  };
-  const pushOptIn = complaintsUser ? <PushOptIn userId={profile.id} note="Your phone tells you the moment a dealer complaint needs you." /> : null;
+  // Waiting complaints are counted on the top bar's Complaints button, not on Home.
+  const pushOptIn = can(profile, 'complaints') ? <PushOptIn userId={profile.id} note="Your phone tells you the moment a dealer complaint needs you." /> : null;
 
   // The catalogue-and-media lobby: price-free viewers, and Digital Marketing even with "Show MRP" on (the strip then carries
   // MRP). No customer bar, follow-ups, pulse or sales tools.
@@ -232,7 +223,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     const browse = can(profile, 'catalogue');
     const view = await getBrandView();
     // Banners are photos and clips only (no product data), so the hero is the same price-free one everyone sees.
-    const [waiting, categories, hero, complaintRows] = await Promise.all([pendingRead, browse ? getCategoryChips(view) : [], browse ? getHeroBannerSlides(view) : null, complaintsRead]);
+    const [waiting, categories, hero] = await Promise.all([pendingRead, browse ? getCategoryChips(view) : [], browse ? getHeroBannerSlides(view) : null]);
     const cards = placed([
       ...tools.filter((a) => can(profile, a.cap)),
       // A manager without MRP still runs dealers: this branch has no Manage section of its own.
@@ -253,8 +244,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
 
         {deniedNote}
-
-        {alertCard(complaintRows)}
 
         {hero ? <HeroSlot view={view} hero={hero} noticeFirst={Boolean(denied)} /> : null}
 
@@ -314,7 +303,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const isOwner = profile.role === 'super_admin';
   const showPulse = isOwner || profile.role === 'manager';
 
-  const [waiting, hero, complaintRows] = await Promise.all([pendingRead, browse ? getHeroBannerSlides(view) : null, complaintsRead]);
+  const [waiting, hero] = await Promise.all([pendingRead, browse ? getHeroBannerSlides(view) : null]);
 
   const catalogueHref = '/catalogue'; // an open visit's catalogue is locked to its own brand; with none, the chooser asks
 
@@ -352,8 +341,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </div>
 
       {deniedNote}
-
-      {alertCard(complaintRows)}
 
       {canCustomers ? (
         <Suspense fallback={null}>

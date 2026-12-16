@@ -118,7 +118,7 @@ export function PendingButton({ hideWhenEmpty = false }: { hideWhenEmpty?: boole
   if (hideWhenEmpty && !total) return null;
   return (
     <Link
-      data-own-pending={hideWhenEmpty || undefined}
+      data-pending
       href="/pending"
       aria-current={active ? 'page' : undefined}
       aria-label={total ? `Pending, ${total} waiting` : 'Pending'}

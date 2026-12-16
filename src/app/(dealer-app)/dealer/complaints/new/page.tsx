@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { PageBackLink } from '@/components/page-back-link';
 import { dealerProductBriefs } from '@/lib/dealer/catalogue';
 import { requireDealerReady } from '@/lib/dealer/context';
+import { requireDealerComplaintsOpen } from '@/lib/dealer/features';
 import { ComplaintForm } from './complaint-form';
 
 export const metadata: Metadata = { title: 'New complaint' };
@@ -10,6 +11,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function NewComplaintPage({ searchParams }: { searchParams: Promise<{ product?: string }> }) {
   if (!(await requireDealerReady())) return null;
+  await requireDealerComplaintsOpen();
   const { product } = await searchParams;
   // Through the firm's own catalogue view: a product outside it simply is not found.
   const brief = product && UUID.test(product) ? (await dealerProductBriefs([product])).get(product) : undefined;

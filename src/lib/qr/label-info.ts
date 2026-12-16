@@ -2,7 +2,7 @@ import 'server-only';
 import { assertPriceFree } from '@/lib/price-guard';
 import { createClient } from '@/lib/supabase/server';
 import type { Brand } from '@/lib/types';
-import { specPriceProblem, specRows } from '@/lib/specs';
+import { isOutOfStock, specPriceProblem, specRows } from '@/lib/specs';
 import type { ProductLabel } from './product-labels';
 
 /**
@@ -95,7 +95,7 @@ export async function loadTentFacts(productIds: string[]): Promise<TentFacts[]> 
   const out: TentFacts[] = ((products ?? []) as { id: string; sku_code: string; name: string; brand: Brand; sub_brand: string | null; specs: Record<string, unknown> | null }[]).map((p) => {
     const rows = specRows(p.specs).filter((r) => !specPriceProblem(r.label, r.value));
     const pick = (key: string) => rows.find((r) => r.key === key);
-    const lines = [pick('frame_material'), pick('dimensions'), pick('moq') ?? pick('availability')].filter((r): r is NonNullable<typeof r> => Boolean(r));
+    const lines = [pick('frame_material'), pick('dimensions'), pick('moq') ?? (isOutOfStock(pick('availability')?.value) ? null : pick('availability'))].filter((r): r is NonNullable<typeof r> => Boolean(r));
     return {
       productId: p.id,
       sku: p.sku_code.toUpperCase(),

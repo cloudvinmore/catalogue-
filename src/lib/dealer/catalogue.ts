@@ -24,6 +24,8 @@ export type DealerCard = {
   brand: Brand;
   heroUrl: string | null;
   swatches: Swatch[];
+  /** `specs.availability`, only when the product records one. "Out of stock" dims the photo. */
+  availability?: string;
   price?: DisplayPrice;
 };
 
@@ -52,6 +54,7 @@ export type DealerProduct = {
 };
 
 const CARD_COLS = 'id, sku_code, name, brand';
+const LIST_COLS = `${CARD_COLS}, availability:specs->>availability`;
 const DETAIL_COLS = 'id, sku_code, name, brand, sub_brand, categories, description, specs, manufacturer_info, pieces_per_set';
 const VARIANT_COLS = 'id, product_id, variant_sku, color_name, color_hex, images, is_hero';
 const PRICE_COLS = 'price, price_label, gst_included';
@@ -95,7 +98,7 @@ export function dealerListing(viewer: DealerViewer, params: { brand?: string; q?
   const q = (typeof params.q === 'string' ? params.q : '').slice(0, 60).trim();
   const category = (typeof params.category === 'string' ? params.category : '').slice(0, 60);
   const scope = createHash('sha256')
-    .update(JSON.stringify([me.code, viewer.showPrices, org.allowed_brands, brand, q, category]))
+    .update(JSON.stringify(['availability', me.code, viewer.showPrices, org.allowed_brands, brand, q, category]))
     .digest('base64url')
     .slice(0, 22);
   return { brand, q, category, scope };
@@ -116,7 +119,7 @@ export async function listDealerCatalogue(viewer: DealerViewer, query: DealerQue
       return q;
     };
     // One row more than asked says whether there is more.
-    const slice = matching(columns(viewer, CARD_COLS)).order('updated_at', { ascending: false }).order('name').order('id').range(offset, offset + query.limit);
+    const slice = matching(columns(viewer, LIST_COLS)).order('updated_at', { ascending: false }).order('name').order('id').range(offset, offset + query.limit);
     const [{ data, error }, counted] = await Promise.all([slice, query.withTotal ? matching('id', { count: 'exact', head: true }) : null]);
     if (error || counted?.error) throw new Error((error ?? counted!.error)!.message);
     return { rows: (data ?? []) as unknown as Row[], total: counted?.count ?? null };
@@ -140,6 +143,7 @@ export async function listDealerCatalogue(viewer: DealerViewer, query: DealerQue
       heroUrl: hero ? (urls[hero] ?? null) : null,
       swatches: (variants.get(r.id) ?? []).map((v) => ({ name: v.color_name, hex: v.color_hex })),
     };
+    if (typeof r.availability === 'string' && r.availability) card.availability = r.availability;
     const price = viewer.showPrices ? toPrice(r) : null;
     if (price) card.price = price;
     return card;

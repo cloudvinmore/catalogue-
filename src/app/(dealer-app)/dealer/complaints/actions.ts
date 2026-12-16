@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { authorizeDealer } from '@/lib/auth/session';
 import { MAX_COMPLAINT_PHOTOS } from '@/lib/complaints/shared';
 import { notifyComplaintRegistered } from '@/lib/notifications/complaints';
+import { dealerComplaintsOpen } from '@/lib/dealer/features';
 import { rateLimit } from '@/lib/rate-limit';
 import { createClient } from '@/lib/supabase/server';
 import type { ActionResult } from '@/lib/utils';
@@ -29,6 +30,7 @@ const Complaint = z
 export async function submitComplaint(input: z.input<typeof Complaint>): Promise<ActionResult<{ id: string; tokenNo: string }>> {
   const auth = await authorizeDealer();
   if (!auth.ok) return auth;
+  if (!(await dealerComplaintsOpen())) return { ok: false, error: 'Complaints are not open yet.' };
   const parsed = Complaint.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   if (!rateLimit(`dealer-complaint:${auth.profile.id}`, 5, 60_000).ok) return { ok: false, error: 'Too many complaints. Wait a minute.' };

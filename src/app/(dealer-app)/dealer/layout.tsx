@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { LogOut } from 'lucide-react';
 import { requireDealer } from '@/lib/auth/session';
 import { getDealerContext } from '@/lib/dealer/context';
+import { dealerComplaintsOpen } from '@/lib/dealer/features';
 import { DEALER_METADATA } from '@/lib/dealer/metadata';
 import { DEALER_TERMS_VERSION } from '@/lib/dealer/shared';
 import { DealerAvatar } from '@/components/dealer/dealer-avatar';
@@ -27,7 +28,11 @@ export default async function DealerAppLayout({ children }: { children: React.Re
   // The header's face: a team login's photo, else the firm's logo, else initials. Signed with the dealer's own session.
   const photoPath = context?.me.role === 'dealer_staff' ? context.me.avatar_url : null;
   const logoPath = context?.org.firm_logo_path;
-  const urls = ready ? await signMediaPaths(STAFF_AVATAR_BUCKET, [photoPath, logoPath].filter((p): p is string => !!p)) : {};
+  // Only a team login has a Complaints tab, so only it asks.
+  const [urls, complaints] = await Promise.all([
+    ready ? signMediaPaths(STAFF_AVATAR_BUCKET, [photoPath, logoPath].filter((p): p is string => !!p)) : ({} as Record<string, string>),
+    ready && context?.me.role === 'dealer_staff' ? dealerComplaintsOpen() : false,
+  ]);
 
   return (
     // `dealer-guard`: no printing, no photo menu or drag, and no text selection while a price is on screen (globals.css).
@@ -67,7 +72,7 @@ export default async function DealerAppLayout({ children }: { children: React.Re
           </div>
         )}
       </main>
-      {ready && context ? <DealerDock owner={context.me.role === 'dealer_owner'} /> : null}
+      {ready && context ? <DealerDock owner={context.me.role === 'dealer_owner'} complaints={complaints} /> : null}
     </div>
   );
 }
