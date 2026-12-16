@@ -730,3 +730,7 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] Paste 043 into the Supabase SQL Editor (after 042) and deploy the app at the same time; read the check row (1, true, 0, false, false, false, true)
 - [ ] Live test: salesperson approves their own invited dealer; switch off and check the controls vanish
 - [ ] Counsel / management: the Partner Agreement names "suggested retail price" and "Dealer Price", not MRP. A wording change bumps `DEALER_TERMS_VERSION`
+
+## Invite to Dealer Portal from the customer profile (2026-12-16, no migration)
+- [x] B2B `/customers/[id]`: Dealer Portal card under the title (invite, invite sent with expiry, or Partner ID and status), sheet filled from the profile with brand ticks, duplicate invite refused for a linked firm
+- [ ] After deploy, as a salesperson on a phone: invite a B2B customer, register on the dealer's phone, check it appears under Pending and approves with MRP

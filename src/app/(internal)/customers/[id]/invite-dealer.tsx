@@ -1,19 +1,52 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Store } from 'lucide-react';
 import { InviteSheet, type InvitePrefill } from '@/components/dealer/invite-sheet';
 import { Button } from '@/components/ui/button';
 
-/** On a B2B customer: start their dealer registration with the details already filled in. */
-export function InviteDealer({ prefill }: { prefill: InvitePrefill }) {
+export type DealerPortalStatus =
+  | { kind: 'none' }
+  | { kind: 'invited'; /** Already formatted on the server, in IST. */ expires: string }
+  | { kind: 'linked'; code: string; status: 'PENDING' | 'ACTIVE' | 'SUSPENDED' };
+
+const DOT = { PENDING: 'bg-gold', ACTIVE: 'bg-ok', SUSPENDED: 'bg-danger' };
+
+/** A B2B customer's place in the dealer portal: invite them, see that an invite is out, or see their dealer account. */
+export function DealerPortalCard({ prefill, state }: { prefill: InvitePrefill; state: DealerPortalStatus }) {
   const [open, setOpen] = useState(false);
+  const router = useRouter();
+
+  if (state.kind === 'linked') {
+    return (
+      <p role="status" className="flex min-h-14 items-center gap-3 rounded-card border border-line bg-surface px-4 py-3 text-sm font-semibold text-ink">
+        <span className={`size-2 shrink-0 rounded-full ${DOT[state.status]}`} aria-hidden />
+        <span className="min-w-0 break-words tabular-nums">
+          {state.status === 'PENDING' ? 'Dealer Portal · Pending approval' : `Dealer Portal · ${state.code} · ${state.status === 'ACTIVE' ? 'Active' : 'Suspended'}`}
+        </span>
+      </p>
+    );
+  }
+
   return (
-    <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
-        <Store aria-hidden /> Invite dealer
+    <section aria-label="Dealer Portal" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <p className="text-sm font-semibold text-ink">Dealer Portal</p>
+        <p className="mt-0.5 text-[13px] text-muted tabular-nums">{state.kind === 'invited' ? `Invite sent · expires at ${state.expires}` : 'Not invited yet'}</p>
+      </div>
+      <Button variant={state.kind === 'invited' ? 'outline' : 'default'} className="w-full sm:w-auto" onClick={() => setOpen(true)}>
+        <Store aria-hidden /> {state.kind === 'invited' ? 'Send a fresh invite' : 'Invite to Dealer Portal'}
       </Button>
-      <InviteSheet open={open} onClose={() => setOpen(false)} prefill={prefill} />
-    </>
+      <InviteSheet
+        open={open}
+        onClose={() => {
+          setOpen(false);
+          // Only now: the code is shown once, inside the sheet. This brings in "Invite sent" and a newly saved firm name.
+          router.refresh();
+        }}
+        prefill={prefill}
+      />
+    </section>
   );
 }

@@ -27,6 +27,12 @@ export const DEALER_STATUS_LABEL: Record<DealerStatus, string> = { PENDING: 'Pen
 
 /** Dealers may be given any mix of brands (General is only pre-ticked). */
 export const DEALER_BRANDS: { value: Brand; label: string }[] = BRANDS.map((b) => ({ value: b, label: BRAND_DISPLAY[b].name }));
+/** The brands pre-ticked on an invite for a customer, from the catalogue they are usually shown. General stays ticked. */
+export function suggestedDealerBrands(view: string | null): Brand[] {
+  if (view === 'WESTLA' || view === 'WONDERWOOD') return [view, 'GENERAL'];
+  if (view === 'GENERAL') return ['GENERAL'];
+  return DEALER_BRANDS.map((b) => b.value);
+}
 export const brandNames = (brands: readonly string[]) =>
   DEALER_BRANDS.filter((b) => brands.includes(b.value))
     .map((b) => b.label)

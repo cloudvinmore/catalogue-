@@ -129,6 +129,14 @@ export function canApproveDealers(profile: WithPermissions): boolean {
 }
 
 /**
+ * May invite a B2B customer to the dealer portal: the owner, managers and sales staff who handle customers. Never
+ * Digital Marketing, a retired role or a dealer. The database re-checks `manage_customers` (create_dealer_invite, 030).
+ */
+export function canInviteDealers(profile: WithPermissions): boolean {
+  return !!profile && ['super_admin', 'manager', 'sales_staff'].includes(profile.role) && profile.permissions.manage_customers;
+}
+
+/**
  * A salesperson approving the dealers they invited, with MRP only, while the owner's switch is on (043, SQL:
  * app.salesperson_can_approve_dealers). Not an approver: /admin/dealers and every other dealer control stay closed.
  */

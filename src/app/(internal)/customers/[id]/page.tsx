@@ -7,7 +7,9 @@ import { PageBackLink } from '@/components/page-back-link';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
 import { CustomerFollowupsPanel } from '@/components/followup-scheduler';
 import { buttonVariants } from '@/components/ui/button';
-import { canReleaseVisit, canWorkOrders } from '@/lib/auth/permissions';
+import { canInviteDealers, canReleaseVisit, canWorkOrders } from '@/lib/auth/permissions';
+import { getCustomerDealerState } from '@/lib/dealer/customer-link';
+import { suggestedDealerBrands } from '@/lib/dealer/shared';
 import { requirePermission } from '@/lib/auth/session';
 import { canOpen, navPlacement } from '@/lib/nav';
 import { getActiveCustomer } from '@/lib/customer-session';
@@ -23,11 +25,13 @@ import { OrderStatusBadge } from '@/components/order-status-badge';
 import { listSalesExecutives } from '@/lib/customers';
 import { CompleteProfileForm } from './complete-profile-form';
 import { EditCustomer } from './edit-customer';
-import { InviteDealer } from './invite-dealer';
+import { DealerPortalCard } from './invite-dealer';
 import { safeNextPath } from '@/lib/utils';
 import { CustomerGst, StartVisitButton } from './detail-actions';
 
 export const metadata: Metadata = { title: 'Customer' };
+
+const inviteExpiry = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
 const fmt = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -43,9 +47,13 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   const [detail, activeCustomer, followups, locks] = await Promise.all([getCustomerDetail(id), getActiveCustomer(), listCustomerFollowups(id), getVisitLocks([id])]);
   if (!detail) notFound();
   const { customer: c, visits, drafts, cardFront, cardBack } = detail;
-  // Service-role read of the cache, only after requirePermission above (RLS makes gst_cache admin-only for sessions).
-  const gst = c.gstin ? await peekGstProfile(c.gstin) : null;
-  const executives = await listSalesExecutives();
+  // Both service-role reads (the GST cache, the dealer link) come only after requirePermission above and the RLS read of this customer.
+  const dealerInvitable = isB2B(c.segment as Segment) && canInviteDealers(profile);
+  const [gst, executives, dealer] = await Promise.all([
+    c.gstin ? peekGstProfile(c.gstin) : null,
+    listSalesExecutives(),
+    dealerInvitable ? getCustomerDealerState(profile, c.id) : null,
+  ]);
   // Whoever is assigned now stays selectable in "Edit details", so saving never drops them by accident.
   const assignable =
     c.assigned_salesman_id && !executives.some((x) => x.id === c.assigned_salesman_id)
@@ -74,10 +82,11 @@ export default async function CustomerPage({ params, searchParams }: { params: P
         </div>
       </div>
 
-      {isB2B(c.segment as Segment) ? (
-        <div>
-          <InviteDealer prefill={{ customerId: c.id, firm: c.business_name || c.full_name, name: c.full_name, mobile: c.mobile_number }} />
-        </div>
+      {dealer ? (
+        <DealerPortalCard
+          prefill={{ customerId: c.id, firm: c.business_name?.trim() ?? '', name: c.full_name, mobile: c.mobile_number, brands: suggestedDealerBrands(c.default_brand_view) }}
+          state={dealer.kind === 'invited' ? { kind: 'invited', expires: inviteExpiry.format(new Date(dealer.expiresAt)) } : dealer}
+        />
       ) : null}
 
       {c.profile_complete === false ? (

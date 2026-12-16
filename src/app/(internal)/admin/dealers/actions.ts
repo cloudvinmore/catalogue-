@@ -5,9 +5,10 @@ import { after } from 'next/server';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { authorize, authorizePermission } from '@/lib/auth/session';
-import { canApproveDealers, canSelfApproveDealers } from '@/lib/auth/permissions';
+import { canApproveDealers, canInviteDealers, canSelfApproveDealers } from '@/lib/auth/permissions';
+import { getCustomerDealerState } from '@/lib/dealer/customer-link';
 import { hashInviteCode, hashInviteToken, mintInviteCode, mintInviteToken } from '@/lib/dealer/invites';
-import { DEALER_BRANDS, DEALER_STATUS_LABEL, MARKUP_LIMITS, MAX_SEATS, PRICE_POLICIES, type DealerOverview, type OwnPendingDealer, type TracedAccount } from '@/lib/dealer/shared';
+import { DEALER_BRANDS, DEALER_STATUS_LABEL, MARKUP_LIMITS, MAX_SEATS, PRICE_POLICIES, suggestedDealerBrands, type DealerOverview, type OwnPendingDealer, type TracedAccount } from '@/lib/dealer/shared';
 import { dealerTraceCode, normalizeTraceCode } from '@/lib/dealer/trace-code';
 import { notifyDealerApproved } from '@/lib/notifications/dealers';
 import { requiredMobile } from '@/lib/validation/customer';
@@ -55,26 +56,45 @@ const NewInvite = z.object({
   name: z.string().trim().min(2, 'Enter the contact name').max(100),
   mobile: requiredMobile,
   customerId: z.uuid().nullish(),
+  /** From a customer page: the brands ticked on the sheet. Left out, they come from that customer. */
+  brands: z.array(brand).min(1, 'Choose at least one brand').optional(),
+  /** From a customer page: keep the typed firm name on a customer who has none yet. */
+  saveFirm: z.boolean().optional(),
 });
 
-/** Invite a new dealer: anyone who handles customers. From a customer page the suggested brands come from that customer. */
+/**
+ * Invite a new dealer: the owner, managers and salespeople who handle customers. With `customerId` the invite is tied to
+ * that B2B customer. The database stamps the inviter as `created_by` (030), which is what puts the registration in a
+ * salesperson's own Pending list (043); the firm's salesperson is the customer's assigned one, else the inviter.
+ */
 export async function createDealerInvite(input: z.input<typeof NewInvite>): Promise<ActionResult<Issued & { mobile: string; firm: string }>> {
   const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return { ok: false, error: auth.error };
+  if (!canInviteDealers(auth.profile)) return { ok: false, error: 'You cannot invite dealers.' };
   const parsed = NewInvite.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
-  const { firm, name, mobile, customerId } = parsed.data;
+  const { firm, name, mobile, customerId, saveFirm } = parsed.data;
 
+  const supabase = await createClient();
   let brands: Brand[] = [];
+  let firmMissing = false;
   if (customerId) {
-    const { data } = await (await createClient()).from('customers').select('segment, default_brand_view').eq('id', customerId).maybeSingle();
+    const { data } = await supabase.from('customers').select('segment, default_brand_view, business_name').eq('id', customerId).maybeSingle();
     if (!data || !isB2B(data.segment as Segment)) return { ok: false, error: 'Only B2B customers can be invited as dealers.' };
-    const view = data.default_brand_view;
-    // Dealer firms keep General alongside the brand they were shown (their own catalogue rule, unlike a staff visit).
-    brands = view === 'WESTLA' || view === 'WONDERWOOD' ? [view, 'GENERAL'] : view === 'GENERAL' ? ['GENERAL'] : DEALER_BRANDS.map((b) => b.value);
+    const state = await getCustomerDealerState(auth.profile, customerId);
+    if (state.kind === 'linked') return { ok: false, error: `This customer already has a dealer account (${state.code}).` };
+    brands = parsed.data.brands ?? suggestedDealerBrands(data.default_brand_view);
+    firmMissing = !data.business_name?.trim();
   }
   const result = await issue({ p_kind: 'OWNER', p_firm: firm, p_name: name, p_mobile: mobile, p_brands: brands, p_customer: customerId ?? null });
-  return result.ok ? { ok: true, data: { ...result.data, mobile, firm } } : result;
+  if (!result.ok) return result;
+
+  // After the invite exists, and never in its way: a failed save must not cost the one view of the code.
+  if (customerId && saveFirm && firmMissing) {
+    const { error } = await supabase.from('customers').update({ business_name: firm }).eq('id', customerId).or('business_name.is.null,business_name.eq.');
+    if (error) console.error('[dealers] firm name not saved', error.message);
+  }
+  return { ok: true, data: { ...result.data, mobile, firm } };
 }
 
 export async function createReinstallCode(profileId: string): Promise<ActionResult<Issued>> {
