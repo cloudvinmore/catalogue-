@@ -765,3 +765,18 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] Owner: run the 045 preview query, paste 045 in the Cloud SQL Editor (before deploying this code) and read the check row
 - [ ] Owner / tester: sign in as a test Team account on Cloud; catalogue, product page, scan and search carry no price key; `/customers`, `/orders`, `/admin/*` refuse
 - [ ] Tester: install Sales, Team and dealer apps side by side on one Android phone and one iPhone
+
+## Batch C4: complaint stages 1 to 3, routing and dispatch (2026-12-16)
+- [x] Migration 046: staff registration, assessment fields, six office decisions, `complaint_decisions`, `complaint_tasks`, `ops_*` functions, alert kinds and targets, check row
+- [x] `/complaints/new` (register for a dealer), inspection form with priority / service location / estimated cost, office decision panel with sub-options and internal overrides
+- [x] Pickup QR shared as a PNG with a download fallback; driver and vehicle number on the dealer's complaint
+- [x] `/ops` open counts, `/ops/jobs` task lists, `/ops/jobs/[id]` with dispatch assignment and "Mark as done"
+- [ ] Owner: paste 046 in the Cloud SQL Editor (before deploying this code) and read the check row
+- [ ] Tester, on Cloud: one complaint through each of the six decisions; check which Team account sees which job; a repair shows dispatch no "Mark as done" and no driver form
+- [ ] Tester, on a dealer phone: status reads "Inspection done"; no priority, cost or office note on any dealer screen or alert; Share QR into WhatsApp and scan the picture
+- [ ] Tester, at 375 / 768 / 1024px: `/complaints/new`, the decision panel, `/ops/jobs/[id]`
+
+## Custom 3-App PWA Icons & Branding (2026-12-16, no migration)
+- [x] Replaced generated monogram icons with 3 full-bleed custom app icon sets processed from `assets/app-icons/` via `scripts/generate-pwa-icons.ts`: emerald `team-*` (all internal staff + `icon-*` / `apple-touch-icon` aliases), coral-terracotta `partner-*` (dealers), and matte-black `admin-*` (owner portal)
+- [x] Safeguarded the text-free `IF.` Staff ID QR center mark in `public/icons/qr-mark.png` (`src/lib/qr/card-qr.ts`) and preserved monochrome `public/icons/badge-96.png` + neutral `public/icon.svg` for `/id/*`
+- [x] Updated all 4 manifests (`/manifest.webmanifest`, `/ops/manifest.webmanifest`, `/dealer/manifest.webmanifest`, `/owner/manifest.webmanifest`, keeping every `id` unchanged), layout metadata (`src/app/layout.tsx`, `src/lib/ops/metadata.ts`, `src/lib/dealer/metadata.ts`, `src/app/owner/login/layout.tsx`), and bumped `public/sw.js` caches (`STATIC_CACHE` `v3`, `OFFLINE_CACHE` `v5`) while keeping Owner Stealth intact

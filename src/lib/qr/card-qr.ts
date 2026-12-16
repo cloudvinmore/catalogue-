@@ -5,7 +5,7 @@ import QRCode from 'qrcode';
  * the printed card (canvas) and "Show my card" (SVG), in module units. H recovers about 30% of the code; the window takes
  * 6 to 9% of it, so a scuffed card still has most of that margin left.
  */
-export const CARD_QR_LOGO_SRC = '/icons/icon-192.png';
+export const CARD_QR_LOGO_SRC = '/icons/qr-mark.png';
 
 /** Side of the white window as a share of the code's side (area = its square, well under the 20% ceiling). */
 const WINDOW_SHARE = 0.27;

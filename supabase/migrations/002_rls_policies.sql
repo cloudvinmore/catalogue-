@@ -2019,3 +2019,72 @@ $$;
 revoke all on function public.get_public_staff_card(text) from public;
 grant execute on function public.get_public_staff_card(text) to anon, authenticated, service_role;
 -- <<< 045:access
+
+-- >>> 046:access
+-- The older signatures go: the earlier part of 002 still grants on them, and beside the new ones a call would be ambiguous.
+drop function if exists public.sales_submit_inspection(uuid, text, text, text[]);
+drop function if exists public.office_decide_complaint(uuid, text, text, text);
+
+-- Internal only: a dealer has no policy that matches, so no route to the office record.
+alter table public.complaint_decisions enable row level security;
+revoke all on public.complaint_decisions from public, anon, authenticated;
+grant select on public.complaint_decisions to authenticated;
+grant select, insert, update, delete on public.complaint_decisions to service_role;
+
+drop policy if exists complaint_decisions_internal_select on public.complaint_decisions;
+create policy complaint_decisions_internal_select on public.complaint_decisions for select to authenticated using (
+  (select app.session_ok()) and (select app.is_internal())
+  and exists (select 1 from public.dealer_complaints c
+               where c.id = complaint_decisions.complaint_id and app.can_work_complaint(c.dealer_org_id))
+);
+
+-- Tasks: the duty's own holders, and approvers. Every write is an RPC.
+alter table public.complaint_tasks enable row level security;
+revoke all on public.complaint_tasks from public, anon, authenticated;
+grant select on public.complaint_tasks to authenticated;
+grant select, insert, update, delete on public.complaint_tasks to service_role;
+
+drop policy if exists complaint_tasks_select on public.complaint_tasks;
+create policy complaint_tasks_select on public.complaint_tasks for select to authenticated using (
+  (select app.session_ok()) and (select app.is_internal())
+  and (app.has_ops_duty(duty) or (select app.can_approve_dealers()))
+);
+
+-- A colleague registering a complaint for a dealer uploads its photos and voice note into their own folder.
+drop policy if exists "complaint media: staff complaint insert" on storage.objects;
+create policy "complaint media: staff complaint insert" on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'complaint-media' and (select app.can_manage_customers())
+    and (storage.foldername(name))[1] = 'complaints'
+    and (storage.foldername(name))[2] = (select auth.uid())::text
+  );
+
+revoke all on function app.settle_complaint_tasks(uuid) from public, anon, authenticated;
+revoke all on function app.complaint_tasks_follow_status() from public, anon, authenticated;
+revoke all on function app.complaint_closable(uuid, text, text) from public, anon, authenticated;
+
+revoke all on function public.sales_list_complaint_firms() from public, anon;
+grant execute on function public.sales_list_complaint_firms() to authenticated;
+revoke all on function public.sales_register_complaint(uuid, uuid, uuid, text, text, text, text[]) from public, anon;
+grant execute on function public.sales_register_complaint(uuid, uuid, uuid, text, text, text, text[]) to authenticated;
+revoke all on function public.sales_submit_inspection(uuid, text, text, text[], text, text, numeric) from public, anon;
+grant execute on function public.sales_submit_inspection(uuid, text, text, text[], text, text, numeric) to authenticated;
+revoke all on function public.office_decide_complaint(uuid, text, text, text, text, text, text, text, numeric, boolean, text) from public, anon;
+grant execute on function public.office_decide_complaint(uuid, text, text, text, text, text, text, text, numeric, boolean, text) to authenticated;
+revoke all on function public.office_close_complaint(uuid, text) from public, anon;
+grant execute on function public.office_close_complaint(uuid, text) to authenticated;
+revoke all on function public.get_complaint_counts() from public, anon;
+grant execute on function public.get_complaint_counts() to authenticated;
+revoke all on function public.get_complaint_internal(uuid) from public, anon;
+grant execute on function public.get_complaint_internal(uuid) to authenticated;
+revoke all on function public.ops_list_tasks(text, uuid) from public, anon;
+grant execute on function public.ops_list_tasks(text, uuid) to authenticated;
+revoke all on function public.ops_complete_task(uuid, text) from public, anon;
+grant execute on function public.ops_complete_task(uuid, text) to authenticated;
+revoke all on function public.ops_list_drivers() from public, anon;
+grant execute on function public.ops_list_drivers() to authenticated;
+revoke all on function public.ops_assign_pickup(uuid, uuid, text, text) from public, anon;
+grant execute on function public.ops_assign_pickup(uuid, uuid, text, text) to authenticated;
+revoke all on function public.complaint_push_targets(uuid) from public, anon, authenticated;
+grant execute on function public.complaint_push_targets(uuid) to service_role;
+-- <<< 046:access

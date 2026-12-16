@@ -1,123 +1,466 @@
 /**
- * `npm run icons` — draws the INDFURN app icons and writes them to public/:
+ * `npm run icons` — builds all INDFURN PWA icons from the 3 source artworks in `assets/app-icons/` (`team-ind`,
+ * `partner-ind`, `admin-ind`) plus the QR center mark (`qr-mark.png`), push badge (`badge-96.png`), and neutral public-card
+ * favicon (`public/icon.svg`).
  *
- *   public/icon.svg                         favicon (staff mark, rounded)
- *   public/apple-touch-icon.png             180, staff (iOS asks for this path when a page names no icon)
- *   public/icons/icon-192.png, icon-512.png staff, rounded corners (manifest purpose "any")
- *   public/icons/maskable-512.png           staff, full bleed, mark inside the 80% safe circle (purpose "maskable")
- *   public/icons/apple-touch-icon.png       180, staff, full bleed (iOS rounds it)
- *   public/icons/owner-192.png, owner-512.png, owner-maskable-512.png, owner-apple-touch-icon.png
- *   public/icons/partner-192.png, partner-512.png, partner-maskable-512.png, partner-apple-touch-icon.png   dealer app
- *   public/icons/team-192.png, team-512.png, team-maskable-512.png, team-apple-touch-icon.png               INDFURN Team app
- *
- * The mark is an architectural "IF" monogram drawn from rectangles (no font needed) with a square full stop, the "." of the
- * indfurn. wordmark. Staff: Gallery Alabaster ground, carbon mark, brushed champagne stop. Owner: Obsidian Carbon ground,
- * Bone mark, champagne stop and a hairline mat, so the owner tells the two home-screen icons apart at a glance. Dealer app:
- * the same mark on warm ivory with a small italic "Partner" below it (the one piece of text: set in the machine's Georgia
- * when the PNGs are drawn, so look at them after re-running elsewhere). Team app: the same mark in bone on deep slate.
- * Rendered with sharp (already installed with Next). Re-run after changing the colours below.
+ * Processing rules:
+ *   1. Each source artwork contains a pre-rounded squircle inside a transparent/dark outer margin. We detect the squircle
+ *      and the white mark + text foreground inside it, then compute an exact Euclidean distance map from the foreground.
+ *   2. Everything within 22 px of the mark/text (including 100% of the soft 3D drop shadow) is kept at full opacity, and
+ *      fades smoothly (cosine ramp across 22..58 px) into a smooth C-infinity background gradient fitted directly to the
+ *      source's clean interior ring. That completely removes the outer squircle edge, corners, vignette, and grey rings.
+ *   3. Output variants per brand:
+ *        - Standard (`192`, `512`, `apple-180`): artwork centered with foreground height = 71.5% (~92-95% squircle scale).
+ *        - Maskable (`maskable-192`, `maskable-512`): artwork centered with foreground height = 58% (~75-77% squircle scale)
+ *          so every petal tip and label letter stays well inside the Android adaptive-icon safe zone.
+ *      Default internal aliases (`icon-192`, `icon-512`, `icon-maskable-192`, `icon-maskable-512`, `apple-touch-icon`,
+ *      and `public/apple-touch-icon.png`) point to the Team icon; Staff ID QR codes use `qr-mark.png` separately.
  */
-import { mkdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 
-type Palette = { ground: string; mark: string; stop: string; mat: string | null; matOpacity: number; cue?: { text: string; fill: string } };
+type IconSpec = {
+  key: 'team' | 'partner' | 'admin';
+  sourceBase: string;
+  solidBlack?: boolean;
+};
 
-const STAFF: Palette = { ground: '#F4F4F2', mark: '#161615', stop: '#A6895B', mat: '#161615', matOpacity: 0.14 };
-const OWNER: Palette = { ground: '#0D0E10', mark: '#F2F2EF', stop: '#C9AD7D', mat: '#F0EFEA', matOpacity: 0.36 };
-const PARTNER: Palette = { ground: '#F6EEDD', mark: '#2B2418', stop: '#A6895B', mat: '#2B2418', matOpacity: 0.14, cue: { text: 'Partner', fill: '#6E5A36' } };
-const TEAM: Palette = { ground: '#2F3B47', mark: '#F2F2EF', stop: '#C9AD7D', mat: '#F0EFEA', matOpacity: 0.22 };
+const ICONS: readonly IconSpec[] = [
+  { key: 'team', sourceBase: 'team-ind' },
+  { key: 'partner', sourceBase: 'partner-ind' },
+  { key: 'admin', sourceBase: 'admin-ind', solidBlack: true },
+];
 
-/**
- * One 512-unit icon. `rounded` gives the "any" icons soft corners (transparent outside); maskable and Apple icons are full bleed.
- * `scale` shrinks the mark around the centre (maskable icons keep it well inside the safe circle).
- */
-function svg(p: Palette, { rounded, scale = 1, mat = true }: { rounded: boolean; scale?: number; mat?: boolean }) {
-  // Monogram geometry in 512 units: cap height 220 (y 146..366), stroke 34, centred on x = 256.
+const STANDARD_FG_SHARE = 0.715;
+const MASKABLE_FG_SHARE = 0.58;
+const SQUIRCLE_INSET_PX = 10;
+const SHADOW_KEEP_PX = 20;
+const FADE_END_PX = 52;
+const TEXT_KEEP_PX = 3;
+const TEXT_FADE_END_PX = 14;
+
+const LEGACY_STAFF_PALETTE = { ground: '#F4F4F2', mark: '#161615', stop: '#A6895B', mat: '#161615', matOpacity: 0.14 };
+
+function legacyMonogramSvg() {
+  const p = LEGACY_STAFF_PALETTE;
   const s = 34;
   const top = 146;
   const cap = 220;
-  const i = { x: 142 };
-  const f = { x: 212, arm: 110, mid: 86, midY: 240 };
-  const stop = { x: 336, size: 34 };
   const mark = [
-    `<rect x="${i.x}" y="${top}" width="${s}" height="${cap}"/>`,
-    `<rect x="${f.x}" y="${top}" width="${s}" height="${cap}"/>`,
-    `<rect x="${f.x}" y="${top}" width="${f.arm}" height="${s}"/>`,
-    `<rect x="${f.x}" y="${f.midY}" width="${f.mid}" height="${s - 2}"/>`,
+    `<rect x="142" y="${top}" width="${s}" height="${cap}"/>`,
+    `<rect x="212" y="${top}" width="${s}" height="${cap}"/>`,
+    `<rect x="212" y="${top}" width="110" height="${s}"/>`,
+    `<rect x="212" y="240" width="86" height="${s - 2}"/>`,
   ].join('');
-  // With a cue the mark moves up to make room for the word under it; both stay inside the maskable safe circle.
-  const drawn = `<g fill="${p.mark}">${mark}</g>
-    <rect x="${stop.x}" y="${top + cap - stop.size}" width="${stop.size}" height="${stop.size}" fill="${p.stop}"/>`;
-  const cue = p.cue
-    ? `<text x="256" y="414" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="68" fill="${p.cue.fill}">${p.cue.text}</text>`
-    : '';
-  const radius = rounded ? 112 : 0;
-  const matRect =
-    mat && p.mat
-      ? `<rect x="30" y="30" width="452" height="452" rx="${rounded ? 86 : 64}" fill="none" stroke="${p.mat}" stroke-opacity="${p.matOpacity}" stroke-width="4"/>`
-      : '';
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" rx="${radius}" fill="${p.ground}"/>
-  ${matRect}
-  <g transform="translate(256 256) scale(${scale}) translate(-256 -256)">
-    ${p.cue ? `<g transform="translate(0 -26)">${drawn}</g>${cue}` : drawn}
+  <rect width="512" height="512" rx="112" fill="${p.ground}"/>
+  <rect x="30" y="30" width="452" height="452" rx="86" fill="none" stroke="${p.mat}" stroke-opacity="${p.matOpacity}" stroke-width="4"/>
+  <g transform="translate(256 256) scale(1) translate(-256 -256)">
+    <g fill="${p.mark}">${mark}</g>
+    <rect x="336" y="${top + cap - s}" width="${s}" height="${s}" fill="${p.stop}"/>
   </g>
 </svg>`;
 }
 
-async function png(source: string, size: number, out: string) {
-  // The SVG is drawn at 512 px; sharp rasterises it at that size and scales down, which keeps the edges crisp.
-  await sharp(Buffer.from(source))
-    .resize(size, size)
-    .png({ compressionLevel: 9 })
-    .toFile(out);
-  console.log(`  ${path.relative(process.cwd(), out)}  ${size}x${size}`);
-}
-
-async function main() {
-  const pub = path.join(process.cwd(), 'public');
-  const icons = path.join(pub, 'icons');
-  await mkdir(icons, { recursive: true });
-
-  const staffAny = svg(STAFF, { rounded: true });
-  const staffBleed = svg(STAFF, { rounded: false });
-  const staffMaskable = svg(STAFF, { rounded: false, scale: 0.86, mat: false });
-  const ownerAny = svg(OWNER, { rounded: true });
-  const ownerBleed = svg(OWNER, { rounded: false });
-  const ownerMaskable = svg(OWNER, { rounded: false, scale: 0.86, mat: false });
-
-  console.log('Writing app icons:');
-  await writeFile(path.join(pub, 'icon.svg'), `${staffAny}\n`);
-  console.log('  public/icon.svg  (favicon)');
-  await png(staffAny, 192, path.join(icons, 'icon-192.png'));
-  await png(staffAny, 512, path.join(icons, 'icon-512.png'));
-  await png(staffMaskable, 512, path.join(icons, 'maskable-512.png'));
-  await png(staffBleed, 180, path.join(icons, 'apple-touch-icon.png'));
-  await png(staffBleed, 180, path.join(pub, 'apple-touch-icon.png'));
-  await png(ownerAny, 192, path.join(icons, 'owner-192.png'));
-  await png(ownerAny, 512, path.join(icons, 'owner-512.png'));
-  await png(ownerMaskable, 512, path.join(icons, 'owner-maskable-512.png'));
-  await png(ownerBleed, 180, path.join(icons, 'owner-apple-touch-icon.png'));
-  const partnerBleed = svg(PARTNER, { rounded: false });
-  await png(svg(PARTNER, { rounded: true }), 192, path.join(icons, 'partner-192.png'));
-  await png(svg(PARTNER, { rounded: true }), 512, path.join(icons, 'partner-512.png'));
-  await png(svg(PARTNER, { rounded: false, scale: 0.86, mat: false }), 512, path.join(icons, 'partner-maskable-512.png'));
-  await png(partnerBleed, 180, path.join(icons, 'partner-apple-touch-icon.png'));
-  await png(svg(TEAM, { rounded: true }), 192, path.join(icons, 'team-192.png'));
-  await png(svg(TEAM, { rounded: true }), 512, path.join(icons, 'team-512.png'));
-  await png(svg(TEAM, { rounded: false, scale: 0.86, mat: false }), 512, path.join(icons, 'team-maskable-512.png'));
-  await png(svg(TEAM, { rounded: false }), 180, path.join(icons, 'team-apple-touch-icon.png'));
-  // The small mark Android shows in the status bar beside an alert (040): white on nothing, only its shape is used.
-  await png(BADGE, 96, path.join(icons, 'badge-96.png'));
-}
-
-/** The monogram alone, cropped to it (same rectangles as `svg`). */
-const BADGE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="126 126 260 260" width="512" height="512" fill="#ffffff">
+/** White-on-transparent push notification badge (96x96). */
+const BADGE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="126 126 260 260" width="512" height="512" fill="#ffffff">
   <rect x="142" y="146" width="34" height="220"/><rect x="212" y="146" width="34" height="220"/>
   <rect x="212" y="146" width="110" height="34"/><rect x="212" y="240" width="86" height="32"/>
   <rect x="336" y="332" width="34" height="34"/>
 </svg>`;
+
+async function resolveSourcePath(dir: string, base: string): Promise<string> {
+  for (const ext of ['.png', '.jpg', '.jpeg']) {
+    const candidate = path.join(dir, `${base}${ext}`);
+    try {
+      await access(candidate);
+      return candidate;
+    } catch {
+      // try next extension
+    }
+  }
+  throw new Error(`Missing source icon artwork for "${base}" in ${dir}`);
+}
+
+function clampByte(v: number): number {
+  return Math.max(0, Math.min(255, Math.round(v)));
+}
+
+/** Solves a small linear system via Gaussian elimination with partial pivoting. */
+function solveLinearSystem(A: number[][], B: number[]): number[] {
+  const k = B.length;
+  const M = A.map((row) => [...row]);
+  const rhs = [...B];
+  for (let i = 0; i < k; i++) {
+    let piv = i;
+    for (let r = i + 1; r < k; r++) if (Math.abs(M[r][i]) > Math.abs(M[piv][i])) piv = r;
+    [M[i], M[piv]] = [M[piv], M[i]];
+    [rhs[i], rhs[piv]] = [rhs[piv], rhs[i]];
+    for (let r = i + 1; r < k; r++) {
+      const fac = M[r][i] / M[i][i];
+      for (let c = i; c < k; c++) M[r][c] -= fac * M[i][c];
+      rhs[r] -= fac * rhs[i];
+    }
+  }
+  const coef = Array<number>(k).fill(0);
+  for (let i = k - 1; i >= 0; i--) {
+    let sum = rhs[i];
+    for (let c = i + 1; c < k; c++) sum -= M[i][c] * coef[c];
+    coef[i] = sum / M[i][i];
+  }
+  return coef;
+}
+
+/**
+ * Computes exact squared Euclidean distance from every pixel in a `w x h` binary mask (`fg[i] === 1`)
+ * using Felzenszwalb & Huttenlocher's linear-time 1D squared distance transform.
+ */
+function distanceTransform(fg: Uint8Array, w: number, h: number): Float32Array {
+  const INF = 1e9;
+  const d2 = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) d2[i] = fg[i] ? 0 : INF;
+
+  const f = new Float32Array(Math.max(w, h));
+  const v = new Int32Array(Math.max(w, h));
+  const z = new Float32Array(Math.max(w, h) + 1);
+
+  const edt1d = (len: number, read: (i: number) => number, write: (i: number, val: number) => void) => {
+    for (let i = 0; i < len; i++) f[i] = read(i);
+    let k = 0;
+    v[0] = 0;
+    z[0] = -INF;
+    z[1] = INF;
+    for (let q = 1; q < len; q++) {
+      let s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      while (s <= z[k]) {
+        k--;
+        s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      }
+      k++;
+      v[k] = q;
+      z[k] = s;
+      z[k + 1] = INF;
+    }
+    k = 0;
+    for (let q = 0; q < len; q++) {
+      while (z[k + 1] < q) k++;
+      const dx = q - v[k];
+      write(q, dx * dx + f[v[k]]);
+    }
+  };
+
+  for (let y = 0; y < h; y++) {
+    const off = y * w;
+    edt1d(w, (x) => d2[off + x], (x, val) => { d2[off + x] = val; });
+  }
+  for (let x = 0; x < w; x++) {
+    edt1d(h, (y) => d2[y * w + x], (y, val) => { d2[y * w + x] = Math.sqrt(val); });
+  }
+  return d2;
+}
+
+type ChannelFits = { r: number[]; g: number[]; b: number[] };
+
+type ProcessedArtwork = {
+  croppedBuffer: Buffer;
+  cropW: number;
+  cropH: number;
+  fgHeight: number;
+  fgCenterX: number;
+  fgCenterY: number;
+  sqHalf: number;
+  sqCenterXInCrop: number;
+  sqCenterYInCrop: number;
+  fits: ChannelFits | null;
+};
+
+async function prepareArtwork(spec: IconSpec, assetsDir: string): Promise<ProcessedArtwork> {
+  const srcPath = await resolveSourcePath(assetsDir, spec.sourceBase);
+  const { data, info } = await sharp(srcPath).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const w = info.width;
+  const h = info.height;
+  const at = (x: number, y: number): [number, number, number, number] => {
+    const idx = (y * w + x) * 4;
+    return [data[idx], data[idx + 1], data[idx + 2], data[idx + 3]];
+  };
+
+  const hasTransparentOuter = at(0, 0)[3] < 250;
+  let minX = w;
+  let minY = h;
+  let maxX = 0;
+  let maxY = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const [r, g, b, a] = at(x, y);
+      const inside = hasTransparentOuter ? a > 10 : r > 12 || g > 12 || b > 12;
+      if (inside) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX <= minX || maxY <= minY) {
+    minX = Math.round(w * 0.15);
+    maxX = Math.round(w * 0.85);
+    minY = Math.round(h * 0.15);
+    maxY = Math.round(h * 0.85);
+  }
+
+  const bw = maxX - minX + 1;
+  const bh = maxY - minY + 1;
+  const sqCx = (minX + maxX) / 2;
+  const sqCy = (minY + maxY) / 2;
+  const sqHalf = Math.max(bw, bh) / 2;
+
+  const cropX = minX + SQUIRCLE_INSET_PX;
+  const cropY = minY + SQUIRCLE_INSET_PX;
+  const cropW = bw - 2 * SQUIRCLE_INSET_PX;
+  const cropH = bh - 2 * SQUIRCLE_INSET_PX;
+
+  // Detect foreground mask inside the interior, split into upper 3D mark (has drop shadow) and lower text (crisp, no shadow).
+  const markMask = new Uint8Array(cropW * cropH);
+  const textMask = new Uint8Array(cropW * cropH);
+  const textSplitY = Math.round(cropH * 0.69);
+  let fgMinY = cropH;
+  let fgMaxY = 0;
+  const safePad = 35;
+  for (let y = safePad; y < cropH - safePad; y++) {
+    for (let x = safePad; x < cropW - safePad; x++) {
+      const [r, g, b, a] = at(cropX + x, cropY + y);
+      if (a < 250) continue;
+      const isFg = spec.solidBlack ? r > 20 || g > 20 || b > 20 : r > 180 && g > 180 && b > 180;
+      if (isFg) {
+        if (y < textSplitY) markMask[y * cropW + x] = 1;
+        else textMask[y * cropW + x] = 1;
+        if (y < fgMinY) fgMinY = y;
+        if (y > fgMaxY) fgMaxY = y;
+      }
+    }
+  }
+  const fgHeight = fgMaxY - fgMinY + 1;
+  const fgCenterY = (fgMinY + fgMaxY) / 2;
+  const distToMark = distanceTransform(markMask, cropW, cropH);
+  const distToText = distanceTransform(textMask, cropW, cropH);
+
+  // Fit a smooth 2D plane + gentle damped curvature purely on the clean background pixels surrounding the foreground.
+  let fits: ChannelFits | null = null;
+  if (!spec.solidBlack) {
+    const samples: Array<{ nx: number; ny: number; r: number; g: number; b: number }> = [];
+    for (let y = safePad; y < cropH - safePad; y += 3) {
+      for (let x = safePad; x < cropW - safePad; x += 3) {
+        const dm = distToMark[y * cropW + x];
+        const dt = distToText[y * cropW + x];
+        if (dm < SHADOW_KEEP_PX + 2 || dt < TEXT_KEEP_PX + 4) continue;
+        if (Math.min(dm, dt) > 75) continue;
+        const sx = cropX + x;
+        const sy = cropY + y;
+        const [r, g, b, a] = at(sx, sy);
+        if (a === 255) {
+          const nx = (sx - sqCx) / sqHalf;
+          const ny = (sy - sqCy) / sqHalf;
+          samples.push({ nx, ny, r, g, b });
+        }
+      }
+    }
+    const fitChannel = (ch: 'r' | 'g' | 'b') => {
+      const k = 6;
+      const A = Array.from({ length: k }, () => Array<number>(k).fill(0));
+      const B = Array<number>(k).fill(0);
+      for (const s of samples) {
+        const damp = Math.exp(-0.35 * (s.nx * s.nx + s.ny * s.ny));
+        const phi = [1, s.nx, s.ny, s.nx * s.nx * damp, s.nx * s.ny * damp, s.ny * s.ny * damp];
+        const v = s[ch];
+        for (let i = 0; i < k; i++) {
+          B[i] += phi[i] * v;
+          for (let j = 0; j < k; j++) A[i][j] += phi[i] * phi[j];
+        }
+      }
+      return solveLinearSystem(A, B);
+    };
+    fits = { r: fitChannel('r'), g: fitChannel('g'), b: fitChannel('b') };
+  }
+
+  // Mask tightly around mark + drop shadow and crisp text so the outer squircle perimeter & vignette are discarded completely.
+  const out = Buffer.alloc(cropW * cropH * 4);
+  for (let y = 0; y < cropH; y++) {
+    for (let x = 0; x < cropW; x++) {
+      const [rawR, rawG, rawB, a] = at(cropX + x, cropY + y);
+      let r = rawR;
+      let g = rawG;
+      let b = rawB;
+      const dm = distToMark[y * cropW + x];
+      const dt = distToText[y * cropW + x];
+      const edgeLimit = Math.min(x, cropW - 1 - x, y, cropH - 1 - y);
+      const fadeRamp = (d: number, keep: number, end: number) => {
+        if (d <= keep) return 1;
+        if (d >= end) return 0;
+        return 0.5 * (1 + Math.cos((Math.PI * (d - keep)) / (end - keep)));
+      };
+      const markFadeEnd = Math.min(FADE_END_PX, Math.max(SHADOW_KEEP_PX + 8, edgeLimit - 2));
+      const textFadeEnd = Math.min(TEXT_FADE_END_PX, Math.max(TEXT_KEEP_PX + 4, edgeLimit - 2));
+      let maskAlpha = Math.max(fadeRamp(dm, SHADOW_KEEP_PX, markFadeEnd), fadeRamp(dt, TEXT_KEEP_PX, textFadeEnd));
+      if (edgeLimit <= 2) maskAlpha = 0;
+
+      if (spec.solidBlack) {
+        const crush = (v: number) => (v <= 10 ? 0 : v < 26 ? Math.round(((v - 10) / 16) * 26) : v);
+        r = crush(r);
+        g = crush(g);
+        b = crush(b);
+      }
+
+      const dst = (y * cropW + x) * 4;
+      out[dst] = r;
+      out[dst + 1] = g;
+      out[dst + 2] = b;
+      out[dst + 3] = Math.round((a / 255) * maskAlpha * 255);
+    }
+  }
+
+  return {
+    croppedBuffer: out,
+    cropW,
+    cropH,
+    fgHeight,
+    fgCenterX: sqCx - cropX,
+    fgCenterY,
+    sqHalf,
+    sqCenterXInCrop: sqCx - cropX,
+    sqCenterYInCrop: sqCy - cropY,
+    fits,
+  };
+}
+
+function buildBackgroundBuffer(art: ProcessedArtwork, size: number, scale: number, left: number, top: number): Buffer {
+  const buf = Buffer.alloc(size * size * 4);
+  if (!art.fits) {
+    for (let i = 3; i < buf.length; i += 4) buf[i] = 255;
+    return buf;
+  }
+  const { r: cR, g: cG, b: cB } = art.fits;
+  const evalFit = (c: number[], nx: number, ny: number, damp: number) =>
+    c[0] + c[1] * nx + c[2] * ny + (c[3] * nx * nx + c[4] * nx * ny + c[5] * ny * ny) * damp;
+
+  const sqCenterOutX = left + art.sqCenterXInCrop * scale;
+  const sqCenterOutY = top + art.sqCenterYInCrop * scale;
+  const outHalf = art.sqHalf * scale;
+
+  for (let py = 0; py < size; py++) {
+    const ny = (py - sqCenterOutY) / outHalf;
+    for (let px = 0; px < size; px++) {
+      const nx = (px - sqCenterOutX) / outHalf;
+      // Smooth C-infinity falloff outside the interior so corners stay luminous emerald/coral without overshooting.
+      const r2 = nx * nx + ny * ny;
+      const damp = Math.exp(-0.35 * r2);
+      const linScale = 1 / Math.sqrt(1 + 0.18 * r2);
+      const lx = nx * linScale;
+      const ly = ny * linScale;
+
+      const idx = (py * size + px) * 4;
+      buf[idx] = clampByte(evalFit(cR, lx, ly, damp));
+      buf[idx + 1] = clampByte(evalFit(cG, lx, ly, damp));
+      buf[idx + 2] = clampByte(evalFit(cB, lx, ly, damp));
+      buf[idx + 3] = 255;
+    }
+  }
+  return buf;
+}
+
+async function renderIcon(art: ProcessedArtwork, size: number, fgShare: number, outPath: string) {
+  const scale = (size * fgShare) / art.fgHeight;
+  const scaledW = Math.round(art.cropW * scale);
+  const scaledH = Math.round(art.cropH * scale);
+  const left = Math.round(size / 2 - art.fgCenterX * scale);
+  const top = Math.round(size / 2 - art.fgCenterY * scale);
+
+  const bgBuf = buildBackgroundBuffer(art, size, scale, left, top);
+  const fgBuf = await sharp(art.croppedBuffer, { raw: { width: art.cropW, height: art.cropH, channels: 4 } })
+    .resize(scaledW, scaledH, { kernel: 'lanczos3' })
+    .png()
+    .toBuffer();
+
+  await sharp(bgBuf, { raw: { width: size, height: size, channels: 4 } })
+    .composite([{ input: fgBuf, left, top }])
+    .flatten({ background: '#000000' })
+    .png({ compressionLevel: 9 })
+    .toFile(outPath);
+
+  console.log(`  ${path.relative(process.cwd(), outPath)}  ${size}x${size}`);
+}
+
+async function renderSvgPng(source: string, size: number, outPath: string) {
+  await sharp(Buffer.from(source)).resize(size, size).png({ compressionLevel: 9 }).toFile(outPath);
+  console.log(`  ${path.relative(process.cwd(), outPath)}  ${size}x${size}`);
+}
+
+async function removeIfExists(filePath: string) {
+  try {
+    await unlink(filePath);
+  } catch {
+    // already absent
+  }
+}
+
+async function main() {
+  const root = process.cwd();
+  const assetsDir = path.join(root, 'assets', 'app-icons');
+  const pub = path.join(root, 'public');
+  const icons = path.join(pub, 'icons');
+  await mkdir(icons, { recursive: true });
+
+  console.log('Preparing source artworks from assets/app-icons/:');
+  const artworks = new Map<IconSpec['key'], ProcessedArtwork>();
+  for (const spec of ICONS) {
+    artworks.set(spec.key, await prepareArtwork(spec, assetsDir));
+  }
+
+  console.log('Writing app icons:');
+  const team = artworks.get('team')!;
+  const partner = artworks.get('partner')!;
+  const admin = artworks.get('admin')!;
+
+  // Team (all internal staff + default staff portal aliases)
+  await renderIcon(team, 192, STANDARD_FG_SHARE, path.join(icons, 'team-192.png'));
+  await renderIcon(team, 512, STANDARD_FG_SHARE, path.join(icons, 'team-512.png'));
+  await renderIcon(team, 192, MASKABLE_FG_SHARE, path.join(icons, 'team-maskable-192.png'));
+  await renderIcon(team, 512, MASKABLE_FG_SHARE, path.join(icons, 'team-maskable-512.png'));
+  await renderIcon(team, 180, STANDARD_FG_SHARE, path.join(icons, 'team-apple-180.png'));
+
+  await renderIcon(team, 192, STANDARD_FG_SHARE, path.join(icons, 'icon-192.png'));
+  await renderIcon(team, 512, STANDARD_FG_SHARE, path.join(icons, 'icon-512.png'));
+  await renderIcon(team, 192, MASKABLE_FG_SHARE, path.join(icons, 'icon-maskable-192.png'));
+  await renderIcon(team, 512, MASKABLE_FG_SHARE, path.join(icons, 'icon-maskable-512.png'));
+  await renderIcon(team, 180, STANDARD_FG_SHARE, path.join(icons, 'apple-touch-icon.png'));
+  await renderIcon(team, 180, STANDARD_FG_SHARE, path.join(pub, 'apple-touch-icon.png'));
+
+  // Partner (external dealers)
+  await renderIcon(partner, 192, STANDARD_FG_SHARE, path.join(icons, 'partner-192.png'));
+  await renderIcon(partner, 512, STANDARD_FG_SHARE, path.join(icons, 'partner-512.png'));
+  await renderIcon(partner, 192, MASKABLE_FG_SHARE, path.join(icons, 'partner-maskable-192.png'));
+  await renderIcon(partner, 512, MASKABLE_FG_SHARE, path.join(icons, 'partner-maskable-512.png'));
+  await renderIcon(partner, 180, STANDARD_FG_SHARE, path.join(icons, 'partner-apple-180.png'));
+
+  // Admin (owner portal)
+  await renderIcon(admin, 192, STANDARD_FG_SHARE, path.join(icons, 'admin-192.png'));
+  await renderIcon(admin, 512, STANDARD_FG_SHARE, path.join(icons, 'admin-512.png'));
+  await renderIcon(admin, 192, MASKABLE_FG_SHARE, path.join(icons, 'admin-maskable-192.png'));
+  await renderIcon(admin, 512, MASKABLE_FG_SHARE, path.join(icons, 'admin-maskable-512.png'));
+  await renderIcon(admin, 180, STANDARD_FG_SHARE, path.join(icons, 'admin-apple-180.png'));
+
+  // Preserved neutral assets: Staff ID card QR center mark, push notification badge, public card favicon
+  const markSvg = legacyMonogramSvg();
+  await writeFile(path.join(pub, 'icon.svg'), `${markSvg}\n`);
+  console.log('  public/icon.svg  (public ID card favicon)');
+  await renderSvgPng(markSvg, 192, path.join(icons, 'qr-mark.png'));
+  await renderSvgPng(BADGE_SVG, 96, path.join(icons, 'badge-96.png'));
+
+  // Remove obsolete legacy icon filenames replaced by the 3-app set.
+  for (const stale of ['owner-192.png', 'owner-512.png', 'owner-maskable-512.png', 'owner-apple-touch-icon.png', 'team-apple-touch-icon.png', 'partner-apple-touch-icon.png', 'maskable-512.png']) {
+    await removeIfExists(path.join(icons, stale));
+  }
+}
 
 main().catch((e) => {
   console.error(e);

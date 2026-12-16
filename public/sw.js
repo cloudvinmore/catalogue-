@@ -11,8 +11,8 @@
  * src/components/service-worker-register.tsx; `?mode=dev` (next dev, whose chunk names are not hashed) caches nothing.
  */
 const DEV = new URL(self.location.href).searchParams.get('mode') === 'dev';
-const STATIC_CACHE = 'indfurn-static-v2';
-const OFFLINE_CACHE = 'indfurn-offline-v4'; // v4: warm alabaster palette (v3: light-only offline page) (v2: checks the connection before reloading)
+const STATIC_CACHE = 'indfurn-static-v4';
+const OFFLINE_CACHE = 'indfurn-offline-v5'; // v5: new Team icon-192 (v4: warm alabaster palette) (v3: light-only offline page) (v2: checks the connection before reloading)
 const OFFLINE_URL = '/offline.html';
 /** The offline page and the one image it shows, stored at install so they work with no connection (also in dev mode). */
 const OFFLINE_ASSETS = [OFFLINE_URL, '/icons/icon-192.png'];

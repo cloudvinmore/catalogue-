@@ -11,8 +11,8 @@ import { canApproveDealers } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
 import { complaintProductThumbs, getComplaintInternal } from '@/lib/complaints/internal';
 import { listComplaintQueue } from '@/lib/complaints/queue';
-import { complaintStamp, STAFF_STATUS_TEXT } from '@/lib/complaints/shared';
-import { InspectionSummary, InternalCard } from './internal-cards';
+import { complaintStamp, decisionTerms, STAFF_STATUS_TEXT } from '@/lib/complaints/shared';
+import { InspectionSummary, InternalCard, OfficeSummary } from './internal-cards';
 import { AcknowledgeButton, CloseButton, DecisionPanel, InspectionForm } from './working-panels';
 
 export const metadata: Metadata = { title: 'Complaint' };
@@ -29,7 +29,7 @@ export default async function ComplaintPage({ params }: { params: Promise<{ id: 
   const thumbs = await complaintProductThumbs(c.product_id ? [c.product_id] : []);
   const approver = canApproveDealers(profile);
   const toInspect = c.status === 'REGISTERED' || c.status === 'AWAITING_INSPECTION';
-  const toClose = approver && (c.status === 'REJECTED' || c.status === 'PICKED_UP' || (c.status === 'APPROVED' && c.decision === 'CREDIT_NOTE'));
+  const toClose = approver && c.closable;
   const file = (path: string | null): StoredFile | null => (path && c.urls[path] ? { path, url: c.urls[path] } : null);
   const files = (paths: string[]) => paths.map(file).filter((f): f is StoredFile => f !== null);
 
@@ -50,7 +50,7 @@ export default async function ComplaintPage({ params }: { params: Promise<{ id: 
           </p>
         </div>
         <p className="mt-1.5 text-xs text-muted">
-          Registered by {c.raised_by_name ?? 'the dealer'}, {complaintStamp(c.created_at)}
+          {c.registered_by_name ? `Registered for the dealer by ${c.registered_by_name}` : `Registered by ${c.raised_by_name ?? 'the dealer'}`}, {complaintStamp(c.created_at)}
         </p>
       </header>
 
@@ -74,6 +74,9 @@ export default async function ComplaintPage({ params }: { params: Promise<{ id: 
         status={c.status}
         decision={c.decision}
         message={c.dealer_message}
+        terms={decisionTerms(c.service_mode, c.charge_mode)}
+        driver={c.driver_name}
+        vehicle={c.vehicle_no}
         messageLabel="Message to the dealer"
         pickedUpAt={c.picked_up_at}
         collector={c.collector_name}
@@ -101,12 +104,18 @@ export default async function ComplaintPage({ params }: { params: Promise<{ id: 
         </InternalCard>
       ) : null}
 
+      {c.office ? (
+        <InternalCard title="Office record">
+          <OfficeSummary office={c.office} tasks={c.tasks} />
+        </InternalCard>
+      ) : null}
+
       {c.status === 'INSPECTED' ? (
         <section aria-labelledby="cmp-decide" className="flex flex-col gap-4 rounded-card border border-line-strong bg-surface p-4 shadow-lift sm:p-5">
           <h2 id="cmp-decide" className="font-display text-xl font-bold tracking-[-0.02em]">
             Office decision
           </h2>
-          {approver ? <DecisionPanel id={c.id} suggested={c.inspection?.recommendation ?? null} /> : <p className="text-sm text-muted">Waiting for the office to decide.</p>}
+          {approver ? <DecisionPanel id={c.id} inspection={c.inspection} /> : <p className="text-sm text-muted">Waiting for the office to decide.</p>}
         </section>
       ) : null}
 

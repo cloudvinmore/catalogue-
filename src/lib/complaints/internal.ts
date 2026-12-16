@@ -1,6 +1,6 @@
 import 'server-only';
 import type { QueueRow } from '@/lib/complaints/queue';
-import { COMPLAINT_BUCKET, STAFF_CARD_STATUS_TEXT, type ComplaintDecision, type ComplaintStatus, type ComplaintTicket, type Recommendation } from '@/lib/complaints/shared';
+import { COMPLAINT_BUCKET, STAFF_CARD_STATUS_TEXT, type ComplaintDecision, type ComplaintStatus, type ChargeMode, type ComplaintTicket, type Priority, type Recommendation, type ServiceLocation, type ServiceMode } from '@/lib/complaints/shared';
 import { signImagePaths } from '@/lib/products';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { createClient } from '@/lib/supabase/server';
@@ -26,7 +26,35 @@ export type ComplaintDetail = {
   dealer_code: string | null;
   firm_mobile: string | null;
   raised_by_name: string | null;
-  inspection: { recommendation: Recommendation; notes: string | null; photos: string[]; created_at: string; inspector_name: string | null } | null;
+  /** The colleague who registered it for the dealer; null when the dealer did it themselves. */
+  registered_by_name: string | null;
+  service_mode: ServiceMode | null;
+  charge_mode: ChargeMode | null;
+  driver_name: string | null;
+  vehicle_no: string | null;
+  assigned_at: string | null;
+  /** Nothing is left to do before an approver may close it (decided in Postgres). */
+  closable: boolean;
+  inspection: {
+    recommendation: Recommendation;
+    notes: string | null;
+    photos: string[];
+    created_at: string;
+    inspector_name: string | null;
+    priority: Priority;
+    service_location: ServiceLocation | null;
+    estimated_cost: number | null;
+  } | null;
+  office: {
+    priority: Priority;
+    service_location: ServiceLocation | null;
+    approved_cost: number | null;
+    credit_required: boolean;
+    office_note: string | null;
+    decided_at: string;
+    decided_by_name: string | null;
+  } | null;
+  tasks: { duty: string; kind: string; role: 'OWNER' | 'VIEW'; status: 'OPEN' | 'DONE' | 'CANCELLED' }[];
 };
 
 /** One photo for each product, from the price-free variant view. */

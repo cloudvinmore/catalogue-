@@ -11,6 +11,6 @@ export const TEAM_METADATA: Metadata = {
   appleWebApp: { capable: true, statusBarStyle: 'default', title: 'INDFURN Team' },
   icons: {
     icon: [{ url: '/icons/team-192.png', sizes: '192x192', type: 'image/png' }],
-    apple: [{ url: '/icons/team-apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+    apple: [{ url: '/icons/team-apple-180.png', sizes: '180x180', type: 'image/png' }],
   },
 };

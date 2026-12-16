@@ -1,5 +1,5 @@
 // Notifications (040): names and checks shared by the server, the browser and the subscribe route.
-export type NotificationKind = 'COMPLAINT_NEW' | 'COMPLAINT_INSPECTED' | 'COMPLAINT_DECIDED' | 'COMPLAINT_PICKED_UP' | 'DEALER_APPROVED';
+export type NotificationKind = 'COMPLAINT_NEW' | 'COMPLAINT_INSPECTED' | 'COMPLAINT_DECIDED' | 'COMPLAINT_PICKED_UP' | 'DEALER_APPROVED' | 'COMPLAINT_ASSIGNED' | 'OPS_TASK_NEW';
 
 /** What the service worker posts to open windows when an alert arrives. public/sw.js uses the same string. */
 export const PUSH_MESSAGE = 'indfurn:push';

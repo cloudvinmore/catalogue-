@@ -28,15 +28,12 @@ const STAFF_METADATA: Metadata = {
   title: { default: 'INDFURN Catalogue', template: '%s · INDFURN' },
   description: 'INDFURN internal showroom catalogue',
   robots: { index: false, follow: false },
-  applicationName: 'INDFURN Sales',
+  applicationName: 'INDFURN Team',
   manifest: '/manifest.webmanifest',
-  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'INDFURN Sales' },
+  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'INDFURN Team' },
   icons: {
-    icon: [
-      { url: '/icon.svg', type: 'image/svg+xml' },
-      { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-    ],
-    apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+    icon: [{ url: '/icons/team-192.png', sizes: '192x192', type: 'image/png' }],
+    apple: [{ url: '/icons/team-apple-180.png', sizes: '180x180', type: 'image/png' }],
   },
 };
 

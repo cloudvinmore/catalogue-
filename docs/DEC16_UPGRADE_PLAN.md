@@ -204,6 +204,8 @@ Written 2026-12-16 from a read-only audit of the code at commit `0324329`. Each 
 
 **Migration** `supabase/migrations/046_complaint_decisions_v2.sql` (run after 045).
 
+**Done 2026-12-16** (code and migration file; pasting 046 on Cloud and the live walk-through under Verification are open in `docs/TASKS.md`). 046 already finishes a PICKUP task when the pickup is confirmed (a trigger on `dealer_complaints`), so C5 only adds the RECEIVE task there.
+
 ### Start here
 > Implement Batch C4 of `docs/DEC16_UPGRADE_PLAN.md`. Read CLAUDE.md (Dealer portal complaints, Alerts), `supabase/migrations/033_dealer_complaints_pickup.sql` and `040_push_notifications_and_complaint_alerts.sql` first. Extend them; do not rebuild.
 

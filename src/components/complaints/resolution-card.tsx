@@ -9,6 +9,9 @@ export function ResolutionCard({
   decision,
   message,
   messageLabel,
+  terms,
+  driver,
+  vehicle,
   pickedUpAt,
   collector,
   pickupPhoto,
@@ -17,6 +20,10 @@ export function ResolutionCard({
   decision: ComplaintDecision | null;
   message: string | null;
   messageLabel: string;
+  /** "On site · Paid" for a repair or a spare part. */
+  terms?: string | null;
+  driver?: string | null;
+  vehicle?: string | null;
   pickedUpAt: string | null;
   collector: string | null;
   pickupPhoto: StoredFile | null;
@@ -33,6 +40,21 @@ export function ResolutionCard({
           {decision ? DECISION_LABEL[decision] : 'Not approved'}
         </StatusPill>
       </div>
+      {terms ? <p className="text-sm font-semibold">{terms}</p> : null}
+      {driver && vehicle ? (
+        <dl className="grid grid-cols-2 gap-3 rounded-field border border-line p-3.5">
+          <div className="min-w-0">
+            <dt className="text-xs font-semibold text-muted">Driver</dt>
+            <dd className="mt-0.5 text-[15px] font-semibold break-words">{driver}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-xs font-semibold text-muted">Vehicle number</dt>
+            <dd className="mt-0.5 text-[15px] font-semibold break-words tabular-nums" translate="no">
+              {vehicle}
+            </dd>
+          </div>
+        </dl>
+      ) : null}
       {message ? (
         <div className="rounded-field bg-tint p-3.5">
           <p className="text-xs font-semibold text-muted">{messageLabel}</p>

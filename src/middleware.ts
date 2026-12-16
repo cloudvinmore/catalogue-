@@ -134,12 +134,15 @@ async function handle(request: NextRequest): Promise<NextResponse> {
     const tablet = await sharedTabletState(request.cookies.get(DEVICE_COOKIE)?.value);
     // Cannot tell: the manifest fails closed (a browser simply asks again later), the page is left to its own check.
     if (manifest && tablet !== false) return new NextResponse(null, { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
+    // Let allowed manifests pass straight to their route handlers without refreshing auth or forcing `private, no-store`.
+    if (manifest) return NextResponse.next({ request });
     if (path === OWNER_LOGIN_PATH && tablet) {
       const redirect = redirectTo(request, staffDoorInstead((name) => request.nextUrl.searchParams.get(name)));
       redirect.headers.set('Cache-Control', 'private, no-store');
       return redirect;
     }
   }
+  if (path === '/dealer/manifest.webmanifest') return NextResponse.next({ request });
   let response = NextResponse.next({ request });
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;

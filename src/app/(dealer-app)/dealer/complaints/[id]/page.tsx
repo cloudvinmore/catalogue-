@@ -10,7 +10,7 @@ import { StatusPill } from '@/components/complaints/status-pill';
 import { ProgressStepper } from '@/components/complaints/status-timeline';
 import { MarkRead } from '@/components/mark-read';
 import { PageBackLink } from '@/components/page-back-link';
-import { COMPLAINT_BUCKET, complaintStamp, DEALER_COMPLAINT_COLS, DEALER_STATUS_TEXT, needsPickup, type DealerComplaint } from '@/lib/complaints/shared';
+import { COMPLAINT_BUCKET, complaintStamp, DEALER_COMPLAINT_COLS, DEALER_STATUS_TEXT, decisionTerms, needsPickup, type DealerComplaint } from '@/lib/complaints/shared';
 import { dealerProductBriefs } from '@/lib/dealer/catalogue';
 import { requireDealerReady } from '@/lib/dealer/context';
 import { requireDealerComplaintsOpen } from '@/lib/dealer/features';
@@ -59,7 +59,7 @@ export default async function DealerComplaintPage({ params }: { params: Promise<
 
       <ProgressStepper status={c.status} decision={c.decision} />
 
-      <ResolutionCard status={c.status} decision={c.decision} message={c.dealer_message} messageLabel="Message from INDFURN" pickedUpAt={null} collector={null} pickupPhoto={null} />
+      <ResolutionCard status={c.status} decision={c.decision} message={c.dealer_message} terms={decisionTerms(c.service_mode, c.charge_mode)} driver={c.driver_name} vehicle={c.vehicle_no} messageLabel="Message from INDFURN" pickedUpAt={null} collector={null} pickupPhoto={null} />
 
       {showQr ? <PickupQr token={c.pickup_token!} tokenNo={c.token_no} /> : null}
 

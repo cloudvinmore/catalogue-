@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from '@/components/app-link';
 import { ComplaintList } from '@/components/complaints/complaint-list';
 import { PushOptIn } from '@/components/push-opt-in';
+import { buttonVariants } from '@/components/ui/button';
 import { requirePermission } from '@/lib/auth/session';
 import { queueTickets } from '@/lib/complaints/internal';
 import { listComplaintQueue } from '@/lib/complaints/queue';
@@ -37,6 +38,9 @@ export default async function ComplaintsPage({ searchParams }: { searchParams: P
             </Link>
           ) : null}
         </p>
+        <Link href="/complaints/new" className={cn(buttonVariants({ variant: 'outline' }), 'mt-3')}>
+          Register for a dealer
+        </Link>
       </header>
 
       <PushOptIn userId={profile.id} note="Your phone tells you the moment a dealer registers a complaint." />

@@ -16,7 +16,7 @@ declare global {
   }
 }
 
-type Mode = 'hidden' | 'prompt' | 'ios';
+type Mode = 'hidden' | 'prompt' | 'ios' | 'android-hint';
 
 function isStandalone() {
   return window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
@@ -25,6 +25,10 @@ function isStandalone() {
 /** iPhone, iPod and iPad (iPadOS reports itself as a Mac with a touch screen). iOS has no install event: the guide is the way. */
 function isIos() {
   return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+function isAndroid() {
+  return /Android/i.test(navigator.userAgent);
 }
 
 /**
@@ -52,15 +56,20 @@ export function InstallAppButton({
   const [mode, setMode] = useState<Mode>('hidden');
   const [deferred, setDeferred] = useState<InstallPromptEvent | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [android, setAndroid] = useState(false);
   const guideId = useId();
 
   useEffect(() => {
     if (isStandalone()) return;
+    const onAndroid = isAndroid();
+    setAndroid(onAndroid);
     if (window.__indfurnInstall) {
       setDeferred(window.__indfurnInstall);
       setMode('prompt');
     } else if (isIos()) {
       setMode('ios');
+    } else if (onAndroid) {
+      setMode('android-hint');
     }
     const onPrompt = (e: Event) => {
       e.preventDefault();
@@ -86,25 +95,32 @@ export function InstallAppButton({
   async function install() {
     if (!deferred) return;
     await deferred.prompt();
-    await deferred.userChoice.catch(() => null);
+    const choice = await deferred.userChoice.catch(() => null);
     // A prompt event works once; the browser fires a new one later if the app is still not installed.
     window.__indfurnInstall = undefined;
     setDeferred(null);
-    setMode('hidden');
+    setMode(choice?.outcome === 'accepted' || !android ? 'hidden' : 'android-hint');
   }
 
-  const pill = (
-    <button
-      type="button"
-      onClick={mode === 'prompt' ? install : () => setGuideOpen((v) => !v)}
-      aria-expanded={mode === 'ios' ? guideOpen : undefined}
-      aria-controls={mode === 'ios' ? guideId : undefined}
-      className="press inline-flex h-11 items-center gap-2 rounded-full border border-line bg-surface/80 px-4 text-[13px] font-semibold text-ink-2 hover:border-line-strong hover:text-ink"
-    >
-      {mode === 'prompt' ? <Download className="size-4" aria-hidden /> : <SquarePlus className="size-4" aria-hidden />}
-      {mode === 'prompt' ? label : iosLabel}
-    </button>
-  );
+  const pill =
+    mode === 'android-hint' ? null : (
+      <button
+        type="button"
+        onClick={mode === 'prompt' ? install : () => setGuideOpen((v) => !v)}
+        aria-expanded={mode === 'ios' ? guideOpen : undefined}
+        aria-controls={mode === 'ios' ? guideId : undefined}
+        className="press inline-flex h-11 items-center gap-2 rounded-full border border-line bg-surface/80 px-4 text-[13px] font-semibold text-ink-2 hover:border-line-strong hover:text-ink"
+      >
+        {mode === 'prompt' ? <Download className="size-4" aria-hidden /> : <SquarePlus className="size-4" aria-hidden />}
+        {mode === 'prompt' ? label : iosLabel}
+      </button>
+    );
+
+  const androidHint = android ? (
+    <p className={cn('text-xs text-pretty text-muted', variant === 'pill' && 'text-center')}>
+      {"Choose 'Install', not 'Create shortcut', for full-screen app mode"}
+    </p>
+  ) : null;
 
   const guide = (
     <AnimatePresence initial={false}>
@@ -148,6 +164,7 @@ export function InstallAppButton({
         <div className="flex flex-col items-start gap-3">
           {pill}
           {guide}
+          {androidHint}
         </div>
       </section>
     );
@@ -157,6 +174,7 @@ export function InstallAppButton({
     <div className={cn('flex flex-col items-center gap-3', className)}>
       {pill}
       {guide}
+      {androidHint}
     </div>
   );
 }

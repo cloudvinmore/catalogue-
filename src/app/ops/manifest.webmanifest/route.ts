@@ -17,14 +17,14 @@ const TEAM_MANIFEST = {
   start_url: '/ops/login',
   scope: '/',
   display: 'standalone',
-  // The icon is deep slate (tells it from the Sales app); the launch screen and status bar are the app's own canvas.
   background_color: '#F4F1EB',
-  theme_color: '#F4F1EB',
+  theme_color: '#145439',
   lang: 'en-IN',
   dir: 'ltr',
   icons: [
     { src: '/icons/team-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
     { src: '/icons/team-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+    { src: '/icons/team-maskable-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
     { src: '/icons/team-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
   ],
 } as const;
@@ -35,7 +35,7 @@ export async function GET() {
     headers: {
       'Content-Type': 'application/manifest+json; charset=utf-8',
       'X-Robots-Tag': 'noindex, nofollow',
-      'Cache-Control': 'private, no-store',
+      'Cache-Control': 'public, max-age=300',
     },
   });
 }

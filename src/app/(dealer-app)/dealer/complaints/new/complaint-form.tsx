@@ -188,7 +188,7 @@ export function ComplaintForm({ initialProduct }: { initialProduct: Picked | nul
                 <span className="truncate">Use “{typed}” as typed</span>
               </Button>
             ) : null}
-            <p className="text-xs text-muted">Skip if older or unlisted item.</p>
+            <p className="text-xs text-muted">Can’t find it? Type its name.</p>
           </div>
         )}
       </StepCard>

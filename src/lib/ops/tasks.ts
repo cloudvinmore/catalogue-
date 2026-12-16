@@ -1,0 +1,58 @@
+import 'server-only';
+import type { OpsDuty } from '@/lib/auth/permissions';
+import type { ChargeMode, ComplaintDecision, ComplaintStatus, Priority, ServiceLocation, ServiceMode } from '@/lib/complaints/shared';
+import { assertPriceFree } from '@/lib/price-guard';
+import { createClient } from '@/lib/supabase/server';
+
+/** One row of ops_list_tasks (046). Price-free by construction: there is no amount of any kind in it. */
+export type OpsTask = {
+  id: string;
+  complaint_id: string;
+  duty: OpsDuty;
+  kind: string;
+  role: 'OWNER' | 'VIEW';
+  status: 'OPEN' | 'DONE' | 'CANCELLED';
+  created_at: string;
+  done_at: string | null;
+  note: string | null;
+  done_by_name: string | null;
+  token_no: string;
+  complaint_status: ComplaintStatus;
+  decision: ComplaintDecision | null;
+  service_mode: ServiceMode | null;
+  charge_mode: ChargeMode | null;
+  driver_name: string | null;
+  vehicle_no: string | null;
+  description: string | null;
+  item: string | null;
+  firm: string;
+  dealer_code: string | null;
+  contact_name: string | null;
+  contact_mobile: string | null;
+  city: string | null;
+  address: string | null;
+  priority: Priority;
+  service_location: ServiceLocation | null;
+};
+
+/** Open tasks of the duties this person holds, high priority first. Row visibility is decided in Postgres. */
+export async function listOpsTasks(duty?: OpsDuty): Promise<OpsTask[]> {
+  const { data, error } = await (await createClient()).rpc('ops_list_tasks', { p_duty: duty ?? null, p_id: null });
+  if (error) throw new Error(`The jobs could not be loaded: ${error.message}`);
+  return assertPriceFree((data ?? []) as OpsTask[], 'ops tasks');
+}
+
+/** One task, open or finished; null when it does not exist or is not this person's. */
+export async function getOpsTask(id: string): Promise<OpsTask | null> {
+  const { data, error } = await (await createClient()).rpc('ops_list_tasks', { p_duty: null, p_id: id });
+  if (error) throw new Error(`The job could not be loaded: ${error.message}`);
+  return assertPriceFree(((data ?? []) as OpsTask[])[0] ?? null, 'ops task');
+}
+
+export type DriverOption = { id: string; name: string };
+
+export async function listDrivers(): Promise<DriverOption[]> {
+  const { data, error } = await (await createClient()).rpc('ops_list_drivers');
+  if (error) throw new Error(`The drivers could not be loaded: ${error.message}`);
+  return (data ?? []) as DriverOption[];
+}

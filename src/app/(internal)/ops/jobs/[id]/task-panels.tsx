@@ -1,0 +1,115 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useState, useTransition } from 'react';
+import { Button } from '@/components/ui/button';
+import { Field, Input, Select, Textarea } from '@/components/ui/form';
+import type { DriverOption } from '@/lib/ops/tasks';
+import { assignPickup, completeTask } from '../../actions';
+
+const card = 'flex flex-col gap-4 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5';
+const heading = 'font-display text-xl font-bold tracking-[-0.02em]';
+
+function Err({ text }: { text: string | null }) {
+  return text ? (
+    <p role="alert" className="text-sm text-danger">
+      {text}
+    </p>
+  ) : null;
+}
+
+/** Driver and vehicle for dispatch work. The dealer reads both on their complaint. */
+export function AssignForm({ complaintId, drivers, driverName, vehicleNo }: { complaintId: string; drivers: DriverOption[]; driverName: string | null; vehicleNo: string | null }) {
+  const router = useRouter();
+  const known = drivers.find((d) => d.name === driverName);
+  const [driverId, setDriverId] = useState(known?.id ?? '');
+  const [name, setName] = useState(known ? '' : (driverName ?? ''));
+  const [vehicle, setVehicle] = useState(vehicleNo ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [pending, start] = useTransition();
+
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSaved(false);
+    if (!driverId && !name.trim()) return setError('Pick a driver or type their name.');
+    if (!vehicle.trim()) return setError('Enter the vehicle number.');
+    start(async () => {
+      const r = await assignPickup({ complaintId, driverId: driverId || null, driverName: name, vehicleNo: vehicle });
+      if (!r.ok) return setError(r.error);
+      setSaved(true);
+      router.refresh();
+    });
+  }
+
+  return (
+    <form onSubmit={save} noValidate aria-labelledby="task-assign" className={card}>
+      <h2 id="task-assign" className={heading}>
+        Driver and vehicle
+      </h2>
+      <Field label="Driver">
+        <Select value={driverId} onChange={(e) => setDriverId(e.target.value)} disabled={pending} name="driver">
+          <option value="">Someone not on this list</option>
+          {drivers.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      {driverId ? null : (
+        <Field label="Driver’s name">
+          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoComplete="off" name="driver-name" disabled={pending} />
+        </Field>
+      )}
+      <Field label="Vehicle number" hint="The dealer sees the driver’s name and this number.">
+        <Input value={vehicle} onChange={(e) => setVehicle(e.target.value.toUpperCase())} maxLength={20} autoComplete="off" autoCapitalize="characters" spellCheck={false} name="vehicle-no" placeholder="KL 07 AB 1234…" disabled={pending} />
+      </Field>
+      <Err text={error} />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" size="lg" disabled={pending}>
+          {pending ? 'Saving…' : driverName ? 'Change assignment' : 'Assign'}
+        </Button>
+        <p role="status" className="text-sm text-muted">
+          {saved && !pending ? 'Saved.' : ''}
+        </p>
+      </div>
+    </form>
+  );
+}
+
+/** For the duty that owns the job. */
+export function CompleteForm({ id }: { id: string }) {
+  const router = useRouter();
+  const [note, setNote] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    start(async () => {
+      const r = await completeTask({ id, note });
+      if (!r.ok) return setError(r.error);
+      router.refresh();
+    });
+  }
+
+  return (
+    <form onSubmit={save} aria-labelledby="task-finish" className={card}>
+      <h2 id="task-finish" className={heading}>
+        Finish this job
+      </h2>
+      <Field label="Note" hint="Optional. What was done.">
+        <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={500} disabled={pending} className="rounded-field py-3" />
+      </Field>
+      <Err text={error} />
+      <div>
+        <Button type="submit" size="lg" disabled={pending}>
+          {pending ? 'Saving…' : 'Mark as done'}
+        </Button>
+      </div>
+    </form>
+  );
+}

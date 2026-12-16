@@ -1,11 +1,12 @@
 import 'server-only';
 import { notifyUsers } from '@/lib/notifications/push';
 import { createAdminClient } from '@/lib/supabase/admin';
+import type { OpsDuty } from '@/lib/auth/permissions';
 import type { ComplaintDecision } from '@/lib/complaints/shared';
 
 /*
- * The complaint loop's three alerts (040). Call each from the server action that just succeeded. Recipients and every word
- * used here come from complaint_push_targets, which reads nothing from complaint_inspections and no price.
+ * The complaint loop's alerts (040, 046). Call each from the server action that just succeeded. Recipients and every word
+ * used here come from complaint_push_targets, which reads nothing from complaint_inspections or complaint_decisions and no price.
  */
 type Targets = {
   token_no: string;
@@ -16,6 +17,9 @@ type Targets = {
   salesperson_id: string | null;
   approver_ids: string[];
   dealer_ids: string[];
+  /** Team people per duty that has an open task on this complaint. */
+  duty_ids: Partial<Record<OpsDuty, string[]>>;
+  driver_id: string | null;
 };
 
 async function targets(complaintId: string): Promise<Targets | null> {
@@ -30,11 +34,11 @@ async function targets(complaintId: string): Promise<Targets | null> {
 }
 
 /** A dealer registered a complaint: the firm's salesperson, or the approvers when nobody is assigned. */
-export async function notifyComplaintRegistered(complaintId: string): Promise<void> {
+export async function notifyComplaintRegistered(complaintId: string, actorId?: string): Promise<void> {
   const t = await targets(complaintId);
   if (!t) return;
   await notifyUsers({
-    profileIds: t.salesperson_id ? [t.salesperson_id] : t.approver_ids,
+    profileIds: (t.salesperson_id ? [t.salesperson_id] : t.approver_ids).filter((id) => id !== actorId),
     kind: 'COMPLAINT_NEW',
     title: `New complaint · ${t.firm}`,
     body: `${t.token_no} — ${t.item ?? 'General complaint'}. Tap to call or inspect.`,
@@ -61,12 +65,18 @@ export async function notifyComplaintInspected(complaintId: string, actor: { id:
 const DEALER_WORDS: Record<ComplaintDecision, string> = {
   RETURN: 'Approved for return. Your return pickup QR is ready in the app.',
   REPLACEMENT: 'Approved for replacement. Your return pickup QR is ready in the app.',
+  REPAIR_SERVICE: 'Approved for repair or service. INDFURN will arrange it with you.',
+  TECHNICAL_GUIDANCE: 'INDFURN will help you with technical guidance for this.',
+  SPARE_SUPPLY: 'Approved. INDFURN will supply the spare part.',
   SERVICE: 'Approved for service. Your pickup QR is ready in the app.',
   CREDIT_NOTE: 'Credit note approved.',
 };
 const STAFF_WORDS: Record<ComplaintDecision, string> = {
   RETURN: 'approved for return',
   REPLACEMENT: 'approved for replacement',
+  REPAIR_SERVICE: 'approved for repair or service',
+  TECHNICAL_GUIDANCE: 'approved for technical guidance',
+  SPARE_SUPPLY: 'approved for a spare part',
   SERVICE: 'approved for service',
   CREDIT_NOTE: 'approved with a credit note',
 };
@@ -91,6 +101,56 @@ export async function notifyComplaintDecided(complaintId: string, actorId: strin
       title: `Company decision · ${t.token_no}`,
       body: `${t.firm}'s complaint is now ${decision ? STAFF_WORDS[decision] : 'not approved'}.`,
       href: `/complaints/${complaintId}`,
+      entityId: complaintId,
+    }),
+  ]);
+}
+
+const DUTY_TASK_TEXT: Record<OpsDuty, string> = {
+  ops_dispatch: 'New dispatch work',
+  ops_receiving: 'New return to receive',
+  ops_warehouse: 'A return is on its way',
+  ops_service: 'New service job',
+  ops_accounts: 'New accounts work',
+};
+
+/** An approval created tasks: everyone on the Team holding a duty that got one, once per duty. */
+export async function notifyOpsTasks(complaintId: string): Promise<void> {
+  const t = await targets(complaintId);
+  if (!t) return;
+  await Promise.allSettled(
+    (Object.entries(t.duty_ids ?? {}) as [OpsDuty, string[]][]).map(([duty, ids]) =>
+      notifyUsers({
+        profileIds: ids,
+        kind: 'OPS_TASK_NEW',
+        title: `${DUTY_TASK_TEXT[duty]} · ${t.token_no}`,
+        body: `${t.firm} · ${t.item ?? 'General complaint'}.`,
+        href: `/ops/jobs?duty=${duty.replace(/^ops_/, '')}`,
+        entityId: complaintId,
+      }),
+    ),
+  );
+}
+
+/** Dispatch set a driver and vehicle: the dealer (a fixed sentence; the details are on the ticket) and the driver, if they have a login. */
+export async function notifyPickupAssigned(complaintId: string): Promise<void> {
+  const t = await targets(complaintId);
+  if (!t) return;
+  await Promise.allSettled([
+    notifyUsers({
+      profileIds: t.dealer_ids,
+      kind: 'COMPLAINT_ASSIGNED',
+      title: `Complaint update · ${t.token_no}`,
+      body: 'A driver and vehicle are assigned. Open the complaint to see them.',
+      href: `/dealer/complaints/${complaintId}`,
+      entityId: complaintId,
+    }),
+    notifyUsers({
+      profileIds: t.driver_id ? [t.driver_id] : [],
+      kind: 'OPS_TASK_NEW',
+      title: `You are the driver · ${t.token_no}`,
+      body: `${t.firm} · ${t.item ?? 'General complaint'}.`,
+      href: '/pickup',
       entityId: complaintId,
     }),
   ]);

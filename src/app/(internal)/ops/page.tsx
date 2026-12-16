@@ -2,9 +2,11 @@ import type { Metadata } from 'next';
 import { ChevronRight, QrCode, ShieldAlert } from 'lucide-react';
 import Link from '@/components/app-link';
 import { Avatar } from '@/components/avatar';
+import { PushOptIn } from '@/components/push-opt-in';
 import { buttonVariants } from '@/components/ui/button';
 import { requireRole } from '@/lib/auth/session';
 import { queuesFor } from '@/lib/ops/queues';
+import { listOpsTasks } from '@/lib/ops/tasks';
 
 export const metadata: Metadata = { title: 'Team' };
 
@@ -18,6 +20,8 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
   const [profile, { denied }] = await Promise.all([requireRole(['super_admin', 'ops_staff']), searchParams]);
   const [pickup, ...duties] = queuesFor(profile.permissions);
   const driver = duties.length === 0;
+  const tasks = driver ? [] : await listOpsTasks();
+  const openIn = (duty: string) => tasks.filter((t) => t.duty === duty).length;
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pb-24 lg:pb-10">
@@ -60,6 +64,8 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
         </Link>
       </section>
 
+      <PushOptIn userId={profile.id} note="Your phone tells you when a job comes in for you." />
+
       {driver ? null : (
         <section aria-labelledby="ops-queues" className="flex flex-col gap-3">
           <h2 id="ops-queues" className="text-sm font-semibold text-ink">
@@ -71,7 +77,7 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
                 <Link href={`/ops/jobs?duty=${queue.slug}`} className="flex min-h-16 items-center gap-3 px-5 py-3 transition-colors hover:bg-tint/55 focus-visible:-outline-offset-2">
                   <span className="min-w-0 flex-1">
                     <span className="block text-[15px] font-medium text-ink">{queue.title}</span>
-                    <span className="block text-[13px] text-muted">{queue.emptyTitle}</span>
+                    <span className="block text-[13px] text-muted tabular-nums">{openIn(queue.key) ? `${openIn(queue.key)} open` : queue.emptyTitle}</span>
                   </span>
                   <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
                 </Link>

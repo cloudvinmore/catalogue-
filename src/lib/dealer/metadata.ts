@@ -9,7 +9,7 @@ export const DEALER_METADATA: Metadata = {
   appleWebApp: { capable: true, title: 'INDFURN', statusBarStyle: 'default' },
   icons: {
     icon: [{ url: '/icons/partner-192.png', sizes: '192x192', type: 'image/png' }],
-    apple: [{ url: '/icons/partner-apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+    apple: [{ url: '/icons/partner-apple-180.png', sizes: '180x180', type: 'image/png' }],
   },
   robots: { index: false, follow: false },
 };

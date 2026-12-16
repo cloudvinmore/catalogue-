@@ -589,3 +589,26 @@ INDFURN Team: internal role `ops_staff` and five duty flags. Run after 044, as o
 | data | `marketing_staff` accounts with every switch off (the driver accounts) become `ops_staff` with no duty |
 
 Return pickup functions are unchanged and open to `ops_staff` as an internal role. Product reads for the role go through `products_public` / `product_variants_public`.
+
+## 046_complaint_decisions_v2.sql
+
+Complaint stages 1 to 3 and routing to the Team duties. Run after 045, as one query. Run it again after re-running 033, 036, 040 or 045.
+
+| Object | Change |
+|---|---|
+| `dealer_complaints` | dealer-safe columns `registered_by`, `service_mode` (ON_SITE / OFF_SITE), `charge_mode` (PAID / FOC), `driver_name`, `vehicle_no`, `assigned_at`; `decision` adds REPAIR_SERVICE, TECHNICAL_GUIDANCE, SPARE_SUPPLY (SERVICE, CREDIT_NOTE stay) |
+| `complaint_inspections` | internal `priority` (HIGH / NORMAL), `service_location` (DEALER_POINT / CUSTOMER_POINT), `estimated_cost`; `recommendation` takes the new values |
+| `complaint_decisions` | new, internal: one row per decided complaint (priority, service_location, approved_cost, credit_required, office_note, decided_by, decided_at). RLS: select for people who can work the complaint; no write grant |
+| `complaint_tasks` | new, no price or cost column: complaint_id, duty, kind, role (OWNER / VIEW), status (OPEN / DONE / CANCELLED), assignee, due_at, done_at, done_by, details. RLS: select for holders of the row's duty and dealer approvers; no write grant |
+| trigger `dealer_complaints_tasks_follow` | PICKED_UP finishes the PICKUP task; CLOSED cancels open tasks |
+| `sales_list_complaint_firms`, `sales_register_complaint` | new: a `manage_customers` person registers a complaint for a firm they can work. `raised_by` = the firm's owner login |
+| `sales_submit_inspection` | 7 arguments (priority, service location, estimated cost, with defaults); the 4-argument version is dropped |
+| `office_decide_complaint` | 11 arguments; writes the complaint, `complaint_decisions` and the tasks in one transaction. Pickup token for RETURN and REPLACEMENT only. The 4-argument version is dropped |
+| `app.complaint_closable`, `office_close_complaint`, `get_complaint_counts` | closable = rejected, or no open OWNER task and nothing waiting to be picked up |
+| `get_complaint_internal` | adds the assessment fields, `office`, `tasks`, `closable`, `registered_by_name` |
+| `ops_list_tasks`, `ops_complete_task`, `ops_list_drivers`, `ops_assign_pickup` | new, for Team duty holders. No cost is read or returned. Completing refuses VIEW and PICKUP tasks; assigning needs an open OWNER dispatch task |
+| storage policy `complaint media: staff complaint insert` | `manage_customers` people upload under `complaints/<uid>/` |
+| `user_notifications_kind_check` | adds `COMPLAINT_ASSIGNED`, `OPS_TASK_NEW` |
+| `complaint_push_targets` | adds `duty_ids` (per duty with an open task) and `driver_id`; still service role only |
+
+Routing at approval: RETURN = dispatch PICKUP + warehouse VIEW. REPLACEMENT = dispatch PICKUP + dispatch REPLACEMENT_DELIVERY + warehouse VIEW. REPAIR_SERVICE = service REPAIR + dispatch VIEW. TECHNICAL_GUIDANCE = service GUIDANCE. SPARE_SUPPLY = dispatch SPARE_DELIVERY + service PART_ID. Reject = no tasks. A VIEW task closes itself once the OWNER tasks are done.

@@ -1,10 +1,32 @@
 // Dealer complaints (033): wording and shapes shared by the dealer app, the staff screens and the pickup page.
 export const COMPLAINT_STATUSES = ['REGISTERED', 'AWAITING_INSPECTION', 'INSPECTED', 'APPROVED', 'REJECTED', 'PICKED_UP', 'CLOSED'] as const;
 export type ComplaintStatus = (typeof COMPLAINT_STATUSES)[number];
-export const COMPLAINT_DECISIONS = ['RETURN', 'REPLACEMENT', 'SERVICE', 'CREDIT_NOTE'] as const;
-export type ComplaintDecision = (typeof COMPLAINT_DECISIONS)[number];
+/** What the office can approve today (046). Rejecting is the sixth decision. */
+export const COMPLAINT_DECISIONS = ['RETURN', 'REPLACEMENT', 'REPAIR_SERVICE', 'TECHNICAL_GUIDANCE', 'SPARE_SUPPLY'] as const;
+/** What a stored row can hold: today's five, plus the two that 033 offered and 046 keeps readable. */
+export type ComplaintDecision = (typeof COMPLAINT_DECISIONS)[number] | 'SERVICE' | 'CREDIT_NOTE';
 export const RECOMMENDATIONS = [...COMPLAINT_DECISIONS, 'REJECT'] as const;
-export type Recommendation = (typeof RECOMMENDATIONS)[number];
+export type Recommendation = ComplaintDecision | 'REJECT';
+
+export const SERVICE_MODES = ['ON_SITE', 'OFF_SITE'] as const;
+export type ServiceMode = (typeof SERVICE_MODES)[number];
+export const SERVICE_MODE_LABEL: Record<ServiceMode, string> = { ON_SITE: 'On site', OFF_SITE: 'Off site' };
+export const CHARGE_MODES = ['PAID', 'FOC'] as const;
+export type ChargeMode = (typeof CHARGE_MODES)[number];
+export const CHARGE_MODE_LABEL: Record<ChargeMode, string> = { PAID: 'Paid', FOC: 'Free of charge' };
+/** Internal (046): never rendered on a dealer screen. */
+export const PRIORITIES = ['NORMAL', 'HIGH'] as const;
+export type Priority = (typeof PRIORITIES)[number];
+export const PRIORITY_LABEL: Record<Priority, string> = { NORMAL: 'Normal', HIGH: 'High' };
+export const SERVICE_LOCATIONS = ['DEALER_POINT', 'CUSTOMER_POINT'] as const;
+export type ServiceLocation = (typeof SERVICE_LOCATIONS)[number];
+export const SERVICE_LOCATION_LABEL: Record<ServiceLocation, string> = { DEALER_POINT: 'At the dealer', CUSTOMER_POINT: 'At the customer’s place' };
+
+/** "On site · Free of charge", or nothing. Dealer-safe. */
+export function decisionTerms(serviceMode: ServiceMode | null | undefined, chargeMode: ChargeMode | null | undefined): string | null {
+  const parts = [serviceMode ? SERVICE_MODE_LABEL[serviceMode] : null, chargeMode ? CHARGE_MODE_LABEL[chargeMode] : null].filter(Boolean);
+  return parts.length ? parts.join(' · ') : null;
+}
 
 export const MAX_COMPLAINT_PHOTOS = 3;
 export const COMPLAINT_BUCKET = 'complaint-media';
@@ -13,7 +35,7 @@ export const COMPLAINT_BUCKET = 'complaint-media';
 export const DEALER_STATUS_TEXT: Record<ComplaintStatus, string> = {
   REGISTERED: 'Registered',
   AWAITING_INSPECTION: 'Awaiting inspection',
-  INSPECTED: 'Inspected · Awaiting office decision',
+  INSPECTED: 'Inspection done',
   APPROVED: 'Approved',
   REJECTED: 'Not approved',
   PICKED_UP: 'Picked up',
@@ -27,6 +49,9 @@ export const STAFF_STATUS_TEXT: Record<ComplaintStatus, string> = {
 export const DECISION_LABEL: Record<ComplaintDecision, string> = {
   RETURN: 'Return',
   REPLACEMENT: 'Replacement',
+  REPAIR_SERVICE: 'Repair or service',
+  TECHNICAL_GUIDANCE: 'Technical guidance',
+  SPARE_SUPPLY: 'Spare part',
   SERVICE: 'Service visit',
   CREDIT_NOTE: 'Credit note',
 };
@@ -67,13 +92,13 @@ const STEP_LABEL: Record<ProgressStep['key'], string> = { registered: 'Registere
 
 /**
  * The horizontal track: Registered, Inspection, Decision, Pickup, Closed. Pickup drops out once the decision is known to need
- * nothing collected (credit note, or not approved). A closed complaint with no decision was not approved: that is the only way
+ * nothing collected (a repair, guidance, a spare part, an older credit note, or not approved). A closed complaint with no decision was not approved: that is the only way
  * to close one without it.
  */
 export function progressSteps(status: ComplaintStatus, decision: ComplaintDecision | null): ProgressStep[] {
   const rejected = status === 'REJECTED' || (status === 'CLOSED' && !decision);
   const keys: ProgressStep['key'][] = ['registered', 'inspection', 'decision'];
-  if (!rejected && decision !== 'CREDIT_NOTE') keys.push('pickup');
+  if (!rejected && (!decision || needsPickup(decision))) keys.push('pickup');
   keys.push('closed');
   const at: Record<ComplaintStatus, ProgressStep['key'] | null> = {
     REGISTERED: 'registered',
@@ -177,7 +202,12 @@ export type DealerComplaint = {
   pickup_photo_path: string | null;
   created_at: string;
   updated_at: string;
+  service_mode: ServiceMode | null;
+  charge_mode: ChargeMode | null;
+  driver_name: string | null;
+  vehicle_no: string | null;
+  assigned_at: string | null;
 };
 /** Columns the dealer pages select. No inspection column exists on this table. */
 export const DEALER_COMPLAINT_COLS =
-  'id, token_no, status, decision, description, voice_path, photos, product_id, product_text, dealer_message, pickup_token, picked_up_at, collector_name, pickup_photo_path, created_at, updated_at';
+  'id, token_no, status, decision, description, voice_path, photos, product_id, product_text, dealer_message, pickup_token, picked_up_at, collector_name, pickup_photo_path, created_at, updated_at, service_mode, charge_mode, driver_name, vehicle_no, assigned_at';

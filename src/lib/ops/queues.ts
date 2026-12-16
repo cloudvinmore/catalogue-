@@ -1,6 +1,6 @@
 /**
  * The work queues of the INDFURN Team app (045): return pickups for everyone on the team, then one queue per duty the person
- * holds. Client-safe: names and wording only. The tasks that fill the duty queues arrive with a later migration.
+ * holds. Client-safe: names and wording only. The tasks in the duty queues come from complaint_tasks (046).
  */
 import { OPS_DUTIES, PERMISSION_LABEL, type OpsDuty, type PermissionSet } from '@/lib/auth/permissions';
 
