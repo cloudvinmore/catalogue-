@@ -7,7 +7,7 @@ import { parseEmployeeQr, parseStaffScan, buildStaffCardText } from '../../src/l
 import { normalizeBloodGroup, normalizePhone, employeeSchema } from '../../src/lib/validation/employee';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PERMISSIONS, PERMISSION_LABEL, defaultPermissions, effectivePermissions, getHomeRouteForUser, getStartScreenForUser } from '../../src/lib/auth/permissions';
+import { PERMISSIONS, PERMISSION_LABEL, defaultPermissions, effectivePermissions, getHomeRouteForUser, getPostSignInRoute, getStartScreenForUser } from '../../src/lib/auth/permissions';
 import { ANON_KEY, API_URL, DEV_MANAGER_PERMISSIONS as DEV_MANAGER_FLAGS, DEV_STAFF_PASSWORD, DEV_USERS, MIGRATIONS_DIR, SERVICE_ROLE_KEY } from './config';
 import { SoftAuthenticator } from './soft-authenticator';
 import * as XLSX from 'xlsx';
@@ -1091,6 +1091,12 @@ async function main() {
     { role: 'sales_staff', permissions: effectivePermissions('sales_staff', editorUser.department, editorUser.permissions) },
   ] as const;
   check('getHomeRouteForUser: every role (owner, manager, sales, accounts, warehouse, production, editor) lands on Home (/)', landingProfiles.every((p) => getHomeRouteForUser(p) === '/') && getHomeRouteForUser(null) === '/login');
+  check(
+    'getPostSignInRoute: section screens open Home, links to one particular thing still win',
+    ['/catalogue', '/catalogue?brand=WESTLA', '/team', '/admin/employees', '/orders', '/customers'].every((p) => getPostSignInRoute(landingProfiles[2], p) === '/') &&
+      ['/p/ABC-1', '/products/123', '/orders/123'].every((p) => getPostSignInRoute(landingProfiles[2], p) === p) &&
+      getPostSignInRoute(landingProfiles[2], '//evil.com') === '/',
+  );
   check('getStartScreenForUser (Home "Go to my start screen"): owner /admin/employees, manager /team, sales /catalogue, accounts /orders, warehouse /scan, catalogue editor /admin/products', [
     getStartScreenForUser(landingProfiles[0]),
     getStartScreenForUser(landingProfiles[1]),
@@ -1470,7 +1476,7 @@ async function main() {
     const aOpt = await postJson('/api/webauthn/login/options', { portal: 'owner' });
     check('owner portal offers the browser its own passkeys (no ID needed)', aOpt.res.status === 200 && !aOpt.json.options?.allowCredentials?.length, aOpt.json);
     const aLogin = await postJson('/api/webauthn/login/verify', { challengeId: aOpt.json.challengeId, response: adminDevice.assert(aOpt.json.options, origin, rpId, { counter: 2 }), portal: 'owner', next: '/admin/products' });
-    check('owner 1-tap sign-in works and goes to /admin/products', aLogin.res.status === 200 && aLogin.json.redirect === '/admin/products', aLogin.json);
+    check('owner 1-tap sign-in works and lands on Home (a section screen in next is not restored)', aLogin.res.status === 200 && aLogin.json.redirect === '/', aLogin.json);
     const adminPage = await call('/admin/products', { cookie: sessionCookies(aLogin.res) });
     check('the owner passkey session opens /admin/products', adminPage.status === 200, adminPage.status);
     const aOptStaffPortal = await postJson('/api/webauthn/login/options', { portal: 'staff' });

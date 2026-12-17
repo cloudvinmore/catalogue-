@@ -3,6 +3,7 @@
 // supabase/migrations/008_manager_hierarchy_permissions.sql, with the current keys and ceilings in 045_ops_role_and_duties.sql. This file mirrors those rules for routing and UI, and
 // `npm run local:smoke` checks that both give the same answer. Change them together.
 import { DEALER_ROLES, INTERNAL_ROLES, RETIRED_ROLES, type InternalRole, type UserRole } from '@/lib/types';
+import { safeNextPath } from '@/lib/utils';
 
 /** The INDFURN Team duties (045): flags only an `ops_staff` account (and the owner) ever holds. No duty at all = a driver. */
 export const OPS_DUTIES = ['ops_dispatch', 'ops_receiving', 'ops_warehouse', 'ops_service', 'ops_accounts'] as const;
@@ -182,11 +183,6 @@ export function canManageTeam(profile: WithPermissions): boolean {
 }
 
 /**
- * Where a person lands after signing in (and the fallback when no `next` is given): Home, which needs no flag, so a denied
- * redirect can never loop. A safe `next` (a scanned product QR, a deep link) still wins: callers pass this only as the
- * fallback of `safeNextPath`.
- */
-/**
  * A pickup-only login: an internal account below manager whose every switch is off (the driver account). It has no catalogue,
  * price, customer or order, so its working screen is the return-pickup scanner.
  */
@@ -230,12 +226,30 @@ export function sharesOwnCard(profile: WithPermissions): boolean {
   );
 }
 
+/**
+ * The person's own Home: `/` (which needs no flag, so a denied redirect can never loop), `/ops` for INDFURN Team, `/pickup` for
+ * a driver-style login with every switch off, `/dealer` for dealers.
+ */
 export function getHomeRouteForUser(profile: WithPermissions): string {
   if (!profile) return '/login';
   if (isOpsStaff(profile)) return '/ops';
   if (isPickupOnly(profile)) return '/pickup';
   // Dealers have their own app: sending them to '/' would bounce between the internal layout and /login.
   return (DEALER_ROLES as readonly string[]).includes(profile.role) ? '/dealer' : '/';
+}
+
+/** Screens a person reaches from the dock or the menu: one path segment, any `/admin/<page>`, and the Team job board. */
+const SECTION_SCREEN = /^\/([^/]*)$|^\/admin\/[^/]+\/?$|^\/ops\/jobs\/?$/;
+
+/**
+ * Where a sign-in ends up (password, passkey, and a signed-in person opening a sign-in door): their Home. `next` wins only when
+ * it names one particular thing (a scanned `/p/<SKU>`, a product, an order, a form left open by the idle lock). A section
+ * screen such as `/catalogue`, `/team` or `/admin/employees` is only where the last session happened to be, so it opens Home.
+ */
+export function getPostSignInRoute(profile: WithPermissions, next: unknown): string {
+  const home = getHomeRouteForUser(profile);
+  const target = safeNextPath(next, home);
+  return SECTION_SCREEN.test(new URL(target, 'http://localhost').pathname) ? home : target;
 }
 
 /**

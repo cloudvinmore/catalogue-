@@ -91,19 +91,16 @@ export function GlobalSearch({ categories, present = false }: { categories: Cate
     <div ref={rootRef} className="relative">
       <button
         type="button"
-        aria-label="Search products"
-        title="Search products"
+        aria-label="Search"
+        title="Search"
         aria-expanded={open}
         aria-controls="global-search-panel"
         onClick={() => setOpen((v) => !v)}
-        className="relative flex size-11 items-center justify-center rounded-full text-ink transition-colors hover:bg-tint md:w-auto md:min-w-11 md:flex-col md:gap-0.5 md:px-1"
+        className="relative flex size-11 items-center justify-center rounded-full text-ink transition-colors hover:bg-tint"
       >
         <span className="relative grid place-items-center">
           <Search className={`size-[19px] transition-[opacity,scale,filter] duration-200 ${open ? 'scale-25 opacity-0 blur-[4px]' : ''}`} strokeWidth={1.6} aria-hidden />
           <X className={`absolute size-[19px] transition-[opacity,scale,filter] duration-200 ${open ? '' : 'scale-25 opacity-0 blur-[4px]'}`} strokeWidth={1.6} aria-hidden />
-        </span>
-        <span aria-hidden className="hidden text-[10px] leading-none font-medium md:block">
-          {open ? 'Close' : 'Search'}
         </span>
       </button>
 

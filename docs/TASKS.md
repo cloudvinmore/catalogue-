@@ -805,3 +805,10 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] Tester, on Cloud (signed in): one ticket through Return and one rejected, on a staff and a dealer phone
 - [ ] Tester, on Cloud: search "veslla", "chare", "dinnig" as staff, inside a Wonderwud-locked visit, and as a one-brand dealer
 - [ ] Tester: open three products, check Recently viewed on both catalogues, sign out and in as someone else
+
+## Home after sign-in, brand wordmarks, icon-only search (2026-12-17, no migration)
+- [x] Sign-in (password, passkey, or a signed-in person opening a door) lands on the person's Home; `next` is kept only for a specific record or form (`getPostSignInRoute`)
+- [x] VESLA and Wonderwud catalogue chooser cards show the official wordmarks (`public/brands/*-white.png`, transparent white); General unchanged. Dealer Home brand cards are not photographic and were not changed
+- [x] Top-bar Search is the icon alone at every size (44px, `aria-label` / `title` "Search")
+- [x] Smoke assertions updated for the new landing rule (smoke itself not run: cloud-first)
+- [ ] Try one real sign-in per door on the deployed app (not done here: no credentials entered)

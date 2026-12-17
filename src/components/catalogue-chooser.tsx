@@ -17,23 +17,24 @@ const PORTALS = [
     theme: 'vesla',
     ring: 'group-hover:ring-primary/80',
     glow: 'hover:shadow-[0_32px_72px_-28px_color-mix(in_srgb,var(--primary)_65%,transparent)]',
-    name: 'tracking-[0.16em] uppercase',
+    // The official wordmark, white on the photo scrim. Phone heights scale with the viewport so it fits the half-width card.
+    logo: { src: '/brands/vesla-white.png', width: 644, height: 116, size: 'h-[clamp(1rem,5.3vw,1.5rem)] sm:h-7 lg:h-8' },
   },
   {
     view: 'WONDERWOOD',
     theme: 'wonderwud',
     ring: 'group-hover:ring-gold/85',
     glow: 'hover:shadow-[0_32px_72px_-28px_color-mix(in_srgb,var(--gold)_60%,transparent)]',
-    name: 'tracking-[-0.01em]',
+    logo: { src: '/brands/wonderwud-white.png', width: 1010, height: 175, size: 'h-[clamp(1.125rem,5.7vw,1.75rem)] sm:h-8 lg:h-10' },
   },
   {
     view: 'GENERAL',
     theme: 'default',
     ring: 'group-hover:ring-on-scrim/60',
     glow: 'hover:shadow-lift',
-    name: 'tracking-[-0.01em]',
+    logo: null,
   },
-] as const satisfies readonly { view: BrandView; theme: string; ring: string; glow: string; name: string }[];
+] as const satisfies readonly { view: BrandView; theme: string; ring: string; glow: string; logo: { src: string; width: number; height: number; size: string } | null }[];
 
 const pieces = (n: number) => `${n.toLocaleString('en-IN')} ${n === 1 ? 'piece' : 'pieces'}`;
 
@@ -120,7 +121,18 @@ export function CatalogueChooser({
                     translate="no"
                     className="flex min-w-0 flex-col gap-1.5 transition-transform duration-500 ease-[var(--ease-arch)] group-hover:-translate-y-1 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0 sm:gap-2"
                   >
-                    <span className={cn('font-display text-[clamp(1.5rem,7.4vw,2rem)] leading-[0.95] font-semibold text-on-scrim sm:text-[48px] lg:text-[64px]', p.name)}>{brand.name}</span>
+                    {p.logo ? (
+                      <img
+                        src={p.logo.src}
+                        alt={brand.name}
+                        width={p.logo.width}
+                        height={p.logo.height}
+                        decoding="async"
+                        className={cn('w-auto max-w-full self-start object-contain object-left drop-shadow-md', p.logo.size)}
+                      />
+                    ) : (
+                      <span className="font-display text-[clamp(1.5rem,7.4vw,2rem)] leading-[0.95] font-semibold tracking-[-0.01em] text-on-scrim sm:text-[48px] lg:text-[64px]">{brand.name}</span>
+                    )}
                     {brand.tagline ? <span className="max-w-xs text-xs text-pretty text-on-scrim/85 sm:text-[15px]">{brand.tagline}</span> : null}
                   </span>
                   <span className={cn('flex flex-wrap items-center justify-between gap-2 sm:gap-3', wide && 'sm:justify-end')}>

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from '@/components/app-link';
 import { redirect } from 'next/navigation';
-import { getHomeRouteForUser } from '@/lib/auth/permissions';
+import { getHomeRouteForUser, getPostSignInRoute } from '@/lib/auth/permissions';
 import { readSession } from '@/lib/auth/session';
 import { safeNextPath } from '@/lib/utils';
 import { DoorFrame } from '@/components/door-frame';
@@ -20,9 +20,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   // A session the device lock refused is ended first. Not when we have just come from there (no loop if sign-out failed).
   if (deviceBlocked && device !== 'blocked') redirect('/auth/device-check');
   if (profile) {
-    const home = getHomeRouteForUser(profile);
-    let target = safeNextPath(next, home);
-    if (profile.role !== 'super_admin' && (target === '/admin' || target.startsWith('/admin/'))) target = home;
+    let target = getPostSignInRoute(profile, next);
+    if (profile.role !== 'super_admin' && (target === '/admin' || target.startsWith('/admin/'))) target = getHomeRouteForUser(profile);
     redirect(target);
   }
 

@@ -7,7 +7,7 @@ import { endDeviceSession, readDeviceKey } from '@/lib/device/lock';
 import { sharedTabletState } from '@/lib/device/shared-tablet';
 import { passwordSignIn } from '@/lib/auth/password-sign-in';
 import { EMPLOYEE_CODE_RE, employeeEmail, normalizeEmployeeCode } from '@/lib/auth/employee';
-import { effectivePermissions, getHomeRouteForUser } from '@/lib/auth/permissions';
+import { effectivePermissions, getHomeRouteForUser, getPostSignInRoute } from '@/lib/auth/permissions';
 import { deactivateVisit } from '@/lib/customer-session';
 import { releaseSessionVisits } from '@/lib/visit-lock';
 import { clearPresentMode } from '@/lib/present';
@@ -16,7 +16,6 @@ import type { UserRole } from '@/lib/types';
 import { signInKey } from '@/lib/auth/attempts';
 import { readSession } from '@/lib/auth/session';
 import { lockTarget, type LockReason } from '@/lib/idle';
-import { safeNextPath } from '@/lib/utils';
 import { forgetPushOnThisBrowser } from '@/lib/notifications/subscriptions';
 
 export type SignInState = { error?: string };
@@ -56,9 +55,9 @@ export async function signIn(_prev: SignInState, formData: FormData): Promise<Si
   await deactivateVisit(); // never inherit the previous person's active customer on a shared device
   await clearPresentMode();
   const role = profile.role as UserRole;
-  const home = getHomeRouteForUser({ role, permissions: effectivePermissions(role, profile.department, profile.permissions) });
-  let target = next ? safeNextPath(next, home) : home;
-  if (portal === 'staff' && (target === '/admin' || target.startsWith('/admin/'))) target = home;
+  const who = { role, permissions: effectivePermissions(role, profile.department, profile.permissions) };
+  let target = getPostSignInRoute(who, next);
+  if (portal === 'staff' && (target === '/admin' || target.startsWith('/admin/'))) target = getHomeRouteForUser(who);
   redirect(target);
 }
 

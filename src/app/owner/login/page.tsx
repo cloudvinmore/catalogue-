@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { getHomeRouteForUser } from '@/lib/auth/permissions';
+import { getHomeRouteForUser, getPostSignInRoute } from '@/lib/auth/permissions';
 import { readSession } from '@/lib/auth/session';
 import { staffDoorInstead } from '@/lib/auth/portal';
 import { readDeviceKey } from '@/lib/device/lock';
@@ -26,7 +26,7 @@ export default async function OwnerLoginPage({ searchParams }: { searchParams: P
   if (await sharedTabletState(await readDeviceKey())) redirect(staffDoorInstead((name) => query[name]));
   const { profile, deviceBlocked } = await readSession();
   if (deviceBlocked && device !== 'blocked') redirect('/auth/device-check');
-  if (profile) redirect(profile.role === 'super_admin' ? safeNextPath(next, getHomeRouteForUser(profile)) : getHomeRouteForUser(profile));
+  if (profile) redirect(profile.role === 'super_admin' ? getPostSignInRoute(profile, next) : getHomeRouteForUser(profile));
 
   return (
     <main className="relative flex min-h-dvh flex-col bg-paper">

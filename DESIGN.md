@@ -188,7 +188,7 @@ Each action has one obvious home per viewport:
 - **Catalogue chooser** (quick reference, no visit): three photographic portals, `gallery` radius, each in its own palette. VESLA and
   Wonderwud stand side by side at every width, 375px included (270px tall, 380px from `sm`, 460px from `lg`); General lies full width
   below (180 / 220 / 260px). No "All brands" tile. The photo is the collection's Home banner, else a product photo, else a light study in
-  the palette; a bottom scrim keeps the serif name (VESLA spaced caps, Wonderwud serif) and tagline on `on-scrim` at AA. A `glass-scrim`
+  the palette; a bottom scrim keeps the name and tagline at AA. VESLA and Wonderwud show their official wordmark in white (`public/brands/*-white.png`); General is set in the serif. A `glass-scrim`
   piece count sits top left, an Explore pill at the foot. Hover: lift 6px, accent glow, photo to 105% over 1.4s. Photo URLs and counts
   only, never a price.
 - **Sign-in doors**: the INDFURN wordmark, caption and card arrive once (`door-in`); the owner door's double mat is brass (`gold` 45% / 25%), the staff door's a neutral hairline. The staff door is two steps: the ID alone, then the password, open and focused,
@@ -200,8 +200,8 @@ Each action has one obvious home per viewport:
   (products, compare, lookbook) it steps back through history only when the screen just left is that parent, so scroll and "Show
   more" survive. On a view that opens on its parent's own address (Add staff) it is a button that closes the view.
 - **Top bar**: `glass` with a `line` hairline below, `max-w-[1440px]`. Left: the serif mark (INDFURN, or VESLA / Wonderwud on their
-  screens). Right: connection badge, phone order, search, Manage / More menu, account avatar, Sign out. From `md` Search and Sign out
-  carry a 10px label under the icon (so does Complaints while it shares the bar with Pending, until it becomes a pill at `lg`);
+  screens). Right: connection badge, phone order, search, Manage / More menu, account avatar, Sign out. Search is icon-only at every size. From `md` Sign out
+  carries a 10px label under the icon (so does Complaints while it shares the bar with Pending, until it becomes a pill at `lg`);
   phones stay icon-only. Every icon-only control has `aria-label` and `title`.
 - **Cursors** (mouse only: `(hover: hover) and (pointer: fine)`; phones and tablets untouched): two native CSS cursors from
   `public/cursors/`, drawn by the operating system so they never lag. `arrow.svg` (hotspot 6 3) is the default: a bold tailless
