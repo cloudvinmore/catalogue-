@@ -1,6 +1,6 @@
 /**
  * Owner app manifest, served at /owner/manifest.webmanifest. Linked ONLY from /owner/login (src/app/owner/login/layout.tsx), so
- * installing from the owner door gives a separate "INDFURN Owner" home-screen app whose icon always opens /owner/login: an
+ * installing from the owner door gives a separate "indfurn admin" home-screen app whose icon always opens /owner/login: an
  * installed app has no address bar to type the unlisted door into. A signed-in owner is sent straight on to the owner console.
  *
  * Public (middleware allowlist) because the browser and Google's WebAPK minting server may fetch it without a session,
@@ -15,8 +15,8 @@ import { sharedTabletState } from '@/lib/device/shared-tablet';
 
 const OWNER_MANIFEST = {
   id: '/owner',
-  name: 'INDFURN Admin',
-  short_name: 'INDFURN Admin',
+  name: 'indfurn admin',
+  short_name: 'indfurn admin',
   description: 'INDFURN owner console',
   start_url: '/owner/login',
   scope: '/',

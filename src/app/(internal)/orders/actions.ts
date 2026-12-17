@@ -4,11 +4,11 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { authorizePermission, requirePermission } from '@/lib/auth/session';
-import { canAccess } from '@/lib/auth/permissions';
+import { canAccess, ownSalesScope } from '@/lib/auth/permissions';
 import { getViewer } from '@/lib/catalogue';
 import { activateVisit } from '@/lib/customer-session';
-import { startVisit } from '@/lib/visit-lock';
-import { type HealthStatus, type Segment, type SessionBrand } from '@/lib/customer-shared';
+import { closeVisit, startVisit } from '@/lib/visit-lock';
+import { SESSION_BRANDS, type HealthStatus, type Segment, type SessionBrand } from '@/lib/customer-shared';
 import { addItemToDraft, findOpenDraft, ORDER_GROUPS, OrderError, repriceDraftOrder } from '@/lib/orders';
 import { saveSearch } from '@/lib/search-cookie';
 import { createClient } from '@/lib/supabase/server';
@@ -47,8 +47,11 @@ export async function repeatOrderToDraft(orderId: string): Promise<ActionResult<
   if (!uuid.safeParse(orderId).success) return { ok: false, error: 'Unknown order.' };
 
   const supabase = await createClient();
-  // RLS: only order handlers read orders; the customer must be visible to this person too.
-  const { data: source } = await supabase.from('orders_quotes').select('id, customer_id').eq('id', orderId).maybeSingle();
+  // RLS decides who reads the order and its customer; a salesperson repeats their own orders only (048).
+  const scope = ownSalesScope(auth.profile);
+  let sourceQuery = supabase.from('orders_quotes').select('id, customer_id').eq('id', orderId);
+  if (scope) sourceQuery = sourceQuery.eq('created_by', scope);
+  const { data: source } = await sourceQuery.maybeSingle();
   if (!source) return { ok: false, error: 'Order not found.' };
   const [{ data: customer }, { data: items }] = await Promise.all([
     supabase.from('customers').select('id, full_name, business_name, segment, gst_health_status, default_brand_view').eq('id', source.customer_id).maybeSingle(),
@@ -101,6 +104,7 @@ export async function repeatOrderToDraft(orderId: string): Promise<ActionResult<
 
 const shortlistQuoteSchema = z.object({
   customerId: uuid.optional(),
+  brand: z.enum(SESSION_BRANDS).optional(),
   items: z.array(z.object({ productId: uuid, variantId: uuid.optional() })).min(1).max(MAX_SHORTLIST),
 });
 
@@ -125,13 +129,19 @@ export async function startQuoteFromShortlist(input: unknown): Promise<ActionRes
   const supabase = await createClient();
   let customer = viewer.customer;
   if (customerId && customer?.customerId !== customerId) {
-    const { data: row } = await supabase.from('customers').select('id, full_name, business_name, segment, gst_health_status, default_brand_view').eq('id', customerId).maybeSingle();
-    if (!row) return { ok: false, error: 'Customer not found.' };
-    const segment = row.segment as Segment;
-    const usual: SessionBrand = (row.default_brand_view as SessionBrand | null) ?? 'BOTH';
-    const visit = await startVisit(supabase, row.id as string, usual, 'SHOWROOM');
+    const read = () => supabase.from('customers').select('id, full_name, business_name, segment, gst_health_status, default_brand_view').eq('id', customerId).maybeSingle();
+    // Null for a colleague's customer found by their exact number (048): RLS opens the row once the visit is this person's.
+    const { data: known } = await read();
+    const usual: SessionBrand = (known?.default_brand_view as SessionBrand | null) ?? parsed.data.brand ?? 'BOTH';
+    const visit = await startVisit(supabase, customerId, usual, 'SHOWROOM');
     if (!visit.ok) return visit;
     const { visitId, brand } = visit;
+    const row = known ?? (await read()).data;
+    if (!row) {
+      await closeVisit(visitId);
+      return { ok: false, error: 'Customer not found.' };
+    }
+    const segment = row.segment as Segment;
     await activateVisit(row.id as string, visitId, brand, segment);
     customer = {
       customerId: row.id as string,

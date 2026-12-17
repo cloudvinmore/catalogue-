@@ -6,7 +6,7 @@ export const DEALER_METADATA: Metadata = {
   description: 'INDFURN furniture catalogue',
   manifest: '/dealer/manifest.webmanifest',
   applicationName: 'INDFURN',
-  appleWebApp: { capable: true, title: 'INDFURN', statusBarStyle: 'default' },
+  appleWebApp: { capable: true, title: 'indfurn', statusBarStyle: 'default' },
   icons: {
     icon: [{ url: '/icons/partner-192.png', sizes: '192x192', type: 'image/png' }],
     apple: [{ url: '/icons/partner-apple-180.png', sizes: '180x180', type: 'image/png' }],

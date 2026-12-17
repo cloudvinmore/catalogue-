@@ -12927,6 +12927,11 @@ alter table public.user_notifications add constraint user_notifications_kind_che
            'RETURN_PICKED_UP','RETURN_TRIAGE_READY','RETURN_SLA_ESCALATED','CREDIT_NOTE_NEEDED','CREDIT_NOTE_DONE'));
 -- <<< 047:schema
 
+-- >>> 048:schema
+create index if not exists customer_visits_handed_from_idx
+  on public.customer_visits (handed_over_from) where handed_over_from is not null;
+-- <<< 048:schema
+
 -- RLS on for every table straight away (002 in step 3 does the same and adds the policies).
 alter table public.dealer_orgs enable row level security;
 alter table public.profiles enable row level security;

@@ -119,6 +119,15 @@ export function effectivePermissions(role: UserRole | string | null | undefined,
 type WithPermissions = { role: UserRole; permissions: PermissionSet; dealerSelfApproval?: boolean } | null | undefined;
 
 /** One flag, or any of several. UI and routing hint only: RLS and the SQL guards are the real gate. */
+/**
+ * Whose orders and customers this person sees (048). The owner and managers see everyone's (null); anyone else only their
+ * own, and this is the id to scope by. Mirrors SQL `app.sees_all_sales_data()`: RLS is the gate, server reads repeat it.
+ */
+export function ownSalesScope(profile: { id: string; role: string } | null | undefined): string | null {
+  if (!profile || profile.role === 'super_admin' || profile.role === 'manager') return null;
+  return profile.id;
+}
+
 export function canAccess(profile: { permissions: PermissionSet } | null | undefined, permission: Permission | readonly Permission[]): boolean {
   if (!profile) return false;
   const list = typeof permission === 'string' ? [permission] : permission;

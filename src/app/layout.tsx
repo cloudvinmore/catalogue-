@@ -30,7 +30,7 @@ const STAFF_METADATA: Metadata = {
   robots: { index: false, follow: false },
   applicationName: 'INDFURN Team',
   manifest: '/manifest.webmanifest',
-  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'INDFURN Team' },
+  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'indfurn team' },
   icons: {
     icon: [{ url: '/icons/team-192.png', sizes: '192x192', type: 'image/png' }],
     apple: [{ url: '/icons/team-apple-180.png', sizes: '180x180', type: 'image/png' }],

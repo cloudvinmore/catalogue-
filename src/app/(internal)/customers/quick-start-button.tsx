@@ -7,20 +7,21 @@ import { showFlash } from '@/components/flash';
 import { Sheet } from '@/components/sheet';
 import { Button } from '@/components/ui/button';
 import { clearShortlist } from '@/lib/shortlist-storage';
+import type { SessionBrand } from '@/lib/customer-shared';
 import { startCustomerSession } from './actions';
 
 /**
  * One tap from a list row to a showroom visit, in the customer's last catalogue. While another customer is in session it asks
  * first (a list is easy to mis-tap), and the other customer's shortlist never carries over to the new one.
  */
-export function QuickStartButton({ customerId, name, attendingName, next }: { customerId: string; name: string; /** The customer this device is with now, if any. */ attendingName?: string; next?: string }) {
+export function QuickStartButton({ customerId, name, attendingName, next, brand }: { customerId: string; name: string; /** The customer this device is with now, if any. */ attendingName?: string; next?: string; /** Their usual catalogue, when the server cannot read it until the visit exists. */ brand?: SessionBrand }) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [pending, start] = useTransition();
 
   function begin() {
     start(async () => {
-      const res = await startCustomerSession(customerId, undefined, { next }).catch(() => ({ ok: false as const, error: 'No connection. Try again.' }));
+      const res = await startCustomerSession(customerId, brand, { next }).catch(() => ({ ok: false as const, error: 'No connection. Try again.' }));
       setConfirming(false);
       if (!res.ok) return showFlash(res.error);
       if (attendingName) clearShortlist();

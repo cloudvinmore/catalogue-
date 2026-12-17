@@ -3,7 +3,7 @@ import { OWNER_MANIFEST_PATH } from '@/lib/auth/portal';
 
 /**
  * The owner door links its own manifest and icons (replacing the staff ones from the root layout), so "Install" on Android /
- * desktop and "Add to Home Screen" on iOS both create the "INDFURN Admin" app that launches /owner/login. Nothing else in the
+ * desktop and "Add to Home Screen" on iOS both create the "indfurn admin" app that launches /owner/login. Nothing else in the
  * app links this manifest; the staff manifest never names the owner door.
  */
 export const metadata: Metadata = {
@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   // shared showroom tablet.
   manifest: null,
   applicationName: 'INDFURN Admin',
-  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'INDFURN Admin' },
+  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'indfurn admin' },
   icons: {
     icon: [{ url: '/icons/admin-192.png', sizes: '192x192', type: 'image/png' }],
     apple: [{ url: '/icons/admin-apple-180.png', sizes: '180x180', type: 'image/png' }],

@@ -37,6 +37,7 @@ export function ReturningVisitorCard({ match, onStart, starting, error, next }: 
         </div>
       </div>
 
+      {match.own ? (
       <dl className="mt-5 grid grid-cols-3 gap-2.5 text-center">
         <div className="min-w-0 rounded-panel border border-line bg-tint/45 px-2.5 py-3">
           <dt className="micro text-muted">Visits</dt>
@@ -52,6 +53,9 @@ export function ReturningVisitorCard({ match, onStart, starting, error, next }: 
           <dd className="mt-1 text-xl font-semibold text-ink tabular-nums">{match.draft_count}</dd>
         </div>
       </dl>
+      ) : (
+        <p className="mt-4 text-sm text-muted">Already a customer of INDFURN. Start a session to attend them.</p>
+      )}
 
       {match.interested_categories.length || match.interested_products.length ? (
         <div className="mt-5 border-t border-line pt-4 text-sm">
@@ -81,9 +85,11 @@ export function ReturningVisitorCard({ match, onStart, starting, error, next }: 
         <Button size="lg" className="flex-1" onClick={onStart} disabled={starting || Boolean(match.lock)}>
           {starting ? <Loader2 className="animate-spin" /> : null} Start session
         </Button>
-        <Link href={next ? `/customers/${match.id}?next=${encodeURIComponent(next)}` : `/customers/${match.id}`} className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'shrink-0')}>
-          View history
-        </Link>
+        {match.own ? (
+          <Link href={next ? `/customers/${match.id}?next=${encodeURIComponent(next)}` : `/customers/${match.id}`} className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'shrink-0')}>
+            View history
+          </Link>
+        ) : null}
       </div>
     </section>
   );

@@ -8,7 +8,7 @@ import { OrderStatusBadge } from '@/components/order-status-badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/form';
 import { PillLinks } from '@/components/pill-links';
-import { canAccess } from '@/lib/auth/permissions';
+import { canAccess, ownSalesScope } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
 import { getActiveCustomer } from '@/lib/customer-session';
 import { getCustomerDetail } from '@/lib/customers';
@@ -52,6 +52,9 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     return qs ? `/orders?${qs}` : '/orders';
   };
 
+  // A salesperson has no "all orders": the other view is their own orders across every customer (048).
+  const ownOnly = ownSalesScope(profile) !== null;
+  const allLabel = ownOnly ? 'My orders' : 'Show all orders';
   const activeName = activeCustomer ? activeCustomer.business_name || activeCustomer.full_name : '';
   const cust = activeDetail?.customer ?? null;
   const emptyCustomerOrders = Boolean(isolated && activeCustomer && rows.length === 0 && !group && !q);
@@ -69,8 +72,18 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         </div>
         {/* The empty state below carries its own "Open catalogue" and "Show all orders", so the header leaves them out then. */}
         {emptyCustomerOrders ? null : (
-        <div className="flex flex-wrap items-center gap-2">
-          {isolated ? (
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+          {ownOnly && activeCustomer ? (
+            <PillLinks
+              label="Whose orders"
+              layoutId="orders-scope-pill"
+              current={isolated ? 'customer' : 'mine'}
+              items={[
+                { key: 'customer', label: activeName.length > 22 ? `${activeName.slice(0, 21).trimEnd()}…` : activeName, href: href(group, { all: undefined }) },
+                { key: 'mine', label: 'My orders', href: href(group, { all: '1' }) },
+              ]}
+            />
+          ) : isolated ? (
             <Link href={href(group, { all: '1' })} className={buttonVariants({ variant: 'ghost' })}>
               Show all orders
             </Link>
@@ -125,7 +138,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                 </Link>
               ) : null}
               <Link href={href('', { all: '1' })} className={buttonVariants({ variant: 'ghost' })}>
-                Show all orders
+                {allLabel}
               </Link>
             </div>
           </div>
@@ -220,7 +233,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                     ) : null
                   }
                 >
-                  {canOpen(profile, '/customers/new') ? 'Add a customer, then use Add to quote on any product. Drafts and quotations appear here.' : 'Drafts and quotations appear here as soon as the sales team creates them.'}
+                  {canOpen(profile, '/customers/new') ? (ownOnly ? 'Add a customer, then use Add to quote on any product. The drafts and quotations you create appear here.' : 'Add a customer, then use Add to quote on any product. Drafts and quotations appear here.') : 'Drafts and quotations appear here as soon as the sales team creates them.'}
                 </EmptyState>
               )
             )

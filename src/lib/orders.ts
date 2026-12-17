@@ -1,6 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
-import { canAccess } from '@/lib/auth/permissions';
+import { canAccess, ownSalesScope } from '@/lib/auth/permissions';
+import { getSessionProfile } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { Viewer } from '@/lib/catalogue';
@@ -53,6 +54,9 @@ export class OrderError extends Error {
 type Sb = Awaited<ReturnType<typeof createClient>>;
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const num = (v: unknown) => Number(v ?? 0);
+
+/** The signed-in salesperson's id when they see only their own orders (048); null for the owner and managers. */
+const orderScope = async () => ownSalesScope(await getSessionProfile());
 
 /** Postgres exceptions raised on purpose (P0001) carry a message meant for staff; anything else stays generic. */
 function dbFail(error: { code?: string; message: string }, fallback = 'Could not save that. Try again.'): OrderError {
@@ -114,14 +118,10 @@ export async function loadQuoteExtras(orderId: string): Promise<QuoteExtras> {
 
 /** The customer's most recently updated open DRAFT, or null. */
 export async function findOpenDraft(supabase: Sb, customerId: string): Promise<{ id: string; gstType: GstType; tier: Tier } | null> {
-  const { data } = await supabase
-    .from('orders_quotes')
-    .select('id, gst_type, pricing_tier')
-    .eq('customer_id', customerId)
-    .eq('status', 'DRAFT')
-    .order('updated_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const scope = await orderScope();
+  let query = supabase.from('orders_quotes').select('id, gst_type, pricing_tier').eq('customer_id', customerId).eq('status', 'DRAFT');
+  if (scope) query = query.eq('created_by', scope);
+  const { data } = await query.order('updated_at', { ascending: false }).limit(1).maybeSingle();
   return data ? { id: data.id as string, gstType: data.gst_type as GstType, tier: data.pricing_tier as Tier } : null;
 }
 
@@ -132,15 +132,10 @@ type DraftItem = { product_id: string | null; variant_id: string | null };
  * Reads only: writes use findOpenDraft, which is never memoised.
  */
 const readOpenDraft = cache(async (customerId: string): Promise<{ id: string; items: DraftItem[] } | null> => {
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from('orders_quotes')
-    .select('id, order_items(product_id, variant_id)')
-    .eq('customer_id', customerId)
-    .eq('status', 'DRAFT')
-    .order('updated_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const [supabase, scope] = await Promise.all([createClient(), orderScope()]);
+  let query = supabase.from('orders_quotes').select('id, order_items(product_id, variant_id)').eq('customer_id', customerId).eq('status', 'DRAFT');
+  if (scope) query = query.eq('created_by', scope);
+  const { data } = await query.order('updated_at', { ascending: false }).limit(1).maybeSingle();
   return data ? { id: data.id as string, items: (data.order_items ?? []) as unknown as DraftItem[] } : null;
 });
 
@@ -444,16 +439,18 @@ async function findOutdatedOrders(supabase: Sb, orders: { id: string; tier: Tier
 /* ----------------------------------------------------------------------------- reading */
 
 export async function loadOrder(id: string): Promise<OrderView | null> {
-  const supabase = await createClient();
-  const { data: o } = await supabase
+  const [supabase, scope] = await Promise.all([createClient(), orderScope()]);
+  let query = supabase
     .from('orders_quotes')
     .select(
       `id, doc_type, doc_number, status, pricing_tier, gst_type, notes, created_at, updated_at, locked_at, revision_of_id,
        subtotal, item_discount_total, gst_amount, grand_total, advance_paid, advance_discount_rate, advance_discount_amount, balance_payable,
        customer:customers(id, full_name, business_name, mobile_number, whatsapp_number, gstin, billing_address, shipping_address, segment)`,
     )
-    .eq('id', id)
-    .maybeSingle();
+    .eq('id', id);
+  // Someone else's order is the same answer as one that does not exist: the page and the PDF both say not found.
+  if (scope) query = query.eq('created_by', scope);
+  const { data: o } = await query.maybeSingle();
   if (!o) return null;
   const order = o as unknown as Row;
   const status = order.status as OrderStatus;
@@ -583,13 +580,14 @@ export const ORDER_GROUPS: Record<string, { label: string; statuses: OrderStatus
 
 /** `priceCheck` (people who create orders): flag drafts and quotations whose saved rates are no longer today's. */
 export async function listOrders(f: OrderFilters, priceCheck?: { canViewDp: boolean }): Promise<OrderListRow[]> {
-  const supabase = await createClient();
+  const [supabase, scope] = await Promise.all([createClient(), orderScope()]);
   let query = supabase
     .from('orders_quotes')
     .select('id, doc_type, doc_number, status, pricing_tier, customer_id, grand_total, updated_at, customer:customers(full_name, business_name, segment)')
     .order('updated_at', { ascending: false })
     .limit(300);
 
+  if (scope) query = query.eq('created_by', scope);
   if (f.customerId) query = query.eq('customer_id', f.customerId);
   const group = f.group ? ORDER_GROUPS[f.group] : undefined;
   if (group) query = query.in('status', group.statuses);
@@ -733,7 +731,10 @@ export async function runOrderOp(profile: SessionProfile, orderId: string, op: O
 type OrderRow = { id: string; status: OrderStatus; tier: Tier };
 
 async function loadOrderRow(supabase: Sb, id: string): Promise<OrderRow> {
-  const { data } = await supabase.from('orders_quotes').select('id, status, pricing_tier').eq('id', id).maybeSingle();
+  const scope = await orderScope();
+  let query = supabase.from('orders_quotes').select('id, status, pricing_tier').eq('id', id);
+  if (scope) query = query.eq('created_by', scope);
+  const { data } = await query.maybeSingle();
   if (!data) throw new OrderError('Order not found.', 404);
   return { id: data.id as string, status: data.status as OrderStatus, tier: data.pricing_tier as Tier };
 }

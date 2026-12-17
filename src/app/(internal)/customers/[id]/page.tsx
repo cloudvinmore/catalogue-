@@ -7,7 +7,7 @@ import { PageBackLink } from '@/components/page-back-link';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
 import { CustomerFollowupsPanel } from '@/components/followup-scheduler';
 import { buttonVariants } from '@/components/ui/button';
-import { canInviteDealers, canReleaseVisit, canWorkOrders } from '@/lib/auth/permissions';
+import { canInviteDealers, canReleaseVisit, canWorkOrders, ownSalesScope } from '@/lib/auth/permissions';
 import { getCustomerDealerState } from '@/lib/dealer/customer-link';
 import { suggestedDealerBrands } from '@/lib/dealer/shared';
 import { requirePermission } from '@/lib/auth/session';
@@ -60,6 +60,10 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       ? [...executives, { id: c.assigned_salesman_id as string, full_name: `${c.salesman?.full_name ?? 'Current salesperson'} (current)` }]
       : executives;
   const wa = c.whatsapp_number ?? c.mobile_number;
+  // A salesperson sees their own visits only (048), so the count is theirs, and another person's note on the profile stays theirs.
+  const scope = ownSalesScope(profile);
+  const visitCount = scope ? visits.length : c.visit_count;
+  const notes = !scope || c.created_by === scope || c.assigned_salesman_id === scope ? c.notes : null;
   const isAttendingThis = activeCustomer?.customerId === c.id;
   const lock = isAttendingThis ? null : (locks.get(c.id) ?? null);
   const attendingOther = Boolean(activeCustomer && activeCustomer.customerId !== c.id);
@@ -76,8 +80,8 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           <SegmentBadge segment={c.segment as Segment} />
           {c.gstin ? <HealthBadge status={c.gst_health_status} /> : null}
           <span className="inline-flex items-center rounded-full border border-line bg-tint px-2.5 py-0.5 text-xs font-medium text-ink tabular-nums">
-            {c.visit_count} {c.visit_count === 1 ? 'visit' : 'visits'}
-            {c.visit_count >= 3 ? ', regular' : ''}
+            {visitCount} {visitCount === 1 ? 'visit' : 'visits'}
+            {scope ? ' with you' : visitCount >= 3 ? ', regular' : ''}
           </span>
         </div>
       </div>
@@ -100,7 +104,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           gstOff={isGstLookupOff()}
         />
       ) : null}
-      {c.notes ? <p className="rounded-card border border-line bg-surface px-4 py-3 text-sm whitespace-pre-line text-ink-2">{c.notes}</p> : null}
+      {notes ? <p className="rounded-card border border-line bg-surface px-4 py-3 text-sm whitespace-pre-line text-ink-2">{notes}</p> : null}
 
       {isAttendingThis ? (
         <section aria-label="Active visit" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-primary/35 bg-surface p-4 sm:p-5">

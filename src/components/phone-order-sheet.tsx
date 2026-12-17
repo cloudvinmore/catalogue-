@@ -17,12 +17,13 @@ import { VisitLockNotice, VisitLockPill } from '@/components/visit-lock';
 import { Sheet } from '@/components/sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/form';
-import { PREFILL_MOBILE_KEY, whatsappHref, type CallerSummary, type CustomerMatch, type Segment, type VisitLock } from '@/lib/customer-shared';
+import { PREFILL_MOBILE_KEY, whatsappHref, type CallerSummary, type CustomerMatch, type Segment, type SessionBrand, type VisitLock } from '@/lib/customer-shared';
 import { GSTIN_RE } from '@/lib/gst/types';
 import { fetchJson } from '@/lib/net';
 import { cn } from '@/lib/utils';
 
-type Row = { id: string; name: string; business: string | null; mobile: string; segment: Segment; lastVisitedAt: string; caller: CallerSummary | null; lock: VisitLock | null };
+/** `lastVisitedAt` is '' for a colleague's customer found by their exact number: only who they are is known, plus their usual catalogue. */
+type Row = { id: string; name: string; business: string | null; mobile: string; segment: Segment; lastVisitedAt: string; brand?: SessionBrand; caller: CallerSummary | null; lock: VisitLock | null };
 type SearchRow = { id: string; name: string; business: string | null; mobile: string; segment: Segment; last_visited_at: string; caller: CallerSummary | null; lock: VisitLock | null };
 
 const SESSION_CHANNELS = [
@@ -114,7 +115,7 @@ export function CallerPanel({
         if (mine !== sequence.current) return;
         const m = body.match;
         const next: Row[] = m
-          ? [{ id: m.id, name: m.full_name, business: m.business_name, mobile: m.mobile_number, segment: m.segment, lastVisitedAt: m.last_visited_at, caller: body.caller ?? null, lock: m.lock }]
+          ? [{ id: m.id, name: m.full_name, business: m.business_name, mobile: m.mobile_number, segment: m.segment, lastVisitedAt: m.last_visited_at, brand: m.own ? undefined : (m.default_brand_view as SessionBrand), caller: body.caller ?? null, lock: m.lock }]
           : (body.results ?? []).slice(0, 6).map((r) => ({ id: r.id, name: r.name, business: r.business, mobile: r.mobile, segment: r.segment, lastVisitedAt: r.last_visited_at, caller: r.caller, lock: r.lock }));
         setRows(next);
         setPicked(next.length === 1 ? next[0].id : null);
@@ -135,12 +136,12 @@ export function CallerPanel({
     router.push(href);
   }
 
-  function visit(id: string, draftId?: string) {
+  function visit(id: string, draftId?: string, brand?: SessionBrand) {
     setDoing(draftId ? 'draft' : 'visit');
     const here = /^\/(products|p)\//.test(pathname) ? pathname : '/catalogue';
     setError(null);
     start(async () => {
-      const res = await startCustomerSession(id, undefined, { channel: anyChannel ? channel : 'PHONE', next: draftId ? `/orders/${draftId}` : here });
+      const res = await startCustomerSession(id, brand, { channel: anyChannel ? channel : 'PHONE', next: draftId ? `/orders/${draftId}` : here });
       if (!res.ok) return setError(res.error);
       go(res.data.redirect);
     });
@@ -213,7 +214,7 @@ export function CallerPanel({
             {rows.map((r) =>
               picked === r.id ? (
                 <li key={r.id}>
-                  <CallerCard row={r} rights={rights} pending={pending} {...(anyChannel ? { channel, onChannel: setChannel } : {})} onStart={() => visit(r.id)} onContinue={(draftId) => visit(r.id, draftId)} onLeave={() => { setQuery(''); onDone?.(); }} onRepeat={repeat} />
+                  <CallerCard row={r} rights={rights} pending={pending} {...(anyChannel ? { channel, onChannel: setChannel } : {})} onStart={() => visit(r.id, undefined, r.brand)} onContinue={(draftId) => visit(r.id, draftId)} onLeave={() => { setQuery(''); onDone?.(); }} onRepeat={repeat} />
                 </li>
               ) : (
                 <li key={r.id}>
@@ -225,7 +226,8 @@ export function CallerPanel({
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-semibold text-ink">{r.business || r.name}</span>
                       <span className="block truncate text-xs text-muted">
-                        {r.business ? `${r.name} · ` : ''}last visit {fmtDate.format(new Date(r.lastVisitedAt))}
+                        {r.business ? `${r.name} · ` : ''}
+                        {r.lastVisitedAt ? `last visit ${fmtDate.format(new Date(r.lastVisitedAt))}` : 'Returning customer'}
                       </span>
                     </span>
                     <span className="flex shrink-0 items-center gap-2">
@@ -302,7 +304,7 @@ function CallerCard({
           </div>
           <p className="mt-0.5 truncate text-xs text-muted tabular-nums">
             {row.business ? `${row.name} · ` : ''}
-            {row.mobile} · last visit {fmtDate.format(new Date(row.lastVisitedAt))}
+            {row.mobile} · {row.lastVisitedAt ? `last visit ${fmtDate.format(new Date(row.lastVisitedAt))}` : 'returning customer'}
           </p>
         </div>
         <div className="flex shrink-0 gap-1.5">

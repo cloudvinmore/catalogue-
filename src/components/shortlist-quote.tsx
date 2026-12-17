@@ -14,11 +14,11 @@ import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/form';
 import type { ShortlistItem } from '@/lib/catalogue-shared';
-import { SEGMENT_LABEL, SEGMENTS, type CustomerMatch, type Segment, type VisitLock } from '@/lib/customer-shared';
+import { SEGMENT_LABEL, SEGMENTS, SESSION_BRANDS, type CustomerMatch, type Segment, type SessionBrand, type VisitLock } from '@/lib/customer-shared';
 import { fetchJson } from '@/lib/net';
 import { cn } from '@/lib/utils';
 
-type Found = { id: string; name: string; business: string | null; mobile: string; segment: Segment; lock: VisitLock | null };
+type Found = { id: string; name: string; business: string | null; mobile: string; segment: Segment; lock: VisitLock | null; brand?: string };
 
 /**
  * "Make quotation": with a customer in session, one tap; otherwise pick the customer (or add them in four fields) first.
@@ -30,10 +30,10 @@ export function MakeQuotation({ items, customerName, compact = false }: { items:
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
-  function quote(customerId?: string) {
+  function quote(customerId?: string, brand?: string) {
     setError(null);
     start(async () => {
-      const res = await startQuoteFromShortlist({ customerId, items: items.map((i) => ({ productId: i.id, variantId: i.variantId })) });
+      const res = await startQuoteFromShortlist({ customerId, brand: SESSION_BRANDS.find((b) => b === brand) as SessionBrand | undefined, items: items.map((i) => ({ productId: i.id, variantId: i.variantId })) });
       if (!res.ok) {
         setError(res.error);
         if (compact && !picking) showFlash(res.error);
@@ -74,7 +74,7 @@ export function MakeQuotation({ items, customerName, compact = false }: { items:
 }
 
 /** Search an existing customer (POST bodies only) or add one; either way ends in `onPick`. */
-function CustomerPick({ pending, onPick, error }: { pending: boolean; onPick: (customerId?: string) => void; error: string | null }) {
+function CustomerPick({ pending, onPick, error }: { pending: boolean; onPick: (customerId?: string, brand?: string) => void; error: string | null }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Found[]>([]);
   const [searched, setSearched] = useState('');
@@ -105,7 +105,7 @@ function CustomerPick({ pending, onPick, error }: { pending: boolean; onPick: (c
         const body = (await res.json()) as { match?: CustomerMatch | null; results?: Found[] };
         if (mine !== sequence.current) return;
         const m = body.match;
-        setResults(m ? [{ id: m.id, name: m.full_name, business: m.business_name, mobile: m.mobile_number, segment: m.segment, lock: m.lock }] : (body.results ?? []).slice(0, 6));
+        setResults(m ? [{ id: m.id, name: m.full_name, business: m.business_name, mobile: m.mobile_number, segment: m.segment, lock: m.lock, brand: m.default_brand_view }] : (body.results ?? []).slice(0, 6));
         setSearched(key);
       } catch {
         if (mine === sequence.current) setSearchError(true);
@@ -126,7 +126,7 @@ function CustomerPick({ pending, onPick, error }: { pending: boolean; onPick: (c
           <ul className="flex flex-col gap-2">
             {results.map((r) => (
               <li key={r.id}>
-                <button type="button" disabled={pending || Boolean(r.lock)} onClick={() => onPick(r.id)} className="press flex min-h-14 w-full items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-2.5 text-left transition-colors hover:bg-tint disabled:opacity-60">
+                <button type="button" disabled={pending || Boolean(r.lock)} onClick={() => onPick(r.id, r.brand)} className="press flex min-h-14 w-full items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-2.5 text-left transition-colors hover:bg-tint disabled:opacity-60">
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold text-ink">{r.business || r.name}</span>
                     <span className="block truncate text-xs text-muted tabular-nums">

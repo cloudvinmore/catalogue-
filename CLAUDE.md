@@ -430,3 +430,12 @@ before any SQL/RLS change. New screens: frontend-design while building, then web
 - SQL order: run 045 after 044, and again after re-running 008, 013, 014, 021, 028, 032, 033, 036 or 043. Paste it as one query (it commits the new enum value halfway). Run it on Cloud BEFORE deploying code that knows `ops_staff`: the staff list filters by the new role and permission writes send the new keys.
 - SQL order: run 046 after 045, and again after re-running 033, 036, 040 or 045. Run it on Cloud BEFORE deploying the code that goes with it: the dealer complaint screens select the new columns.
 - SQL order: run 047 after 046, and again after re-running 033, 036, 040, 045 or 046. Run it on Cloud BEFORE deploying the code that goes with it: the dealer complaint screens select `received_at` and `credit_note_ref`.
+
+## Sales own-only scope (Migration 048)
+- **The owner and managers see all orders and customers; anyone else with the flags sees their own.** SQL `app.sees_all_sales_data()`, TS `ownSalesScope(profile)` (`permissions.ts`): RLS is the gate and server reads repeat the filter. **A new read of orders, customers, visits or follow-ups must keep both.**
+- Own order = `created_by`. Own customer = `app.my_customer_ids()`: created, assigned, a visit they handle or handed away, an own order, or a follow-up assigned to them. Own visits = `handled_by` only (a visit handed to them is theirs; one they handed away is not). Someone else's order is not found: page, PDF and `/api/orders/*`.
+- A handover moves the visit, not the draft: the receiver starts their own draft.
+- **A colleague's customer is found only by exact mobile or GSTIN**, through `lookup_customer_by_mobile_or_gstin` (identity columns only; `CustomerMatch.own = false`). Duplicate checks use it too, never a table read. Starting a visit is what opens the row, so code that starts one for a customer id must call `startVisit` before it needs to read that customer.
+- A salesperson's dated customer views (Today, This week, From / To) come from their own visits, not `customers.last_visited_at`.
+- A manager may read every follow-up (customer page); Home's Today list stays own + direct team in `listTodayFollowups`.
+- SQL order: run 048 after 047, and again after re-running 002, 008, 020, 021 or 025. Run it on Cloud BEFORE deploying this code: the returning-customer lookup calls the new function.

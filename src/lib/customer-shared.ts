@@ -56,6 +56,11 @@ export const PREFILL_MOBILE_KEY = 'indfurn_prefill_mobile';
 
 export type CustomerMatch = {
   id: string;
+  /**
+   * False = a colleague's customer, found by their exact mobile or GSTIN (048). Only their identity is known here: no visit
+   * count, dates, interests or orders. Starting a visit with them makes them this person's customer too.
+   */
+  own: boolean;
   /** Set when starting a visit would be refused. */
   lock: VisitLock | null;
   matchedBy: 'gstin' | 'mobile';

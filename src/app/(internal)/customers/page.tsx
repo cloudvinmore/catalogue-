@@ -7,13 +7,17 @@ import { SegmentBadge } from '@/components/customer-badges';
 import { groupByMonth, LedgerPanel } from '@/components/ledger';
 import { buttonVariants } from '@/components/ui/button';
 import { requirePermission } from '@/lib/auth/session';
-import { canWorkOrders } from '@/lib/auth/permissions';
+import { canWorkOrders, ownSalesScope } from '@/lib/auth/permissions';
 import { navPlacement } from '@/lib/nav';
 import { getActiveCustomer } from '@/lib/customer-session';
-import { countCustomers, getCustomerDetail, listCustomerRows } from '@/lib/customers';
+import { countCustomers, findReturningCustomer, getCustomerDetail, listCustomerRows } from '@/lib/customers';
+import { gstinCompact, mobileDigits } from '@/lib/search-normalize';
 import { getVisitLocks } from '@/lib/visit-lock';
 import { formatDay, formatDayLong, formatDayRange, istDay, istDayEnd, istDayStart, weekStart } from '@/lib/ist-date';
-import { SEGMENTS, SEGMENT_LABEL, SESSION_BRAND_LABEL, type Segment, type SessionBrand } from '@/lib/customer-shared';
+import { SEGMENTS, SEGMENT_LABEL, SESSION_BRANDS, SESSION_BRAND_LABEL, type Segment, type SessionBrand } from '@/lib/customer-shared';
+import { VisitLockNotice } from '@/components/visit-lock';
+import { AddWithMobileButton } from './add-with-mobile';
+import { QuickStartButton } from './quick-start-button';
 import { readSearch } from '@/lib/search-cookie';
 import { cn, safeNextPath } from '@/lib/utils';
 import { searchCustomers } from './actions';
@@ -94,7 +98,15 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   /** A date pill replaces whatever date, range or queue was on. */
   const viewHref = (patch: Partial<Search>) => href({ date: undefined, from: undefined, to: undefined, incomplete: undefined, show: undefined, ...patch });
 
-  const locks = await getVisitLocks(rows.map((r) => r.id));
+  // A salesperson's list is their own (048). A whole mobile or GSTIN still finds a colleague's customer, as identity only.
+  const ownOnly = ownSalesScope(profile) !== null;
+  const exactMobile = q && /^[+()\d\s-]+$/.test(q) ? mobileDigits(q) : null;
+  const exactGstin = q ? gstinCompact(q) : null;
+  const [locks, lookedUp] = await Promise.all([
+    getVisitLocks(rows.map((r) => r.id)),
+    ownOnly && (exactMobile || exactGstin) ? findReturningCustomer({ mobile: exactMobile ?? undefined, gstin: exactGstin ?? undefined }) : Promise.resolve(null),
+  ]);
+  const elsewhere = lookedUp && !lookedUp.own ? lookedUp : null;
   const inSession = activeCustomer ? { id: activeCustomer.customerId, name: activeCustomer.business_name || activeCustomer.full_name } : null;
   const pills: { id: View; label: string; href: string }[] = [
     { id: 'today', label: `Today (${todayCount})`, href: viewHref({ date: 'today' }) },
@@ -240,7 +252,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           enterKeyHint="search"
           defaultValue={q}
           autoFocus={finding}
-          placeholder="Search by name, firm, mobile, or GSTIN…"
+          placeholder={ownOnly ? 'Search your customers, or enter a 10-digit mobile number to find any returning customer' : 'Search by name, firm, mobile, or GSTIN…'}
           aria-label="Search customers"
           autoComplete="off"
           className="h-12 w-full rounded-full border border-field bg-surface pr-4 pl-11 text-[15px] text-ink shadow-[inset_0_1px_2px_color-mix(in_srgb,var(--shadow-tint)_4%,transparent)] transition-[border-color,box-shadow] duration-200 placeholder:text-muted hover:border-ink/30 focus-visible:border-primary focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_14%,transparent)] focus-visible:outline-none"
@@ -249,6 +261,36 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         {finding ? <input type="hidden" name="find" value="1" /> : null}
         {next ? <input type="hidden" name="next" value={next} /> : null}
       </form>
+
+      {ownOnly ? <p className="-mt-3 px-4 text-xs text-muted sm:hidden">Search your customers, or enter a 10-digit mobile number to find any returning customer.</p> : null}
+
+      {elsewhere ? (
+        <section aria-label="Returning customer" className="flex flex-col gap-4 rounded-card border border-line-strong bg-surface p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="micro text-muted">Returning customer, matched by {elsewhere.matchedBy === 'gstin' ? 'GSTIN' : 'mobile number'}</p>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <h2 className="min-w-0 text-lg font-semibold break-words text-ink">{elsewhere.business_name || elsewhere.full_name}</h2>
+                <SegmentBadge segment={elsewhere.segment} short />
+              </div>
+              <p className="mt-0.5 text-sm text-muted tabular-nums">
+                {elsewhere.business_name ? `${elsewhere.full_name}, ` : ''}
+                {elsewhere.mobile_number}
+              </p>
+            </div>
+            {elsewhere.lock ? null : (
+              <QuickStartButton
+                customerId={elsewhere.id}
+                name={elsewhere.business_name || elsewhere.full_name}
+                attendingName={inSession?.name}
+                next={next}
+                brand={SESSION_BRANDS.find((b) => b === elsewhere.default_brand_view)}
+              />
+            )}
+          </div>
+          {elsewhere.lock ? <VisitLockNotice lock={elsewhere.lock} /> : <p className="text-sm text-muted">Start a new visit to attend them. Their earlier visits and quotations stay with the colleague who made them.</p>}
+        </section>
+      ) : null}
 
       <div className="flex flex-col gap-2.5">
         <div className="flex flex-wrap gap-1.5 sm:gap-2" role="group" aria-label="Last visit">
@@ -273,8 +315,23 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         ) : null}
       </div>
 
-      {rows.length === 0 ? (
-        q ? (
+      {rows.length === 0 && elsewhere ? null : rows.length === 0 ? (
+        q && exactMobile ? (
+          <EmptyState
+            icon={<SearchX />}
+            title="No customer has this mobile number."
+            actions={
+              <>
+                <AddWithMobileButton mobile={exactMobile} next={next} />
+                <Link href={viewHref({ s: undefined })} className={buttonVariants({ variant: 'ghost' })}>
+                  Clear search
+                </Link>
+              </>
+            }
+          >
+            The number carries over to the new form.
+          </EmptyState>
+        ) : q ? (
           <EmptyState
             icon={<SearchX />}
             title={`No customer found for “${q}”.`}

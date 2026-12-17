@@ -812,3 +812,13 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Top-bar Search is the icon alone at every size (44px, `aria-label` / `title` "Search")
 - [x] Smoke assertions updated for the new landing rule (smoke itself not run: cloud-first)
 - [ ] Try one real sign-in per door on the deployed app (not done here: no credentials entered)
+
+## Salesperson own-only orders and customers (048)
+- [x] Migration 048 with mirrors in 001 / 002 and the Cloud bundle regenerated
+- [x] Orders list, order page, quotation PDF and order actions scoped to `created_by` for sales; owner and managers unchanged
+- [x] Customer lists, search, customer page, visits and follow-ups scoped; exact mobile / GSTIN finds a colleague's customer as identity only
+- [x] New UI pieces checked at 375 and 768px with the app's styles and sample data (signed-in pages not opened: no credentials entered)
+- [ ] Owner: paste 048 in the Cloud SQL Editor (before deploying this code) and read the check row
+- [ ] Tester, on Cloud: as salesperson A and B: B cannot see A's orders, quotation PDF address, visits or follow-ups; B finds A's customer by mobile and starts a visit
+- [ ] Tester, on Cloud: hand a visit from A to B; B sees that visit; owner and a manager still see all orders and customers
+- [ ] Tester, on Cloud: an INDFURN Team and a Digital Marketing login still open no orders, customers or prices

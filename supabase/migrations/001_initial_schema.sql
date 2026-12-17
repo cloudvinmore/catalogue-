@@ -12919,3 +12919,8 @@ alter table public.user_notifications add constraint user_notifications_kind_che
   kind in ('COMPLAINT_NEW','COMPLAINT_INSPECTED','COMPLAINT_DECIDED','COMPLAINT_PICKED_UP','DEALER_APPROVED','COMPLAINT_ASSIGNED','OPS_TASK_NEW',
            'RETURN_PICKED_UP','RETURN_TRIAGE_READY','RETURN_SLA_ESCALATED','CREDIT_NOTE_NEEDED','CREDIT_NOTE_DONE'));
 -- <<< 047:schema
+
+-- >>> 048:schema
+create index if not exists customer_visits_handed_from_idx
+  on public.customer_visits (handed_over_from) where handed_over_from is not null;
+-- <<< 048:schema

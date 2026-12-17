@@ -1,4 +1,6 @@
 import 'server-only';
+import { ownSalesScope } from '@/lib/auth/permissions';
+import { getSessionProfile } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 import { todayIstDate, type FollowupRow, type FollowupStatus } from '@/lib/followups-shared';
 import type { Segment } from '@/lib/customer-shared';
@@ -49,25 +51,29 @@ const SELECT_COLS =
 
 /**
  * Open follow-ups due today or overdue (IST), plus upcoming count.
- * Scoped automatically by RLS: Sales -> own; Managers -> own + direct team; Owner -> all; Warehouse/Graphics -> 0 rows.
+ * Sales -> own; Managers -> own + direct team; Owner -> all; anyone else -> 0 rows (RLS). A manager may READ every follow-up
+ * since 048 (the customer page), so their Home list is cut to their team here.
  */
 export async function listTodayFollowups(): Promise<{ due: FollowupRow[]; upcomingCount: number }> {
-  const supabase = await createClient();
+  const [supabase, profile] = await Promise.all([createClient(), getSessionProfile()]);
   const today = todayIstDate();
+  let assignees: string[] | null = null;
+  if (profile && profile.role !== 'super_admin') {
+    assignees = [profile.id];
+    if (profile.role === 'manager') {
+      const { data: team } = await supabase.from('profiles').select('id').eq('manager_id', profile.id);
+      assignees.push(...(team ?? []).map((t) => t.id as string));
+    }
+  }
+  let dueQuery = supabase.from('customer_followups').select(SELECT_COLS).eq('status', 'OPEN').lte('due_date', today);
+  let laterQuery = supabase.from('customer_followups').select('id', { count: 'exact', head: true }).eq('status', 'OPEN').gt('due_date', today);
+  if (assignees) {
+    dueQuery = dueQuery.in('assigned_to', assignees);
+    laterQuery = laterQuery.in('assigned_to', assignees);
+  }
   const [{ data, error }, { count }] = await Promise.all([
-    supabase
-      .from('customer_followups')
-      .select(SELECT_COLS)
-      .eq('status', 'OPEN')
-      .lte('due_date', today)
-      .order('due_date', { ascending: true })
-      .order('created_at', { ascending: true })
-      .limit(25),
-    supabase
-      .from('customer_followups')
-      .select('id', { count: 'exact', head: true })
-      .eq('status', 'OPEN')
-      .gt('due_date', today),
+    dueQuery.order('due_date', { ascending: true }).order('created_at', { ascending: true }).limit(25),
+    laterQuery,
   ]);
   if (error) return { due: [], upcomingCount: 0 };
   return { due: mapRows((data ?? []) as unknown as RawRow[]), upcomingCount: count ?? 0 };
@@ -75,11 +81,11 @@ export async function listTodayFollowups(): Promise<{ due: FollowupRow[]; upcomi
 
 /** All visible follow-ups for one customer (open items first, then completed/dismissed). */
 export async function listCustomerFollowups(customerId: string): Promise<FollowupRow[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from('customer_followups')
-    .select(SELECT_COLS)
-    .eq('customer_id', customerId)
+  const [supabase, profile] = await Promise.all([createClient(), getSessionProfile()]);
+  const scope = ownSalesScope(profile);
+  let query = supabase.from('customer_followups').select(SELECT_COLS).eq('customer_id', customerId);
+  if (scope) query = query.eq('assigned_to', scope);
+  const { data, error } = await query
     .order('due_date', { ascending: true })
     .order('created_at', { ascending: false })
     .limit(20);

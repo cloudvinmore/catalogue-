@@ -633,3 +633,22 @@ Complaint stages 4 and 5. Run after 046, as one query. Run it again after re-run
 | `get_complaint_voucher_data(p_complaint_id)` | new: ticket, firm, item, SKU, qty, decision, charge mode, driver, vehicle. Dealer approvers, or a dispatch / service holder with a task on the ticket; null when there is nothing to hand over |
 | `get_complaint_internal` | adds `received_at`, `credit_note_ref` |
 | `user_notifications_kind_check` | adds `RETURN_PICKED_UP`, `RETURN_TRIAGE_READY`, `RETURN_SLA_ESCALATED`, `CREDIT_NOTE_NEEDED`, `CREDIT_NOTE_DONE` |
+
+## 048_sales_own_orders_customers_scope.sql
+
+A salesperson reads their own orders and customers; `super_admin` and `manager` are unchanged.
+
+| Object | Change |
+|---|---|
+| `app.sees_all_sales_data()` | new: true for an active `super_admin` or `manager` |
+| `app.my_customer_ids()` | new, security definer: ids of customers the caller created, is assigned, attended or handed over, quoted, or has a follow-up for |
+| `customers` | select and update policies add: sees all, or `created_by` / `assigned_salesman_id` is the caller, or id in `my_customer_ids()`. Insert and delete unchanged |
+| `customer_visits` | select, insert, update policies add: sees all, or `handled_by` is the caller. New partial index on `handed_over_from` |
+| `orders_quotes` | select, insert, update policies add: sees all, or `created_by` is the caller (insert and update also need a readable `customer_id`) |
+| `order_items`, `payment_links`, `order_payments` | policies follow the parent order's `created_by` |
+| `*_verify_select` (5 policies from 021) | dropped: they read everything on a flag retired in 028 |
+| `customer_followups` | new `followups_manager_select` (managers read all); new restrictive insert / update policies: a salesperson only for a customer they can read |
+| `lookup_customer_by_mobile_or_gstin(p_mobile, p_gstin)` | new, security definer, `manage_customers` + registered session: exact match only, GSTIN first, at most 5 rows of `id, full_name, business_name, mobile_number, segment, default_brand, profile_complete, gst_status` |
+| `request_discount_approval` | a salesperson may only ask for their own order |
+
+Run after 047, and again after re-running 002, 008, 020, 021 or 025.

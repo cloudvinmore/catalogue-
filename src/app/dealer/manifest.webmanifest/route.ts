@@ -1,12 +1,12 @@
 /**
  * Dealer app manifest, served at /dealer/manifest.webmanifest and linked only by the dealer layouts. Its own id and scope
- * make it a separate home-screen app, "INDFURN Partner" (short label "INDFURN"), with the coral Partner icons (`npm run icons`).
+ * make it a separate home-screen app, "indfurn partner" (short label "indfurn"), with the coral Partner icons (`npm run icons`).
  * Never change `id`: installed apps are matched by it.
  */
 const DEALER_MANIFEST = {
   id: '/dealer',
-  name: 'INDFURN Partner',
-  short_name: 'INDFURN',
+  name: 'indfurn partner',
+  short_name: 'indfurn',
   description: 'INDFURN furniture catalogue',
   start_url: '/dealer/login',
   scope: '/dealer',

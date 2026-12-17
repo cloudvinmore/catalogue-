@@ -1,7 +1,8 @@
 import 'server-only';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { effectivePermissions } from '@/lib/auth/permissions';
+import { effectivePermissions, ownSalesScope } from '@/lib/auth/permissions';
+import { getSessionProfile } from '@/lib/auth/session';
 import { getVisitLocks } from '@/lib/visit-lock';
 import { sanitizeSearch, signPrivatePaths } from '@/lib/products';
 import { normalizePhone } from '@/lib/validation/employee';
@@ -33,32 +34,90 @@ async function history(supabase: Supabase, customerId: string) {
   return { categories: top, products: (names ?? []) as { id: string; name: string }[], drafts: count ?? 0 };
 }
 
+export type CustomerIdentity = {
+  id: string;
+  full_name: string;
+  business_name: string | null;
+  mobile_number: string;
+  segment: Segment;
+  default_brand: BrandView;
+  profile_complete: boolean;
+  gst_status: HealthStatus;
+};
+
+/**
+ * Who holds this exact mobile or GSTIN, across every salesperson (048): identity only, through the database function, since
+ * RLS shows a salesperson their own customers alone. Null = the function could not be asked.
+ */
+export async function lookupCustomerIdentities(input: { mobile?: string; gstin?: string }): Promise<CustomerIdentity[] | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('lookup_customer_by_mobile_or_gstin', { p_mobile: input.mobile ?? null, p_gstin: input.gstin ?? null });
+  if (error) {
+    console.error('[customers] exact lookup', error.message);
+    return null;
+  }
+  return (data ?? []) as CustomerIdentity[];
+}
+
 /**
  * Returning-visitor lookup in strict priority order: GSTIN first (partners/staff of one dealership visit on different
- * days), then the 10-digit mobile. Runs as the caller, so RLS keeps it sales/admin only.
+ * days), then the 10-digit mobile. A customer this person may read comes with their history; anyone else's comes as
+ * identity only (`own: false`).
  */
 export async function findReturningCustomer(input: { gstin?: string; mobile?: string }): Promise<CustomerMatch | null> {
-  const supabase = await createClient();
   const gstin = (input.gstin ?? '').trim().toUpperCase();
   const mobile = normalizePhone((input.mobile ?? '').trim());
+  const byGstin = GSTIN_RE.test(gstin);
+  const byMobile = /^[6-9][0-9]{9}$/.test(mobile);
+  if (!byGstin && !byMobile) return null;
 
-  let row: Record<string, unknown> | null = null;
   let matchedBy: 'gstin' | 'mobile' = 'gstin';
-  if (GSTIN_RE.test(gstin)) {
-    const { data } = await supabase.from('customers').select(MATCH_COLS).eq('gstin', gstin).maybeSingle();
-    row = data;
-  }
-  if (!row && /^[6-9][0-9]{9}$/.test(mobile)) {
-    const { data } = await supabase.from('customers').select(MATCH_COLS).eq('mobile_number', mobile).order('last_visited_at', { ascending: false }).limit(1).maybeSingle();
-    row = data;
+  let found = byGstin ? await lookupCustomerIdentities({ gstin }) : [];
+  if (!found?.length && byMobile) {
     matchedBy = 'mobile';
+    found = await lookupCustomerIdentities({ mobile });
   }
-  if (!row) return null;
+  if (!found?.length) return null;
 
-  const [h, drafts, locks] = await Promise.all([history(supabase, row.id as string), openDraftIds([row.id as string]), getVisitLocks([row.id as string])]);
+  const supabase = await createClient();
+  const { data: row } = await supabase
+    .from('customers')
+    .select(MATCH_COLS)
+    .in('id', found.map((f) => f.id))
+    .order('last_visited_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (!row) {
+    const other = found[0];
+    const locks = await getVisitLocks([other.id]);
+    return {
+      id: other.id,
+      own: false,
+      lock: locks.get(other.id) ?? null,
+      matchedBy,
+      full_name: other.full_name,
+      business_name: other.business_name,
+      mobile_number: other.mobile_number,
+      gstin: matchedBy === 'gstin' ? gstin : null,
+      segment: other.segment,
+      gst_health_status: other.gst_status,
+      visit_count: 0,
+      last_visited_at: '',
+      default_brand_view: other.default_brand,
+      interested_categories: [],
+      interested_products: [],
+      draft_count: 0,
+      openDraftId: null,
+    };
+  }
+
+  const id = row.id as string;
+  const [h, drafts, locks] = await Promise.all([history(supabase, id), openDraftIds([id]), getVisitLocks([id])]);
   return {
-    id: row.id as string,
-    lock: locks.get(row.id as string) ?? null,
+    id,
+    own: true,
+    lock: locks.get(id) ?? null,
     matchedBy,
     full_name: row.full_name as string,
     business_name: (row.business_name as string | null) ?? null,
@@ -72,7 +131,7 @@ export async function findReturningCustomer(input: { gstin?: string; mobile?: st
     interested_categories: h.categories,
     interested_products: h.products,
     draft_count: h.drafts,
-    openDraftId: drafts.get(row.id as string) ?? null,
+    openDraftId: drafts.get(id) ?? null,
   };
 }
 
@@ -150,8 +209,35 @@ export type CustomerListItem = {
 
 export type CustomerFilters = { q?: string; segment?: string; /** Last visit on or after / before (ISO instants). */ since?: string; until?: string; incomplete?: boolean };
 
+/**
+ * A salesperson's dates are their own (048): `last_visited_at` moves when a colleague attends the customer, so a dated view
+ * is the customers they attended in it, plus those created by or assigned to them in it. Null = filter as usual.
+ */
+async function ownIdsInWindow(supabase: Supabase, opts: CustomerFilters): Promise<string[] | null> {
+  if (!opts.since && !opts.until) return null;
+  const scope = ownSalesScope(await getSessionProfile());
+  if (!scope) return null;
+  let visits = supabase.from('customer_visits').select('customer_id').eq('handled_by', scope);
+  let created = supabase.from('customers').select('id').or(`created_by.eq.${scope},assigned_salesman_id.eq.${scope}`);
+  if (opts.since) {
+    visits = visits.gte('visited_at', opts.since);
+    created = created.gte('created_at', opts.since);
+  }
+  if (opts.until) {
+    visits = visits.lt('visited_at', opts.until);
+    created = created.lt('created_at', opts.until);
+  }
+  const [v, c] = await Promise.all([visits.order('visited_at', { ascending: false }).limit(1000), created.order('created_at', { ascending: false }).limit(MAX_WINDOW_IDS)]);
+  if (v.error) throw new Error(v.error.message);
+  if (c.error) throw new Error(c.error.message);
+  const ids = new Set<string>([...(v.data ?? []).map((r) => r.customer_id as string), ...(c.data ?? []).map((r) => r.id as string)]);
+  return [...ids].slice(0, MAX_WINDOW_IDS); // the ids travel in the request URL
+}
+
+const MAX_WINDOW_IDS = 400;
+
 /** One query builder for the list, its rows and the count, so a filter pill's number always matches what tapping it shows. */
-function customerQuery(supabase: Supabase, columns: string, opts: CustomerFilters, head?: { count: 'exact'; head: true }) {
+function customerQuery(supabase: Supabase, columns: string, opts: CustomerFilters, windowIds: string[] | null, head?: { count: 'exact'; head: true }) {
   let query = supabase.from('customers').select(columns, head);
   const term = sanitizeSearch(opts.q);
   if (term) {
@@ -163,15 +249,19 @@ function customerQuery(supabase: Supabase, columns: string, opts: CustomerFilter
     query = query.or(parts.join(','));
   }
   if (opts.segment && ['B2B_REGISTERED', 'B2B_UNREGISTERED', 'RETAIL', 'ARCHITECT_DESIGNER'].includes(opts.segment)) query = query.eq('segment', opts.segment as Segment);
-  if (opts.since) query = query.gte('last_visited_at', opts.since);
-  if (opts.until) query = query.lt('last_visited_at', opts.until);
+  if (windowIds) {
+    query = query.in('id', windowIds);
+  } else {
+    if (opts.since) query = query.gte('last_visited_at', opts.since);
+    if (opts.until) query = query.lt('last_visited_at', opts.until);
+  }
   if (opts.incomplete) query = query.eq('profile_complete', false);
   return query;
 }
 
 export async function listCustomers(opts: CustomerFilters & { limit: number }): Promise<{ rows: CustomerListItem[]; hasMore: boolean }> {
   const supabase = await createClient();
-  const { data, error } = await customerQuery(supabase, 'id, full_name, business_name, mobile_number, gstin, segment, gst_health_status, visit_count, last_visited_at', opts)
+  const { data, error } = await customerQuery(supabase, 'id, full_name, business_name, mobile_number, gstin, segment, gst_health_status, visit_count, last_visited_at', opts, await ownIdsInWindow(supabase, opts))
     .order('last_visited_at', { ascending: false })
     .limit(opts.limit + 1);
   if (error) throw new Error(error.message);
@@ -197,7 +287,7 @@ export type CustomerRow = {
 export async function listCustomerRows(opts: CustomerFilters & { limit: number }): Promise<{ rows: CustomerRow[]; hasMore: boolean }> {
   const supabase = await createClient();
   const columns = 'id, full_name, business_name, mobile_number, whatsapp_number, segment, profile_complete, visit_count, last_visited_at, visits:customer_visits(visited_at, channel, brand_presented)';
-  const { data, error } = await customerQuery(supabase, columns, opts)
+  const { data, error } = await customerQuery(supabase, columns, opts, await ownIdsInWindow(supabase, opts))
     .order('last_visited_at', { ascending: false })
     .order('visited_at', { referencedTable: 'visits', ascending: false })
     .limit(1, { referencedTable: 'visits' })
@@ -209,7 +299,7 @@ export async function listCustomerRows(opts: CustomerFilters & { limit: number }
 
 export async function countCustomers(opts: CustomerFilters): Promise<number> {
   const supabase = await createClient();
-  const { count, error } = await customerQuery(supabase, 'id', opts, { count: 'exact', head: true });
+  const { count, error } = await customerQuery(supabase, 'id', opts, await ownIdsInWindow(supabase, opts), { count: 'exact', head: true });
   if (error) throw new Error(error.message);
   return count ?? 0;
 }
@@ -241,9 +331,17 @@ export async function getCustomerDetail(id: string) {
     .maybeSingle();
   if (!c) return null;
 
+  // RLS already scopes both; a salesperson's reads say so as well (048).
+  const scope = ownSalesScope(await getSessionProfile());
+  let visitQuery = supabase.from('customer_visits').select('id, visited_at, event_tag, brand_presented, channel, interested_categories, interested_product_ids, handler:profiles!handled_by(full_name)').eq('customer_id', id);
+  let orderQuery = supabase.from('orders_quotes').select('id, doc_type, doc_number, status, grand_total, created_at').eq('customer_id', id);
+  if (scope) {
+    visitQuery = visitQuery.eq('handled_by', scope);
+    orderQuery = orderQuery.eq('created_by', scope);
+  }
   const [{ data: visits }, { data: drafts }] = await Promise.all([
-    supabase.from('customer_visits').select('id, visited_at, event_tag, brand_presented, channel, interested_categories, interested_product_ids, handler:profiles!handled_by(full_name)').eq('customer_id', id).order('visited_at', { ascending: false }).limit(50),
-    supabase.from('orders_quotes').select('id, doc_type, doc_number, status, grand_total, created_at').eq('customer_id', id).order('created_at', { ascending: false }).limit(20),
+    visitQuery.order('visited_at', { ascending: false }).limit(50),
+    orderQuery.order('created_at', { ascending: false }).limit(20),
   ]);
 
   const productIds = [...new Set((visits ?? []).flatMap((v) => v.interested_product_ids ?? []))];

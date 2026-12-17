@@ -7,7 +7,7 @@ import { authorizePermission, requirePermission, requireSession } from '@/lib/au
 import { canReleaseVisit, sharesOwnCard } from '@/lib/auth/permissions';
 import { cookies } from 'next/headers';
 import { activateVisit, deactivateVisit, getActiveCustomer } from '@/lib/customer-session';
-import { findReturningCustomer, listSalesExecutives } from '@/lib/customers';
+import { findReturningCustomer, listSalesExecutives, lookupCustomerIdentities } from '@/lib/customers';
 import { closeVisit, startVisit } from '@/lib/visit-lock';
 import { getGstProfile } from '@/lib/gst/adapter';
 import { saveSearch } from '@/lib/search-cookie';
@@ -81,6 +81,7 @@ export async function createCustomerAndStartVisit(input: unknown, next?: string)
     return {
       ok: false,
       existingId: existing.id,
+      // A colleague's customer is named too: the person just typed their exact number (048).
       error: existing.matchedBy === 'gstin' ? `This GSTIN is already saved for ${existing.full_name}. Start a new visit for them instead.` : `This mobile number is already saved for ${existing.full_name}. Start a new visit for them instead.`,
     };
   }
@@ -140,13 +141,18 @@ export async function startCustomerSession(
   if (!auth.ok) return auth;
   if (!uuid.safeParse(customerId).success) return { ok: false, error: 'Unknown customer.' };
   const supabase = await createClient();
-  const { data: customer } = await supabase.from('customers').select('id, segment, default_brand_view').eq('id', customerId).maybeSingle();
-  if (!customer) return { ok: false, error: 'Customer not found.' };
-  const asked = brand && SESSION_BRANDS.includes(brand) ? brand : (customer.default_brand_view as SessionBrand);
-  const use: SessionBrand = SESSION_BRANDS.includes(asked) ? asked : 'BOTH'; // an older saved value outside the list shows everything
+  // Null for a colleague's customer found by their exact number (048): RLS opens the row once the visit below is this person's.
+  const { data: known } = await supabase.from('customers').select('id, segment, default_brand_view').eq('id', customerId).maybeSingle();
+  const asked = brand && SESSION_BRANDS.includes(brand) ? brand : (known?.default_brand_view as SessionBrand | undefined);
+  const use: SessionBrand = asked && SESSION_BRANDS.includes(asked) ? asked : 'BOTH'; // an older saved value outside the list shows everything
   const channel = z.enum(VISIT_CHANNELS).catch('SHOWROOM').parse(opts.channel);
   const visit = await startVisit(supabase, customerId, use, channel);
   if (!visit.ok) return visit;
+  const customer = known ?? (await supabase.from('customers').select('id, segment').eq('id', customerId).maybeSingle()).data;
+  if (!customer) {
+    await closeVisit(visit.visitId);
+    return { ok: false, error: 'Customer not found.' };
+  }
   await activateVisit(customerId, visit.visitId, visit.brand, customer.segment as Segment);
   revalidatePath('/', 'layout');
   return { ok: true, data: { redirect: safeNextPath(opts.next, '/catalogue') } };
@@ -311,7 +317,7 @@ export async function completeCustomerProfile(customerId: string, input: unknown
     .select('id');
   if (error?.code === '23505') {
     const other = await findReturningCustomer({ gstin });
-    return { ok: false, error: `This GSTIN belongs to ${other?.business_name || other?.full_name || 'another customer'}.`, existingId: other?.id };
+    return { ok: false, error: `This GSTIN belongs to ${other?.business_name || other?.full_name || 'another customer'}.`, existingId: other?.own ? other.id : undefined };
   }
   if (error || !updated?.length) return { ok: false, error: 'Could not save the profile. Try again.' };
   revalidatePath(`/customers/${customerId}`);
@@ -333,8 +339,14 @@ export async function updateCustomerDetails(customerId: string, input: unknown):
   if (!customer) return { ok: false, error: 'Customer not found.' };
 
   if (f.mobile_number !== customer.mobile_number) {
-    const { data: other } = await supabase.from('customers').select('id, full_name').eq('mobile_number', f.mobile_number).neq('id', customerId).limit(1).maybeSingle();
-    if (other) return { ok: false, error: `This mobile number is already saved for ${other.full_name}.`, existingId: other.id as string };
+    const holders = await lookupCustomerIdentities({ mobile: f.mobile_number });
+    if (!holders) return { ok: false, error: 'Could not check that mobile number. Try again.' };
+    const other = holders.find((h) => h.id !== customerId);
+    if (other) {
+      // Only link to them when this person may open them (048).
+      const { data: visible } = await supabase.from('customers').select('id').eq('id', other.id).maybeSingle();
+      return { ok: false, error: `This mobile number is already saved for ${other.full_name}.`, existingId: visible ? other.id : undefined };
+    }
   }
 
   const takesGstin = customer.segment === 'B2B_REGISTERED' || customer.segment === 'ARCHITECT_DESIGNER';
@@ -370,7 +382,7 @@ export async function updateCustomerDetails(customerId: string, input: unknown):
     .select('id');
   if (error?.code === '23505') {
     const other = await findReturningCustomer({ gstin: f.gstin });
-    return { ok: false, error: `This GSTIN belongs to ${other?.business_name || other?.full_name || 'another customer'}.`, existingId: other?.id };
+    return { ok: false, error: `This GSTIN belongs to ${other?.business_name || other?.full_name || 'another customer'}.`, existingId: other?.own ? other.id : undefined };
   }
   if (error || !updated?.length) return { ok: false, error: 'Could not save the details. Try again.' };
   revalidatePath('/', 'layout'); // the customer strip shows the name on every screen
