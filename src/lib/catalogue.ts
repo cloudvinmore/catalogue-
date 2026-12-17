@@ -15,6 +15,7 @@ import { round2 } from '@/lib/money';
 import { sanitizeSearch, signImagePaths } from '@/lib/products';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { alternateSearch, searchFilter } from '@/lib/search-normalize';
+import { cachedPool, closestIds, type FuzzyCandidate } from '@/lib/fuzzy-match';
 import {
   BRAND_COOKIE,
   DEFAULT_BRAND_VIEW,
@@ -448,11 +449,31 @@ export async function getProductDetail(viewer: Viewer, productId: string): Promi
 type HitRow = { id: string; sku_code: string; name: string; brand: Brand };
 
 /**
+ * Ids of the products closest to a term `searchProducts` found nothing for. The pool is the price-free view, read with this
+ * person's session and cut to `brands` (the visit's or Present mode's lock). Pass the ids back as `searchProducts(…, { ids })`.
+ */
+export async function closestProductIds(userId: string, term: string, limit: number, brands: Brand[] | null): Promise<string[]> {
+  const t = sanitizeSearch(term);
+  if (t.length < 3) return [];
+  const pool = await cachedPool(`staff:${userId}:${brands ? brands.join(',') : 'all'}`, async () => {
+    let q = (await createClient()).from('products_public').select('id, sku_code, name, brand, categories');
+    if (brands) q = q.in('brand', brands);
+    const { data, error } = await q.limit(1000);
+    return error ? null : ((data ?? []) as FuzzyCandidate[]);
+  });
+  return closestIds(t, pool, limit);
+}
+
+/**
  * Top-bar suggestions and the claim picker. Price-free for every role. Every word must match (name, SKU, colour SKU, colour
  * name, category, tag); when nothing does, a typo-tolerant pass runs (search_products_fuzzy: "Stanly" finds Stanley).
  * `colours: true` adds each hit's active colours (SKU, name, swatch, photo) so the claim form can pick one without a sticker.
  */
-export async function searchProducts(term: string, limit = 8, opts: { colours?: boolean; /** Only these brands (Present mode's locked pool). */ brands?: Brand[] } = {}): Promise<SearchHit[]> {
+export async function searchProducts(
+  term: string,
+  limit = 8,
+  opts: { colours?: boolean; /** Only these brands (Present mode's locked pool). */ brands?: Brand[]; /** Skip matching and load these (from `closestProductIds`), in this order. */ ids?: string[] } = {},
+): Promise<SearchHit[]> {
   let t = sanitizeSearch(term);
   if (t.length < 2) return [];
   const supabase = await createClient();
@@ -470,8 +491,14 @@ export async function searchProducts(term: string, limit = 8, opts: { colours?: 
       .limit(limit);
     return { matches: found, rows: (data ?? []) as HitRow[] };
   };
-  let { matches, rows } = await find(t);
-  const alt = !rows.length ? alternateSearch(t) : null;
+  const byId = async (ids: string[]) => {
+    let q = supabase.from('products_public').select('id, sku_code, name, brand').in('id', ids);
+    if (opts.brands) q = q.in('brand', opts.brands);
+    const { data } = await q;
+    return { matches: [] as Awaited<ReturnType<typeof variantMatches>>, rows: ((data ?? []) as HitRow[]).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)) };
+  };
+  let { matches, rows } = opts.ids ? await byId(opts.ids) : await find(t);
+  const alt = !rows.length && !opts.ids ? alternateSearch(t) : null;
   if (alt) {
     const second = await find(alt);
     if (second.rows.length) {
@@ -480,7 +507,7 @@ export async function searchProducts(term: string, limit = 8, opts: { colours?: 
       t = alt;
     }
   }
-  if (!rows.length && t.length >= 3) {
+  if (!rows.length && !opts.ids && t.length >= 3) {
     // The function has no brand argument: with a locked pool ask for its maximum (20) and keep only the pool's own.
     const { data: fuzzy } = await supabase.rpc('search_products_fuzzy', { p_term: t, p_limit: opts.brands ? 20 : limit });
     rows = ((fuzzy ?? []) as HitRow[])

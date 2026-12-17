@@ -117,8 +117,8 @@ const Decision = z.discriminatedUnion('outcome', [
       creditRequired: z.boolean(),
       ...overrides,
     })
-    .refine((v) => v.decision !== 'REPAIR_SERVICE' || v.serviceMode, 'Pick on site or off site.')
-    .refine((v) => (v.decision !== 'REPAIR_SERVICE' && v.decision !== 'SPARE_SUPPLY') || v.chargeMode, 'Pick paid or free of charge.'),
+    .refine((v) => v.decision !== 'REPAIR_SERVICE' || v.serviceMode, 'Pick On-site or Off-site.')
+    .refine((v) => (v.decision !== 'REPAIR_SERVICE' && v.decision !== 'SPARE_SUPPLY') || v.chargeMode, 'Pick FOC (Free of Charge) or Paid.'),
   z.object({ id, outcome: z.literal('REJECT'), message, ...overrides }),
 ]);
 export async function decideComplaint(input: z.input<typeof Decision>): Promise<ActionResult> {

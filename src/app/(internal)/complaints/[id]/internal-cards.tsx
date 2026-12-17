@@ -32,18 +32,18 @@ export function InspectionSummary({ inspection, photos }: { inspection: NonNulla
         <p className="text-xs font-semibold text-muted">Recommendation</p>
         <p className="mt-0.5 text-[15px] font-semibold">{RECOMMENDATION_LABEL[inspection.recommendation]}</p>
         <p className="mt-1 text-xs text-muted">
-          {inspection.inspector_name ?? 'Inspector'}, {complaintStamp(inspection.created_at)}
+          {inspection.inspector_name ?? 'Assessed by staff'}, {complaintStamp(inspection.created_at)}
         </p>
       </div>
       <Facts
         rows={[
           ['Priority', PRIORITY_LABEL[inspection.priority]],
-          ['Service location', inspection.service_location ? SERVICE_LOCATION_LABEL[inspection.service_location] : null],
+          ['Location', inspection.service_location ? SERVICE_LOCATION_LABEL[inspection.service_location] : null],
           ['Estimated cost', inspection.estimated_cost !== null ? formatINR(inspection.estimated_cost) : null],
         ]}
       />
       {inspection.notes ? <p className="text-sm leading-relaxed break-words whitespace-pre-line">{inspection.notes}</p> : null}
-      {photos.length ? <PhotoGallery key={photos.map((p) => p.path).join('|')} urls={photos.map((p) => p.url)} alt="inspection photo" /> : null}
+      {photos.length ? <PhotoGallery key={photos.map((p) => p.path).join('|')} urls={photos.map((p) => p.url)} alt="assessment photo" /> : null}
     </>
   );
 }
@@ -68,8 +68,8 @@ const TASK_LABEL: Record<string, string> = {
   REPLACEMENT_DELIVERY: 'Deliver the replacement',
   SPARE_DELIVERY: 'Deliver the spare part',
   PART_ID: 'Identify the part',
-  REPAIR: 'Repair or service',
-  GUIDANCE: 'Technical guidance',
+  REPAIR: 'Repair & Service',
+  GUIDANCE: 'Technical Guidance',
   COORDINATE: 'Coordination only',
   RECEIVE: 'Check in the return',
   TRIAGE: 'Confirm the return',
@@ -84,7 +84,7 @@ export function OfficeSummary({ office, tasks }: { office: NonNullable<Complaint
         rows={[
           ['Decided', `${office.decided_by_name ? `${office.decided_by_name}, ` : ''}${complaintStamp(office.decided_at)}`],
           ['Priority', PRIORITY_LABEL[office.priority]],
-          ['Service location', office.service_location ? SERVICE_LOCATION_LABEL[office.service_location] : null],
+          ['Location', office.service_location ? SERVICE_LOCATION_LABEL[office.service_location] : null],
           ['Approved cost', office.approved_cost !== null ? formatINR(office.approved_cost) : null],
           ['Credit note', office.credit_required ? 'Needed' : 'Not needed'],
         ]}

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { searchDealerProducts } from '@/lib/dealer/catalogue';
+import { closestDealerProductIds, searchDealerProducts } from '@/lib/dealer/catalogue';
 import { authorizeDealerViewer } from '@/lib/dealer/viewer';
 import { rateLimit } from '@/lib/rate-limit';
 
@@ -16,5 +16,15 @@ export async function GET(req: NextRequest) {
   if (!limited.ok) return NextResponse.json({ hits: [] }, { status: 429, headers });
 
   const q = (req.nextUrl.searchParams.get('q') ?? '').slice(0, 60);
-  return NextResponse.json({ hits: await searchDealerProducts(q) }, { headers });
+  let hits = await searchDealerProducts(q);
+  // Nothing at all: the closest spellings in this firm's catalogue. `closest` tells the screen to say so (and never to auto-pick one).
+  let closest = false;
+  if (!hits.length) {
+    const ids = await closestDealerProductIds(auth.profileId, q);
+    if (ids.length) {
+      hits = await searchDealerProducts(q, 8, ids);
+      closest = hits.length > 0;
+    }
+  }
+  return NextResponse.json({ hits, ...(closest ? { closest } : {}) }, { headers });
 }

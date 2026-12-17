@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { authorizePermission } from '@/lib/auth/session';
-import { getViewer, lockedBrands, searchProducts } from '@/lib/catalogue';
+import { closestProductIds, getViewer, lockedBrands, searchProducts } from '@/lib/catalogue';
 import { rateLimit } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
@@ -20,6 +20,16 @@ export async function GET(req: NextRequest) {
 
   const brands = lockedBrands(await getViewer());
   const q = (req.nextUrl.searchParams.get('q') ?? '').slice(0, 60);
-  const hits = await searchProducts(q, 8, { colours: !brands && req.nextUrl.searchParams.get('colours') === '1', ...(brands ? { brands } : {}) });
-  return NextResponse.json({ hits }, { headers: { 'Cache-Control': 'private, no-store' } });
+  const opts = { colours: !brands && req.nextUrl.searchParams.get('colours') === '1', ...(brands ? { brands } : {}) };
+  let hits = await searchProducts(q, 8, opts);
+  // Nothing at all: the closest spellings, from the same brands. `closest` tells the screen to say so (and never to auto-open one).
+  let closest = false;
+  if (!hits.length) {
+    const ids = await closestProductIds(auth.profile.id, q, 8, brands ?? null);
+    if (ids.length) {
+      hits = await searchProducts(q, 8, { ...opts, ids });
+      closest = hits.length > 0;
+    }
+  }
+  return NextResponse.json({ hits, ...(closest ? { closest } : {}) }, { headers: { 'Cache-Control': 'private, no-store' } });
 }

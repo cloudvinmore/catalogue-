@@ -19,7 +19,7 @@ import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
 import { GSTIN_RE, MOCK_TEST_GSTINS, type GstVerifyResult } from '@/lib/gst/types';
 import { SEGMENT_LABEL, SEGMENT_PRICE_NOTE, SEGMENTS, SESSION_BRAND_LABEL, SESSION_BRANDS, isB2B, PREFILL_MOBILE_KEY, type CustomerMatch, type Segment, type SessionBrand, type VisitChannel, type VisitLock } from '@/lib/customer-shared';
 import { normalizePhone } from '@/lib/validation/employee';
-import { onboardingSchema, quickCustomerSchema } from '@/lib/validation/customer';
+import { gstinField, onboardingSchema, quickCustomerSchema, requiredMobile } from '@/lib/validation/customer';
 import { cn } from '@/lib/utils';
 import { createCustomerAndStartVisit, startCustomerSession } from '../actions';
 
@@ -93,8 +93,20 @@ export function OnboardingForm({
   const cards = useVisitingCards(userId, setError);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const formRef = useRef<HTMLDivElement>(null);
+  /** Fields that were left with a valid value: they show a green check until they are edited again. */
+  const [fieldOk, setFieldOk] = useState<Record<string, boolean>>({});
   /** Clear one field's message the moment it is edited. */
-  const fix = (k: string) => setFieldErrors((f) => (f[k] ? { ...f, [k]: '' } : f));
+  const fix = (k: string) => {
+    setFieldErrors((f) => (f[k] ? { ...f, [k]: '' } : f));
+    setFieldOk((f) => (f[k] ? { ...f, [k]: false } : f));
+  };
+  /** Check one field as it is left, with the same rule Save uses. An empty box says nothing until Save asks for it. */
+  const check = (k: string, value: string) => {
+    if (!value.trim()) return;
+    const result = (k === 'gstin' ? gstinField : requiredMobile).safeParse(value);
+    setFieldErrors((f) => ({ ...f, [k]: result.success ? '' : (result.error.issues[0]?.message ?? '') }));
+    setFieldOk((f) => ({ ...f, [k]: result.success }));
+  };
   const gstLabel = useBusyLabel(gstBusy, 'Checking GST filing history…', 'Fetch and check GST health');
 
   // Typed text survives an idle lock or an ended session for the same person (2 h, this tab only). Never card photos.
@@ -350,7 +362,7 @@ export function OnboardingForm({
 
         {gstinVisible ? (
           <div className="flex flex-col gap-3.5 rounded-card border border-line bg-tint/35 p-4 sm:p-5">
-            <Field label="GSTIN" error={fieldErrors.gstin || undefined} hint={gstOff ? 'GST check is not connected yet. Type the firm name and address yourself.' : segment === 'B2B_REGISTERED' ? 'Checks how regularly this dealer files GST returns' : undefined}>
+            <Field label="GSTIN" error={fieldErrors.gstin || undefined} ok={fieldOk.gstin ? '15 characters, format looks right' : null} hint={gstOff ? 'GST check is not connected yet. Type the firm name and address yourself.' : segment === 'B2B_REGISTERED' ? 'Checks how regularly this dealer files GST returns' : undefined}>
                 <Input
                   value={gstin}
                   onChange={(e) => {
@@ -359,6 +371,7 @@ export function OnboardingForm({
                     setGst(null);
                     setGstError(null);
                   }}
+                  onBlur={() => check('gstin', gstin)}
                   maxLength={15}
                   autoCapitalize="characters"
                   autoComplete="off"
@@ -389,6 +402,7 @@ export function OnboardingForm({
                         className="font-medium tracking-[0.04em] text-primary underline underline-offset-4 tabular-nums hover:text-primary-hover"
                         onClick={() => {
                           setGstin(t.gstin);
+                          fix('gstin');
                           setGst(null);
                           setGstError(null);
                         }}
@@ -436,26 +450,26 @@ export function OnboardingForm({
           />
         </Field>
 
-        <Field label="Mobile number" hint="Spaces, hyphens and +91 are fine" error={fieldErrors.mobile_number || undefined}>
+        <Field label="Mobile number" hint="Spaces, hyphens and +91 are fine" error={fieldErrors.mobile_number || undefined} ok={fieldOk.mobile_number ? '10-digit mobile' : null}>
           <Input
             value={mobile}
             onChange={(e) => {
               setMobile(e.target.value);
               fix('mobile_number');
-            }} inputMode="tel" autoComplete="off" placeholder="98470 12345" className="h-12 text-base tabular-nums" />
+            }} onBlur={() => check('mobile_number', mobile)} inputMode="tel" autoComplete="off" placeholder="98470 12345" className="h-12 text-base tabular-nums" />
         </Field>
 
         {quick ? null : (
         <div className="flex flex-col gap-2.5">
           <Checkbox label="WhatsApp number is the same as mobile" checked={waSame} onChange={(e) => setWaSame(e.target.checked)} />
           {!waSame ? (
-            <Field label="WhatsApp number" error={fieldErrors.whatsapp_number || undefined}>
+            <Field label="WhatsApp number" error={fieldErrors.whatsapp_number || undefined} ok={fieldOk.whatsapp_number ? '10-digit mobile' : null}>
               <Input
                 value={whatsapp}
                 onChange={(e) => {
                   setWhatsapp(e.target.value);
                   fix('whatsapp_number');
-                }} inputMode="tel" autoComplete="off" className="h-12 text-base tabular-nums" />
+                }} onBlur={() => check('whatsapp_number', whatsapp)} inputMode="tel" autoComplete="off" className="h-12 text-base tabular-nums" />
             </Field>
           ) : null}
         </div>

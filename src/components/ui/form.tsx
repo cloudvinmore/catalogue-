@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { FieldCheck } from '@/components/ui/field-check';
 import { cn } from '@/lib/utils';
 
 /** Inputs read as inset (a faint inner shadow), hairline edge; on focus the edge turns primary with a soft halo. */
@@ -40,6 +41,7 @@ export function Field({
   label,
   htmlFor,
   error,
+  ok,
   hint,
   className,
   children,
@@ -47,6 +49,8 @@ export function Field({
   label: React.ReactNode;
   htmlFor?: string;
   error?: string;
+  /** Shown with a green check in place of the hint, once the value has been checked and is fine. */
+  ok?: string | null;
   hint?: React.ReactNode;
   className?: string;
   children: React.ReactNode;
@@ -57,7 +61,7 @@ export function Field({
   const tiesLabel = !!only && typeof only.type !== 'string';
   const id = htmlFor ?? (tiesLabel ? (only.props.id ?? generated) : undefined);
   const base = id ?? generated;
-  const messageId = error ? `${base}-error` : hint ? `${base}-hint` : undefined;
+  const messageId = error ? `${base}-error` : ok ? `${base}-ok` : hint ? `${base}-hint` : undefined;
   const control =
     tiesLabel && only
       ? React.cloneElement(only, {
@@ -74,6 +78,8 @@ export function Field({
         <p id={messageId} className="text-xs font-medium text-danger">
           {error}
         </p>
+      ) : ok ? (
+        <FieldCheck id={messageId} ok={ok} />
       ) : hint ? (
         <p id={messageId} className="text-xs text-muted">
           {hint}

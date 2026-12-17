@@ -6,7 +6,8 @@ import { buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { requireRole } from '@/lib/auth/session';
 import type { OpsDuty } from '@/lib/auth/permissions';
-import { complaintAgo, complaintStamp } from '@/lib/complaints/shared';
+import { ComplaintFlags } from '@/components/complaints/complaint-flags';
+import { complaintAgo, complaintStamp, ticketLabel } from '@/lib/complaints/shared';
 import { queuesFor, type Queue } from '@/lib/ops/queues';
 import { listReturns } from '@/lib/ops/returns';
 import { taskTitle } from '@/lib/ops/task-text';
@@ -25,14 +26,14 @@ const SECTIONS: Partial<Record<OpsDuty, { title: string; kinds: string[] }[]>> =
     { title: 'Repair jobs, for vehicle planning', kinds: ['COORDINATE'] },
   ],
   ops_service: [
-    { title: 'Repairs', kinds: ['REPAIR'] },
-    { title: 'Technical guidance', kinds: ['GUIDANCE'] },
+    { title: 'Repair & Service', kinds: ['REPAIR'] },
+    { title: 'Technical Guidance', kinds: ['GUIDANCE'] },
     { title: 'Spare parts to identify', kinds: ['PART_ID'] },
   ],
   ops_accounts: [{ title: 'Credit notes to record', kinds: ['ACCOUNTS'] }],
 };
 
-type Row = { key: string; href: string; title: string; who: string; meta: React.ReactNode; aside?: React.ReactNode };
+type Row = { key: string; href: string; title: string; who: string; meta: React.ReactNode; flags?: React.ReactNode };
 
 function taskRow(t: OpsTask): Row {
   return {
@@ -42,12 +43,12 @@ function taskRow(t: OpsTask): Row {
     who: [t.firm, t.item].filter(Boolean).join(' · '),
     meta: (
       <>
-        <span translate="no">{t.token_no}</span> · {complaintAgo(t.created_at)}
+        <span translate="no">{ticketLabel(t.token_no)}</span> · {complaintAgo(t.created_at)}
         {t.kind === 'PICKUP' && !t.vehicle_no ? ' · No vehicle yet' : ''}
         {t.vehicle_no ? ` · ${t.vehicle_no}` : ''}
       </>
     ),
-    aside: t.priority === 'HIGH' ? <span className="shrink-0 rounded-full border border-danger/30 px-2.5 py-1 text-[11px] leading-none font-semibold text-danger">High priority</span> : null,
+    flags: <ComplaintFlags className="mt-1.5" priority={t.priority} location={t.service_location} />,
   };
 }
 
@@ -59,7 +60,7 @@ function pendingRow(r: PendingReturn, now: number): Row {
     who: r.recommended_bucket ? `Recommended: ${BUCKET_LABEL[r.recommended_bucket].label}` : 'Not checked in yet',
     meta: (
       <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span translate="no">{r.token_no}</span>
+        <span translate="no">{ticketLabel(r.token_no)}</span>
         <DueBadge dueAt={r.due_at} now={now} />
       </span>
     ),
@@ -74,7 +75,7 @@ function historyRow(r: TriagedReturn): Row {
     who: BUCKET_LABEL[r.confirmed_bucket].label,
     meta: (
       <>
-        <span translate="no">{r.token_no}</span> · {complaintStamp(r.confirmed_at)}
+        <span translate="no">{ticketLabel(r.token_no)}</span> · {complaintStamp(r.confirmed_at)}
       </>
     ),
   };
@@ -161,8 +162,8 @@ export default async function OpsJobsPage({ searchParams }: { searchParams: Prom
                       <span className="block text-[15px] font-medium break-words text-ink">{r.title}</span>
                       <span className="block text-[13px] break-words text-ink-2">{r.who}</span>
                       <span className="block text-xs break-words text-muted tabular-nums">{r.meta}</span>
+                      {r.flags}
                     </span>
-                    {r.aside}
                     <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
                   </Link>
                 </li>

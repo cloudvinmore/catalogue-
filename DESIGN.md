@@ -200,7 +200,9 @@ Each action has one obvious home per viewport:
   (products, compare, lookbook) it steps back through history only when the screen just left is that parent, so scroll and "Show
   more" survive. On a view that opens on its parent's own address (Add staff) it is a button that closes the view.
 - **Top bar**: `glass` with a `line` hairline below, `max-w-[1440px]`. Left: the serif mark (INDFURN, or VESLA / Wonderwud on their
-  screens). Right: connection badge, phone order, search, Manage / More menu, account avatar, Sign out.
+  screens). Right: connection badge, phone order, search, Manage / More menu, account avatar, Sign out. From `md` Search and Sign out
+  carry a 10px label under the icon (so does Complaints while it shares the bar with Pending, until it becomes a pill at `lg`);
+  phones stay icon-only. Every icon-only control has `aria-label` and `title`.
 - **Cursors** (mouse only: `(hover: hover) and (pointer: fine)`; phones and tablets untouched): two native CSS cursors from
   `public/cursors/`, drawn by the operating system so they never lag. `arrow.svg` (hotspot 6 3) is the default: a bold tailless
   arrow with rounded corners, `#0D0C0B` with a white edge. `hand.svg` (hotspot 11 3) is the pointer over anything clickable (links,
@@ -252,11 +254,13 @@ Each action has one obvious home per viewport:
   missing), All / Missing logo / Has logo pills, and a `Sheet` with logo, city and address. Branding only: no price, phone or approval.
 - **Dealer team approvals** (`/pending` Dealers tab and `/admin/dealers`): the person, their firm, tap-to-call numbers for them
   and the firm's owner, two-tap Approve / Reject, then "Send WhatsApp".
-- **Complaint tickets** (`complaints/complaint-list.tsx`, dealer and staff): one card per complaint. Token in tabular figures,
-  `StatusPill` (tinted dot and word), a relative date; then a 64px product photo, the product, the firm and Dealer ID (staff only),
-  two lines of the issue and small tags for a voice note and photos. Filters are one scrolling `PillLinks` row; Rejected sits under Closed.
-- **Complaint detail** (both sides): token and status pill, a horizontal `ProgressStepper` (Registered, Inspection, Decision,
-  Pickup, Closed; Pickup drops when none is needed), then one card per subject. Cards the dealer never sees live beside the staff
+- **Complaint tickets** (`complaints/complaint-list.tsx`, dealer and staff): one card per complaint. `Ticket # <number>` in tabular figures,
+  `StatusPill` (tinted dot and word), a relative date, on staff cards the priority and location pills (`ComplaintFlags`); then a 64px
+  product photo, the product, the firm and Dealer ID (staff only), two lines of the issue and small tags for a voice note and photos.
+  Filters are the five stages plus All: one scrolling `PillLinks` row for dealers, the overview strip for staff (tappable count tiles,
+  3 across on a phone, 6 from `md`). A not-approved ticket sits under Closure.
+- **Complaint detail** (both sides): ticket number and status pill, a horizontal `ProgressStepper` (Registration, Assessment, Approval,
+  Resolution, Closure; a rejected ticket reads Not approved at step 3 and has no Resolution), then one card per subject. Cards the dealer never sees live beside the staff
   route and carry the hairline badge "Internal only · Hidden from dealer". The pickup QR is always on white.
 - **New complaint**: three numbered cards (Product, Describe the issue, Photos) and a sticky Submit bar.
 - **Dealer cart** (`/dealer/enquiry`, price-free): Add to cart flashes "Added" (`ok`) and becomes a `QtyStepper` (44px, the

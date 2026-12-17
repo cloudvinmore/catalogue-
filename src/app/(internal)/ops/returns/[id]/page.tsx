@@ -4,7 +4,7 @@ import { MarkRead } from '@/components/mark-read';
 import { DueBadge } from '@/components/ops/due-badge';
 import { PageBackLink } from '@/components/page-back-link';
 import { requireRole } from '@/lib/auth/session';
-import { complaintStamp } from '@/lib/complaints/shared';
+import { complaintStamp, ticketLabel } from '@/lib/complaints/shared';
 import { listReturns } from '@/lib/ops/returns';
 import { BUCKET_LABEL } from '@/lib/ops/triage';
 import { UUID_RE } from '@/lib/api-utils';
@@ -44,7 +44,7 @@ export default async function OpsReturnPage({ params }: { params: Promise<{ id: 
         <PageBackLink href={`/ops/jobs?duty=${back.slug}`} label={back.label} />
         <h1 className="page-title text-balance">{done ? 'Return received' : open?.recommended_bucket ? 'Return to confirm' : 'Return to check in'}</h1>
         <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted tabular-nums">
-          <span translate="no">{row.token_no}</span>
+          <span translate="no">{ticketLabel(row.token_no)}</span>
           {open ? <DueBadge dueAt={open.due_at} now={Date.now()} /> : null}
         </p>
       </header>

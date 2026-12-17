@@ -1,6 +1,6 @@
 import 'server-only';
 import { cache } from 'react';
-import type { ComplaintDecision, ComplaintStatus } from '@/lib/complaints/shared';
+import type { ComplaintDecision, ComplaintStatus, Priority, ServiceLocation } from '@/lib/complaints/shared';
 import { createClient } from '@/lib/supabase/server';
 
 /** One complaint on the salesperson / approver board (040). The dealer's contact is the firm's own registration. */
@@ -37,6 +37,29 @@ export const listComplaintQueue = cache(async (scope: 'action' | 'all', id?: str
   }
   return (data ?? []) as QueueRow[];
 });
+
+export type ComplaintFlagsRow = { priority: Priority; location: ServiceLocation | null };
+
+/**
+ * Priority and service location for staff list cards, by complaint id: the office's answer where there is one, else the
+ * assessment's. Internal. Read with the caller's own session, so row security decides (both tables have internal-only select
+ * policies), and only these columns are selected: no notes, recommendation or cost. Never call it from a dealer route.
+ */
+export async function complaintFlags(ids: string[]): Promise<Map<string, ComplaintFlagsRow>> {
+  const flags = new Map<string, ComplaintFlagsRow>();
+  if (!ids.length) return flags;
+  const supabase = await createClient();
+  const read = (table: 'complaint_inspections' | 'complaint_decisions') => supabase.from(table).select('complaint_id, priority, service_location').in('complaint_id', ids);
+  const [inspections, decisions] = await Promise.all([read('complaint_inspections'), read('complaint_decisions')]);
+  for (const res of [inspections, decisions]) {
+    // The pills are extra: a failed read leaves the cards without them.
+    if (res.error) console.error('[complaints] flags', res.error.message);
+    for (const r of (res.data ?? []) as { complaint_id: string; priority: Priority | null; service_location: ServiceLocation | null }[]) {
+      flags.set(r.complaint_id, { priority: r.priority ?? 'NORMAL', location: r.service_location });
+    }
+  }
+  return flags;
+}
 
 /** The numbers behind the Pending tab and the Complaints badges. Read once per request. */
 export const getComplaintCounts = cache(async (): Promise<{ to_inspect: number; to_decide: number; to_close: number }> => {

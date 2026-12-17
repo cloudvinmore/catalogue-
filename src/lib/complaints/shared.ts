@@ -10,19 +10,21 @@ export type Recommendation = ComplaintDecision | 'REJECT';
 
 export const SERVICE_MODES = ['ON_SITE', 'OFF_SITE'] as const;
 export type ServiceMode = (typeof SERVICE_MODES)[number];
-export const SERVICE_MODE_LABEL: Record<ServiceMode, string> = { ON_SITE: 'On site', OFF_SITE: 'Off site' };
+export const SERVICE_MODE_LABEL: Record<ServiceMode, string> = { ON_SITE: 'On-site', OFF_SITE: 'Off-site' };
 export const CHARGE_MODES = ['PAID', 'FOC'] as const;
 export type ChargeMode = (typeof CHARGE_MODES)[number];
-export const CHARGE_MODE_LABEL: Record<ChargeMode, string> = { PAID: 'Paid', FOC: 'Free of charge' };
+export const CHARGE_MODE_LABEL: Record<ChargeMode, string> = { PAID: 'Paid', FOC: 'FOC (Free of Charge)' };
 /** Internal (046): never rendered on a dealer screen. */
 export const PRIORITIES = ['NORMAL', 'HIGH'] as const;
 export type Priority = (typeof PRIORITIES)[number];
 export const PRIORITY_LABEL: Record<Priority, string> = { NORMAL: 'Normal', HIGH: 'High' };
 export const SERVICE_LOCATIONS = ['DEALER_POINT', 'CUSTOMER_POINT'] as const;
 export type ServiceLocation = (typeof SERVICE_LOCATIONS)[number];
-export const SERVICE_LOCATION_LABEL: Record<ServiceLocation, string> = { DEALER_POINT: 'At the dealer', CUSTOMER_POINT: 'At the customer’s place' };
+export const SERVICE_LOCATION_LABEL: Record<ServiceLocation, string> = { DEALER_POINT: 'Dealer Point', CUSTOMER_POINT: 'Customer Point' };
+/** The one-line hint under Location on the assessment form. */
+export const SERVICE_LOCATION_HINT = 'Customer Point issues usually need High priority; Dealer Point issues can follow normal route schedules.';
 
-/** "On site · Free of charge", or nothing. Dealer-safe. */
+/** "On-site · FOC (Free of Charge)", or nothing. Dealer-safe. */
 export function decisionTerms(serviceMode: ServiceMode | null | undefined, chargeMode: ChargeMode | null | undefined): string | null {
   const parts = [serviceMode ? SERVICE_MODE_LABEL[serviceMode] : null, chargeMode ? CHARGE_MODE_LABEL[chargeMode] : null].filter(Boolean);
   return parts.length ? parts.join(' · ') : null;
@@ -34,8 +36,8 @@ export const COMPLAINT_BUCKET = 'complaint-media';
 /** What the dealer reads on the timeline. */
 export const DEALER_STATUS_TEXT: Record<ComplaintStatus, string> = {
   REGISTERED: 'Registered',
-  AWAITING_INSPECTION: 'Awaiting inspection',
-  INSPECTED: 'Inspection done',
+  AWAITING_INSPECTION: 'Awaiting assessment',
+  INSPECTED: 'Assessment done',
   APPROVED: 'Approved',
   REJECTED: 'Not approved',
   PICKED_UP: 'Picked up',
@@ -44,15 +46,15 @@ export const DEALER_STATUS_TEXT: Record<ComplaintStatus, string> = {
 /** Staff wording. */
 export const STAFF_STATUS_TEXT: Record<ComplaintStatus, string> = {
   ...DEALER_STATUS_TEXT,
-  INSPECTED: 'Inspected · needs decision',
+  INSPECTED: 'Assessment done · needs approval',
 };
 export const DECISION_LABEL: Record<ComplaintDecision, string> = {
   RETURN: 'Return',
   REPLACEMENT: 'Replacement',
-  REPAIR_SERVICE: 'Repair or service',
-  TECHNICAL_GUIDANCE: 'Technical guidance',
-  SPARE_SUPPLY: 'Spare part',
-  SERVICE: 'Service visit',
+  REPAIR_SERVICE: 'Repair & Service',
+  TECHNICAL_GUIDANCE: 'Technical Guidance',
+  SPARE_SUPPLY: 'Spare Parts Supply',
+  SERVICE: 'Repair & Service', // 033's wording for the same work, read-only since 046
   CREDIT_NOTE: 'Credit note',
 };
 export const RECOMMENDATION_LABEL: Record<Recommendation, string> = { ...DECISION_LABEL, REJECT: 'Reject' };
@@ -66,33 +68,49 @@ export const hasVoucher = (status: ComplaintStatus, decision: ComplaintDecision 
 /** The short word on a list card, where the full status text would not fit beside the number and date. */
 export const CARD_STATUS_TEXT: Record<ComplaintStatus, string> = {
   REGISTERED: 'Registered',
-  AWAITING_INSPECTION: 'Inspection',
-  INSPECTED: 'Inspected',
+  AWAITING_INSPECTION: 'Assessment',
+  INSPECTED: 'Assessment done',
   APPROVED: 'Approved',
   REJECTED: 'Not approved',
   PICKED_UP: 'Picked up',
   CLOSED: 'Closed',
 };
-export const STAFF_CARD_STATUS_TEXT: Record<ComplaintStatus, string> = { ...CARD_STATUS_TEXT, INSPECTED: 'Needs decision' };
+export const STAFF_CARD_STATUS_TEXT: Record<ComplaintStatus, string> = { ...CARD_STATUS_TEXT, INSPECTED: 'Needs approval' };
 
-/** The list filters. `statuses: null` is everything. A rejected complaint is finished for the dealer, so it sits under Closed. */
-export const COMPLAINT_FILTERS = [
-  { key: 'all', label: 'All', statuses: null },
-  { key: 'registered', label: 'Registered', statuses: ['REGISTERED'] },
-  { key: 'inspection', label: 'Inspection', statuses: ['AWAITING_INSPECTION', 'INSPECTED'] },
-  { key: 'approved', label: 'Approved', statuses: ['APPROVED'] },
-  { key: 'picked-up', label: 'Picked up', statuses: ['PICKED_UP'] },
-  { key: 'closed', label: 'Closed', statuses: ['CLOSED', 'REJECTED'] },
-] as const satisfies readonly { key: string; label: string; statuses: readonly ComplaintStatus[] | null }[];
+/** The five stages of a complaint, on the stepper, the dealer's list filters and the staff overview strip. */
+export const COMPLAINT_STAGES = [
+  { key: 'registration', label: 'Registration', statuses: ['REGISTERED'] },
+  { key: 'assessment', label: 'Assessment', statuses: ['AWAITING_INSPECTION'] },
+  { key: 'approval', label: 'Approval', statuses: ['INSPECTED'] },
+  { key: 'resolution', label: 'Resolution', statuses: ['APPROVED', 'PICKED_UP'] },
+  { key: 'closure', label: 'Closure', statuses: ['CLOSED', 'REJECTED'] },
+] as const satisfies readonly { key: string; label: string; statuses: readonly ComplaintStatus[] }[];
+
+/** The list filters: everything, or one stage. A complaint that was not approved is finished, so it sits under Closure. */
+export const COMPLAINT_FILTERS = [{ key: 'all', label: 'All', statuses: null }, ...COMPLAINT_STAGES] as const;
 export type ComplaintFilter = (typeof COMPLAINT_FILTERS)[number];
 
-export const parseComplaintFilter = (raw: unknown): ComplaintFilter => COMPLAINT_FILTERS.find((f) => f.key === raw) ?? COMPLAINT_FILTERS[0];
+// Links and bookmarks from before the stages had their names still land in the right one.
+const OLD_FILTER_KEYS: Record<string, ComplaintFilter['key']> = {
+  registered: 'registration',
+  new: 'registration',
+  inspection: 'assessment',
+  inspect: 'assessment',
+  office: 'approval',
+  approved: 'resolution',
+  'picked-up': 'resolution',
+  decided: 'closure',
+  closed: 'closure',
+};
+
+export function parseComplaintFilter(raw: unknown): ComplaintFilter {
+  const key = typeof raw === 'string' ? (OLD_FILTER_KEYS[raw] ?? raw) : '';
+  return COMPLAINT_FILTERS.find((f) => f.key === key) ?? COMPLAINT_FILTERS[0];
+}
 export const matchesFilter = (filter: ComplaintFilter, status: ComplaintStatus) => !filter.statuses || (filter.statuses as readonly ComplaintStatus[]).includes(status);
 
 export type StepState = 'done' | 'current' | 'upcoming' | 'rejected';
-export type ProgressStep = { key: 'registered' | 'inspection' | 'decision' | 'pickup' | 'received' | 'closed'; label: string; state: StepState };
-
-const STEP_LABEL: Record<ProgressStep['key'], string> = { registered: 'Registered', inspection: 'Inspection', decision: 'Decision', pickup: 'Pickup', received: 'Received', closed: 'Closed' };
+export type ProgressStep = { key: (typeof COMPLAINT_STAGES)[number]['key']; label: string; state: StepState };
 
 /** The two dealer-safe milestones after a pickup (047). */
 type Milestones = { received_at?: string | null; credit_note_ref?: string | null };
@@ -109,35 +127,19 @@ export const dealerStatusText = (status: ComplaintStatus, m: Milestones) => mile
 export const staffStatusText = (status: ComplaintStatus, m: Milestones) => milestoneText(status, m) ?? STAFF_STATUS_TEXT[status];
 
 /**
- * The horizontal track: Registered, Inspection, Decision, Pickup, Received, Closed. Pickup and Received drop out once the decision is known to need
- * nothing collected (a repair, guidance, a spare part, an older credit note, or not approved). A closed complaint with no decision was not approved: that is the only way
- * to close one without it.
+ * The horizontal track: Registration, Assessment, Approval, Resolution, Closure, the same for every decision (a pickup, a repair,
+ * guidance and a spare part are all Resolution). One that was not approved has no Resolution: it goes from "Not approved" to Closure.
+ * A closed complaint with no decision was not approved: that is the only way to close one without it.
  */
-export function progressSteps(status: ComplaintStatus, decision: ComplaintDecision | null, receivedAt: string | null = null): ProgressStep[] {
+export function progressSteps(status: ComplaintStatus, decision: ComplaintDecision | null): ProgressStep[] {
   const rejected = status === 'REJECTED' || (status === 'CLOSED' && !decision);
-  const keys: ProgressStep['key'][] = ['registered', 'inspection', 'decision'];
-  if (!rejected && (!decision || needsPickup(decision))) {
-    keys.push('pickup');
-    // A ticket closed before 047 was never checked in: no step that would claim it was.
-    if (decision && (status !== 'CLOSED' || receivedAt)) keys.push('received');
-  }
-  keys.push('closed');
-  const at: Record<ComplaintStatus, ProgressStep['key'] | null> = {
-    REGISTERED: 'registered',
-    AWAITING_INSPECTION: 'inspection',
-    INSPECTED: 'decision',
-    APPROVED: needsPickup(decision) ? 'pickup' : 'closed',
-    REJECTED: 'closed',
-    PICKED_UP: receivedAt || !keys.includes('received') ? 'closed' : 'received',
-    CLOSED: null,
-  };
-  const current = at[status];
-  const now = current ? keys.indexOf(current) : keys.length;
-  return keys.map((key, i) => ({
-    key,
-    label: STEP_LABEL[key],
-    state: key === 'decision' && rejected ? 'rejected' : i < now ? 'done' : i === now ? 'current' : 'upcoming',
-  }));
+  const stages = COMPLAINT_STAGES.filter((s) => !rejected || s.key !== 'resolution');
+  // A rejected complaint is waiting to be closed; a closed one is past every stage.
+  const now = status === 'CLOSED' ? stages.length : stages.findIndex((s) => (s.statuses as readonly ComplaintStatus[]).includes(status));
+  return stages.map((s, i) => {
+    const notApproved = rejected && s.key === 'approval';
+    return { key: s.key, label: notApproved ? 'Not approved' : s.label, state: notApproved ? 'rejected' : i < now ? 'done' : i === now ? 'current' : 'upcoming' };
+  });
 }
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
@@ -174,28 +176,15 @@ export type ComplaintTicket = {
   photoCount: number;
   thumbUrl: string | null;
   /** Staff lists only (040): who to ring about it, and who is ringing. Never set on a dealer screen. */
-  contact?: { name: string | null; mobile: string | null; staffName: string };
+  contact?: { name: string | null; mobile: string | null; staffName: string; priority?: Priority | null; location?: ServiceLocation | null };
 };
 
-/** The staff board: four piles, in the order a complaint moves through them. */
-export const STAFF_BUCKETS = [
-  { key: 'new', label: 'New', statuses: ['REGISTERED'] },
-  { key: 'inspect', label: 'To inspect', statuses: ['AWAITING_INSPECTION'] },
-  { key: 'office', label: 'Sent to office', statuses: ['INSPECTED'] },
-  { key: 'decided', label: 'Decided', statuses: ['APPROVED', 'REJECTED', 'PICKED_UP', 'CLOSED'] },
-] as const satisfies readonly { key: string; label: string; statuses: readonly ComplaintStatus[] }[];
-export type StaffBucket = (typeof STAFF_BUCKETS)[number];
-
-/** `?status=` on the staff board (null = everything); the older filter names still land in the right pile. */
-export function parseStaffBucket(raw: unknown): StaffBucket | null {
-  const old: Record<string, string> = { registered: 'new', inspection: 'inspect', approved: 'decided', 'picked-up': 'decided', closed: 'decided' };
-  const key = typeof raw === 'string' ? (old[raw] ?? raw) : '';
-  return STAFF_BUCKETS.find((b) => b.key === key) ?? null;
-}
+/** How a ticket number is written wherever a person reads it. */
+export const ticketLabel = (tokenNo: string) => `Ticket # ${tokenNo}`;
 
 export const telHref = (mobile: string) => `tel:${mobile.replace(/[^\d+]/g, '')}`;
 export const complaintGreeting = (contact: string | null, staff: string, tokenNo: string) =>
-  `Hello${contact ? ` ${contact}` : ''}, this is ${staff} from INDFURN about complaint ${tokenNo}.`;
+  `Hello${contact ? ` ${contact}` : ''}, this is ${staff} from INDFURN about your complaint, ${ticketLabel(tokenNo)}.`;
 
 /** "Just now", "5m ago", "3h ago", "2d ago", then the date. */
 export function complaintAgo(iso: string, now = new Date()): string {

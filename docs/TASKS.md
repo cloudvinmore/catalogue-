@@ -793,3 +793,15 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] Tester, on Cloud: one RETURN ticket from dealer registration to "Credit note issued · Closed"; each alert arrives once; no bucket or SLA wording on the dealer's phone
 - [ ] Tester, on Cloud: set Return SLA to 1 hour, leave a picked-up return past it, confirm the warehouse gets exactly one "Return overdue"
 - [ ] Tester: print the voucher as dispatch, service and a manager; a salesperson and a receiving-only account get no button and a 403 from the address
+
+## Complaint wording and three UI upgrades (2026-12-17, no migration)
+- [x] Five-stage stepper on dealer and staff tickets: Registration, Assessment, Approval, Resolution, Closure; rejected reads "Not approved" with no Resolution step
+- [x] One set of decision, location, charge and priority labels across sales, office, Team, voucher, alerts and dealer screens; `Ticket #` everywhere
+- [x] `/complaints` overview strip with counts per stage; priority and location pills on staff complaint cards and `/ops/jobs` task rows
+- [x] Recently viewed strip on the staff and dealer catalogue (price-free, per user, cleared on sign-out)
+- [x] Closest-match fallback for staff and dealer search, inside the brand lock and the dealer's allowed brands
+- [x] On-blur checks for mobile, GSTIN, complaint description and photo count; top bar titles and labels from 768px
+- [x] typecheck, lint and build pass; changed components checked at 375, 768 and 1280px with sample data
+- [ ] Tester, on Cloud (signed in): one ticket through Return and one rejected, on a staff and a dealer phone
+- [ ] Tester, on Cloud: search "veslla", "chare", "dinnig" as staff, inside a Wonderwud-locked visit, and as a one-brand dealer
+- [ ] Tester: open three products, check Recently viewed on both catalogues, sign out and in as someone else

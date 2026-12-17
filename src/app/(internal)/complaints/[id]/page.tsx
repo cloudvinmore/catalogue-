@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { ComplaintDetails, type StoredFile } from '@/components/complaints/complaint-details';
+import { ComplaintFlags } from '@/components/complaints/complaint-flags';
 import { ContactButtons } from '@/components/complaints/contact-buttons';
 import { ResolutionCard } from '@/components/complaints/resolution-card';
 import { StatusPill } from '@/components/complaints/status-pill';
@@ -12,7 +13,7 @@ import { canApproveDealers } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
 import { complaintProductThumbs, getComplaintInternal } from '@/lib/complaints/internal';
 import { listComplaintQueue } from '@/lib/complaints/queue';
-import { complaintStamp, decisionTerms, hasVoucher, staffStatusText } from '@/lib/complaints/shared';
+import { complaintStamp, decisionTerms, hasVoucher, staffStatusText, ticketLabel } from '@/lib/complaints/shared';
 import { InspectionSummary, InternalCard, OfficeSummary } from './internal-cards';
 import { AcknowledgeButton, CloseButton, DecisionPanel, InspectionForm } from './working-panels';
 
@@ -41,7 +42,7 @@ export default async function ComplaintPage({ params }: { params: Promise<{ id: 
       <header className="reveal">
         <PageBackLink href="/complaints" label="Complaints" />
         <h1 className="page-title break-words lining-nums tabular-nums" translate="no">
-          {c.token_no}
+          {ticketLabel(c.token_no)}
         </h1>
         <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
           <StatusPill status={c.status}>{staffStatusText(c.status, c)}</StatusPill>
@@ -53,6 +54,8 @@ export default async function ComplaintPage({ params }: { params: Promise<{ id: 
         <p className="mt-1.5 text-xs text-muted">
           {c.registered_by_name ? `Registered for the dealer by ${c.registered_by_name}` : `Registered by ${c.raised_by_name ?? 'the dealer'}`}, {complaintStamp(c.created_at)}
         </p>
+        {/* The office's answer once there is one, else what the assessment said. */}
+        <ComplaintFlags className="mt-2.5" priority={(c.office ?? c.inspection)?.priority} location={(c.office ?? c.inspection)?.service_location} />
       </header>
 
       {contact.mobile ? (
@@ -61,7 +64,7 @@ export default async function ComplaintPage({ params }: { params: Promise<{ id: 
             <p className="text-sm break-words">
               <span className="font-bold">{contact.name ?? 'Dealer'}</span> <span className="text-ink-2 tabular-nums">· {contact.mobile}</span>
             </p>
-            {toInspect ? <p className="mt-0.5 text-[13px] text-muted">Call the dealer first, or inspect now.</p> : null}
+            {toInspect ? <p className="mt-0.5 text-[13px] text-muted">Call the dealer first, or assess now.</p> : null}
           </div>
           <div className="flex gap-2 sm:w-64 sm:shrink-0">
             <ContactButtons contact={contact} tokenNo={c.token_no} />
@@ -69,7 +72,7 @@ export default async function ComplaintPage({ params }: { params: Promise<{ id: 
         </section>
       ) : null}
 
-      <ProgressStepper status={c.status} decision={c.decision} receivedAt={c.received_at} />
+      <ProgressStepper status={c.status} decision={c.decision} />
 
       {c.credit_note_ref ? (
         <p className="rounded-field bg-tint p-3.5 text-sm text-ink-2">
@@ -101,12 +104,12 @@ export default async function ComplaintPage({ params }: { params: Promise<{ id: 
       />
 
       {toInspect ? (
-        <InternalCard title="Inspection">
+        <InternalCard title="Assessment">
           {c.status === 'REGISTERED' ? <AcknowledgeButton id={c.id} /> : null}
           <InspectionForm id={c.id} />
         </InternalCard>
       ) : c.inspection ? (
-        <InternalCard title="Inspection report">
+        <InternalCard title="Assessment report">
           <InspectionSummary inspection={c.inspection} photos={files(c.inspection.photos)} />
         </InternalCard>
       ) : null}
@@ -120,9 +123,9 @@ export default async function ComplaintPage({ params }: { params: Promise<{ id: 
       {c.status === 'INSPECTED' ? (
         <section aria-labelledby="cmp-decide" className="flex flex-col gap-4 rounded-card border border-line-strong bg-surface p-4 shadow-lift sm:p-5">
           <h2 id="cmp-decide" className="font-display text-xl font-bold tracking-[-0.02em]">
-            Office decision
+            Approval
           </h2>
-          {approver ? <DecisionPanel id={c.id} inspection={c.inspection} /> : <p className="text-sm text-muted">Waiting for the office to decide.</p>}
+          {approver ? <DecisionPanel id={c.id} inspection={c.inspection} /> : <p className="text-sm text-muted">Waiting for the office to approve.</p>}
         </section>
       ) : null}
 

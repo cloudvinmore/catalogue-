@@ -6,7 +6,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { getCatalogueListing, getCategoryChips, getHeroBannerUrl, getViewer, listCatalogue, lockedBrandView, type Viewer } from '@/lib/catalogue';
 import { canAccess } from '@/lib/auth/permissions';
 import { canOpen } from '@/lib/nav';
-import { BRAND_SWITCH_ITEMS, BRAND_VIEW_LABEL, themeForView, type BrandView } from '@/lib/catalogue-shared';
+import { BRAND_SWITCH_ITEMS, BRAND_VIEW_LABEL, brandsForView, themeForView, type BrandView } from '@/lib/catalogue-shared';
+import { RecentlyViewed } from '@/components/recently-viewed';
 import { CATALOGUE_MAX_FIRST, CATALOGUE_PAGE, firstBatchSize } from '@/lib/load-more';
 import { BrandLockBadge } from '@/components/brand-lock-badge';
 import { BrandSwitcher } from '@/components/brand-switcher';
@@ -171,6 +172,11 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
           ) : null}
         </div>
       ) : null}
+
+      {/* Not on a screen facing a customer, and not in the way of a search or a category. */}
+      {presenting || q || cat ? null : (
+        <RecentlyViewed userId={viewer.profile.id} scope="staff" brands={brandsForView(listView)} photos={Object.fromEntries(cards.flatMap((c) => (c.heroUrl ? [[c.id, c.heroUrl]] : [])))} />
+      )}
 
       {cards.length === 0 ? (
         q ? (

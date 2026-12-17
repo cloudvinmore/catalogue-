@@ -1,5 +1,5 @@
 import 'server-only';
-import type { QueueRow } from '@/lib/complaints/queue';
+import { complaintFlags, type QueueRow } from '@/lib/complaints/queue';
 import { COMPLAINT_BUCKET, STAFF_CARD_STATUS_TEXT, type ComplaintDecision, type ComplaintStatus, type ChargeMode, type ComplaintTicket, type Priority, type Recommendation, type ServiceLocation, type ServiceMode } from '@/lib/complaints/shared';
 import { signImagePaths } from '@/lib/products';
 import { signMediaPaths } from '@/lib/storage-urls';
@@ -73,7 +73,11 @@ export async function complaintProductThumbs(productIds: string[]): Promise<Reco
 /** Staff list cards from queue rows: the words and marks come with the row, plus one product photo. */
 export async function queueTickets(rows: QueueRow[], staffName: string): Promise<ComplaintTicket[]> {
   const shown = rows.slice(0, 150);
-  const thumbs = await complaintProductThumbs(shown.flatMap((r) => (r.product_id ? [r.product_id] : [])));
+  const [thumbs, flags] = await Promise.all([
+    complaintProductThumbs(shown.flatMap((r) => (r.product_id ? [r.product_id] : []))),
+    // Only an assessed complaint can have a priority or a location.
+    complaintFlags(shown.filter((r) => r.status !== 'REGISTERED' && r.status !== 'AWAITING_INSPECTION').map((r) => r.id)),
+  ]);
   return shown.map((r) => ({
     id: r.id,
     href: `/complaints/${r.id}`,
@@ -88,7 +92,7 @@ export async function queueTickets(rows: QueueRow[], staffName: string): Promise
     hasVoice: r.has_voice,
     photoCount: r.photo_count,
     thumbUrl: r.product_id ? (thumbs[r.product_id] ?? null) : null,
-    contact: { name: r.contact_name, mobile: r.contact_mobile, staffName },
+    contact: { name: r.contact_name, mobile: r.contact_mobile, staffName, ...flags.get(r.id) },
   }));
 }
 

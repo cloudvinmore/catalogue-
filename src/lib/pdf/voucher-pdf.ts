@@ -1,6 +1,6 @@
 import 'server-only';
 import { jsPDF } from 'jspdf';
-import { DECISION_LABEL, type ChargeMode, type ComplaintDecision } from '@/lib/complaints/shared';
+import { CHARGE_MODE_LABEL, DECISION_LABEL, ticketLabel, type ChargeMode, type ComplaintDecision } from '@/lib/complaints/shared';
 import { assertPriceFree } from '@/lib/price-guard';
 
 /*
@@ -55,7 +55,7 @@ export function buildVoucherPdf(data: VoucherData, opts: { qty?: number; size?: 
   const RIGHT = W - M;
 
   const doc = new jsPDF({ unit: 'mm', format: size, compress: true });
-  doc.setProperties({ title: `Handover voucher ${data.token_no}`, creator: 'INDFURN Smart Catalogue' });
+  doc.setProperties({ title: `Handover voucher, ${ticketLabel(data.token_no)}`, creator: 'INDFURN Smart Catalogue' });
 
   const text = (s: string, x: number, y: number, o: { size?: number; bold?: boolean; color?: [number, number, number]; align?: 'left' | 'right'; maxW?: number; maxLines?: number } = {}) => {
     doc.setFont('helvetica', o.bold ? 'bold' : 'normal');
@@ -80,7 +80,7 @@ export function buildVoucherPdf(data: VoucherData, opts: { qty?: number; size?: 
   let y = M;
   text('INDFURN', M, y + 6, { size: 20, bold: true });
   text('Handover voucher', RIGHT, y + 3, { size: 12, bold: true, align: 'right' });
-  text(`Ticket ${data.token_no}`, RIGHT, y + 9, { size: 9.5, bold: true, align: 'right' });
+  text(ticketLabel(data.token_no), RIGHT, y + 9, { size: 9.5, bold: true, align: 'right' });
   text(`Date ${dateIN(opts.date ?? new Date())}`, RIGHT, y + 14, { size: 8.5, color: MUTED, align: 'right' });
   y += 19;
   line(M, y, RIGHT, INK);
@@ -103,7 +103,7 @@ export function buildVoucherPdf(data: VoucherData, opts: { qty?: number; size?: 
   row('SKU', scrubAmounts(data.sku));
   row('Quantity', String(opts.qty ?? data.qty));
   row('Decision', DECISION_LABEL[data.decision]);
-  if (data.charge) row('Charge', data.charge === 'PAID' ? 'Paid' : 'FOC');
+  if (data.charge) row('Charge', CHARGE_MODE_LABEL[data.charge]);
   row('Driver', scrubAmounts(data.driver_name));
   row('Vehicle no.', scrubAmounts(data.vehicle_no));
 
@@ -121,7 +121,7 @@ export function buildVoucherPdf(data: VoucherData, opts: { qty?: number; size?: 
   text('Dealer signature', M + 3, y + 29.5, { size: 8, color: MUTED });
   text('Shop seal', M + boxW + gap + 3, y + 29.5, { size: 8, color: MUTED });
 
-  text(`${data.token_no}. Return this copy to INDFURN, signed and sealed.`, M, 201, { size: 7.5, color: MUTED });
+  text(`${ticketLabel(data.token_no)}. Return this copy to INDFURN, signed and sealed.`, M, 201, { size: 7.5, color: MUTED });
 
   const safe = data.token_no.replace(/[^A-Za-z0-9-]/g, '');
   return { bytes: new Uint8Array(doc.output('arraybuffer')), filename: `Handover-${safe}.pdf` };

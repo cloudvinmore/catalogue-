@@ -10,7 +10,7 @@ import { StatusPill } from '@/components/complaints/status-pill';
 import { ProgressStepper } from '@/components/complaints/status-timeline';
 import { MarkRead } from '@/components/mark-read';
 import { PageBackLink } from '@/components/page-back-link';
-import { COMPLAINT_BUCKET, complaintStamp, DEALER_COMPLAINT_COLS, dealerStatusText, decisionTerms, needsPickup, type DealerComplaint } from '@/lib/complaints/shared';
+import { COMPLAINT_BUCKET, complaintStamp, DEALER_COMPLAINT_COLS, dealerStatusText, decisionTerms, needsPickup, ticketLabel, type DealerComplaint } from '@/lib/complaints/shared';
 import { dealerProductBriefs } from '@/lib/dealer/catalogue';
 import { requireDealerReady } from '@/lib/dealer/context';
 import { requireDealerComplaintsOpen } from '@/lib/dealer/features';
@@ -49,7 +49,7 @@ export default async function DealerComplaintPage({ params }: { params: Promise<
       <header className="reveal">
         <PageBackLink href="/dealer/complaints" label="Complaints" />
         <h1 className="page-title break-words lining-nums tabular-nums" translate="no">
-          {c.token_no}
+          {ticketLabel(c.token_no)}
         </h1>
         <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
           <StatusPill status={c.status}>{dealerStatusText(c.status, c)}</StatusPill>
@@ -57,7 +57,7 @@ export default async function DealerComplaintPage({ params }: { params: Promise<
         </div>
       </header>
 
-      <ProgressStepper status={c.status} decision={c.decision} receivedAt={c.received_at} />
+      <ProgressStepper status={c.status} decision={c.decision} />
 
       {c.credit_note_ref ? (
         <section aria-labelledby="cmp-credit" className="rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5">

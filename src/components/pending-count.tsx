@@ -122,6 +122,7 @@ export function PendingButton({ hideWhenEmpty = false }: { hideWhenEmpty?: boole
       href="/pending"
       aria-current={active ? 'page' : undefined}
       aria-label={total ? `Pending, ${total} waiting` : 'Pending'}
+      title="Pending"
       className={cn(
         'press-sm relative flex size-11 shrink-0 items-center justify-center gap-1.5 rounded-full text-sm font-semibold transition-colors sm:w-auto sm:border sm:px-3.5',
         active ? 'text-ink sm:border-primary/40 sm:bg-surface' : 'text-ink-2 hover:text-ink sm:border-line sm:bg-surface/70 sm:hover:border-line-strong',

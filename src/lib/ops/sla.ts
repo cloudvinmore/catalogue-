@@ -1,5 +1,6 @@
 import 'server-only';
 import { after } from 'next/server';
+import { ticketLabel } from '@/lib/complaints/shared';
 import { notifyUsers } from '@/lib/notifications/push';
 import { createAdminClient } from '@/lib/supabase/admin';
 
@@ -32,7 +33,7 @@ export async function sweepEscalations(): Promise<SweepResult> {
         notifyUsers({
           profileIds: recipient_ids,
           kind: 'RETURN_SLA_ESCALATED',
-          title: `Return overdue · ${item.token_no}`,
+          title: `Return overdue · ${ticketLabel(item.token_no)}`,
           body: `${item.firm}. It is past the time allowed for receiving and still needs your confirmation.`,
           href: '/ops/jobs?duty=warehouse',
           entityId: item.complaint_id,

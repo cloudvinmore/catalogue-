@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Camera, Loader2, X } from 'lucide-react';
+import { FieldCheck } from '@/components/ui/field-check';
 import { MAX_COMPLAINT_PHOTOS } from '@/lib/complaints/shared';
 import { compressToWebp } from '@/lib/images/compress';
 
@@ -12,6 +13,7 @@ export function PhotoPicker({ value, onChange, disabled, label = 'Add photo', ma
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [over, setOver] = useState(false);
   const urls = useRef<string[]>([]);
 
   useEffect(() => {
@@ -23,6 +25,7 @@ export function PhotoPicker({ value, onChange, disabled, label = 'Add photo', ma
     if (!files?.length) return;
     setError(null);
     const room = max - value.length;
+    setOver(files.length > room);
     const picked = [...files].slice(0, room);
     if (picked.some((f) => !f.type.startsWith('image/'))) {
       if (input.current) input.current.value = '';
@@ -78,6 +81,12 @@ export function PhotoPicker({ value, onChange, disabled, label = 'Add photo', ma
       </ul>
       <input ref={input} type="file" accept="image/*" multiple={max > 1} className="sr-only" tabIndex={-1} aria-label={label} onChange={(e) => void add(e.target.files)} />
       <p className="text-xs text-muted">{max === 1 ? 'One photo. No videos.' : `Up to ${max} photos. No videos.`}</p>
+      {max > 1 ? (
+        <FieldCheck
+          error={over && value.length >= max ? `Only ${max} photos can be attached. The first ${max} were kept.` : null}
+          ok={value.length ? `${value.length} of ${max} ${max === 1 ? 'photo' : 'photos'} added` : null}
+        />
+      ) : null}
       {error ? (
         <p role="alert" className="text-sm text-danger">
           {error}

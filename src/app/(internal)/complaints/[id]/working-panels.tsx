@@ -18,6 +18,7 @@ import {
   RECOMMENDATIONS,
   RECOMMENDATION_LABEL,
   SERVICE_LOCATIONS,
+  SERVICE_LOCATION_HINT,
   SERVICE_LOCATION_LABEL,
   SERVICE_MODES,
   SERVICE_MODE_LABEL,
@@ -106,7 +107,7 @@ export function InspectionForm({ id }: { id: string }) {
   function save(e: React.FormEvent) {
     e.preventDefault();
     if (!recommendation) return setError('Pick a recommendation.');
-    if (!location) return setError('Pick where the service would happen.');
+    if (!location) return setError('Pick Dealer Point or Customer Point.');
     const cost = parseCost(estimate);
     if (!cost.ok) return setError('Enter the estimated cost in rupees, or leave it empty.');
     setError(null);
@@ -133,18 +134,18 @@ export function InspectionForm({ id }: { id: string }) {
     <form onSubmit={save} noValidate className="flex flex-col gap-4">
       <Choices legend="Recommendation" name="recommendation" options={RECOMMENDATIONS} labels={RECOMMENDATION_LABEL} value={recommendation} onChange={setRecommendation} disabled={pending} />
       <Choices legend="Priority" name="priority" options={PRIORITIES} labels={PRIORITY_LABEL} value={priority} onChange={setPriority} disabled={pending} />
-      <Choices legend="Service location" name="service-location" options={SERVICE_LOCATIONS} labels={SERVICE_LOCATION_LABEL} value={location} onChange={setLocation} disabled={pending} />
+      <Choices legend="Location" hint={SERVICE_LOCATION_HINT} name="service-location" options={SERVICE_LOCATIONS} labels={SERVICE_LOCATION_LABEL} value={location} onChange={setLocation} disabled={pending} />
       <Field label="Estimated cost (₹)" hint="Optional. Only the office and you see this.">
         <Input value={estimate} onChange={(e) => setEstimate(e.target.value)} inputMode="decimal" autoComplete="off" name="estimated-cost" maxLength={12} disabled={pending} />
       </Field>
-      <Field label="Inspection notes" hint="What you found.">
+      <Field label="Assessment notes" hint="What you found.">
         <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={4} maxLength={2000} disabled={pending} className="rounded-field py-3" />
       </Field>
-      <PhotoPicker value={photos} onChange={setPhotos} disabled={pending} label="Add inspection photo" />
+      <PhotoPicker value={photos} onChange={setPhotos} disabled={pending} label="Add assessment photo" />
       <Err text={error} />
       <div>
         <Button type="submit" size="lg" disabled={pending}>
-          {pending ? 'Saving…' : 'Submit inspection'}
+          {pending ? 'Saving…' : 'Submit assessment'}
         </Button>
       </div>
     </form>
@@ -190,8 +191,8 @@ export function DecisionPanel({ id, inspection }: { id: string; inspection: Comp
     e.preventDefault();
     setError(null);
     if (!answer) return setError('Pick a decision.');
-    if (needsMode && !serviceMode) return setError('Pick on site or off site.');
-    if (needsCharge && !chargeMode) return setError('Pick paid or free of charge.');
+    if (needsMode && !serviceMode) return setError('Pick On-site or Off-site.');
+    if (needsCharge && !chargeMode) return setError('Pick FOC (Free of Charge) or Paid.');
     if (!rejecting && !cost.ok) return setError('Enter the approved cost in rupees, or leave it empty.');
     setAsking(true);
   }
@@ -231,7 +232,7 @@ export function DecisionPanel({ id, inspection }: { id: string; inspection: Comp
         disabled={pending}
       />
       {needsMode ? <Choices legend="Where the work is done" name="service-mode" options={SERVICE_MODES} labels={SERVICE_MODE_LABEL} value={serviceMode} onChange={setServiceMode} disabled={pending} /> : null}
-      {needsCharge ? <Choices legend="Charge to the dealer" hint="The dealer sees paid or free of charge, without an amount." name="charge-mode" options={CHARGE_MODES} labels={CHARGE_MODE_LABEL} value={chargeMode} onChange={setChargeMode} disabled={pending} /> : null}
+      {needsCharge ? <Choices legend="Charge to the dealer" hint="The dealer sees FOC or Paid, without an amount." name="charge-mode" options={CHARGE_MODES} labels={CHARGE_MODE_LABEL} value={chargeMode} onChange={setChargeMode} disabled={pending} /> : null}
       <Field label="Message to the dealer" hint="Optional. The dealer reads this.">
         <Textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={3} maxLength={500} disabled={pending} className="rounded-field py-3" />
       </Field>
@@ -241,7 +242,7 @@ export function DecisionPanel({ id, inspection }: { id: string; inspection: Comp
           <EyeOff className="size-3.5" aria-hidden /> Internal only · Hidden from dealer
         </p>
         <Choices legend="Priority" name="office-priority" options={PRIORITIES} labels={PRIORITY_LABEL} value={priority} onChange={setPriority} disabled={pending} />
-        <Choices legend="Service location" name="office-location" options={SERVICE_LOCATIONS} labels={SERVICE_LOCATION_LABEL} value={location} onChange={setLocation} disabled={pending} />
+        <Choices legend="Location" name="office-location" options={SERVICE_LOCATIONS} labels={SERVICE_LOCATION_LABEL} value={location} onChange={setLocation} disabled={pending} />
         {rejecting ? null : (
           <>
             <Field label="Approved cost (₹)" hint={inspection?.estimated_cost != null ? `Sales estimated ${formatINR(inspection.estimated_cost)}. Optional.` : 'Optional.'}>
@@ -271,8 +272,8 @@ export function DecisionPanel({ id, inspection }: { id: string; inspection: Comp
         {answer && answer !== 'REJECT' ? (
           <p className="text-sm">
             <span className="font-semibold">{DECISION_LABEL[answer]}</span>
-            {needsMode && serviceMode ? `, ${SERVICE_MODE_LABEL[serviceMode].toLowerCase()}` : ''}
-            {needsCharge && chargeMode ? `, ${CHARGE_MODE_LABEL[chargeMode].toLowerCase()}` : ''}. {AFTER_APPROVAL[answer as (typeof COMPLAINT_DECISIONS)[number]]}
+            {needsMode && serviceMode ? `, ${SERVICE_MODE_LABEL[serviceMode]}` : ''}
+            {needsCharge && chargeMode ? `, ${CHARGE_MODE_LABEL[chargeMode]}` : ''}. {AFTER_APPROVAL[answer as (typeof COMPLAINT_DECISIONS)[number]]}
           </p>
         ) : null}
         <div className="flex flex-wrap gap-2">

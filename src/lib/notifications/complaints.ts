@@ -3,6 +3,7 @@ import { notifyUsers } from '@/lib/notifications/push';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { OpsDuty } from '@/lib/auth/permissions';
 import type { ComplaintDecision } from '@/lib/complaints/shared';
+import { ticketLabel } from '@/lib/complaints/shared';
 
 /*
  * The complaint loop's alerts (040, 046). Call each from the server action that just succeeded. Recipients and every word
@@ -41,21 +42,21 @@ export async function notifyComplaintRegistered(complaintId: string, actorId?: s
     profileIds: (t.salesperson_id ? [t.salesperson_id] : t.approver_ids).filter((id) => id !== actorId),
     kind: 'COMPLAINT_NEW',
     title: `New complaint · ${t.firm}`,
-    body: `${t.token_no} — ${t.item ?? 'General complaint'}. Tap to call or inspect.`,
+    body: `${ticketLabel(t.token_no)}, ${t.item ?? 'General complaint'}. Tap to call or assess.`,
     href: `/complaints/${complaintId}`,
     entityId: complaintId,
   });
 }
 
-/** The inspection is in: the people who decide, except whoever just submitted it. */
+/** The assessment is in: the people who decide, except whoever just submitted it. */
 export async function notifyComplaintInspected(complaintId: string, actor: { id: string; name: string }): Promise<void> {
   const t = await targets(complaintId);
   if (!t) return;
   await notifyUsers({
     profileIds: t.approver_ids.filter((id) => id !== actor.id),
     kind: 'COMPLAINT_INSPECTED',
-    title: `Inspection completed · ${t.token_no}`,
-    body: `${actor.name} inspected ${t.firm}'s complaint. Ready for company approval.`,
+    title: `Assessment done · ${ticketLabel(t.token_no)}`,
+    body: `${actor.name} assessed ${t.firm}'s complaint. Ready for approval.`,
     href: `/complaints/${complaintId}`,
     entityId: complaintId,
   });
@@ -65,19 +66,19 @@ export async function notifyComplaintInspected(complaintId: string, actor: { id:
 const DEALER_WORDS: Record<ComplaintDecision, string> = {
   RETURN: 'Approved for return. Your return pickup QR is ready in the app.',
   REPLACEMENT: 'Approved for replacement. Your return pickup QR is ready in the app.',
-  REPAIR_SERVICE: 'Approved for repair or service. INDFURN will arrange it with you.',
-  TECHNICAL_GUIDANCE: 'INDFURN will help you with technical guidance for this.',
-  SPARE_SUPPLY: 'Approved. INDFURN will supply the spare part.',
-  SERVICE: 'Approved for service. Your pickup QR is ready in the app.',
+  REPAIR_SERVICE: 'Approved for Repair & Service. INDFURN will arrange it with you.',
+  TECHNICAL_GUIDANCE: 'Approved for Technical Guidance. INDFURN will help you with this.',
+  SPARE_SUPPLY: 'Approved for Spare Parts Supply.',
+  SERVICE: 'Approved for Repair & Service. Your pickup QR is ready in the app.',
   CREDIT_NOTE: 'Credit note approved.',
 };
 const STAFF_WORDS: Record<ComplaintDecision, string> = {
   RETURN: 'approved for return',
   REPLACEMENT: 'approved for replacement',
-  REPAIR_SERVICE: 'approved for repair or service',
-  TECHNICAL_GUIDANCE: 'approved for technical guidance',
-  SPARE_SUPPLY: 'approved for a spare part',
-  SERVICE: 'approved for service',
+  REPAIR_SERVICE: 'approved for Repair & Service',
+  TECHNICAL_GUIDANCE: 'approved for Technical Guidance',
+  SPARE_SUPPLY: 'approved for Spare Parts Supply',
+  SERVICE: 'approved for Repair & Service',
   CREDIT_NOTE: 'approved with a credit note',
 };
 
@@ -90,7 +91,7 @@ export async function notifyComplaintDecided(complaintId: string, actorId: strin
     notifyUsers({
       profileIds: t.dealer_ids,
       kind: 'COMPLAINT_DECIDED',
-      title: `Complaint update · ${t.token_no}`,
+      title: `Complaint update · ${ticketLabel(t.token_no)}`,
       body: decision ? DEALER_WORDS[decision] : 'Status updated. Tap to view details.',
       href: `/dealer/complaints/${complaintId}`,
       entityId: complaintId,
@@ -98,7 +99,7 @@ export async function notifyComplaintDecided(complaintId: string, actorId: strin
     notifyUsers({
       profileIds: t.salesperson_id && t.salesperson_id !== actorId ? [t.salesperson_id] : [],
       kind: 'COMPLAINT_DECIDED',
-      title: `Company decision · ${t.token_no}`,
+      title: `Company decision · ${ticketLabel(t.token_no)}`,
       body: `${t.firm}'s complaint is now ${decision ? STAFF_WORDS[decision] : 'not approved'}.`,
       href: `/complaints/${complaintId}`,
       entityId: complaintId,
@@ -123,7 +124,7 @@ export async function notifyOpsTasks(complaintId: string): Promise<void> {
       notifyUsers({
         profileIds: ids,
         kind: 'OPS_TASK_NEW',
-        title: `${DUTY_TASK_TEXT[duty]} · ${t.token_no}`,
+        title: `${DUTY_TASK_TEXT[duty]} · ${ticketLabel(t.token_no)}`,
         body: `${t.firm} · ${t.item ?? 'General complaint'}.`,
         href: `/ops/jobs?duty=${duty.replace(/^ops_/, '')}`,
         entityId: complaintId,
@@ -140,7 +141,7 @@ export async function notifyPickupAssigned(complaintId: string): Promise<void> {
     notifyUsers({
       profileIds: t.dealer_ids,
       kind: 'COMPLAINT_ASSIGNED',
-      title: `Complaint update · ${t.token_no}`,
+      title: `Complaint update · ${ticketLabel(t.token_no)}`,
       body: 'A driver and vehicle are assigned. Open the complaint to see them.',
       href: `/dealer/complaints/${complaintId}`,
       entityId: complaintId,
@@ -148,7 +149,7 @@ export async function notifyPickupAssigned(complaintId: string): Promise<void> {
     notifyUsers({
       profileIds: t.driver_id ? [t.driver_id] : [],
       kind: 'OPS_TASK_NEW',
-      title: `You are the driver · ${t.token_no}`,
+      title: `You are the driver · ${ticketLabel(t.token_no)}`,
       body: `${t.firm} · ${t.item ?? 'General complaint'}.`,
       href: '/pickup',
       entityId: complaintId,
@@ -163,7 +164,7 @@ export async function notifyReturnPickedUp(complaintId: string): Promise<void> {
   await notifyUsers({
     profileIds: t.duty_ids?.ops_receiving ?? [],
     kind: 'RETURN_PICKED_UP',
-    title: `Return picked up · ${t.token_no}`,
+    title: `Return picked up · ${ticketLabel(t.token_no)}`,
     body: `${t.firm} · ${t.item ?? 'General complaint'}. Check it in when it arrives.`,
     href: `/ops/returns/${complaintId}`,
     entityId: complaintId,
@@ -177,7 +178,7 @@ export async function notifyReturnTriageReady(complaintId: string, actorId: stri
   await notifyUsers({
     profileIds: (t.duty_ids?.ops_warehouse ?? []).filter((id) => id !== actorId),
     kind: 'RETURN_TRIAGE_READY',
-    title: `Return to confirm · ${t.token_no}`,
+    title: `Return to confirm · ${ticketLabel(t.token_no)}`,
     body: `${t.firm} · ${t.item ?? 'General complaint'}. Receiving has checked it in.`,
     href: `/ops/returns/${complaintId}`,
     entityId: complaintId,
@@ -191,7 +192,7 @@ export async function notifyCreditNoteNeeded(complaintId: string): Promise<void>
   await notifyUsers({
     profileIds: t.duty_ids?.ops_accounts ?? [],
     kind: 'CREDIT_NOTE_NEEDED',
-    title: `Credit note to record · ${t.token_no}`,
+    title: `Credit note to record · ${ticketLabel(t.token_no)}`,
     body: `${t.firm} · ${t.item ?? 'General complaint'}.`,
     href: '/ops/jobs?duty=accounts',
     entityId: complaintId,
@@ -206,7 +207,7 @@ export async function notifyCreditNoteDone(complaintId: string, closed: boolean)
     notifyUsers({
       profileIds: t.dealer_ids,
       kind: 'CREDIT_NOTE_DONE',
-      title: `Complaint update · ${t.token_no}`,
+      title: `Complaint update · ${ticketLabel(t.token_no)}`,
       body: closed ? 'Your credit note is issued and this complaint is closed.' : 'Your credit note is issued.',
       href: `/dealer/complaints/${complaintId}`,
       entityId: complaintId,
@@ -214,7 +215,7 @@ export async function notifyCreditNoteDone(complaintId: string, closed: boolean)
     notifyUsers({
       profileIds: [t.salesperson_id],
       kind: 'CREDIT_NOTE_DONE',
-      title: `Credit note issued · ${t.token_no}`,
+      title: `Credit note issued · ${ticketLabel(t.token_no)}`,
       body: closed ? `${t.firm}'s complaint is closed.` : `${t.firm}'s credit note is issued. Other work on the complaint is still open.`,
       href: `/complaints/${complaintId}`,
       entityId: complaintId,

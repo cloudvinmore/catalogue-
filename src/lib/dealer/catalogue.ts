@@ -6,6 +6,7 @@ import { sanitizeSearch } from '@/lib/products';
 import { CURRENCY_TEXT_RE, dedupeUuids, sanitizeSpecs } from '@/lib/lookbook';
 import type { LookbookProduct } from '@/lib/lookbook-shared';
 import { alternateSearch, searchFilter } from '@/lib/search-normalize';
+import { cachedPool, closestIds, type FuzzyCandidate } from '@/lib/fuzzy-match';
 import type { DisplayPrice, SearchHit, Swatch } from '@/lib/catalogue-shared';
 import type { Brand } from '@/lib/types';
 import { signDealerImages } from './media';
@@ -286,8 +287,22 @@ export async function resolveDealerSku(sku: string): Promise<{ productId: string
   return p ? { productId: p.id as string, variantSku: null } : null;
 }
 
-/** Typed lookup on the scanner. Price-free whatever the login's policy. */
-export async function searchDealerProducts(term: string, limit = 8): Promise<SearchHit[]> {
+/**
+ * Ids of the products closest to a term `searchDealerProducts` found nothing for. The pool is `dealer_products` with this login's
+ * session (so only the firm's brands and visible products), text columns only.
+ */
+export async function closestDealerProductIds(profileId: string, term: string, limit = 8): Promise<string[]> {
+  const t = sanitizeSearch(term);
+  if (t.length < 3) return [];
+  const pool = await cachedPool(`dealer:${profileId}`, async () => {
+    const { data, error } = await (await createClient()).from('dealer_products').select('id, sku_code, name, brand, categories').limit(1000);
+    return error ? null : ((data ?? []) as FuzzyCandidate[]);
+  });
+  return closestIds(t, pool, limit);
+}
+
+/** Typed lookup on the scanner. Price-free whatever the login's policy. `ids` loads the closest matches instead of searching. */
+export async function searchDealerProducts(term: string, limit = 8, ids?: string[]): Promise<SearchHit[]> {
   let t = sanitizeSearch(term);
   if (t.length < 2) return [];
   const supabase = await createClient();
@@ -302,8 +317,13 @@ export async function searchDealerProducts(term: string, limit = 8): Promise<Sea
       .limit(limit);
     return { matches, rows: (data ?? []) as { id: string; sku_code: string; name: string; brand: Brand }[] };
   };
-  let { matches, rows } = await find(t);
-  const alt = !rows.length ? alternateSearch(t) : null;
+  const byId = async (wanted: string[]) => {
+    const { data } = await supabase.from('dealer_products').select(CARD_COLS).in('id', wanted);
+    const found = (data ?? []) as { id: string; sku_code: string; name: string; brand: Brand }[];
+    return { matches: [] as Awaited<ReturnType<typeof variantMatches>>, rows: found.sort((a, b) => wanted.indexOf(a.id) - wanted.indexOf(b.id)) };
+  };
+  let { matches, rows } = ids ? await byId(ids) : await find(t);
+  const alt = !rows.length && !ids ? alternateSearch(t) : null;
   if (alt) {
     ({ matches, rows } = await find(alt));
     t = alt;

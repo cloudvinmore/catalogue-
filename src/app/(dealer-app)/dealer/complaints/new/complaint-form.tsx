@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { ImageOff, Loader2, ScanLine, Search, Send, X } from 'lucide-react';
+import { FieldCheck } from '@/components/ui/field-check';
+import { ClosestMatchesNote } from '@/components/closest-matches-note';
 import { PhotoPicker, type PickedPhoto } from '@/components/complaints/photo-picker';
 import { QrScanner } from '@/components/qr-scanner';
 import { Button } from '@/components/ui/button';
@@ -25,8 +27,13 @@ export function ComplaintForm({ initialProduct }: { initialProduct: Picked | nul
   const [finding, setFinding] = useState<'search' | 'scan'>('search');
   const [term, setTerm] = useState('');
   const [hits, setHits] = useState<SearchHit[]>([]);
+  const [closest, setClosest] = useState(false);
   const [description, setDescription] = useState('');
   const [voice, setVoice] = useState<VoiceNote | null>(null);
+  // Said under the box once it has been left, so a missing description is known before Submit.
+  const [left, setLeft] = useState(false);
+  const issueError = left && !description.trim() && !voice ? 'Describe the problem in words or record a voice note.' : null;
+  const issueOk = voice ? 'Voice note added' : left && description.trim() ? 'Description added' : null;
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<string | null>(null);
@@ -50,8 +57,10 @@ export function ComplaintForm({ initialProduct }: { initialProduct: Picked | nul
     if (q.trim().length < 2) return setHits([]);
     try {
       const res = await fetchJson(`/api/dealer/search?q=${encodeURIComponent(q.trim())}`);
-      const found = res.ok ? ((await res.json()) as { hits: SearchHit[] }).hits : [];
-      if (turn === asked.current) setHits(found);
+      const body = res.ok ? ((await res.json()) as { hits: SearchHit[]; closest?: boolean }) : { hits: [] };
+      if (turn !== asked.current) return;
+      setHits(body.hits);
+      setClosest(Boolean(body.closest));
     } catch {
       if (turn === asked.current) setHits([]);
     }
@@ -72,7 +81,9 @@ export function ComplaintForm({ initialProduct }: { initialProduct: Picked | nul
     setError(null);
     try {
       const res = await fetchJson(`/api/dealer/search?q=${encodeURIComponent(sku)}`);
-      const found = res.ok ? ((await res.json()) as { hits: SearchHit[] }).hits[0] : null;
+      const body = res.ok ? ((await res.json()) as { hits: SearchHit[]; closest?: boolean }) : null;
+      // A sticker picks a product only on a real match: a close spelling may be another product.
+      const found = body && !body.closest ? body.hits[0] : null;
       choose(found ? { id: found.id, name: found.name, thumbUrl: found.thumbUrl } : { id: null, name: sku, thumbUrl: null });
     } catch {
       choose({ id: null, name: sku, thumbUrl: null });
@@ -168,6 +179,7 @@ export function ComplaintForm({ initialProduct }: { initialProduct: Picked | nul
                 <ScanLine aria-hidden /> Scan
               </Button>
             </div>
+            {hits.length && closest ? <ClosestMatchesNote term={term.trim()} /> : null}
             {hits.length ? (
               <ul className="divide-y divide-line overflow-hidden rounded-field border border-line bg-surface">
                 {hits.map((h) => (
@@ -194,8 +206,9 @@ export function ComplaintForm({ initialProduct }: { initialProduct: Picked | nul
       </StepCard>
 
       <StepCard step="02" id="cmp-what" title="Describe the issue" note="Words, voice or both">
-        <Textarea ref={words} value={description} onChange={(e) => setDescription(e.target.value)} rows={4} maxLength={2000} aria-labelledby="cmp-what" name="description" autoComplete="off" disabled={pending} className="rounded-field py-3" />
+        <Textarea ref={words} value={description} onChange={(e) => setDescription(e.target.value)} rows={4} maxLength={2000} aria-labelledby="cmp-what" aria-invalid={issueError ? true : undefined} aria-describedby={issueError || issueOk ? 'cmp-what-check' : undefined} onBlur={() => setLeft(true)} name="description" autoComplete="off" disabled={pending} className="rounded-field py-3" />
         <VoiceRecorder value={voice} onChange={setVoice} disabled={pending} />
+        <FieldCheck id="cmp-what-check" error={issueError} ok={issueOk} />
       </StepCard>
 
       <StepCard step="03" id="cmp-photos" title="Photos" note="Optional">

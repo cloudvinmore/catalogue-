@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Download, Share2 } from 'lucide-react';
 import { StatusPill } from '@/components/complaints/status-pill';
 import { Button } from '@/components/ui/button';
+import { ticketLabel } from '@/lib/complaints/shared';
 import { pickupQrUrl } from '@/lib/qr/payload';
 
 /** The QR with its complaint number underneath, as one PNG a collector can scan from a chat. No link text. */
@@ -22,7 +23,7 @@ async function pickupImage(qrDataUrl: string, tokenNo: string): Promise<File | n
   ctx.fillStyle = '#000';
   ctx.textAlign = 'center';
   ctx.font = '700 38px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-  ctx.fillText(tokenNo, 280, 566);
+  ctx.fillText(ticketLabel(tokenNo), 280, 566, 520);
   ctx.font = '400 24px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
   ctx.fillText('INDFURN return pickup', 280, 606);
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
@@ -90,7 +91,7 @@ export function PickupQr({ token, tokenNo }: { token: string; tokenNo: string })
         )}
       </div>
       <p className="text-lg font-bold tabular-nums" translate="no">
-        {tokenNo}
+        {ticketLabel(tokenNo)}
       </p>
       <p className="max-w-xs text-sm text-pretty text-muted">Show this code to the INDFURN collector. It works once.</p>
       {file ? (

@@ -101,6 +101,7 @@ export function LookbookBuilder({
   const [q, setQ] = useState('');
   const [searching, setSearching] = useState(false);
   const [hits, setHits] = useState<SearchHit[]>([]);
+  const [closest, setClosest] = useState(false);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -144,8 +145,9 @@ export function LookbookBuilder({
           cache: 'no-store',
         });
         if (res.ok) {
-          const body = (await res.json()) as { hits?: SearchHit[] };
+          const body = (await res.json()) as { hits?: SearchHit[]; closest?: boolean };
           setHits(body.hits ?? []);
+          setClosest(Boolean(body.closest));
         }
       } catch {
         /* aborted or transient offline */
@@ -315,7 +317,7 @@ export function LookbookBuilder({
 
         {term.length >= 2 ? (
           <div className="flex flex-col gap-2">
-            <p className="micro text-muted">{searching ? 'Searching…' : `${hits.length} matching ${hits.length === 1 ? 'piece' : 'pieces'}`}</p>
+            <p className="micro text-muted">{searching ? 'Searching…' : closest && hits.length ? `Showing closest matches for “${term}”` : `${hits.length} matching ${hits.length === 1 ? 'piece' : 'pieces'}`}</p>
             {!searching && hits.length === 0 ? (
               <p className="rounded-panel border border-dashed border-line-strong bg-paper px-4 py-6 text-center text-sm text-muted">
                 No matching catalogue products for &ldquo;{term}&rdquo;.

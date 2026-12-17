@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { PhotoPicker, type PickedPhoto } from '@/components/complaints/photo-picker';
 import { Button } from '@/components/ui/button';
 import { SuccessNotice } from '@/components/ui/notice';
+import { ticketLabel } from '@/lib/complaints/shared';
 import { removeComplaintFiles, uploadComplaintFile } from '@/lib/complaints/upload';
 import { confirmPickup } from '../actions';
 
@@ -16,7 +17,7 @@ export function ConfirmPickup({ token, open, closedNote }: { token: string; open
 
   if (done) {
     return (
-      <SuccessNotice title={`Pickup confirmed: ${done}`}>The goods are marked as collected.</SuccessNotice>
+      <SuccessNotice title={`Pickup confirmed: ${ticketLabel(done)}`}>The goods are marked as collected.</SuccessNotice>
     );
   }
   if (!open && !pending) {

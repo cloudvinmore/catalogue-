@@ -4,6 +4,8 @@ import { Search, SearchX } from 'lucide-react';
 import { DealerGrid } from '@/components/dealer/dealer-grid';
 import { PriceToggle } from '@/components/dealer/price-toggle';
 import { DealerWatermark } from '@/components/dealer/watermark';
+import { RecentlyViewed } from '@/components/recently-viewed';
+import { getSessionProfile } from '@/lib/auth/session';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/form';
@@ -25,9 +27,10 @@ export default async function DealerCataloguePage({ searchParams }: { searchPara
   // `?n=` is what an earlier "Show more" reached: a reload draws that far.
   const limit = firstBatchSize(params.n, DEALER_PAGE, DEALER_MAX_FIRST);
 
-  const [{ cards, hasMore, total }, categories] = await Promise.all([
+  const [{ cards, hasMore, total }, categories, profile] = await Promise.all([
     listDealerCatalogue(viewer, { brand, q, category: cat || undefined, limit, withTotal: true }),
     dealerCategories(brand),
+    getSessionProfile(),
   ]);
 
   const href = (next: Params) => {
@@ -76,6 +79,16 @@ export default async function DealerCataloguePage({ searchParams }: { searchPara
             </Link>
           ))}
         </nav>
+      ) : null}
+
+      {profile && !q && !cat ? (
+        <RecentlyViewed
+          userId={profile.id}
+          scope="dealer"
+          brands={brands.map((b) => b.value).filter((b) => !brand || b === brand)}
+          photos={Object.fromEntries(cards.flatMap((c) => (c.heroUrl ? [[c.id, c.heroUrl]] : [])))}
+          refs={Object.fromEntries(cards.map((c) => [c.id, c.ref]))}
+        />
       ) : null}
 
       {cards.length ? (

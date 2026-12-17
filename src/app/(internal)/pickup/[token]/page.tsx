@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { refuseDigitalMarketing, requireRole } from '@/lib/auth/session';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { buttonVariants } from '@/components/ui/button';
-import { DECISION_LABEL, type ComplaintDecision } from '@/lib/complaints/shared';
+import { DECISION_LABEL, ticketLabel, type ComplaintDecision } from '@/lib/complaints/shared';
 import { PICKUP_TOKEN_RE } from '@/lib/qr/payload';
 import { createClient } from '@/lib/supabase/server';
 import { INTERNAL_ROLES } from '@/lib/types';
@@ -35,7 +35,7 @@ export default async function PickupTokenPage({ params }: { params: Promise<{ to
       ) : (
         <Card>
           <CardHeader>
-            <CardTitle className="tabular-nums">{info.token_no}</CardTitle>
+            <CardTitle className="tabular-nums">{ticketLabel(info.token_no)}</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, ImageOff, ScanLine, Search, SearchX, WifiOff, X } from 'lucide-react';
+import { ClosestMatchesNote } from '@/components/closest-matches-note';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SkeletonRows } from '@/components/ui/skeleton';
 import { fetchJson } from '@/lib/net';
@@ -26,6 +27,7 @@ export function GlobalSearch({ categories, present = false }: { categories: Cate
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<SearchHit[]>([]);
+  const [closest, setClosest] = useState(false);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -39,7 +41,11 @@ export function GlobalSearch({ categories, present = false }: { categories: Cate
       setLoading(true);
       try {
         const res = await fetchJson(`/api/search?q=${encodeURIComponent(term)}`, { signal: ctrl.signal });
-        if (res.ok) setHits(((await res.json()) as { hits: SearchHit[] }).hits);
+        if (res.ok) {
+          const body = (await res.json()) as { hits: SearchHit[]; closest?: boolean };
+          setHits(body.hits);
+          setClosest(Boolean(body.closest));
+        }
         setFailed(!res.ok);
       } catch {
         if (!ctrl.signal.aborted) setFailed(true); // offline: keep earlier results, say why nothing new came
@@ -86,13 +92,19 @@ export function GlobalSearch({ categories, present = false }: { categories: Cate
       <button
         type="button"
         aria-label="Search products"
+        title="Search products"
         aria-expanded={open}
         aria-controls="global-search-panel"
         onClick={() => setOpen((v) => !v)}
-        className="relative flex size-11 items-center justify-center rounded-full text-ink transition-colors hover:bg-tint"
+        className="relative flex size-11 items-center justify-center rounded-full text-ink transition-colors hover:bg-tint md:w-auto md:min-w-11 md:flex-col md:gap-0.5 md:px-1"
       >
-        <Search className={`size-[19px] transition-[opacity,scale,filter] duration-200 ${open ? 'scale-25 opacity-0 blur-[4px]' : ''}`} strokeWidth={1.6} />
-        <X className={`absolute size-[19px] transition-[opacity,scale,filter] duration-200 ${open ? '' : 'scale-25 opacity-0 blur-[4px]'}`} strokeWidth={1.6} />
+        <span className="relative grid place-items-center">
+          <Search className={`size-[19px] transition-[opacity,scale,filter] duration-200 ${open ? 'scale-25 opacity-0 blur-[4px]' : ''}`} strokeWidth={1.6} aria-hidden />
+          <X className={`absolute size-[19px] transition-[opacity,scale,filter] duration-200 ${open ? '' : 'scale-25 opacity-0 blur-[4px]'}`} strokeWidth={1.6} aria-hidden />
+        </span>
+        <span aria-hidden className="hidden text-[10px] leading-none font-medium md:block">
+          {open ? 'Close' : 'Search'}
+        </span>
       </button>
 
       <AnimatePresence>
@@ -199,6 +211,8 @@ export function GlobalSearch({ categories, present = false }: { categories: Cate
                       {present ? 'Check the spelling, or try a colour or one of these categories.' : 'Check the spelling, or try a SKU, colour or one of these categories.'}
                     </EmptyState>
                   ) : (
+                    <>
+                    {closest && !loading ? <ClosestMatchesNote term={term} className="border-b border-line px-4 py-2.5" /> : null}
                     <ul className="divide-y divide-line">
                       {hits.map((h) => (
                         <li key={h.id}>
@@ -220,6 +234,7 @@ export function GlobalSearch({ categories, present = false }: { categories: Cate
                         </li>
                       ))}
                     </ul>
+                    </>
                   )}
                   {chipMatches.length ? (
                     <div className="flex flex-wrap gap-2 border-t border-line px-4 py-3">
@@ -230,9 +245,12 @@ export function GlobalSearch({ categories, present = false }: { categories: Cate
                       ))}
                     </div>
                   ) : null}
-                  <button type="submit" className="flex w-full items-center justify-between border-t border-line px-4 py-3 text-left text-sm font-semibold text-ink hover:bg-tint/50">
-                    See all results for “{term}” <ArrowRight className="size-4" />
-                  </button>
+                  {/* The catalogue page searches exactly, so it would be empty for a term that only has closest matches. */}
+                  {closest && hits.length ? null : (
+                    <button type="submit" className="flex w-full items-center justify-between border-t border-line px-4 py-3 text-left text-sm font-semibold text-ink hover:bg-tint/50">
+                      See all results for “{term}” <ArrowRight className="size-4" />
+                    </button>
+                  )}
                 </div>
               ) : chipMatches.length ? (
                 <div className="pt-1 pb-2">

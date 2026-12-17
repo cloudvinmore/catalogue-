@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { ImageOff, Loader2, Search, X } from 'lucide-react';
+import { FieldCheck } from '@/components/ui/field-check';
+import { ClosestMatchesNote } from '@/components/closest-matches-note';
 import { PhotoPicker, type PickedPhoto } from '@/components/complaints/photo-picker';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
@@ -26,8 +28,13 @@ export function RegisterForm({ firms }: { firms: FirmOption[] }) {
   const [product, setProduct] = useState<Picked | null>(null);
   const [term, setTerm] = useState('');
   const [hits, setHits] = useState<SearchHit[]>([]);
+  const [closest, setClosest] = useState(false);
   const [description, setDescription] = useState('');
   const [voice, setVoice] = useState<VoiceNote | null>(null);
+  // Said under the box once it has been left, so a missing description is known before Submit.
+  const [left, setLeft] = useState(false);
+  const issueError = left && !description.trim() && !voice ? 'Describe the problem in words or record a voice note.' : null;
+  const issueOk = voice ? 'Voice note added' : left && description.trim() ? 'Description added' : null;
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<string | null>(null);
@@ -50,8 +57,10 @@ export function RegisterForm({ firms }: { firms: FirmOption[] }) {
     if (q.trim().length < 2) return setHits([]);
     try {
       const res = await fetchJson(`/api/search?q=${encodeURIComponent(q.trim())}`);
-      const found = res.ok ? ((await res.json()) as { hits: SearchHit[] }).hits : [];
-      if (turn === asked.current) setHits(found);
+      const body = res.ok ? ((await res.json()) as { hits: SearchHit[]; closest?: boolean }) : { hits: [] };
+      if (turn !== asked.current) return;
+      setHits(body.hits);
+      setClosest(Boolean(body.closest));
     } catch {
       if (turn === asked.current) setHits([]);
     }
@@ -160,6 +169,7 @@ export function RegisterForm({ firms }: { firms: FirmOption[] }) {
                 spellCheck={false}
               />
             </div>
+            {hits.length && closest ? <ClosestMatchesNote term={term.trim()} /> : null}
             {hits.length ? (
               <ul className="divide-y divide-line overflow-hidden rounded-field border border-line bg-surface">
                 {hits.map((h) => (
@@ -189,8 +199,9 @@ export function RegisterForm({ firms }: { firms: FirmOption[] }) {
         <h2 id="reg-issue" className={heading}>
           The issue
         </h2>
-        <Textarea ref={words} value={description} onChange={(e) => setDescription(e.target.value)} rows={4} maxLength={2000} aria-labelledby="reg-issue" name="description" autoComplete="off" disabled={pending} className="rounded-field py-3" />
+        <Textarea ref={words} value={description} onChange={(e) => setDescription(e.target.value)} rows={4} maxLength={2000} aria-labelledby="reg-issue" aria-invalid={issueError ? true : undefined} aria-describedby={issueError || issueOk ? 'reg-issue-check' : undefined} onBlur={() => setLeft(true)} name="description" autoComplete="off" disabled={pending} className="rounded-field py-3" />
         <VoiceRecorder value={voice} onChange={setVoice} disabled={pending} />
+        <FieldCheck id="reg-issue-check" error={issueError} ok={issueOk} />
       </section>
 
       <section aria-labelledby="reg-photos" className={card}>

@@ -5,6 +5,8 @@ import { PageBackLink } from '@/components/page-back-link';
 import { PriceToggle } from '@/components/dealer/price-toggle';
 import { RefTag } from '@/components/dealer/ref-tag';
 import { ProductShowcase } from '@/components/product-showcase';
+import { RecordRecentView } from '@/components/recently-viewed';
+import { getSessionProfile } from '@/lib/auth/session';
 import type { DealerProduct } from '@/lib/dealer/catalogue';
 import { dealerComplaintsOpen } from '@/lib/dealer/features';
 import { dealerProductRef } from '@/lib/dealer/trace-code';
@@ -18,11 +20,12 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
   const specs = specRows(product.specs);
   // This login's reference for this product: on the photo, on the full-screen photos and, when there is one, beside the price.
   const ref = dealerProductRef(me.code, product.id);
-  const complaintsOpen = await dealerComplaintsOpen();
+  const [complaintsOpen, profile] = await Promise.all([dealerComplaintsOpen(), getSessionProfile()]);
 
   return (
     <div className="flex flex-col gap-8">
       <DealerWatermark viewer={viewer} />
+      {profile ? <RecordRecentView userId={profile.id} scope="dealer" id={product.id} sku={product.sku_code} name={product.name} brand={product.brand} /> : null}
       <div className="flex items-center justify-between gap-3">
         <PageBackLink href="/dealer/catalogue" label="Catalogue" preferHistoryBack className="mb-0 self-center" />
         {viewer.hasPrices ? <PriceToggle hidden={viewer.hidden} /> : null}

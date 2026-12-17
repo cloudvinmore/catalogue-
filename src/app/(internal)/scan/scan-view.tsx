@@ -7,6 +7,7 @@ import { CameraOff, ImageOff, Keyboard, SearchX } from 'lucide-react';
 import { QrScanner, type ErrorKind } from '@/components/qr-scanner';
 import { QrRejectNotice } from '@/components/qr-reject-notice';
 import { Button } from '@/components/ui/button';
+import { ClosestMatchesNote } from '@/components/closest-matches-note';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/form';
 import { ErrorNotice } from '@/components/ui/notice';
@@ -41,6 +42,7 @@ export function ScanView({
 
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<SearchHit[]>([]);
+  const [closest, setClosest] = useState(false);
   const [searched, setSearched] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -83,7 +85,9 @@ export function ScanView({
       try {
         const res = await fetchJson(`${searchUrl}?q=${encodeURIComponent(term)}`, { signal: ctrl.signal });
         if (!res.ok) throw new Error();
-        setHits(((await res.json()) as { hits: SearchHit[] }).hits);
+        const body = (await res.json()) as { hits: SearchHit[]; closest?: boolean };
+        setHits(body.hits);
+        setClosest(Boolean(body.closest));
         setSearched(term);
         setFailed(false);
       } catch {
@@ -104,7 +108,8 @@ export function ScanView({
     const parsed = parse(term);
     // A whole code typed in: open it directly. A name: open the single match, else let the list below do the work.
     if (parsed && looksLikeSku(parsed)) return router.push(skuHref(parsed));
-    if (hits.length === 1) router.push(hits[0].matchedVariant ? skuHref(hits[0].matchedVariant) : `${base}/products/${hits[0].id}`);
+    // A closest spelling is a suggestion: it is opened by a tap on it, never by Enter.
+    if (hits.length === 1 && !closest) router.push(hits[0].matchedVariant ? skuHref(hits[0].matchedVariant) : `${base}/products/${hits[0].id}`);
   }
 
   return (
@@ -175,6 +180,8 @@ export function ScanView({
                 Check the code under the sticker (letters, numbers and hyphens), or try a word from the name.
               </EmptyState>
             ) : (
+              <>
+              {closest && searched === term ? <ClosestMatchesNote term={term} className="border-b border-line px-4 py-2.5" /> : null}
               <ul className="divide-y divide-line">
                 {hits.map((h) => (
                   <li key={h.id}>
@@ -195,6 +202,7 @@ export function ScanView({
                   </li>
                 ))}
               </ul>
+              </>
             )}
           </div>
         ) : null}

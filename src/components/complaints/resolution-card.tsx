@@ -20,7 +20,7 @@ export function ResolutionCard({
   decision: ComplaintDecision | null;
   message: string | null;
   messageLabel: string;
-  /** "On site · Paid" for a repair or a spare part. */
+  /** "On-site · Paid" for a repair or a spare part. */
   terms?: string | null;
   driver?: string | null;
   vehicle?: string | null;

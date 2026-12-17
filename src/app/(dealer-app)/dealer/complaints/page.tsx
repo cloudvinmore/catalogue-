@@ -9,6 +9,7 @@ import {
   CARD_STATUS_TEXT,
   COMPLAINT_FILTERS,
   DEALER_COMPLAINT_COLS,
+  dealerStatusText,
   matchesFilter,
   parseComplaintFilter,
   type ComplaintTicket,
@@ -42,7 +43,8 @@ export default async function DealerComplaintsPage({ searchParams }: { searchPar
       href: `/dealer/complaints/${r.id}`,
       tokenNo: r.token_no,
       status: r.status,
-      statusText: r.status === 'PICKED_UP' && r.received_at ? 'Received' : CARD_STATUS_TEXT[r.status],
+      // The short word, except the two milestones a dealer is waiting for, which are written out.
+      statusText: (r.status === 'PICKED_UP' && r.received_at) || (r.status === 'CLOSED' && r.credit_note_ref) ? dealerStatusText(r.status, r) : CARD_STATUS_TEXT[r.status],
       createdAt: r.created_at,
       item: product?.name ?? r.product_text,
       preview: r.description,
@@ -74,7 +76,7 @@ export default async function DealerComplaintsPage({ searchParams }: { searchPar
 
       {rows.length ? (
         <PillLinks
-          label="Filter by status"
+          label="Filter by stage"
           layoutId="dealer-complaint-filter"
           current={filter.key}
           items={COMPLAINT_FILTERS.map((f) => ({ key: f.key, label: f.label, href: f.key === 'all' ? '/dealer/complaints' : `/dealer/complaints?status=${f.key}` }))}

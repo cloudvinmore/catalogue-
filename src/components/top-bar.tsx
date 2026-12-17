@@ -96,14 +96,17 @@ export function TopBar({
               data-complaints
               href="/complaints"
               aria-label={complaintCount ? `Complaints, ${complaintCount} waiting` : 'Complaints'}
+              title="Complaints"
               className={cn(
                 'press-sm relative flex size-11 shrink-0 items-center justify-center gap-1.5 rounded-full text-sm font-semibold text-ink-2 transition-colors hover:text-ink',
-                // Beside Pending the label waits for 1024px, or a tablet's bar would clip the mark.
-                pendingButton ? 'lg:w-auto lg:border lg:border-line lg:bg-surface/70 lg:px-3.5 lg:hover:border-line-strong' : 'sm:w-auto sm:border sm:border-line sm:bg-surface/70 sm:px-3.5 sm:hover:border-line-strong',
+                // Beside Pending the full pill waits for 1024px, or a tablet's bar would clip the mark; until then the label sits under the icon.
+                pendingButton
+                  ? 'md:max-lg:w-auto md:max-lg:min-w-11 md:max-lg:flex-col md:max-lg:gap-0.5 md:max-lg:px-1 lg:w-auto lg:border lg:border-line lg:bg-surface/70 lg:px-3.5 lg:hover:border-line-strong'
+                  : 'sm:w-auto sm:border sm:border-line sm:bg-surface/70 sm:px-3.5 sm:hover:border-line-strong',
               )}
             >
               <MessageSquareWarning className="size-[18px]" strokeWidth={1.8} aria-hidden />
-              <span className={cn('hidden', pendingButton ? 'lg:inline' : 'sm:inline')}>Complaints</span>
+              <span className={cn('hidden', pendingButton ? 'text-[10px] leading-none font-medium md:inline lg:text-sm lg:leading-5 lg:font-semibold' : 'sm:inline')}>Complaints</span>
               {complaintCount ? (
                 <span aria-hidden className={cn('absolute top-0.5 right-0 flex', pendingButton ? 'lg:static' : 'sm:static')}>
                   <CountBadge n={complaintCount} className={cn('ring-2 ring-surface', pendingButton ? 'lg:ring-0' : 'sm:ring-0')} />
@@ -131,8 +134,9 @@ export function TopBar({
           {/* Present mode never renders this bar (PresentBar instead), so the card is never offered there. */}
           <AccountMenu avatarUrl={profile.avatarUrl} fullName={profile.full_name} role={ROLE_LABEL[profile.role]} department={profile.department} showCard={sharesOwnCard(profile)} />
           <form action={signOut}>
-            <button type="submit" aria-label="Sign out" title="Sign out" className="press-sm flex size-11 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-tint/70 hover:text-ink">
+            <button type="submit" aria-label="Sign out" title="Sign out" className="press-sm flex size-11 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-tint/70 hover:text-ink md:w-auto md:min-w-11 md:flex-col md:gap-0.5 md:px-1">
               <LogOut className="size-[18px]" strokeWidth={1.8} aria-hidden />
+              <span aria-hidden className="hidden text-[10px] leading-none font-medium whitespace-nowrap md:block">Sign out</span>
             </button>
           </form>
         </div>

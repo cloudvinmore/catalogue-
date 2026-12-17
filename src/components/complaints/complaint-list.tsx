@@ -4,7 +4,8 @@ import { ContactButtons } from '@/components/complaints/contact-buttons';
 import { StatusPill } from '@/components/complaints/status-pill';
 import { buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { complaintDate, type ComplaintTicket } from '@/lib/complaints/shared';
+import { ComplaintFlags } from '@/components/complaints/complaint-flags';
+import { complaintDate, ticketLabel, type ComplaintTicket } from '@/lib/complaints/shared';
 import { cn } from '@/lib/utils';
 
 /** The ticket cards on both complaint lists (dealer and staff). Staff cards carry the dealer's contact and three actions. */
@@ -45,8 +46,8 @@ function StaffCard({ ticket: t, contact }: { ticket: ComplaintTicket; contact: N
         ) : null}
         <div className="flex gap-2">
           <ContactButtons contact={contact} tokenNo={t.tokenNo} />
-          <Link href={t.href} aria-label={`${toInspect ? 'Inspect' : 'Open'} ${t.tokenNo}`} className={cn(buttonVariants(), 'min-w-0 flex-1 px-2 text-[13px]')}>
-            {toInspect ? 'Inspect' : 'Open'}
+          <Link href={t.href} aria-label={`${toInspect ? 'Assess' : 'Open'} ${ticketLabel(t.tokenNo)}`} className={cn(buttonVariants(), 'min-w-0 flex-1 px-2 text-[13px]')}>
+            {toInspect ? 'Assess' : 'Open'}
           </Link>
         </div>
       </div>
@@ -59,11 +60,13 @@ function TicketBody({ ticket: t }: { ticket: ComplaintTicket }) {
     <>
       <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
         <span className="text-sm font-bold tracking-[-0.01em] tabular-nums" translate="no">
-          {t.tokenNo}
+          {ticketLabel(t.tokenNo)}
         </span>
         <StatusPill status={t.status}>{t.statusText}</StatusPill>
         <span className="ml-auto text-xs text-muted tabular-nums">{complaintDate(t.createdAt)}</span>
       </span>
+      {/* Staff lists only: a dealer ticket is never built with these. */}
+      {t.contact ? <ComplaintFlags priority={t.contact.priority} location={t.contact.location} /> : null}
       <span className="flex gap-3.5">
         <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-field bg-tint text-muted">
           {t.thumbUrl ? (

@@ -4,6 +4,7 @@ import { payloadAccess, type Viewer } from '@/lib/catalogue';
 import { categoryHref, type ProductDetail } from '@/lib/catalogue-shared';
 import { PageBackLink } from '@/components/page-back-link';
 import { InterestTracker } from '@/components/interest-tracker';
+import { RecordRecentView } from '@/components/recently-viewed';
 import type { QuoteTarget } from '@/components/add-to-quote';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
 import { ProductShowcase } from '@/components/product-showcase';
@@ -66,6 +67,7 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
       ) : null}
 
       {viewer.customer ? <InterestTracker productId={detail.id} visitId={viewer.customer.visitId} /> : null}
+      {presenting || !detail.is_active ? null : <RecordRecentView userId={viewer.profile.id} scope="staff" id={detail.id} sku={detail.sku_code} name={detail.name} brand={detail.brand} />}
       <ProductShowcase
         product={showcase}
         initialSku={initialSku}

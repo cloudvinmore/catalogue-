@@ -10,7 +10,7 @@ import { brandDot } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { getSessionProfile } from '@/lib/auth/session';
 import { BRAND_DISPLAY, type BrandView } from '@/lib/catalogue-shared';
-import { needsPickup, type ComplaintDecision, type ComplaintStatus } from '@/lib/complaints/shared';
+import { needsPickup, type ComplaintDecision, type ComplaintStatus, ticketLabel } from '@/lib/complaints/shared';
 import { dealerBrandCounts, dealerCategories, listDealerCatalogue } from '@/lib/dealer/catalogue';
 import { dealerComplaintsOpen } from '@/lib/dealer/features';
 import { getDealerHero } from '@/lib/dealer/hero';
@@ -35,7 +35,7 @@ function complaintBanner(open: OpenComplaint[], news: Decision | null): { id: st
   const ready = (c: OpenComplaint) => c.status === 'APPROVED' && needsPickup(c.decision) && Boolean(c.pickup_token);
   const fresh = news ? open.find((c) => c.id === news.entity_id) : undefined;
   const waiting = news ? (fresh && ready(fresh) ? fresh : undefined) : open.find(ready);
-  if (waiting) return { id: waiting.id, title: `Complaint ${waiting.token_no} approved · Return pickup QR ready`, text: null };
+  if (waiting) return { id: waiting.id, title: `${ticketLabel(waiting.token_no)} approved · Return pickup QR ready`, text: null };
   return news ? { id: news.entity_id, title: news.title, text: news.body } : null;
 }
 

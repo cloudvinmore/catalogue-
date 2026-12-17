@@ -8,7 +8,7 @@ import { PageBackLink } from '@/components/page-back-link';
 import { buttonVariants } from '@/components/ui/button';
 import { PERMISSION_LABEL } from '@/lib/auth/permissions';
 import { requireRole } from '@/lib/auth/session';
-import { complaintStamp, DECISION_LABEL, decisionTerms, hasVoucher, SERVICE_LOCATION_LABEL, telHref } from '@/lib/complaints/shared';
+import { complaintStamp, DECISION_LABEL, decisionTerms, hasVoucher, PRIORITY_LABEL, SERVICE_LOCATION_LABEL, telHref, ticketLabel } from '@/lib/complaints/shared';
 import { taskTitle } from '@/lib/ops/task-text';
 import { getOpsTask, listDrivers } from '@/lib/ops/tasks';
 import { CreditNoteForm } from './credit-form';
@@ -41,8 +41,8 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
   const facts: [string, string | null][] = [
     ['Product', t.item],
     ['Decision', t.decision ? [DECISION_LABEL[t.decision], terms].filter(Boolean).join(' · ') : null],
-    ['Service location', t.service_location ? SERVICE_LOCATION_LABEL[t.service_location] : null],
-    ['Priority', t.priority === 'HIGH' ? 'High' : null],
+    ['Location', t.service_location ? SERVICE_LOCATION_LABEL[t.service_location] : null],
+    ['Priority', t.priority ? PRIORITY_LABEL[t.priority] : null],
     // Dispatch edits these below; everyone else with the job reads them.
     ['Driver', assigns ? null : t.driver_name],
     ['Vehicle number', assigns ? null : t.vehicle_no],
@@ -55,7 +55,7 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
         <PageBackLink href={`/ops/jobs?duty=${slug}`} label={PERMISSION_LABEL[t.duty].label} />
         <h1 className="page-title text-balance">{taskTitle(t.kind, t.duty)}</h1>
         <p className="mt-2 text-sm text-muted tabular-nums">
-          <span translate="no">{t.token_no}</span> · created {complaintStamp(t.created_at)}
+          <span translate="no">{ticketLabel(t.token_no)}</span> · created {complaintStamp(t.created_at)}
         </p>
       </header>
 
