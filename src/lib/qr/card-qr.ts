@@ -7,20 +7,21 @@ import { namedEntity } from '@/lib/entities';
  * circle in the middle. One geometry, in module units, for every place a staff card QR is drawn: an SVG path ("Show my
  * card", canvas pictures) and jsPDF vectors (printed card, lookbook). Client and server safe.
  *
- * Tuned for a 22 to 26 mm code on a PVC card. After changing a number here, decode the result again at 200px and at a
- * blurred 150px: the dot size and the badge are what small prints are sensitive to.
+ * A card link is encoded as HTTPS://<HOST>/I/<TOKEN> (see `cardQrPayload`): upper case fits QR alphanumeric mode, which needs
+ * a smaller grid than the same link in byte mode, so the dots print bigger.
+ *
+ * Tuned for a small print on a PVC card. After changing a number here, decode a few hundred different tokens again with two
+ * decoders, at 200px and at a blurred 150px: one link passing proves little, the dot pattern is different for every person.
  */
 
 /** White modules on each side, part of the picture. */
 export const CARD_QR_QUIET = 4;
 /** Dot diameter as a share of a module. */
-const DOT = 0.88;
+const DOT = 0.91;
 /** White circle's diameter as a share of the code's width. */
-const BADGE_SHARE = 0.22;
+const BADGE_SHARE = 0.36;
 /** Extra clearance around the circle: a module whose cell comes this close is left out whole, so no dot is cut. */
 const BADGE_CLEARANCE = 0.4;
-/** The emblem's picture is square; its side as a share of the circle's diameter. */
-const EMBLEM_SHARE = 0.74;
 /** Below version 3 the code is too small to give up its middle. */
 const MIN_MODULES_FOR_BADGE = 29;
 
@@ -42,9 +43,34 @@ function alignmentAxis(version: number): number[] {
   return axis;
 }
 
-const INDFURN_EMBLEM = '/icons/qr-emblem-indfurn.png';
-/** Drop a square transparent PNG (black ink, 512 × 512) at public/icons/qr-emblem-vinmore.png and Vinmore cards use it. */
-const VINMORE_EMBLEM = '/icons/qr-emblem-vinmore.png';
+/**
+ * An emblem is a square transparent PNG. `cx`, `cy` is the point of the picture that goes on the badge's centre and `span`
+ * is what is scaled to `fill` of the badge's diameter, all as shares of the picture's side.
+ */
+type EmblemArt = { src: string; cx: number; cy: number; span: number; fill: number };
+
+/**
+ * Centred on the smallest circle that holds all of its ink (measured from the PNG), not on its bounding box: the petals are
+ * lopsided, and box centring leaves the top tip at the rim with empty space opposite. Measure again if the PNG changes.
+ */
+const INDFURN_EMBLEM: EmblemArt = { src: '/icons/qr-emblem-indfurn.png', cx: 0.6126, cy: 0.5007, span: 1.06, fill: 0.92 };
+/**
+ * Drop a square transparent PNG (black ink, 512 × 512) at public/icons/qr-emblem-vinmore.png and Vinmore cards use it, plainly
+ * centred with its side at 85% of the badge. Keep a logo's corners empty, or they will reach past the white circle.
+ */
+const VINMORE_EMBLEM: EmblemArt = { src: '/icons/qr-emblem-vinmore.png', cx: 0.5, cy: 0.5, span: 1, fill: 0.85 };
+
+/** An emblem picture (a path under public/) and the square it is drawn in, in module units. */
+export type CardQrEmblem = { src: string; x: number; y: number; side: number };
+
+const CARD_LINK_RE = /^(https?:\/\/[^\s/?#@]+)\/id\/([0-9a-f]{48})$/i;
+const ALPHANUMERIC_RE = /^[0-9A-Z $%*+\-./:]+$/;
+
+/** What the QR holds for `text`: a card link in its upper-case /I/ form, anything else (a Staff ID) as it is. */
+export function cardQrPayload(text: string): string {
+  const link = CARD_LINK_RE.exec(text);
+  return link ? `${link[1].toUpperCase()}/I/${link[2].toUpperCase()}` : text;
+}
 
 export type CardQr = {
   /** Modules along one side, without the quiet zone. */
@@ -56,10 +82,10 @@ export type CardQr = {
   finders: { col: number; row: number }[];
   /** Top-left module of each alignment pattern (those under the badge are left out). */
   alignments: { col: number; row: number }[];
-  /** The white circle and the emblem's square inside it. Null when the code is too small for one. */
-  badge: { centre: number; radius: number; emblem: { at: number; side: number } } | null;
-  /** Emblem pictures to try, in order: the company's own, then INDFURN's. Paths under public/. */
-  emblems: string[];
+  /** The white circle in the middle. Null when the code is too small for one. */
+  badge: { centre: number; radius: number } | null;
+  /** Emblem pictures to try, in order: the company's own, then INDFURN's, each with its own placement. Empty without a badge. */
+  emblems: CardQrEmblem[];
 };
 
 const n = (value: number) => Math.round(value * 1000) / 1000;
@@ -71,13 +97,14 @@ function roundedSquare(x: number, y: number, side: number, r: number): string {
 }
 
 export function cardQr(text: string, organisation?: string | null): CardQr {
-  const { modules, version } = QRCode.create(text, { errorCorrectionLevel: 'H' });
+  const data = cardQrPayload(text);
+  // Named rather than left to the encoder, which may otherwise split the text into mixed segments.
+  const { modules, version } = QRCode.create(ALPHANUMERIC_RE.test(data) ? [{ data, mode: 'alphanumeric' }] : data, { errorCorrectionLevel: 'H' });
   const size = modules.size;
 
   const centre = size / 2;
   const radius = (size * BADGE_SHARE) / 2;
-  const side = 2 * radius * EMBLEM_SHARE;
-  const badge = size >= MIN_MODULES_FOR_BADGE ? { centre, radius, emblem: { at: centre - side / 2, side } } : null;
+  const badge = size >= MIN_MODULES_FOR_BADGE ? { centre, radius } : null;
   const underBadge = (col: number, row: number) => {
     if (!badge) return false;
     // Distance from the centre to the nearest point of the module's cell.
@@ -123,15 +150,21 @@ export function cardQr(text: string, organisation?: string | null): CardQr {
     }
   }
 
-  const emblems = namedEntity(organisation)?.value === 'Vinmore' ? [VINMORE_EMBLEM, INDFURN_EMBLEM] : [INDFURN_EMBLEM];
+  const art = namedEntity(organisation)?.value === 'Vinmore' ? [VINMORE_EMBLEM, INDFURN_EMBLEM] : [INDFURN_EMBLEM];
+  const emblems = badge
+    ? art.map(({ src, cx, cy, span, fill }) => {
+        const side = (2 * radius * fill) / span;
+        return { src, x: centre - side * cx, y: centre - side * cy, side };
+      })
+    : [];
   return { size, path, dots, finders, alignments, badge, emblems };
 }
 
 /**
  * Draws the code as vectors into a jsPDF page (unit mm), quiet zone included, in a square of `side` at (x, y). `emblem` is
- * the loaded picture of the first of `qr.emblems` that exists; with null the white circle stays empty, which still scans.
+ * the first of `qr.emblems` that exists, with its loaded picture; with null the white circle stays empty, which still scans.
  */
-export function drawCardQrPdf(doc: jsPDF, qr: CardQr, x: number, y: number, side: number, emblem: string | Uint8Array | null): void {
+export function drawCardQrPdf(doc: jsPDF, qr: CardQr, x: number, y: number, side: number, emblem: (CardQrEmblem & { picture: string | Uint8Array }) | null): void {
   const m = side / (qr.size + 2 * CARD_QR_QUIET);
   const left = x + CARD_QR_QUIET * m;
   const top = y + CARD_QR_QUIET * m;
@@ -157,8 +190,5 @@ export function drawCardQrPdf(doc: jsPDF, qr: CardQr, x: number, y: number, side
   }
   doc.setFillColor(0, 0, 0);
   for (const d of qr.dots) doc.circle(left + (d.col + 0.5) * m, top + (d.row + 0.5) * m, (DOT / 2) * m, 'F');
-  if (qr.badge && emblem) {
-    const { at, side: emblemSide } = qr.badge.emblem;
-    doc.addImage(emblem, 'PNG', left + at * m, top + at * m, emblemSide * m, emblemSide * m);
-  }
+  if (emblem) doc.addImage(emblem.picture, 'PNG', left + emblem.x * m, top + emblem.y * m, emblem.side * m, emblem.side * m);
 }

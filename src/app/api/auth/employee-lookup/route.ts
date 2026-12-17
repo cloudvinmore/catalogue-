@@ -9,7 +9,7 @@ import { signAvatar } from '@/lib/staff-card';
 import { passkeysForUser } from '@/lib/webauthn/store';
 
 const Body = z
-  .object({ employee_code: z.string().max(40).optional(), cardToken: z.string().regex(CARD_TOKEN_RE).optional(), portal: z.string().optional() })
+  .object({ employee_code: z.string().max(40).optional(), cardToken: z.string().toLowerCase().regex(CARD_TOKEN_RE).optional(), portal: z.string().optional() })
   .refine((b) => (b.employee_code === undefined) !== (b.cardToken === undefined));
 const noStore = { 'Cache-Control': 'no-store' };
 

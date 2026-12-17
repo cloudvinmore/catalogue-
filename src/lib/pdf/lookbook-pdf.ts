@@ -6,7 +6,7 @@ import { formatBrandLabel } from '@/lib/catalogue-shared';
 import type { LookbookProduct } from '@/lib/lookbook-shared';
 import { loadPdfThumbs } from '@/lib/pdf/pdf-images';
 import { assertPriceFree } from '@/lib/price-guard';
-import { cardQr, drawCardQrPdf, type CardQr } from '@/lib/qr/card-qr';
+import { cardQr, drawCardQrPdf, type CardQr, type CardQrEmblem } from '@/lib/qr/card-qr';
 import { specRows } from '@/lib/specs';
 import type { Brand } from '@/lib/types';
 
@@ -33,10 +33,10 @@ export type LookbookMeta = {
 };
 
 /** The first emblem of the code that is in public/ (traced into this route by next.config.ts). Null leaves the circle empty. */
-async function loadEmblem(qr: CardQr): Promise<Uint8Array | null> {
-  for (const src of qr.emblems) {
+async function loadEmblem(qr: CardQr): Promise<(CardQrEmblem & { picture: Uint8Array }) | null> {
+  for (const emblem of qr.emblems) {
     try {
-      return new Uint8Array(await readFile(path.join(process.cwd(), 'public', 'icons', path.basename(src))));
+      return { ...emblem, picture: new Uint8Array(await readFile(path.join(process.cwd(), 'public', 'icons', path.basename(emblem.src)))) };
     } catch {
       /* not added yet: try the next one */
     }

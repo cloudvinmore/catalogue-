@@ -16,13 +16,13 @@ const PUBLIC_PICTURE = /^\/[^/]+\.(jpe?g|png|webp)$/i;
 
 // Public on purpose: the sign-in doors (/owner/login is unlisted and matched exactly; /ops/login is the staff door under the
 // INDFURN Team app's name), the pre-login greeting, the passkey
-// sign-in endpoints (they verify a signed WebAuthn assertion themselves) and /id/<token> (public ID card). Everything else needs a session;
+// sign-in endpoints (they verify a signed WebAuthn assertion themselves) and /id/<token> = /I/<TOKEN> (public ID card). Everything else needs a session;
 // /admin/* and /team/* also need the right role or flag. (The dev-only local Supabase proxy never reaches middleware: see `config`.)
 // /auth/device-check signs out a session the device lock refused; /api/devices/pair checks a one-time code itself (029).
 // The dealer door, invite link and activation check their own codes and the registered phone (030).
 // /api/cron/sla is called by the scheduler and checks its own bearer secret (CRON_SECRET, fail closed) (047).
 // /dealer/legal/* is the partner contract text only (no session, no database), read before the first sign-in too.
-const PUBLIC_PATHS = ['/login', '/owner/login', '/ops/login', '/api/auth/employee-lookup', '/api/webauthn/login/', '/id/', '/auth/device-check', '/api/devices/pair', '/api/cron/sla', '/dealer/login', '/dealer/join/', '/dealer/activate', '/dealer/legal/'];
+const PUBLIC_PATHS = ['/login', '/owner/login', '/ops/login', '/api/auth/employee-lookup', '/api/webauthn/login/', '/id/', '/I/', '/auth/device-check', '/api/devices/pair', '/api/cron/sla', '/dealer/login', '/dealer/join/', '/dealer/activate', '/dealer/legal/'];
 
 /**
  * Installable-app files a browser fetches without the session (they hold no data: names, colours, icons, a static offline page and
@@ -54,6 +54,9 @@ const ROLE_GATES: Gate[] = [
   // INDFURN Team app (045). Its door and manifest are public and never reach the gate.
   { prefix: '/ops', roles: ['super_admin', 'ops_staff'] },
 ];
+
+/** The public ID card: /id/<token>, and /I/<TOKEN> as printed in the QR. Every rule for one is a rule for the other. */
+const isPublicCardPath = (pathname: string) => pathname.startsWith('/id/') || pathname.startsWith('/I/');
 
 function gateFor(pathname: string) {
   return ROLE_GATES.find((g) => pathname === g.prefix || pathname.startsWith(`${g.prefix}/`));
@@ -98,7 +101,7 @@ export async function middleware(request: NextRequest) {
   });
   request.headers.set('x-nonce', nonce);
   // The root layout drops every trace of the app (manifest, install prompt, service worker) on a public ID card.
-  const publicCard = request.nextUrl.pathname.startsWith('/id/');
+  const publicCard = isPublicCardPath(request.nextUrl.pathname);
   if (publicCard) request.headers.set('x-public-card', '1');
   else request.headers.delete('x-public-card');
   request.headers.set('content-security-policy', csp);
@@ -114,7 +117,7 @@ export async function middleware(request: NextRequest) {
 
 async function handle(request: NextRequest): Promise<NextResponse> {
   // A public ID card never reads or refreshes a session.
-  if (request.nextUrl.pathname.startsWith('/id/')) {
+  if (isPublicCardPath(request.nextUrl.pathname)) {
     const limit = rateLimit(`id-card:${clientIp(request.headers)}`, 30, 60_000);
     if (!limit.ok) {
       return new NextResponse('Too many requests. Try again in a minute.', {

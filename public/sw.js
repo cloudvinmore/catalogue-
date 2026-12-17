@@ -118,7 +118,7 @@ self.addEventListener('notificationclick', (event) => {
     (async () => {
       const windows = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter((client) => {
         const open = new URL(client.url).pathname;
-        return !open.startsWith('/id/') && appOf(open) === app;
+        return !/^\/(id|I)\//.test(open) && appOf(open) === app;
       });
       const already = windows.find((client) => client.url === url);
       if (already) return already.focus();

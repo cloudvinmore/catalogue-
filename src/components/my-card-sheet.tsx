@@ -72,7 +72,7 @@ export function MyCardSheet({ fullName, detail, avatarUrl, link, onClose }: { fu
 
 /** The card link in the Staff ID QR style: one SVG path, sharp at any size, with the company emblem in the middle. */
 function CardQr({ text, organisation, label }: { text: string; organisation?: string; label: string }) {
-  const { path, size, badge, emblems } = useMemo(() => cardQr(text, organisation), [text, organisation]);
+  const { path, size, emblems } = useMemo(() => cardQr(text, organisation), [text, organisation]);
   // A company whose emblem file has not been added yet falls through to the INDFURN one.
   const [failed, setFailed] = useState(0);
   const emblem = emblems[failed];
@@ -80,7 +80,7 @@ function CardQr({ text, organisation, label }: { text: string; organisation?: st
   return (
     <svg viewBox={`${-CARD_QR_QUIET} ${-CARD_QR_QUIET} ${size + 2 * CARD_QR_QUIET} ${size + 2 * CARD_QR_QUIET}`} role="img" aria-label={label} className="fade-in size-full">
       <path d={path} fill="#000000" fillRule="evenodd" />
-      {badge && emblem ? <image key={emblem} href={emblem} x={badge.emblem.at} y={badge.emblem.at} width={badge.emblem.side} height={badge.emblem.side} onError={() => setFailed((i) => i + 1)} /> : null}
+      {emblem ? <image key={emblem.src} href={emblem.src} x={emblem.x} y={emblem.y} width={emblem.side} height={emblem.side} onError={() => setFailed((i) => i + 1)} /> : null}
     </svg>
   );
 }

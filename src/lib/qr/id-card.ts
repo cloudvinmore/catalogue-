@@ -1,7 +1,7 @@
 'use client';
 
 import type { StaffCard } from '@/lib/auth/employee';
-import type { CardQr } from '@/lib/qr/card-qr';
+import type { CardQr, CardQrEmblem } from '@/lib/qr/card-qr';
 import { entityOf } from '@/lib/entities';
 import { getQrBaseUrl } from '@/lib/qr/base-url';
 import { monogram } from '@/lib/qr/monogram';
@@ -46,11 +46,10 @@ function pictureDataUrl(src: string): Promise<string | null> {
 }
 
 /** The first emblem of the code that loads, as a data URL. Null when none does: the white circle then stays empty. */
-async function loadEmblem(qr: CardQr): Promise<string | null> {
-  if (!qr.badge) return null;
-  for (const src of qr.emblems) {
-    const data = await pictureDataUrl(src);
-    if (data) return data;
+async function loadEmblem(qr: CardQr): Promise<(CardQrEmblem & { picture: string }) | null> {
+  for (const emblem of qr.emblems) {
+    const picture = await pictureDataUrl(emblem.src);
+    if (picture) return { ...emblem, picture };
   }
   return null;
 }
@@ -75,12 +74,12 @@ export async function staffQrDataUrl(text: string, organisation?: string | null,
   ctx.translate(CARD_QR_QUIET, CARD_QR_QUIET);
   ctx.fillStyle = '#000000';
   ctx.fill(new Path2D(qr.path), 'evenodd');
-  if (qr.badge && emblem) {
+  if (emblem) {
     const img = new Image();
-    img.src = emblem;
+    img.src = emblem.picture;
     await img.decode();
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, qr.badge.emblem.at, qr.badge.emblem.at, qr.badge.emblem.side, qr.badge.emblem.side);
+    ctx.drawImage(img, emblem.x, emblem.y, emblem.side, emblem.side);
   }
   return canvas.toDataURL('image/png');
 }
@@ -116,6 +115,13 @@ async function portraitDataUrl(url: string): Promise<string | null> {
 const CARD_W = 85.6; // CR80 landscape, mm
 const CARD_H = 54;
 const MASTHEAD_MM = (9 * 25.4) / 72; // the card's 9 pt masthead
+/** The QR with its 4-module quiet zone, top right: the code itself prints at about 30 mm. */
+const QR_SIDE = 35.4;
+const QR_X = CARD_W - QR_SIDE - 0.15;
+const QR_Y = 0.5;
+/** Name and details sit between the portrait and the QR's quiet zone. */
+const TEXT_X = 24;
+const TEXT_W = QR_X - TEXT_X - 0.3;
 
 /**
  * A company masthead (INDFURN or VINMORE) in the wordmark face (`--font-wordmark`, the file the screen uses), drawn to a picture
@@ -187,31 +193,60 @@ export async function buildIdCardPdf(cards: StaffCard[]): Promise<Blob> {
       doc.text(monogram(c.full_name), 13.5, 22.5, { align: 'center' });
     }
 
-    doc.setFontSize(10);
-    const name = doc.splitTextToSize(c.full_name, 27) as string[];
-    doc.text(name.slice(0, 2), 24, 14);
+    // Every detail is printed, always (blood group and emergency number are last): text gives way instead, first in size, then
+    // in line spacing. A line that is only a little too wide gets a little smaller before it wraps.
+    const fitted = (text: string, size: number, min: number) => {
+      doc.setFontSize(size);
+      const width = doc.getTextWidth(text);
+      return width > TEXT_W ? Math.max(min, (size * TEXT_W) / width) : size;
+    };
+    const wrap = (text: string, size: number) => {
+      doc.setFontSize(size);
+      return doc.splitTextToSize(text, TEXT_W) as string[];
+    };
+    const mmPerPt = 25.4 / 72;
+
+    // One line when it nearly fits, otherwise two, small enough that no word is broken in the middle.
+    let nameSize = fitted(c.full_name, 10, 8.5);
+    let name = wrap(c.full_name, nameSize);
+    if (name.length > 1) {
+      nameSize = Math.min(...c.full_name.split(/\s+/).map((word) => fitted(word, 8.5, 5)));
+      name = wrap(c.full_name, nameSize);
+      while (name.length > 2 && nameSize > 5) {
+        nameSize -= 0.25;
+        name = wrap(c.full_name, nameSize);
+      }
+    }
+    name = name.slice(0, 2);
+    const nameY = name.length > 1 ? 13 : 14;
+    doc.setFontSize(nameSize);
+    doc.text(name, TEXT_X, nameY, { lineHeightFactor: 1.12 });
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6.5);
-    let y = 14 + Math.min(name.length, 2) * 4.2 + 1;
     // With an address to print, the details stop a little higher and leave it the strip above the barcode.
     const address = entity.address?.trim();
     const floor = address ? 33.2 : 36;
-    for (const line of [c.designation, c.department, c.employee_code && `ID  ${c.employee_code}`, c.doj && `DOJ  ${c.doj.split('-').reverse().join('-')}`, c.blood_group && `Blood  ${c.blood_group}`, c.emergency_phone && `Emergency  ${c.emergency_phone}`]) {
-      if (!line || y > floor) continue;
-      for (const part of (doc.splitTextToSize(String(line), 28) as string[]).slice(0, 2)) {
-        if (y > floor) break;
-        doc.text(part, 24, y);
-        y += 3.2;
-      }
+    const top = name.length > 1 ? nameY + nameSize * mmPerPt * 1.12 + 3.4 : 19.2;
+    const details = [c.designation, c.department, c.employee_code && `ID  ${c.employee_code}`, c.doj && `DOJ  ${c.doj.split('-').reverse().join('-')}`, c.blood_group && `Blood  ${c.blood_group}`, c.emergency_phone && `Emergency  ${c.emergency_phone}`].filter((line): line is string => !!line);
+    for (let size = 6.5; ; size -= 0.1) {
+      const rows = details.flatMap((line) => {
+        const lineSize = fitted(line, size, size - 0.9);
+        return wrap(line, lineSize).map((text) => ({ text, size: lineSize }));
+      });
+      const step = rows.length > 1 ? Math.min(3.2, (floor - top) / (rows.length - 1)) : 3.2;
+      if (step < size * mmPerPt * 1.08 && size > 4.5) continue;
+      rows.forEach((row, n) => {
+        doc.setFontSize(row.size);
+        doc.text(row.text, TEXT_X, top + n * step);
+      });
+      break;
     }
 
-    // 31.6 mm with its quiet zone: the code itself prints at about 27 mm.
-    drawCardQrPdf(doc, qr, 52, 2.2, 31.6, emblem);
+    drawCardQrPdf(doc, qr, QR_X, QR_Y, QR_SIDE, emblem);
     doc.setFillColor(0, 0, 0);
     if (address) {
       doc.setFontSize(5);
-      doc.text((doc.splitTextToSize(address, 76) as string[]).slice(0, 2), 5, 35.6, { lineHeightFactor: 1.1 });
+      doc.text((doc.splitTextToSize(address, QR_X - 5.5) as string[]).slice(0, 2), 5, 35.6, { lineHeightFactor: 1.1 });
     }
     doc.addImage(bar, 'PNG', 5, 38, 76, 12);
     doc.setFontSize(6);

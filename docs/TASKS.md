@@ -850,3 +850,11 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Decoded to the exact link with jsQR and ZXing at 1024, 300, 200 and 150px + blur 0.5; the jsPDF card output decoded at 300 and 600 dpi
 - [ ] Owner: print one card on PVC and scan it with an iPhone, an Android phone and the `/login` scanner before printing the batch
 - [ ] Owner: add the Vinmore emblem when the artwork is ready
+
+## Staff ID QR: bolder dots and logo, `/I/<TOKEN>` (2026-12-17, no migration)
+- [x] Card QRs encode `HTTPS://<HOST>/I/<TOKEN>` in alphanumeric mode: 53×53 → 45×45 on the Vercel address, 49×49 → 41×41 on `app.indfurn.com`; dots 0.91
+- [x] 36% badge, INDFURN emblem centred on its enclosing circle at 92% (38% failed the blur test); 300/300 tokens with jsQR and ZXing at 1024, 300, 200, 150px + blur and the jsPDF output at 300 dpi, on both addresses
+- [x] `/I/<TOKEN>` serves the same stealth card as `/id/<token>`; sign-in scanner and `employee-lookup` accept both. Checked against a production build with a stub backend
+- [x] Printed card: QR code at 30 mm; card preview enlarged
+- [ ] Owner: deploy before printing or showing a new QR (`/I/` does not exist until then), then print one PVC card and scan it with an iPhone, an Android phone and `/login`
+- [x] Printed card: long names no longer drop details; the name shrinks to two lines and the detail lines shrink or tighten to fit above the barcode (checked on rendered PDFs, with and without an address)

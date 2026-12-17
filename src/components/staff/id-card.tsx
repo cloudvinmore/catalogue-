@@ -55,7 +55,7 @@ export function CardPreview({ card }: { card: StaffCard }) {
         <figcaption className="text-xs text-muted">{card.photo_url ? 'Photo' : 'No photo yet'}</figcaption>
       </figure>
       <figure className="flex flex-col items-center gap-1">
-        {urls ? <img src={urls.qr} alt={`Verification QR for ${card.full_name}`} className="size-32 rounded-field bg-surface" /> : <div className="size-32 rounded-field bg-surface" />}
+        {urls ? <img src={urls.qr} alt={`Verification QR for ${card.full_name}`} className="size-44 rounded-field bg-surface" /> : <div className="size-44 rounded-field bg-surface" />}
         <figcaption className="text-xs text-muted">
           {urls && card.card_token ? (
             <a href={cardLink(card.card_token)} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">

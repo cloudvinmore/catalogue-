@@ -56,8 +56,11 @@ export function parseEmployeeQr(text: string): string | null {
 /** Same function under the name used by the scanners: a 1D barcode (bare Staff ID) or the card QR text both give just the code. */
 export const parseStaffIdScan = parseEmployeeQr;
 
-/** The public ID card link: `<origin>/id/<24 hex>`. Any host, so a card printed on another address still works. */
-const CARD_PATH_RE = /^\/id\/([0-9a-f]{48})\/?$/;
+/**
+ * The public ID card link: `<origin>/id/<48 hex>`, or `<ORIGIN>/I/<48 HEX>` as a card's QR holds it (upper case, for a smaller
+ * QR). Any host, so a card printed on another address still works. The token is lower-cased before it is looked up.
+ */
+const CARD_PATH_RE = /^\/(?:id|I)\/([0-9a-f]{48})\/?$/i;
 export const CARD_TOKEN_RE = /^[0-9a-f]{48}$/;
 
 export type StaffScan = { cardToken: string } | { employeeCode: string };
@@ -68,7 +71,7 @@ export function parseStaffScan(text: string): StaffScan | null {
     const url = new URL(text.trim());
     if (url.protocol === 'http:' || url.protocol === 'https:') {
       const token = CARD_PATH_RE.exec(url.pathname)?.[1];
-      if (token) return { cardToken: token };
+      if (token) return { cardToken: token.toLowerCase() };
     }
   } catch {
     // not a URL
