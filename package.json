@@ -20,6 +20,7 @@
     "local:smoke": "tsx scripts/local-supabase/smoke.ts",
     "import:products": "tsx scripts/import-real-products.ts",
     "import:staff": "tsx scripts/import-staff-excel.ts",
+    "replace:staff": "tsx scripts/replace-cloud-staff.ts",
     "icons": "tsx scripts/generate-pwa-icons.ts"
   },
   "dependencies": {

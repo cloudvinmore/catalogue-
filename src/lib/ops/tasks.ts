@@ -1,6 +1,7 @@
 import 'server-only';
 import type { OpsDuty } from '@/lib/auth/permissions';
 import type { ChargeMode, ComplaintDecision, ComplaintStatus, Priority, ServiceMode } from '@/lib/complaints/shared';
+import { orderDriverOptions } from '@/lib/ops/driver-order';
 import { assertPriceFree } from '@/lib/price-guard';
 import { createClient } from '@/lib/supabase/server';
 
@@ -48,11 +49,17 @@ export async function getOpsTask(id: string): Promise<OpsTask | null> {
   return assertPriceFree(((data ?? []) as OpsTask[])[0] ?? null, 'ops task');
 }
 
-/** An active Team member dispatch can assign. `driver` = no desk duty, or a driver / delivery designation (listed first). */
+/** An active Team member dispatch can assign. `driver` = listed under "Drivers"; see `orderDriverOptions`. */
 export type DriverOption = { id: string; name: string; driver?: boolean };
 
 export async function listDrivers(): Promise<DriverOption[]> {
-  const { data, error } = await (await createClient()).rpc('ops_list_drivers');
+  const db = await createClient();
+  const { data, error } = await db.rpc('ops_list_drivers');
   if (error) throw new Error(`The drivers could not be loaded: ${error.message}`);
-  return (data ?? []) as DriverOption[];
+  const options = (data ?? []) as DriverOption[];
+  if (!options.length) return options;
+  // Directory columns, on the dispatcher's own session. Without them the list stays in the database's order.
+  const posts = await db.from('profiles').select('id, department, designation').in('id', options.map((o) => o.id));
+  if (posts.error) return options;
+  return orderDriverOptions(options, posts.data);
 }

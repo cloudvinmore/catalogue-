@@ -201,6 +201,7 @@ npm run dev:webpack  # same without Turbopack or the staff list
 npm run typecheck | lint | build   # tsc --noEmit | eslint | next build
 npm run create-admin # first super_admin (needs SUPABASE_SERVICE_ROLE_KEY in .env.local)
 npm run reset-device -- --code EMP-001 [--off]  # break-glass: unbind a device (029); --off also switches the lock off
+npm run replace:staff # dry run; `npx tsx scripts/replace-cloud-staff.ts --yes` replaces ALL non-owner staff with the 43-person roster (roles by Staff ID in the script). Never run --yes unless the user asks
 npm run dealer:probe # read-only: what a dealer password can reach straight from Supabase (must be nothing)
 npm run cloud:sql    # regenerate supabase/cloud_setup/*.sql from the migrations + seed (no database)
 # Local stand-in below: ONLY when the user asks for it (RAM, see "Dev workflow" above)
