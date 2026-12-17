@@ -15,7 +15,7 @@ import { BRAND_COOKIE } from '@/lib/catalogue-shared';
 import { MAX_SHORTLIST } from '@/lib/shortlist-storage';
 import { isB2B, SESSION_BRANDS, VISIT_CHANNELS, visitLockMessage, type Segment, type SessionBrand, type VisitChannel } from '@/lib/customer-shared';
 import { getPresentMode } from '@/lib/present';
-import { firstNameOf, readMyCardUrl } from '@/lib/my-card';
+import { firstNameOf, readMyCard } from '@/lib/my-card';
 import { cardPathFor, completeProfileSchema, editCustomerSchema, onboardingSchema, quickCustomerSchema } from '@/lib/validation/customer';
 import type { BrandView } from '@/lib/catalogue-shared';
 import { createClient } from '@/lib/supabase/server';
@@ -263,16 +263,16 @@ export async function getActiveWhatsapp(): Promise<ActionResult<{ phone: string 
 /**
  * The signed-in salesperson's own public card link, for "Show my card" and the close-session "Save my contact" line.
  * Refused for the owner (no public card), Digital Marketing and the driver, and in Present mode. The token comes only
- * through my_profile() (034); nothing but the link and a first name leaves the server.
+ * through my_profile() (034); nothing but the link, a first name and the company (for the QR's emblem) leaves the server.
  */
-export async function getMyCardLink(): Promise<ActionResult<{ url: string; firstName: string }>> {
+export async function getMyCardLink(): Promise<ActionResult<{ url: string; firstName: string; organisation: string }>> {
   const profile = await requireSession();
   const refused = { ok: false as const, error: 'Your account has no contact card to share.' };
   if (!sharesOwnCard(profile)) return refused;
   if (await getPresentMode(profile.id)) return { ok: false, error: 'Exit Present mode to show your card.' };
-  const url = await readMyCardUrl(await createClient(), profile);
-  if (!url) return refused;
-  return { ok: true, data: { url, firstName: firstNameOf(profile.full_name) } };
+  const card = await readMyCard(await createClient(), profile);
+  if (!card) return refused;
+  return { ok: true, data: { ...card, firstName: firstNameOf(profile.full_name) } };
 }
 
 /** Fills in what the quick capture skipped, through the staff member's own session (RLS), and marks the profile complete. */

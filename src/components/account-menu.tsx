@@ -46,7 +46,7 @@ export function AccountMenu({
   const loadCard = useCallback(() => {
     void loadSheet();
     getMyCardLink()
-      .then((res) => setCard(res.ok ? { url: res.data.url, error: null } : { url: null, error: res.error }))
+      .then((res) => setCard(res.ok ? { url: res.data.url, organisation: res.data.organisation, error: null } : { url: null, error: res.error }))
       .catch(() =>
         // a card already loaded still works with no connection
         setCard((c) => (c.url ? c : { url: null, error: navigator.onLine ? 'Your card could not be loaded. Try again.' : 'You appear offline. Your card needs a connection.' })),

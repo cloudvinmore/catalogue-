@@ -843,3 +843,10 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] Tester, on Cloud: invite a dealer as a manager (must pick a salesperson) and as a salesperson (no picker)
 - [ ] Tester, on Cloud: activate one retired account as Delivery / Driver, sign in as them (lands on `/pickup`), assign them a pickup as dispatch
 - [ ] Tester, on Cloud: save one assessment and one approval; no location field appears
+
+## Staff ID QR: rounded-dot style with company emblem (2026-12-17, no migration)
+- [x] `src/lib/qr/card-qr.ts`: round dots, rounded finder eyes and alignment patterns, emblem in a white circle; used by printed cards, card previews, verification labels, "Show my card" and the staff lookbook contact QR
+- [x] INDFURN emblem in `public/icons/qr-emblem-indfurn.png`. Vinmore: drop a square transparent PNG (black ink, 512 px) at `public/icons/qr-emblem-vinmore.png`, no code change; INDFURN emblem until then
+- [x] Decoded to the exact link with jsQR and ZXing at 1024, 300, 200 and 150px + blur 0.5; the jsPDF card output decoded at 300 and 600 dpi
+- [ ] Owner: print one card on PVC and scan it with an iPhone, an Android phone and the `/login` scanner before printing the batch
+- [ ] Owner: add the Vinmore emblem when the artwork is ready

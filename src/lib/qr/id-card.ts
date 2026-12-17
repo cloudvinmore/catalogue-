@@ -1,6 +1,7 @@
 'use client';
 
 import type { StaffCard } from '@/lib/auth/employee';
+import type { CardQr } from '@/lib/qr/card-qr';
 import { entityOf } from '@/lib/entities';
 import { getQrBaseUrl } from '@/lib/qr/base-url';
 import { monogram } from '@/lib/qr/monogram';
@@ -18,49 +19,78 @@ export function cardLink(token: string): string {
   return `${getQrBaseUrl()}/id/${token}`;
 }
 
-let logoPicture: Promise<ImageBitmap | null> | null = null;
+const emblemPictures = new Map<string, Promise<string | null>>();
 
-/** The INDFURN mark, loaded once. Null when it cannot be loaded (tried again next time). */
-function loadLogo(src: string): Promise<ImageBitmap | null> {
-  logoPicture ??= fetch(src)
-    .then(async (res) => (res.ok ? createImageBitmap(await res.blob()) : null))
-    .catch(() => null)
-    .then((bitmap) => {
-      if (!bitmap) logoPicture = null;
-      return bitmap;
-    });
-  return logoPicture;
+function pictureDataUrl(src: string): Promise<string | null> {
+  let picture = emblemPictures.get(src);
+  if (!picture) {
+    picture = fetch(src)
+      .then(async (res) => {
+        const blob = res.ok ? await res.blob() : null;
+        if (!blob?.type.startsWith('image/')) return null;
+        return new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(blob);
+        });
+      })
+      .catch(() => null)
+      .then((data) => {
+        if (!data) emblemPictures.delete(src); // tried again next time
+        return data;
+      });
+    emblemPictures.set(src, picture);
+  }
+  return picture;
 }
 
-/** White modules kept around the code inside the picture; the white card or frame adds the rest of the quiet zone. */
-const QR_MARGIN = 2;
+/** The first emblem of the code that loads, as a data URL. Null when none does: the white circle then stays empty. */
+async function loadEmblem(qr: CardQr): Promise<string | null> {
+  if (!qr.badge) return null;
+  for (const src of qr.emblems) {
+    const data = await pictureDataUrl(src);
+    if (data) return data;
+  }
+  return null;
+}
 
 /**
- * QR a phone camera opens as the public ID card, at error correction H with the INDFURN mark in the middle (every
- * organisation's cards). Without a token (never for a stored person) it holds the Staff ID.
+ * The staff QR as a PNG (rounded dots, company emblem, 4-module quiet zone), at least 1024px so it prints sharp. A phone
+ * camera opens the public ID card from a card link.
  */
-export async function cardQrDataUrl(card: StaffCard, width = 480): Promise<string> {
-  const { CARD_QR_LOGO_SRC, cardQr } = await import('@/lib/qr/card-qr');
-  const qr = cardQr(card.card_token ? cardLink(card.card_token) : card.employee_code);
-  // Without the mark the window simply stays white: level H reads it either way.
-  const logo = qr.logo ? await loadLogo(CARD_QR_LOGO_SRC) : null;
-  // Whole pixels per module, so no module edge is blurred by resampling.
-  const px = Math.max(1, Math.round(width / (qr.size + 2 * QR_MARGIN)));
+export async function staffQrDataUrl(text: string, organisation?: string | null, width = 1024): Promise<string> {
+  const { CARD_QR_QUIET, cardQr } = await import('@/lib/qr/card-qr');
+  const qr = cardQr(text, organisation);
+  const emblem = await loadEmblem(qr);
+  const modules = qr.size + 2 * CARD_QR_QUIET;
+  const px = Math.ceil(Math.max(width, 1024) / modules);
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = (qr.size + 2 * QR_MARGIN) * px;
+  canvas.width = canvas.height = modules * px;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('This browser cannot draw the QR code.');
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.scale(px, px);
+  ctx.translate(CARD_QR_QUIET, CARD_QR_QUIET);
   ctx.fillStyle = '#000000';
-  for (let row = 0; row < qr.size; row++) {
-    for (let col = 0; col < qr.size; col++) if (qr.isDark(col, row)) ctx.fillRect((col + QR_MARGIN) * px, (row + QR_MARGIN) * px, px, px);
-  }
-  if (logo && qr.logo) {
+  ctx.fill(new Path2D(qr.path), 'evenodd');
+  if (qr.badge && emblem) {
+    const img = new Image();
+    img.src = emblem;
+    await img.decode();
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(logo, (qr.logo.at + QR_MARGIN) * px, (qr.logo.at + QR_MARGIN) * px, qr.logo.side * px, qr.logo.side * px);
+    ctx.drawImage(img, qr.badge.emblem.at, qr.badge.emblem.at, qr.badge.emblem.side, qr.badge.emblem.side);
   }
   return canvas.toDataURL('image/png');
+}
+
+/** What a card's QR holds: the public link. Without a token (never for a stored person) it holds the Staff ID. */
+const cardQrText = (card: StaffCard) => (card.card_token ? cardLink(card.card_token) : card.employee_code);
+
+/** The QR of one person's card, in their company's style. */
+export function cardQrDataUrl(card: StaffCard): Promise<string> {
+  return staffQrDataUrl(cardQrText(card), entityOf(card).value);
 }
 
 /** The portrait cropped to 4:5 as JPEG (jsPDF cannot embed WebP everywhere). Null when it cannot be loaded. */
@@ -128,14 +158,15 @@ async function wordmarkPicture(word: string): Promise<{ data: string; width: num
  * Role and password are never printed or encoded.
  */
 export async function buildIdCardPdf(cards: StaffCard[]): Promise<Blob> {
-  const { jsPDF } = await import('jspdf');
+  const [{ jsPDF }, { cardQr, drawCardQrPdf }] = await Promise.all([import('jspdf'), import('@/lib/qr/card-qr')]);
   const doc = new jsPDF({ unit: 'mm', format: [CARD_W, CARD_H], orientation: 'landscape', compress: true });
   const marks = new Map<string, Awaited<ReturnType<typeof wordmarkPicture>>>();
   for (let i = 0; i < cards.length; i++) {
     if (i > 0) doc.addPage([CARD_W, CARD_H], 'landscape');
     const c = cards[i];
-    const [qr, bar, photo] = await Promise.all([
-      cardQrDataUrl(c, 520),
+    const qr = cardQr(cardQrText(c), entityOf(c).value);
+    const [emblem, bar, photo] = await Promise.all([
+      loadEmblem(qr),
       barcodeDataUrl(c.employee_code, { height: 80, width: 3 }),
       c.photo_url ? portraitDataUrl(c.photo_url) : Promise.resolve(null),
     ]);
@@ -175,7 +206,9 @@ export async function buildIdCardPdf(cards: StaffCard[]): Promise<Blob> {
       }
     }
 
-    doc.addImage(qr, 'PNG', 52.6, 3, 30, 30);
+    // 31.6 mm with its quiet zone: the code itself prints at about 27 mm.
+    drawCardQrPdf(doc, qr, 52, 2.2, 31.6, emblem);
+    doc.setFillColor(0, 0, 0);
     if (address) {
       doc.setFontSize(5);
       doc.text((doc.splitTextToSize(address, 76) as string[]).slice(0, 2), 5, 35.6, { lineHeightFactor: 1.1 });

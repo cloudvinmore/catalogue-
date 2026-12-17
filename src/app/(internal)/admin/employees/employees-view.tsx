@@ -123,6 +123,7 @@ export function EmployeesView({ employees, retired, currentUserId, devices }: { 
           chosen.map((e) => ({
             kind: codeType === 'barcode' ? ('barcode' as const) : ('qr' as const),
             qr: codeType === 'qr-link' ? cardLink(e.id_card_token) : e.employee_code!,
+            staff: codeType === 'qr-link' ? { organisation: entityOf(e).value } : undefined,
             title: e.full_name,
             lines: [e.employee_code!, e.designation ?? ROLE_LABEL[e.role], 'INDFURN staff ID'],
           })),

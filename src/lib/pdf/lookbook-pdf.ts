@@ -1,10 +1,12 @@
 import 'server-only';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { jsPDF } from 'jspdf';
-import QRCode from 'qrcode';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
 import type { LookbookProduct } from '@/lib/lookbook-shared';
 import { loadPdfThumbs } from '@/lib/pdf/pdf-images';
 import { assertPriceFree } from '@/lib/price-guard';
+import { cardQr, drawCardQrPdf, type CardQr } from '@/lib/qr/card-qr';
 import { specRows } from '@/lib/specs';
 import type { Brand } from '@/lib/types';
 
@@ -26,7 +28,21 @@ export type LookbookMeta = {
   contactCardUrl?: string | null;
   /** Signed URL of the same person's portrait (staff-avatars), drawn in the contact block. */
   contactPhoto?: string | null;
+  /** The same person's company: whose emblem sits in the middle of the QR. INDFURN when empty. */
+  contactOrganisation?: string | null;
 };
+
+/** The first emblem of the code that is in public/ (traced into this route by next.config.ts). Null leaves the circle empty. */
+async function loadEmblem(qr: CardQr): Promise<Uint8Array | null> {
+  for (const src of qr.emblems) {
+    try {
+      return new Uint8Array(await readFile(path.join(process.cwd(), 'public', 'icons', path.basename(src))));
+    } catch {
+      /* not added yet: try the next one */
+    }
+  }
+  return null;
+}
 
 const COLOUR_DISCLAIMER =
   'Colours and finishes are shown as accurately as photography and screens allow. Natural materials, production batches and lighting can make the delivered piece differ slightly in shade, grain and texture. Please see a physical sample when an exact colour match matters.';
@@ -93,6 +109,8 @@ export async function buildLookbookPdf(
       : Promise.resolve(new Map<string, Uint8Array>()),
   ]);
   const portrait = meta.contactPhoto ? portraits.get(meta.contactPhoto) : undefined;
+  const contactQr = cleanCardUrl ? cardQr(cleanCardUrl, meta.contactOrganisation) : null;
+  const contactEmblem = contactQr ? await loadEmblem(contactQr) : null;
 
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
   const istDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
@@ -435,26 +453,11 @@ export async function buildLookbookPdf(
     doc.setLineWidth(0.2);
     doc.roundedRect(px, py, pw, ph, 2, 2, 'D');
 
-    // QR to the public card, drawn as vector modules (crisp at any print size); the white card is its quiet zone.
-    const qrSize = 42;
-    const qx = RIGHT - pad - qrSize;
-    const qy = top + pad;
-    const { modules } = QRCode.create(cleanCardUrl, { errorCorrectionLevel: 'M' });
-    const n = modules.size;
-    const cell = qrSize / n;
-    doc.setFillColor(...INK);
-    for (let row = 0; row < n; row++) {
-      let run = -1;
-      for (let col = 0; col <= n; col++) {
-        const dark = col < n && modules.get(row, col);
-        if (dark && run < 0) run = col;
-        if (!dark && run >= 0) {
-          // A hair of overlap so PDF viewers never show seams between modules.
-          doc.rect(qx + run * cell, qy + row * cell, (col - run) * cell + 0.02, cell + 0.02, 'F');
-          run = -1;
-        }
-      }
-    }
+    // QR to the public card in the Staff ID style, drawn as vectors (crisp at any print size), quiet zone included.
+    const qrSize = 46;
+    const qx = RIGHT - pad - qrSize + 2;
+    const qy = top + pad - 2;
+    if (contactQr) drawCardQrPdf(doc, contactQr, qx, qy, qrSize, contactEmblem);
     txt('Scan to save my contact', qx + qrSize / 2, qy + qrSize + 5.5, { size: 7.5, bold: true, color: INK_2, align: 'center' });
 
     // Name and phone between the two, centred on the block.

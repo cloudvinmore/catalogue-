@@ -1,6 +1,6 @@
 'use client';
 
-import { barcodeDataUrl } from '@/lib/qr/id-card';
+import { barcodeDataUrl, staffQrDataUrl } from '@/lib/qr/id-card';
 
 /**
  * Print-ready sticker PDFs (client-side, jsPDF + qrcode).
@@ -23,6 +23,8 @@ export type Sticker = {
   kind?: 'qr' | 'barcode';
   title: string; // bold first line (e.g. SKU)
   lines: string[]; // smaller lines (brand, name, colour, set label)
+  /** A staff verification label only: draws the Staff ID QR style with this company's emblem. */
+  staff?: { organisation: string };
 };
 
 export async function buildStickerPdf(stickers: Sticker[], layout: StickerLayout): Promise<Blob> {
@@ -34,11 +36,11 @@ export async function buildStickerPdf(stickers: Sticker[], layout: StickerLayout
       : new jsPDF({ unit: 'mm', format: [L.w, L.h], orientation: L.w > L.h ? 'landscape' : 'portrait', compress: true });
 
   const qrCache = new Map<string, string>();
-  const qrFor = async (value: string, kind: 'qr' | 'barcode' = 'qr') => {
-    const key = `${kind}:${value}`;
+  const qrFor = async (value: string, kind: 'qr' | 'barcode' = 'qr', staff?: Sticker['staff']) => {
+    const key = `${kind}:${staff?.organisation ?? ''}:${value}`;
     let url = qrCache.get(key);
     if (!url) {
-      url = kind === 'barcode' ? await barcodeDataUrl(value) : await QRCode.toDataURL(value, { errorCorrectionLevel: 'M', margin: 1, width: value.length > 120 ? 520 : 360 });
+      url = kind === 'barcode' ? await barcodeDataUrl(value) : staff ? await staffQrDataUrl(value, staff.organisation) : await QRCode.toDataURL(value, { errorCorrectionLevel: 'M', margin: 1, width: value.length > 120 ? 520 : 360 });
       qrCache.set(key, url);
     }
     return url;
@@ -51,7 +53,7 @@ export async function buildStickerPdf(stickers: Sticker[], layout: StickerLayout
     const x = (slot % L.cols) * L.w;
     const y = Math.floor(slot / L.cols) * L.h;
     if (stickers[i].kind === 'barcode') drawBarcodeSticker(doc, stickers[i], await qrFor(stickers[i].qr, 'barcode'), x, y, L.w, L.h);
-    else drawSticker(doc, stickers[i], await qrFor(stickers[i].qr), x, y, L.w, L.h);
+    else drawSticker(doc, stickers[i], await qrFor(stickers[i].qr, 'qr', stickers[i].staff), x, y, L.w, L.h);
   }
   return doc.output('blob');
 }

@@ -1,12 +1,12 @@
 'use client';
 
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, X } from 'lucide-react';
 import { Avatar } from '@/components/avatar';
-import { CARD_QR_LOGO_SRC, cardQr } from '@/lib/qr/card-qr';
+import { CARD_QR_QUIET, cardQr } from '@/lib/qr/card-qr';
 
 /** The signed-in person's card link as the account menu has it: loading while both are null. */
-export type CardLink = { url: string | null; error: string | null };
+export type CardLink = { url: string | null; organisation?: string; error: string | null };
 
 /**
  * "Show my card": the salesperson's public card (`/id/<token>`) as one large QR, full screen on `scrim`, for a contact
@@ -53,7 +53,7 @@ export function MyCardSheet({ fullName, detail, avatarUrl, link, onClose }: { fu
 
           <div className="flex aspect-square w-[min(78vw,340px)] items-center justify-center rounded-gallery bg-surface p-2 shadow-float">
             {url ? (
-              <CardQr text={url} label={`QR code to save ${fullName}'s contact`} />
+              <CardQr text={url} organisation={link.organisation} label={`QR code to save ${fullName}'s contact`} />
             ) : error ? (
               <p role="alert" className="px-4 text-sm font-medium text-ink">
                 {error}
@@ -70,14 +70,17 @@ export function MyCardSheet({ fullName, detail, avatarUrl, link, onClose }: { fu
   );
 }
 
-/** The card link as one SVG path with the INDFURN mark in the middle: sharp at any size, ink on white, 4-module quiet zone. */
-function CardQr({ text, label }: { text: string; label: string }) {
-  const { path, size, logo } = useMemo(() => cardQr(text), [text]);
+/** The card link in the Staff ID QR style: one SVG path, sharp at any size, with the company emblem in the middle. */
+function CardQr({ text, organisation, label }: { text: string; organisation?: string; label: string }) {
+  const { path, size, badge, emblems } = useMemo(() => cardQr(text, organisation), [text, organisation]);
+  // A company whose emblem file has not been added yet falls through to the INDFURN one.
+  const [failed, setFailed] = useState(0);
+  const emblem = emblems[failed];
 
   return (
-    <svg viewBox={`-4 -4 ${size + 8} ${size + 8}`} role="img" aria-label={label} className="fade-in size-full text-ink">
-      <path d={path} fill="currentColor" shapeRendering="crispEdges" />
-      {logo ? <image href={CARD_QR_LOGO_SRC} x={logo.at} y={logo.at} width={logo.side} height={logo.side} /> : null}
+    <svg viewBox={`${-CARD_QR_QUIET} ${-CARD_QR_QUIET} ${size + 2 * CARD_QR_QUIET} ${size + 2 * CARD_QR_QUIET}`} role="img" aria-label={label} className="fade-in size-full">
+      <path d={path} fill="#000000" fillRule="evenodd" />
+      {badge && emblem ? <image key={emblem} href={emblem} x={badge.emblem.at} y={badge.emblem.at} width={badge.emblem.side} height={badge.emblem.side} onError={() => setFailed((i) => i + 1)} /> : null}
     </svg>
   );
 }

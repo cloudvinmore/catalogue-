@@ -35,7 +35,7 @@ export function CardPreview({ card }: { card: StaffCard }) {
 
   useEffect(() => {
     let live = true;
-    void Promise.all([cardQrDataUrl(card, 360), barcodeDataUrl(card.employee_code, { height: 70 })]).then(([qr, bar]) => live && setUrls({ qr, bar }));
+    void Promise.all([cardQrDataUrl(card), barcodeDataUrl(card.employee_code, { height: 70 })]).then(([qr, bar]) => live && setUrls({ qr, bar }));
     return () => {
       live = false;
     };
