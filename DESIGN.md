@@ -191,8 +191,12 @@ Each action has one obvious home per viewport:
   the palette; a bottom scrim keeps the name and tagline at AA. VESLA and Wonderwud show their official wordmark in white (`public/brands/*-white.png`); General is set in the serif. A `glass-scrim`
   piece count sits top left, an Explore pill at the foot. Hover: lift 6px, accent glow, photo to 105% over 1.4s. Photo URLs and counts
   only, never a price.
-- **Sign-in doors**: the INDFURN wordmark, caption and card arrive once (`door-in`); the owner door's double mat is brass (`gold` 45% / 25%), the staff door's a neutral hairline. The staff door is two steps: the ID alone, then the password, open and focused,
-  with Face ID / fingerprint above it when that person has set it up. Neither way is hidden behind a toggle.
+- **Sign-in doors**: the INDFURN wordmark, caption and card arrive once (`door-in`); the owner door's double mat is brass (`gold` 45% / 25%), the staff door's a neutral hairline. The staff, Team and Partner doors are two steps on one page. Step 1 is the ID alone
+  (plus Scan ID card on the staff and Team doors) and Continue; a scan, or a password manager filling the ID, goes on by itself,
+  typing and pasting do not. Step 2 is the greeting, the ID in a `tint` pill with **Change** (44px, back to step 1), Face ID /
+  fingerprint above an `or` hairline when that person has set it up, then the password, open and focused, and Sign in. Neither
+  way is hidden behind a toggle. Step 2 carries the ID in an off-screen (`sr-only`, never `display: none` or `type="hidden"`)
+  `autocomplete="username"` field, which is what lets a password manager fill and save the password. The owner door is one screen.
 - **Dock**: `glass` + `shadow-float`, `gallery` radius, inset 12px from the screen edges (a centred pill from `lg`). The active tab sits on a soft capsule
   (`primary` at 9% + `shadow-sheen`) that glides between tabs; its icon takes `primary`, its label stays `ink` (AA over any content).
 - **Page back link** (`components/page-back-link.tsx`): a quiet pill (thin chevron 1.75 + the parent's name, `ink-2`, 40px with a

@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useState, useTransition } from 'react';
+import { useActionState, useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,8 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { DoorCard } from '@/components/dealer/door';
 import { OnboardingStatus } from '@/components/dealer/onboarding-status';
 import { RegisterForm } from '@/components/dealer/register-form';
+import { isAutofilledId } from '@/lib/auth/autofill';
+import { DEALER_CODE_RE, normalizeEmployeeCode } from '@/lib/auth/employee';
 import { upperCaseInput } from '@/lib/utils';
 import type { InviteKind } from '@/lib/dealer/shared';
 import { dealerContinue, dealerSignIn, lookupInvite, type DealerSignInState } from '../actions';
@@ -27,6 +29,8 @@ const title = 'text-center font-display text-[32px] leading-tight font-medium te
 /**
  * Partner ID first, then the password (or, on the registered phone, the activation screen). "Have an invite code?" is for the
  * installed Home Screen app, which cannot receive the invite link. One card, and one quiet link under it.
+ * A password manager filling the Partner ID goes on by itself, and the password step carries the ID in an off-screen `username`
+ * field so the same manager fills and saves the right password.
  */
 export function DealerLoginForm({ startWithCode, initialId, notice }: { startWithCode: boolean; initialId: string; notice?: React.ReactNode }) {
   const router = useRouter();
@@ -36,11 +40,40 @@ export function DealerLoginForm({ startWithCode, initialId, notice }: { startWit
   const [busy, start] = useTransition();
   const [state, formAction, signingIn] = useActionState<DealerSignInState, FormData>(dealerSignIn, {});
 
+  const idRef = useRef<HTMLInputElement>(null);
+  const leftId = useRef(''); // the ID behind "Change": a browser refilling it must not bounce the person forward again
+
   const go = (next: View, typed = '') => {
     setView(next);
     setValue(typed);
     setError(null);
   };
+
+  function proceed(typed: string) {
+    setError(null);
+    start(async () => {
+      if (view.at === 'invite') {
+        const res = await lookupInvite(typed).catch(() => OFFLINE);
+        if (!res.ok) return setError(res.error);
+        go({ at: 'register', code: res.data.code, kind: res.data.kind, firm: res.data.firm, name: res.data.name });
+        return;
+      }
+      const res = await dealerContinue(typed).catch(() => OFFLINE);
+      if (!res.ok) return setError(res.error);
+      if (res.data.step === 'activate') return router.push(`/dealer/activate?id=${res.data.code}`);
+      go({ at: res.data.step, code: res.data.code });
+    });
+  }
+
+  useEffect(() => {
+    // Filled before hydration, when no input event reached React. A Partner ID from `?id=` waits for Continue.
+    const filled = normalizeEmployeeCode(idRef.current?.value ?? '');
+    if (view.at === 'id' && filled !== initialId && DEALER_CODE_RE.test(filled)) {
+      setValue(filled);
+      proceed(filled);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
+  }, []);
 
   const card = () => {
     if (view.at === 'register') {
@@ -60,11 +93,26 @@ export function DealerLoginForm({ startWithCode, initialId, notice }: { startWit
         <form action={formAction} className="flex flex-col gap-4">
           <input type="hidden" name="code" value={view.code} />
           <h1 className={title}>Partner sign in</h1>
-          <p className="self-center rounded-full border border-line bg-tint/60 px-4 py-1.5 text-sm text-muted">
-            Partner ID <span className="ml-1 font-semibold text-ink tabular-nums">{view.code}</span>
-          </p>
+          <div className="flex min-h-11 items-center justify-between gap-2 rounded-full border border-line bg-tint/60 pr-1 pl-4">
+            <p className="min-w-0 text-sm text-muted">
+              Partner ID <span className="ml-1 font-semibold break-all text-ink tabular-nums">{view.code}</span>
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                leftId.current = view.code;
+                go({ at: 'id' });
+              }}
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full px-3 text-sm font-semibold text-ink-2 underline underline-offset-4 hover:text-ink"
+              aria-label="Change Partner ID"
+            >
+              Change
+            </button>
+          </div>
+          {/* Off screen, not hidden: Chrome and Safari match and save the password against this ID. The action reads `code`. */}
+          <input type="text" name="username" autoComplete="username" readOnly value={view.code} tabIndex={-1} aria-hidden="true" className="sr-only" />
           <Field label="Password" error={state.error} hint={view.code.includes('-S') ? 'Forgot it? Ask your firm’s owner.' : 'Forgot it? Ask your INDFURN salesperson.'}>
-            <PasswordInput name="password" autoComplete="current-password" required className="h-12 text-base" />
+            <PasswordInput name="password" autoComplete="current-password" autoFocus enterKeyHint="go" required className="h-12 text-base" />
           </Field>
           <Button type="submit" size="lg" disabled={signingIn}>
             {signingIn ? <Loader2 className="animate-spin" aria-hidden /> : null} Sign in
@@ -79,25 +127,14 @@ export function DealerLoginForm({ startWithCode, initialId, notice }: { startWit
         className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          setError(null);
-          start(async () => {
-            if (invite) {
-              const res = await lookupInvite(value).catch(() => OFFLINE);
-              if (!res.ok) return setError(res.error);
-              go({ at: 'register', code: res.data.code, kind: res.data.kind, firm: res.data.firm, name: res.data.name });
-              return;
-            }
-            const res = await dealerContinue(value).catch(() => OFFLINE);
-            if (!res.ok) return setError(res.error);
-            if (res.data.step === 'activate') return router.push(`/dealer/activate?id=${res.data.code}`);
-            go({ at: res.data.step, code: res.data.code });
-          });
+          proceed(value);
         }}
       >
         <h1 className={title}>{invite ? 'Enter your invite code' : 'Partner sign in'}</h1>
         <Field label={invite ? 'Invite code' : 'Partner ID'} error={error ?? undefined} hint={invite ? '10 characters, from your invitation.' : undefined}>
           <Input
             key={view.at}
+            ref={invite ? undefined : idRef}
             name={invite ? 'invite' : 'username'}
             autoComplete={invite ? 'off' : 'username'}
             autoCapitalize="characters"
@@ -106,8 +143,11 @@ export function DealerLoginForm({ startWithCode, initialId, notice }: { startWit
             maxLength={invite ? 24 : 20}
             value={value}
             onChange={(e) => {
-              setValue(upperCaseInput(e));
+              const typed = upperCaseInput(e);
+              setValue(typed);
               setError(null);
+              const inputType = (e.nativeEvent as Partial<InputEvent>).inputType;
+              if (!invite && !busy && typed !== leftId.current && isAutofilledId(value, typed, inputType, DEALER_CODE_RE)) proceed(typed);
             }}
             className="h-12 text-base tracking-wide uppercase tabular-nums"
           />
@@ -125,7 +165,7 @@ export function DealerLoginForm({ startWithCode, initialId, notice }: { startWit
         {notice}
         {card()}
       </DoorCard>
-      {view.at === 'id' ? (
+      {view.at === 'password' ? null : view.at === 'id' ? (
         <button type="button" onClick={() => go({ at: 'invite' })} className={quiet}>
           Have an invite code?
         </button>

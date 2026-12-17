@@ -822,3 +822,11 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] Tester, on Cloud: as salesperson A and B: B cannot see A's orders, quotation PDF address, visits or follow-ups; B finds A's customer by mobile and starts a visit
 - [ ] Tester, on Cloud: hand a visit from A to B; B sees that visit; owner and a manager still see all orders and customers
 - [ ] Tester, on Cloud: an INDFURN Team and a Digital Marketing login still open no orders, customers or prices
+
+## 2-step sign-in with password manager support (2026-12-17, UI only, no migration)
+- [x] `/login`, `/ops/login`, `/dealer/login`: step 1 is the ID only; an autofilled ID goes on to the password step in place (`src/lib/auth/autofill.ts`), typing and pasting wait for Continue
+- [x] Step 2: ID pill with Change; off-screen `autocomplete="username"` field before the `current-password` input, so the password manager fills and saves ID + password
+- [x] `/owner/login` unchanged; no `/owner` reference in the HTML of the other three doors
+- [x] Checked at 375 / 768 / 1280px (no horizontal overflow, 44px targets); autofill checked with simulated Chrome and Safari input events; typecheck, lint, build pass
+- [ ] Tester, on the deployed app: save and 1-tap fill with Google Password Manager (Android Chrome) and iOS Keychain (Safari and the installed app), on the staff and Partner doors
+- [ ] Tester: an approved, not yet activated dealer on their registered phone still lands on `/dealer/activate`

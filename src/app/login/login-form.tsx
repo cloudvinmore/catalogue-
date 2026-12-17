@@ -1,14 +1,15 @@
 'use client';
 
 import { useActionState, useEffect, useRef, useState, useTransition } from 'react';
-import { ArrowLeft, Fingerprint, Loader2, QrCode, X } from 'lucide-react';
+import { Fingerprint, Loader2, QrCode, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Alert } from '@/components/ui/card';
 import { QrScanner } from '@/components/qr-scanner';
 import { QrRejectNotice } from '@/components/qr-reject-notice';
-import { EMPLOYEE_CODE_RE, normalizeEmployeeCode, parseStaffScan } from '@/lib/auth/employee';
+import { isAutofilledId } from '@/lib/auth/autofill';
+import { EMPLOYEE_CODE_RE, STAFF_ID_SCAN_RE, normalizeEmployeeCode, parseStaffScan } from '@/lib/auth/employee';
 import { safeNextPath, upperCaseInput } from '@/lib/utils';
 import { biometricsAvailable, signInWithBiometrics } from '@/lib/webauthn/client';
 import { signIn, type SignInState } from './actions';
@@ -18,6 +19,8 @@ type Greeting = { employee_code: string; first_name: string; designation?: strin
 /**
  * Staff and manager portal. Scan the ID card (barcode or QR) or type the ID (IN… or VN…), then sign in with the password,
  * or with Face ID / fingerprint when this person has set it up. An ID alone never signs anyone in.
+ * Step 1 is the ID alone. A password manager filling it goes on to step 2 by itself, and step 2 carries the ID in an off-screen
+ * `username` field so the same manager fills and saves the right password.
  * There is deliberately no link to the owner door: an owner ID here gets the same "no active account" answer as an unknown one.
  */
 export function LoginForm({ next }: { next: string }) {
@@ -37,10 +40,28 @@ export function LoginForm({ next }: { next: string }) {
   const [bioBusy, setBioBusy] = useState(false);
   const [bioError, setBioError] = useState<string | null>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const idRef = useRef<HTMLInputElement>(null);
+  const leftId = useRef(''); // the ID behind "Change": a browser refilling it must not bounce the person forward again
 
   useEffect(() => {
     void biometricsAvailable().then(setBio);
+    // Filled before hydration, when no input event reached React.
+    const filled = normalizeEmployeeCode(idRef.current?.value ?? '');
+    if (STAFF_ID_SCAN_RE.test(filled)) {
+      setCode(filled);
+      lookup(filled);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
   }, []);
+
+  function onIdChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const value = upperCaseInput(e);
+    setCode(value);
+    setScanRejected(false);
+    setLookupError(null);
+    const inputType = (e.nativeEvent as Partial<InputEvent>).inputType;
+    if (!looking && value !== leftId.current && isAutofilledId(code, value, inputType, STAFF_ID_SCAN_RE)) lookup(value);
+  }
 
   function lookup(raw: string) {
     const value = normalizeEmployeeCode(raw);
@@ -144,26 +165,23 @@ export function LoginForm({ next }: { next: string }) {
             <span className="h-px flex-1 bg-line" /> <span className="micro text-muted">or type it</span> <span className="h-px flex-1 bg-line" />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="employee_code">Staff ID</Label>
+            <Label htmlFor="username">Staff ID</Label>
             <Input
-              id="employee_code"
-              name="employee_code"
+              ref={idRef}
+              id="username"
+              name="username"
               autoComplete="username"
               autoCapitalize="characters"
               spellCheck={false}
               placeholder="IN0000"
               value={code}
-              onChange={(e) => {
-                setCode(upperCaseInput(e));
-                setScanRejected(false);
-                setLookupError(null);
-              }}
+              onChange={onIdChange}
               aria-invalid={lookupError ? true : undefined}
-              aria-describedby={lookupError ? 'employee_code-error' : undefined}
+              aria-describedby={lookupError ? 'username-error' : undefined}
               className="h-12 text-base tracking-wide uppercase tabular-nums"
             />
             {lookupError ? (
-              <p id="employee_code-error" role="alert" className="text-xs font-medium text-danger">
+              <p id="username-error" role="alert" className="text-xs font-medium text-danger">
                 {lookupError}
               </p>
             ) : null}
@@ -184,8 +202,27 @@ export function LoginForm({ next }: { next: string }) {
         {greeting.avatarUrl ? <img src={greeting.avatarUrl} alt="" width={64} height={64} className="size-16 shrink-0 rounded-full object-cover" /> : null}
         <div className="min-w-0">
           <p className="font-display text-[32px] leading-tight font-medium tracking-[-0.01em] break-words">Welcome, {greeting.first_name}</p>
-          <p className="mt-1 text-sm text-muted">{[greeting.designation ?? 'INDFURN staff', greeting.department, greeting.employee_code].filter(Boolean).join(', ')}</p>
+          <p className="mt-1 text-sm text-muted">{[greeting.designation ?? 'INDFURN staff', greeting.department].filter(Boolean).join(', ')}</p>
         </div>
+      </div>
+
+      <div className="flex min-h-11 items-center justify-between gap-2 rounded-full border border-line bg-tint/60 pr-1 pl-4">
+        <p className="min-w-0 text-sm text-muted">
+          Staff ID <span className="ml-1 font-semibold break-all text-ink tabular-nums">{greeting.employee_code}</span>
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            leftId.current = greeting.employee_code;
+            setGreeting(null);
+            setCode('');
+            setBioError(null);
+          }}
+          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full px-3 text-sm font-semibold text-ink-2 underline underline-offset-4 hover:text-ink"
+          aria-label="Change Staff ID"
+        >
+          Change
+        </button>
       </div>
 
       {canUnlock ? (
@@ -207,6 +244,8 @@ export function LoginForm({ next }: { next: string }) {
         <input type="hidden" name="portal" value="staff" />
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="password">Password</Label>
+          {/* Off screen, not hidden: Chrome and Safari match and save the password against this ID. The action reads employee_code. */}
+          <input type="text" name="username" autoComplete="username" readOnly value={greeting.employee_code} tabIndex={-1} aria-hidden="true" className="sr-only" />
           <PasswordInput
             ref={passwordRef}
             id="password"
@@ -230,17 +269,6 @@ export function LoginForm({ next }: { next: string }) {
           {signingIn ? <Loader2 className="animate-spin" /> : null} Sign in
         </Button>
       </form>
-
-      <Button
-        variant="ghost"
-        onClick={() => {
-          setGreeting(null);
-          setCode('');
-          setBioError(null);
-        }}
-      >
-        <ArrowLeft /> Not you? Use another ID
-      </Button>
     </div>
   );
 }
