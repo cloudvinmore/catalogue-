@@ -780,3 +780,16 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Replaced generated monogram icons with 3 full-bleed custom app icon sets processed from `assets/app-icons/` via `scripts/generate-pwa-icons.ts`: emerald `team-*` (all internal staff + `icon-*` / `apple-touch-icon` aliases), coral-terracotta `partner-*` (dealers), and matte-black `admin-*` (owner portal)
 - [x] Safeguarded the text-free `IF.` Staff ID QR center mark in `public/icons/qr-mark.png` (`src/lib/qr/card-qr.ts`) and preserved monochrome `public/icons/badge-96.png` + neutral `public/icon.svg` for `/id/*`
 - [x] Updated all 4 manifests (`/manifest.webmanifest`, `/ops/manifest.webmanifest`, `/dealer/manifest.webmanifest`, `/owner/manifest.webmanifest`, keeping every `id` unchanged), layout metadata (`src/app/layout.tsx`, `src/lib/ops/metadata.ts`, `src/lib/dealer/metadata.ts`, `src/app/owner/login/layout.tsx`), and bumped `public/sw.js` caches (`STATIC_CACHE` `v3`, `OFFLINE_CACHE` `v5`) while keeping Owner Stealth intact
+
+## Batch C5: complaint stages 4 and 5 (2026-12-17)
+- [x] Migration 047: receiving task with SLA on pickup, four-bucket triage, once-only escalation claim, credit note closure, price-free voucher data, alert kinds, check row
+- [x] SLA sweep in `after()` on staff requests (10 min per instance), `/api/cron/sla` with `CRON_SECRET`, daily cron in `vercel.json`
+- [x] Handover voucher PDF and guarded download; "Print handover voucher" on `/ops/jobs/[id]` and `/complaints/[id]`
+- [x] Five duty boards on `/ops` and `/ops/jobs`, triage screen `/ops/returns/[id]`, credit note form, Return SLA card on `/admin/settings`
+- [x] Dealer complaint: "Received" step, "Received at warehouse", "Credit note issued · Closed"
+- [x] Checked: voucher rendered in Node at A5 and A4 with no rupee sign or amount; new components at 375 and 768px (no horizontal overflow, targets 44px or more)
+- [ ] Owner: paste 047 in the Cloud SQL Editor (before deploying this code) and read the check row
+- [ ] Owner: add `CRON_SECRET` in Vercel and redeploy; see the cron under Settings → Cron Jobs
+- [ ] Tester, on Cloud: one RETURN ticket from dealer registration to "Credit note issued · Closed"; each alert arrives once; no bucket or SLA wording on the dealer's phone
+- [ ] Tester, on Cloud: set Return SLA to 1 hour, leave a picked-up return past it, confirm the warehouse gets exactly one "Return overdue"
+- [ ] Tester: print the voucher as dispatch, service and a manager; a salesperson and a receiving-only account get no button and a 403 from the address

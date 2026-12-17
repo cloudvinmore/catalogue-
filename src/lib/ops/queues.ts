@@ -25,10 +25,10 @@ const PICKUP: Queue = {
 
 const DUTY_COPY: Record<OpsDuty, { emptyTitle: string; emptyText: string }> = {
   ops_dispatch: { emptyTitle: 'Nothing to dispatch', emptyText: 'Pickups to arrange, replacements and spare parts to send out will be listed here.' },
-  ops_receiving: { emptyTitle: 'Nothing to receive', emptyText: 'Returns on their way to the warehouse will be listed here for you to check in.' },
-  ops_warehouse: { emptyTitle: 'No returns waiting for you', emptyText: 'Returns that need your decision will be listed here, overdue ones first.' },
+  ops_receiving: { emptyTitle: 'Nothing to receive', emptyText: 'Returns are listed here as soon as the collector scans the dealer’s pickup QR.' },
+  ops_warehouse: { emptyTitle: 'No returns waiting for you', emptyText: 'Returns are listed here once they are picked up, the ones due first at the top.' },
   ops_service: { emptyTitle: 'No service jobs', emptyText: 'Repairs, spare parts to identify and technical guidance requests will be listed here.' },
-  ops_accounts: { emptyTitle: 'No credit notes to record', emptyText: 'Returns that need a credit note reference will be listed here.' },
+  ops_accounts: { emptyTitle: 'No credit notes to record', emptyText: 'Returns that need a credit note number will be listed here.' },
 };
 
 /** The queues this person works from, pickups first. */

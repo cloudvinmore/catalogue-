@@ -42,7 +42,7 @@ export default async function DealerComplaintsPage({ searchParams }: { searchPar
       href: `/dealer/complaints/${r.id}`,
       tokenNo: r.token_no,
       status: r.status,
-      statusText: CARD_STATUS_TEXT[r.status],
+      statusText: r.status === 'PICKED_UP' && r.received_at ? 'Received' : CARD_STATUS_TEXT[r.status],
       createdAt: r.created_at,
       item: product?.name ?? r.product_text,
       preview: r.description,

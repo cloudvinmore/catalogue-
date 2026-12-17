@@ -41,6 +41,7 @@ Work top to bottom. Tick each box on the real project, not on `dev:local`.
 | `VISIT_COOKIE_SECRET` | 32+ random characters (`openssl rand -base64 48`). **The app errors on visits without it** |
 | `TRUSTED_PROXY_HOPS` | Vercel: 1. Caddy only: 1. CDN in front of Caddy: 2 |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push alerts (040). Make the pair once with `npx web-push generate-vapid-keys`; subject `mailto:support@indfurn.com`. The private key is server only. Without them alerts stay in-app |
+| `CRON_SECRET` | Return SLA backstop (047). 32+ random characters, server only. Vercel Cron sends it as `Authorization: Bearer …` to `/api/cron/sla`; unset, the route refuses everyone |
 | `GST_MOCK_MODE` | `false` for real checks (needs `GST_API_KEY`, `GST_API_SECRET`) |
 | `PAYMENT_MOCK_MODE` | anything but `true` in production, plus `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` |
 | `CSP_REPORT_ONLY` | `true` on staging for a day, then unset |
@@ -216,3 +217,20 @@ Then set the three VAPID variables (section 2) and rebuild: the public key is re
 Each person turns alerts on once ("Turn on instant alerts" on Home). iPhone and iPad: add the app to the Home Screen first (iOS 16.4 or later), then turn alerts on inside it. Shared showroom tablets get no alerts.
 
 Check after deploy: a test dealer registers a complaint; the salesperson's phone gets the alert, Home shows the card and Call dials the dealer. Submit the inspection; the manager is alerted. Approve; the dealer is alerted and their Home shows the banner.
+
+## Migration 047 (returns, triage, SLA, credit notes, handover voucher)
+1. Back up, then paste `supabase/migrations/047_returns_triage_accounts.sql` as one query in the Supabase Cloud SQL Editor, **before** deploying the app that goes with it (the dealer complaint screens select two new columns). It needs 046.
+2. Read the check row: every `..._expect_N` / `..._expect_false` / `..._expect_true` column must show that value. `return_sla_hours` reads 24.
+3. **Cron secret.** Make one (PowerShell):
+   ```powershell
+   $b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
+   ```
+   Vercel → the project → Settings → Environment Variables → add `CRON_SECRET` with that value for **Production** → Save → Deployments → Redeploy.
+4. After the redeploy: Settings → Cron Jobs lists `/api/cron/sla` at `30 3 * * *` (09:00 IST; Hobby may start it any time within that hour). **Run** should log a 200. Opening `https://<domain>/api/cron/sla` in a browser must answer 401.
+5. Escalations do not wait for the cron: any staff request sweeps, at most every 10 minutes per server instance. The cron covers a day nobody opens the app.
+6. Give the duties on `/admin/employees`: Receiving (Rafi), Warehouse (the manager), Service (Anshid), Dispatch, Accounts. A duty nobody holds has nobody to alert (overdue returns then go to the owner).
+7. Checks (not yet run against any database):
+   - [ ] Scan a dealer's pickup QR: the receiving person gets "Return picked up" and the ticket is under Jobs → Receiving.
+   - [ ] Receiving recommends a bucket: the warehouse manager gets "Return to confirm". Confirm it: the dealer's ticket reads "Received at warehouse" and nothing about the bucket.
+   - [ ] On a ticket with a credit note required, Accounts gets "Credit note to record". Enter the number: the ticket closes and the dealer reads "Credit note issued · Closed".
+   - [ ] Print handover voucher as dispatch: one page, no prices. A salesperson opening `/api/complaints/<id>/voucher` gets 403.

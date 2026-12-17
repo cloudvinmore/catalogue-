@@ -11,6 +11,7 @@ import { OfflineStrip } from '@/components/connection-badge';
 import { brandSwitchAllowed, getBrandView, getCategoryChips, getViewer } from '@/lib/catalogue';
 import { getComplaintCounts } from '@/lib/complaints/queue';
 import { manageNav, navPlacement, primaryNav, sideExtraNav } from '@/lib/nav';
+import { scheduleSlaSweep } from '@/lib/ops/sla';
 import { draftItemCount } from '@/lib/orders';
 import { BrandThemeScope } from '@/components/brand-theme-scope';
 import { ShortlistBar, ShortlistProvider, ShortlistSpacer } from '@/components/shortlist';
@@ -37,6 +38,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
   if (!viewer || !isInternalRole(viewer.profile.role)) redirect('/login');
   if (viewer.profile.mustChangePassword) redirect('/change-password');
   const { profile } = viewer;
+  scheduleSlaSweep();
   const canViewCatalogue = canAccess(profile, 'view_catalogue');
   // Shortlist and the idle showcase face a customer: never part of the Digital Marketing workspace.
   const showroom = can(profile, 'showroom');

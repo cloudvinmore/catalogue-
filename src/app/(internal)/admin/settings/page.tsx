@@ -9,6 +9,7 @@ import { parseDiscountCaps } from '@/lib/discounts-shared';
 import type { DealerOverview } from '@/lib/dealer/shared';
 import { DealerComplaintsCard } from './dealer-complaints-card';
 import { DiscountCapsForm } from './discount-caps-form';
+import { ReturnSlaCard } from './return-sla-card';
 import { SalespersonApprovalCard } from './salesperson-approval-card';
 import { SettingsForm } from './settings-form';
 
@@ -44,6 +45,7 @@ export default async function SettingsPage() {
   };
 
   const caps = parseDiscountCaps(stored.discount_caps);
+  const slaHours = Number((stored.return_sla as { hours?: unknown } | undefined)?.hours);
   const gate = stored.dealer_complaints as { enabled?: unknown; pilot_org_ids?: unknown } | undefined;
   const complaintsGate = {
     enabled: gate?.enabled === true,
@@ -55,6 +57,7 @@ export default async function SettingsPage() {
       <h1 className="page-title">Settings</h1>
       <SalespersonApprovalCard initial={stored.salesperson_dealer_approval?.enabled === true} />
       <DealerComplaintsCard initial={complaintsGate} firms={pilotFirms} />
+      <ReturnSlaCard initial={Number.isFinite(slaHours) ? Math.min(720, Math.max(1, Math.round(slaHours))) : 24} />
       <DiscountCapsForm initial={{ sales_max_pct: caps.salesMaxPct, manager_max_pct: caps.managerMaxPct }} />
       <SettingsForm initial={initial} />
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-4">

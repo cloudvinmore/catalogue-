@@ -35,6 +35,8 @@ export type ComplaintDetail = {
   assigned_at: string | null;
   /** Nothing is left to do before an approver may close it (decided in Postgres). */
   closable: boolean;
+  received_at: string | null;
+  credit_note_ref: string | null;
   inspection: {
     recommendation: Recommendation;
     notes: string | null;

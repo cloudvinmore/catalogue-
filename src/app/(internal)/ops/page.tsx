@@ -6,7 +6,9 @@ import { PushOptIn } from '@/components/push-opt-in';
 import { buttonVariants } from '@/components/ui/button';
 import { requireRole } from '@/lib/auth/session';
 import { queuesFor } from '@/lib/ops/queues';
+import { listReturns } from '@/lib/ops/returns';
 import { listOpsTasks } from '@/lib/ops/tasks';
+import { isOverdue, type PendingReturn } from '@/lib/ops/triage';
 
 export const metadata: Metadata = { title: 'Team' };
 
@@ -20,8 +22,24 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
   const [profile, { denied }] = await Promise.all([requireRole(['super_admin', 'ops_staff']), searchParams]);
   const [pickup, ...duties] = queuesFor(profile.permissions);
   const driver = duties.length === 0;
-  const tasks = driver ? [] : await listOpsTasks();
-  const openIn = (duty: string) => tasks.filter((t) => t.duty === duty).length;
+  const triages = profile.permissions.ops_receiving || profile.permissions.ops_warehouse;
+  const [tasks, returns] = await Promise.all([driver ? [] : listOpsTasks(), triages ? listReturns().then((r) => r.pending) : ([] as PendingReturn[])]);
+  const now = Date.now();
+  /** What a queue's row says under its name. Receiving and the warehouse count returns; the others count open tasks. */
+  const summary = (queue: (typeof duties)[number]) => {
+    if (queue.key === 'ops_receiving') {
+      const n = returns.filter((r) => !r.recommended_bucket).length;
+      return n ? `${n} to check in` : queue.emptyTitle;
+    }
+    if (queue.key === 'ops_warehouse') {
+      const ready = returns.filter((r) => r.recommended_bucket).length;
+      const late = returns.filter((r) => isOverdue(r.due_at, now)).length;
+      const parts = [ready ? `${ready} to confirm` : null, late ? `${late} overdue` : null].filter(Boolean);
+      return parts.length ? parts.join(' · ') : queue.emptyTitle;
+    }
+    const n = tasks.filter((t) => t.duty === queue.key && t.role === 'OWNER').length;
+    return n ? `${n} open` : queue.emptyTitle;
+  };
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pb-24 lg:pb-10">
@@ -77,7 +95,7 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
                 <Link href={`/ops/jobs?duty=${queue.slug}`} className="flex min-h-16 items-center gap-3 px-5 py-3 transition-colors hover:bg-tint/55 focus-visible:-outline-offset-2">
                   <span className="min-w-0 flex-1">
                     <span className="block text-[15px] font-medium text-ink">{queue.title}</span>
-                    <span className="block text-[13px] text-muted tabular-nums">{openIn(queue.key) ? `${openIn(queue.key)} open` : queue.emptyTitle}</span>
+                    <span className="block text-[13px] text-muted tabular-nums">{summary(queue)}</span>
                   </span>
                   <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
                 </Link>

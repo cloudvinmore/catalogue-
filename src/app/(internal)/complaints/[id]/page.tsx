@@ -5,13 +5,14 @@ import { ContactButtons } from '@/components/complaints/contact-buttons';
 import { ResolutionCard } from '@/components/complaints/resolution-card';
 import { StatusPill } from '@/components/complaints/status-pill';
 import { ProgressStepper } from '@/components/complaints/status-timeline';
+import { VoucherButton } from '@/components/complaints/voucher-button';
 import { MarkRead } from '@/components/mark-read';
 import { PageBackLink } from '@/components/page-back-link';
 import { canApproveDealers } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
 import { complaintProductThumbs, getComplaintInternal } from '@/lib/complaints/internal';
 import { listComplaintQueue } from '@/lib/complaints/queue';
-import { complaintStamp, decisionTerms, STAFF_STATUS_TEXT } from '@/lib/complaints/shared';
+import { complaintStamp, decisionTerms, hasVoucher, staffStatusText } from '@/lib/complaints/shared';
 import { InspectionSummary, InternalCard, OfficeSummary } from './internal-cards';
 import { AcknowledgeButton, CloseButton, DecisionPanel, InspectionForm } from './working-panels';
 
@@ -43,7 +44,7 @@ export default async function ComplaintPage({ params }: { params: Promise<{ id: 
           {c.token_no}
         </h1>
         <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
-          <StatusPill status={c.status}>{STAFF_STATUS_TEXT[c.status]}</StatusPill>
+          <StatusPill status={c.status}>{staffStatusText(c.status, c)}</StatusPill>
           <p className="text-sm break-words text-muted">
             {c.firm}
             {c.dealer_code ? ` · ${c.dealer_code}` : ''}
@@ -68,7 +69,13 @@ export default async function ComplaintPage({ params }: { params: Promise<{ id: 
         </section>
       ) : null}
 
-      <ProgressStepper status={c.status} decision={c.decision} />
+      <ProgressStepper status={c.status} decision={c.decision} receivedAt={c.received_at} />
+
+      {c.credit_note_ref ? (
+        <p className="rounded-field bg-tint p-3.5 text-sm text-ink-2">
+          Credit note no. <span className="font-semibold break-words text-ink tabular-nums" translate="no">{c.credit_note_ref}</span>
+        </p>
+      ) : null}
 
       <ResolutionCard
         status={c.status}
@@ -118,6 +125,8 @@ export default async function ComplaintPage({ params }: { params: Promise<{ id: 
           {approver ? <DecisionPanel id={c.id} inspection={c.inspection} /> : <p className="text-sm text-muted">Waiting for the office to decide.</p>}
         </section>
       ) : null}
+
+      {approver && hasVoucher(c.status, c.decision) ? <VoucherButton complaintId={c.id} tokenNo={c.token_no} /> : null}
 
       {toClose ? <CloseButton id={c.id} /> : null}
     </div>

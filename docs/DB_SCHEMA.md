@@ -612,3 +612,24 @@ Complaint stages 1 to 3 and routing to the Team duties. Run after 045, as one qu
 | `complaint_push_targets` | adds `duty_ids` (per duty with an open task) and `driver_id`; still service role only |
 
 Routing at approval: RETURN = dispatch PICKUP + warehouse VIEW. REPLACEMENT = dispatch PICKUP + dispatch REPLACEMENT_DELIVERY + warehouse VIEW. REPAIR_SERVICE = service REPAIR + dispatch VIEW. TECHNICAL_GUIDANCE = service GUIDANCE. SPARE_SUPPLY = dispatch SPARE_DELIVERY + service PART_ID. Reject = no tasks. A VIEW task closes itself once the OWNER tasks are done.
+
+## 047_returns_triage_accounts.sql
+
+Complaint stages 4 and 5. Run after 046, as one query. Run it again after re-running 033, 036, 040, 045 or 046.
+
+| Object | Change |
+|---|---|
+| `dealer_complaints` | dealer-safe columns `received_at` (set when the warehouse confirms the return) and `credit_note_ref` (text, 1 to 60 characters) |
+| `complaint_returns` | new, internal: recommended and confirmed bucket (DIRECT_TO_STOCK / REPAIR_TO_STOCK / REPAIR_TO_PROMO / SCRAP), notes, who and when. RLS on, no policy, no grant for a signed-in role |
+| `complaint_tasks` | new kinds RECEIVE (receiving, OWNER, with `due_at`), TRIAGE (warehouse, OWNER, created by the recommendation), ACCOUNTS (accounts, OWNER); partial index `complaint_tasks_sla_idx` |
+| `app_settings.return_sla` | seeded `{"hours": 24}`; three restrictive owner-only write policies; read in SQL by `app.return_sla_hours()` (1 to 720, else 24) |
+| `confirm_complaint_pickup` | creates the RECEIVE task before the status change; returns `id` too. Returns already PICKED_UP when 047 ran got a RECEIVE task with a fresh window |
+| `ops_list_returns(p_complaint)` | new: `pending` (open returns with the recommendation) and `history` (20 latest confirmed). Receiving, warehouse, approvers |
+| `ops_recommend_triage(p_complaint_id, p_bucket, p_note)` | new, `ops_receiving`: saves the recommendation, opens the TRIAGE task |
+| `ops_confirm_triage(p_complaint_id, p_bucket, p_note)` | new, `ops_warehouse`: saves the final bucket, finishes RECEIVE and TRIAGE, sets `received_at`, opens ACCOUNTS when `complaint_decisions.credit_required` |
+| `ops_record_credit_note(p_complaint_id, p_credit_note_ref)` | new, `ops_accounts`: number only (no amount), finishes ACCOUNTS, closes the complaint unless another OWNER task is open |
+| `ops_complete_task` | refuses RECEIVE, TRIAGE, ACCOUNTS; opens ACCOUNTS after the last task of a credit ticket with no pickup; closes a ticket whose credit note is already recorded. Returns `credit` and `closed` |
+| `ops_claim_overdue_escalations()` | new, **service role only**: stamps `escalated_at` on open RECEIVE tasks past `due_at` once (`for update skip locked`, 50 a call) and returns them with the warehouse recipients |
+| `get_complaint_voucher_data(p_complaint_id)` | new: ticket, firm, item, SKU, qty, decision, charge mode, driver, vehicle. Dealer approvers, or a dispatch / service holder with a task on the ticket; null when there is nothing to hand over |
+| `get_complaint_internal` | adds `received_at`, `credit_note_ref` |
+| `user_notifications_kind_check` | adds `RETURN_PICKED_UP`, `RETURN_TRIAGE_READY`, `RETURN_SLA_ESCALATED`, `CREDIT_NOTE_NEEDED`, `CREDIT_NOTE_DONE` |

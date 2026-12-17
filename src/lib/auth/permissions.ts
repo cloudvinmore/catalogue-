@@ -148,6 +148,14 @@ export function canApproveDealers(profile: WithPermissions): boolean {
 }
 
 /**
+ * May download a ticket's handover voucher: dispatch, service and complaint approvers (047). The database checks again in
+ * get_complaint_voucher_data, which also wants a dispatch or service task on that ticket.
+ */
+export function canPrintVoucher(profile: WithPermissions): boolean {
+  return !!profile && (profile.permissions.ops_dispatch || profile.permissions.ops_service || canApproveDealers(profile));
+}
+
+/**
  * May invite a B2B customer to the dealer portal: the owner, managers and sales staff who handle customers. Never
  * Digital Marketing, a retired role or a dealer. The database re-checks `manage_customers` (create_dealer_invite, 030).
  */

@@ -5,10 +5,12 @@ import { cn } from '@/lib/utils';
 const WORD = { done: 'done', current: 'in progress', upcoming: 'not started', rejected: 'not approved' };
 
 /** Where a complaint stands, left to right. The full status wording is in the page header's pill. */
-export function ProgressStepper({ status, decision }: { status: ComplaintStatus; decision: ComplaintDecision | null }) {
-  const steps = progressSteps(status, decision);
+export function ProgressStepper({ status, decision, receivedAt = null }: { status: ComplaintStatus; decision: ComplaintDecision | null; receivedAt?: string | null }) {
+  const steps = progressSteps(status, decision, receivedAt);
+  // Six steps leave a phone about 55px a label: a size down keeps "Registered" and "Inspection" on one line.
+  const tight = steps.length > 5;
   return (
-    <section aria-label="Progress" className="rounded-card border border-line bg-surface px-2 py-4 shadow-contact sm:px-4">
+    <section aria-label="Progress" className={cn('rounded-card border border-line bg-surface py-4 shadow-contact sm:px-4', tight ? 'px-0.5' : 'px-2')}>
       <ol className="grid auto-cols-fr grid-flow-col">
         {steps.map((s, i) => {
           const reached = s.state !== 'upcoming';
@@ -28,7 +30,7 @@ export function ProgressStepper({ status, decision }: { status: ComplaintStatus;
               >
                 {s.state === 'done' ? <Check className="size-3.5" /> : s.state === 'rejected' ? <X className="size-3.5" /> : i + 1}
               </span>
-              <span className={cn('max-w-full px-0.5 text-[11px] leading-tight break-words sm:text-xs', s.state === 'current' ? 'font-bold text-ink' : s.state === 'upcoming' ? 'font-medium text-muted' : 'font-medium text-ink-2')}>
+              <span className={cn('max-w-full leading-tight break-words sm:px-0.5 sm:text-xs', tight ? 'text-[9.5px] tracking-[-0.02em]' : 'px-0.5 text-[11px]', s.state === 'current' ? 'font-bold text-ink' : s.state === 'upcoming' ? 'font-medium text-muted' : 'font-medium text-ink-2')}>
                 {s.label}
                 <span className="sr-only">, {WORD[s.state]}</span>
               </span>

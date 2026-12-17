@@ -155,3 +155,69 @@ export async function notifyPickupAssigned(complaintId: string): Promise<void> {
     }),
   ]);
 }
+
+/** The pickup QR was scanned: receiving has a return to check in (047). */
+export async function notifyReturnPickedUp(complaintId: string): Promise<void> {
+  const t = await targets(complaintId);
+  if (!t) return;
+  await notifyUsers({
+    profileIds: t.duty_ids?.ops_receiving ?? [],
+    kind: 'RETURN_PICKED_UP',
+    title: `Return picked up · ${t.token_no}`,
+    body: `${t.firm} · ${t.item ?? 'General complaint'}. Check it in when it arrives.`,
+    href: `/ops/returns/${complaintId}`,
+    entityId: complaintId,
+  });
+}
+
+/** Receiving sent its recommendation: the warehouse managers, except whoever just sent it. */
+export async function notifyReturnTriageReady(complaintId: string, actorId: string): Promise<void> {
+  const t = await targets(complaintId);
+  if (!t) return;
+  await notifyUsers({
+    profileIds: (t.duty_ids?.ops_warehouse ?? []).filter((id) => id !== actorId),
+    kind: 'RETURN_TRIAGE_READY',
+    title: `Return to confirm · ${t.token_no}`,
+    body: `${t.firm} · ${t.item ?? 'General complaint'}. Receiving has checked it in.`,
+    href: `/ops/returns/${complaintId}`,
+    entityId: complaintId,
+  });
+}
+
+/** An accounts task was opened. */
+export async function notifyCreditNoteNeeded(complaintId: string): Promise<void> {
+  const t = await targets(complaintId);
+  if (!t) return;
+  await notifyUsers({
+    profileIds: t.duty_ids?.ops_accounts ?? [],
+    kind: 'CREDIT_NOTE_NEEDED',
+    title: `Credit note to record · ${t.token_no}`,
+    body: `${t.firm} · ${t.item ?? 'General complaint'}.`,
+    href: '/ops/jobs?duty=accounts',
+    entityId: complaintId,
+  });
+}
+
+/** The credit note is recorded: the dealer (a fixed sentence) and the firm's salesperson. */
+export async function notifyCreditNoteDone(complaintId: string, closed: boolean): Promise<void> {
+  const t = await targets(complaintId);
+  if (!t) return;
+  await Promise.allSettled([
+    notifyUsers({
+      profileIds: t.dealer_ids,
+      kind: 'CREDIT_NOTE_DONE',
+      title: `Complaint update · ${t.token_no}`,
+      body: closed ? 'Your credit note is issued and this complaint is closed.' : 'Your credit note is issued.',
+      href: `/dealer/complaints/${complaintId}`,
+      entityId: complaintId,
+    }),
+    notifyUsers({
+      profileIds: [t.salesperson_id],
+      kind: 'CREDIT_NOTE_DONE',
+      title: `Credit note issued · ${t.token_no}`,
+      body: closed ? `${t.firm}'s complaint is closed.` : `${t.firm}'s credit note is issued. Other work on the complaint is still open.`,
+      href: `/complaints/${complaintId}`,
+      entityId: complaintId,
+    }),
+  ]);
+}

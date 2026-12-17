@@ -1,9 +1,11 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 import { z } from 'zod';
 import { isDigitalMarketing } from '@/lib/auth/permissions';
 import { authorize } from '@/lib/auth/session';
+import { notifyReturnPickedUp } from '@/lib/notifications/complaints';
 import { rateLimit } from '@/lib/rate-limit';
 import { createClient } from '@/lib/supabase/server';
 import { INTERNAL_ROLES } from '@/lib/types';
@@ -32,7 +34,13 @@ export async function confirmPickup(input: z.input<typeof Input>): Promise<Actio
     console.error('[pickup]', error.message);
     return { ok: false, error: 'Could not confirm that. Try again.' };
   }
+  // id comes with 047, which also opened the receiving task this alert is about.
+  const done = data as { id?: string; token_no: string };
+  const complaintId = done.id;
+  if (complaintId) after(() => notifyReturnPickedUp(complaintId));
   revalidatePath('/complaints');
   revalidatePath('/pending');
-  return { ok: true, data: { tokenNo: (data as { token_no: string }).token_no } };
+  revalidatePath('/ops');
+  revalidatePath('/ops/jobs');
+  return { ok: true, data: { tokenNo: done.token_no } };
 }

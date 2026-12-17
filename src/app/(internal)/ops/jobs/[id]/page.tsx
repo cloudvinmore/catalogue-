@@ -1,15 +1,17 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { Phone, QrCode } from 'lucide-react';
 import Link from '@/components/app-link';
+import { VoucherButton } from '@/components/complaints/voucher-button';
 import { MarkRead } from '@/components/mark-read';
 import { PageBackLink } from '@/components/page-back-link';
 import { buttonVariants } from '@/components/ui/button';
 import { PERMISSION_LABEL } from '@/lib/auth/permissions';
 import { requireRole } from '@/lib/auth/session';
-import { complaintStamp, DECISION_LABEL, decisionTerms, SERVICE_LOCATION_LABEL, telHref } from '@/lib/complaints/shared';
+import { complaintStamp, DECISION_LABEL, decisionTerms, hasVoucher, SERVICE_LOCATION_LABEL, telHref } from '@/lib/complaints/shared';
 import { taskTitle } from '@/lib/ops/task-text';
 import { getOpsTask, listDrivers } from '@/lib/ops/tasks';
+import { CreditNoteForm } from './credit-form';
 import { AssignForm, CompleteForm } from './task-panels';
 
 export const metadata: Metadata = { title: 'Job' };
@@ -23,6 +25,8 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
   if (!UUID.test(id)) notFound();
   const t = await getOpsTask(id);
   if (!t) notFound();
+  // Receiving and warehouse work a return from its own screen (047).
+  if (t.kind === 'RECEIVE' || t.kind === 'TRIAGE') redirect(`/ops/returns/${t.complaint_id}`);
 
   const slug = t.duty.replace(/^ops_/, '');
   const holds = Boolean(profile.permissions[t.duty]);
@@ -30,6 +34,7 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
   const owns = t.role === 'OWNER' && open && holds;
   const assigns = owns && t.duty === 'ops_dispatch';
   const drivers = assigns ? await listDrivers() : [];
+  const voucher = holds && t.status !== 'CANCELLED' && (t.duty === 'ops_dispatch' || t.duty === 'ops_service') && hasVoucher(t.complaint_status, t.decision);
   const terms = decisionTerms(t.service_mode, t.charge_mode);
   const place = [t.address, t.city].filter(Boolean).join(', ');
 
@@ -106,9 +111,13 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
             </Link>
           </div>
         </div>
+      ) : owns && t.kind === 'ACCOUNTS' ? (
+        <CreditNoteForm complaintId={t.complaint_id} />
       ) : owns ? (
         <CompleteForm id={t.id} />
       ) : null}
+
+      {voucher ? <VoucherButton complaintId={t.complaint_id} tokenNo={t.token_no} /> : null}
     </div>
   );
 }

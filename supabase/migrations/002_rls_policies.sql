@@ -2088,3 +2088,45 @@ grant execute on function public.ops_assign_pickup(uuid, uuid, text, text) to au
 revoke all on function public.complaint_push_targets(uuid) from public, anon, authenticated;
 grant execute on function public.complaint_push_targets(uuid) to service_role;
 -- <<< 046:access
+
+-- >>> 047:access
+-- Buckets and notes: no policy and no grant for a signed-in role. ops_list_returns is the only read.
+alter table public.complaint_returns enable row level security;
+revoke all on public.complaint_returns from public, anon, authenticated;
+grant select, insert, update, delete on public.complaint_returns to service_role;
+
+-- Only the owner writes the SLA. Restrictive, so no permissive policy added later for another key can open it.
+drop policy if exists settings_return_sla_owner_insert on public.app_settings;
+create policy settings_return_sla_owner_insert on public.app_settings as restrictive for insert to authenticated
+  with check (key <> 'return_sla' or (select app.is_admin()));
+drop policy if exists settings_return_sla_owner_update on public.app_settings;
+create policy settings_return_sla_owner_update on public.app_settings as restrictive for update to authenticated
+  using (key <> 'return_sla' or (select app.is_admin()))
+  with check (key <> 'return_sla' or (select app.is_admin()));
+drop policy if exists settings_return_sla_owner_delete on public.app_settings;
+create policy settings_return_sla_owner_delete on public.app_settings as restrictive for delete to authenticated
+  using (key <> 'return_sla' or (select app.is_admin()));
+
+-- Used only inside the definer functions.
+revoke all on function app.return_sla_hours() from public, anon, authenticated;
+revoke all on function app.ensure_credit_task(uuid) from public, anon, authenticated;
+
+revoke all on function public.confirm_complaint_pickup(text, text) from public, anon;
+grant execute on function public.confirm_complaint_pickup(text, text) to authenticated;
+revoke all on function public.ops_list_returns(uuid) from public, anon;
+grant execute on function public.ops_list_returns(uuid) to authenticated;
+revoke all on function public.ops_recommend_triage(uuid, text, text) from public, anon;
+grant execute on function public.ops_recommend_triage(uuid, text, text) to authenticated;
+revoke all on function public.ops_confirm_triage(uuid, text, text) from public, anon;
+grant execute on function public.ops_confirm_triage(uuid, text, text) to authenticated;
+revoke all on function public.ops_record_credit_note(uuid, text) from public, anon;
+grant execute on function public.ops_record_credit_note(uuid, text) to authenticated;
+revoke all on function public.ops_complete_task(uuid, text) from public, anon;
+grant execute on function public.ops_complete_task(uuid, text) to authenticated;
+revoke all on function public.get_complaint_voucher_data(uuid) from public, anon;
+grant execute on function public.get_complaint_voucher_data(uuid) to authenticated;
+revoke all on function public.get_complaint_internal(uuid) from public, anon;
+grant execute on function public.get_complaint_internal(uuid) to authenticated;
+revoke all on function public.ops_claim_overdue_escalations() from public, anon, authenticated;
+grant execute on function public.ops_claim_overdue_escalations() to service_role;
+-- <<< 047:access

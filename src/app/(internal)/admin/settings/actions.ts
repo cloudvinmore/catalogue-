@@ -66,6 +66,20 @@ export async function saveDealerComplaintsGate(input: unknown): Promise<ActionRe
   return { ok: true };
 }
 
+/** Owner only: how many hours a picked-up return may wait before the warehouse manager is alerted (047). Read at each pickup. */
+export async function saveReturnSla(hours: number): Promise<ActionResult> {
+  const auth = await authorize(['super_admin']);
+  if (!auth.ok) return auth;
+  const parsed = z.number().int().min(1).max(720).safeParse(hours);
+  if (!parsed.success) return { ok: false, error: 'Enter whole hours from 1 to 720.' };
+
+  const supabase = await createClient();
+  const { error } = await supabase.from('app_settings').upsert({ key: 'return_sla', value: { hours: parsed.data } }, { onConflict: 'key' });
+  if (error) return { ok: false, error: error.message };
+  revalidatePath('/admin/settings');
+  return { ok: true };
+}
+
 /** Owner only: how much staff and managers may discount before an approval is needed. The database reads this setting. */
 export async function saveDiscountCaps(input: unknown): Promise<ActionResult> {
   const auth = await authorize(['super_admin']);

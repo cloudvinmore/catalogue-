@@ -71,6 +71,9 @@ const TASK_LABEL: Record<string, string> = {
   REPAIR: 'Repair or service',
   GUIDANCE: 'Technical guidance',
   COORDINATE: 'Coordination only',
+  RECEIVE: 'Check in the return',
+  TRIAGE: 'Confirm the return',
+  ACCOUNTS: 'Credit note',
 };
 const TASK_STATUS: Record<ComplaintDetail['tasks'][number]['status'], string> = { OPEN: 'Open', DONE: 'Done', CANCELLED: 'Cancelled' };
 

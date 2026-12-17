@@ -59,6 +59,10 @@ export const RECOMMENDATION_LABEL: Record<Recommendation, string> = { ...DECISIO
 /** These approvals need something collected, so they get a pickup QR. */
 export const needsPickup = (decision: string | null) => decision === 'RETURN' || decision === 'REPLACEMENT' || decision === 'SERVICE';
 
+/** Approvals where goods change hands, so the ticket has a handover voucher (047; SQL: get_complaint_voucher_data). */
+export const hasVoucher = (status: ComplaintStatus, decision: ComplaintDecision | null) =>
+  (status === 'APPROVED' || status === 'PICKED_UP' || status === 'CLOSED') && decision !== null && decision !== 'TECHNICAL_GUIDANCE' && decision !== 'CREDIT_NOTE';
+
 /** The short word on a list card, where the full status text would not fit beside the number and date. */
 export const CARD_STATUS_TEXT: Record<ComplaintStatus, string> = {
   REGISTERED: 'Registered',
@@ -86,19 +90,37 @@ export const parseComplaintFilter = (raw: unknown): ComplaintFilter => COMPLAINT
 export const matchesFilter = (filter: ComplaintFilter, status: ComplaintStatus) => !filter.statuses || (filter.statuses as readonly ComplaintStatus[]).includes(status);
 
 export type StepState = 'done' | 'current' | 'upcoming' | 'rejected';
-export type ProgressStep = { key: 'registered' | 'inspection' | 'decision' | 'pickup' | 'closed'; label: string; state: StepState };
+export type ProgressStep = { key: 'registered' | 'inspection' | 'decision' | 'pickup' | 'received' | 'closed'; label: string; state: StepState };
 
-const STEP_LABEL: Record<ProgressStep['key'], string> = { registered: 'Registered', inspection: 'Inspection', decision: 'Decision', pickup: 'Pickup', closed: 'Closed' };
+const STEP_LABEL: Record<ProgressStep['key'], string> = { registered: 'Registered', inspection: 'Inspection', decision: 'Decision', pickup: 'Pickup', received: 'Received', closed: 'Closed' };
+
+/** The two dealer-safe milestones after a pickup (047). */
+type Milestones = { received_at?: string | null; credit_note_ref?: string | null };
+
+const milestoneText = (status: ComplaintStatus, m: Milestones): string | null => {
+  if (status === 'PICKED_UP' && m.received_at) return 'Received at warehouse';
+  if (status === 'CLOSED' && m.credit_note_ref) return 'Credit note issued · Closed';
+  return null;
+};
+
+/** The status pill on a dealer's complaint. */
+export const dealerStatusText = (status: ComplaintStatus, m: Milestones) => milestoneText(status, m) ?? DEALER_STATUS_TEXT[status];
+/** The status pill on the staff complaint page. */
+export const staffStatusText = (status: ComplaintStatus, m: Milestones) => milestoneText(status, m) ?? STAFF_STATUS_TEXT[status];
 
 /**
- * The horizontal track: Registered, Inspection, Decision, Pickup, Closed. Pickup drops out once the decision is known to need
+ * The horizontal track: Registered, Inspection, Decision, Pickup, Received, Closed. Pickup and Received drop out once the decision is known to need
  * nothing collected (a repair, guidance, a spare part, an older credit note, or not approved). A closed complaint with no decision was not approved: that is the only way
  * to close one without it.
  */
-export function progressSteps(status: ComplaintStatus, decision: ComplaintDecision | null): ProgressStep[] {
+export function progressSteps(status: ComplaintStatus, decision: ComplaintDecision | null, receivedAt: string | null = null): ProgressStep[] {
   const rejected = status === 'REJECTED' || (status === 'CLOSED' && !decision);
   const keys: ProgressStep['key'][] = ['registered', 'inspection', 'decision'];
-  if (!rejected && (!decision || needsPickup(decision))) keys.push('pickup');
+  if (!rejected && (!decision || needsPickup(decision))) {
+    keys.push('pickup');
+    // A ticket closed before 047 was never checked in: no step that would claim it was.
+    if (decision && (status !== 'CLOSED' || receivedAt)) keys.push('received');
+  }
   keys.push('closed');
   const at: Record<ComplaintStatus, ProgressStep['key'] | null> = {
     REGISTERED: 'registered',
@@ -106,7 +128,7 @@ export function progressSteps(status: ComplaintStatus, decision: ComplaintDecisi
     INSPECTED: 'decision',
     APPROVED: needsPickup(decision) ? 'pickup' : 'closed',
     REJECTED: 'closed',
-    PICKED_UP: 'closed',
+    PICKED_UP: receivedAt || !keys.includes('received') ? 'closed' : 'received',
     CLOSED: null,
   };
   const current = at[status];
@@ -207,7 +229,9 @@ export type DealerComplaint = {
   driver_name: string | null;
   vehicle_no: string | null;
   assigned_at: string | null;
+  received_at: string | null;
+  credit_note_ref: string | null;
 };
 /** Columns the dealer pages select. No inspection column exists on this table. */
 export const DEALER_COMPLAINT_COLS =
-  'id, token_no, status, decision, description, voice_path, photos, product_id, product_text, dealer_message, pickup_token, picked_up_at, collector_name, pickup_photo_path, created_at, updated_at, service_mode, charge_mode, driver_name, vehicle_no, assigned_at';
+  'id, token_no, status, decision, description, voice_path, photos, product_id, product_text, dealer_message, pickup_token, picked_up_at, collector_name, pickup_photo_path, created_at, updated_at, service_mode, charge_mode, driver_name, vehicle_no, assigned_at, received_at, credit_note_ref';

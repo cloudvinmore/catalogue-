@@ -250,6 +250,8 @@ Written 2026-12-16 from a read-only audit of the code at commit `0324329`. Each 
 
 ## Batch C5: stages 4 and 5: receiving, triage, SLA, voucher, accounts
 
+> **Done 2026-12-17** (code and `047`; the Cloud checks under Verification are in `docs/TASKS.md`). Two changes from the plan below: there is no separate `ops_receive_return` or `RECEIVED` status, since the warehouse confirmation sets the dealer-visible `received_at`; and the cron is daily on both Hobby and Pro.
+
 **Migration** `supabase/migrations/047_returns_triage_accounts.sql` (run after 046).
 
 ### Start here

@@ -1,4 +1,4 @@
-// Wording for the Team's complaint tasks (046). Client-safe.
+// Wording for the Team's complaint tasks (046, 047). Client-safe.
 const TASK_TITLE: Record<string, string> = {
   PICKUP: 'Pick up from the dealer',
   REPLACEMENT_DELIVERY: 'Deliver the replacement',
@@ -6,6 +6,9 @@ const TASK_TITLE: Record<string, string> = {
   PART_ID: 'Identify the spare part',
   REPAIR: 'Repair or service',
   GUIDANCE: 'Give technical guidance',
+  RECEIVE: 'Check in the return',
+  TRIAGE: 'Confirm what happens to the return',
+  ACCOUNTS: 'Record the credit note',
 };
 
 export function taskTitle(kind: string, duty: string): string {
