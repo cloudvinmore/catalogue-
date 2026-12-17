@@ -1,0 +1,174 @@
+'use client';
+
+import { useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { Loader2, Search, UserCheck } from 'lucide-react';
+import { Sheet } from '@/components/sheet';
+import { Button } from '@/components/ui/button';
+import { Alert } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Field, Input } from '@/components/ui/form';
+import { PasswordInput } from '@/components/ui/password-input';
+import { OPS_DUTIES, PERMISSION_LABEL, type OpsDuty } from '@/lib/auth/permissions';
+import { ROLE_LABEL, type UserRole } from '@/lib/types';
+import { cn } from '@/lib/utils';
+import { activateAsTeam } from './actions';
+
+/** A switched-off roster account from before the lean core (028): a retired role, or the manager of a retired department. */
+export type RetiredPerson = {
+  id: string;
+  employee_code: string | null;
+  full_name: string;
+  designation: string | null;
+  department: string | null;
+  role: UserRole;
+};
+
+export function RetiredStaff({ people }: { people: RetiredPerson[] }) {
+  const [q, setQ] = useState('');
+  const [choosing, setChoosing] = useState<RetiredPerson | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const needle = q.trim().toLowerCase();
+  const shown = people.filter((p) => !needle || `${p.full_name} ${p.employee_code ?? ''} ${p.designation ?? ''} ${p.department ?? ''}`.toLowerCase().includes(needle));
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm text-pretty text-muted">Switched off when the old departments were retired. Activating one brings them back as Team, with the same staff ID, photo and ID card.</p>
+      {notice ? <Alert tone={notice.tone}>{notice.text}</Alert> : null}
+      {people.length ? (
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" aria-hidden />
+          <Input type="search" name="retired-search" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, staff ID or department…" aria-label="Search retired staff" className="pl-10" />
+        </div>
+      ) : null}
+      {shown.length ? (
+        <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
+          {shown.map((p) => (
+            <li key={p.id} className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center">
+              <div className="min-w-0 flex-1">
+                <p translate="no" className="font-semibold break-words">
+                  {p.full_name}
+                </p>
+                <p className="text-sm break-words text-muted">{[p.employee_code, p.designation].filter(Boolean).join(' · ')}</p>
+                <span className="mt-1.5 flex flex-wrap gap-1.5">
+                  <Badge>{ROLE_LABEL[p.role]}</Badge>
+                  {p.department ? <Badge>{p.department}</Badge> : null}
+                </span>
+              </div>
+              <Button
+                className="w-full sm:w-auto"
+                onClick={() => {
+                  setNotice(null);
+                  setChoosing(p);
+                }}
+              >
+                <UserCheck aria-hidden /> Activate as Team
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="rounded-panel border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-muted">{people.length ? 'Nobody matches. Clear the search.' : 'Nobody is waiting here.'}</p>
+      )}
+
+      <Sheet open={!!choosing} onClose={() => setChoosing(null)} title="Activate as Team" note={choosing ? [choosing.full_name, choosing.employee_code].filter(Boolean).join(', ') : undefined} focusField={false}>
+        {choosing ? (
+          <ActivateForm
+            key={choosing.id}
+            person={choosing}
+            onDone={(warning) => {
+              setNotice(warning ? { tone: 'error', text: `${choosing.full_name}: ${warning}` } : { tone: 'ok', text: `${choosing.full_name} is active as Team.` });
+              setChoosing(null);
+            }}
+          />
+        ) : null}
+      </Sheet>
+    </div>
+  );
+}
+
+const chip = (on: boolean) =>
+  cn(
+    'press-sm min-h-11 rounded-full border px-4 text-sm font-medium disabled:opacity-50',
+    on ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink-2 hover:border-line-strong',
+  );
+
+function ActivateForm({ person, onDone }: { person: RetiredPerson; onDone: (warning: string | null) => void }) {
+  const router = useRouter();
+  // Nothing is chosen to begin with: "Delivery / Driver" is a choice of its own, not what an empty form means.
+  const [driver, setDriver] = useState(false);
+  const [duties, setDuties] = useState<OpsDuty[]>([]);
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setError(null);
+        if (!driver && !duties.length) return setError('Choose what this person does.');
+        start(async () => {
+          const res = await activateAsTeam({ id: person.id, duties: driver ? [] : duties, password }).catch(() => ({ ok: false as const, error: 'No connection. Check the network and try again.' }));
+          if (!res.ok) return setError(res.error);
+          onDone(res.data.warning);
+          router.refresh();
+        });
+      }}
+    >
+      <fieldset disabled={pending}>
+        <legend className="mb-2 text-[13px] font-semibold text-ink-2">What do they do?</legend>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            aria-pressed={driver}
+            className={chip(driver)}
+            onClick={() => {
+              setDriver(!driver);
+              setDuties([]);
+              setError(null);
+            }}
+          >
+            Delivery / Driver
+          </button>
+          {OPS_DUTIES.map((d) => {
+            const on = duties.includes(d);
+            return (
+              <button
+                key={d}
+                type="button"
+                aria-pressed={on}
+                className={chip(on)}
+                onClick={() => {
+                  setDriver(false);
+                  setDuties((all) => (on ? all.filter((k) => k !== d) : [...all, d]));
+                  setError(null);
+                }}
+              >
+                {PERMISSION_LABEL[d].label}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+      {driver || duties.length ? (
+        <ul className="flex flex-col gap-1.5 text-xs text-muted">
+          {driver ? <li>No desk duty. They open on the pickup scanner and are listed first when dispatch picks a driver.</li> : null}
+          {duties.map((d) => (
+            <li key={d}>
+              <span className="font-semibold text-ink-2">{PERMISSION_LABEL[d].label}:</span> {PERMISSION_LABEL[d].note}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <Field label="Temporary password (optional)" hint="Leave empty if they still know their password. Otherwise 8+ characters with a letter and a number; they choose their own at first sign-in.">
+        <PasswordInput name="temporary-password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={pending} />
+      </Field>
+      {error ? <Alert tone="error">{error}</Alert> : null}
+      <Button type="submit" disabled={pending}>
+        {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} Activate
+      </Button>
+    </form>
+  );
+}

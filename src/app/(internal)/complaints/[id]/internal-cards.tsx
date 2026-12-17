@@ -3,7 +3,7 @@ import type { StoredFile } from '@/components/complaints/complaint-details';
 import { PhotoGallery } from '@/components/complaints/photo-gallery';
 import type { ComplaintDetail } from '@/lib/complaints/internal';
 import { PERMISSION_LABEL, type OpsDuty } from '@/lib/auth/permissions';
-import { complaintStamp, PRIORITY_LABEL, RECOMMENDATION_LABEL, SERVICE_LOCATION_LABEL } from '@/lib/complaints/shared';
+import { complaintStamp, PRIORITY_LABEL, RECOMMENDATION_LABEL } from '@/lib/complaints/shared';
 import { formatINR } from '@/lib/money';
 
 /*
@@ -38,7 +38,6 @@ export function InspectionSummary({ inspection, photos }: { inspection: NonNulla
       <Facts
         rows={[
           ['Priority', PRIORITY_LABEL[inspection.priority]],
-          ['Location', inspection.service_location ? SERVICE_LOCATION_LABEL[inspection.service_location] : null],
           ['Estimated cost', inspection.estimated_cost !== null ? formatINR(inspection.estimated_cost) : null],
         ]}
       />
@@ -84,7 +83,6 @@ export function OfficeSummary({ office, tasks }: { office: NonNullable<Complaint
         rows={[
           ['Decided', `${office.decided_by_name ? `${office.decided_by_name}, ` : ''}${complaintStamp(office.decided_at)}`],
           ['Priority', PRIORITY_LABEL[office.priority]],
-          ['Location', office.service_location ? SERVICE_LOCATION_LABEL[office.service_location] : null],
           ['Approved cost', office.approved_cost !== null ? formatINR(office.approved_cost) : null],
           ['Credit note', office.credit_required ? 'Needed' : 'Not needed'],
         ]}

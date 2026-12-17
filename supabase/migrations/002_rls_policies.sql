@@ -2465,3 +2465,24 @@ end $$;
 revoke all on function public.request_discount_approval(uuid, text) from public, anon;
 grant execute on function public.request_discount_approval(uuid, text) to authenticated;
 -- <<< 048:access
+
+-- >>> 049:access
+-- The older signature goes: the earlier part of 002 still grants on it, and beside the new one a call would be ambiguous.
+drop function if exists public.create_dealer_invite(text, text, text, text, text, text, text[], uuid, uuid, int);
+
+revoke all on function app.guard_dealer_salesperson() from public, anon, authenticated;
+revoke all on function app.default_service_location() from public, anon, authenticated;
+
+revoke all on function public.create_dealer_invite(text, text, text, text, text, text, text[], uuid, uuid, int, uuid) from public, anon;
+grant execute on function public.create_dealer_invite(text, text, text, text, text, text, text[], uuid, uuid, int, uuid) to authenticated;
+revoke all on function public.register_dealer_from_invite(uuid, text, uuid, text, text, text, text, text) from public, anon, authenticated;
+grant execute on function public.register_dealer_from_invite(uuid, text, uuid, text, text, text, text, text) to service_role;
+revoke all on function public.admin_decide_dealer(uuid, boolean, text[], uuid, int, text, numeric) from public, anon;
+grant execute on function public.admin_decide_dealer(uuid, boolean, text[], uuid, int, text, numeric) to authenticated;
+revoke all on function public.admin_update_dealer_org(uuid, uuid) from public, anon;
+grant execute on function public.admin_update_dealer_org(uuid, uuid) to authenticated;
+revoke all on function public.owner_activate_as_team(uuid, text[]) from public, anon;
+grant execute on function public.owner_activate_as_team(uuid, text[]) to authenticated;
+revoke all on function public.ops_list_drivers() from public, anon;
+grant execute on function public.ops_list_drivers() to authenticated;
+-- <<< 049:access

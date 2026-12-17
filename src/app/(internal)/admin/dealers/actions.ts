@@ -5,7 +5,7 @@ import { after } from 'next/server';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { authorize, authorizePermission } from '@/lib/auth/session';
-import { canApproveDealers, canInviteDealers, canSelfApproveDealers } from '@/lib/auth/permissions';
+import { canApproveDealers, canInviteDealers, canSelfApproveDealers, mustPickDealerSalesperson } from '@/lib/auth/permissions';
 import { getCustomerDealerState } from '@/lib/dealer/customer-link';
 import { hashInviteCode, hashInviteToken, mintInviteCode, mintInviteToken } from '@/lib/dealer/invites';
 import { DEALER_BRANDS, DEALER_STATUS_LABEL, MARKUP_LIMITS, MAX_SEATS, PRICE_POLICIES, suggestedDealerBrands, type DealerOverview, type OwnPendingDealer, type TracedAccount } from '@/lib/dealer/shared';
@@ -61,12 +61,15 @@ const NewInvite = z.object({
   brands: z.array(brand).min(1, 'Choose at least one brand').optional(),
   /** From a customer page: keep the typed firm name on a customer who has none yet. */
   saveFirm: z.boolean().optional(),
+  /** The Sales Staff member who will look after the dealer. Required from the owner and managers (049). */
+  salespersonId: z.uuid('Choose the assigned salesperson').nullish(),
 });
 
 /**
  * Invite a new dealer: the owner, managers and salespeople who handle customers. With `customerId` the invite is tied to
  * that B2B customer. The database stamps the inviter as `created_by` (030), which is what puts the registration in a
- * salesperson's own Pending list (043); the firm's salesperson is the customer's assigned one, else the inviter.
+ * salesperson's own Pending list (043). The firm's salesperson is stored on the invite (049): the one the owner or
+ * manager picked, or the inviting salesperson. Never a manager or the owner.
  */
 export async function createDealerInvite(input: z.input<typeof NewInvite>): Promise<ActionResult<Issued & { mobile: string; firm: string }>> {
   const auth = await authorizePermission('manage_customers');
@@ -75,6 +78,9 @@ export async function createDealerInvite(input: z.input<typeof NewInvite>): Prom
   const parsed = NewInvite.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   const { firm, name, mobile, customerId, saveFirm } = parsed.data;
+  // Left out for a salesperson: the database names them.
+  const salespersonId = mustPickDealerSalesperson(auth.profile) ? parsed.data.salespersonId : null;
+  if (mustPickDealerSalesperson(auth.profile) && !salespersonId) return { ok: false, error: 'Choose the assigned salesperson.' };
 
   const supabase = await createClient();
   let brands: Brand[] = [];
@@ -87,7 +93,7 @@ export async function createDealerInvite(input: z.input<typeof NewInvite>): Prom
     brands = parsed.data.brands ?? suggestedDealerBrands(data.default_brand_view);
     firmMissing = !data.business_name?.trim();
   }
-  const result = await issue({ p_kind: 'OWNER', p_firm: firm, p_name: name, p_mobile: mobile, p_brands: brands, p_customer: customerId ?? null });
+  const result = await issue({ p_kind: 'OWNER', p_firm: firm, p_name: name, p_mobile: mobile, p_brands: brands, p_customer: customerId ?? null, ...(salespersonId ? { p_salesperson_id: salespersonId } : {}) });
   if (!result.ok) return result;
 
   // After the invite exists, and never in its way: a failed save must not cost the one view of the code.
@@ -136,7 +142,7 @@ const Decision = z.discriminatedUnion('approve', [
     approve: z.literal(true),
     orgId: z.uuid(),
     brands: z.array(brand).min(1, 'Choose at least one brand'),
-    salespersonId: z.uuid('Choose an INDFURN salesperson'),
+    salespersonId: z.uuid('Choose the assigned salesperson'),
     seats: z.number().int().min(0, 'Team seats are 0 to 20').max(MAX_SEATS, 'Team seats are 0 to 20'),
     /** Left out when the price option is not this person's to change (a manager, and the firm already has dealer price). */
     pricing: pricing.optional(),
@@ -190,6 +196,15 @@ export async function approveOwnDealer(input: z.input<typeof OwnApproval>): Prom
   const login = waiting?.owner_id;
   if (result.ok && waiting && login) after(() => notifyDealerApproved(login, waiting.dealer_code));
   return result;
+}
+
+/** Owner, or a manager with customers: give a firm another salesperson. The database accepts Sales Staff only (049). */
+export async function setDealerSalesperson(orgId: string, salespersonId: string): Promise<ActionResult> {
+  const auth = await approver();
+  if (!auth.ok) return auth;
+  const parsed = z.object({ orgId: z.uuid(), salespersonId: z.uuid('Choose the assigned salesperson') }).safeParse({ orgId, salespersonId });
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  return write('admin_update_dealer_org', { p_org: parsed.data.orgId, p_salesperson_id: parsed.data.salespersonId });
 }
 
 const StatusChange = z.object({ orgId: z.uuid(), status: z.enum(['ACTIVE', 'SUSPENDED', 'REVOKED']) });

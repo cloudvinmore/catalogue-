@@ -1,6 +1,6 @@
 import 'server-only';
 import type { OpsDuty } from '@/lib/auth/permissions';
-import type { ChargeMode, ComplaintDecision, ComplaintStatus, Priority, ServiceLocation, ServiceMode } from '@/lib/complaints/shared';
+import type { ChargeMode, ComplaintDecision, ComplaintStatus, Priority, ServiceMode } from '@/lib/complaints/shared';
 import { assertPriceFree } from '@/lib/price-guard';
 import { createClient } from '@/lib/supabase/server';
 
@@ -32,7 +32,6 @@ export type OpsTask = {
   city: string | null;
   address: string | null;
   priority: Priority;
-  service_location: ServiceLocation | null;
 };
 
 /** Open tasks of the duties this person holds, high priority first. Row visibility is decided in Postgres. */
@@ -49,7 +48,8 @@ export async function getOpsTask(id: string): Promise<OpsTask | null> {
   return assertPriceFree(((data ?? []) as OpsTask[])[0] ?? null, 'ops task');
 }
 
-export type DriverOption = { id: string; name: string };
+/** An active Team member dispatch can assign. `driver` = no desk duty, or a driver / delivery designation (listed first). */
+export type DriverOption = { id: string; name: string; driver?: boolean };
 
 export async function listDrivers(): Promise<DriverOption[]> {
   const { data, error } = await (await createClient()).rpc('ops_list_drivers');

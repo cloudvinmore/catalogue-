@@ -830,3 +830,16 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Checked at 375 / 768 / 1280px (no horizontal overflow, 44px targets); autofill checked with simulated Chrome and Safari input events; typecheck, lint, build pass
 - [ ] Tester, on the deployed app: save and 1-tap fill with Google Password Manager (Android Chrome) and iOS Keychain (Safari and the installed app), on the staff and Partner doors
 - [ ] Tester: an approved, not yet activated dealer on their registered phone still lands on `/dealer/activate`
+
+## Location cleanup, Sales-only dealer salesperson, Team activation, test data reset (049)
+- [x] Location choice, note and pills removed from assessment, approval, complaint lists and Team jobs; Priority stays, staff only
+- [x] Dealer salesperson is Sales Staff only: invite sheet, approval form, reassign on `/admin/dealers`, enforced in 049
+- [x] `/admin/employees` Retired tab with Activate as Team; six Team functions with hints; drivers land on `/pickup` and lead the dispatch picker
+- [x] `scripts/reset-cloud-test-data.ts` (dry run by default) with `scripts/reset-cloud-test-data.sql` for the rows the service role may not delete
+- [x] cloud:sql, typecheck, lint and build pass; reset dry run read against Cloud (signed-in screens not opened: no credentials entered)
+- [ ] Owner: paste 049 in the Cloud SQL Editor (before deploying this code) and read the check row
+- [ ] Owner: assign a salesperson to any firm that shows "No salesperson assigned" on `/admin/dealers`
+- [ ] Owner, when ready to clear test data: run the reset SQL once, then the script with `--yes`
+- [ ] Tester, on Cloud: invite a dealer as a manager (must pick a salesperson) and as a salesperson (no picker)
+- [ ] Tester, on Cloud: activate one retired account as Delivery / Driver, sign in as them (lands on `/pickup`), assign them a pickup as dispatch
+- [ ] Tester, on Cloud: save one assessment and one approval; no location field appears

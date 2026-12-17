@@ -7,14 +7,22 @@ import { Sheet } from '@/components/sheet';
 import { IssuedInvitePanel } from '@/components/dealer/issued-invite';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
-import { Checkbox, Field, Input } from '@/components/ui/form';
-import { DEALER_BRANDS, type IssuedInvite } from '@/lib/dealer/shared';
+import { Checkbox, Field, Input, Select } from '@/components/ui/form';
+import { DEALER_BRANDS, type DealerOverview, type IssuedInvite } from '@/lib/dealer/shared';
 import type { Brand } from '@/lib/types';
 
 /** What a customer's profile already knows. `firm` is empty when no business name is saved yet. */
 export type InvitePrefill = { firm: string; name: string; mobile: string; customerId: string; brands: Brand[] };
 
-function InviteForm({ prefill }: { prefill?: InvitePrefill }) {
+/**
+ * The Sales Staff members to choose from. Passed for the owner and managers, who must name one (049); left out for a
+ * salesperson, whose invite is their own.
+ */
+type Salespeople = DealerOverview['salespeople'];
+
+function InviteForm({ prefill, salespeople, defaultSalespersonId }: { prefill?: InvitePrefill; salespeople?: Salespeople; defaultSalespersonId?: string | null }) {
+  // Pre-filled only with someone on the list, so never with the manager or the owner.
+  const [salespersonId, setSalesperson] = useState(salespeople?.some((p) => p.id === defaultSalespersonId) ? defaultSalespersonId! : '');
   const [form, setForm] = useState({ firm: prefill?.firm ?? '', name: prefill?.name ?? '', mobile: prefill?.mobile ?? '' });
   const [brands, setBrands] = useState<Brand[]>(prefill?.brands ?? []);
   const [saveFirm, setSaveFirm] = useState(true);
@@ -38,8 +46,10 @@ function InviteForm({ prefill }: { prefill?: InvitePrefill }) {
         e.preventDefault();
         setError(null);
         if (prefill && brands.length === 0) return setError('Choose at least one brand');
+        if (salespeople && !salespersonId) return setError('Choose the assigned salesperson');
         start(async () => {
-          const input = prefill ? { ...form, customerId: prefill.customerId, brands, saveFirm: !prefill.firm && saveFirm } : form;
+          const base = { ...form, salespersonId: salespeople ? salespersonId : null };
+          const input = prefill ? { ...base, customerId: prefill.customerId, brands, saveFirm: !prefill.firm && saveFirm } : base;
           const res = await createDealerInvite(input).catch(() => ({ ok: false as const, error: 'No connection. Check the network and try again.' }));
           if (res.ok) setInvite(res.data);
           else setError(res.error);
@@ -58,6 +68,26 @@ function InviteForm({ prefill }: { prefill?: InvitePrefill }) {
       <Field label="Mobile number" hint="The dealer types this number to register.">
         <Input type="tel" inputMode="tel" required maxLength={20} autoComplete="off" {...field('mobile')} />
       </Field>
+      {salespeople ? (
+        <Field label="Assigned salesperson" hint={salespeople.length ? 'A Sales Staff member who will look after this dealer.' : 'No Sales Staff member can look after dealers yet. Add one on Staff, with Customers switched on.'}>
+          <Select
+            name="salesperson"
+            required
+            value={salespersonId}
+            onChange={(e) => {
+              setSalesperson(e.target.value);
+              setError(null);
+            }}
+          >
+            <option value="">Choose…</option>
+            {salespeople.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      ) : null}
       {prefill ? (
         <fieldset>
           <legend className="text-[13px] font-semibold text-ink-2">Allowed brands</legend>
@@ -86,11 +116,11 @@ function InviteForm({ prefill }: { prefill?: InvitePrefill }) {
   );
 }
 
-export function InviteSheet({ open, onClose, prefill }: { open: boolean; onClose: () => void; prefill?: InvitePrefill }) {
+export function InviteSheet({ open, onClose, prefill, salespeople, defaultSalespersonId }: { open: boolean; onClose: () => void; prefill?: InvitePrefill; salespeople?: Salespeople; defaultSalespersonId?: string | null }) {
   return (
     // From a customer the fields arrive filled in, so the keyboard opens only when the firm name is still to be typed.
     <Sheet open={open} onClose={onClose} title={prefill ? 'Invite to Dealer Portal' : 'Invite dealer'} note="A new invite for the same mobile number replaces the earlier one." focusField={!prefill?.firm}>
-      <InviteForm prefill={prefill} />
+      <InviteForm prefill={prefill} salespeople={salespeople} defaultSalespersonId={defaultSalespersonId} />
     </Sheet>
   );
 }

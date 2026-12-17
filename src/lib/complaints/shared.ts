@@ -18,12 +18,6 @@ export const CHARGE_MODE_LABEL: Record<ChargeMode, string> = { PAID: 'Paid', FOC
 export const PRIORITIES = ['NORMAL', 'HIGH'] as const;
 export type Priority = (typeof PRIORITIES)[number];
 export const PRIORITY_LABEL: Record<Priority, string> = { NORMAL: 'Normal', HIGH: 'High' };
-export const SERVICE_LOCATIONS = ['DEALER_POINT', 'CUSTOMER_POINT'] as const;
-export type ServiceLocation = (typeof SERVICE_LOCATIONS)[number];
-export const SERVICE_LOCATION_LABEL: Record<ServiceLocation, string> = { DEALER_POINT: 'Dealer Point', CUSTOMER_POINT: 'Customer Point' };
-/** The one-line hint under Location on the assessment form. */
-export const SERVICE_LOCATION_HINT = 'Customer Point issues usually need High priority; Dealer Point issues can follow normal route schedules.';
-
 /** "On-site · FOC (Free of Charge)", or nothing. Dealer-safe. */
 export function decisionTerms(serviceMode: ServiceMode | null | undefined, chargeMode: ChargeMode | null | undefined): string | null {
   const parts = [serviceMode ? SERVICE_MODE_LABEL[serviceMode] : null, chargeMode ? CHARGE_MODE_LABEL[chargeMode] : null].filter(Boolean);
@@ -176,7 +170,7 @@ export type ComplaintTicket = {
   photoCount: number;
   thumbUrl: string | null;
   /** Staff lists only (040): who to ring about it, and who is ringing. Never set on a dealer screen. */
-  contact?: { name: string | null; mobile: string | null; staffName: string; priority?: Priority | null; location?: ServiceLocation | null };
+  contact?: { name: string | null; mobile: string | null; staffName: string; priority?: Priority | null };
 };
 
 /** How a ticket number is written wherever a person reads it. */

@@ -1,6 +1,6 @@
 import 'server-only';
 import { complaintFlags, type QueueRow } from '@/lib/complaints/queue';
-import { COMPLAINT_BUCKET, STAFF_CARD_STATUS_TEXT, type ComplaintDecision, type ComplaintStatus, type ChargeMode, type ComplaintTicket, type Priority, type Recommendation, type ServiceLocation, type ServiceMode } from '@/lib/complaints/shared';
+import { COMPLAINT_BUCKET, STAFF_CARD_STATUS_TEXT, type ComplaintDecision, type ComplaintStatus, type ChargeMode, type ComplaintTicket, type Priority, type Recommendation, type ServiceMode } from '@/lib/complaints/shared';
 import { signImagePaths } from '@/lib/products';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { createClient } from '@/lib/supabase/server';
@@ -44,12 +44,10 @@ export type ComplaintDetail = {
     created_at: string;
     inspector_name: string | null;
     priority: Priority;
-    service_location: ServiceLocation | null;
     estimated_cost: number | null;
   } | null;
   office: {
     priority: Priority;
-    service_location: ServiceLocation | null;
     approved_cost: number | null;
     credit_required: boolean;
     office_note: string | null;
@@ -75,7 +73,7 @@ export async function queueTickets(rows: QueueRow[], staffName: string): Promise
   const shown = rows.slice(0, 150);
   const [thumbs, flags] = await Promise.all([
     complaintProductThumbs(shown.flatMap((r) => (r.product_id ? [r.product_id] : []))),
-    // Only an assessed complaint can have a priority or a location.
+    // Only an assessed complaint can have a priority.
     complaintFlags(shown.filter((r) => r.status !== 'REGISTERED' && r.status !== 'AWAITING_INSPECTION').map((r) => r.id)),
   ]);
   return shown.map((r) => ({

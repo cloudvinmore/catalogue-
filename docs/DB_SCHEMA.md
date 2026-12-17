@@ -652,3 +652,22 @@ A salesperson reads their own orders and customers; `super_admin` and `manager` 
 | `request_discount_approval` | a salesperson may only ask for their own order |
 
 Run after 047, and again after re-running 002, 008, 020, 021 or 025.
+
+## 049_cleanup_location_salesperson_and_ops_roster.sql
+
+A dealer's salesperson is Sales Staff only; retired roster accounts can return as INDFURN Team; the complaint location is no longer asked for.
+
+| Object | Change |
+|---|---|
+| `complaint_inspections.service_location`, `complaint_decisions.service_location` | kept, nullable, default `'DEALER_POINT'`; before-insert triggers (`app.default_service_location`) fill it, since the RPCs insert the column explicitly |
+| `app.is_dealer_salesperson(profile)` | narrowed to `role = 'sales_staff'` (still active, approved, `manage_customers`) |
+| `dealer_orgs` | trigger `dealer_orgs_guard_salesperson`: a new or changed `salesperson_id` must pass `app.is_dealer_salesperson`. Existing manager / owner assignments are set to null once by 049 |
+| `dealer_invites` | new column `salesperson_id` (set null on profile delete), indexed |
+| `create_dealer_invite` | eleventh argument `p_salesperson_id uuid default null`; ten-argument form dropped. OWNER invites: required from the owner and managers, the caller for `sales_staff` |
+| `register_dealer_from_invite` | salesperson = invite's, else the customer's, else the inviter, each only if Sales Staff; otherwise null |
+| `admin_decide_dealer` | same signature; refuses a salesperson who is not Sales Staff |
+| `admin_update_dealer_org(p_org, p_salesperson_id)` | new, security definer, dealer approvers only: reassigns a firm's salesperson |
+| `owner_activate_as_team(p_profile, p_duties text[])` | new, security definer, owner only: an inactive retired-role account (or inactive manager of a retired department) becomes an active `ops_staff` with those duties. Returns the Staff ID |
+| `ops_list_drivers()` | rows gain `driver` (no desk duty, or a driver / delivery designation), drivers first |
+
+Run after 048, and again after re-running 030, 031, 043, 045 or 046.

@@ -28,6 +28,10 @@ export function AssignForm({ complaintId, drivers, driverName, vehicleNo }: { co
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [pending, start] = useTransition();
+  const groups = [
+    { label: 'Drivers', people: drivers.filter((d) => d.driver) },
+    { label: 'Other Team members', people: drivers.filter((d) => !d.driver) },
+  ].filter((g) => g.people.length);
 
   function save(e: React.FormEvent) {
     e.preventDefault();
@@ -51,10 +55,14 @@ export function AssignForm({ complaintId, drivers, driverName, vehicleNo }: { co
       <Field label="Driver">
         <Select value={driverId} onChange={(e) => setDriverId(e.target.value)} disabled={pending} name="driver">
           <option value="">Someone not on this list</option>
-          {drivers.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name}
-            </option>
+          {groups.map((g) => (
+            <optgroup key={g.label} label={g.label}>
+              {g.people.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </Select>
       </Field>

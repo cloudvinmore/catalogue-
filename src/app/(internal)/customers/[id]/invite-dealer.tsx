@@ -14,7 +14,7 @@ export type DealerPortalStatus =
 const DOT = { PENDING: 'bg-gold', ACTIVE: 'bg-ok', SUSPENDED: 'bg-danger' };
 
 /** A B2B customer's place in the dealer portal: invite them, see that an invite is out, or see their dealer account. */
-export function DealerPortalCard({ prefill, state }: { prefill: InvitePrefill; state: DealerPortalStatus }) {
+export function DealerPortalCard({ prefill, state, salespeople, defaultSalespersonId }: { prefill: InvitePrefill; state: DealerPortalStatus; /** For the owner and managers only. */ salespeople?: { id: string; name: string }[]; defaultSalespersonId?: string | null }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
 
@@ -46,6 +46,8 @@ export function DealerPortalCard({ prefill, state }: { prefill: InvitePrefill; s
           router.refresh();
         }}
         prefill={prefill}
+        salespeople={salespeople}
+        defaultSalespersonId={defaultSalespersonId}
       />
     </section>
   );

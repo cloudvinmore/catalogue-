@@ -35,7 +35,7 @@ import { getQrBaseUrl } from '@/lib/qr/base-url';
 import type { Brand } from '@/lib/types';
 import type { ActionResult } from '@/lib/utils';
 import { DealerNotice, PendingStaffList, firmApproved, useStaffDecision, type DealerMessage } from './staff-approval';
-import { createReinstallCode, decideDealer, decideSeatRequest, resetDealerDevice, setDealerPersonActive, setDealerPricing, setDealerStatus } from './actions';
+import { createReinstallCode, decideDealer, decideSeatRequest, resetDealerDevice, setDealerPersonActive, setDealerPricing, setDealerSalesperson, setDealerStatus } from './actions';
 
 const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 const REASON: Record<DealerBlock['reason'], string> = {
@@ -62,6 +62,7 @@ export function DealersView({ overview, isOwner, enquiries }: { overview: Dealer
   const [inviting, setInviting] = useState(false);
   const [approving, setApproving] = useState<DealerRecord | null>(null);
   const [pricingFor, setPricingFor] = useState<DealerRecord | null>(null);
+  const [assigning, setAssigning] = useState<DealerRecord | null>(null);
   const [reinstall, setReinstall] = useState<IssuedInvite | null>(null);
   const [busy, start] = useTransition();
 
@@ -117,7 +118,7 @@ export function DealersView({ overview, isOwner, enquiries }: { overview: Dealer
             const person = salespeople.find((p) => p.id === d.salesperson_id)?.name;
             const facts = [
               d.status === 'PENDING' ? null : d.allowed_brands.length ? brandNames(d.allowed_brands) : 'No brands',
-              person ? `Salesperson: ${person}` : null,
+              person ? `Salesperson: ${person}` : d.status === 'ACTIVE' || d.status === 'SUSPENDED' ? 'No salesperson assigned' : null,
               d.status === 'ACTIVE' || d.status === 'SUSPENDED' ? priceFact(d) : null,
               d.status === 'ACTIVE' || d.status === 'SUSPENDED' ? `Team logins allowed: ${d.max_sub_users}` : null,
               device ? `Phone: ${device.ua_summary ?? 'registered'}, since ${when.format(new Date(device.bound_at))}` : 'No phone registered',
@@ -180,6 +181,11 @@ export function DealersView({ overview, isOwner, enquiries }: { overview: Dealer
                         {d.status === 'ACTIVE' || d.status === 'SUSPENDED' ? (
                           <Button size="sm" variant="outline" disabled={busy} onClick={() => setPricingFor(d)}>
                             Prices
+                          </Button>
+                        ) : null}
+                        {d.status === 'ACTIVE' || d.status === 'SUSPENDED' ? (
+                          <Button size="sm" variant="outline" disabled={busy} onClick={() => setAssigning(d)}>
+                            {person ? 'Change salesperson' : 'Assign salesperson'}
                           </Button>
                         ) : null}
                         {d.status === 'ACTIVE' && d.mobile ? (
@@ -295,7 +301,20 @@ export function DealersView({ overview, isOwner, enquiries }: { overview: Dealer
         </CardContent>
       </Card>
 
-      <InviteSheet open={inviting} onClose={() => setInviting(false)} />
+      <InviteSheet open={inviting} onClose={() => setInviting(false)} salespeople={salespeople} />
+      <Sheet open={!!assigning} onClose={() => setAssigning(null)} title="Assigned salesperson" note={assigning ? `${assigning.firm}, ${assigning.dealer_code}` : undefined} focusField={false}>
+        {assigning ? (
+          <SalespersonForm
+            key={assigning.id}
+            dealer={assigning}
+            salespeople={salespeople}
+            onDone={() => {
+              setMsg({ tone: 'ok', text: `Salesperson saved for ${assigning.firm}.` });
+              setAssigning(null);
+            }}
+          />
+        ) : null}
+      </Sheet>
       <Sheet open={!!approving} onClose={() => setApproving(null)} title="Approve dealer" note={approving ? `${approving.firm}, ${approving.dealer_code}` : undefined} focusField={false}>
         {approving ? (
           <ApproveForm
@@ -400,6 +419,50 @@ function PriceFields({ value, onChange, isOwner }: { value: PriceForm; onChange:
   );
 }
 
+function SalespersonField({ value, onChange, salespeople }: { value: string; onChange: (id: string) => void; salespeople: DealerOverview['salespeople'] }) {
+  return (
+    <Field label="Assigned salesperson" hint={salespeople.length ? 'Sales Staff only.' : 'No Sales Staff member can look after dealers yet. Add one on Staff, with Customers switched on.'}>
+      <Select name="salesperson" required value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Choose…</option>
+        {salespeople.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
+}
+
+function SalespersonForm({ dealer, salespeople, onDone }: { dealer: DealerRecord; salespeople: DealerOverview['salespeople']; onDone: () => void }) {
+  const [salespersonId, setSalesperson] = useState(salespeople.some((p) => p.id === dealer.salesperson_id) ? dealer.salesperson_id! : '');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, start] = useTransition();
+
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setError(null);
+        if (!salespersonId) return setError('Choose the assigned salesperson');
+        start(async () => {
+          const res = await setDealerSalesperson(dealer.id, salespersonId).catch(() => OFFLINE);
+          if (res.ok) onDone();
+          else setError(res.error);
+        });
+      }}
+    >
+      <SalespersonField value={salespersonId} onChange={setSalesperson} salespeople={salespeople} />
+      <p className="text-sm text-pretty text-muted">The dealer sees this person as their INDFURN contact, and their enquiries and complaints go to them.</p>
+      {error ? <Alert tone="error">{error}</Alert> : null}
+      <Button type="submit" disabled={busy}>
+        {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Save salesperson
+      </Button>
+    </form>
+  );
+}
+
 function PricingForm({ dealer, isOwner, onDone }: { dealer: DealerRecord; isOwner: boolean; onDone: () => void }) {
   const [form, setForm] = useState(() => priceForm(dealer));
   const [error, setError] = useState<string | null>(null);
@@ -469,16 +532,7 @@ export function ApproveForm({ dealer, salespeople, isOwner, onDone }: { dealer: 
           />
         ))}
       </fieldset>
-      <Field label="INDFURN salesperson">
-        <Select name="salesperson" required value={salespersonId} onChange={(e) => setSalesperson(e.target.value)}>
-          <option value="">Choose…</option>
-          {salespeople.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </Select>
-      </Field>
+      <SalespersonField value={salespersonId} onChange={setSalesperson} salespeople={salespeople} />
       <PriceFields value={price} onChange={setPrice} isOwner={isOwner} />
       <Field label="Team logins allowed" hint="0 to 20.">
         <Input name="seats" type="number" inputMode="numeric" min={0} max={20} required value={seats} onChange={(e) => setSeats(e.target.value)} />

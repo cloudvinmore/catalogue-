@@ -1,6 +1,7 @@
 'use client';
 
-import { MARKETING_MRP_LABEL, OPS_DUTIES, PERMISSIONS, PERMISSION_LABEL, PRICE_BLOCK_REASON, isOpsDuty, isPriceBlocked, permissionStates, togglePermission, type Permission, type PermissionSet } from '@/lib/auth/permissions';
+import { MARKETING_MRP_LABEL, OPS_DUTIES, PERMISSIONS, PERMISSION_LABEL, PRICE_BLOCK_REASON, effectivePermissions, isOpsDuty, isPriceBlocked, permissionStates, togglePermission, type Permission, type PermissionSet } from '@/lib/auth/permissions';
+import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 
@@ -28,6 +29,7 @@ export function PermissionSwitches({
 }) {
   const states = permissionStates(role, department, stored, holder);
   const team = role === 'ops_staff';
+  const driver = team && !OPS_DUTIES.some((k) => states[k].checked);
   // INDFURN Team has one feature and five duties. Every other role never sees the duties.
   const keys = team ? (['view_catalogue'] as const) : PERMISSIONS.filter((k) => !isOpsDuty(k) && (k !== 'manage_team' || role === 'manager'));
   // One note above the list instead of the same sentence on every locked row.
@@ -57,8 +59,20 @@ export function PermissionSwitches({
       {team ? (
         <>
           <p className="mt-2 text-sm font-medium">Operations</p>
+          <div className="flex items-center gap-3 rounded-card bg-tint/55 px-3.5 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-[15px] font-medium">Delivery / Driver</p>
+              <p className="text-xs leading-snug text-muted">All five desk duties off. They open on the pickup scanner and are listed first when dispatch picks a driver.</p>
+            </div>
+            {driver ? (
+              <span className="shrink-0 rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary">Selected</span>
+            ) : (
+              <Button variant="outline" size="sm" className="hit-44 shrink-0" disabled={busy} onClick={() => onChange(effectivePermissions(role, department, { view_catalogue: states.view_catalogue.checked }))}>
+                Make driver
+              </Button>
+            )}
+          </div>
           {list(OPS_DUTIES, 'Operations')}
-          {OPS_DUTIES.some((k) => states[k].checked) ? null : <p className="text-sm text-muted">With no duty on, this person is a driver and sees return pickups only.</p>}
         </>
       ) : null}
     </div>

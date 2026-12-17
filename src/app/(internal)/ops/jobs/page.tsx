@@ -48,7 +48,7 @@ function taskRow(t: OpsTask): Row {
         {t.vehicle_no ? ` · ${t.vehicle_no}` : ''}
       </>
     ),
-    flags: <ComplaintFlags className="mt-1.5" priority={t.priority} location={t.service_location} />,
+    flags: <ComplaintFlags className="mt-1.5" priority={t.priority} />,
   };
 }
 

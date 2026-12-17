@@ -9,6 +9,7 @@ import { rotateCardToken, writeCardChange } from '@/lib/staff-card-write';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { cardFields, employeeSchema, managerId, mobile, password, permissionsSchema } from '@/lib/validation/employee';
+import { OPS_DUTIES } from '@/lib/auth/permissions';
 import { INTERNAL_ROLES } from '@/lib/types';
 import type { ActionResult } from '@/lib/utils';
 
@@ -157,6 +158,47 @@ export async function setEmployeeActive(id: string, active: boolean): Promise<Ac
 
   revalidatePath('/', 'layout');
   return { ok: true };
+}
+
+const activateSchema = z.object({
+  id: uuid,
+  /** Desk duties to switch on. None = Delivery / Driver. */
+  duties: z.array(z.enum(OPS_DUTIES)).max(OPS_DUTIES.length),
+  /** Optional temporary password. Empty keeps the one they had. */
+  password: z.union([z.literal(''), password]),
+});
+
+/**
+ * Brings a retired roster account back as INDFURN Team, with its Staff ID, name, photo and ID card unchanged (049). The role,
+ * duties and Active switch change in one database call with the owner's session; the service role only lifts the Auth ban
+ * and sets the temporary password, after that call succeeded.
+ */
+export async function activateAsTeam(input: unknown): Promise<ActionResult<{ warning: string | null }>> {
+  const auth = await authorize(['super_admin']);
+  if (!auth.ok) return auth;
+  const parsed = activateSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the form.' };
+  const { id, duties, password: temporary } = parsed.data;
+
+  const { data: code, error } = await (await createClient()).rpc('owner_activate_as_team', { p_profile: id, p_duties: duties });
+  if (error) {
+    if (error.code === 'PGRST202') return { ok: false, error: 'This is not set up in the database yet. Run migration 049 in the Supabase SQL Editor.' };
+    return { ok: false, error: error.message };
+  }
+
+  const admin = createAdminClient();
+  let warning: string | null = null;
+  if (temporary) {
+    // Marked temporary first: if the password call then fails, nobody is left with an unmarked new password.
+    const { error: flagError } = await admin.from('profiles').update({ must_change_password: true }).eq('id', id);
+    if (flagError) warning = 'They are active, but the password was not changed. Set it from their row.';
+  }
+  const { error: authError } = await admin.auth.admin.updateUserById(id, { ban_duration: 'none', ...(temporary && !warning ? { password: temporary } : {}) });
+  if (authError) warning = `They are active, but their sign-in could not be opened: ${authError.message}. Switch them off and on again, then set a password.`;
+  if (typeof code === 'string') await clearFailures(signInKey(code));
+
+  revalidatePath('/', 'layout');
+  return { ok: true, data: { warning } };
 }
 
 /** Unbinds the person's device, so their next sign-in binds a new one. `removePasskeys` is for a lost phone. */

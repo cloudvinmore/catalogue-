@@ -37,11 +37,11 @@ export const PERMISSION_LABEL: Record<Permission, { label: string; note: string 
   manage_products: { label: 'Manage products', note: 'Products, prices, photos, QR stickers and Home banners (needs dealer price)' },
   manage_team: { label: 'Manage team', note: 'Managers only: add and edit their own staff' },
   manage_media: { label: 'Product images & banners', note: 'Product photos and details, Home banners and staff ID photos. Never prices' },
-  ops_dispatch: { label: 'Dispatch', note: 'Pickups, replacement and spare deliveries' },
-  ops_receiving: { label: 'Receiving', note: 'Returns arriving at the warehouse' },
-  ops_warehouse: { label: 'Warehouse manager', note: 'Confirms what happens to a return, follows overdue ones' },
-  ops_service: { label: 'Service', note: 'Repairs, spare parts and technical guidance' },
-  ops_accounts: { label: 'Accounts', note: 'Credit note references. Never amounts' },
+  ops_dispatch: { label: 'Dispatch', note: 'Assigns drivers and vehicles, prints handover vouchers' },
+  ops_receiving: { label: 'Receiving', note: 'Receives returns and recommends one of the four outcomes: stock, repair to stock, repair to promo or scrap' },
+  ops_warehouse: { label: 'Warehouse manager', note: 'Confirms what happens to a return, and is alerted when one is overdue (24 hours unless changed)' },
+  ops_service: { label: 'Service', note: 'Owns Repair & Service, Technical Guidance and spare part identification' },
+  ops_accounts: { label: 'Accounts', note: 'Records the credit note reference and closes return tickets. Never amounts' },
 };
 
 /** Roles a manager may create and manage. Never super_admin, manager or dealer roles. */
@@ -174,6 +174,14 @@ export function canInviteDealers(profile: WithPermissions): boolean {
 }
 
 /**
+ * A dealer's salesperson is always a Sales Staff member (049), so the owner and managers name one when they invite. A
+ * salesperson's own invite is theirs.
+ */
+export function mustPickDealerSalesperson(profile: WithPermissions): boolean {
+  return !!profile && (profile.role === 'super_admin' || profile.role === 'manager');
+}
+
+/**
  * A salesperson approving the dealers they invited, with MRP only, while the owner's switch is on (043, SQL:
  * app.salesperson_can_approve_dealers). Not an approver: /admin/dealers and every other dealer control stay closed.
  */
@@ -213,6 +221,11 @@ export function isOpsStaff(profile: { role: string } | null | undefined): boolea
   return profile?.role === 'ops_staff';
 }
 
+/** An INDFURN Team login with no desk duty: the Delivery / Driver preset. Its working screen is the return-pickup scanner. */
+export function isOpsDriver(profile: WithPermissions): boolean {
+  return isOpsStaff(profile) && OPS_DUTIES.every((k) => !profile!.permissions[k]);
+}
+
 /**
  * Logins that never open the customer-facing tools, whatever their flags: kiosk, shortlist, compare, lookbook and Present
  * mode. Digital Marketing and INDFURN Team.
@@ -236,13 +249,13 @@ export function sharesOwnCard(profile: WithPermissions): boolean {
 }
 
 /**
- * The person's own Home: `/` (which needs no flag, so a denied redirect can never loop), `/ops` for INDFURN Team, `/pickup` for
- * a driver-style login with every switch off, `/dealer` for dealers.
+ * The person's own Home: `/` (which needs no flag, so a denied redirect can never loop), `/ops` for INDFURN Team with a desk
+ * duty, `/pickup` for a Team driver (no duty) and a driver-style login with every switch off, `/dealer` for dealers.
  */
 export function getHomeRouteForUser(profile: WithPermissions): string {
   if (!profile) return '/login';
+  if (isOpsDriver(profile) || isPickupOnly(profile)) return '/pickup';
   if (isOpsStaff(profile)) return '/ops';
-  if (isPickupOnly(profile)) return '/pickup';
   // Dealers have their own app: sending them to '/' would bounce between the internal layout and /login.
   return (DEALER_ROLES as readonly string[]).includes(profile.role) ? '/dealer' : '/';
 }

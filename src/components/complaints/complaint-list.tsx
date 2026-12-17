@@ -66,7 +66,7 @@ function TicketBody({ ticket: t }: { ticket: ComplaintTicket }) {
         <span className="ml-auto text-xs text-muted tabular-nums">{complaintDate(t.createdAt)}</span>
       </span>
       {/* Staff lists only: a dealer ticket is never built with these. */}
-      {t.contact ? <ComplaintFlags priority={t.contact.priority} location={t.contact.location} /> : null}
+      {t.contact ? <ComplaintFlags priority={t.contact.priority} /> : null}
       <span className="flex gap-3.5">
         <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-field bg-tint text-muted">
           {t.thumbUrl ? (

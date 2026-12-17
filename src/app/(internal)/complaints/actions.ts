@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
 import { z } from 'zod';
 import { authorize, authorizePermission } from '@/lib/auth/session';
-import { CHARGE_MODES, COMPLAINT_DECISIONS, MAX_COMPLAINT_PHOTOS, PRIORITIES, RECOMMENDATIONS, SERVICE_LOCATIONS, SERVICE_MODES } from '@/lib/complaints/shared';
+import { CHARGE_MODES, COMPLAINT_DECISIONS, MAX_COMPLAINT_PHOTOS, PRIORITIES, RECOMMENDATIONS, SERVICE_MODES } from '@/lib/complaints/shared';
 import { notifyComplaintDecided, notifyComplaintInspected, notifyComplaintRegistered, notifyOpsTasks } from '@/lib/notifications/complaints';
 import { createClient } from '@/lib/supabase/server';
 import type { ActionResult } from '@/lib/utils';
@@ -17,7 +17,6 @@ const id = z.string().uuid();
 const message = z.string().trim().max(500, 'Keep the message under 500 characters.').optional();
 const cost = z.number('Enter the cost as a number.').min(0, 'The cost cannot be below zero.').max(99_999_999, 'Check the cost.').nullable();
 const priority = z.enum(PRIORITIES);
-const serviceLocation = z.enum(SERVICE_LOCATIONS).nullable();
 
 const media = (ext: string) => z.string().regex(new RegExp(`^complaints/[0-9a-f-]{36}/[0-9a-f-]{36}\\.(${ext})$`));
 const Registration = z
@@ -85,7 +84,6 @@ const Inspection = z.object({
   recommendation: z.enum(RECOMMENDATIONS),
   notes: z.string().trim().max(2000, 'Keep the notes under 2,000 characters.'),
   priority,
-  serviceLocation,
   estimatedCost: cost,
   photos: z.array(z.string().regex(/^inspections\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.webp$/)).max(MAX_COMPLAINT_PHOTOS),
 });
@@ -94,14 +92,13 @@ export async function submitInspection(input: z.input<typeof Inspection>): Promi
   if (!auth.ok) return auth;
   const p = Inspection.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
-  const result = await call('sales_submit_inspection', { p_id: p.data.id, p_recommendation: p.data.recommendation, p_notes: p.data.notes || null, p_photos: p.data.photos, p_priority: p.data.priority, p_service_location: p.data.serviceLocation, p_estimated_cost: p.data.estimatedCost });
+  const result = await call('sales_submit_inspection', { p_id: p.data.id, p_recommendation: p.data.recommendation, p_notes: p.data.notes || null, p_photos: p.data.photos, p_priority: p.data.priority, p_estimated_cost: p.data.estimatedCost });
   if (result.ok) after(() => notifyComplaintInspected(p.data.id, { id: auth.profile.id, name: auth.profile.full_name }));
   return result;
 }
 
 const overrides = {
   priority,
-  serviceLocation,
   officeNote: z.string().trim().max(1000, 'Keep the office note under 1,000 characters.'),
 };
 const Decision = z.discriminatedUnion('outcome', [
@@ -136,7 +133,6 @@ export async function decideComplaint(input: z.input<typeof Decision>): Promise<
     p_service_mode: approval?.serviceMode ?? null,
     p_charge_mode: approval?.chargeMode ?? null,
     p_priority: d.priority,
-    p_service_location: d.serviceLocation,
     p_approved_cost: approval?.approvedCost ?? null,
     p_credit_required: approval?.creditRequired ?? false,
     p_office_note: d.officeNote || null,

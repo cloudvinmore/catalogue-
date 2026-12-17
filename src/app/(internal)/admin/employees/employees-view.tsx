@@ -28,13 +28,14 @@ import { monogram } from '@/lib/qr/monogram';
 import { INTERNAL_ROLES, ROLE_LABEL, type EmployeeRow, type InternalRole } from '@/lib/types';
 import { buildStickerPdf, downloadBlob, type StickerLayout } from '@/lib/qr/stickers';
 import { cn, upperCaseInput } from '@/lib/utils';
+import { RetiredStaff, type RetiredPerson } from './retired-staff';
 import { createEmployee, resetEmployeePassword, resetStaffDevice, setEmployeeActive, renewEmployeeCard, setEmployeeCard, setEmployeePermissions, setStaffDeviceLock, updateEmployee } from './actions';
 
 type CodeType = 'qr-link' | 'qr-code' | 'barcode' | 'card';
-type ViewMode = 'By team' | 'All staff';
+type ViewMode = 'By team' | 'All staff' | 'Retired';
 type StatusFilter = 'All' | 'Active' | 'Inactive';
 type DeptFilter = 'All' | (typeof DEPARTMENTS)[number];
-const VIEWS: ViewMode[] = ['By team', 'All staff'];
+const VIEWS: ViewMode[] = ['By team', 'All staff', 'Retired'];
 const STATUSES: StatusFilter[] = ['All', 'Active', 'Inactive'];
 const DEPT_FILTERS: DeptFilter[] = ['All', ...DEPARTMENTS];
 const ROLE_FILTERS = ['All', 'Managers', 'Sales', 'Digital Marketing', 'Team'] as const;
@@ -58,7 +59,7 @@ type Adding = { mode: 'manager' } | { mode: 'staff'; manager?: EmployeeRow };
 /** A person's registered device (null summary = none yet) and whether the single-device lock applies to them. */
 export type StaffDevice = { summary: string | null; locked: boolean };
 
-export function EmployeesView({ employees, currentUserId, devices }: { employees: EmployeeRow[]; currentUserId: string; devices: Record<string, StaffDevice> | null }) {
+export function EmployeesView({ employees, retired, currentUserId, devices }: { employees: EmployeeRow[]; retired: RetiredPerson[]; currentUserId: string; devices: Record<string, StaffDevice> | null }) {
   const [adding, setAdding] = useState<Adding | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [layout, setLayout] = useState<StickerLayout>('A4_24');
@@ -166,16 +167,16 @@ export function EmployeesView({ employees, currentUserId, devices }: { employees
         <Button variant="outline" onClick={() => setAdding({ mode: 'staff' })}>
           <UserPlus aria-hidden /> Add staff
         </Button>
-        <div role="group" aria-label="View" className="ml-auto inline-flex rounded-full border border-line bg-tint p-1">
+        <div role="group" aria-label="View" className="ml-auto inline-flex max-w-full overflow-x-auto rounded-full border border-line bg-tint p-1">
           {VIEWS.map((v) => (
             <button
               key={v}
               type="button"
               aria-pressed={view === v}
               onClick={() => setView(v)}
-              className={cn('press hit-44 h-9 rounded-full px-4 text-sm font-semibold', view === v ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink')}
+              className={cn('press hit-44 h-9 shrink-0 rounded-full px-3 text-sm font-semibold whitespace-nowrap tabular-nums sm:px-4', view === v ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink')}
             >
-              {v}
+              {v === 'Retired' ? `Retired (${retired.length})` : v}
             </button>
           ))}
         </div>
@@ -185,7 +186,9 @@ export function EmployeesView({ employees, currentUserId, devices }: { employees
         <CreateEmployee key={adding.mode === 'staff' ? `staff-${adding.manager?.id ?? ''}` : 'manager'} adding={adding} leaders={leaders} onDone={() => setAdding(null)} />
       ) : null}
 
-      <div className="flex flex-col gap-2">
+      {view === 'Retired' ? <RetiredStaff people={retired} /> : null}
+
+      <div className={cn('flex flex-col gap-2', view === 'Retired' && 'hidden')}>
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" aria-hidden />
           <Input type="search" name="staff-search" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, staff ID or phone…" aria-label="Search staff" className="pl-10" />
@@ -196,7 +199,7 @@ export function EmployeesView({ employees, currentUserId, devices }: { employees
         <Pills label="Status" value={status} options={STATUSES} counts={statusCounts} onChange={setStatus} />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
+      <div className={cn('flex flex-wrap items-center justify-between gap-2 text-sm text-muted', view === 'Retired' && 'hidden')}>
         <p aria-live="polite">
           {visible.length} {visible.length === 1 ? 'person' : 'people'}
         </p>
@@ -220,7 +223,7 @@ export function EmployeesView({ employees, currentUserId, devices }: { employees
         </label>
       </div>
 
-      {selected.size ? (
+      {selected.size && view !== 'Retired' ? (
         <div className="grid grid-cols-[1fr_auto] gap-2 rounded-card border border-line bg-surface p-3 sm:flex sm:flex-wrap sm:items-center">
           <Select value={codeType} onChange={(e) => setCodeType(e.target.value as CodeType)} className="col-span-2 w-full sm:w-auto" aria-label="What to print">
             <option value="card">ID card (QR and barcode)</option>
@@ -240,7 +243,7 @@ export function EmployeesView({ employees, currentUserId, devices }: { employees
         </div>
       ) : null}
 
-      {flat ? (
+      {view === 'Retired' ? null : flat ? (
         visible.length ? (
           <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">{visible.map((e) => row(e))}</ul>
         ) : (

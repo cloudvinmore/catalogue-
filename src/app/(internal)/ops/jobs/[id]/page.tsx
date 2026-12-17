@@ -8,7 +8,7 @@ import { PageBackLink } from '@/components/page-back-link';
 import { buttonVariants } from '@/components/ui/button';
 import { PERMISSION_LABEL } from '@/lib/auth/permissions';
 import { requireRole } from '@/lib/auth/session';
-import { complaintStamp, DECISION_LABEL, decisionTerms, hasVoucher, PRIORITY_LABEL, SERVICE_LOCATION_LABEL, telHref, ticketLabel } from '@/lib/complaints/shared';
+import { complaintStamp, DECISION_LABEL, decisionTerms, hasVoucher, PRIORITY_LABEL, telHref, ticketLabel } from '@/lib/complaints/shared';
 import { taskTitle } from '@/lib/ops/task-text';
 import { getOpsTask, listDrivers } from '@/lib/ops/tasks';
 import { CreditNoteForm } from './credit-form';
@@ -41,7 +41,6 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
   const facts: [string, string | null][] = [
     ['Product', t.item],
     ['Decision', t.decision ? [DECISION_LABEL[t.decision], terms].filter(Boolean).join(' · ') : null],
-    ['Location', t.service_location ? SERVICE_LOCATION_LABEL[t.service_location] : null],
     ['Priority', t.priority ? PRIORITY_LABEL[t.priority] : null],
     // Dispatch edits these below; everyone else with the job reads them.
     ['Driver', assigns ? null : t.driver_name],

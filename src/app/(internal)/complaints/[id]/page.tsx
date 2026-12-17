@@ -55,7 +55,7 @@ export default async function ComplaintPage({ params }: { params: Promise<{ id: 
           {c.registered_by_name ? `Registered for the dealer by ${c.registered_by_name}` : `Registered by ${c.raised_by_name ?? 'the dealer'}`}, {complaintStamp(c.created_at)}
         </p>
         {/* The office's answer once there is one, else what the assessment said. */}
-        <ComplaintFlags className="mt-2.5" priority={(c.office ?? c.inspection)?.priority} location={(c.office ?? c.inspection)?.service_location} />
+        <ComplaintFlags className="mt-2.5" priority={(c.office ?? c.inspection)?.priority} />
       </header>
 
       {contact.mobile ? (

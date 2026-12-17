@@ -7,7 +7,8 @@ import { PageBackLink } from '@/components/page-back-link';
 import { HealthBadge, SegmentBadge } from '@/components/customer-badges';
 import { CustomerFollowupsPanel } from '@/components/followup-scheduler';
 import { buttonVariants } from '@/components/ui/button';
-import { canInviteDealers, canReleaseVisit, canWorkOrders, ownSalesScope } from '@/lib/auth/permissions';
+import { canInviteDealers, canReleaseVisit, canWorkOrders, mustPickDealerSalesperson, ownSalesScope } from '@/lib/auth/permissions';
+import { dealerRequests } from '@/lib/dealer/requests';
 import { getCustomerDealerState } from '@/lib/dealer/customer-link';
 import { suggestedDealerBrands } from '@/lib/dealer/shared';
 import { requirePermission } from '@/lib/auth/session';
@@ -54,6 +55,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
     listSalesExecutives(),
     dealerInvitable ? getCustomerDealerState(profile, c.id) : null,
   ]);
+  const dealerSalespeople = dealer && dealer.kind !== 'linked' && mustPickDealerSalesperson(profile) ? ((await dealerRequests())?.salespeople ?? []) : undefined;
   // Whoever is assigned now stays selectable in "Edit details", so saving never drops them by accident.
   const assignable =
     c.assigned_salesman_id && !executives.some((x) => x.id === c.assigned_salesman_id)
@@ -88,6 +90,8 @@ export default async function CustomerPage({ params, searchParams }: { params: P
 
       {dealer ? (
         <DealerPortalCard
+          salespeople={dealerSalespeople}
+          defaultSalespersonId={c.assigned_salesman_id}
           prefill={{ customerId: c.id, firm: c.business_name?.trim() ?? '', name: c.full_name, mobile: c.mobile_number, brands: suggestedDealerBrands(c.default_brand_view) }}
           state={dealer.kind === 'invited' ? { kind: 'invited', expires: inviteExpiry.format(new Date(dealer.expiresAt)) } : dealer}
         />

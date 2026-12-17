@@ -4,8 +4,12 @@ import { withAvatarUrls } from '@/lib/staff-avatars';
 import { requireRole } from '@/lib/auth/session';
 import { getDeviceOverview } from '@/lib/device/owner-reads';
 import { deviceSummary } from '@/lib/device/ua';
-import { INTERNAL_ROLES, type EmployeeRow } from '@/lib/types';
+import { INTERNAL_ROLES, RETIRED_ROLES, type EmployeeRow } from '@/lib/types';
 import { EmployeesView, type StaffDevice } from './employees-view';
+import type { RetiredPerson } from './retired-staff';
+
+/** 028 also switched off the managers of these departments. */
+const RETIRED_DEPARTMENT = /(warehouse|production|account|security)/i;
 
 export const metadata: Metadata = { title: 'Staff' };
 
@@ -13,7 +17,7 @@ export default async function EmployeesPage() {
   // Owner only. The /admin layout also admits catalogue editors, so this page checks for itself (middleware does too).
   const me = await requireRole(['super_admin']);
   const supabase = await createClient();
-  const [{ data }, overview] = await Promise.all([
+  const [{ data }, overview, { data: retiredRows }] = await Promise.all([
     // Private card columns (phone, DOJ, blood group, emergency number, card token, flags) come only through staff_profiles() (034).
     supabase
       .rpc('staff_profiles')
@@ -21,9 +25,14 @@ export default async function EmployeesPage() {
       .in('role', INTERNAL_ROLES)
       .order('employee_code'),
     getDeviceOverview(),
+    supabase.rpc('staff_profiles').select('id, employee_code, full_name, designation, department, role').in('role', RETIRED_ROLES).order('employee_code'),
   ]);
 
   const employees = await withAvatarUrls((data ?? []) as EmployeeRow[]);
+  const retired: RetiredPerson[] = [
+    ...((retiredRows ?? []) as RetiredPerson[]),
+    ...employees.filter((e) => e.role === 'manager' && !e.is_active && RETIRED_DEPARTMENT.test(e.department ?? '')).map(({ id, employee_code, full_name, designation, department, role }) => ({ id, employee_code, full_name, designation, department, role })),
+  ];
   // Null until migration 029 is in the database: the device controls are then left out.
   const devices: Record<string, StaffDevice> | null = overview
     ? Object.fromEntries(
@@ -40,7 +49,7 @@ export default async function EmployeesPage() {
         <h1 className="page-title">Staff</h1>
         <p className="mt-1.5 text-pretty text-sm text-muted">Managers, their teams and what each person can use. Staff sign in with their ID card or staff ID and their own password.</p>
       </div>
-      <EmployeesView employees={employees} currentUserId={me.id} devices={devices} />
+      <EmployeesView employees={employees} retired={retired} currentUserId={me.id} devices={devices} />
     </div>
   );
 }
