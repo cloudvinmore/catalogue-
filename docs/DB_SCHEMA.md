@@ -210,7 +210,7 @@ Blocks `011:schema` (mirrored into 001) and `011:access` (mirrored into 002); sm
 | `show_phone_on_card boolean not null default false` | opt-in |
 
 - Bucket `staff-avatars`: private, 500 KB, WebP / JPEG / PNG. Read: internal staff. Write: `app.can_manage_avatar(folder)` = owner, or a `manage_team` manager for a direct report.
-- `public.get_public_staff_card(p_token)`: SECURITY DEFINER, empty `search_path`, granted to anon, authenticated, service_role (the only anon grant). Returns `status, employee_code, full_name, designation, department, organisation, avatar_path, public_phone`; no row for the owner, dealers or unknown tokens; `INACTIVE` with all else null for a switched-off or unapproved person.
+- `public.get_public_staff_card(p_token)`: SECURITY DEFINER, empty `search_path`, granted to anon, authenticated, service_role (the only anon grant). Since 052 it returns `status, employee_code, full_name, designation, department, organisation, avatar_path, public_phone, doj, desk_phone`; no row for the owner, dealers or unknown tokens. An ACTIVE card carries everything (`public_phone` only with `show_phone_on_card`; `doj` the joining date); an INACTIVE one (switched off or unapproved) carries only `employee_code`, `organisation` and `desk_phone`, every other column null. `desk_phone` = `nullif(btrim(app_settings.company_profile ->> 'phone'), '')`, the company's own office number.
 
 ## Migration 015: own card details and 192-bit card links
 - Tokens shorter than 48 hex are replaced; default and check constraint require 48.
@@ -700,3 +700,13 @@ Run after 050, as one query, and before deploying the matching app code. Re-run 
 | `confirm_product_media(uuid)` | 039 body with one change: photos on a draft without prices go to `PENDING_PRICING` (hidden, a Manager prices it on To Price) instead of raising; with prices, a caller who needs approval lands on `PENDING_APPROVAL`, anyone else on `PUBLISHED` (active). Nobody who needs approval can reach `PUBLISHED` through it |
 
 Check row at the end of the file: `bulk_drafts_function_expect_1`, `hidden_media_drafts_may_carry_0_price_expect_true`, `confirm_routes_unpriced_to_pricing_expect_true`, `anon_can_run_expect_false`, `authenticated_can_run_expect_true`, `approval_guard_triggers_expect_2`.
+
+## 052_public_staff_card_doj_and_desk.sql
+
+Run after 051, as one query, and before deploying the matching app code. Re-run after 002, 014 or 045 (they bring back an older card function). `002` carries the `052:access` block, verbatim.
+
+| Object | Change |
+| --- | --- |
+| `get_public_staff_card(p_token text)` | result gains `doj date` (ACTIVE only) and `desk_phone text` (both kinds, null until `company_profile.phone` is filled in). An INACTIVE card now also answers `employee_code` and `organisation`; `full_name`, `designation`, `department`, `avatar_path`, `public_phone` and `doj` stay null for it. The result type changed, so the function is dropped and created again; role list (`ops_staff` included), `security definer`, empty `search_path` and grants (anon, authenticated, service_role; public revoked) are the 045 ones |
+
+Check row at the end of the file: `card_returns_doj_and_desk_expect_1`, `team_cards_still_resolve_expect_1`, `anon_can_check_a_card_expect_true`, `active_cards_without_a_staff_id_expect_0`, `inactive_cards_leaking_expect_0`, `inactive_cards_now`, `desk_phone_filled_in_on_settings`.

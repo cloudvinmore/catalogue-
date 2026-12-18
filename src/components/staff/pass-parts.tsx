@@ -1,0 +1,185 @@
+import { canCode128, code128Widths } from '@/lib/qr/code128';
+import type { Entity } from '@/lib/entities';
+import { cn } from '@/lib/utils';
+
+/*
+ * The pieces of the staff pass (the credential on /id/<token>, /I/<TOKEN> and the /account preview): the real company logo,
+ * the Code 128 barcode, the photorealistic lanyard clasp, the clear PVC holder, the greyed silhouette and the REVOKED stamp.
+ * No font file, no client code, no link, so the public card can never name or open the app. Presentational only; `Credential`
+ * and `RevokedCredential` put them together.
+ */
+
+/** A Code 128 barcode of the Staff ID: one SVG path, deterministic, in the surrounding text colour. Draws nothing for text it cannot hold. */
+export function StaffBarcode({ code, className }: { code: string; className?: string }) {
+  if (!canCode128(code)) return null;
+  const widths = code128Widths(code);
+  let x = 0;
+  let d = '';
+  widths.forEach((w, i) => {
+    if (i % 2 === 0) d += `M${x} 0h${w}v1h-${w}z`;
+    x += w;
+  });
+  return (
+    <svg role="img" aria-label={`Barcode of Staff ID ${code}`} viewBox={`0 0 ${x} 1`} preserveAspectRatio="none" shapeRendering="crispEdges" className={cn('block', className)}>
+      <path d={d} fill="currentColor" />
+    </svg>
+  );
+}
+
+/**
+ * The photorealistic lanyard: a warm-tan woven strap with a brushed steel swivel and lobster clasp that clips straight into
+ * the clear PVC holder's oval punch slot below.
+ */
+export function PassLanyard({ muted = false }: { muted?: boolean }) {
+  return (
+    <div aria-hidden className="pointer-events-none relative z-10 mx-auto -mt-4 -mb-[2.15rem] w-[5rem]">
+      <img
+        src="/id-card/lanyard-clip.webp"
+        alt=""
+        width={315}
+        height={719}
+        draggable={false}
+        fetchPriority="high"
+        className={cn('pass-lanyard-shadow block h-auto w-full select-none', muted && 'opacity-85 saturate-[0.55] brightness-[0.94]')}
+      />
+    </div>
+  );
+}
+
+/**
+ * The clear holder. `hardware="lanyard"` hangs it from the photorealistic clasp and PVC header strip above; `"slot"` is the
+ * compact top for the /account preview (the punched slot and eyelets only). `children` is the printed card.
+ */
+export function PassFrame({
+  children,
+  hardware = 'lanyard',
+  muted = false,
+  sweep = false,
+}: {
+  children: React.ReactNode;
+  hardware?: 'lanyard' | 'slot';
+  muted?: boolean;
+  sweep?: boolean;
+}) {
+  if (hardware === 'slot') {
+    return (
+      <div className="relative">
+        <div className="pass-sleeve shadow-pass relative isolate overflow-hidden rounded-panel">
+          <div aria-hidden className="relative h-11">
+            <span className="pass-eyelet absolute top-[13px] left-[14%] size-[18px] rounded-full" />
+            <span className="pass-eyelet absolute top-[13px] right-[14%] size-[18px] rounded-full" />
+            <span className="pass-hole absolute top-[15px] left-1/2 h-3.5 w-16 -translate-x-1/2 rounded-full" />
+            <span className="absolute inset-x-0 bottom-[3px] h-px bg-ink/12 shadow-[0_1px_0_rgb(255_255_255/0.85)]" />
+            <span className="absolute inset-x-0 bottom-0 h-px bg-ink/8" />
+          </div>
+          <div className="px-2.5 pb-3">{children}</div>
+          <span aria-hidden className="pass-glare" />
+          {sweep ? <span aria-hidden className="credential-sweep" /> : null}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative">
+      <PassLanyard muted={muted} />
+      <div className="relative isolate">
+        <img
+          src="/id-card/pvc-sleeve-top.webp"
+          alt=""
+          width={720}
+          height={170}
+          aria-hidden
+          draggable={false}
+          fetchPriority="high"
+          className={cn('pass-pvc-shadow pointer-events-none relative z-[1] block h-auto w-full select-none', muted && 'opacity-90')}
+        />
+        <div className="pass-sleeve shadow-pass relative -mt-px overflow-hidden rounded-b-panel border-t-0 px-2.5 pt-2.5 pb-3">
+          {children}
+          <span aria-hidden className="pass-glare" />
+          {sweep ? <span aria-hidden className="credential-sweep" /> : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The card's masthead: the real company logo (and Cinzel wordmark for INDFURN), then the dotted rule with "Official pass" and the Staff ID. */
+export function PassHeader({ entity, code, label = 'Official pass', muted = false }: { entity: Entity; code: string | null; label?: string; muted?: boolean }) {
+  const vinmore = entity.idPrefix === 'VN';
+  return (
+    <header className="flex flex-col gap-2">
+      <div className="flex min-h-11 items-center gap-2.5">
+        {vinmore ? (
+          <img
+            src="/id-card/logo-vinmore.png"
+            alt={entity.label}
+            width={828}
+            height={366}
+            draggable={false}
+            className={cn('pointer-events-none h-11 w-auto shrink-0 object-contain mix-blend-multiply select-none', muted && 'opacity-60 grayscale')}
+          />
+        ) : (
+          <>
+            <img
+              src="/id-card/logo-indfurn.png"
+              alt=""
+              width={279}
+              height={275}
+              draggable={false}
+              className={cn('pointer-events-none size-11 shrink-0 object-contain mix-blend-multiply select-none', muted && 'opacity-60 grayscale')}
+            />
+            <p translate="no" className="font-wordmark inline-flex items-center gap-1.5 pl-px text-[19px] leading-none text-ink">
+              {entity.masthead}
+              <span aria-hidden className="size-1.5 bg-gold" />
+            </p>
+          </>
+        )}
+      </div>
+      <div className="flex items-baseline justify-between gap-3 border-t border-dotted border-ink/40 pt-2">
+        <p className="micro text-ink-2">{label}</p>
+        {code ? (
+          <p translate="no" className="text-[12px] leading-none font-semibold tracking-[0.02em] text-ink tabular-nums">
+            ID: {code}
+          </p>
+        ) : null}
+      </div>
+    </header>
+  );
+}
+
+/** A neutral head-and-shoulders on a stone ground, for a pass with no person on it (the withdrawn pass shows no photo, ever). */
+export function PassSilhouette() {
+  return (
+    <svg viewBox="0 0 100 125" aria-hidden className="absolute inset-0 block size-full bg-tint">
+      <rect width="100" height="125" className="fill-tint" />
+      <circle cx="50" cy="50" r="19" className="fill-line-strong" />
+      <path d="M12 125C12 94 28 82 50 82S88 94 88 125Z" className="fill-line-strong" />
+    </svg>
+  );
+}
+
+/**
+ * Over the withdrawn pass's portrait frame: a crossed-out mark and a rubber stamp, tilted. Inked with --danger, slightly uneven
+ * (an SVG turbulence filter), decorative only: the status line beside it says it in words.
+ */
+export function RevokedMark() {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 z-[1] grid place-items-center">
+      <svg width="0" height="0" className="absolute">
+        <filter id="pass-ink" x="-6%" y="-6%" width="112%" height="112%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="7" result="noise" />
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale="1.8" xChannelSelector="R" yChannelSelector="G" result="rough" />
+          <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  5 0 0 0 -1.35" result="speck" />
+          <feComposite in="rough" in2="speck" operator="in" />
+        </filter>
+      </svg>
+      <svg viewBox="0 0 100 100" className="absolute inset-[6%] size-[88%] text-danger" style={{ filter: 'url(#pass-ink)' }}>
+        <path d="M16 16L84 84M84 16L16 84" stroke="currentColor" strokeWidth="9" strokeLinecap="round" opacity="0.88" />
+      </svg>
+      <span className="relative -rotate-[17deg] border-[3px] border-danger bg-surface/55 p-[3px] text-danger mix-blend-multiply" style={{ filter: 'url(#pass-ink)' }}>
+        <span className="block border-[1.5px] border-danger px-3 py-1 text-[24px] leading-none font-bold tracking-[0.14em]">REVOKED</span>
+      </span>
+    </div>
+  );
+}

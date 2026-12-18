@@ -229,7 +229,7 @@ async function checks011({ owner, sales, warehouse, manager, svc }: { owner: Cli
 
 // ---- 013: product & pricing (manage_products) vs marketing media (manage_media), data layer ----
 /** Every key the public card RPC may answer with. */
-const CARD_KEYS = ['avatar_path', 'department', 'designation', 'employee_code', 'full_name', 'organisation', 'public_phone', 'status'];
+const CARD_KEYS = ['avatar_path', 'department', 'designation', 'desk_phone', 'doj', 'employee_code', 'full_name', 'organisation', 'public_phone', 'status'];
 
 async function cardTokens(svc: ReturnType<typeof mk>) {
   const { data } = await svc.from('profiles').select('employee_code, id, id_card_token, full_name, phone').in('employee_code', ['EMP-001', 'EMP-002', 'IN1001', 'IN1026', 'IN1032', 'VN1004']);
@@ -250,7 +250,7 @@ async function checks014({ warehouse, svc }: { warehouse: Client; svc: ReturnTyp
   const live = await card(th.id_card_token);
   check('014 anon gets only the public card fields, and no phone while the switch is off', !live.error && live.data.length === 1 && JSON.stringify(Object.keys(live.data[0]).sort()) === JSON.stringify(CARD_KEYS) && live.data[0].status === 'ACTIVE' && live.data[0].public_phone === null, live.error ?? live.data);
   const gone = await card(t.get('IN1001')!.id_card_token);
-  check('014 a switched-off person answers INACTIVE and nothing else', !gone.error && gone.data.length === 1 && gone.data[0].status === 'INACTIVE' && Object.entries(gone.data[0]).every(([k, v]) => k === 'status' || v === null), gone.data);
+  check('052 a switched-off person answers INACTIVE with the company and Staff ID only: no name, photo, number, designation, department or date', !gone.error && gone.data.length === 1 && gone.data[0].status === 'INACTIVE' && Object.entries(gone.data[0]).every(([k, v]) => ['status', 'employee_code', 'organisation', 'desk_phone'].includes(k) || v === null), gone.data);
   const owner = await card(t.get('EMP-001')!.id_card_token);
   const unknown = await card('0'.repeat(48));
   check('014 the owner and an unknown token give no row', !owner.error && owner.data.length === 0 && !unknown.error && unknown.data.length === 0, { owner: owner.data, unknown: unknown.data });

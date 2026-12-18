@@ -2536,3 +2536,27 @@ grant execute on function public.bulk_submit_product_drafts(jsonb) to authentica
 revoke all on function public.confirm_product_media(uuid) from public, anon;
 grant execute on function public.confirm_product_media(uuid) to authenticated;
 -- <<< 051:access
+
+-- >>> 052:access
+drop function if exists public.get_public_staff_card(text);
+create function public.get_public_staff_card(p_token text)
+returns table (status text, employee_code text, full_name text, designation text, department text, organisation text, avatar_path text, public_phone text, doj date, desk_phone text)
+language sql stable security definer set search_path = '' as $$
+  select case when l.live then 'ACTIVE' else 'INACTIVE' end,
+         p.employee_code,
+         case when l.live then p.full_name end,
+         case when l.live then p.designation end,
+         case when l.live then p.department end,
+         p.organisation,
+         case when l.live then p.avatar_path end,
+         case when l.live and p.show_phone_on_card then p.phone end,
+         case when l.live then p.doj end,
+         (select nullif(btrim(s.value ->> 'phone'), '') from public.app_settings s where s.key = 'company_profile')
+    from public.profiles p
+   cross join lateral (select p.is_active and p.approval_status::text = 'APPROVED' as live) l
+   where p.id_card_token = p_token
+     and p.role::text in ('manager','sales_staff','warehouse_staff','accounts_staff','production_staff','marketing_staff','ops_staff')
+$$;
+revoke all on function public.get_public_staff_card(text) from public;
+grant execute on function public.get_public_staff_card(text) to anon, authenticated, service_role;
+-- <<< 052:access

@@ -20,11 +20,13 @@ export type OwnProfile = {
   showPhone: boolean;
   hasCard: boolean;
   /** What the public ID card prints (the same fields get_public_staff_card returns). */
-  card: { designation: string | null; department: string | null; organisation: string | null; employee_code: string };
+  card: { designation: string | null; department: string | null; organisation: string | null; employee_code: string; doj: string | null };
 };
 
 /**
- * Your ID card and phone. Staff see their card exactly as an outsider who scans it does (the shared `Credential`); `hasCard` is
+ * Your ID card and phone. Staff see their pass exactly as an outsider who scans it does (the shared `Credential`: the holder, the
+ * portrait, the facts and the barcode, with a compact slot instead of the lanyard; the Call / WhatsApp / Save contact buttons exist
+ * on the public page only); `hasCard` is
  * false for the owner, who has no public ID card: a plain portrait row instead. The portrait is always read-only here: ID
  * photos are managed by Graphics & Digital Marketing, never by the person themselves.
  */
@@ -33,6 +35,8 @@ export function ProfileCard({ me }: { me: OwnProfile }) {
   const [pending, start] = useTransition();
   const [phone, setPhone] = useState(me.phone);
   const [note, setNote] = useState<{ tone: 'error' | 'ok'; text: string } | null>(null);
+  // The same test the public card applies: a number is on the card only while it is saved and switched on.
+  const shown = me.showPhone && Boolean(me.phone);
 
   const run = (fn: () => Promise<ActionResult>, done: string) =>
     start(async () => {
@@ -47,14 +51,20 @@ export function ProfileCard({ me }: { me: OwnProfile }) {
     });
 
   return (
-    <Card className={cn('flex flex-col gap-5 p-5', me.hasCard && 'md:grid md:grid-cols-[20rem_minmax(0,1fr)] md:items-start md:gap-x-8')}>
+    <Card className={cn('flex flex-col gap-5 p-5', me.hasCard && 'md:grid md:grid-cols-[20rem_minmax(0,1fr)] md:content-start md:items-start md:gap-x-8')}>
       {me.hasCard ? (
         <figure className="flex flex-col gap-2.5 md:row-span-4">
           <Credential
             heading="h2"
+            hardware="slot"
             person={{ full_name: me.name, ...me.card }}
             portrait={<CredentialPortrait name={me.name} src={me.avatarUrl} />}
-            footer={me.showPhone && me.phone ? 'Your mobile number is shown' : 'Your mobile number is hidden'}
+            footer={
+              <>
+                <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', shown ? 'bg-ok' : 'bg-line-strong')} />
+                <span>{shown ? 'Your mobile number is shown' : 'Your mobile number is hidden'}</span>
+              </>
+            }
           />
           <figcaption className="text-center text-xs text-pretty text-muted">This is what anyone who scans your ID card sees.</figcaption>
         </figure>

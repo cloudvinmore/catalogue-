@@ -361,13 +361,135 @@ html,
   animation: credential-sweep 900ms var(--ease-arch) 420ms both;
 }
 
-/* The credential's page: alabaster with two soft light pools (brass from the top, palette shade low right). CSS only. */
+/*
+  The hero of a credential with no photo yet: the fixed dark scrim with one warm brass glow high up (where a face would be), so an
+  unphotographed card still reads as a finished editorial portrait. Static, CSS only.
+*/
+@utility credential-stage {
+  background-color: var(--scrim);
+  background-image:
+    radial-gradient(75% 52% at 50% 34%, color-mix(in srgb, var(--gold) 34%, transparent), transparent 74%),
+    radial-gradient(90% 40% at 50% 112%, color-mix(in srgb, var(--gold) 14%, transparent), transparent 70%);
+}
+
+/*
+  The staff pass's page (/id/<token>, /I/<TOKEN>): warm alabaster with a studio light pool behind the pass, brass from the top and
+  a soft floor shade, so the card seems to hang in a lit room rather than sit on a flat colour. CSS only.
+*/
 @utility credential-backdrop {
   background-color: var(--paper);
   background-image:
-    radial-gradient(120% 70% at 50% -12%, color-mix(in srgb, var(--gold) 16%, transparent), transparent 62%),
-    radial-gradient(90% 60% at 100% 105%, color-mix(in srgb, var(--shadow-tint) 7%, transparent), transparent 70%),
-    radial-gradient(70% 45% at 0% 70%, color-mix(in srgb, var(--gold-soft) 70%, transparent), transparent 70%);
+    radial-gradient(120% 70% at 50% -12%, color-mix(in srgb, var(--gold) 18%, transparent), transparent 62%),
+    radial-gradient(62% 40% at 50% 44%, rgb(255 255 255 / 0.62), transparent 74%),
+    radial-gradient(90% 60% at 100% 105%, color-mix(in srgb, var(--shadow-tint) 9%, transparent), transparent 70%),
+    radial-gradient(70% 45% at 0% 70%, color-mix(in srgb, var(--gold-soft) 70%, transparent), transparent 70%),
+    linear-gradient(180deg, transparent 62%, color-mix(in srgb, var(--shadow-tint) 6%, transparent) 100%);
+}
+
+/*
+  The withdrawn pass's page: --danger deepened with the fixed scrim, a lit centre where the pass hangs and a dark foot. White
+  text on every part of it stays above 6:1. Nobody who scans a former employee's card can take it for a live one.
+*/
+@utility credential-backdrop-revoked {
+  background-color: color-mix(in srgb, var(--danger) 70%, var(--scrim));
+  background-image:
+    radial-gradient(86% 52% at 50% 30%, color-mix(in oklab, var(--danger) 84%, red), transparent 72%),
+    radial-gradient(130% 55% at 50% 118%, color-mix(in srgb, var(--scrim) 78%, transparent), transparent 64%),
+    radial-gradient(60% 40% at 8% 4%, color-mix(in srgb, var(--on-scrim) 10%, transparent), transparent 70%);
+}
+
+/*
+  The staff pass: a printed card inside a clear PVC badge holder. Depth is layered, every layer mixed from --shadow-tint: a glass
+  top edge and rim, a tight contact shadow, a mid ambient one, a long directional drop and a faint far one.
+*/
+@utility shadow-pass {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.45),
+    inset 0 0 0 1px rgb(255 255 255 / 0.36),
+    inset 0 0 0 4px rgb(255 255 255 / 0.16),
+    inset 0 0 0 5px color-mix(in srgb, var(--shadow-tint) 12%, transparent),
+    0 1px 2px color-mix(in srgb, var(--shadow-tint) 16%, transparent),
+    0 4px 8px -2px color-mix(in srgb, var(--shadow-tint) 16%, transparent),
+    0 16px 26px -10px color-mix(in srgb, var(--shadow-tint) 24%, transparent),
+    0 38px 52px -24px color-mix(in srgb, var(--shadow-tint) 34%, transparent),
+    0 64px 80px -42px color-mix(in srgb, var(--shadow-tint) 24%, transparent);
+}
+
+/* Multi-layered drop shadow behind the photorealistic lanyard clip so the clasp casts depth onto the PVC header and backdrop. */
+@utility pass-lanyard-shadow {
+  filter:
+    drop-shadow(0 2px 2px color-mix(in srgb, var(--scrim) 26%, transparent))
+    drop-shadow(0 7px 10px color-mix(in srgb, var(--shadow-tint) 24%, transparent))
+    drop-shadow(0 16px 22px color-mix(in srgb, var(--shadow-tint) 18%, transparent));
+}
+
+/* Subtle elevation shadow for the photorealistic clear PVC pouch header strip (keeps punched slot and eyelets transparent). */
+@utility pass-pvc-shadow {
+  filter:
+    drop-shadow(0 1px 2px color-mix(in srgb, var(--shadow-tint) 14%, transparent))
+    drop-shadow(0 8px 16px color-mix(in srgb, var(--shadow-tint) 18%, transparent));
+}
+
+/* The clear sleeve: frosted glass-plastic sheen at the rim, soft specular edge highlights, and a hairline where the plastic ends. */
+@utility pass-sleeve {
+  background-color: color-mix(in srgb, var(--surface) 12%, transparent);
+  background-image:
+    linear-gradient(156deg, rgb(255 255 255 / 0.24) 0%, rgb(255 255 255 / 0.06) 28%, rgb(255 255 255 / 0.02) 56%, rgb(255 255 255 / 0.2) 100%),
+    linear-gradient(90deg, rgb(255 255 255 / 0.16) 0%, transparent 4%, transparent 96%, rgb(255 255 255 / 0.16) 100%);
+  border: 1px solid color-mix(in srgb, var(--shadow-tint) 22%, rgb(255 255 255 / 0.42));
+}
+
+/* The reflection that crosses the plastic and the card under it: two bands, light enough to leave the print above 7:1. */
+@utility pass-glare {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background-image:
+    linear-gradient(112deg, transparent 0 31%, rgb(255 255 255 / 0.22) 38%, rgb(255 255 255 / 0.05) 46%, transparent 52%),
+    linear-gradient(112deg, transparent 0 62%, rgb(255 255 255 / 0.12) 66%, transparent 73%);
+}
+
+/* The printed card: warm card stock with a faint fibre, a pressed edge and a lit top edge. */
+@utility pass-stock {
+  background-color: color-mix(in srgb, var(--surface) 64%, var(--gold-soft));
+  background-image:
+    linear-gradient(180deg, rgb(255 255 255 / 0.5), transparent 24%),
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--shadow-tint) 2%, transparent) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--shadow-tint) 1.4%, transparent) 0 1px, transparent 1px 4px);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent),
+    inset 0 1px 0 var(--highlight),
+    0 1px 2px color-mix(in srgb, var(--shadow-tint) 24%, transparent);
+}
+
+/* The photo's mat: recessed into the card. */
+@utility pass-mat {
+  background-color: color-mix(in srgb, var(--surface) 78%, var(--tint));
+  border: 1px solid color-mix(in srgb, var(--line-strong) 70%, transparent);
+  box-shadow:
+    inset 0 2px 4px color-mix(in srgb, var(--shadow-tint) 20%, transparent),
+    0 1px 0 var(--highlight);
+}
+
+/* A punched hole in the plastic (eyelet and slot): the page shows through, with the edge catching light below. */
+@utility pass-hole {
+  background-color: color-mix(in srgb, var(--shadow-tint) 20%, var(--paper));
+  box-shadow:
+    inset 0 2px 3px color-mix(in srgb, var(--shadow-tint) 52%, transparent),
+    0 1px 0 rgb(255 255 255 / 0.95);
+}
+@utility pass-eyelet {
+  box-shadow:
+    inset 0 2px 3px color-mix(in srgb, var(--shadow-tint) 52%, transparent),
+    0 0 0 3px rgb(255 255 255 / 0.62),
+    0 0 0 4px color-mix(in srgb, var(--shadow-tint) 20%, transparent),
+    0 5px 6px -2px color-mix(in srgb, var(--shadow-tint) 28%, transparent);
+}
+
+/* Hatching for a voided barcode strip. */
+@utility pass-void {
+  background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--danger) 62%, transparent) 0 2px, transparent 2px 7px);
 }
 
 /*
