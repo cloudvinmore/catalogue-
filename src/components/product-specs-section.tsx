@@ -1,0 +1,107 @@
+import Link from 'next/link';
+import { categoryHref } from '@/lib/catalogue-shared';
+import { SpecsUpdatingCard, type SpecsAudience } from '@/components/specs-updating-card';
+import { shownSpecRows } from '@/lib/specs';
+
+const panelTitle = 'mb-3 font-display text-xl font-bold tracking-[-0.02em] text-ink';
+
+/**
+ * The Specifications and About blocks under the photos, shared by the staff / Present page (`product-page.tsx`) and the dealer page
+ * (`dealer/product-view.tsx`). Specs never hold a price, so the same table is safe for every role.
+ *
+ * While the product has no details of its own (`hasDetailedSpecs`: no description, manufacturer text or spec other than availability)
+ * the table lists only the real facts (product code, pieces per set, stored availability) and `SpecsUpdatingCard` stands in for the
+ * rest, with none of the made-up warranty / manufacturer lines. Saving any real detail brings the full table and the About blocks back.
+ */
+export function ProductSpecsSection({
+  audience,
+  skuCode,
+  piecesPerSet,
+  specs,
+  description,
+  manufacturerInfo,
+  categories,
+}: {
+  audience: SpecsAudience;
+  /** Null while presenting to a customer: no product code on that screen. */
+  skuCode: string | null;
+  piecesPerSet: number;
+  specs: Record<string, unknown>;
+  description: string | null;
+  manufacturerInfo: string | null;
+  /** Staff page only (links back into the catalogue); the dealer page passes none. */
+  categories?: readonly string[];
+}) {
+  const { detailed, rows } = shownSpecRows(specs, description, manufacturerInfo);
+  const facts = (skuCode ? 1 : 0) + (piecesPerSet > 1 ? 1 : 0) + rows.length;
+
+  return (
+    <section className="grid gap-8 border-t border-line pt-8 md:grid-cols-2 md:gap-12">
+      <div>
+        <h2 id="specs-h" className={panelTitle}>
+          Specifications
+        </h2>
+        {facts ? (
+          <table aria-labelledby="specs-h" className="w-full text-sm">
+            <tbody className="divide-y divide-line border-t border-line">
+              {skuCode ? (
+                <SpecRow label="Product code">
+                  <span className="tracking-[0.04em] tabular-nums">{skuCode}</span>
+                </SpecRow>
+              ) : null}
+              {piecesPerSet > 1 ? (
+                <SpecRow label="Pieces per set">
+                  <span className="tabular-nums">{piecesPerSet}</span>
+                </SpecRow>
+              ) : null}
+              {rows.map((s) => (
+                <SpecRow key={s.key} label={s.label}>
+                  {s.value}
+                </SpecRow>
+              ))}
+            </tbody>
+          </table>
+        ) : null}
+        {detailed ? null : <SpecsUpdatingCard audience={audience} className={facts ? 'mt-5' : undefined} />}
+        {categories?.length ? (
+          <div className="mt-5 flex flex-wrap gap-2">
+            {categories.map((c) => (
+              <Link key={c} href={categoryHref(c)} className="press hit-44 rounded-full bg-tint px-3.5 py-1.5 text-xs font-medium text-ink hover:bg-soft">
+                {c}
+              </Link>
+            ))}
+          </div>
+        ) : null}
+      </div>
+
+      {description || manufacturerInfo ? (
+        <div className="flex flex-col gap-6">
+          {description ? (
+            <div>
+              <h2 className={panelTitle}>About this product</h2>
+              <p className="max-w-[65ch] text-[15px] leading-relaxed whitespace-pre-line text-ink-2">{description}</p>
+            </div>
+          ) : null}
+          {manufacturerInfo ? (
+            <div>
+              <h2 className={panelTitle}>About the manufacturer</h2>
+              <p className="max-w-[65ch] text-[15px] leading-relaxed whitespace-pre-line text-ink-2">{manufacturerInfo}</p>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/** Spec sheet row: tracked caption on the left, the value in the body face on the right, hairline between rows. */
+function SpecRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <tr>
+      <th scope="row" className="w-[44%] py-3 pr-4 text-left align-top text-xs font-medium text-muted">
+        {label}
+      </th>
+      <td className="py-3 align-top break-words text-ink">{children}</td>
+    </tr>
+  );
+}

@@ -8,7 +8,7 @@ import type { LookbookProduct } from '@/lib/lookbook-shared';
 import { loadPdfThumbs } from '@/lib/pdf/pdf-images';
 import { assertPriceFree } from '@/lib/price-guard';
 import { cardQr, drawCardQrPdf, type CardQr, type CardQrEmblem } from '@/lib/qr/card-qr';
-import { specRows } from '@/lib/specs';
+import { shownSpecRows } from '@/lib/specs';
 import type { Brand } from '@/lib/types';
 
 export type LookbookMeta = {
@@ -332,8 +332,10 @@ export async function buildLookbookPdf(
 
     // Concise description (max 2–3 lines, clipped cleanly inside card bounds)
     // Six fit on the card: what a buyer asks first, then whatever else the product records.
-    const specBlock = specRows(p.specs)
-      .sort((a, b) => specRank(a.key) - specRank(b.key))
+    // A product with no details yet lists only its stored availability (the manufacturer text is not printed here, so it is not asked):
+    // never the made-up warranty / manufacturer lines. An empty block draws no rule, no grid and no gap.
+    const specBlock = shownSpecRows(p.specs, p.description, null)
+      .rows.sort((a, b) => specRank(a.key) - specRank(b.key))
       .slice(0, 6);
     const colW = (dw - 4) / 2;
     // Measured in the font it is drawn in (jsPDF splits by the current font), and cut with an ellipsis inside the column.

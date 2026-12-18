@@ -21,6 +21,8 @@
     "import:products": "tsx scripts/import-real-products.ts",
     "import:staff": "tsx scripts/import-staff-excel.ts",
     "replace:staff": "tsx scripts/replace-cloud-staff.ts",
+    "update:prices": "tsx scripts/update-cloud-prices.ts",
+    "clear:dummy-specs": "tsx scripts/clear-dummy-product-specs.ts",
     "icons": "tsx scripts/generate-pwa-icons.ts"
   },
   "dependencies": {

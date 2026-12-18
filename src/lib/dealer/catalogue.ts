@@ -28,7 +28,7 @@ export type DealerCard = {
   swatches: Swatch[];
   /** This login's catalogue reference for the product (`trace-code.ts`), priced or not. */
   ref: string;
-  /** `specs.availability`, only when the product records one. "Out of stock" dims the photo. */
+  /** `specs.availability`, only when the product records one. "Out of stock" mutes the photo and shows a centred badge (`OutOfStockCardOverlay`). */
   availability?: string;
   price?: DisplayPrice;
 };

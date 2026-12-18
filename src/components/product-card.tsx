@@ -1,12 +1,13 @@
 import Link from 'next/link';
 import { ImageOff } from 'lucide-react';
 import { RefTag } from '@/components/dealer/ref-tag';
+import { OutOfStockCardOverlay } from '@/components/out-of-stock-mark';
 import { ShortlistToggle } from '@/components/shortlist';
 import { PhotoMark } from '@/components/staff/photo-mark';
 import { BrandBadge } from '@/components/ui/badge';
 import type { CatalogueCard } from '@/lib/catalogue-shared';
 import { formatINR } from '@/lib/money';
-import { OUT_OF_STOCK, isOutOfStock } from '@/lib/specs';
+import { isOutOfStock } from '@/lib/specs';
 import { cn } from '@/lib/utils';
 
 /**
@@ -62,7 +63,8 @@ export function ProductCard({
                 decoding="async"
                 className={cn(
                   'size-full object-cover object-[50%_82%] transition-transform duration-500 ease-[var(--ease-out)] group-hover:scale-[1.06] motion-reduce:transition-none motion-reduce:group-hover:scale-100',
-                  soldOut && 'blur-[2px] saturate-50',
+                  // Sharp but quieter: a blurred photo reads as a slow network, so nothing here blurs.
+                  soldOut && 'opacity-80 grayscale-[55%]',
                 )}
               />
             ) : (
@@ -70,12 +72,12 @@ export function ProductCard({
                 <ImageOff className="size-6" strokeWidth={1.5} aria-label="No photo yet" />
               </span>
             )}
+            {/* Out of stock: a faint veil and the badge dead centre, clear of every corner mark. Before the forensic mark, which then sits on top of it. */}
+            {soldOut ? <OutOfStockCardOverlay /> : null}
             {/* Everyone but the owner: the forensic mark over the photo, and where the tile is wide enough, the reference at the bottom right. */}
-            {card.ref ? <PhotoMark /> : null}
+            {card.ref ? <PhotoMark className={soldOut ? 'z-10' : undefined} /> : null}
             {showBrand ? <BrandBadge brand={card.brand} className="absolute top-2.5 left-2.5 z-10" /> : null}
-            {soldOut ? (
-              <span className="glass absolute bottom-2.5 left-2.5 z-10 rounded-tag px-2 py-0.5 text-[11px] font-semibold text-ink">{OUT_OF_STOCK}</span>
-            ) : showRecency && card.recency ? (
+            {!soldOut && showRecency && card.recency ? (
               <span className="glass absolute bottom-2.5 left-2.5 z-10 rounded-tag px-2 py-0.5 text-[11px] font-semibold text-ink">{card.recency}</span>
             ) : null}
             {/* Hidden on narrow tiles (two-up phones), where it would meet the badge at the bottom left: the line under the name carries it there. */}

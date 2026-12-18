@@ -7,13 +7,13 @@ import { AnimatePresence, m } from 'motion/react';
 import { DealerPriceFigure, type DealerPriceNote } from '@/components/dealer/dealer-price';
 import { AddToQuote, type QuoteTarget } from '@/components/add-to-quote';
 import { EASE_ARCH, GLIDE } from '@/components/motion/presets';
+import { OUT_OF_STOCK_NOTE, OutOfStockNotice, OutOfStockPill } from '@/components/out-of-stock-mark';
 import { ProductLightbox } from '@/components/product-lightbox';
 import { ShortlistToggle } from '@/components/shortlist';
 import { PhotoMark } from '@/components/staff/photo-mark';
 import { formatBrandLabel, type DetailVariant, type DisplayPrice, type Price, type ProductDetail } from '@/lib/catalogue-shared';
 import { formatINR, gstBasisLabel } from '@/lib/money';
 import { buttonVariants } from '@/components/ui/button';
-import { OUT_OF_STOCK } from '@/lib/specs';
 import { cn } from '@/lib/utils';
 
 /** Staff screens carry MRP / DP; the dealer portal carries its one display price. */
@@ -27,8 +27,10 @@ type Props = {
   quote?: QuoteTarget;
   /** Present mode: product and colour codes stay off the screen. */
   presenting?: boolean;
-  /** `specs.availability` is "Out of stock": softened photos and a label. Every action stays. */
+  /** `specs.availability` is "Out of stock": sharp photos, a badge on them (and full screen) and a notice under the title. Every action stays. */
   outOfStock?: boolean;
+  /** The second half of that notice, where the default (staff can quote or enquire) is wrong: the dealer portal enquires only. `null` leaves only "Currently out of stock". */
+  outOfStockNote?: string | null;
   /** Replaces the shortlist, quote and edit row (the dealer portal has none of them). */
   actions?: ReactNode;
   /** Drawn over the full-screen photos (the dealer watermark and reference): a modal dialog sits above anything on the page. */
@@ -53,7 +55,7 @@ type Props = {
  * new photos crossfade in over 300ms while settling from 101.5% to 100%, and the finish name and price swap with a soft fade.
  * Under reduced motion the ring jumps and the photos only crossfade (MotionConfig reducedMotion="user").
  */
-export function ProductShowcase({ product, initialSku, mode, quote, presenting = false, outOfStock = false, actions, overlay, photoTag, protectPhotos = false, priceNote, photoMark = false, priceRef }: Props) {
+export function ProductShowcase({ product, initialSku, mode, quote, presenting = false, outOfStock = false, outOfStockNote, actions, overlay, photoTag, protectPhotos = false, priceNote, photoMark = false, priceRef }: Props) {
   const startIndex = Math.max(0, product.variants.findIndex((v) => v.variant_sku === initialSku));
   const [index, setIndex] = useState(startIndex);
   const active: ShowcaseVariant | undefined = product.variants[index];
@@ -89,6 +91,8 @@ export function ProductShowcase({ product, initialSku, mode, quote, presenting =
               {presenting ? formatBrandLabel(product.brand) : `${formatBrandLabel(product.brand)} · ${sku}`}
             </p>
             <h1 className="font-display text-3xl leading-[1.02] font-bold tracking-[-0.03em] text-ink sm:text-4xl">{product.name}</h1>
+            {/* Facing a customer there is no quote button to point at, so only the status shows. */}
+            {outOfStock ? <OutOfStockNotice note={presenting ? null : (outOfStockNote ?? OUT_OF_STOCK_NOTE)} className="mt-1 self-start" /> : null}
           </div>
 
           {active?.price ? <PriceBlock key={active.id} price={active.price} gstRate={product.gst_rate} note={priceNote} staffRef={priceRef} /> : null}
@@ -216,8 +220,8 @@ function Gallery({ images, alt, ringId, overlay, photoTag, protectPhotos, photoM
       <div className="relative flex aspect-[4/5] items-center justify-center rounded-gallery bg-tint text-sm text-muted sm:aspect-square">
         <span className="flex flex-col items-center gap-2">
           <ImageOff className="size-8" strokeWidth={1.5} /> No photo for this colour yet
-          {outOfStock ? <span className="glass rounded-tag px-2.5 py-1 text-xs font-semibold text-ink">{OUT_OF_STOCK}</span> : null}
         </span>
+        {outOfStock ? <OutOfStockPill decorative className="pointer-events-none absolute top-4 left-4" /> : null}
         {photoTag ? <span className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center">{photoTag}</span> : null}
       </div>
     );
@@ -268,7 +272,8 @@ function Gallery({ images, alt, ringId, overlay, photoTag, protectPhotos, photoM
                 decoding="async"
                 className={cn(
                   'size-full origin-[var(--zx,50%)_var(--zy,50%)] object-contain transition-transform duration-500 ease-[var(--ease-arch)] motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover/slide:scale-[1.6]',
-                  outOfStock && 'blur-[2px] saturate-50',
+                  // Sharp always, so finish and upholstery can be inspected; only a little colour goes, and it comes back under a mouse loupe.
+                  outOfStock && 'saturate-[0.7] transition-[transform,filter] [@media(hover:hover)_and_(pointer:fine)]:group-hover/slide:saturate-100',
                 )}
               />
             </button>
@@ -276,9 +281,7 @@ function Gallery({ images, alt, ringId, overlay, photoTag, protectPhotos, photoM
         </div>
         {/* Outside the scrolling track, so the mark stays put while the photos swipe under it. */}
         {photoMark ? <PhotoMark className="rounded-gallery" /> : null}
-        {outOfStock ? (
-          <span className="glass pointer-events-none absolute top-4 left-4 rounded-tag px-2.5 py-1 text-xs font-semibold text-ink">{OUT_OF_STOCK}</span>
-        ) : null}
+        {outOfStock ? <OutOfStockPill decorative className="pointer-events-none absolute top-4 left-4" /> : null}
         {photoTag || images.length > 1 ? (
           <div className="pointer-events-none absolute inset-x-0 bottom-4 flex flex-col items-center gap-2">
             {photoTag}
@@ -315,6 +318,7 @@ function Gallery({ images, alt, ringId, overlay, photoTag, protectPhotos, photoM
           images={images}
           alt={alt}
           start={open}
+          outOfStock={outOfStock}
           overlay={overlay}
           onClose={(i) => {
             setOpen(null);

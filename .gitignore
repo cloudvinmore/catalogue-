@@ -46,3 +46,6 @@ supabase/.branches/
 staff-data/
 *Staff List*.xlsx
 *Staff*.xlsx
+
+# the price workbook for scripts/update-cloud-prices.ts, wherever it is dropped (its reports and backups live in .local-supabase/)
+*IndfurnProducts*.xlsx

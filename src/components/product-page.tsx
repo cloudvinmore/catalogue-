@@ -1,7 +1,6 @@
-import Link from 'next/link';
 import { EyeOff } from 'lucide-react';
 import { payloadAccess, type Viewer } from '@/lib/catalogue';
-import { categoryHref, type ProductDetail } from '@/lib/catalogue-shared';
+import type { ProductDetail } from '@/lib/catalogue-shared';
 import { PageBackLink } from '@/components/page-back-link';
 import { InterestTracker } from '@/components/interest-tracker';
 import { RecordRecentView } from '@/components/recently-viewed';
@@ -15,7 +14,8 @@ import { isMrpOnlySegment } from '@/lib/customer-shared';
 import { draftLinesFor } from '@/lib/orders';
 import { guardPricePayload } from '@/lib/price-guard';
 import { canAccess } from '@/lib/auth/permissions';
-import { isOutOfStock, specRows } from '@/lib/specs';
+import { isOutOfStock } from '@/lib/specs';
+import { ProductSpecsSection } from '@/components/product-specs-section';
 
 /**
  * Where "Add to quote" would write. Order handlers with a customer in session only: everyone else gets nothing, not even a
@@ -34,9 +34,6 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
   // 'admin' adds the Edit product button: the owner and catalogue editors (manage_products always comes with prices).
   const presenting = viewer.present !== null; // facing a customer: no product code, price switch or edit button
   const mode = !viewer.priced ? 'warehouse' : !presenting && canAccess(viewer.profile, 'manage_products') ? 'admin' : 'sales';
-  // Structured specs first in a fixed order (frame, legs / base, size, finish, weight, warranty), then custom details A to Z.
-  // The same table for every role: specs never hold prices (the product form refuses them).
-  const specs = specRows(detail.specs);
   const showcaseProps = {
     id: detail.id,
     sku_code: detail.sku_code,
@@ -101,72 +98,17 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
           : {})}
       />
 
-      <section className="grid gap-8 border-t border-line pt-8 md:grid-cols-2 md:gap-12">
-        <div>
-          <h2 id="specs-h" className={panelTitle}>
-            Specifications
-          </h2>
-          <table aria-labelledby="specs-h" className="w-full text-sm">
-            <tbody className="divide-y divide-line border-t border-line">
-              {presenting ? null : (
-                <SpecRow label="Product code">
-                  <span className="tracking-[0.04em] tabular-nums">{detail.sku_code}</span>
-                </SpecRow>
-              )}
-              {detail.pieces_per_set > 1 ? (
-                <SpecRow label="Pieces per set">
-                  <span className="tabular-nums">{detail.pieces_per_set}</span>
-                </SpecRow>
-              ) : null}
-              {specs.map((s) => (
-                <SpecRow key={s.key} label={s.label}>
-                  {s.value}
-                </SpecRow>
-              ))}
-            </tbody>
-          </table>
-          {detail.categories.length ? (
-            <div className="mt-5 flex flex-wrap gap-2">
-              {detail.categories.map((c) => (
-                <Link key={c} href={categoryHref(c)} className="press hit-44 rounded-full bg-tint px-3.5 py-1.5 text-xs font-medium text-ink hover:bg-soft">
-                  {c}
-                </Link>
-              ))}
-            </div>
-          ) : null}
-        </div>
-
-        {detail.description || detail.manufacturer_info ? (
-          <div className="flex flex-col gap-6">
-            {detail.description ? (
-              <div>
-                <h2 className={panelTitle}>About this product</h2>
-                <p className="max-w-[65ch] text-[15px] leading-relaxed whitespace-pre-line text-ink-2">{detail.description}</p>
-              </div>
-            ) : null}
-            {detail.manufacturer_info ? (
-              <div>
-                <h2 className={panelTitle}>About the manufacturer</h2>
-                <p className="max-w-[65ch] text-[15px] leading-relaxed whitespace-pre-line text-ink-2">{detail.manufacturer_info}</p>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-      </section>
+      {/* Structured specs first in a fixed order (frame, legs / base, size, finish, weight, warranty), then custom details A to Z: the same
+          table for every role, since specs never hold prices. A product with no details yet shows `SpecsUpdatingCard` instead. */}
+      <ProductSpecsSection
+        audience={presenting ? 'present' : 'staff'}
+        skuCode={presenting ? null : detail.sku_code}
+        piecesPerSet={detail.pieces_per_set}
+        specs={detail.specs}
+        description={detail.description}
+        manufacturerInfo={detail.manufacturer_info}
+        categories={detail.categories}
+      />
     </div>
-  );
-}
-
-const panelTitle = 'mb-3 font-display text-xl font-bold tracking-[-0.02em] text-ink';
-
-/** Spec sheet row: tracked caption on the left, the value in the body face on the right, hairline between rows. */
-function SpecRow({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <tr>
-      <th scope="row" className="w-[44%] py-3 pr-4 text-left align-top text-xs font-medium text-muted">
-        {label}
-      </th>
-      <td className="py-3 align-top break-words text-ink">{children}</td>
-    </tr>
   );
 }

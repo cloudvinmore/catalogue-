@@ -79,6 +79,29 @@ export function specRows(specs: Record<string, unknown> | null | undefined): Spe
   return [...rows, ...custom];
 }
 
+/**
+ * True once a product records anything beyond its availability: a description, manufacturer text, or ANY other spec (the
+ * structured fields, an older key like `material`, or a custom detail). `SPEC_DEFAULTS` never count: they are shown, not stored, so
+ * a product with no details must not look as if it had some. While this is false, screens show `SpecsUpdatingCard` instead of a
+ * table of dimensions, materials and packing; the moment real details are saved, it turns true by itself.
+ */
+export function hasDetailedSpecs(specs: Record<string, unknown> | null | undefined, description?: unknown, manufacturerInfo?: unknown): boolean {
+  const filled = (v: unknown) => v != null && String(v).trim() !== '';
+  if (filled(description) || filled(manufacturerInfo)) return true;
+  // A custom detail typed as "Availability" is still the availability field, not a detail.
+  return Object.entries(specs ?? {}).some(([key, value]) => structuredFieldFor(key)?.key !== 'availability' && filled(value));
+}
+
+/**
+ * The spec table a buyer reads: the full `specRows` once the product has details, otherwise only what is really stored (the
+ * availability) with none of the made-up warranty and manufacturer lines, so a product still being written up shows no fake facts.
+ */
+export function shownSpecRows(specs: Record<string, unknown> | null | undefined, description?: unknown, manufacturerInfo?: unknown): { detailed: boolean; rows: SpecRow[] } {
+  const detailed = hasDetailedSpecs(specs, description, manufacturerInfo);
+  const rows = specRows(specs);
+  return { detailed, rows: detailed ? rows : rows.filter((r) => r.key === 'availability') };
+}
+
 const PRICE_NAME = /\b(price|prices|mrp|dp|cost|rate|rates|tariff)\b|₹/i;
 const PRICE_VALUE = /₹|\b(rs|inr)\.?\s*\d|\/-|\b(mrp|dp|price)\b/i;
 
