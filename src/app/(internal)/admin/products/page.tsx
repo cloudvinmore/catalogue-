@@ -14,14 +14,14 @@ export const dynamic = 'force-dynamic';
 
 /**
  * Owner and catalogue editors (manage_products, which always comes with dealer price) get everything. Media-only people
- * (Graphics, Digital Marketing) get a price-free list, the photo editor and "Submit new product", which a Manager approves
- * before it is live (039): no import and no direct publishing.
+ * (Graphics, Digital Marketing) get a price-free list, the photo editor, "Submit new product" and the bulk sheet (051). All of
+ * it waits for a Manager before it is live (039): no direct publishing.
  */
 export default async function ProductsPage() {
   const profile = await requirePermission(MEDIA_ACCESS);
   const full = canAccess(profile, 'manage_products');
-  // The owner reaches Bulk import from the admin tabs (phones, tablets) and the sidebar (desktop); a catalogue editor only from here.
-  const showImport = full && profile.role !== 'super_admin';
+  // The owner reaches the bulk sheet from the admin tabs (phones, tablets) and the sidebar (desktop); everyone else only from here.
+  const showImport = profile.role !== 'super_admin';
   const rows = await loadProductRows(full);
 
   return (
@@ -43,7 +43,7 @@ export default async function ProductsPage() {
           ) : null}
           {showImport ? (
             <Link href="/admin/products/import" className={buttonVariants({ variant: 'outline' })}>
-              Bulk import
+              {full ? 'Bulk import / update' : 'Bulk submit'}
             </Link>
           ) : null}
           <Link href="/admin/products/new" className={buttonVariants()}>
@@ -67,9 +67,14 @@ export default async function ProductsPage() {
                 </Link>
               </>
             ) : (
-              <Link href="/admin/products/new" className={buttonVariants()}>
-                <Plus aria-hidden /> Submit new product
-              </Link>
+              <>
+                <Link href="/admin/products/new" className={buttonVariants()}>
+                  <Plus aria-hidden /> Submit new product
+                </Link>
+                <Link href="/admin/products/import" className={buttonVariants({ variant: 'outline' })}>
+                  <FileUp aria-hidden /> Bulk submit from Excel
+                </Link>
+              </>
             )
           }
         >

@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, useTransition } from 'react';
-import { ChevronDown, FileText, ImageOff, MessageCircle, Share2, ShoppingBag, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import { Ban, ChevronDown, FileText, ImageOff, MessageCircle, Share2, ShoppingBag, Trash2, X } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -12,6 +12,8 @@ import { logAndOpenWhatsApp, type EnquirySender } from '@/components/dealer/enqu
 import { QtyStepper } from '@/components/dealer/qty-stepper';
 import { RecentlySent, SentCard } from '@/components/dealer/sent-enquiries';
 import { cartPieces, removeCartLine, setCartQty, useCartLines, useHydrated } from '@/components/dealer/use-cart';
+import { OUT_OF_STOCK } from '@/lib/specs';
+import { cn } from '@/lib/utils';
 import { usePhotoShare, type HandedOff } from '@/components/dealer/use-photo-share';
 import { useJustSent, useSentEnquiries } from '@/components/dealer/use-sent';
 import { SETTLE } from '@/components/motion/presets';
@@ -46,10 +48,18 @@ async function listFiles(firm: string, lines: EnquiryLine[], photos: (File | nul
   return [await summaryCardFile(firm, lines, photos)];
 }
 
-/** Brand, finish dot and photo of each row, asked once per line. The saved cart itself holds none of them. */
+/**
+ * Brand, finish dot, photo and whether the product is now out of stock, asked once per line (and again on `refresh`, after the server
+ * refused a send). The saved cart itself holds none of them.
+ */
 function useRowDetails(lines: EnquiryLine[]) {
   const [details, setDetails] = useState<Record<string, DealerLineDetail | null>>({});
+  const [round, setRound] = useState(0);
   const asked = useRef(new Set<string>());
+  const refresh = useCallback(() => {
+    asked.current.clear();
+    setRound((n) => n + 1);
+  }, []);
   useEffect(() => {
     const missing = lines.filter((l) => !asked.current.has(lineKey(l)));
     if (!missing.length) return;
@@ -58,8 +68,8 @@ function useRowDetails(lines: EnquiryLine[]) {
     dealerCartDetails(missing.map(({ productId, variantId }) => ({ productId, variantId })))
       .then((res) => (res.ok ? setDetails((d) => ({ ...d, ...Object.fromEntries(missing.map((l, i) => [lineKey(l), res.data.lines[i]])) })) : forget()))
       .catch(forget);
-  }, [lines]);
-  return details;
+  }, [lines, round]);
+  return { details, refresh };
 }
 
 /** WhatsApp has the enquiry: take those lines out of the cart and keep a price-free record to bring them back from. */
@@ -77,7 +87,7 @@ function moveToSent({ id, recipientName, text, phone, lines }: HandedOff) {
 export function EnquiryList({ sender, isOwner }: Props) {
   const hydrated = useHydrated();
   const lines = useCartLines();
-  const details = useRowDetails(lines);
+  const { details, refresh: refreshStock } = useRowDetails(lines);
   const [pending, start] = useTransition();
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfFor, setPdfFor] = useState('');
@@ -104,11 +114,19 @@ export function EnquiryList({ sender, isOwner }: Props) {
     onSent: moveToSent,
   });
 
+  // A refused "Share with photos" reads the rows again too, so a product that went out of stock shows its flag.
+  useEffect(() => {
+    if (photo.error) refreshStock();
+  }, [photo.error, refreshStock]);
+
   const send = () =>
     start(async () => {
       setError(null);
       const sent = await logAndOpenWhatsApp(lines, sender);
-      if (!sent.ok) return setError(sent.error);
+      if (!sent.ok) {
+        refreshStock(); // the refusal may be "now out of stock": read the rows again so they are flagged
+        return setError(sent.error);
+      }
       photo.forget();
       moveToSent({ ...sent, lines });
     });
@@ -134,6 +152,9 @@ export function EnquiryList({ sender, isOwner }: Props) {
 
   const models = new Set(lines.map((l) => l.productId)).size;
   const pieces = cartPieces(lines);
+  // Products that went out of stock after they were added: they stay visible (flagged, with Remove) but the cart cannot be sent with them.
+  const soldOut = lines.filter((l) => details[lineKey(l)]?.outOfStock);
+  const blocked = soldOut.length > 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -187,10 +208,23 @@ export function EnquiryList({ sender, isOwner }: Props) {
         </EmptyState>
       ) : (
         <>
+          {/* A product that went out of stock after it was added: say so once, above the rows, and offer one tap to clear them. */}
+          {blocked ? (
+            <div role="alert" className="fade-in flex flex-wrap items-center gap-3 rounded-card border border-danger/30 bg-danger/[0.07] p-3 text-ink">
+              <Ban aria-hidden className="size-4 shrink-0 text-danger" strokeWidth={2.25} />
+              <p className="min-w-0 flex-1 basis-56 text-sm font-medium text-pretty">
+                {soldOut.length === 1 ? '1 item in your cart is now out of stock.' : `${soldOut.length} items in your cart are now out of stock.`} Remove {soldOut.length === 1 ? 'it' : 'them'} to send your enquiry.
+              </p>
+              <Button variant="outline" onClick={() => soldOut.forEach((l) => removeCartLine(lineKey(l)))}>
+                <Trash2 aria-hidden /> Remove out-of-stock {soldOut.length === 1 ? 'item' : 'items'}
+              </Button>
+            </div>
+          ) : null}
+
           <ul className="flex flex-col gap-3">
             <AnimatePresence initial={false}>
               {lines.map((l) => (
-                <m.li key={lineKey(l)} layout="position" exit={{ opacity: 0, x: -16 }} transition={SETTLE} className="flex gap-3 rounded-card border border-line bg-surface p-3 shadow-contact">
+                <m.li key={lineKey(l)} layout="position" exit={{ opacity: 0, x: -16 }} transition={SETTLE} className={cn('flex gap-3 rounded-card border bg-surface p-3 shadow-contact', details[lineKey(l)]?.outOfStock ? 'border-danger/30' : 'border-line')}>
                   <CartRow line={l} detail={details[lineKey(l)]} />
                 </m.li>
               ))}
@@ -240,17 +274,17 @@ export function EnquiryList({ sender, isOwner }: Props) {
               </a>
             ) : null}
             <div className="flex flex-col gap-2 sm:flex-row">
-              <Button size="lg" onClick={send} disabled={pending} className="sm:flex-1">
+              <Button size="lg" onClick={send} disabled={pending || blocked} className="sm:flex-1">
                 <MessageCircle aria-hidden /> {pending ? 'Sending…' : isOwner ? 'Send cart on WhatsApp' : 'Send cart to my owner'}
               </Button>
               {photo.supported ? (
-                <Button size="lg" variant="outline" onClick={() => (setError(null), void photo.share())} disabled={photo.busy} className="sm:flex-1">
+                <Button size="lg" variant="outline" onClick={() => (setError(null), void photo.share())} disabled={photo.busy || blocked} className="sm:flex-1">
                   <Share2 aria-hidden /> {photo.busy ? 'Preparing…' : photo.needsTap ? 'Share now' : 'Share with photos'}
                 </Button>
               ) : null}
             </div>
             <p role="status" className="text-center text-xs text-pretty text-muted">
-              {photo.needsTap ? `Ready. Tap Share now, then pick your ${isOwner ? 'salesperson’s' : 'owner’s'} chat.` : 'Price-free list · Opens WhatsApp ready to send'}
+              {blocked ? 'Remove the out-of-stock items to send your cart' : photo.needsTap ? `Ready. Tap Share now, then pick your ${isOwner ? 'salesperson’s' : 'owner’s'} chat.` : 'Price-free list · Opens WhatsApp ready to send'}
             </p>
           </div>
         </>
@@ -264,12 +298,13 @@ export function EnquiryList({ sender, isOwner }: Props) {
 
 function CartRow({ line: l, detail }: { line: EnquiryLine; detail: DealerLineDetail | null | undefined }) {
   const key = lineKey(l);
+  const soldOut = detail?.outOfStock === true;
   const colourQuery = l.variantId ? `?color=${encodeURIComponent(l.sku)}` : '';
   return (
     <>
       <Link href={`/dealer/products/${l.productId}${colourQuery}`} aria-hidden tabIndex={-1} className="press grid size-20 shrink-0 place-items-center overflow-hidden rounded-field bg-tint text-muted">
         {detail?.thumbUrl ? (
-          <img src={detail.thumbUrl} alt="" width={80} height={80} loading="lazy" className="fade-in size-full object-cover object-[50%_82%] outline-1 -outline-offset-1 outline-black/10" />
+          <img src={detail.thumbUrl} alt="" width={80} height={80} loading="lazy" className={cn('fade-in size-full object-cover object-[50%_82%] outline-1 -outline-offset-1 outline-black/10', soldOut && 'opacity-80 grayscale-[55%]')} />
         ) : (
           <ImageOff className="size-5" strokeWidth={1.5} aria-hidden />
         )}
@@ -294,9 +329,22 @@ function CartRow({ line: l, detail }: { line: EnquiryLine; detail: DealerLineDet
             <X className="size-4" aria-hidden />
           </button>
         </div>
-        <div className="flex justify-end">
-          <QtyStepper qty={l.qty} name={l.name} onChange={(n) => setCartQty(key, n)} />
-        </div>
+        {soldOut ? (
+          // No quantity to change: the line can only be removed.
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-danger/30 bg-danger/[0.07] px-2.5 py-1 text-xs font-semibold text-danger">
+              <Ban aria-hidden className="size-3.5 shrink-0" strokeWidth={2.25} />
+              {OUT_OF_STOCK}
+            </span>
+            <Button variant="outline" onClick={() => removeCartLine(key)} aria-label={`Remove ${l.name} from your cart`}>
+              <Trash2 aria-hidden /> Remove
+            </Button>
+          </div>
+        ) : (
+          <div className="flex justify-end">
+            <QtyStepper qty={l.qty} name={l.name} onChange={(n) => setCartQty(key, n)} />
+          </div>
+        )}
       </div>
     </>
   );

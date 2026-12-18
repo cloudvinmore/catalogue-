@@ -48,7 +48,7 @@ const manage: Action[] = [
   { href: '/pending', label: 'Pending', icon: Inbox, cap: 'pending' },
   { href: '/admin/leads', label: 'Expo leads', icon: ArrowRightFromLine, cap: 'leads' },
   { href: '/admin/products', label: 'Products', icon: Boxes, cap: 'manageMedia' },
-  { href: '/admin/products/import', label: 'Bulk import', icon: FileUp, cap: 'manageProducts' },
+  { href: '/admin/products/import', label: 'Bulk import / update', icon: FileUp, cap: 'manageMedia' },
   { href: '/admin/products/banners', label: 'Home banners', icon: ImageIcon, cap: 'manageMedia' },
   { href: '/admin/qr-studio', label: 'QR stickers', icon: QrCode, cap: 'qrStudio' },
   { href: '/admin/employees', label: 'Staff', icon: Users, cap: 'manageEmployees' },

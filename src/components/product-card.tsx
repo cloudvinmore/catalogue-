@@ -43,12 +43,15 @@ export function ProductCard({
       )}
     >
       <div className="@container relative">
-        <ShortlistToggle
-          variant="card"
-          item={{ id: card.id, sku_code: card.sku_code, name: card.name, brand: card.brand, heroUrl: card.heroUrl }}
-          // On a narrow tile the button keeps just its icon, so it never covers the brand badge.
-          className={cn('absolute top-2.5 right-2.5 z-20', showBrand && '@max-[13rem]:w-7 @max-[13rem]:px-0 @max-[13rem]:after:-inset-x-2 @max-[13rem]:max-md:w-8 @max-[13rem]:max-md:after:-inset-x-1.5 @max-[13rem]:[&>span]:hidden')}
-        />
+        {/* Out of stock: a product can be looked at but not shortlisted (the server refuses it in a quote too). */}
+        {soldOut ? null : (
+          <ShortlistToggle
+            variant="card"
+            item={{ id: card.id, sku_code: card.sku_code, name: card.name, brand: card.brand, heroUrl: card.heroUrl }}
+            // On a narrow tile the button keeps just its icon, so it never covers the brand badge.
+            className={cn('absolute top-2.5 right-2.5 z-20', showBrand && '@max-[13rem]:w-7 @max-[13rem]:px-0 @max-[13rem]:after:-inset-x-2 @max-[13rem]:max-md:w-8 @max-[13rem]:max-md:after:-inset-x-1.5 @max-[13rem]:[&>span]:hidden')}
+          />
+        )}
         <Link
           href={`/products/${card.id}`}
           data-cursor="view"
@@ -72,7 +75,7 @@ export function ProductCard({
                 <ImageOff className="size-6" strokeWidth={1.5} aria-label="No photo yet" />
               </span>
             )}
-            {/* Out of stock: a faint veil and the badge dead centre, clear of every corner mark. Before the forensic mark, which then sits on top of it. */}
+            {/* Out of stock: a faint veil and the crimson badge dead centre, clear of every corner mark. Before the forensic mark, which then sits on top of it. */}
             {soldOut ? <OutOfStockCardOverlay /> : null}
             {/* Everyone but the owner: the forensic mark over the photo, and where the tile is wide enough, the reference at the bottom right. */}
             {card.ref ? <PhotoMark className={soldOut ? 'z-10' : undefined} /> : null}

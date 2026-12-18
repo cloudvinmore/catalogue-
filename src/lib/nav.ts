@@ -120,7 +120,7 @@ export function manageNav(profile: NavProfile): NavItem[] {
   return [
     { href: '/admin/scoreboard', label: 'Scoreboard & Audit', icon: 'scoreboard', prefixes: ['/admin/scoreboard'] },
     { href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products'], exclude: ['/admin/products/import'] },
-    { href: '/admin/products/import', label: 'Bulk import', icon: 'import', prefixes: ['/admin/products/import'] },
+    { href: '/admin/products/import', label: 'Bulk import / update', icon: 'import', prefixes: ['/admin/products/import'] },
     { href: '/admin/leads', label: 'Expo leads', icon: 'leads', prefixes: ['/admin/leads'] },
     { href: '/admin/qr-studio', label: 'QR stickers', icon: 'qr', prefixes: ['/admin/qr-studio'] },
     { href: '/admin/employees', label: 'Staff', icon: 'staff', prefixes: ['/admin/employees'] },
@@ -166,7 +166,7 @@ export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Per
   { prefix: '/customers', need: 'manage_customers' },
   { prefix: '/orders', need: 'create_orders' },
   { prefix: '/complaints', need: 'manage_customers' },
-  { prefix: '/admin/products/import', need: 'manage_products' },
+  { prefix: '/admin/products/import', need: MEDIA_ACCESS },
   { prefix: '/admin/products', need: MEDIA_ACCESS },
   { prefix: '/admin/qr-studio', need: MEDIA_ACCESS },
   { prefix: '/admin/staff-media', need: 'staff-photos' },

@@ -8,7 +8,7 @@ const OWNER_LINKS = [
   { href: '/admin/scoreboard', label: 'Scoreboard & Audit', exact: false },
   { href: '/pending', label: 'Pending', exact: false },
   { href: '/admin/products', label: 'Products', exact: false },
-  { href: '/admin/products/import', label: 'Bulk import', exact: true },
+  { href: '/admin/products/import', label: 'Bulk import / update', exact: true },
   { href: '/admin/products/banners', label: 'Home banners', exact: false },
   { href: '/admin/qr-studio', label: 'QR stickers', exact: false },
   { href: '/admin/leads', label: 'Expo leads', exact: false },

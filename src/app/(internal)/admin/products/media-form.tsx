@@ -13,7 +13,7 @@ import { presetByName } from '@/lib/color-presets';
 import { suggestColourSku } from '@/lib/sku-suggest';
 import { useBusyLabel } from '@/lib/use-slow-status';
 import { addProductColour, confirmProductMedia, discardUploads, saveProductMedia, saveProductPhotos } from './actions';
-import { SENT_FOR_APPROVAL } from './approval-copy';
+import { SENT_FOR_APPROVAL, WAITING_FOR_PRICE } from './approval-copy';
 import { ActionBar, CancelButton } from './action-bar';
 import { ColourCard, PresetRow } from './colour-card';
 import { CoreFields, DetailFields, EntryPanel, EntrySection, TagsField, type Details } from './details-fields';
@@ -124,7 +124,8 @@ export function MediaForm({
         if (then) {
           const moved = await confirmProductMedia(productId);
           if (!moved.ok) return setError(moved.error);
-          showFlash(then.done);
+          // A draft that came without a price (a bulk sheet, 051) goes to a Manager to price first, then to approval.
+          showFlash(moved.data?.status === 'PENDING_PRICING' ? WAITING_FOR_PRICE : then.done);
           refreshPendingCounts();
           if (approval) {
             router.push('/pending?tab=mine');

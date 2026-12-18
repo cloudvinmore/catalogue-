@@ -688,3 +688,15 @@ Run after 049, and deploy the matching app code straight afterwards. Re-run afte
 | `ops_assign_pickup` | a picked person must pass `app.handles_return_pickup` |
 | `ops_my_assigned_pickups()` | new: the caller's open PICKUP tasks (`task_id`, `complaint_id`, `token_no`, `firm_name`, `city`, `address`, `dealer_phone`, `item_label`, `vehicle_no`, `assigned_at`). No code, no amount |
 | `ops_record_credit_note` | also refuses `Rs` / `INR` directly before digits, a value that is only a decimal number, and `<digits>/-` |
+
+## 051_bulk_product_drafts_for_media.sql
+
+Run after 050, as one query, and before deploying the matching app code. Re-run after 018 or 039. `001` carries the `051:schema` block and `002` the `051:access` block, verbatim.
+
+| Object | Change |
+| --- | --- |
+| `products_prices_vs_status` (constraint) | now `(mrp_price > 0 and dp_price > 0) or (publish_status in ('PENDING_MEDIA','PENDING_PRICING','CHANGES_REQUESTED') and not is_active)`: a hidden draft waiting for photos may carry 0 prices. A live or approval-pending row still needs both above 0 |
+| `bulk_submit_product_drafts(p_products jsonb) returns jsonb` | new, `security definer`, `authenticated` only (anon and public revoked). Needs `auth.uid()` and `app.can_work_product_media()`. 1 to 100 new products per call, each in its own sub-transaction: `{ created, failed, results: [{ sku, ok, id } or { sku, ok: false, error }] }`. Validates with `app.assert_product_details`, `app.assert_product_tags`, SKU / colour SKU patterns, 1 to 30 colours, at most one main colour, GST 0 to 28, optional MRP + DP together (`app.assert_product_prices`), else both stored as 0. Always inserts `is_active = false`, `publish_status = 'PENDING_MEDIA'`, `submitted_by = auth.uid()`, variants with `images = '{}'`. An existing SKU or colour SKU is refused (`23505`). Cannot publish or touch a live row; the 039 triggers still judge each insert |
+| `confirm_product_media(uuid)` | 039 body with one change: photos on a draft without prices go to `PENDING_PRICING` (hidden, a Manager prices it on To Price) instead of raising; with prices, a caller who needs approval lands on `PENDING_APPROVAL`, anyone else on `PUBLISHED` (active). Nobody who needs approval can reach `PUBLISHED` through it |
+
+Check row at the end of the file: `bulk_drafts_function_expect_1`, `hidden_media_drafts_may_carry_0_price_expect_true`, `confirm_routes_unpriced_to_pricing_expect_true`, `anon_can_run_expect_false`, `authenticated_can_run_expect_true`, `approval_guard_triggers_expect_2`.

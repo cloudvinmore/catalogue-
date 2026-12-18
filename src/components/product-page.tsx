@@ -47,7 +47,9 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
   };
   // Last check at the client boundary: price-free viewers get no price key at all, MRP-only viewers no DP key.
   const showcase = guardPricePayload(showcaseProps, payloadAccess(viewer), 'showcase');
-  const quote = await quoteTargetFor(viewer, detail.id);
+  // An out-of-stock product is for reference only: no quote target, so no Add to quote (and no draft read) on this page.
+  const soldOut = isOutOfStock(detail.specs.availability);
+  const quote = soldOut ? undefined : await quoteTargetFor(viewer, detail.id);
   // Everyone but the owner (Present mode included): `ref` is set by the catalogue read for exactly those logins.
   const ref = detail.ref ?? '';
   const marked = ref !== '';
@@ -74,7 +76,7 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
         product={showcase}
         initialSku={initialSku}
         mode={mode}
-        outOfStock={isOutOfStock(detail.specs.availability)}
+        outOfStock={soldOut}
         {...(quote ? { quote } : {})}
         {...(presenting ? { presenting } : {})}
         {...(marked

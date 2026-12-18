@@ -3,10 +3,13 @@
 import { removeMedia } from '@/lib/storage-urls';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { MEDIA_ACCESS } from '@/lib/auth/permissions';
+import { MEDIA_ACCESS, canAccess, type PermissionSet } from '@/lib/auth/permissions';
 import { authorizePermission } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
-import { PRODUCT_IMAGES_BUCKET, getProductSubmission, type ProductSubmission } from '@/lib/products';
+import { exportRows, countPlan, sheetProductsSchema, type BulkAccess, type PlanCounts, type PlanItem, type UpsertProduct } from '@/lib/bulk-products';
+import { applyDrafts, applyRequests, applyUpserts, loadExportProducts, planAll, type Failure } from '@/lib/bulk-products-server';
+import { assertPriceFree } from '@/lib/price-guard';
+import { PRODUCT_IMAGES_BUCKET, getProductForMedia, getProductSubmission, type ProductSubmission } from '@/lib/products';
 import {
   approveSubmissionSchema,
   approveUpdateSchema,
@@ -339,15 +342,18 @@ export async function rejectUpdateRequest(input: unknown): Promise<ActionResult>
  * Photos are on a product a manager already priced: from a Manager or the owner it goes live, from anyone else it now waits
  * for one of them (the database decides, after checking the photo and the prices).
  */
-export async function confirmProductMedia(id: string): Promise<ActionResult> {
+export async function confirmProductMedia(id: string): Promise<ActionResult<{ status: PublishStatus | null }>> {
   const auth = await authorizePermission(MEDIA_ACCESS);
   if (!auth.ok) return auth;
   if (!uuid.safeParse(id).success) return { ok: false, error: 'Unknown product.' };
   const supabase = await createClient();
   const { error } = await supabase.rpc('confirm_product_media', { p_product_id: id });
   if (error) return { ok: false, error: rpcMessage(error, 'The product was not added to the catalogue.') };
+  // Where it went (051): a draft with no price waits for a Manager to price it, a priced one waits for approval. Read through
+  // the price-free function, so the answer carries a status and never a price.
+  const after = await getProductForMedia(id).catch(() => null);
   refresh(id);
-  return { ok: true };
+  return { ok: true, data: { status: (after?.publish_status as PublishStatus | undefined) ?? null } };
 }
 
 const HANDLED = 'Someone else has already handled this product. Reload the page.';
@@ -415,26 +421,167 @@ export async function discardUploads(paths: string[]): Promise<ActionResult> {
   return { ok: true };
 }
 
-const importBatch = z.array(productSchema).min(1).max(100);
+/* ------------------------------------------------------------------------------------------------------------------ */
+/* Bulk sheet: download, preview, submit for approval, bulk update (migration 051)                                        */
+/* ------------------------------------------------------------------------------------------------------------------ */
 
-export async function importProducts(input: unknown): Promise<ActionResult<{ products: number; variants: number }>> {
+/*
+ * One sheet, two kinds of person. `full` (manage_products: a Manager or the owner) reads and writes prices and saves through
+ * admin_upsert_products. `media` (Digital Marketing, Graphics) reads through the price-free views only, never sees a live price,
+ * and writes only what the approval gate (039) allows: new products as hidden drafts (bulk_submit_product_drafts) and changes to
+ * live products as change requests (submit_product_update_request). The access is decided here from the session's flags, never
+ * from anything the browser sends, and the browser sends structured rows that are planned again here against the live rows.
+ */
+
+const accessOf = (profile: { permissions: PermissionSet }): BulkAccess => (canAccess(profile, 'manage_products') ? 'full' : 'media');
+
+const SHEET_PROBLEM = 'The sheet rows are not valid. Choose the file again.';
+
+export type BulkExport = { access: BulkAccess; rows: Record<string, string | number>[] };
+
+/** The catalogue as a sheet the person can edit and upload again. A `media` sheet has no price column filled or even named in its rows. */
+export async function exportProductsForBulkEdit(): Promise<ActionResult<BulkExport>> {
+  const auth = await authorizePermission(MEDIA_ACCESS);
+  if (!auth.ok) return auth;
+  const access = accessOf(auth.profile);
+  try {
+    const rows = exportRows(await loadExportProducts(access), access);
+    return { ok: true, data: { access, rows: access === 'media' ? assertPriceFree(rows, 'bulk export') : rows } };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error && !/price/i.test(e.message) ? e.message : 'The products could not be exported.' };
+  }
+}
+
+export type BulkPreview = { access: BulkAccess; items: PlanItem[]; counts: PlanCounts };
+
+/** What each product of the sheet would do, judged against the live rows. Writes nothing. */
+export async function previewBulkProductSheet(input: unknown): Promise<ActionResult<BulkPreview>> {
+  const auth = await authorizePermission(MEDIA_ACCESS);
+  if (!auth.ok) return auth;
+  const parsed = sheetProductsSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: SHEET_PROBLEM };
+  const access = accessOf(auth.profile);
+  try {
+    const items = (await planAll(access, parsed.data)).map((o) => o.item);
+    return { ok: true, data: { access, items: access === 'media' ? assertPriceFree(items, 'bulk preview') : items, counts: countPlan(items) } };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error && !/price/i.test(e.message) ? e.message : 'The sheet could not be checked.' };
+  }
+}
+
+export type BulkApplyResult = { created: number; updated: number; requested: number; unchanged: number; failed: Failure[] };
+
+/** A Manager or the owner: new SKUs become hidden products waiting for photos (never live without one); the rest merge field by field. */
+export async function bulkUpdateProducts(input: unknown): Promise<ActionResult<BulkApplyResult>> {
   const auth = await authorizePermission('manage_products');
   if (!auth.ok) return auth;
+  const parsed = sheetProductsSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: SHEET_PROBLEM };
 
-  const parsed = importBatch.safeParse(input);
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    return { ok: false, error: `Row data is invalid (${issue?.path.join('.')}: ${issue?.message}). Re-check the file.` };
+  try {
+    const outcomes = await planAll('full', parsed.data);
+    const failed: Failure[] = [];
+    const upserts: UpsertProduct[] = [];
+    const kindOf = new Map<string, string>();
+    let unchanged = 0;
+    for (const o of outcomes) {
+      if (o.item.kind === 'error') failed.push({ sku: o.item.sku, reason: o.item.error ?? 'This product was not saved.' });
+      else if (!o.write || o.item.kind === 'unchanged') unchanged += 1;
+      else if (o.write.kind === 'upsert') {
+        upserts.push(o.write.product);
+        kindOf.set(o.item.sku, o.item.kind);
+      }
+    }
+    const done = await applyUpserts(upserts);
+    failed.push(...done.failed);
+    if (done.saved.length) refresh();
+    return {
+      ok: true,
+      data: {
+        created: done.saved.filter((s) => kindOf.get(s) === 'new').length,
+        updated: done.saved.filter((s) => kindOf.get(s) === 'update').length,
+        requested: 0,
+        unchanged,
+        failed,
+      },
+    };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : 'The sheet could not be saved.' };
   }
+}
 
+/** Digital Marketing and Graphics: nothing here goes live. New products are hidden drafts, changes to live ones are requests. */
+export async function bulkSubmitForApproval(input: unknown, note: unknown): Promise<ActionResult<BulkApplyResult>> {
+  const auth = await authorizePermission(MEDIA_ACCESS);
+  if (!auth.ok) return auth;
+  if (accessOf(auth.profile) === 'full') return { ok: false, error: 'Managers and the owner use Bulk import & update.' };
+  const parsed = sheetProductsSchema.safeParse(input);
+  const text = z.string().trim().max(500, 'At most 500 characters').default('').safeParse(note ?? '');
+  if (!parsed.success || !text.success) return { ok: false, error: text.success ? SHEET_PROBLEM : text.error.issues[0]?.message ?? SHEET_PROBLEM };
+
+  try {
+    const outcomes = await planAll('media', parsed.data);
+    const failed: Failure[] = [];
+    const drafts: Extract<(typeof outcomes)[number]['write'], { kind: 'draft' }>['product'][] = [];
+    const requests: { sku: string; productId: string; changes: object }[] = [];
+    let unchanged = 0;
+    for (const o of outcomes) {
+      if (o.item.kind === 'error') failed.push({ sku: o.item.sku, reason: o.item.error ?? 'This product was not sent.' });
+      else if (!o.write || o.item.kind === 'unchanged') unchanged += 1;
+      else if (o.write.kind === 'draft') drafts.push(o.write.product);
+      else if (o.write.kind === 'request') requests.push({ sku: o.item.sku, productId: o.write.productId, changes: o.write.changes });
+    }
+    const [made, asked] = [await applyDrafts(drafts), await applyRequests(requests, text.data)];
+    failed.push(...made.failed, ...asked.failed);
+    if (made.saved.length || asked.saved.length) refresh();
+    return { ok: true, data: { created: made.saved.length, updated: 0, requested: asked.saved.length, unchanged, failed } };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : 'The sheet could not be sent.' };
+  }
+}
+
+/* ---- approve many at once (Pending, Product Approvals) ---- */
+
+const bulkApprovalSchema = z
+  .array(
+    z.discriminatedUnion('kind', [
+      z.strictObject({ kind: z.literal('product'), id: uuid, seen: z.string().min(1).max(40), sku: z.string().max(60), name: z.string().max(200) }),
+      z.strictObject({ kind: z.literal('update'), id: uuid, sku: z.string().max(60), name: z.string().max(200) }),
+    ]),
+  )
+  .min(1, 'Select at least one item')
+  .max(100, 'Approve at most 100 items at a time');
+
+export type BulkApproval = { approved: number; failed: { key: string; sku: string; name: string; reason: string }[] };
+
+/**
+ * A Manager or the owner approves the ticked items. Each goes through the same function as a single approval, on the caller's own
+ * session: a new product only while it is still the version the reviewer saw (`seen`), a change request as it was filed. One that
+ * cannot be approved stays in the queue with its reason; the rest are published.
+ */
+export async function bulkApproveProducts(input: unknown): Promise<ActionResult<BulkApproval>> {
+  const auth = await authorizePermission('manage_products');
+  if (!auth.ok) return auth;
+  const parsed = bulkApprovalSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the selection.' };
+
+  const items = [...new Map(parsed.data.map((i) => [i.id, i])).values()];
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc('admin_upsert_products', {
-    p_products: parsed.data.map(toRpcProduct),
-    p_prune_variants: false,
-  });
-  if (error) return { ok: false, error: friendlyDbError(error.message) };
+  const failed: BulkApproval['failed'] = [];
+  let approved = 0;
 
-  refresh();
-  const result = data as { products: number; variants: number };
-  return { ok: true, data: { products: result.products, variants: result.variants } };
+  const approve = async (item: (typeof items)[number]) => {
+    const { error } =
+      item.kind === 'product'
+        ? await supabase.rpc('approve_product_submission', { p_product_id: item.id, p_seen: item.seen, p_edits: null })
+        : await supabase.rpc('approve_product_update_request', { p_request_id: item.id, p_overrides: null });
+    if (!error) return void (approved += 1);
+    const friendly = friendlyDbError(error.message);
+    failed.push({ key: item.id, sku: item.sku, name: item.name, reason: rpcMessage(error, friendly !== error.message ? friendly : 'It was not approved. Open it to see why.') });
+  };
+  // A few at a time: each approval is its own transaction, and the database serialises them anyway.
+  for (let i = 0; i < items.length; i += 4) await Promise.all(items.slice(i, i + 4).map(approve));
+
+  if (approved) refresh();
+  return { ok: true, data: { approved, failed } };
 }

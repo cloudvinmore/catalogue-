@@ -15,6 +15,12 @@ export function formatINR(value: number | string | null | undefined, opts?: { wh
 /** Whole rupees when there are no paise, otherwise 2 decimals. */
 export const formatRupees = (n: number) => formatINR(n, { whole: Number.isInteger(n) });
 
+/**
+ * DP + GST above MRP: the dealer price, tax added, is higher than the shelf price. Shown as "Check margin" on approvals and the
+ * bulk sheet; a flag, never a block (a clearance line may be sold on purpose).
+ */
+export const marginIsNegative = (dp: number, mrp: number, gst: number) => dp * (1 + gst / 100) > mrp + 0.005;
+
 /** Plain-text amount for PDFs (the built-in PDF fonts have no rupee glyph): "Rs. 1,23,456.00". */
 export function formatRsPlain(value: number): string {
   return `Rs. ${new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)}`;

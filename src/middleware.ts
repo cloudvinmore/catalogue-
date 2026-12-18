@@ -39,8 +39,9 @@ const PUBLIC_APP_FILES = ['/manifest.webmanifest', '/owner/manifest.webmanifest'
  */
 type Gate = { prefix: string; roles: readonly string[]; permission?: readonly Permission[] };
 const ROLE_GATES: Gate[] = [
-  // Bulk import stays manage_products; the rest of /admin/products also admits manage_media (who submit for approval, 039).
-  { prefix: '/admin/products/import', roles: ['super_admin'], permission: ['manage_products'] },
+  // Bulk import / update admits media rights too (051): a Manager writes directly, Digital Marketing sends drafts and change
+  // requests that a Manager approves (039). The page and every action check the flags again.
+  { prefix: '/admin/products/import', roles: ['super_admin'], permission: MEDIA_ACCESS },
   { prefix: '/admin/products', roles: ['super_admin'], permission: MEDIA_ACCESS },
   { prefix: '/admin/qr-studio', roles: ['super_admin'], permission: MEDIA_ACCESS },
   // Staff portraits and card details (023): anyone with media rights, and the owner. Every other /admin/* page below stays the owner's.

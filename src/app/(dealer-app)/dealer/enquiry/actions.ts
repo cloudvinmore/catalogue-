@@ -2,12 +2,11 @@
 
 import { z } from 'zod';
 import { authorizeDealer } from '@/lib/auth/session';
-import { dealerLineDetails, dealerLinePhotos, type DealerLineDetail } from '@/lib/dealer/catalogue';
+import { dealerLineDetails, dealerLinePhotos, dealerOutOfStockIds, type DealerLineDetail } from '@/lib/dealer/catalogue';
 import { MAX_ENQUIRY_LINES, MAX_ENQUIRY_QTY } from '@/lib/dealer/enquiry-storage';
 import { SHARE_MAX_PHOTOS } from '@/lib/dealer/share-files';
 import { authorizeDealerViewer } from '@/lib/dealer/viewer';
 import { rateLimit } from '@/lib/rate-limit';
-import { isOutOfStock } from '@/lib/specs';
 import { createClient } from '@/lib/supabase/server';
 import type { ActionResult } from '@/lib/utils';
 
@@ -28,8 +27,11 @@ export type EnquirySent = {
   target: 'SALESPERSON' | 'DEALER_OWNER';
   name: string | null;
   phone: string;
-  items: { name: string; sku: string; colour: string | null; qty: number; outOfStock?: true }[];
+  items: { name: string; sku: string; colour: string | null; qty: number }[];
 };
+
+/** Said when a cart still holds a product that has gone out of stock since it was added. */
+const OUT_OF_STOCK_IN_CART = 'Some items in your cart are now out of stock. Remove them to send your enquiry.';
 
 /**
  * Logs the enquiry (the database checks every line against this firm's own catalogue and picks the recipient), then hands
@@ -42,6 +44,15 @@ export async function sendDealerEnquiry(input: z.input<typeof Items>): Promise<A
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   if (!rateLimit(`dealer-enquiry:${auth.profile.id}`, 20, 60_000).ok) return { ok: false, error: 'Too many enquiries. Wait a minute.' };
 
+  // An out-of-stock product cannot be enquired about (the product page offers no cart, and a cart saved before it went out of stock
+  // is refused here). Read from the dealer view on this login's session; if the read fails the enquiry is not sent either.
+  try {
+    if ((await dealerOutOfStockIds(parsed.data.map((l) => l.productId))).size > 0) return { ok: false, error: OUT_OF_STOCK_IN_CART };
+  } catch (e) {
+    console.error('[dealer enquiry] stock check', e instanceof Error ? e.message : e);
+    return { ok: false, error: 'Could not send that. Try again.' };
+  }
+
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('log_dealer_enquiry', {
     p_items: parsed.data.map((l) => ({ product_id: l.productId, variant_id: l.variantId, qty: l.qty })),
@@ -52,13 +63,7 @@ export async function sendDealerEnquiry(input: z.input<typeof Items>): Promise<A
     return { ok: false, error: 'Could not send that. Try again.' };
   }
   const r = data as { id: string; target: EnquirySent['target']; name: string | null; phone: string; items: { product_id: string; name: string; sku: string; colour: string | null; qty: number }[] };
-  // Stock state for the message, from the dealer view (no price column). The enquiry is already logged: a failed read only drops the note.
-  const { data: stock } = await supabase
-    .from('dealer_products')
-    .select('id, availability:specs->>availability')
-    .in('id', [...new Set(r.items.map((i) => i.product_id))]);
-  const soldOut = new Set(((stock ?? []) as { id: string; availability: string | null }[]).filter((p) => isOutOfStock(p.availability)).map((p) => p.id));
-  const items = r.items.map((i) => ({ name: i.name, sku: i.sku, colour: i.colour, qty: i.qty, ...(soldOut.has(i.product_id) ? { outOfStock: true as const } : {}) }));
+  const items = r.items.map((i) => ({ name: i.name, sku: i.sku, colour: i.colour, qty: i.qty }));
   return { ok: true, data: { id: r.id, target: r.target, name: r.name, phone: r.phone, items } };
 }
 

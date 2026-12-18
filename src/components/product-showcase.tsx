@@ -27,9 +27,9 @@ type Props = {
   quote?: QuoteTarget;
   /** Present mode: product and colour codes stay off the screen. */
   presenting?: boolean;
-  /** `specs.availability` is "Out of stock": sharp photos, a badge on them (and full screen) and a notice under the title. Every action stays. */
+  /** `specs.availability` is "Out of stock": sharp photos, a badge on them (and full screen) and a notice under the title. No shortlist, no Add to quote; a screen that passes its own `actions` leaves them out itself. */
   outOfStock?: boolean;
-  /** The second half of that notice, where the default (staff can quote or enquire) is wrong: the dealer portal enquires only. `null` leaves only "Currently out of stock". */
+  /** The second half of that notice, where the default (staff: no shortlist or quotation) is wrong: the dealer portal says "enquiry". `null` leaves only "Currently out of stock". */
   outOfStockNote?: string | null;
   /** Replaces the shortlist, quote and edit row (the dealer portal has none of them). */
   actions?: ReactNode;
@@ -91,7 +91,7 @@ export function ProductShowcase({ product, initialSku, mode, quote, presenting =
               {presenting ? formatBrandLabel(product.brand) : `${formatBrandLabel(product.brand)} · ${sku}`}
             </p>
             <h1 className="font-display text-3xl leading-[1.02] font-bold tracking-[-0.03em] text-ink sm:text-4xl">{product.name}</h1>
-            {/* Facing a customer there is no quote button to point at, so only the status shows. */}
+            {/* Facing a customer only the status shows: no staff wording about shortlists or quotations. */}
             {outOfStock ? <OutOfStockNotice note={presenting ? null : (outOfStockNote ?? OUT_OF_STOCK_NOTE)} className="mt-1 self-start" /> : null}
           </div>
 
@@ -137,18 +137,21 @@ export function ProductShowcase({ product, initialSku, mode, quote, presenting =
               actions
             ) : (
               <>
-                <ShortlistToggle
-                  variant="button"
-                  item={{
-                    id: product.id,
-                    sku_code: product.sku_code,
-                    name: product.name,
-                    brand: product.brand,
-                    heroUrl: (product.variants.find((v) => v.is_hero && v.images.length) ?? product.variants.find((v) => v.images.length))?.images[0] ?? null,
-                    variantId: active?.id,
-                  }}
-                />
-                {quote && active ? <AddToQuote key={active.id} target={quote} variantId={active.id} /> : null}
+                {/* Out of stock: nothing to shortlist or quote. Only the editors' Edit product link stays, so availability can be changed from here. */}
+                {outOfStock ? null : (
+                  <ShortlistToggle
+                    variant="button"
+                    item={{
+                      id: product.id,
+                      sku_code: product.sku_code,
+                      name: product.name,
+                      brand: product.brand,
+                      heroUrl: (product.variants.find((v) => v.is_hero && v.images.length) ?? product.variants.find((v) => v.images.length))?.images[0] ?? null,
+                      variantId: active?.id,
+                    }}
+                  />
+                )}
+                {!outOfStock && quote && active ? <AddToQuote key={active.id} target={quote} variantId={active.id} /> : null}
                 {mode === 'admin' ? (
                   <Link href={`/admin/products/${product.id}`} className={buttonVariants({ variant: 'ghost', size: 'lg' })}>
                     <Pencil /> Edit product

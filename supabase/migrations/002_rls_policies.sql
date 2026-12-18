@@ -2529,3 +2529,10 @@ grant execute on function public.ops_my_assigned_pickups() to authenticated;
 revoke all on function public.ops_record_credit_note(uuid, text) from public, anon;
 grant execute on function public.ops_record_credit_note(uuid, text) to authenticated;
 -- <<< 050:access
+
+-- >>> 051:access
+revoke all on function public.bulk_submit_product_drafts(jsonb) from public, anon;
+grant execute on function public.bulk_submit_product_drafts(jsonb) to authenticated;
+revoke all on function public.confirm_product_media(uuid) from public, anon;
+grant execute on function public.confirm_product_media(uuid) to authenticated;
+-- <<< 051:access

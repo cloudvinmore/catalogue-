@@ -34,6 +34,7 @@ import {
 } from '@/lib/orders-shared';
 import type { AddItemInput, OrderOp } from '@/lib/validation/order';
 import { addItemSchema } from '@/lib/validation/order';
+import { isOutOfStock } from '@/lib/specs';
 import type { SessionProfile } from '@/lib/types';
 
 /*
@@ -50,6 +51,9 @@ export class OrderError extends Error {
     super(message);
   }
 }
+
+/** Said when a quote line is refused because the product's `specs.availability` is "Out of stock". */
+export const OUT_OF_STOCK_QUOTE = 'This product is out of stock and cannot be added to a quote.';
 
 type Sb = Awaited<ReturnType<typeof createClient>>;
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -224,8 +228,8 @@ export async function addItemToDraft(viewer: Viewer, raw: AddItemInput): Promise
   // DP orders read the base table (needs view_dp); MRP orders read products_mrp, which has no dp_price column at all.
   const productQuery =
     tier === 'DP'
-      ? supabase.from('products').select('id, sku_code, name, gst_rate, is_active, mrp_price, dp_price')
-      : supabase.from('products_mrp').select('id, sku_code, name, gst_rate, is_active, mrp_price');
+      ? supabase.from('products').select('id, sku_code, name, gst_rate, is_active, mrp_price, dp_price, availability:specs->>availability')
+      : supabase.from('products_mrp').select('id, sku_code, name, gst_rate, is_active, mrp_price, availability:specs->>availability');
   // The open draft only needs the customer, so it is looked up in the same round trip as the product and colour.
   const [{ data: product }, { data: variant }, found] = await Promise.all([
     productQuery.eq('id', input.product_id).eq('is_active', true).maybeSingle(),
@@ -235,6 +239,9 @@ export async function addItemToDraft(viewer: Viewer, raw: AddItemInput): Promise
   if (!product || !variant) throw new OrderError('That product or colour is not available.', 404);
   const p = product as unknown as Row;
   const v = variant as unknown as Row;
+  // An out-of-stock product is for reference only (`specs.availability`, the same test as the catalogue). The product page offers no
+  // Add to quote for it, and every other way in (shortlist quote, repeat, the JSON route) ends here.
+  if (isOutOfStock(p.availability)) throw new OrderError(OUT_OF_STOCK_QUOTE, 409);
 
   const base = round2((tier === 'DP' ? num(p.dp_price) : num(p.mrp_price)) + num(v.price_delta));
   if (!(base >= 0)) throw new OrderError('This product has no price yet.', 409);

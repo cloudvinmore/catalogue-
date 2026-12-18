@@ -46,7 +46,7 @@ export function AvailabilityCard({ productId, initial }: { productId: string; in
             </h2>
             <p id="out-of-stock-note" className="mt-1 text-sm text-pretty text-muted">
               {out
-                ? 'Labelled out of stock for staff and dealers, and left out of the kiosk. It can still be quoted and enquired about.'
+                ? 'Labelled out of stock for staff and dealers, and left out of the kiosk. Shortlist, quotations and dealer enquiries are switched off while it is out of stock.'
                 : value
                   ? `Now ${value}. Switch on to label it out of stock for staff and dealers and leave it out of the kiosk.`
                   : 'Switch on to label it out of stock for staff and dealers and leave it out of the kiosk.'}

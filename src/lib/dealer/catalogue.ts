@@ -6,6 +6,7 @@ import { sanitizeSearch } from '@/lib/products';
 import { CURRENCY_TEXT_RE, dedupeUuids, sanitizeSpecs } from '@/lib/lookbook';
 import type { LookbookProduct } from '@/lib/lookbook-shared';
 import { alternateSearch, searchFilter } from '@/lib/search-normalize';
+import { isOutOfStock } from '@/lib/specs';
 import { cachedPool, closestIds, type FuzzyCandidate } from '@/lib/fuzzy-match';
 import type { DisplayPrice, SearchHit, Swatch } from '@/lib/catalogue-shared';
 import type { Brand } from '@/lib/types';
@@ -253,7 +254,8 @@ export async function dealerProductBriefs(ids: string[]): Promise<Map<string, De
   return out;
 }
 
-export type DealerLineDetail = { brand: Brand; colourHex: string | null; thumbUrl: string | null };
+/** `outOfStock`: the product is now "Out of stock" (`specs.availability`), so the cart row is flagged and the enquiry cannot be sent with it. */
+export type DealerLineDetail = { brand: Brand; colourHex: string | null; thumbUrl: string | null; outOfStock: boolean };
 
 /**
  * What a cart row shows beside the saved name: brand, finish dot and photo, in the order asked. Null where this login can no
@@ -263,19 +265,34 @@ export async function dealerLineDetails(lines: { productId: string; variantId: s
   const ids = [...new Set(lines.map((l) => l.productId))];
   if (!ids.length) return [];
   const supabase = await createClient();
-  const [{ data, error }, variants] = await Promise.all([supabase.from('dealer_products').select('id, brand').in('id', ids), variantsOf(supabase, ids)]);
+  const [{ data, error }, variants] = await Promise.all([supabase.from('dealer_products').select('id, brand, availability:specs->>availability').in('id', ids), variantsOf(supabase, ids)]);
   if (error) throw new Error(error.message);
-  const brands = new Map(((data ?? []) as { id: string; brand: Brand }[]).map((r) => [r.id, r.brand]));
+  const rows = (data ?? []) as { id: string; brand: Brand; availability: string | null }[];
+  const brands = new Map(rows.map((r) => [r.id, r.brand]));
+  const soldOut = new Set(rows.filter((r) => isOutOfStock(r.availability)).map((r) => r.id));
   const found = lines.map((l) => {
     const all = variants.get(l.productId);
     const variant = all?.find((v) => v.id === l.variantId) ?? null;
-    return { brand: brands.get(l.productId) ?? null, colourHex: variant?.color_hex ?? null, path: variant?.images[0] ?? heroPath(all) };
+    return { brand: brands.get(l.productId) ?? null, colourHex: variant?.color_hex ?? null, path: variant?.images[0] ?? heroPath(all), outOfStock: soldOut.has(l.productId) };
   });
   const urls = await signDealerImages(found.map((f) => f.path).filter((p): p is string => !!p));
   return assertPriceFree(
-    found.map((f) => (f.brand ? { brand: f.brand, colourHex: f.colourHex, thumbUrl: f.path ? (urls[f.path] ?? null) : null } : null)),
+    found.map((f) => (f.brand ? { brand: f.brand, colourHex: f.colourHex, thumbUrl: f.path ? (urls[f.path] ?? null) : null, outOfStock: f.outOfStock } : null)),
     'dealer cart',
   );
+}
+
+/**
+ * Which of these products are "Out of stock" right now, read from the dealer view with this login's session (no price column).
+ * Throws when the read fails, so a caller that guards a write fails closed. Products this login cannot see are not in the set:
+ * the database refuses those lines on its own.
+ */
+export async function dealerOutOfStockIds(productIds: string[]): Promise<Set<string>> {
+  const ids = [...new Set(productIds)];
+  if (!ids.length) return new Set();
+  const { data, error } = await (await createClient()).from('dealer_products').select('id, availability:specs->>availability').in('id', ids);
+  if (error) throw new Error(error.message);
+  return new Set(((data ?? []) as { id: string; availability: string | null }[]).filter((r) => isOutOfStock(r.availability)).map((r) => r.id));
 }
 
 /** A sticker SKU (colour or product) this dealer may see; null otherwise, so an unassigned brand is simply "not found". */

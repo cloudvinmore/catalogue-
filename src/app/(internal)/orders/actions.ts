@@ -9,10 +9,11 @@ import { getViewer } from '@/lib/catalogue';
 import { activateVisit } from '@/lib/customer-session';
 import { closeVisit, startVisit } from '@/lib/visit-lock';
 import { SESSION_BRANDS, type HealthStatus, type Segment, type SessionBrand } from '@/lib/customer-shared';
-import { addItemToDraft, findOpenDraft, ORDER_GROUPS, OrderError, repriceDraftOrder } from '@/lib/orders';
+import { addItemToDraft, findOpenDraft, ORDER_GROUPS, OrderError, OUT_OF_STOCK_QUOTE, repriceDraftOrder } from '@/lib/orders';
 import { saveSearch } from '@/lib/search-cookie';
 import { createClient } from '@/lib/supabase/server';
 import { MAX_SHORTLIST } from '@/lib/shortlist-storage';
+import { isOutOfStock } from '@/lib/specs';
 import type { ActionResult } from '@/lib/utils';
 
 const uuid = z.string().uuid();
@@ -114,7 +115,7 @@ const shortlistQuoteSchema = z.object({
  * addItemToDraft takes the tier and every price from the database. A piece already on the draft is left alone, because
  * adding it again would overwrite the quantity and discount set there.
  */
-export async function startQuoteFromShortlist(input: unknown): Promise<ActionResult<{ redirect: string; added: number; already: number; skipped: number }>> {
+export async function startQuoteFromShortlist(input: unknown): Promise<ActionResult<{ redirect: string; added: number; already: number; skipped: number; outOfStock: number }>> {
   const auth = await authorizePermission('create_orders');
   if (!auth.ok) return auth;
   if (!canAccess(auth.profile, 'manage_customers')) return { ok: false, error: 'Your account cannot start customer visits.' };
@@ -127,6 +128,17 @@ export async function startQuoteFromShortlist(input: unknown): Promise<ActionRes
   if (viewer.present) return { ok: false, error: 'Stop presenting before making a quote.' };
 
   const supabase = await createClient();
+  // Products that went out of stock after they were shortlisted (the shortlist lives in the browser): the price-free view says so.
+  // If this read fails the quote is not made: addItemToDraft re-checks every line, but a failed read must not look like "in stock".
+  const { data: stockRows, error: stockError } = await supabase
+    .from('products_public')
+    .select('id, availability:specs->>availability')
+    .in('id', items.map((i) => i.productId));
+  if (stockError) return { ok: false, error: 'Could not check stock. Try again.' };
+  const soldOut = new Set(((stockRows ?? []) as { id: string; availability: string | null }[]).filter((p) => isOutOfStock(p.availability)).map((p) => p.id));
+  // Nothing left to quote: refuse before a visit is started for the chosen customer.
+  if (items.every((i) => soldOut.has(i.productId))) return { ok: false, error: OUT_OF_STOCK_QUOTE };
+
   let customer = viewer.customer;
   if (customerId && customer?.customerId !== customerId) {
     const read = () => supabase.from('customers').select('id, full_name, business_name, segment, gst_health_status, default_brand_view').eq('id', customerId).maybeSingle();
@@ -163,7 +175,6 @@ export async function startQuoteFromShortlist(input: unknown): Promise<ActionRes
     .order('is_hero', { ascending: false })
     .order('variant_sku', { ascending: true });
   const variants = (variantRows ?? []) as { id: string; product_id: string }[];
-
   let draftId = (await findOpenDraft(supabase, customer.customerId))?.id ?? null;
   const { data: lines } = draftId ? await supabase.from('order_items').select('product_id, variant_id').eq('order_id', draftId) : { data: [] };
   const onDraft = (lines ?? []) as { product_id: string | null; variant_id: string | null }[];
@@ -172,8 +183,13 @@ export async function startQuoteFromShortlist(input: unknown): Promise<ActionRes
   let added = 0;
   let already = 0;
   let skipped = 0;
+  let outOfStock = 0;
   let reason: string | null = null;
   for (const item of items) {
+    if (soldOut.has(item.productId)) {
+      outOfStock++;
+      continue;
+    }
     const live = variants.filter((v) => v.product_id === item.productId);
     const chosen = live.find((v) => v.id === item.variantId);
     // No colour picked: any colour of this product already on the draft counts.
@@ -198,7 +214,7 @@ export async function startQuoteFromShortlist(input: unknown): Promise<ActionRes
   }
   revalidatePath('/', 'layout');
   if (!draftId || (!added && !already)) return { ok: false, error: reason ?? 'None of those products can be ordered today.' };
-  return { ok: true, data: { redirect: `/orders/${draftId}`, added, already, skipped } };
+  return { ok: true, data: { redirect: `/orders/${draftId}`, added, already, skipped, outOfStock } };
 }
 
 /**
