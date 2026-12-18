@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
-import { Camera, Loader2 } from 'lucide-react';
+import { Camera, Crop, Loader2 } from 'lucide-react';
 import { Sheet } from '@/components/sheet';
 import { EntityPicker } from '@/components/staff/entity-picker';
+import { PortraitCropper, usePortraitCrop } from '@/components/staff/portrait-cropper';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { Field, Input, Select } from '@/components/ui/form';
@@ -39,8 +40,9 @@ const empty = { full_name: '', employee_code: '', designation: '', organisation:
 function RequestForm({ managers, onSent }: { managers: ManagerOption[]; onSent: () => void }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState(empty);
-  const [photo, setPhoto] = useState<File | null>(null);
+  const [photo, setPhoto] = useState<File | null>(null); // the cropper's 600 x 750 result
   const [preview, setPreview] = useState<string | null>(null);
+  const crop = usePortraitCrop(setPhoto);
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
   const [sending, startSending] = useTransition();
@@ -86,87 +88,97 @@ function RequestForm({ managers, onSent }: { managers: ManagerOption[]; onSent: 
   }
 
   return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-      <div className="flex flex-col items-center gap-2">
-        <Portrait name={form.full_name || '?'} src={preview} className="size-36" />
-        <Button variant="outline" disabled={sending} onClick={() => fileInput.current?.click()}>
-          <Camera aria-hidden /> {photo ? 'Replace photo' : 'Add ID photo'}
-        </Button>
-        <input
-          ref={fileInput}
-          type="file"
-          accept="image/*"
-          className="sr-only"
-          tabIndex={-1}
-          aria-hidden
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = '';
-            if (file) setPhoto(file);
-          }}
-        />
-        {errors.avatar_path && !photo ? <p className="text-xs font-medium text-danger">{errors.avatar_path}</p> : null}
-      </div>
+    <>
+      <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+        <div className="flex flex-col items-center gap-2">
+          <Portrait name={form.full_name || '?'} src={preview} className="size-36" />
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button variant="outline" disabled={sending} onClick={() => fileInput.current?.click()}>
+              <Camera aria-hidden /> {photo ? 'Replace photo' : 'Add ID photo'}
+            </Button>
+            {photo && crop.canAdjust ? (
+              <Button variant="outline" disabled={sending} onClick={crop.adjust}>
+                <Crop aria-hidden /> Adjust crop
+              </Button>
+            ) : null}
+          </div>
+          <input
+            ref={fileInput}
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) crop.pick(file); // frame it first: the photo is set only on "Use this photo"
+            }}
+          />
+          {errors.avatar_path && !photo ? <p className="text-xs font-medium text-danger">{errors.avatar_path}</p> : null}
+        </div>
 
-      <Field label="Full name" error={errors.full_name}>
-        <Input name="full_name" autoComplete="off" value={form.full_name} onChange={(e) => set({ full_name: e.target.value })} />
-      </Field>
-      <EntityPicker value={form.organisation} onChange={(organisation) => set({ organisation })} error={errors.organisation} />
-      <Field label="Staff ID" error={errors.employee_code}>
-        <Input
-          name="employee_code"
-          placeholder={`${entityOf({ organisation: form.organisation }).idPrefix}1042`}
-          autoCapitalize="characters"
-          autoComplete="off"
-          spellCheck={false}
-          className="uppercase tracking-wide"
-          value={form.employee_code}
-          onChange={(e) => set({ employee_code: upperCaseInput(e) })}
-        />
-      </Field>
-      <Field label="Designation" error={errors.designation}>
-        <Input name="designation" autoComplete="off" value={form.designation} onChange={(e) => set({ designation: e.target.value })} />
-      </Field>
-      <Field label="Role" error={errors.target_role}>
-        <Select
-          name="target_role"
-          value={form.target_role}
-          onChange={(e) => set({ target_role: e.target.value as RequestRole })}
+        <Field label="Full name" error={errors.full_name}>
+          <Input name="full_name" autoComplete="off" value={form.full_name} onChange={(e) => set({ full_name: e.target.value })} />
+        </Field>
+        <EntityPicker value={form.organisation} onChange={(organisation) => set({ organisation })} error={errors.organisation} />
+        <Field label="Staff ID" error={errors.employee_code}>
+          <Input
+            name="employee_code"
+            placeholder={`${entityOf({ organisation: form.organisation }).idPrefix}1042`}
+            autoCapitalize="characters"
+            autoComplete="off"
+            spellCheck={false}
+            className="uppercase tracking-wide"
+            value={form.employee_code}
+            onChange={(e) => set({ employee_code: upperCaseInput(e) })}
+          />
+        </Field>
+        <Field label="Designation" error={errors.designation}>
+          <Input name="designation" autoComplete="off" value={form.designation} onChange={(e) => set({ designation: e.target.value })} />
+        </Field>
+        <Field label="Role" error={errors.target_role}>
+          <Select
+            name="target_role"
+            value={form.target_role}
+            onChange={(e) => set({ target_role: e.target.value as RequestRole })}
+          >
+            {roles.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_LABEL[r]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field
+          label="Reporting manager"
+          error={errors.target_manager_id}
+          hint={manager ? `Department: ${manager.department ?? 'not set'}` : managers.length ? 'The department comes from the manager.' : 'There is no manager yet. The owner adds managers under Staff.'}
         >
-          {roles.map((r) => (
-            <option key={r} value={r}>
-              {ROLE_LABEL[r]}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field
-        label="Reporting manager"
-        error={errors.target_manager_id}
-        hint={manager ? `Department: ${manager.department ?? 'not set'}` : managers.length ? 'The department comes from the manager.' : 'There is no manager yet. The owner adds managers under Staff.'}
-      >
-        <Select name="target_manager_id" value={form.target_manager_id} onChange={(e) => set({ target_manager_id: e.target.value, target_role: DEFAULT_TEAM_ROLE })}>
-          <option value="">Choose a manager</option>
-          {managers.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.full_name}
-              {m.department ? ` · ${m.department}` : ''}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field label="Work phone (optional)" error={errors.phone}>
-        <Input name="phone" type="tel" inputMode="tel" autoComplete="off" value={form.phone} onChange={(e) => set({ phone: e.target.value })} />
-      </Field>
-      <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
-        <span>Show work phone on public ID card</span>
-        <Switch checked={form.show_phone_on_card} aria-label="Show work phone on public ID card" disabled={sending} onCheckedChange={(on) => set({ show_phone_on_card: on })} />
-      </div>
+          <Select name="target_manager_id" value={form.target_manager_id} onChange={(e) => set({ target_manager_id: e.target.value, target_role: DEFAULT_TEAM_ROLE })}>
+            <option value="">Choose a manager</option>
+            {managers.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.full_name}
+                {m.department ? ` · ${m.department}` : ''}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Work phone (optional)" error={errors.phone}>
+          <Input name="phone" type="tel" inputMode="tel" autoComplete="off" value={form.phone} onChange={(e) => set({ phone: e.target.value })} />
+        </Field>
+        <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
+          <span>Show work phone on public ID card</span>
+          <Switch checked={form.show_phone_on_card} aria-label="Show work phone on public ID card" disabled={sending} onCheckedChange={(on) => set({ show_phone_on_card: on })} />
+        </div>
 
-      {error ? <Alert tone="error">{error}</Alert> : null}
-      <Button type="submit" disabled={sending}>
-        {sending ? <Loader2 className="animate-spin" aria-hidden /> : null} {sending ? 'Sending…' : 'Send to manager'}
-      </Button>
-    </form>
+        {error ? <Alert tone="error">{error}</Alert> : null}
+        <Button type="submit" disabled={sending}>
+          {sending ? <Loader2 className="animate-spin" aria-hidden /> : null} {sending ? 'Sending…' : 'Send to manager'}
+        </Button>
+      </form>
+      <PortraitCropper {...crop.cropperProps} />
+    </>
   );
 }

@@ -17,6 +17,7 @@ export function Sheet({
   note,
   children,
   focusField = true,
+  closeOnBackdrop = true,
   className,
 }: {
   open: boolean;
@@ -26,6 +27,8 @@ export function Sheet({
   children: React.ReactNode;
   /** false when typing is not the main job, so a phone does not open its keyboard over the sheet. */
   focusField?: boolean;
+  /** false for a sheet people drag inside (the photo cropper): a drag that ends on the backdrop must not throw the work away. Escape and Close still work. */
+  closeOnBackdrop?: boolean;
   className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -58,7 +61,7 @@ export function Sheet({
         if (e.target === e.currentTarget) onClose(); // not a sheet opened from inside this one (React bubbles `close`)
       }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose(); // a tap on the backdrop
+        if (closeOnBackdrop && e.target === e.currentTarget) onClose(); // a tap on the backdrop
       }}
       className={cn('sheet-dialog fixed inset-x-0 top-auto bottom-0 m-0 max-h-[85dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-panel border border-line bg-surface p-0 text-left text-ink shadow-float lg:inset-0 lg:m-auto lg:h-fit lg:w-[26rem] lg:rounded-panel', className)}
     >

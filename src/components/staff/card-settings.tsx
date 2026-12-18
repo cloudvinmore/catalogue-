@@ -4,6 +4,7 @@ import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Camera, Loader2, RefreshCw } from 'lucide-react';
 import { ConfirmButton } from '@/components/confirm-button';
+import { PortraitCropper, usePortraitCrop } from '@/components/staff/portrait-cropper';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
@@ -41,6 +42,8 @@ export function CardSettings({ person, save, renew, photo = false }: { person: E
       if (!path) return { ok: false, error: 'The photo did not upload. Try a different picture.' };
       return save({ avatar_path: path });
     });
+  // Nothing uploads or saves until the owner taps "Use this photo"; Cancel leaves the stored photo as it was.
+  const crop = usePortraitCrop(upload);
 
   return (
     <div className="flex flex-col gap-2">
@@ -61,7 +64,7 @@ export function CardSettings({ person, save, renew, photo = false }: { person: E
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = '';
-            if (file) upload(file);
+            if (file) crop.pick(file);
           }}
         />
         <Button variant="outline" disabled={pending} onClick={() => input.current?.click()}>
@@ -93,6 +96,7 @@ export function CardSettings({ person, save, renew, photo = false }: { person: E
         <span className="text-xs text-muted">The printed card’s QR stops working. Print a new card.</span>
       </div>
       {error ? <Alert tone="error">{error}</Alert> : null}
+      {photo ? <PortraitCropper {...crop.cropperProps} /> : null}
     </div>
   );
 }

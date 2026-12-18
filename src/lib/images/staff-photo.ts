@@ -1,11 +1,15 @@
 'use client';
 
 import { compressToWebp } from '@/lib/images/compress';
+import { PORTRAIT_H } from '@/lib/images/portrait-crop';
 import { getBrowserClient } from '@/lib/supabase/client';
 
-/** A portrait at 600 px, under 150 KB. Some browsers cannot encode WebP and hand back PNG or JPEG: `type` says what it is. */
+/**
+ * A portrait under 150 KB. The long side may be 750 px: the cropper's 4:5 output is 600 x 750, and a lower limit would shrink it
+ * to 480 x 600 (below 300 DPI on the printed card). Some browsers cannot encode WebP and hand back PNG or JPEG: `type` says what it is.
+ */
 async function encodePortrait(file: File | Blob) {
-  const blob = await compressToWebp(file, { maxDimension: 600, targetMB: 0.14 });
+  const blob = await compressToWebp(file, { maxDimension: PORTRAIT_H, targetMB: 0.14 });
   const type = ['image/jpeg', 'image/png'].includes(blob.type) ? blob.type : 'image/webp';
   return { blob, type };
 }
@@ -35,7 +39,7 @@ export async function uploadDealerLogo(orgId: string, file: File | Blob): Promis
 }
 
 /** The portrait of a person who has no account yet. The database expects this exact name; the content type says what is in it. */
-export async function uploadRequestPhoto(requestId: string, file: File): Promise<string | null> {
+export async function uploadRequestPhoto(requestId: string, file: File | Blob): Promise<string | null> {
   const { blob, type } = await encodePortrait(file);
   return put(`requests/${requestId}.webp`, blob, type);
 }

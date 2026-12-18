@@ -894,3 +894,16 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] After deploy, signed in as a salesperson, a manager, a Digital Marketing login and a Warehouse / Dispatch / Driver login: photograph a catalogue tile and a product page with a tablet, then on `/admin/employees` open "Trace ref code" with the code and "Inspect screenshot" with the picture
 - [ ] After deploy, as the owner: no ref, mark or tag anywhere
 - [ ] Not covered: `/kiosk`, native-dialog sheets, the image file itself (see CLAUDE.md)
+
+## Staff portrait crop studio (2026-12-18, no migration, no new dependency)
+- [x] `src/lib/images/portrait-crop.ts` (pure maths + canvas export) and `src/components/staff/portrait-cropper.tsx` (`PortraitCropper`, `usePortraitCrop`): native canvas + pointer events, no package
+- [x] Picking a staff ID photo opens "Adjust photo" first: 4:5 stage with rule-of-thirds guides and a dashed ring for the round avatar, drag, pinch and wheel zoom, zoom slider 100 to 300 % with 44px − / + and a % readout, nudge buttons + arrow keys, centre / reset, rotate 90°, EXIF-safe load with an inline error for a file that cannot be read
+- [x] Export is always a 600 × 750 JPEG with the picture covering the whole frame; `encodePortrait` then makes the WebP (`maxDimension` 750, still under 150 KB, same `staff-avatars` paths)
+- [x] Wired into `staff-media-sheet.tsx` (`/admin/staff-media` and the `/pending` staff photo queue; "Adjust crop" re-opens the exact framing, the card preview shows the live crop), `new-request-sheet.tsx` (`uploadRequestPhoto` takes `File | Blob`), `card-settings.tsx` (owner: nothing uploads until "Use this photo") and `/team` Add staff (`team-view.tsx`)
+- [x] `Sheet` got `closeOnBackdrop` (the cropper sets it false so a drag that ends on the backdrop cannot throw a crop away); `portraitDataUrl` (`id-card.ts`) only gained a comment and `imageSmoothingQuality`
+- [x] Node check with a real canvas: 1600×900, 900×2000, 1000×1000, 600×750 and 2400×3000 sources × 4 rotations × zoom 1 / 2.5 / 3 × corner and centre pans (600 renders, 79,227 checks): always 600 × 750, every pixel opaque, content equals an independent inverse model; quarter-turn drawing uses exact matrices so no edge blends
+- [x] Chromium: 280 transparent-canvas renders with no gap pixel; EXIF orientation 6 photo exports upright; preview vs exported JPEG differ by 0.2 / 255 on average after a real drag, zoom and rotate
+- [x] Clicked through at 375, 768 and 1280px (nested over the staff sheet, no overflow, every control 44px or more, the cropper above its parent, Escape closes only the cropper); uploads recorded against a stubbed client (nothing written to Cloud): `staff-avatars/<id>/<stamp>.webp`, 600 × 750, 5 to 117 KB
+- [x] typecheck, lint and build pass
+- [ ] On a real phone and tablet, signed in as Graphics and as the owner: pick a portrait from the camera roll (an iPhone photo with EXIF rotation too), crop, save, and check the card and the round avatar
+- [ ] Not changed on purpose: dealer team photos and dealer logos (`dealer-avatar`, `photo-field`, `dealer-logos`) keep the plain picker; they share `encodePortrait`, so they now keep up to 750 px (still ≤ 0.14 MB)

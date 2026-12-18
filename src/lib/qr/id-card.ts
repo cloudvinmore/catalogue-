@@ -101,9 +101,12 @@ async function portraitDataUrl(url: string): Promise<string | null> {
     canvas.height = 400;
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
+    // A cropper portrait is already exactly 4:5, so `scale` fits it edge to edge and nothing is sliced off. An older photo of
+    // another shape is still centre-cropped to 4:5.
     const scale = Math.max(canvas.width / bitmap.width, canvas.height / bitmap.height);
     const w = bitmap.width * scale;
     const h = bitmap.height * scale;
+    ctx.imageSmoothingQuality = 'high'; // a 600 x 750 portrait is shrunk almost by half
     ctx.drawImage(bitmap, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
     bitmap.close();
     return canvas.toDataURL('image/jpeg', 0.9);

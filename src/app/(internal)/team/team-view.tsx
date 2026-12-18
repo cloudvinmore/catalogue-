@@ -5,7 +5,7 @@ import Link from '@/components/app-link';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Camera, ChevronDown, Clock3, KeyRound, Loader2, Printer, Smartphone, Trash2, UserPlus, UsersRound } from 'lucide-react';
+import { Camera, ChevronDown, Clock3, Crop, KeyRound, Loader2, Printer, Smartphone, Trash2, UserPlus, UsersRound } from 'lucide-react';
 import { PageBackLink } from '@/components/page-back-link';
 import { Sheet } from '@/components/sheet';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -23,10 +23,12 @@ import { CardSettings } from '@/components/staff/card-settings';
 import { CardPreview, printIdCards, toCard } from '@/components/staff/id-card';
 import { EntityPicker } from '@/components/staff/entity-picker';
 import { PermissionSwitches } from '@/components/staff/permission-switches';
+import { PortraitCropper, usePortraitCrop } from '@/components/staff/portrait-cropper';
 import { runSafeAction } from '@/lib/net-action';
 import { entityOf } from '@/lib/entities';
 import { Portrait } from '@/app/(internal)/admin/staff-media/portrait';
 import { compressToWebp } from '@/lib/images/compress';
+import { PORTRAIT_H } from '@/lib/images/portrait-crop';
 import { uploadStaffPhoto } from '@/lib/images/staff-photo';
 import { DEFAULT_TEAM_ROLE, TEAM_ROLES, canAddMarketing, defaultPermissions, effectivePermissions, PERMISSIONS, type PermissionSet } from '@/lib/auth/permissions';
 import { BLOOD_GROUPS, teamMemberSchema, type TeamMemberInput } from '@/lib/validation/employee';
@@ -207,20 +209,24 @@ function AddMember({
     };
   }, [photoPreview]);
 
+  const crop = usePortraitCrop((cropped) => void pickPhoto(cropped));
+
   function clearPhoto() {
     if (photoPreview) URL.revokeObjectURL(photoPreview);
     setPhotoBlob(null);
     setPhotoPreview(null);
     setPhotoKb(null);
+    crop.forget();
     if (fileRef.current) fileRef.current.value = '';
   }
 
+  // The picked file is framed first; this runs on the 600 x 750 result of "Use this photo".
   async function pickPhoto(file: File | undefined) {
     if (!file) return;
     setCompressing(true);
     setError(null);
     try {
-      const compressed = await compressToWebp(file, { maxDimension: 600, targetMB: 0.14 });
+      const compressed = await compressToWebp(file, { maxDimension: PORTRAIT_H, targetMB: 0.14 });
       if (photoPreview) URL.revokeObjectURL(photoPreview);
       setPhotoBlob(compressed);
       setPhotoPreview(URL.createObjectURL(compressed));
@@ -319,6 +325,11 @@ function AddMember({
                     {compressing ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Camera className="size-3.5" aria-hidden />}
                     {photoPreview ? 'Replace Photo' : 'Upload Photo (Optional)'}
                   </Button>
+                  {photoPreview && crop.canAdjust ? (
+                    <Button type="button" variant="outline" size="sm" disabled={compressing || pending} onClick={crop.adjust}>
+                      <Crop className="size-3.5" aria-hidden /> Adjust crop
+                    </Button>
+                  ) : null}
                   {photoPreview ? (
                     <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={clearPhoto} className="text-muted hover:text-danger">
                       <Trash2 className="size-3.5" aria-hidden /> Send Photo Request to Graphics instead
@@ -336,7 +347,7 @@ function AddMember({
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   e.target.value = '';
-                  void pickPhoto(file);
+                  if (file) crop.pick(file);
                 }}
               />
             </div>
@@ -376,6 +387,7 @@ function AddMember({
             {error ? <span className="text-sm text-danger">{error}</span> : null}
           </div>
         </form>
+        <PortraitCropper {...crop.cropperProps} />
       </CardContent>
     </Card>
   );

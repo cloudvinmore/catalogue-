@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
-import { ArrowRight, Camera, Loader2, Printer, Trash2 } from 'lucide-react';
+import { ArrowRight, Camera, Crop, Loader2, Printer, Trash2 } from 'lucide-react';
 import { Sheet } from '@/components/sheet';
 import { EntityPicker } from '@/components/staff/entity-picker';
 import { CardPreview, printIdCards, toCard } from '@/components/staff/id-card';
+import { PortraitCropper, usePortraitCrop } from '@/components/staff/portrait-cropper';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/form';
@@ -66,9 +67,10 @@ function Editor({
     phone: person.phone ?? '',
     show_phone_on_card: person.show_phone_on_card,
   });
-  // undefined = keep the current photo, null = remove it, a File = replace it. Nothing is written until Save.
+  // undefined = keep the current photo, null = remove it, a File = replace it (always the cropper's 600 x 750 result). Nothing is written until Save.
   const [photo, setPhoto] = useState<File | null | undefined>(undefined);
   const [preview, setPreview] = useState<string | null>(null);
+  const crop = usePortraitCrop(setPhoto);
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, startSaving] = useTransition();
@@ -145,13 +147,32 @@ function Editor({
             <Button variant="outline" disabled={saving} onClick={() => fileInput.current?.click()}>
               <Camera aria-hidden /> {src ? 'Replace photo' : 'Upload photo'}
             </Button>
+            {photo && crop.canAdjust ? (
+              <Button variant="outline" disabled={saving} onClick={crop.adjust}>
+                <Crop aria-hidden /> Adjust crop
+              </Button>
+            ) : null}
             {src ? (
-              <Button variant="ghost" disabled={saving} onClick={() => setPhoto(person.avatar_path ? null : undefined)}>
+              <Button
+                variant="ghost"
+                disabled={saving}
+                onClick={() => {
+                  crop.forget();
+                  setPhoto(person.avatar_path ? null : undefined);
+                }}
+              >
                 <Trash2 aria-hidden /> Remove photo
               </Button>
             ) : null}
             {photo !== undefined ? (
-              <Button variant="ghost" disabled={saving} onClick={() => setPhoto(undefined)}>
+              <Button
+                variant="ghost"
+                disabled={saving}
+                onClick={() => {
+                  crop.forget();
+                  setPhoto(undefined);
+                }}
+              >
                 Undo
               </Button>
             ) : null}
@@ -166,7 +187,7 @@ function Editor({
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = '';
-              if (file) setPhoto(file);
+              if (file) crop.pick(file); // frame it first: nothing is chosen until "Use this photo"
             }}
           />
         </div>
@@ -218,9 +239,9 @@ function Editor({
 
       <section aria-label="Staff ID card" className="flex flex-col gap-3 border-t border-line pt-4">
         <h3 className="text-sm font-semibold">Staff ID card</h3>
-        <CardPreview card={toCard(cardOf(person))} />
+        <CardPreview card={toCard({ ...cardOf(person), avatarUrl: src })} />
         <p className="text-xs text-muted">
-          {dirty ? 'Save your changes to see them on the card. ' : ''}
+          {dirty ? 'The photo above is a preview. Save your changes before downloading the card. ' : ''}
           {person.is_active ? '' : 'This account is switched off, so the public card shows it as inactive. '}
           Cards printed here leave out joining date, blood group and emergency number. The owner prints those from Staff.
         </p>
@@ -228,6 +249,8 @@ function Editor({
           {printing ? <Loader2 className="animate-spin" aria-hidden /> : <Printer aria-hidden />} Download card PDF
         </Button>
       </section>
+
+      <PortraitCropper {...crop.cropperProps} />
     </div>
   );
 }
