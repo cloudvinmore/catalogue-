@@ -30,10 +30,11 @@ export async function removePasskey(id: string): Promise<{ ok: boolean; error?: 
 const ownCardSchema = z.strictObject({
   phone: mobile.optional(),
   show_phone_on_card: z.boolean().optional(),
+  show_emergency_on_card: z.boolean().optional(),
 });
 
 /**
- * Your OWN phone and card choice. update_own_card (018) writes only those two columns of auth.uid(). Your ID photo is not
+ * Your OWN phone and card choices. update_own_card (018/053) writes only those columns of auth.uid(). Your ID photo is not
  * yours to change: Graphics & Digital Marketing manage it, and a key such as avatar_path is refused here and in Postgres.
  */
 export async function updateOwnCard(input: unknown): Promise<ActionResult> {

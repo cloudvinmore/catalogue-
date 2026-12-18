@@ -5,8 +5,8 @@ import { cn } from '@/lib/utils';
 /*
  * The pieces of the staff pass (the credential on /id/<token>, /I/<TOKEN> and the /account preview): the real company logo,
  * the Code 128 barcode, the photorealistic lanyard clasp, the clear PVC holder, the greyed silhouette and the REVOKED stamp.
- * No font file, no client code, no link, so the public card can never name or open the app. Presentational only; `Credential`
- * and `RevokedCredential` put them together.
+ * No font file, no client code, no link, so the public card can never name or open the app. Presentational only; `Credential`,
+ * `InteractivePass` and `RevokedCredential` put them together.
  */
 
 /** A Code 128 barcode of the Staff ID: one SVG path, deterministic, in the surrounding text colour. Draws nothing for text it cannot hold. */
@@ -30,9 +30,9 @@ export function StaffBarcode({ code, className }: { code: string; className?: st
  * The photorealistic lanyard: a warm-tan woven strap with a brushed steel swivel and lobster clasp that clips straight into
  * the clear PVC holder's oval punch slot below.
  */
-export function PassLanyard({ muted = false }: { muted?: boolean }) {
+export function PassLanyard({ muted = false, className }: { muted?: boolean; className?: string }) {
   return (
-    <div aria-hidden className="pointer-events-none relative z-10 mx-auto -mt-4 -mb-[2.15rem] w-[5rem]">
+    <div aria-hidden className={cn('pointer-events-none relative z-20 mx-auto -mt-4 -mb-[2.15rem] w-[5rem]', className)}>
       <img
         src="/id-card/lanyard-clip.webp"
         alt=""
@@ -42,6 +42,63 @@ export function PassLanyard({ muted = false }: { muted?: boolean }) {
         fetchPriority="high"
         className={cn('pass-lanyard-shadow block h-auto w-full select-none', muted && 'opacity-85 saturate-[0.55] brightness-[0.94]')}
       />
+    </div>
+  );
+}
+
+/**
+ * The clear PVC badge sleeve itself (without lanyard hardware above), used inside both `PassFrame` and the 3D-flipping
+ * front/back faces of `InteractivePass`.
+ */
+export function PassSleeve({
+  children,
+  hardware = 'lanyard',
+  muted = false,
+  sweep = false,
+  className,
+  innerClassName,
+}: {
+  children: React.ReactNode;
+  hardware?: 'lanyard' | 'slot';
+  muted?: boolean;
+  sweep?: boolean;
+  className?: string;
+  innerClassName?: string;
+}) {
+  if (hardware === 'slot') {
+    return (
+      <div className={cn('pass-sleeve shadow-pass relative isolate flex flex-col overflow-hidden rounded-panel', className)}>
+        <div aria-hidden className="relative h-11 shrink-0">
+          <span className="pass-eyelet absolute top-[13px] left-[14%] size-[18px] rounded-full" />
+          <span className="pass-eyelet absolute top-[13px] right-[14%] size-[18px] rounded-full" />
+          <span className="pass-hole absolute top-[15px] left-1/2 h-3.5 w-16 -translate-x-1/2 rounded-full" />
+          <span className="absolute inset-x-0 bottom-[3px] h-px bg-ink/12 shadow-[0_1px_0_rgb(255_255_255/0.85)]" />
+          <span className="absolute inset-x-0 bottom-0 h-px bg-ink/8" />
+        </div>
+        <div className={cn('flex flex-1 flex-col px-2.5 pb-3', innerClassName)}>{children}</div>
+        <span aria-hidden className="pass-glare" />
+        {sweep ? <span aria-hidden className="credential-sweep" /> : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className={cn('relative isolate flex flex-col', className)}>
+      <img
+        src="/id-card/pvc-sleeve-top.webp"
+        alt=""
+        width={720}
+        height={170}
+        aria-hidden
+        draggable={false}
+        fetchPriority="high"
+        className={cn('pass-pvc-shadow pointer-events-none relative z-[1] block h-auto w-full shrink-0 select-none', muted && 'opacity-90')}
+      />
+      <div className={cn('pass-sleeve shadow-pass relative -mt-px flex flex-1 flex-col overflow-hidden rounded-b-panel border-t-0 px-2.5 pt-2.5 pb-3', innerClassName)}>
+        {children}
+        <span aria-hidden className="pass-glare" />
+        {sweep ? <span aria-hidden className="credential-sweep" /> : null}
+      </div>
     </div>
   );
 }
@@ -64,18 +121,9 @@ export function PassFrame({
   if (hardware === 'slot') {
     return (
       <div className="relative">
-        <div className="pass-sleeve shadow-pass relative isolate overflow-hidden rounded-panel">
-          <div aria-hidden className="relative h-11">
-            <span className="pass-eyelet absolute top-[13px] left-[14%] size-[18px] rounded-full" />
-            <span className="pass-eyelet absolute top-[13px] right-[14%] size-[18px] rounded-full" />
-            <span className="pass-hole absolute top-[15px] left-1/2 h-3.5 w-16 -translate-x-1/2 rounded-full" />
-            <span className="absolute inset-x-0 bottom-[3px] h-px bg-ink/12 shadow-[0_1px_0_rgb(255_255_255/0.85)]" />
-            <span className="absolute inset-x-0 bottom-0 h-px bg-ink/8" />
-          </div>
-          <div className="px-2.5 pb-3">{children}</div>
-          <span aria-hidden className="pass-glare" />
-          {sweep ? <span aria-hidden className="credential-sweep" /> : null}
-        </div>
+        <PassSleeve hardware="slot" muted={muted} sweep={sweep}>
+          {children}
+        </PassSleeve>
       </div>
     );
   }
@@ -83,23 +131,9 @@ export function PassFrame({
   return (
     <div className="relative">
       <PassLanyard muted={muted} />
-      <div className="relative isolate">
-        <img
-          src="/id-card/pvc-sleeve-top.webp"
-          alt=""
-          width={720}
-          height={170}
-          aria-hidden
-          draggable={false}
-          fetchPriority="high"
-          className={cn('pass-pvc-shadow pointer-events-none relative z-[1] block h-auto w-full select-none', muted && 'opacity-90')}
-        />
-        <div className="pass-sleeve shadow-pass relative -mt-px overflow-hidden rounded-b-panel border-t-0 px-2.5 pt-2.5 pb-3">
-          {children}
-          <span aria-hidden className="pass-glare" />
-          {sweep ? <span aria-hidden className="credential-sweep" /> : null}
-        </div>
-      </div>
+      <PassSleeve hardware="lanyard" muted={muted} sweep={sweep}>
+        {children}
+      </PassSleeve>
     </div>
   );
 }
@@ -161,7 +195,8 @@ export function PassSilhouette() {
 
 /**
  * Over the withdrawn pass's portrait frame: a crossed-out mark and a rubber stamp, tilted. Inked with --danger, slightly uneven
- * (an SVG turbulence filter), decorative only: the status line beside it says it in words.
+ * (an SVG turbulence filter), decorative only: the status line beside it says it in words. Animates with a crisp stamp slam
+ * when motion is allowed; renders statically at -17deg under prefers-reduced-motion.
  */
 export function RevokedMark() {
   return (
@@ -177,7 +212,7 @@ export function RevokedMark() {
       <svg viewBox="0 0 100 100" className="absolute inset-[6%] size-[88%] text-danger" style={{ filter: 'url(#pass-ink)' }}>
         <path d="M16 16L84 84M84 16L16 84" stroke="currentColor" strokeWidth="9" strokeLinecap="round" opacity="0.88" />
       </svg>
-      <span className="relative -rotate-[17deg] border-[3px] border-danger bg-surface/55 p-[3px] text-danger mix-blend-multiply" style={{ filter: 'url(#pass-ink)' }}>
+      <span className="revoked-stamp relative border-[3px] border-danger bg-surface/55 p-[3px] text-danger mix-blend-multiply" style={{ filter: 'url(#pass-ink)' }}>
         <span className="block border-[1.5px] border-danger px-3 py-1 text-[24px] leading-none font-bold tracking-[0.14em]">REVOKED</span>
       </span>
     </div>

@@ -12,10 +12,19 @@ import { uploadStaffPhoto } from '@/lib/images/staff-photo';
 import type { EmployeeRow } from '@/lib/types';
 import type { ActionResult } from '@/lib/utils';
 
-type Change = { avatar_path?: string | null; show_phone_on_card?: boolean };
+type Change = { avatar_path?: string | null; show_phone_on_card?: boolean; show_emergency_on_card?: boolean };
+
+function emergencyStatusCopy(person: Pick<EmployeeRow, 'blood_group' | 'emergency_phone'>): string {
+  const bg = person.blood_group?.trim();
+  const em = person.emergency_phone?.trim();
+  if (bg && em) return `Shows ${bg} & emergency contact (${em}) on the back of the ID card.`;
+  if (bg) return `Shows ${bg} on the back of the ID card.`;
+  if (em) return `Shows emergency contact (${em}) on the back of the ID card.`;
+  return 'Add blood group or emergency phone first.';
+}
 
 /**
- * Photo, phone choice and card link for one person's public ID card. `save` and `renew` are the console's own server actions.
+ * Photo, phone/emergency choices and card link for one person's public ID card. `save` and `renew` are the console's own server actions.
  * `photo` is true only on the owner's Staff console: everywhere else ID photos belong to Graphics & Digital Marketing.
  */
 export function CardSettings({ person, save, renew, photo = false }: { person: EmployeeRow; save: (change: Change) => Promise<ActionResult>; renew: () => Promise<ActionResult>; photo?: boolean }) {
@@ -53,29 +62,29 @@ export function CardSettings({ person, save, renew, photo = false }: { person: E
           {person.avatar_path ? '' : 'No ID photo yet: it is waiting in the Graphics queue. '}ID photos are managed by the Graphics & Digital Marketing team.
         </p>
       ) : (
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          ref={input}
-          type="file"
-          accept="image/*"
-          className="sr-only"
-          tabIndex={-1}
-          aria-hidden
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = '';
-            if (file) crop.pick(file);
-          }}
-        />
-        <Button variant="outline" disabled={pending} onClick={() => input.current?.click()}>
-          {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Camera aria-hidden />} {person.avatar_path ? 'Replace photo' : 'Add photo'}
-        </Button>
-        {person.avatar_path ? (
-          <ConfirmButton variant="ghost" disabled={pending} confirmLabel="Tap again to remove" onConfirm={() => run(() => save({ avatar_path: null }))}>
-            Remove photo
-          </ConfirmButton>
-        ) : null}
-      </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={input}
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) crop.pick(file);
+            }}
+          />
+          <Button variant="outline" disabled={pending} onClick={() => input.current?.click()}>
+            {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Camera aria-hidden />} {person.avatar_path ? 'Replace photo' : 'Add photo'}
+          </Button>
+          {person.avatar_path ? (
+            <ConfirmButton variant="ghost" disabled={pending} confirmLabel="Tap again to remove" onConfirm={() => run(() => save({ avatar_path: null }))}>
+              Remove photo
+            </ConfirmButton>
+          ) : null}
+        </div>
       )}
       <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
         <span>
@@ -87,6 +96,18 @@ export function CardSettings({ person, save, renew, photo = false }: { person: E
           disabled={pending}
           aria-label={`Show work phone on ${person.full_name}’s public ID card`}
           onCheckedChange={(on) => run(() => save({ show_phone_on_card: on }))}
+        />
+      </div>
+      <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
+        <span>
+          Show emergency info on card back
+          <span className="block text-xs text-muted">{emergencyStatusCopy(person)}</span>
+        </span>
+        <Switch
+          checked={person.show_emergency_on_card ?? false}
+          disabled={pending}
+          aria-label={`Show emergency info on ${person.full_name}’s card back`}
+          onCheckedChange={(on) => run(() => save({ show_emergency_on_card: on }))}
         />
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

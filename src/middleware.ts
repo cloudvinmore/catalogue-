@@ -22,7 +22,7 @@ const PUBLIC_PICTURE = /^\/[^/]+\.(jpe?g|png|webp)$/i;
 // The dealer door, invite link and activation check their own codes and the registered phone (030).
 // /api/cron/sla is called by the scheduler and checks its own bearer secret (CRON_SECRET, fail closed) (047).
 // /dealer/legal/* is the partner contract text only (no session, no database), read before the first sign-in too.
-const PUBLIC_PATHS = ['/login', '/owner/login', '/ops/login', '/api/auth/employee-lookup', '/api/webauthn/login/', '/id/', '/I/', '/auth/device-check', '/api/devices/pair', '/api/cron/sla', '/dealer/login', '/dealer/join/', '/dealer/activate', '/dealer/legal/'];
+const PUBLIC_PATHS = ['/login', '/owner/login', '/ops/login', '/api/auth/employee-lookup', '/api/webauthn/login/', '/api/id-card/event', '/id/', '/I/', '/auth/device-check', '/api/devices/pair', '/api/cron/sla', '/dealer/login', '/dealer/join/', '/dealer/activate', '/dealer/legal/'];
 
 /**
  * Installable-app files a browser fetches without the session (they hold no data: names, colours, icons, a static offline page and

@@ -61,6 +61,7 @@ export interface EmployeeRow extends Omit<SessionProfile, 'permissions' | 'manag
   id_card_token: string;
   avatar_path: string | null;
   show_phone_on_card: boolean;
+  show_emergency_on_card: boolean;
   /** Signed by the page for display; never stored. */
   avatarUrl?: string | null;
   is_active: boolean;

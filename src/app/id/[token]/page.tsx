@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { getPublicStaffCard } from '@/lib/staff-card';
+import { resolvePublicStaffCard } from '@/lib/staff-card';
+import { scheduleStaffCardView } from '@/lib/staff-card-scans';
 import { PublicCardView } from './card-view';
 
 /*
@@ -14,7 +15,8 @@ export const metadata: Metadata = { title: { absolute: 'Employee verification ·
 
 export default async function PublicStaffCardPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const card = await getPublicStaffCard(token);
-  if (!card) notFound();
-  return <PublicCardView card={card} token={token} />;
+  const resolved = await resolvePublicStaffCard(token);
+  if (!resolved) notFound();
+  await scheduleStaffCardView(resolved);
+  return <PublicCardView card={resolved.card} token={token} />;
 }

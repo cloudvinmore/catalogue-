@@ -13832,6 +13832,216 @@ begin
 end $$;
 -- <<< 051:schema
 
+-- >>> 053:schema
+-- ---------------------------------------------------------------------
+-- 1. Emergency info opt-in toggle on profiles
+-- ---------------------------------------------------------------------
+alter table public.profiles add column if not exists show_emergency_on_card boolean not null default false;
+
+-- Refresh select p.* SQL functions after adding a column to public.profiles so their
+-- compiled tuple descriptors match the table cleanly.
+create or replace function public.my_profile() returns setof public.profiles
+language sql stable security definer set search_path = '' as $$
+  select p.* from public.profiles p
+   where p.id = (select auth.uid()) and (select app.session_ok())
+$$;
+
+create or replace function public.staff_profiles() returns setof public.profiles
+language sql stable security definer set search_path = '' as $$
+  select p.* from public.profiles p
+   where (select app.session_ok())
+     and (
+       p.id = (select auth.uid())
+       or (select app.is_admin())
+       or ((select app.is_manager()) and (select app.has_permission('manage_team'))
+           and p.manager_id = (select auth.uid()) and app.is_team_role(p.role::text))
+     )
+$$;
+
+-- Profile write guard: the 045 body plus show_emergency_on_card in the own-card-details allowance.
+create or replace function app.guard_profile_write() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid    uuid := auth.uid();
+  v_caller text;
+  v_key    text;
+  v_prev   jsonb;
+  v_mgr    text;
+begin
+  -- 015 / 053: a person's own card details. There is no self-update RLS policy, so only update_own_card reaches this, and
+  -- anything beyond these columns still goes through every rule below.
+  -- 031: not for dealers, whose mobile number identifies the login (invites, watermark).
+  if tg_op = 'UPDATE' and old.id = v_uid and old.role::text not in ('dealer_owner','dealer_staff')
+     and (to_jsonb(new) - array['phone','show_phone_on_card','show_emergency_on_card','avatar_path','updated_at'])
+       = (to_jsonb(old) - array['phone','show_phone_on_card','show_emergency_on_card','avatar_path','updated_at']) then
+    return new;
+  end if;
+
+  -- 016: Staff photos & IDs. update_staff_media_profile names its one target for the length of its own write; even then
+  -- only the six display columns may differ, and never on the owner. Anything else falls through to the rules below.
+  if tg_op = 'UPDATE' and coalesce(current_setting('app.staff_media_target', true), '') = old.id::text
+     and old.role::text <> 'super_admin'
+     and (to_jsonb(new) - array['full_name','designation','organisation','phone','show_phone_on_card','avatar_path','updated_at'])
+       = (to_jsonb(old) - array['full_name','designation','organisation','phone','show_phone_on_card','avatar_path','updated_at'])
+     and app.can_manage_media() then
+    return new;
+  end if;
+
+  -- 030 / 031: the dealer functions name their one target in app.dealer_target (a client cannot set it).
+  if tg_op = 'UPDATE' and coalesce(current_setting('app.dealer_target', true), '') = old.id::text
+     and old.role::text in ('dealer_owner','dealer_staff') then
+    -- Approve, reject, switch on or off: by INDFURN.
+    if (to_jsonb(new) - array['approval_status','is_active','dealer_blocked','updated_at'])
+         = (to_jsonb(old) - array['approval_status','is_active','dealer_blocked','updated_at'])
+       and app.can_approve_dealers() then
+      return new;
+    end if;
+    -- 043: a salesperson may only move their own dealer's waiting firm login to approved.
+    if old.role::text = 'dealer_owner' and old.approval_status::text = 'PENDING' and new.approval_status::text = 'APPROVED'
+       and (to_jsonb(new) - array['approval_status','updated_at'])
+         = (to_jsonb(old) - array['approval_status','updated_at'])
+       and app.salesperson_can_approve_dealers() and app.salesperson_owns_dealer(old.dealer_org_id) then
+      return new;
+    end if;
+    -- The same by the firm's own login for its team, never on a login INDFURN switched off.
+    if old.role::text = 'dealer_staff' and old.dealer_org_id = app.owned_dealer_org() and not old.dealer_blocked
+       and (to_jsonb(new) - array['approval_status','is_active','updated_at'])
+         = (to_jsonb(old) - array['approval_status','is_active','updated_at']) then
+      return new;
+    end if;
+    -- A dealer accepting the terms.
+    if old.id = v_uid
+       and (to_jsonb(new) - array['terms_version','terms_accepted_at','activated_at','updated_at'])
+         = (to_jsonb(old) - array['terms_version','terms_accepted_at','activated_at','updated_at']) then
+      return new;
+    end if;
+  end if;
+
+  if coalesce(auth.role(), '') <> 'service_role' then
+    if tg_op = 'INSERT' then
+      new.must_change_password := false;
+    elsif new.must_change_password is distinct from old.must_change_password then
+      raise exception 'must_change_password can only be changed by the server' using errcode = '42501';
+    end if;
+  end if;
+
+  if new.permissions is null then
+    new.permissions := '{}'::jsonb;
+  end if;
+  if jsonb_typeof(new.permissions) <> 'object' then
+    raise exception 'permissions must be a JSON object' using errcode = '22023';
+  end if;
+  for v_key in select jsonb_object_keys(new.permissions) loop
+    if not (v_key = any(app.permission_keys())) then
+      raise exception 'Unknown permission "%"', v_key using errcode = '22023';
+    end if;
+    if jsonb_typeof(new.permissions -> v_key) <> 'boolean' then
+      raise exception 'Permission "%" must be true or false', v_key using errcode = '22023';
+    end if;
+  end loop;
+
+  if tg_op = 'INSERT' then
+    if new.permissions = '{}'::jsonb then
+      new.permissions := app.default_permissions(new.role::text);
+    end if;
+  elsif new.role is distinct from old.role and new.permissions = old.permissions then
+    new.permissions := app.default_permissions(new.role::text);
+  end if;
+
+  if new.manager_id is not null and (tg_op = 'INSERT' or new.manager_id is distinct from old.manager_id) then
+    if new.manager_id = new.id then
+      raise exception 'A person cannot be their own manager' using errcode = '22023';
+    end if;
+    select p.role::text into v_mgr from public.profiles p where p.id = new.manager_id;
+    if v_mgr is null or v_mgr not in ('manager','super_admin') then
+      raise exception 'manager_id must point at a manager or the owner' using errcode = '22023';
+    end if;
+  end if;
+  if new.role::text = 'super_admin' and new.manager_id is not null then
+    raise exception 'The owner account has no manager' using errcode = '22023';
+  end if;
+
+  if v_uid is not null and coalesce(auth.role(), '') <> 'service_role' then
+    v_caller := app.role()::text;
+    if v_caller = 'super_admin' then
+      null; -- the owner may set anything; the ceilings below still apply
+    elsif v_caller = 'manager' then
+      -- (045) INDFURN Team accounts and their duties are the owner's alone, in and out of the role.
+      if new.role::text = 'ops_staff' or (tg_op = 'UPDATE' and old.role::text = 'ops_staff') then
+        raise exception 'Only the owner can add or change INDFURN Team accounts' using errcode = '42501';
+      end if;
+      if not app.is_team_role(new.role::text) then
+        raise exception 'Managers can only add sales, warehouse, accounts or production staff' using errcode = '42501';
+      end if;
+      if new.manager_id is distinct from v_uid then
+        raise exception 'Managers can only manage people in their own team' using errcode = '42501';
+      end if;
+      if tg_op = 'UPDATE' and (old.manager_id is distinct from v_uid or not app.is_team_role(old.role::text)) then
+        raise exception 'Managers can only manage people in their own team' using errcode = '42501';
+      end if;
+      if new.dealer_org_id is not null then
+        raise exception 'Managers cannot attach dealer organisations' using errcode = '42501';
+      end if;
+      v_prev := case when tg_op = 'UPDATE' then app.effective_permissions(old.role::text, old.department, old.permissions) else '{}'::jsonb end;
+      -- 036: "Show MRP" on a Digital Marketing account is the owner's switch alone, on and off.
+      if new.role::text = 'marketing_staff'
+         and coalesce(new.permissions -> 'view_mrp' = 'true'::jsonb, false)
+             is distinct from (tg_op = 'UPDATE' and old.role::text = 'marketing_staff'
+                               and coalesce(v_prev -> 'view_mrp' = 'true'::jsonb, false)) then
+        raise exception 'Only the owner can switch "Show MRP" on or off' using errcode = '42501';
+      end if;
+      foreach v_key in array app.permission_keys() loop
+        if new.permissions -> v_key = 'true'::jsonb
+           and coalesce(v_prev -> v_key, 'false'::jsonb) <> 'true'::jsonb
+           and not app.has_permission(v_key)
+           -- 013: manage_products includes media rights, so its holder may hand out manage_media
+           and not (v_key = 'manage_media' and app.has_permission('manage_products')) then
+          raise exception 'You cannot grant "%" because you do not have it yourself', v_key using errcode = '42501';
+        end if;
+      end loop;
+    else
+      raise exception 'Only the owner or a manager can change staff accounts' using errcode = '42501';
+    end if;
+  end if;
+
+  new.permissions := app.effective_permissions(new.role::text, new.department, new.permissions);
+  return new;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 2. Public ID card scan log (service-role writes only; scoped RPC reads)
+-- ---------------------------------------------------------------------
+create table if not exists public.staff_card_scans (
+  id                 bigserial primary key,
+  profile_id         uuid not null references public.profiles(id) on delete cascade,
+  employee_code      text not null,
+  full_name          text not null,
+  organisation       text,
+  card_status        text not null check (card_status in ('ACTIVE', 'INACTIVE')),
+  event_type         text not null default 'VIEW' check (event_type in ('VIEW', 'CALL', 'WHATSAPP', 'VCARD', 'EMERGENCY_CALL', 'FLIP')),
+  city               text,
+  region             text,
+  country            text,
+  device_label       text,
+  visitor_hash       text,
+  scanner_profile_id uuid references public.profiles(id) on delete set null,
+  scanner_name       text,
+  scanner_code       text,
+  created_at         timestamptz not null default now()
+);
+
+create index if not exists staff_card_scans_created_idx
+  on public.staff_card_scans(created_at desc, id desc);
+create index if not exists staff_card_scans_profile_created_idx
+  on public.staff_card_scans(profile_id, created_at desc);
+create index if not exists staff_card_scans_revoked_idx
+  on public.staff_card_scans(created_at desc)
+  where card_status = 'INACTIVE';
+create index if not exists staff_card_scans_scanner_idx
+  on public.staff_card_scans(scanner_profile_id)
+  where scanner_profile_id is not null;
+-- <<< 053:schema
+
 -- RLS on for every table straight away (002 in step 3 does the same and adds the policies).
 alter table public.dealer_orgs enable row level security;
 alter table public.profiles enable row level security;
@@ -13878,5 +14088,6 @@ alter table public.dealer_terms_acceptances enable row level security;
 alter table public.complaint_decisions enable row level security;
 alter table public.complaint_tasks enable row level security;
 alter table public.complaint_returns enable row level security;
+alter table public.staff_card_scans enable row level security;
 
 select 'step 2 done: run 03_policies_rpcs_buckets_seed.sql next' as status;

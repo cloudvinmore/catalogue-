@@ -143,6 +143,7 @@ export async function setMemberCard(id: string, change: unknown, leaderId?: stri
     .strictObject({
       avatar_path: z.string().max(200).nullable().optional(),
       show_phone_on_card: z.boolean().optional(),
+      show_emergency_on_card: z.boolean().optional(),
     })
     .safeParse(change);
   if (!parsed.success) return { ok: false, error: 'That card update is not valid.' };

@@ -13,7 +13,7 @@
 --   * dealer_complaints only ever gains dealer-safe columns: a dealer reads their own rows whole.
 -- =====================================================================
 
--- >>> 046:schemaa
+-- >>> 046:schema
 -- ---------------------------------------------------------------------
 -- 1. Dealer-safe columns. Everything on this table is readable by the dealer who owns the row.
 -- ---------------------------------------------------------------------

@@ -439,15 +439,35 @@ html,
   border: 1px solid color-mix(in srgb, var(--shadow-tint) 22%, rgb(255 255 255 / 0.42));
 }
 
-/* The reflection that crosses the plastic and the card under it: two bands, light enough to leave the print above 7:1. */
+/* The reflection that crosses the plastic and the card under it: responds smoothly to --gx / --gy tilt while leaving print above 7:1. */
 @utility pass-glare {
   position: absolute;
   inset: 0;
   z-index: 3;
   pointer-events: none;
   background-image:
-    linear-gradient(112deg, transparent 0 31%, rgb(255 255 255 / 0.22) 38%, rgb(255 255 255 / 0.05) 46%, transparent 52%),
-    linear-gradient(112deg, transparent 0 62%, rgb(255 255 255 / 0.12) 66%, transparent 73%);
+    radial-gradient(95% 70% at var(--gx, 50%) var(--gy, 35%), rgb(255 255 255 / 0.24) 0%, color-mix(in srgb, var(--gold) 8%, transparent) 34%, transparent 68%),
+    linear-gradient(
+      114deg,
+      transparent calc(var(--gx, 50%) * 0.45 + var(--gy, 35%) * 0.2 - 18%),
+      rgb(255 255 255 / 0.08) calc(var(--gx, 50%) * 0.45 + var(--gy, 35%) * 0.2 - 6%),
+      rgb(255 255 255 / 0.24) calc(var(--gx, 50%) * 0.45 + var(--gy, 35%) * 0.2 + 2%),
+      color-mix(in srgb, var(--gold) 9%, rgb(255 255 255 / 0.14)) calc(var(--gx, 50%) * 0.45 + var(--gy, 35%) * 0.2 + 8%),
+      transparent calc(var(--gx, 50%) * 0.45 + var(--gy, 35%) * 0.2 + 18%)
+    ),
+    linear-gradient(112deg, transparent 0 62%, rgb(255 255 255 / 0.11) 66%, transparent 73%);
+}
+
+/* 3D card perspective & flip helpers for the staff pass. */
+@utility pass-perspective {
+  perspective: 1200px;
+}
+@utility pass-preserve-3d {
+  transform-style: preserve-3d;
+}
+@utility pass-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
 
 /* The printed card: warm card stock with a faint fibre, a pressed edge and a lit top edge. */
@@ -733,6 +753,30 @@ html,
   100% {
     opacity: 0;
     transform: translateX(330%) skewX(-16deg);
+  }
+}
+
+/* Revoked rubber stamp: static tilted angle under reduced motion; spring slam impact on load otherwise. */
+.revoked-stamp {
+  transform: rotate(-17deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .revoked-stamp {
+    animation: revoked-stamp-slam 440ms cubic-bezier(0.22, 1, 0.36, 1) 250ms both;
+  }
+}
+@keyframes revoked-stamp-slam {
+  0% {
+    opacity: 0;
+    transform: scale(1.55) rotate(-23deg);
+  }
+  68% {
+    opacity: 1;
+    transform: scale(0.96) rotate(-15.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-17deg);
   }
 }
 

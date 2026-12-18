@@ -3,6 +3,8 @@ import Link from '@/components/app-link';
 import { requireRole } from '@/lib/auth/session';
 import { TEAM_ROLES, canManageTeam, isTeamRole } from '@/lib/auth/permissions';
 import { readTeamDevices } from '@/lib/device/team';
+import { getCardScanSummary } from '@/lib/staff-card-scans';
+import { CardScansHeader } from '@/components/staff/card-scans-sheet';
 import { createClient } from '@/lib/supabase/server';
 import { withAvatarUrls } from '@/lib/staff-avatars';
 import { Select } from '@/components/ui/form';
@@ -11,7 +13,7 @@ import { TeamView } from './team-view';
 
 export const metadata: Metadata = { title: 'Team' };
 
-const COLUMNS = 'id, employee_code, full_name, phone, designation, department, organisation, doj, blood_group, emergency_phone, role, is_active, approval_status, created_at, manager_id, permissions, id_card_token, avatar_path, show_phone_on_card';
+const COLUMNS = 'id, employee_code, full_name, phone, designation, department, organisation, doj, blood_group, emergency_phone, role, is_active, approval_status, created_at, manager_id, permissions, id_card_token, avatar_path, show_phone_on_card, show_emergency_on_card';
 
 /**
  * A manager sees ONLY the people who report to them (manager_id = their id). The owner opens the same screen for any manager
@@ -27,6 +29,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
   // Private card columns come only through staff_profiles() (034): the owner's everyone, a manager's own team.
   const readTeam = async (leaderId: string) => supabase.rpc('staff_profiles').select(COLUMNS).eq('manager_id', leaderId).in('role', TEAM_ROLES).order('employee_code');
   let teamRead: ReturnType<typeof readTeam> | null = null;
+  const scanSummaryPromise = getCardScanSummary();
 
   if (me.role === 'super_admin') {
     const { data } = await supabase.from('profiles').select('id, full_name, employee_code, department, organisation').eq('role', 'manager').eq('is_active', true).order('employee_code');
@@ -51,7 +54,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
     leader.organisation = data?.organisation ?? null;
   }
 
-  const { data } = await (teamRead ?? readTeam(leader.id));
+  const [{ data }, scanSummary] = await Promise.all([teamRead ?? readTeam(leader.id), scanSummaryPromise]);
   const team = await withAvatarUrls((data ?? []) as EmployeeRow[]);
   // Service role read, so the ids are filtered again here: only people reporting to this team, never the owner or a manager.
   // Checked here and not only in the layout, which renders alongside the page.
@@ -59,10 +62,16 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
-      <div>
-        <h1 className="page-title">{me.role === 'super_admin' ? `${leader.full_name.split(/\s+/)[0]}’s team` : 'Your team'}</h1>
-        <p className="mt-1.5 text-pretty text-muted">{leader.department ?? 'Your department'}. Add people, switch features on or off, and print their ID cards.</p>
-      </div>
+      <CardScansHeader
+        title={me.role === 'super_admin' ? `${leader.full_name.split(/\s+/)[0]}’s team` : 'Your team'}
+        subtitle={`${leader.department ?? 'Your department'}. Add people, switch features on or off, and print their ID cards.`}
+        summary={scanSummary}
+        scopeLabel={
+          me.role === 'super_admin'
+            ? 'Live scans, contact taps, and revoked ID alerts across all staff.'
+            : 'Live scans, contact taps, and revoked ID alerts for your card and your direct team.'
+        }
+      />
 
       {me.role === 'super_admin' && managers.length > 1 ? (
         <form className="flex items-center gap-2" action="/team" method="get">

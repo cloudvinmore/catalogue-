@@ -5,12 +5,16 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from '@/lib/env';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { viaLocalProxy } from '@/lib/supabase/local-proxy';
 
+export { dialDigits, formatDialNumber } from '@/lib/staff-pass';
+
 export const STAFF_AVATAR_BUCKET = 'staff-avatars' as const;
 
 /**
- * What the card function may tell a stranger (migration 052). An INACTIVE card carries the Staff ID and the company only, never
- * a name, photo, number or date; both kinds carry the company's own desk number once the owner has filled it in. Before 052 is
- * run, the new fields simply come back null and the pass shows without them.
+ * What the card function may tell a stranger (migrations 052 & 053).
+ * An INACTIVE card carries the Staff ID, organisation, and optional desk phone only — never a name, photo,
+ * personal number, joining date, blood group, or emergency phone.
+ * Emergency fields (`bloodGroup`, `emergencyPhone`) come back ONLY on ACTIVE cards when `show_emergency_on_card = true`.
+ * `profileId` stays server-only inside `ResolvedPublicStaffCard` and is NEVER included in `PublicStaffCard`.
  */
 export type PublicStaffCard =
   | { status: 'INACTIVE'; employee_code: string | null; organisation: string | null; deskPhone: string | null }
@@ -23,10 +27,18 @@ export type PublicStaffCard =
       organisation: string | null;
       photoUrl: string | null;
       phone: string | null;
-      /** Joining date as `YYYY-MM-DD`; the pass prints only its year. */
+      /** Joining date as `YYYY-MM-DD`. */
       doj: string | null;
       deskPhone: string | null;
+      bloodGroup: string | null;
+      emergencyPhone: string | null;
     };
+
+export type ResolvedPublicStaffCard = {
+  card: PublicStaffCard;
+  /** Internal profile UUID used server-side ONLY for scan logging — never serialize to public HTML/client. */
+  profileId: string | null;
+};
 
 /** A 10 minute link to one portrait. Service role: the visitor has no session and the bucket is private. */
 export async function signAvatar(path: string | null): Promise<string | null> {
@@ -35,39 +47,47 @@ export async function signAvatar(path: string | null): Promise<string | null> {
   return data?.signedUrl ? viaLocalProxy(data.signedUrl) : null;
 }
 
-/** What anyone holding the card link may see. Asked as anon, so get_public_staff_card alone decides. */
-export async function getPublicStaffCard(token: string): Promise<PublicStaffCard | null> {
+/** Resolves a public staff ID token via anon RPC, separating server-only `profileId` from the public card payload. */
+export async function resolvePublicStaffCard(token: string): Promise<ResolvedPublicStaffCard | null> {
   if (!CARD_TOKEN_RE.test(token)) return null;
   const anon = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data, error } = await anon.rpc('get_public_staff_card', { p_token: token });
   if (error) throw new Error('The card could not be checked.');
   const row = (data as Record<string, string | null | undefined>[] | null)?.[0];
   if (!row) return null;
+  const profileId = row.profile_id || null;
   const deskPhone = row.desk_phone || null;
-  if (row.status !== 'ACTIVE') return { status: 'INACTIVE', employee_code: row.employee_code || null, organisation: row.organisation || null, deskPhone };
+  if (row.status !== 'ACTIVE') {
+    return {
+      profileId,
+      card: {
+        status: 'INACTIVE',
+        employee_code: row.employee_code || null,
+        organisation: row.organisation || null,
+        deskPhone,
+      },
+    };
+  }
   return {
-    status: 'ACTIVE',
-    employee_code: row.employee_code!,
-    full_name: row.full_name!,
-    designation: row.designation ?? null,
-    department: row.department ?? null,
-    organisation: row.organisation ?? null,
-    photoUrl: await signAvatar(row.avatar_path ?? null),
-    phone: row.public_phone ?? null,
-    doj: row.doj || null,
-    deskPhone,
+    profileId,
+    card: {
+      status: 'ACTIVE',
+      employee_code: row.employee_code!,
+      full_name: row.full_name!,
+      designation: row.designation ?? null,
+      department: row.department ?? null,
+      organisation: row.organisation ?? null,
+      photoUrl: await signAvatar(row.avatar_path ?? null),
+      phone: row.public_phone ?? null,
+      doj: row.doj || null,
+      deskPhone,
+      bloodGroup: row.blood_group || null,
+      emergencyPhone: row.emergency_phone || null,
+    },
   };
 }
 
-/** Digits for tel: and wa.me, with India's code added to a bare 10 digit number (a trunk "0" before it, as on a landline, or "00" before a country code, is dropped). */
-export function dialDigits(phone: string): string {
-  let d = phone.replace(/\D/g, '');
-  if (d.startsWith('00')) d = d.slice(2);
-  else if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
-  return d.length === 10 ? `91${d}` : d;
-}
-
-/** A number as it is read aloud: "+91 98470 12345" for an Indian mobile, "+<digits>" for anything else. Input is `dialDigits` output. */
-export function formatDialNumber(digits: string): string {
-  return digits.length === 12 && digits.startsWith('91') ? `+91 ${digits.slice(2, 7)} ${digits.slice(7)}` : `+${digits}`;
+/** What anyone holding the card link may see. Asked as anon, so get_public_staff_card alone decides. */
+export async function getPublicStaffCard(token: string): Promise<PublicStaffCard | null> {
+  return (await resolvePublicStaffCard(token))?.card ?? null;
 }

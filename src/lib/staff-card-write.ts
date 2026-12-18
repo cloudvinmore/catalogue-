@@ -12,6 +12,7 @@ export const PHOTO_LOCKED = 'ID photos can only be updated by the person’s man
 const cardChangeSchema = z.strictObject({
   avatar_path: z.string().max(200).nullable().optional(),
   show_phone_on_card: z.boolean().optional(),
+  show_emergency_on_card: z.boolean().optional(),
 });
 
 /**

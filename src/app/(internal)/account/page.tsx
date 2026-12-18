@@ -16,8 +16,8 @@ export default async function AccountPage() {
   const supabase = await createClient();
   const [{ data }, { data: own }] = await Promise.all([
     supabase.from('user_passkeys').select('id, device_name, created_at, last_used_at').order('created_at'),
-    // The phone is a private column (034): read through my_profile().
-    supabase.rpc('my_profile').select('phone, show_phone_on_card, organisation, doj').maybeSingle(),
+    // The phone and emergency fields are private columns (034): read through my_profile().
+    supabase.rpc('my_profile').select('phone, show_phone_on_card, show_emergency_on_card, blood_group, emergency_phone, organisation, doj').maybeSingle(),
   ]);
 
   return (
@@ -31,6 +31,9 @@ export default async function AccountPage() {
           avatarUrl: profile.avatarUrl,
           phone: own?.phone ?? '',
           showPhone: own?.show_phone_on_card ?? false,
+          showEmergency: own?.show_emergency_on_card ?? false,
+          bloodGroup: own?.blood_group ?? null,
+          emergencyPhone: own?.emergency_phone ?? null,
           hasCard: profile.role !== 'super_admin',
           card: { designation: profile.designation, department: profile.department, organisation: own?.organisation ?? null, employee_code: profile.employee_code ?? '', doj: own?.doj ?? null },
         }}
