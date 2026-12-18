@@ -1,31 +1,42 @@
 'use client';
 
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Link from '@/components/app-link';
 import { useSearchParams } from 'next/navigation';
 import { ImageOff, SearchX } from 'lucide-react';
+import { showFlash } from '@/components/flash';
 import { Pills } from '@/components/filter-pills';
 import { StatusDot } from '@/components/ledger';
 import { SearchField } from '@/components/search-field';
-import { BrandBadge } from '@/components/ui/badge';
+import { Badge, BrandBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Select } from '@/components/ui/form';
+import { Switch } from '@/components/ui/switch';
 import { formatBrandLabel, parseBrand } from '@/lib/catalogue-shared';
 import { formatINR } from '@/lib/money';
+import { runSafeAction } from '@/lib/net-action';
 import { PUBLISH_DOT, PUBLISH_LABEL } from '@/lib/publish';
 import { matchesWords, searchWords } from '@/lib/search-normalize';
+import { AVAILABILITY_OPTIONS, OUT_OF_STOCK, isOutOfStock } from '@/lib/specs';
 import { BRANDS } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { setProductAvailability } from './actions';
 import type { ProductListRow } from './product-list-rows';
 
 const PAGE = 40;
 
 const BRAND_OPTIONS = ['All', ...BRANDS.map(formatBrandLabel)];
 
+/** What "In stock" means for a product with nothing remembered: the availability choices without "Out of stock". */
+const IN_STOCK = AVAILABILITY_OPTIONS.filter((o) => !isOutOfStock(o));
+const BACK_IN_STOCK: string = IN_STOCK[0];
+
 const STATUSES = [
   { slug: 'all', label: 'All', test: () => true },
   { slug: 'published', label: 'Published', test: (p: ProductListRow) => p.publish_status === 'PUBLISHED' && p.is_active },
+  // Counts the live (optimistic) availability, so a switch tapped in the list moves the number at once.
+  { slug: 'out-of-stock', label: OUT_OF_STOCK, test: (p: ProductListRow) => p.publish_status === 'PUBLISHED' && isOutOfStock(p.availability) },
   { slug: 'pending-photos', label: 'Pending photos', test: (p: ProductListRow) => p.publish_status === 'PENDING_MEDIA' },
   { slug: 'awaiting-approval', label: 'Awaiting approval', test: (p: ProductListRow) => p.publish_status === 'PENDING_APPROVAL' },
   { slug: 'changes-requested', label: 'Changes requested', test: (p: ProductListRow) => p.publish_status === 'CHANGES_REQUESTED' },
@@ -38,11 +49,53 @@ const STATUSES = [
 type Status = (typeof STATUSES)[number];
 type StatusSlug = Status['slug'];
 
+/** One width for every stock cell (the longest label, "Out of stock", fits), so prices stay in a column whatever the row says. */
+const STOCK_CELL = 'w-[5.25rem]';
+
+/**
+ * In stock / Out of stock at the end of a live row. ON = in stock, like Active on the staff list. The switch's invisible tap
+ * area is widened to 58 x 50px (the shared one is 46 x 43), which also takes in the top of the label under it.
+ */
+function StockSwitch({ name, out, saving, onChange }: { name: string; out: boolean; saving: boolean; onChange: (inStock: boolean) => void }) {
+  return (
+    <div className={cn('flex shrink-0 flex-col items-center justify-center gap-1 py-2 pr-2', STOCK_CELL)}>
+      <Switch checked={!out} disabled={saving} aria-label={`${name} is in stock`} onCheckedChange={onChange} className="after:-inset-x-1.5 after:-inset-y-3" />
+      <span aria-hidden className={cn('text-xs leading-none font-semibold whitespace-nowrap', out ? 'text-danger' : 'text-muted')}>
+        {out ? OUT_OF_STOCK : 'In stock'}
+      </span>
+    </div>
+  );
+}
+
+function without<T>(record: Record<string, T>, id: string): Record<string, T> {
+  const rest = { ...record };
+  delete rest[id];
+  return rest;
+}
+
 /**
  * The product list with its search and filters. Everything happens on the rows already loaded, so there is no reload; the
- * filters are mirrored into the address so that coming back from a product keeps them. `full` = manage_products.
+ * filters are mirrored into the address so that coming back from a product keeps them. `full` = manage_products, which is
+ * also who gets the In stock / Out of stock switch at the end of each live row (a media-only list has neither the switch nor
+ * any stock value: its rows carry `availability: null`).
  */
-export function ProductsManagerView({ rows, full }: { rows: ProductListRow[]; full: boolean }) {
+export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRow[]; full: boolean }) {
+  // Stock switches show what was tapped at once. `stock` holds those values until the page's own rows are read again.
+  const [stock, setStock] = useState<Record<string, string | null>>({});
+  const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
+  const [failed, setFailed] = useState<Record<string, string>>({});
+  const inFlight = useRef(new Set<string>());
+  /** The in-stock choice a product had before it was switched to Out of stock, so switching back puts it right again. */
+  const wasInStock = useRef(new Map<string, string>());
+
+  const [seen, setSeen] = useState(saved);
+  if (seen !== saved) {
+    // A save revalidates the page and its rows arrive again: drop what they now answer for, keep what is still being saved.
+    setSeen(saved);
+    setStock((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => saving.has(id))));
+  }
+  const rows = useMemo(() => saved.map((p) => (p.id in stock ? { ...p, availability: stock[p.id] } : p)), [saved, stock]);
+
   const params = useSearchParams();
   const [q, setQ] = useState(() => params.get('q') ?? '');
   const [brand, setBrand] = useState(() => {
@@ -89,7 +142,7 @@ export function ProductsManagerView({ rows, full }: { rows: ProductListRow[]; fu
   }, [rows, deferredQ, brand, inCategory, status]);
 
   // A pill stays while it has products at all, or is part of this person's job.
-  const relevant: StatusSlug[] = full ? ['all', 'published', 'awaiting-approval', 'pending-photos'] : ['all', 'published', 'awaiting-approval', 'pending-photos', 'missing-photos'];
+  const relevant: StatusSlug[] = full ? ['all', 'published', 'out-of-stock', 'awaiting-approval', 'pending-photos'] : ['all', 'published', 'awaiting-approval', 'pending-photos', 'missing-photos'];
   const statusOptions = STATUSES.filter((s) => s.slug === status || relevant.includes(s.slug) || rows.some(s.test)).map((s) => s.label);
   const statusLabel = (STATUSES.find((s) => s.slug === status) ?? STATUSES[0]).label;
 
@@ -108,6 +161,42 @@ export function ProductsManagerView({ rows, full }: { rows: ProductListRow[]; fu
     setCategory('');
     setStatus('all');
     setLimit(PAGE);
+  }
+
+  /**
+   * One tap on a row's stock switch. The row changes at once; a refusal or a dropped connection puts it back and says why on the
+   * row. Other rows stay usable meanwhile (one save per product at a time).
+   */
+  async function setInStock(p: ProductListRow, inStock: boolean) {
+    if (inFlight.current.has(p.id)) return;
+    const before = p.availability;
+    let next: string;
+    if (inStock) {
+      next = wasInStock.current.get(p.id) ?? BACK_IN_STOCK;
+    } else {
+      // A value outside the four choices (an old free-text one) is not remembered: it would be refused when saved again.
+      const kept = IN_STOCK.find((o) => o.toLowerCase() === (before ?? '').trim().toLowerCase());
+      if (kept) wasInStock.current.set(p.id, kept);
+      else wasInStock.current.delete(p.id);
+      next = OUT_OF_STOCK;
+    }
+
+    inFlight.current.add(p.id);
+    setSaving(new Set(inFlight.current));
+    setFailed((prev) => without(prev, p.id));
+    setStock((prev) => ({ ...prev, [p.id]: next }));
+
+    const res = await runSafeAction(() => setProductAvailability({ id: p.id, availability: next }));
+
+    inFlight.current.delete(p.id);
+    setSaving(new Set(inFlight.current));
+    if (res.ok) {
+      if (inStock) wasInStock.current.delete(p.id);
+      showFlash(inStock ? `${p.name} back in stock (${next})` : `${p.name} marked out of stock`);
+    } else {
+      setStock((prev) => ({ ...prev, [p.id]: before }));
+      setFailed((prev) => ({ ...prev, [p.id]: res.error }));
+    }
   }
 
   return (
@@ -164,42 +253,59 @@ export function ProductsManagerView({ rows, full }: { rows: ProductListRow[]; fu
         <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
           {shown.slice(0, limit).map((p) => {
             const waiting = p.publish_status !== 'PUBLISHED';
+            const out = isOutOfStock(p.availability);
+            const problem = failed[p.id];
             return (
               <li key={p.id} className="[contain-intrinsic-size:auto_92px] [content-visibility:auto]">
-                <Link href={waiting ? `/pending/products/${p.id}` : `/admin/products/${p.id}`} className="flex items-center gap-3 p-3 hover:bg-paper focus-visible:-outline-offset-2">
-                  <span className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-field bg-paper">
-                    {p.hero ? <img src={p.hero} alt="" loading="lazy" className="size-full object-cover" /> : <ImageOff className="size-5 text-muted" aria-label="No photo" />}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className="truncate font-semibold">{p.name}</span>
-                      <BrandBadge brand={p.brand} subBrand={p.sub_brand} />
-                      {waiting ? (
-                        <StatusDot dot={PUBLISH_DOT[p.publish_status]}>{PUBLISH_LABEL[p.publish_status]}</StatusDot>
-                      ) : !p.is_active ? (
-                        <span className="text-xs text-danger">Hidden</span>
-                      ) : null}
+                {/* The link and the stock switch are siblings, so a tap on the switch can never open the product. */}
+                <div className="flex items-center hover:bg-paper">
+                  <Link href={waiting ? `/pending/products/${p.id}` : `/admin/products/${p.id}`} className="flex min-w-0 flex-1 items-center gap-3 p-3 focus-visible:-outline-offset-2">
+                    <span className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-field bg-paper">
+                      {p.hero ? <img src={p.hero} alt="" loading="lazy" className="size-full object-cover" /> : <ImageOff className="size-5 text-muted" aria-label="No photo" />}
                     </span>
-                    <span className="block text-sm break-words text-muted">
-                      {p.sku_code} · {p.categories.join(', ')}
-                    </span>
-                    <span className="mt-1 flex flex-wrap items-center gap-1">
-                      {p.swatches?.slice(0, 8).map((v) => (
-                        <span key={v.id} title={v.color_name} className="size-3.5 rounded-full border border-line" style={{ background: v.color_hex ?? 'var(--tint)' }} />
-                      ))}
-                      <span className={cn('text-xs text-muted', p.swatches?.length && 'ml-1')}>
-                        {p.colours} {p.colours === 1 ? 'colour' : 'colours'}
-                        {showGaps && p.uncovered ? ` · ${p.uncovered} without photos` : ''}
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="truncate font-semibold">{p.name}</span>
+                        <BrandBadge brand={p.brand} subBrand={p.sub_brand} />
+                        {waiting ? (
+                          <StatusDot dot={PUBLISH_DOT[p.publish_status]}>{PUBLISH_LABEL[p.publish_status]}</StatusDot>
+                        ) : !p.is_active ? (
+                          <span className="text-xs text-danger">Hidden</span>
+                        ) : null}
+                        {out ? <Badge className="border-danger/40 text-danger">{OUT_OF_STOCK}</Badge> : null}
+                      </span>
+                      <span className="block text-sm break-words text-muted">
+                        {p.sku_code} · {p.categories.join(', ')}
+                      </span>
+                      <span className="mt-1 flex flex-wrap items-center gap-1">
+                        {p.swatches?.slice(0, 8).map((v) => (
+                          <span key={v.id} title={v.color_name} className="size-3.5 rounded-full border border-line" style={{ background: v.color_hex ?? 'var(--tint)' }} />
+                        ))}
+                        <span className={cn('text-xs text-muted', p.swatches?.length && 'ml-1')}>
+                          {p.colours} {p.colours === 1 ? 'colour' : 'colours'}
+                          {showGaps && p.uncovered ? ` · ${p.uncovered} without photos` : ''}
+                        </span>
                       </span>
                     </span>
-                  </span>
-                  {p.prices ? (
-                    <span className="hidden shrink-0 text-right text-sm tabular-nums sm:block">
-                      <span className="block">DP {formatINR(p.prices.dp, { whole: true })}</span>
-                      <span className="block text-muted">MRP {formatINR(p.prices.mrp, { whole: true })}</span>
-                    </span>
+                    {p.prices ? (
+                      <span className="hidden shrink-0 text-right text-sm tabular-nums sm:block">
+                        <span className="block">DP {formatINR(p.prices.dp, { whole: true })}</span>
+                        <span className="block text-muted">MRP {formatINR(p.prices.mrp, { whole: true })}</span>
+                      </span>
+                    ) : null}
+                  </Link>
+                  {full && !waiting ? (
+                    <StockSwitch name={p.name} out={out} saving={saving.has(p.id)} onChange={(inStock) => void setInStock(p, inStock)} />
+                  ) : full ? (
+                    // Keeps the price column in line with the rows that have a switch (prices show from `sm`).
+                    <span aria-hidden className={cn('hidden shrink-0 sm:block', STOCK_CELL)} />
                   ) : null}
-                </Link>
+                </div>
+                {problem ? (
+                  <p role="alert" className="px-3 pb-3 text-sm text-danger">
+                    {p.name} was not changed. {problem}
+                  </p>
+                ) : null}
               </li>
             );
           })}

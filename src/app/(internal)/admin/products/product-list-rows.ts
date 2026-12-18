@@ -2,6 +2,7 @@ import 'server-only';
 import { getProductForMedia, heroImagePath, listAdminProducts, listProductsForMedia, listPublicVariants, signImagePaths } from '@/lib/products';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
 import { searchKey } from '@/lib/search-normalize';
+import { specRows } from '@/lib/specs';
 import type { PublishStatus } from '@/lib/publish';
 import type { Brand, VariantRow } from '@/lib/types';
 
@@ -22,6 +23,11 @@ export type ProductListRow = {
   colours: number;
   /** Colours on sale without a single photo. */
   uncovered: number;
+  /**
+   * `specs.availability` as the product page reads it (an older key counts too). Only the priced list fills it, for the row's
+   * stock switch; a media-only row is always null, so nothing about stock reaches that person.
+   */
+  availability: string | null;
   /** Name, SKU, categories, colour SKUs and colour names, lower-cased. */
   key: string;
   /** The KEY exists only for manage_products: a media-only row must not even carry it. */
@@ -33,6 +39,11 @@ type Colour = Pick<VariantRow, 'variant_sku' | 'color_name' | 'images'>;
 
 const keyOf = (p: { name: string; sku_code: string; categories: string[] }, colours: Colour[]) =>
   searchKey([p.name, p.sku_code, ...p.categories, ...colours.flatMap((v) => [v.variant_sku, v.color_name])]);
+
+/** The stored availability, read the way the product page reads it (`specRows` also takes an older key); no default is made up. */
+function availabilityOf(specs: Record<string, unknown> | null): string | null {
+  return specRows(specs).find((r) => r.key === 'availability')?.value ?? null;
+}
 
 /** Owner and catalogue editors: base tables, prices included. */
 async function pricedRows(): Promise<Draft[]> {
@@ -53,6 +64,7 @@ async function pricedRows(): Promise<Draft[]> {
       swatches: on.map((v) => ({ id: v.id, color_name: v.color_name, color_hex: v.color_hex })),
       colours: on.length,
       uncovered: on.filter((v) => !v.images.length).length,
+      availability: availabilityOf(p.specs),
       key: keyOf(p, p.product_variants),
       // A product waiting for pricing has no price yet.
       ...(mrp > 0 ? { prices: { dp: Number(p.dp_price), mrp } } : {}),
@@ -96,6 +108,7 @@ async function mediaRows(): Promise<Draft[]> {
       swatches: null,
       colours: p.colours,
       uncovered: on.filter((v) => !v.images.length).length,
+      availability: null,
       key: keyOf(p, on),
     };
   });

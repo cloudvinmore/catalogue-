@@ -907,3 +907,15 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] typecheck, lint and build pass
 - [ ] On a real phone and tablet, signed in as Graphics and as the owner: pick a portrait from the camera roll (an iPhone photo with EXIF rotation too), crop, save, and check the card and the round avatar
 - [ ] Not changed on purpose: dealer team photos and dealer logos (`dealer-avatar`, `photo-field`, `dealer-logos`) keep the plain picker; they share `encodePortrait`, so they now keep up to 750 px (still ≤ 0.14 MB)
+
+## One-tap In stock / Out of stock on the product list (2026-12-18, UI only, no migration)
+- [x] `/admin/products`: every live row (`PUBLISHED`) has an In stock / Out of stock switch at its end for `manage_products` (owner and Managers), ON = In stock like Active on the staff list; the row's link and the switch are siblings, so a tap on the switch never opens the product. Reuses `setProductAvailability` through `runSafeAction` (no new action, no SQL, `supabase/` untouched)
+- [x] `ProductListRow.availability` read from `specs` in `pricedRows()` (`specRows`, so an older key counts); `mediaRows()` sets `null` and adds no query. A media-only list has no switch, no stock text, no filter pill and no price
+- [x] Row changes at once and rows can be switched one after another: one save per product at a time, a refusal or a dropped connection restores the row and shows the reason on it; success flashes "<name> marked out of stock" / "<name> back in stock (<choice>)"
+- [x] Marking out remembers Ready stock / Made to order / Limited stock for the session and puts it back; with nothing remembered (or an old free-text value) it goes back to Ready stock
+- [x] "Out of stock" pill beside the name of an out-of-stock row; "Out of stock" status filter pill (always shown for `manage_products`) counts the live values, so a tap on a switch moves the number at once
+- [x] Checked at 375, 768 and 1280px on `next dev` with the real list code over fake rows and a stubbed action (a throwaway public route, deleted; nothing written to Cloud, no sign-in): no horizontal overflow, switch tap area 58 × 50px (the shared `Switch` is 46 × 43), price column aligned on every row, taps on the switch never navigate and a tap on the photo does, a refused save and an offline save both revert with a message, rapid taps on three rows plus a double tap on one saved once each, the filter and a re-read of the rows kept the counts right, media-only mode showed 0 switches, 0 stock words and 0 prices
+- [x] typecheck, lint and build pass
+- [ ] Tester, on Cloud, as a Manager: switch one test product out and back in from the list, then open it and check the Availability field and the card (the page's own rows are re-read after each save)
+- [ ] Tester, on Cloud, as Digital Marketing: the list shows no switch, no "Out of stock" pill and no prices
+- [ ] Known limit: the remembered in-stock choice lives in the open page only; after a reload, switching an out-of-stock product back on sets Ready stock (pick another choice on the product's own page)
