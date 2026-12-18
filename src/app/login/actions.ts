@@ -55,7 +55,7 @@ export async function signIn(_prev: SignInState, formData: FormData): Promise<Si
   await deactivateVisit(); // never inherit the previous person's active customer on a shared device
   await clearPresentMode();
   const role = profile.role as UserRole;
-  const who = { role, permissions: effectivePermissions(role, profile.department, profile.permissions) };
+  const who = { role, department: profile.department, permissions: effectivePermissions(role, profile.department, profile.permissions) };
   let target = getPostSignInRoute(who, next);
   if (portal === 'staff' && (target === '/admin' || target.startsWith('/admin/'))) target = getHomeRouteForUser(who);
   redirect(target);

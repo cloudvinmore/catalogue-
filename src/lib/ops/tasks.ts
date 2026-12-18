@@ -49,7 +49,7 @@ export async function getOpsTask(id: string): Promise<OpsTask | null> {
   return assertPriceFree(((data ?? []) as OpsTask[])[0] ?? null, 'ops task');
 }
 
-/** An active Team member dispatch can assign. `driver` = listed under "Drivers"; see `orderDriverOptions`. */
+/** A Team member dispatch can assign: someone who can confirm the pickup. `driver` = listed under "Drivers"; see `orderDriverOptions`. */
 export type DriverOption = { id: string; name: string; driver?: boolean };
 
 export async function listDrivers(): Promise<DriverOption[]> {
@@ -58,8 +58,8 @@ export async function listDrivers(): Promise<DriverOption[]> {
   if (error) throw new Error(`The drivers could not be loaded: ${error.message}`);
   const options = (data ?? []) as DriverOption[];
   if (!options.length) return options;
-  // Directory columns, on the dispatcher's own session. Without them the list stays in the database's order.
-  const posts = await db.from('profiles').select('id, department, designation').in('id', options.map((o) => o.id));
-  if (posts.error) return options;
+  // Directory columns, on the dispatcher's own session.
+  const posts = await db.from('profiles').select('id, department').in('id', options.map((o) => o.id));
+  if (posts.error) throw new Error(`The drivers could not be loaded: ${posts.error.message}`);
   return orderDriverOptions(options, posts.data);
 }

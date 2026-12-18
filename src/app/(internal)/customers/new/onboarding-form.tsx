@@ -7,6 +7,7 @@ import { CheckCircle2, ChevronRight, Loader2, Lock, Repeat2, ShieldCheck, X } fr
 import { DraftRestoredNote, useFormDraft } from '@/components/draft-keeper';
 import { showFlash } from '@/components/flash';
 import { ErrorNotice } from '@/components/ui/notice';
+import { runSafeAction } from '@/lib/net-action';
 import { focusFirstInvalid, issuesByField } from '@/lib/form-focus';
 import { useBusyLabel } from '@/lib/use-slow-status';
 import { GstHealthCard } from '@/components/gst-health-card';
@@ -244,7 +245,7 @@ export function OnboardingForm({
   function startExisting(id: string) {
     setMatchError(null);
     startReturning(async () => {
-      const res = await startCustomerSession(id, brand || undefined, { next, channel });
+      const res = await runSafeAction(() => startCustomerSession(id, brand || undefined, { next, channel }));
       if (res.ok) {
         draft.done();
         showFlash('Session started');
@@ -288,14 +289,14 @@ export function OnboardingForm({
     }
     setFieldErrors({});
     startSave(async () => {
-      const res = await createCustomerAndStartVisit(parsed.data, next);
+      const res = await runSafeAction(() => createCustomerAndStartVisit(parsed.data, next));
       if (res.ok) {
         draft.done();
         showFlash(quick ? `Saved ${fullName.trim()}. Complete their profile later from Customers.` : `Session started for ${fullName.trim()}`);
         return router.push(res.data.redirect);
       }
       setError(res.error);
-      if (res.existingId) setExistingId(res.existingId);
+      if ('existingId' in res && res.existingId) setExistingId(res.existingId);
     });
   }
 

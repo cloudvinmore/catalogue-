@@ -13,6 +13,7 @@ import { VisitLockPill } from '@/components/visit-lock';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/form';
+import { runSafeAction } from '@/lib/net-action';
 import type { ShortlistItem } from '@/lib/catalogue-shared';
 import { SEGMENT_LABEL, SEGMENTS, SESSION_BRANDS, type CustomerMatch, type Segment, type SessionBrand, type VisitLock } from '@/lib/customer-shared';
 import { fetchJson } from '@/lib/net';
@@ -33,7 +34,7 @@ export function MakeQuotation({ items, customerName, compact = false }: { items:
   function quote(customerId?: string, brand?: string) {
     setError(null);
     start(async () => {
-      const res = await startQuoteFromShortlist({ customerId, brand: SESSION_BRANDS.find((b) => b === brand) as SessionBrand | undefined, items: items.map((i) => ({ productId: i.id, variantId: i.variantId })) });
+      const res = await runSafeAction(() => startQuoteFromShortlist({ customerId, brand: SESSION_BRANDS.find((b) => b === brand) as SessionBrand | undefined, items: items.map((i) => ({ productId: i.id, variantId: i.variantId })) }));
       if (!res.ok) {
         setError(res.error);
         if (compact && !picking) showFlash(res.error);
@@ -168,17 +169,19 @@ function QuickAdd({ mobile, pending, onPick, onBack, error }: { mobile: string; 
     e.preventDefault();
     setProblem(null);
     start(async () => {
-      const res = await createCustomerAndStartVisit({
-        full_name: name,
-        mobile_number: number,
-        segment,
-        business_name: business,
-        brand: 'BOTH',
-        note: '',
-        channel: 'SHOWROOM',
-        profile_complete: false,
-      });
-      if (!res.ok) return setProblem({ message: res.error, existingId: res.existingId });
+      const res = await runSafeAction(() =>
+        createCustomerAndStartVisit({
+          full_name: name,
+          mobile_number: number,
+          segment,
+          business_name: business,
+          brand: 'BOTH',
+          note: '',
+          channel: 'SHOWROOM',
+          profile_complete: false,
+        }),
+      );
+      if (!res.ok) return setProblem({ message: res.error, existingId: 'existingId' in res ? res.existingId : undefined });
       onPick(); // the visit just started is the one the server will use
     });
   }

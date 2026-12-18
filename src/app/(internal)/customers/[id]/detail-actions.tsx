@@ -6,6 +6,7 @@ import { Loader2, Play } from 'lucide-react';
 import { GstHealthCard } from '@/components/gst-health-card';
 import { Alert } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { runSafeAction } from '@/lib/net-action';
 import { SESSION_BRAND_LABEL, SESSION_BRANDS, type SessionBrand } from '@/lib/customer-shared';
 import type { GstProfile } from '@/lib/gst/types';
 import { cn } from '@/lib/utils';
@@ -43,7 +44,7 @@ export function StartVisitButton({ customerId, defaultBrand, next }: { customerI
         className="self-start"
         onClick={() =>
           start(async () => {
-            const res = await startCustomerSession(customerId, brand, { next });
+            const res = await runSafeAction(() => startCustomerSession(customerId, brand, { next }));
             if (res.ok) router.push(res.data.redirect);
             else setError(res.error);
           })
@@ -70,7 +71,7 @@ export function CustomerGst({ customerId, profile, fetchedAt, expired }: { custo
         onRefresh={() =>
           start(async () => {
             setError(null);
-            const res = await refreshCustomerGst(customerId);
+            const res = await runSafeAction(() => refreshCustomerGst(customerId));
             if (!res.ok) setError(res.error);
           })
         }

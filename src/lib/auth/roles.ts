@@ -1,7 +1,7 @@
-import { MEDIA_ACCESS, canAccess, canApproveDealers, canManageStaffPhotos, canManageTeam, canWorkOrders, isDigitalMarketing, isOpsStaff, isShowroomClosed, pendingTabs, type PermissionSet } from '@/lib/auth/permissions';
+import { MEDIA_ACCESS, canAccess, canApproveDealers, canHandleReturnPickup, canManageStaffPhotos, canManageTeam, canWorkOrders, isOpsStaff, isShowroomClosed, pendingTabs, type PermissionSet } from '@/lib/auth/permissions';
 import { DEALER_ROLES, INTERNAL_ROLES, type UserRole } from '@/lib/types';
 
-type Who = { role: UserRole; permissions: PermissionSet; dealerSelfApproval?: boolean } | null | undefined;
+type Who = { role: UserRole; department: string | null; permissions: PermissionSet; dealerSelfApproval?: boolean } | null | undefined;
 
 /**
  * Capability map for nav and home tiles, driven by the person's effective permissions (owner-only pages stay owner-only).
@@ -41,8 +41,8 @@ export const CAPABILITIES = {
   opsWarehouse: (p: Who) => canAccess(p, 'ops_warehouse'),
   opsService: (p: Who) => canAccess(p, 'ops_service'),
   opsAccounts: (p: Who) => canAccess(p, 'ops_accounts'),
-  /** Return pickup: any active internal login, INDFURN Team included, even one with every switch off. Never Digital Marketing. */
-  pickup: (p: Who) => isInternalRole(p?.role) && !isDigitalMarketing(p),
+  /** Return pickup: the owner, dispatch, receiving, the warehouse manager and drivers. */
+  pickup: (p: Who) => canHandleReturnPickup(p),
   /** Showroom tools that face a customer: kiosk, shortlist, lookbook, Present mode. Never Digital Marketing or INDFURN Team. */
   showroom: (p: Who) => canAccess(p, 'view_catalogue') && !isShowroomClosed(p),
 } as const satisfies Record<string, (p: Who) => boolean>;

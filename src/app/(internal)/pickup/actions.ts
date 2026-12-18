@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
 import { z } from 'zod';
-import { isDigitalMarketing } from '@/lib/auth/permissions';
+import { canHandleReturnPickup } from '@/lib/auth/permissions';
 import { authorize } from '@/lib/auth/session';
 import { notifyReturnPickedUp } from '@/lib/notifications/complaints';
 import { rateLimit } from '@/lib/rate-limit';
@@ -17,13 +17,13 @@ const Input = z.object({
 });
 
 /**
- * Confirms a return pickup. Any active internal login may (a driver account with every switch off included): nothing here
- * reads a price, customer or catalogue row. The database refuses a second confirmation of the same code.
+ * Confirms a return pickup, for the people `canHandleReturnPickup` names. Nothing here reads a price, customer or catalogue
+ * row. The database refuses a second confirmation of the same code, but its own role check is only "internal staff, not Digital Marketing".
  */
 export async function confirmPickup(input: z.input<typeof Input>): Promise<ActionResult<{ tokenNo: string }>> {
   const auth = await authorize(INTERNAL_ROLES);
   if (!auth.ok) return auth;
-  if (isDigitalMarketing(auth.profile)) return { ok: false, error: 'Your account does not handle return pickups.' };
+  if (!canHandleReturnPickup(auth.profile)) return { ok: false, error: 'Return pickups are confirmed by delivery, dispatch and warehouse staff. Ask dispatch to send a driver.' };
   const p = Input.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
   if (!rateLimit(`pickup:${auth.profile.id}`, 20, 60_000).ok) return { ok: false, error: 'Too many attempts. Wait a minute.' };

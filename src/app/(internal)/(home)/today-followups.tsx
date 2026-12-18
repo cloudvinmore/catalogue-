@@ -9,6 +9,7 @@ import { SegmentBadge } from '@/components/customer-badges';
 import { CountBadge } from '@/components/count-badge';
 import { showFlash } from '@/components/flash';
 import { Button } from '@/components/ui/button';
+import { runSafeAction } from '@/lib/net-action';
 import { formatDueBadge, todayIstDate, type FollowupRow } from '@/lib/followups-shared';
 import { whatsappLink } from '@/lib/money';
 import { cn } from '@/lib/utils';
@@ -40,7 +41,7 @@ export function TodayFollowupsCard({
     setBusyId(item.id);
     setError(null);
     start(async () => {
-      const res = await updateFollowupStatus(item.id, 'DONE');
+      const res = await runSafeAction(() => updateFollowupStatus(item.id, 'DONE'));
       if (!res.ok) {
         setError(res.error);
         setBusyId(null);

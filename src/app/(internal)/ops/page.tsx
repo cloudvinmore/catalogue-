@@ -1,9 +1,12 @@
 import type { Metadata } from 'next';
-import { ChevronRight, QrCode, ShieldAlert } from 'lucide-react';
+import { ChevronRight, ClipboardCheck, QrCode, ShieldAlert } from 'lucide-react';
 import Link from '@/components/app-link';
 import { Avatar } from '@/components/avatar';
+import { AssignedPickups } from '@/components/ops/assigned-pickups';
 import { PushOptIn } from '@/components/push-opt-in';
 import { buttonVariants } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { opsFunctions } from '@/lib/auth/permissions';
 import { requireRole } from '@/lib/auth/session';
 import { queuesFor } from '@/lib/ops/queues';
 import { listReturns } from '@/lib/ops/returns';
@@ -17,13 +20,15 @@ function greeting(): string {
   return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 }
 
-/** Home of the INDFURN Team app: the pickup scanner, then one row per queue the person works from. No price or customer read. */
+/** Home of the INDFURN Team app: the pickup scanner for whoever handles return pickups, then one row per queue the person works from. No price or customer read. */
 export default async function OpsHomePage({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {
   const [profile, { denied }] = await Promise.all([requireRole(['super_admin', 'ops_staff']), searchParams]);
-  const [pickup, ...duties] = queuesFor(profile.permissions);
-  const driver = duties.length === 0;
+  const queues = queuesFor(profile);
+  const pickup = queues.find((q) => q.key === 'pickup');
+  const duties = queues.filter((q) => q.key !== 'pickup');
+  const noDuty = duties.length === 0;
   const triages = profile.permissions.ops_receiving || profile.permissions.ops_warehouse;
-  const [tasks, returns] = await Promise.all([driver ? [] : listOpsTasks(), triages ? listReturns().then((r) => r.pending) : ([] as PendingReturn[])]);
+  const [tasks, returns] = await Promise.all([noDuty ? [] : listOpsTasks(), triages ? listReturns().then((r) => r.pending) : ([] as PendingReturn[])]);
   const now = Date.now();
   /** What a queue's row says under its name. Receiving and the warehouse count returns; the others count open tasks. */
   const summary = (queue: (typeof duties)[number]) => {
@@ -49,7 +54,7 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
           <h1 className="text-base font-semibold text-balance text-ink sm:text-lg">
             {greeting()}, {profile.full_name.split(/\s+/)[0]}
           </h1>
-          <p className="text-xs text-muted">{profile.designation ?? (driver ? 'Driver' : 'INDFURN Team')}</p>
+          <p className="text-xs text-muted">{profile.designation ?? (opsFunctions(profile.role, profile.department, profile.permissions)[0] === 'Driver' ? 'Driver' : 'INDFURN Team')}</p>
         </div>
       </div>
 
@@ -68,6 +73,9 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
         </div>
       ) : null}
 
+      {pickup && profile.role === 'ops_staff' ? <AssignedPickups /> : null}
+
+      {pickup ? (
       <section aria-labelledby="ops-pickup" className="rounded-panel border border-line bg-surface p-5 shadow-sm sm:flex sm:items-center sm:gap-6 sm:p-6">
         <div className="min-w-0 flex-1">
           <h2 id="ops-pickup" className="font-display text-2xl font-semibold tracking-[-0.02em] text-balance text-ink">
@@ -81,10 +89,17 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
           <QrCode aria-hidden /> Scan pickup QR
         </Link>
       </section>
+      ) : null}
 
       <PushOptIn userId={profile.id} note="Your phone tells you when a job comes in for you." />
 
-      {driver ? null : (
+      {!queues.length ? (
+        <EmptyState as="section" icon={<ClipboardCheck />} title="No jobs for your account">
+          If you should be receiving jobs here, ask the owner.
+        </EmptyState>
+      ) : null}
+
+      {noDuty ? null : (
         <section aria-labelledby="ops-queues" className="flex flex-col gap-3">
           <h2 id="ops-queues" className="text-sm font-semibold text-ink">
             Your queues

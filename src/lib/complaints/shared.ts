@@ -201,7 +201,6 @@ export type DealerComplaint = {
   product_id: string | null;
   product_text: string | null;
   dealer_message: string | null;
-  pickup_token: string | null;
   picked_up_at: string | null;
   collector_name: string | null;
   pickup_photo_path: string | null;
@@ -215,6 +214,6 @@ export type DealerComplaint = {
   received_at: string | null;
   credit_note_ref: string | null;
 };
-/** Columns the dealer pages select. No inspection column exists on this table. */
+/** Columns the dealer pages select. No inspection column exists on this table; the pickup code is read through `dealerPickupTokens()`. */
 export const DEALER_COMPLAINT_COLS =
-  'id, token_no, status, decision, description, voice_path, photos, product_id, product_text, dealer_message, pickup_token, picked_up_at, collector_name, pickup_photo_path, created_at, updated_at, service_mode, charge_mode, driver_name, vehicle_no, assigned_at, received_at, credit_note_ref';
+  'id, token_no, status, decision, description, voice_path, photos, product_id, product_text, dealer_message, picked_up_at, collector_name, pickup_photo_path, created_at, updated_at, service_mode, charge_mode, driver_name, vehicle_no, assigned_at, received_at, credit_note_ref';

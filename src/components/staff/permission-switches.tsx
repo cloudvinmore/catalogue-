@@ -62,7 +62,7 @@ export function PermissionSwitches({
           <div className="flex items-center gap-3 rounded-card bg-tint/55 px-3.5 py-3">
             <div className="min-w-0 flex-1">
               <p className="text-[15px] font-medium">Delivery / Driver</p>
-              <p className="text-xs leading-snug text-muted">All five desk duties off. They open on the pickup scanner and are listed first when dispatch picks a driver.</p>
+              <p className="text-xs leading-snug text-muted">All five desk duties off. In Warehouse &amp; Logistics they open on the pickup scanner and are listed first when dispatch picks a driver. In any other department they have no pickup scanner.</p>
             </div>
             {driver ? (
               <span className="shrink-0 rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary">Selected</span>

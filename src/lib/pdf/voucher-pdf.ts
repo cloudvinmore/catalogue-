@@ -29,11 +29,12 @@ const MUTED: [number, number, number] = [113, 113, 122];
 const HAIR: [number, number, number] = [200, 196, 188];
 
 const AMOUNT_PATTERNS = [
+  /@\s*[\d][\d,.]*\s*(?:\/-)?/g,
   /[₹]\s*[\d][\d,.]*\s*(?:\/-)?/g,
   /[₹]/g,
   /\b(?:rs\.?|inr|rupees?)\s*[\d][\d,.]*\s*(?:\/-)?/gi,
   /[\d][\d,.]*\s*(?:\/-|rs\b\.?|inr\b|rupees?\b)/gi,
-  /\b(?:mrp|dp|price|cost)\b\s*[:=-]?\s*[\d][\d,.]*/gi,
+  /\b(?:mrp|dp|price|cost)\b\s*(?:is\b)?\s*[:=-]?\s*[\d][\d,.]*/gi,
 ];
 
 /** Free text as it may be printed: amounts removed, one line. */

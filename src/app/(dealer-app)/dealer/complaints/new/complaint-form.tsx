@@ -2,11 +2,12 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
-import { ImageOff, Loader2, ScanLine, Search, Send, X } from 'lucide-react';
+import { Check, ImageOff, Loader2, ScanLine, Search, Send, X } from 'lucide-react';
 import { FieldCheck } from '@/components/ui/field-check';
 import { ClosestMatchesNote } from '@/components/closest-matches-note';
 import { PhotoPicker, type PickedPhoto } from '@/components/complaints/photo-picker';
 import { QrScanner } from '@/components/qr-scanner';
+import { IconSwap } from '@/components/motion/icon-swap';
 import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/form';
 import { VoiceRecorder, type VoiceNote } from '@/components/voice-recorder';
@@ -14,6 +15,7 @@ import { voiceExtension } from '@/lib/audio/mime';
 import { removeComplaintFiles, uploadComplaintFile } from '@/lib/complaints/upload';
 import type { SearchHit } from '@/lib/catalogue-shared';
 import { fetchJson } from '@/lib/net';
+import { runSafeAction } from '@/lib/net-action';
 import { parseProductQr } from '@/lib/qr/payload';
 import { submitComplaint } from '../actions';
 
@@ -99,36 +101,39 @@ export function ComplaintForm({ initialProduct }: { initialProduct: Picked | nul
     }
     start(async () => {
       const uploaded: string[] = [];
-      const fail = async (message: string) => {
-        await removeComplaintFiles(uploaded);
-        setStep(null);
-        setError(message);
-      };
-      let voicePath: string | null = null;
-      if (voice) {
-        setStep('Uploading voice note…');
-        const up = await uploadComplaintFile('complaints', voice.blob, voiceExtension(voice.mime), voice.mime);
-        if (!up.ok) return fail(up.error);
-        uploaded.push(up.path);
-        voicePath = up.path;
-      }
-      const photoPaths: string[] = [];
-      for (const [i, p] of photos.entries()) {
-        setStep(`Uploading photo ${i + 1} of ${photos.length}…`);
-        const up = await uploadComplaintFile('complaints', p.blob, 'webp', 'image/webp');
-        if (!up.ok) return fail(up.error);
-        uploaded.push(up.path);
-        photoPaths.push(up.path);
-      }
-      setStep('Submitting…');
-      const res = await submitComplaint({
-        productId: product?.id ?? null,
-        productText: product && !product.id ? product.name : null,
-        description: description.trim() || null,
-        voicePath,
-        photos: photoPaths,
+      const res = await runSafeAction(async () => {
+        let voicePath: string | null = null;
+        if (voice) {
+          setStep('Uploading voice note…');
+          const up = await uploadComplaintFile('complaints', voice.blob, voiceExtension(voice.mime), voice.mime);
+          if (!up.ok) return up;
+          uploaded.push(up.path);
+          voicePath = up.path;
+        }
+        const photoPaths: string[] = [];
+        for (const [i, p] of photos.entries()) {
+          setStep(`Uploading photo ${i + 1} of ${photos.length}…`);
+          const up = await uploadComplaintFile('complaints', p.blob, 'webp', 'image/webp');
+          if (!up.ok) return up;
+          uploaded.push(up.path);
+          photoPaths.push(up.path);
+        }
+        setStep('Submitting…');
+        return submitComplaint({
+          productId: product?.id ?? null,
+          productText: product && !product.id ? product.name : null,
+          description: description.trim() || null,
+          voicePath,
+          photos: photoPaths,
+        });
       });
-      if (!res.ok) return fail(res.error);
+      if (!res.ok) {
+        // Not awaited: with no connection this cannot finish either, and the message should not wait for it.
+        void runSafeAction(() => removeComplaintFiles(uploaded));
+        setStep(null);
+        return setError(res.error);
+      }
+      if (!('data' in res)) return;
       setSent(true);
       router.push(`/dealer/complaints/${res.data.id}`);
     });
@@ -138,7 +143,7 @@ export function ComplaintForm({ initialProduct }: { initialProduct: Picked | nul
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-      <StepCard step="01" id="cmp-product" title="Product" note="Optional">
+      <StepCard step="01" done={product !== null} id="cmp-product" title="Product" note="Optional">
         {product ? (
           <div className="fade-in flex items-center gap-3 rounded-full border border-line bg-tint py-1.5 pr-1.5 pl-1.5">
             <Thumb url={product.thumbUrl} round />
@@ -205,13 +210,13 @@ export function ComplaintForm({ initialProduct }: { initialProduct: Picked | nul
         )}
       </StepCard>
 
-      <StepCard step="02" id="cmp-what" title="Describe the issue" note="Words, voice or both">
+      <StepCard step="02" done={Boolean(description.trim() || voice)} id="cmp-what" title="Describe the issue" note="Words, voice or both">
         <Textarea ref={words} value={description} onChange={(e) => setDescription(e.target.value)} rows={4} maxLength={2000} aria-labelledby="cmp-what" aria-invalid={issueError ? true : undefined} aria-describedby={issueError || issueOk ? 'cmp-what-check' : undefined} onBlur={() => setLeft(true)} name="description" autoComplete="off" disabled={pending} className="rounded-field py-3" />
         <VoiceRecorder value={voice} onChange={setVoice} disabled={pending} />
         <FieldCheck id="cmp-what-check" error={issueError} ok={issueOk} />
       </StepCard>
 
-      <StepCard step="03" id="cmp-photos" title="Photos" note="Optional">
+      <StepCard step="03" done={photos.length > 0} id="cmp-photos" title="Photos" note="Optional">
         <PhotoPicker value={photos} onChange={setPhotos} disabled={pending} />
       </StepCard>
 
@@ -234,13 +239,16 @@ export function ComplaintForm({ initialProduct }: { initialProduct: Picked | nul
   );
 }
 
-function StepCard({ step, id, title, note, children }: { step: string; id: string; title: string; note: string; children: React.ReactNode }) {
+function StepCard({ step, done, id, title, note, children }: { step: string; done: boolean; id: string; title: string; note: string; children: React.ReactNode }) {
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-        <span aria-hidden className="rounded-full bg-tint px-2.5 py-1 text-[11px] leading-none font-bold text-ink-2 tabular-nums">
-          {step}
+        <span aria-hidden className={`grid h-[19px] min-w-9 place-items-center rounded-full text-[11px] leading-none font-bold tabular-nums transition-colors duration-[180ms] ${done ? 'bg-primary text-on-primary' : 'bg-tint text-ink-2'}`}>
+          <IconSwap swapKey={done ? 'done' : 'step'} duration={0.18} className="h-[19px] w-9">
+            {done ? <Check className="m-auto !size-3.5" strokeWidth={3} /> : <span className="m-auto">{step}</span>}
+          </IconSwap>
         </span>
+        {done ? <span className="sr-only">Done</span> : null}
         <h2 id={id} className="font-display text-xl font-bold tracking-[-0.02em]">
           {title}
         </h2>

@@ -16,7 +16,7 @@ export function AcceptTerms({ firm, partnerId, documentHash }: { firm: string; p
       <LegalConsent firm={firm} partnerId={partnerId} accepted={accepted} onAcceptedChange={setAccepted} returnLabel="Return to agreement">
         {state.error ? <Alert tone="error">{state.error}</Alert> : null}
         <Button type="submit" size="lg" disabled={busy || !accepted}>
-          {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Accept &amp; Continue
+          {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Accept &amp; continue
         </Button>
       </LegalConsent>
     </form>

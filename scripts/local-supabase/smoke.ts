@@ -983,7 +983,7 @@ async function main() {
         { errors: [...real.errors, ...realPlan.errors], rows: real.rows.length },
       );
     } else console.log('NOTE  staff-data/Staff List (1).xlsx not found; skipping the real-roster parse check');
-    check('the department filter pills are the two remaining departments', eq([...DEPARTMENTS], ['Sales & Marketing', 'Management']));
+    check('the department filter pills are the roster’s departments plus Management', eq([...DEPARTMENTS], ['Sales & Marketing', 'Warehouse & Logistics', 'Accounts & Admin', 'Production', 'Management']));
 
     // doors: the same role rule the sign-in action, lookup and passkey routes use
     const ALL_ROLES = ['super_admin', 'manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff', 'marketing_staff', 'security_staff', 'dealer_owner', 'dealer_staff'];
@@ -1082,13 +1082,13 @@ async function main() {
   // home routes for the seeded people (same helper the sign-in action and passkey route use)
   const editorUser = DEV_USERS.find((u) => u.code === 'EMP-006')!;
   const landingProfiles = [
-    { role: 'super_admin', permissions: defaultPermissions('super_admin') },
-    { role: 'manager', permissions: effectivePermissions('manager', 'Sales', DEV_MANAGER_FLAGS) },
-    { role: 'sales_staff', permissions: defaultPermissions('sales_staff') },
-    { role: 'accounts_staff', permissions: defaultPermissions('accounts_staff') },
-    { role: 'warehouse_staff', permissions: defaultPermissions('warehouse_staff') },
-    { role: 'production_staff', permissions: defaultPermissions('production_staff') },
-    { role: 'sales_staff', permissions: effectivePermissions('sales_staff', editorUser.department, editorUser.permissions) },
+    { role: 'super_admin', department: null, permissions: defaultPermissions('super_admin') },
+    { role: 'manager', department: null, permissions: effectivePermissions('manager', 'Sales', DEV_MANAGER_FLAGS) },
+    { role: 'sales_staff', department: null, permissions: defaultPermissions('sales_staff') },
+    { role: 'accounts_staff', department: null, permissions: defaultPermissions('accounts_staff') },
+    { role: 'warehouse_staff', department: null, permissions: defaultPermissions('warehouse_staff') },
+    { role: 'production_staff', department: null, permissions: defaultPermissions('production_staff') },
+    { role: 'sales_staff', department: null, permissions: effectivePermissions('sales_staff', editorUser.department, editorUser.permissions) },
   ] as const;
   check('getHomeRouteForUser: every role (owner, manager, sales, accounts, warehouse, production, editor) lands on Home (/)', landingProfiles.every((p) => getHomeRouteForUser(p) === '/') && getHomeRouteForUser(null) === '/login');
   check(

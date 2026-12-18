@@ -113,13 +113,13 @@ async function sectionsFor(queue: Queue): Promise<Section[]> {
 
 /**
  * One duty's board at a time, chosen by `?duty=`. Only the person's own queues can be chosen; anything else falls back to their
- * first duty (or pickups, for a driver).
+ * first duty (or pickups, for a driver). A Production or Support login has no queue at all.
  */
 export default async function OpsJobsPage({ searchParams }: { searchParams: Promise<{ duty?: string }> }) {
   const [profile, { duty }] = await Promise.all([requireRole(['super_admin', 'ops_staff']), searchParams]);
-  const queues = queuesFor(profile.permissions);
-  const queue = queues.find((q) => q.slug === duty) ?? queues[1] ?? queues[0];
-  const sections = (await sectionsFor(queue)).filter((s) => s.rows.length);
+  const queues = queuesFor(profile);
+  const queue = queues.find((q) => q.slug === duty) ?? queues.find((q) => q.key !== 'pickup') ?? queues[0];
+  const sections = queue ? (await sectionsFor(queue)).filter((s) => s.rows.length) : [];
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 pb-24 lg:pb-10">
@@ -128,7 +128,7 @@ export default async function OpsJobsPage({ searchParams }: { searchParams: Prom
         <nav aria-label="Queues">
           <ul className="flex flex-wrap gap-2">
             {queues.map((q) => {
-              const on = q.key === queue.key;
+              const on = q.key === queue?.key;
               return (
                 <li key={q.key}>
                   <Link
@@ -174,17 +174,17 @@ export default async function OpsJobsPage({ searchParams }: { searchParams: Prom
       ) : (
         <EmptyState
           as="section"
-          icon={queue.key === 'pickup' ? <QrCode /> : <ClipboardCheck />}
-          title={queue.emptyTitle}
+          icon={queue?.key === 'pickup' ? <QrCode /> : <ClipboardCheck />}
+          title={queue?.emptyTitle ?? 'No jobs for your account'}
           actions={
-            queue.key === 'pickup' ? (
+            queue?.key === 'pickup' ? (
               <Link href="/pickup" className={buttonVariants()}>
                 Scan pickup QR
               </Link>
             ) : undefined
           }
         >
-          {queue.emptyText}
+          {queue?.emptyText ?? 'If you should be receiving jobs here, ask the owner.'}
         </EmptyState>
       )}
     </div>

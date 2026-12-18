@@ -8,6 +8,7 @@ import { showFlash } from '@/components/flash';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { Input } from '@/components/ui/form';
+import { runSafeAction } from '@/lib/net-action';
 import { addDaysIst, formatDueBadge, todayIstDate, type FollowupRow } from '@/lib/followups-shared';
 import { cn } from '@/lib/utils';
 
@@ -43,7 +44,7 @@ export function FollowupScheduler({
     e.preventDefault();
     setError(null);
     start(async () => {
-      const res = await scheduleFollowup({ customerId, visitId, dueDate, note });
+      const res = await runSafeAction(() => scheduleFollowup({ customerId, visitId, dueDate, note }));
       if (!res.ok) return setError(res.error);
       setNote('');
       showFlash('Follow-up reminder scheduled');
@@ -139,7 +140,7 @@ export function CustomerFollowupsPanel({
     setBusyId(id);
     setError(null);
     start(async () => {
-      const res = await updateFollowupStatus(id, status);
+      const res = await runSafeAction(() => updateFollowupStatus(id, status));
       if (!res.ok) setError(res.error);
       else router.refresh();
       setBusyId(null);

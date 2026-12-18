@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Fingerprint, Loader2, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
+import { runSafeAction } from '@/lib/net-action';
 import { biometricsAvailable, biometricsBlockedReason, enableBiometrics, isRegisteredHere } from '@/lib/webauthn/client';
 
 export type PasskeyItem = { id: string; device_name: string | null; created_at: string; last_used_at: string | null };
@@ -80,7 +81,7 @@ export function PasskeyManager({ userId, items, remove }: { userId: string; item
                   disabled={pending}
                   onClick={() =>
                     start(async () => {
-                      const res = await remove(p.id);
+                      const res = await runSafeAction(() => remove(p.id));
                       setMsg(res.ok ? { tone: 'ok', text: 'Device removed.' } : { tone: 'error', text: res.error ?? 'Could not remove it.' });
                       if (res.ok) router.refresh();
                     })

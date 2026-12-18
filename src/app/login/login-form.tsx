@@ -9,6 +9,7 @@ import { Alert } from '@/components/ui/card';
 import { QrScanner } from '@/components/qr-scanner';
 import { QrRejectNotice } from '@/components/qr-reject-notice';
 import { isAutofilledId } from '@/lib/auth/autofill';
+import { runSafeAction } from '@/lib/net-action';
 import { EMPLOYEE_CODE_RE, STAFF_ID_SCAN_RE, normalizeEmployeeCode, parseStaffScan } from '@/lib/auth/employee';
 import { safeNextPath, upperCaseInput } from '@/lib/utils';
 import { biometricsAvailable, signInWithBiometrics } from '@/lib/webauthn/client';
@@ -27,12 +28,16 @@ export function LoginForm({ next }: { next: string }) {
   const safeNext = safeNextPath(next, '');
   const isProductScan = safeNext.startsWith('/p/') || safeNext.startsWith('/products/');
   const [code, setCode] = useState('');
+  const [back, setBack] = useState(false); // "Change" was tapped: the ID step slides in from the left
   const [greeting, setGreeting] = useState<Greeting | null>(null);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [scanRejected, setScanRejected] = useState(false); // last scan was not an INDFURN ID card
   const [looking, startLookup] = useTransition();
-  const [state, formAction, signingIn] = useActionState<SignInState, FormData>(signIn, {});
+  const [state, formAction, signingIn] = useActionState<SignInState, FormData>(async (prev, form) => {
+    const res = await runSafeAction(() => signIn(prev, form));
+    return 'ok' in res ? { error: res.error } : res;
+  }, {});
   // The server's answer stays under the password until the person types again (it is always the same generic wording).
   const [typedAfter, setTypedAfter] = useState<SignInState | null>(null);
   const passwordError = state.error && typedAfter !== state ? state.error : null;
@@ -76,13 +81,19 @@ export function LoginForm({ next }: { next: string }) {
   function ask(who: { employee_code: string } | { cardToken: string }, notFound: () => void) {
     setLookupError(null);
     startLookup(async () => {
-      const res = await fetch('/api/auth/employee-lookup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...who, portal: 'staff' }),
+      const res = await runSafeAction(async () => {
+        const r = await fetch('/api/auth/employee-lookup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...who, portal: 'staff' }),
+        });
+        return { ok: true as const, status: r.status, body: await r.json().catch(() => ({})) };
       });
-      const body = await res.json().catch(() => ({}));
-      if (res.status === 429) return setLookupError(body.error ?? 'Too many attempts. Wait a minute.');
+      if (!res.ok) return setLookupError(res.error);
+      const { status, body } = res;
+      if (status === 429) return setLookupError(body.error ?? 'Too many attempts. Wait a minute.');
+      // A server that did not answer properly says nothing about whether the ID exists.
+      if (status >= 500) return setLookupError('That did not go through. Try again in a moment.');
       if (!body.found) return notFound();
       setCode(body.employee_code);
       setGreeting(body);
@@ -106,7 +117,7 @@ export function LoginForm({ next }: { next: string }) {
     if (!greeting) return;
     setBioBusy(true);
     setBioError(null);
-    const res = await signInWithBiometrics({ portal: 'staff', employeeCode: greeting.employee_code, next: safeNext || undefined });
+    const res = await runSafeAction(() => signInWithBiometrics({ portal: 'staff', employeeCode: greeting.employee_code, next: safeNext || undefined }));
     if (res.ok) {
       window.location.assign(res.redirect);
       return;
@@ -136,7 +147,7 @@ export function LoginForm({ next }: { next: string }) {
 
   if (!greeting) {
     return (
-      <div className="flex flex-col gap-5">
+      <div key="id" className={back ? 'step-in flex flex-col gap-5' : 'flex flex-col gap-5'} style={{ '--dx': '-12px' } as React.CSSProperties}>
         {scanHint}
         <form
           className="flex flex-col gap-4"
@@ -197,7 +208,7 @@ export function LoginForm({ next }: { next: string }) {
   const canUnlock = greeting.hasPasskey && bio;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div key="password" className="step-in flex flex-col gap-4">
       <div className="flex items-center gap-4">
         {greeting.avatarUrl ? <img src={greeting.avatarUrl} alt="" width={64} height={64} className="size-16 shrink-0 rounded-full object-cover" /> : null}
         <div className="min-w-0">
@@ -214,6 +225,7 @@ export function LoginForm({ next }: { next: string }) {
           type="button"
           onClick={() => {
             leftId.current = greeting.employee_code;
+            setBack(true);
             setGreeting(null);
             setCode('');
             setBioError(null);

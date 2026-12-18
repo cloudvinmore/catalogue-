@@ -118,6 +118,9 @@ export function effectivePermissions(role: UserRole | string | null | undefined,
 
 type WithPermissions = { role: UserRole; permissions: PermissionSet; dealerSelfApproval?: boolean } | null | undefined;
 
+/** Routing also reads the department: it is what tells a driver from a Production or Support login. */
+type Routed = { role: UserRole; department: string | null; permissions: PermissionSet } | null | undefined;
+
 /** One flag, or any of several. UI and routing hint only: RLS and the SQL guards are the real gate. */
 /**
  * Whose orders and customers this person sees (048). The owner and managers see everyone's (null); anyone else only their
@@ -200,8 +203,8 @@ export function canManageTeam(profile: WithPermissions): boolean {
 }
 
 /**
- * A pickup-only login: an internal account below manager whose every switch is off (the driver account). It has no catalogue,
- * price, customer or order, so its working screen is the return-pickup scanner.
+ * The pre-045 driver form: a sales or marketing account whose every switch is off. It has no catalogue, price, customer or
+ * order, and no longer return pickup either (`canHandleReturnPickup`): a driver is an INDFURN Team login.
  */
 export function isPickupOnly(profile: WithPermissions): boolean {
   return !!profile && (profile.role === 'marketing_staff' || profile.role === 'sales_staff') && PERMISSIONS.every((p) => !profile.permissions[p]);
@@ -210,20 +213,58 @@ export function isPickupOnly(profile: WithPermissions): boolean {
 /**
  * A Digital Marketing login (SQL: app.is_digital_marketing): the catalogue and media workspace only. No orders, customers,
  * complaints, return pickup, shortlist, lookbook, kiosk or Present mode, and never GST rate or dealer price. The driver
- * account (marketing_staff with every switch off) is not one: it keeps return pickup.
+ * account (marketing_staff with every switch off) is not one.
  */
 export function isDigitalMarketing(profile: WithPermissions): boolean {
   return !!profile && profile.role === 'marketing_staff' && !isPickupOnly(profile);
 }
 
-/** An INDFURN Team login (045): the /ops app, the price-free catalogue and return pickup. Never customers, orders or prices. */
+/** An INDFURN Team login (045): the /ops app and the price-free catalogue. Never customers, orders or prices. */
 export function isOpsStaff(profile: { role: string } | null | undefined): boolean {
   return profile?.role === 'ops_staff';
 }
 
-/** An INDFURN Team login with no desk duty: the Delivery / Driver preset. Its working screen is the return-pickup scanner. */
+/** An INDFURN Team login with no desk duty. One in Warehouse & Logistics is a driver; elsewhere it is Production or Support. */
 export function isOpsDriver(profile: WithPermissions): boolean {
   return isOpsStaff(profile) && OPS_DUTIES.every((k) => !profile!.permissions[k]);
+}
+
+/** A Warehouse & Logistics department, as the pickup rule reads it (SQL: app.handles_return_pickup). */
+export const LOGISTICS_DEPARTMENT = /(warehouse|logistic|despatch|dispatch)/i;
+
+/**
+ * Who scans and confirms a dealer's return-pickup QR: the owner, Team people with Dispatch, Receiving or Warehouse manager, and
+ * the drivers (Team, no desk duty, a Warehouse & Logistics department). Nobody else: not managers, sales or Digital Marketing,
+ * not Accounts or Service alone, not Production or Support. Takes EFFECTIVE permissions.
+ */
+export function canHandleReturnPickup(profile: { role: UserRole | string; department: string | null; permissions: PermissionSet } | null | undefined): boolean {
+  if (!profile) return false;
+  if (profile.role === 'super_admin') return true;
+  if (profile.role !== 'ops_staff') return false;
+  const p = profile.permissions;
+  if (p.ops_dispatch || p.ops_warehouse || p.ops_receiving) return true;
+  return OPS_DUTIES.every((k) => !p[k]) && LOGISTICS_DEPARTMENT.test(profile.department ?? '');
+}
+
+/** What an INDFURN Team person does, as shown and filtered on /admin/employees. */
+export type OpsFunction = 'Dispatch' | 'Receiving' | 'Warehouse Manager' | 'Service' | 'Accounts' | 'Driver' | 'Production' | 'Support';
+
+const DUTY_FUNCTION: Record<OpsDuty, OpsFunction> = {
+  ops_dispatch: 'Dispatch',
+  ops_receiving: 'Receiving',
+  ops_warehouse: 'Warehouse Manager',
+  ops_service: 'Service',
+  ops_accounts: 'Accounts',
+};
+
+/** One entry per desk duty held; with none, the department says which of Driver, Production or Support. Empty outside the Team role. */
+export function opsFunctions(role: UserRole | string, department: string | null | undefined, permissions: unknown): OpsFunction[] {
+  if (role !== 'ops_staff') return [];
+  const p = effectivePermissions(role, department, permissions);
+  const duties = OPS_DUTIES.filter((k) => p[k]);
+  if (duties.length) return duties.map((k) => DUTY_FUNCTION[k]);
+  if (LOGISTICS_DEPARTMENT.test(department ?? '')) return ['Driver'];
+  return [/production/i.test(department ?? '') ? 'Production' : 'Support'];
 }
 
 /**
@@ -249,12 +290,12 @@ export function sharesOwnCard(profile: WithPermissions): boolean {
 }
 
 /**
- * The person's own Home: `/` (which needs no flag, so a denied redirect can never loop), `/ops` for INDFURN Team with a desk
- * duty, `/pickup` for a Team driver (no duty) and a driver-style login with every switch off, `/dealer` for dealers.
+ * The person's own Home: `/` (which needs no flag, so a denied redirect can never loop), `/pickup` for a Team driver (no duty,
+ * Warehouse & Logistics), `/ops` for the rest of INDFURN Team, `/dealer` for dealers.
  */
-export function getHomeRouteForUser(profile: WithPermissions): string {
+export function getHomeRouteForUser(profile: Routed): string {
   if (!profile) return '/login';
-  if (isOpsDriver(profile) || isPickupOnly(profile)) return '/pickup';
+  if (isOpsDriver(profile) && canHandleReturnPickup(profile)) return '/pickup';
   if (isOpsStaff(profile)) return '/ops';
   // Dealers have their own app: sending them to '/' would bounce between the internal layout and /login.
   return (DEALER_ROLES as readonly string[]).includes(profile.role) ? '/dealer' : '/';
@@ -268,7 +309,7 @@ const SECTION_SCREEN = /^\/([^/]*)$|^\/admin\/[^/]+\/?$|^\/ops\/jobs\/?$/;
  * it names one particular thing (a scanned `/p/<SKU>`, a product, an order, a form left open by the idle lock). A section
  * screen such as `/catalogue`, `/team` or `/admin/employees` is only where the last session happened to be, so it opens Home.
  */
-export function getPostSignInRoute(profile: WithPermissions, next: unknown): string {
+export function getPostSignInRoute(profile: Routed, next: unknown): string {
   const home = getHomeRouteForUser(profile);
   const target = safeNextPath(next, home);
   return SECTION_SCREEN.test(new URL(target, 'http://localhost').pathname) ? home : target;
@@ -293,7 +334,7 @@ export function getStartScreenForUser(profile: WithPermissions): string {
 }
 
 /** The departments on the staff list (filter pills, department picker). Free text is still allowed in the database. */
-export const DEPARTMENTS = ['Sales & Marketing', 'Management'] as const;
+export const DEPARTMENTS = ['Sales & Marketing', 'Warehouse & Logistics', 'Accounts & Admin', 'Production', 'Management'] as const;
 
 /** Case-insensitive department match for filter pills. */
 export function sameDepartment(a: string | null | undefined, b: string | null | undefined): boolean {

@@ -2,10 +2,12 @@
 
 import { useState, useTransition } from 'react';
 import { PhotoPicker, type PickedPhoto } from '@/components/complaints/photo-picker';
+import { SealCheck } from '@/components/dealer/seal-check';
 import { Button } from '@/components/ui/button';
 import { SuccessNotice } from '@/components/ui/notice';
 import { ticketLabel } from '@/lib/complaints/shared';
 import { removeComplaintFiles, uploadComplaintFile } from '@/lib/complaints/upload';
+import { runSafeAction } from '@/lib/net-action';
 import { confirmPickup } from '../actions';
 
 /** `open` is false once the code is used or inactive; whoever just confirmed here still sees their own confirmation. */
@@ -17,7 +19,10 @@ export function ConfirmPickup({ token, open, closedNote }: { token: string; open
 
   if (done) {
     return (
-      <SuccessNotice title={`Pickup confirmed: ${ticketLabel(done)}`}>The goods are marked as collected.</SuccessNotice>
+      <div className="flex flex-col items-center gap-4">
+        <SealCheck />
+        <SuccessNotice title={`Pickup confirmed: ${ticketLabel(done)}`}>The goods are marked as collected.</SuccessNotice>
+      </div>
     );
   }
   if (!open && !pending) {
@@ -48,15 +53,17 @@ export function ConfirmPickup({ token, open, closedNote }: { token: string; open
               setError(null);
               let path: string | null = null;
               if (photos[0]) {
-                const up = await uploadComplaintFile('pickups', photos[0].blob, 'webp', 'image/webp');
+                const { blob } = photos[0];
+                const up = await runSafeAction(() => uploadComplaintFile('pickups', blob, 'webp', 'image/webp'));
                 if (!up.ok) return setError(up.error);
                 path = up.path;
               }
-              const r = await confirmPickup({ token, photoPath: path });
+              const r = await runSafeAction(() => confirmPickup({ token, photoPath: path }));
               if (!r.ok) {
-                if (path) await removeComplaintFiles([path]);
+                if (path) void runSafeAction(() => removeComplaintFiles([path!]));
                 return setError(r.error);
               }
+              navigator.vibrate?.(30);
               setDone(r.data.tokenNo);
             })
           }

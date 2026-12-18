@@ -267,9 +267,10 @@ function Gallery({ images, alt, ringId, overlay, photoTag, protectPhotos, outOfS
           <div className="pointer-events-none absolute inset-x-0 bottom-4 flex flex-col items-center gap-2">
             {photoTag}
             {images.length > 1 ? (
-              <span className="glass flex gap-1.5 rounded-full px-2.5 py-1.5 shadow-sheen">
+              <span className="glass relative flex gap-2.5 rounded-full px-2.5 py-1.5 shadow-sheen">
+                <span className="absolute top-1.5 left-[5px] h-1.5 w-4 rounded-full bg-gold transition-transform duration-[280ms] ease-[var(--ease-arch)] motion-reduce:transition-none" style={{ transform: `translateX(${current * 16}px)` }} />
                 {images.map((src, i) => (
-                  <span key={src} className={cn('h-1.5 w-1.5 rounded-full bg-ink/20 transition-[width,background-color] duration-300', i === current && 'w-4 bg-gold')} />
+                  <span key={src} className={cn('size-1.5 rounded-full bg-ink/20 transition-opacity duration-[280ms]', i === current && 'opacity-0')} />
                 ))}
               </span>
             ) : null}

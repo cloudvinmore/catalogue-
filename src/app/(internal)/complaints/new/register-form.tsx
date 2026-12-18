@@ -9,6 +9,7 @@ import { PhotoPicker, type PickedPhoto } from '@/components/complaints/photo-pic
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import { VoiceRecorder, type VoiceNote } from '@/components/voice-recorder';
+import { runSafeAction } from '@/lib/net-action';
 import { voiceExtension } from '@/lib/audio/mime';
 import type { SearchHit } from '@/lib/catalogue-shared';
 import { removeComplaintFiles, uploadComplaintFile } from '@/lib/complaints/upload';
@@ -84,37 +85,39 @@ export function RegisterForm({ firms }: { firms: FirmOption[] }) {
     }
     start(async () => {
       const uploaded: string[] = [];
-      const fail = async (message: string) => {
-        await removeComplaintFiles(uploaded);
-        setStep(null);
-        setError(message);
-      };
-      let voicePath: string | null = null;
-      if (voice) {
-        setStep('Uploading voice note…');
-        const up = await uploadComplaintFile('complaints', voice.blob, voiceExtension(voice.mime), voice.mime);
-        if (!up.ok) return fail(up.error);
-        uploaded.push(up.path);
-        voicePath = up.path;
-      }
-      const photoPaths: string[] = [];
-      for (const [i, p] of photos.entries()) {
-        setStep(`Uploading photo ${i + 1} of ${photos.length}…`);
-        const up = await uploadComplaintFile('complaints', p.blob, 'webp', 'image/webp');
-        if (!up.ok) return fail(up.error);
-        uploaded.push(up.path);
-        photoPaths.push(up.path);
-      }
-      setStep('Registering…');
-      const res = await registerComplaintForDealer({
-        orgId,
-        productId: product.id,
-        productText: product.id ? '' : product.name,
-        description,
-        voicePath,
-        photos: photoPaths,
+      const res = await runSafeAction(async () => {
+        let voicePath: string | null = null;
+        if (voice) {
+          setStep('Uploading voice note…');
+          const up = await uploadComplaintFile('complaints', voice.blob, voiceExtension(voice.mime), voice.mime);
+          if (!up.ok) return up;
+          uploaded.push(up.path);
+          voicePath = up.path;
+        }
+        const photoPaths: string[] = [];
+        for (const [i, p] of photos.entries()) {
+          setStep(`Uploading photo ${i + 1} of ${photos.length}…`);
+          const up = await uploadComplaintFile('complaints', p.blob, 'webp', 'image/webp');
+          if (!up.ok) return up;
+          uploaded.push(up.path);
+          photoPaths.push(up.path);
+        }
+        setStep('Registering…');
+        return registerComplaintForDealer({
+          orgId,
+          productId: product.id,
+          productText: product.id ? '' : product.name,
+          description,
+          voicePath,
+          photos: photoPaths,
+        });
       });
-      if (!res.ok) return fail(res.error);
+      if (!res.ok) {
+        // Not awaited: with no connection this cannot finish either, and the message should not wait for it.
+        void runSafeAction(() => removeComplaintFiles(uploaded));
+        setStep(null);
+        return setError(res.error);
+      }
       setSent(true);
       router.replace(`/complaints/${res.data.id}`);
     });

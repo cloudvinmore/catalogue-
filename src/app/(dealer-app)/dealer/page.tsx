@@ -14,6 +14,7 @@ import { needsPickup, type ComplaintDecision, type ComplaintStatus, ticketLabel 
 import { dealerBrandCounts, dealerCategories, listDealerCatalogue } from '@/lib/dealer/catalogue';
 import { dealerComplaintsOpen } from '@/lib/dealer/features';
 import { getDealerHero } from '@/lib/dealer/hero';
+import { dealerPickupTokens } from '@/lib/dealer/pickup-tokens';
 import { DEALER_BRANDS } from '@/lib/dealer/shared';
 import { getDealerViewer } from '@/lib/dealer/viewer';
 import { whatsappLink } from '@/lib/money';
@@ -27,12 +28,12 @@ const list = new Intl.ListFormat('en-GB', { style: 'long', type: 'conjunction' }
 /** "VESLA", "VESLA & Wonderwud", "VESLA, Wonderwud & General". */
 const brandLine = (names: string[]) => list.format(names).replace(' and ', ' & ');
 
-type OpenComplaint = { id: string; token_no: string; status: ComplaintStatus; decision: ComplaintDecision | null; pickup_token: string | null };
+type OpenComplaint = { id: string; token_no: string; status: ComplaintStatus; decision: ComplaintDecision | null };
 type Decision = { entity_id: string; title: string; body: string };
 
 /** The one thing to tell the dealer first: a decision not opened yet, else a return still waiting to be picked up. */
-function complaintBanner(open: OpenComplaint[], news: Decision | null): { id: string; title: string; text: string | null } | null {
-  const ready = (c: OpenComplaint) => c.status === 'APPROVED' && needsPickup(c.decision) && Boolean(c.pickup_token);
+function complaintBanner(open: OpenComplaint[], tokens: Map<string, string> | null, news: Decision | null): { id: string; title: string; text: string | null } | null {
+  const ready = (c: OpenComplaint) => c.status === 'APPROVED' && needsPickup(c.decision) && Boolean(tokens?.has(c.id));
   const fresh = news ? open.find((c) => c.id === news.entity_id) : undefined;
   const waiting = news ? (fresh && ready(fresh) ? fresh : undefined) : open.find(ready);
   if (waiting) return { id: waiting.id, title: `${ticketLabel(waiting.token_no)} approved · Return pickup QR ready`, text: null };
@@ -47,19 +48,20 @@ export default async function DealerHomePage() {
   const isOwner = me.role === 'dealer_owner';
   const [supabase, complaintsOpen] = await Promise.all([createClient(), dealerComplaintsOpen()]);
 
-  const [hero, { cards }, categories, counts, complaints, firmOwner, news, profile] = await Promise.all([
+  const [hero, { cards }, categories, counts, complaints, pickupTokens, firmOwner, news, profile] = await Promise.all([
     getDealerHero(viewer),
     listDealerCatalogue(viewer, { limit: 10 }),
     dealerCategories(),
     brands.length > 1 ? dealerBrandCounts(brands.map((b) => b.value)) : null,
-    complaintsOpen ? supabase.from('dealer_complaints').select('id, token_no, status, decision, pickup_token', { count: 'exact' }).not('status', 'in', '(CLOSED,REJECTED)').order('created_at', { ascending: false }).limit(100) : null,
+    complaintsOpen ? supabase.from('dealer_complaints').select('id, token_no, status, decision', { count: 'exact' }).not('status', 'in', '(CLOSED,REJECTED)').order('created_at', { ascending: false }).limit(100) : null,
+    complaintsOpen ? dealerPickupTokens() : null,
     // A team login sends its cart to the firm's owner. Row security limits this to its own firm; the name only.
     isOwner ? null : supabase.from('profiles').select('full_name').eq('role', 'dealer_owner').eq('is_active', true).limit(1).maybeSingle(),
     // A decision this login has not opened yet (040). Row security gives each login only its own alerts.
     complaintsOpen ? supabase.from('user_notifications').select('entity_id, title, body').eq('kind', 'COMPLAINT_DECIDED').is('read_at', null).order('created_at', { ascending: false }).limit(1).maybeSingle() : null,
     getSessionProfile(),
   ]);
-  const banner = complaintsOpen ? complaintBanner((complaints?.data ?? []) as OpenComplaint[], (news?.data ?? null) as Decision | null) : null;
+  const banner = complaintsOpen ? complaintBanner((complaints?.data ?? []) as OpenComplaint[], pickupTokens, (news?.data ?? null) as Decision | null) : null;
 
   const view: BrandView = brands.length === 1 ? brands[0].value : 'BOTH';
   const twoBrands = brands.length === 2 ? brandLine(brands.map((b) => b.label)) : undefined;

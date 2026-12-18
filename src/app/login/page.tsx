@@ -3,6 +3,8 @@ import Link from '@/components/app-link';
 import { redirect } from 'next/navigation';
 import { getHomeRouteForUser, getPostSignInRoute } from '@/lib/auth/permissions';
 import { readSession } from '@/lib/auth/session';
+import { readDeviceKey } from '@/lib/device/lock';
+import { getSharedTabletInfo } from '@/lib/device/shared-tablet';
 import { safeNextPath } from '@/lib/utils';
 import { DoorFrame } from '@/components/door-frame';
 import { LockedNote } from '@/components/locked-note';
@@ -24,6 +26,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     if (profile.role !== 'super_admin' && (target === '/admin' || target.startsWith('/admin/'))) target = getHomeRouteForUser(profile);
     redirect(target);
   }
+  // A tablet that is already paired is never offered setup again; one the owner removed (revoked_at) is offered it at once.
+  // When the lookup fails the page stays as it is for any other browser.
+  const tablet = await getSharedTabletInfo(await readDeviceKey());
+  if (tablet?.paired && pair === '1') redirect('/login');
 
   return (
     <main className="relative flex min-h-dvh flex-col bg-paper">
@@ -45,7 +51,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       </div>
       <div className="relative flex flex-col items-center gap-4 px-6 pb-8">
         <InstallAppButton />
-        {pair === '1' ? null : (
+        {tablet?.paired ? (
+          <p className="max-w-full text-center text-xs text-balance text-muted [overflow-wrap:anywhere]">
+            {tablet.label ? `Shared showroom tablet · ${tablet.label}` : 'Shared showroom tablet'}
+          </p>
+        ) : pair === '1' ? null : (
           <Link href="/login?pair=1" className="inline-flex min-h-11 items-center px-3 text-xs font-medium text-muted underline underline-offset-4 hover:text-ink">
             Set up as showroom tablet
           </Link>

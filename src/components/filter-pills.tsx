@@ -8,12 +8,13 @@ import { cn } from '@/lib/utils';
 /**
  * A scrolling row of single-choice filter buttons, with optional counts. The active fill glides to the tapped pill (the same
  * spring as every other pill row); each row gets its own layoutId so two rows on one screen never trade fills.
+ * `wrap` is for a row with more choices than fit: it still scrolls on a phone and wraps from 768px, where a mouse has no scrollbar.
  */
-export function Pills<T extends string>({ label, value, options, counts, onChange }: { label: string; value: T; options: readonly T[]; counts?: Record<string, number>; onChange: (v: T) => void }) {
+export function Pills<T extends string>({ label, value, options, counts, onChange, wrap = false }: { label: string; value: T; options: readonly T[]; counts?: Record<string, number>; onChange: (v: T) => void; wrap?: boolean }) {
   const rowId = useId();
   return (
     <div role="group" aria-label={label} className="-mx-4 overflow-x-auto px-4 py-0.5 [scrollbar-width:none] md:mx-0 md:px-0">
-      <div className="flex w-max gap-1.5">
+      <div className={cn('flex w-max gap-1.5', wrap && 'md:w-auto md:flex-wrap')}>
         {options.map((o) => {
           const on = value === o;
           return (

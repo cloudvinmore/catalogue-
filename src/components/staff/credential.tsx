@@ -1,5 +1,5 @@
 import { BadgeCheck } from 'lucide-react';
-import { entityOf } from '@/lib/entities';
+import { entityOf, namedEntity } from '@/lib/entities';
 import { monogram } from '@/lib/qr/monogram';
 import { cn } from '@/lib/utils';
 
@@ -57,7 +57,7 @@ export function Credential({
 }) {
   const details = [
     { label: 'Department', value: person.department },
-    { label: 'Organisation', value: person.organisation },
+    { label: 'Organisation', value: namedEntity(person.organisation)?.label ?? person.organisation },
     { label: 'Staff ID', value: person.employee_code, mono: true },
   ].filter((d): d is { label: string; value: string; mono?: boolean } => Boolean(d.value));
 

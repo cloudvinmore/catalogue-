@@ -1,0 +1,63 @@
+import { MapPin, Phone, Truck } from 'lucide-react';
+import { buttonVariants } from '@/components/ui/button';
+import { ticketLabel } from '@/lib/complaints/shared';
+import { listMyAssignedPickups } from '@/lib/ops/my-pickups';
+
+/** The pickups dispatch gave this person, above the QR scanner. With none it is one quiet line. */
+export async function AssignedPickups() {
+  const pickups = await listMyAssignedPickups();
+  if (!pickups) return <p className="text-xs text-muted">Your assigned pickups could not be loaded. You can still scan.</p>;
+  if (!pickups.length) return <p className="text-xs text-muted">No pickups are assigned to you right now.</p>;
+
+  return (
+    <section aria-labelledby="my-pickups" className="flex flex-col gap-3">
+      <h2 id="my-pickups" className="flex items-baseline justify-between gap-3 text-sm font-semibold text-ink">
+        My assigned pickups
+        <span className="text-xs font-medium text-muted tabular-nums">{pickups.length}</span>
+      </h2>
+      <ul className="flex flex-col gap-3">
+        {pickups.map((p) => {
+          const place = [p.address, p.city].map((s) => s?.trim()).filter(Boolean).join(', ');
+          const phone = p.dealer_phone?.replace(/[^\d+]/g, '');
+          return (
+            <li key={p.task_id} className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 shadow-contact">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-muted tabular-nums" translate="no">
+                  {ticketLabel(p.token_no)}
+                </p>
+                <p className="mt-1 font-display text-[22px] leading-tight font-semibold break-words text-ink">{p.firm_name}</p>
+                {place ? (
+                  <p className="mt-1.5 flex items-start gap-1.5 text-sm text-pretty text-ink-2">
+                    <MapPin className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
+                    <span className="min-w-0 break-words">{place}</span>
+                  </p>
+                ) : null}
+              </div>
+              <dl className="grid gap-2 rounded-field bg-tint p-3 text-sm">
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="shrink-0 text-muted">Item</dt>
+                  <dd className="min-w-0 text-right font-medium break-words text-ink">{p.item_label ?? 'Not named'}</dd>
+                </div>
+                {p.vehicle_no ? (
+                  <div className="flex items-baseline justify-between gap-3">
+                    <dt className="flex shrink-0 items-center gap-1.5 text-muted">
+                      <Truck className="size-4" aria-hidden /> Vehicle
+                    </dt>
+                    <dd className="min-w-0 text-right font-semibold break-words text-ink tabular-nums" translate="no">
+                      {p.vehicle_no}
+                    </dd>
+                  </div>
+                ) : null}
+              </dl>
+              {phone ? (
+                <a href={`tel:${phone}`} aria-label={`Call ${p.firm_name}`} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full' })}>
+                  <Phone aria-hidden /> Call
+                </a>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}

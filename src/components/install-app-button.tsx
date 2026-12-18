@@ -90,7 +90,8 @@ export function InstallAppButton({
     };
   }, []);
 
-  if (mode === 'hidden') return null;
+  // Without an install button there is nothing to explain: the Android line belongs to that button, the iPhone guide to its own.
+  if (mode === 'hidden' || mode === 'android-hint') return null;
 
   async function install() {
     if (!deferred) return;
@@ -102,8 +103,7 @@ export function InstallAppButton({
     setMode(choice?.outcome === 'accepted' || !android ? 'hidden' : 'android-hint');
   }
 
-  const pill =
-    mode === 'android-hint' ? null : (
+  const pill = (
       <button
         type="button"
         onClick={mode === 'prompt' ? install : () => setGuideOpen((v) => !v)}
@@ -116,7 +116,7 @@ export function InstallAppButton({
       </button>
     );
 
-  const androidHint = android ? (
+  const androidHint = android && mode === 'prompt' ? (
     <p className={cn('text-xs text-pretty text-muted', variant === 'pill' && 'text-center')}>
       {"Choose 'Install', not 'Create shortcut', for full-screen app mode"}
     </p>

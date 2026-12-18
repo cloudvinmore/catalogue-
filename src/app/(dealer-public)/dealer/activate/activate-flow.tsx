@@ -75,7 +75,7 @@ export function ActivateFlow({ code, firm, documentHash, activated }: { code: st
         <div role="status" className="flex flex-col items-center gap-4 text-center">
           <SealCheck />
           <h1 ref={heading} tabIndex={-1} className="font-display text-[32px] leading-tight font-medium text-balance focus:outline-none">
-            Account Activated <span aria-hidden>✓</span>
+            Account activated <span aria-hidden>✓</span>
           </h1>
           <p className="text-sm text-muted">Opening your catalogue…</p>
           <Link href="/dealer" className="inline-flex min-h-11 items-center rounded-field px-3 text-sm font-semibold text-primary underline underline-offset-4">
@@ -93,7 +93,7 @@ export function ActivateFlow({ code, firm, documentHash, activated }: { code: st
         <div key="agreement" className="stagger-in">
           <LegalConsent firm={firm} partnerId={code} accepted={accepted} onAcceptedChange={setAccepted} returnLabel="Return to activation" headingRef={heading}>
             <Button size="lg" disabled={!accepted} onClick={() => go(2)}>
-              Accept &amp; Continue
+              Accept &amp; continue
             </Button>
           </LegalConsent>
         </div>
@@ -115,7 +115,7 @@ export function ActivateFlow({ code, firm, documentHash, activated }: { code: st
             <input type="text" name="username" autoComplete="username" value={code} readOnly hidden />
             <div className="flex flex-col items-center gap-2.5 text-center">
               <h1 ref={heading} tabIndex={-1} className="font-display text-[32px] leading-tight font-medium text-balance focus:outline-none">
-                Secure Your Account
+                Secure your account
               </h1>
               <p className="rounded-full border border-line bg-tint/60 px-4 py-1.5 text-sm text-muted">
                 Partner ID{' '}
@@ -141,7 +141,7 @@ export function ActivateFlow({ code, firm, documentHash, activated }: { code: st
             </ul>
             {state.error && state.field !== 'password' && state.field !== 'confirm' ? <Alert tone="error">{state.error}</Alert> : null}
             <Button type="submit" size="lg" aria-describedby="password-rules" disabled={busy || checks.some((c) => !c.met)}>
-              {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Activate Partner Access
+              {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Activate partner access
             </Button>
             <Button variant="ghost" disabled={busy} onClick={() => go(1)}>
               Back to the agreement

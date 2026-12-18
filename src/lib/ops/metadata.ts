@@ -8,7 +8,7 @@ import type { Metadata } from 'next';
 export const TEAM_METADATA: Metadata = {
   manifest: null,
   applicationName: 'INDFURN Team',
-  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'indfurn team' },
+  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'INDFURN Team' },
   icons: {
     icon: [{ url: '/icons/team-192.png', sizes: '192x192', type: 'image/png' }],
     apple: [{ url: '/icons/team-apple-180.png', sizes: '180x180', type: 'image/png' }],

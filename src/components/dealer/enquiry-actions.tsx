@@ -12,6 +12,7 @@ import { usePhotoShare } from '@/components/dealer/use-photo-share';
 import { IconSwap } from '@/components/motion/icon-swap';
 import { addToEnquiry, lineKey, type EnquiryLine } from '@/lib/dealer/enquiry-storage';
 import { photoFile } from '@/lib/dealer/share-files';
+import { runSafeAction } from '@/lib/net-action';
 import { cn } from '@/lib/utils';
 
 type Props = {
@@ -80,7 +81,7 @@ export function EnquiryActions({ product, initialSku, sender, salespersonPhone, 
   const send = () => {
     setError(null);
     start(async () => {
-      const sent = await logAndOpenWhatsApp([line()], sender);
+      const sent = await runSafeAction(() => logAndOpenWhatsApp([line()], sender));
       setError(sent.ok ? null : sent.error);
     });
   };

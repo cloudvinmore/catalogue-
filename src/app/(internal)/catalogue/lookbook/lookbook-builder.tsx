@@ -25,6 +25,7 @@ import { useShortlist } from '@/components/shortlist';
 import { BrandBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Textarea } from '@/components/ui/form';
+import { runSafeAction } from '@/lib/net-action';
 import { formatBrandLabel, type SearchHit } from '@/lib/catalogue-shared';
 import {
   LOOKBOOK_MAX_PRODUCTS,
@@ -229,7 +230,7 @@ export function LookbookBuilder({
   function saveToCustomer() {
     setError(null);
     startSaving(async () => {
-      const res = await saveVisitInterest(selected.map((s) => s.id));
+      const res = await runSafeAction(() => saveVisitInterest(selected.map((s) => s.id)));
       if (!res.ok) return setError(res.error);
       showFlash(`Saved ${res.data.saved} ${res.data.saved === 1 ? 'piece' : 'pieces'} to ${saveTo}.`);
     });

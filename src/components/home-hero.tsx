@@ -367,7 +367,9 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
         {/* Phones only: dots bottom-left, Explore bottom-right. From 768px the bar below carries both jobs. */}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-3 p-3 md:hidden">
           {total > 1 ? (
-            <div className="glass-scrim pointer-events-auto flex items-center rounded-full px-1" role="group" aria-label="Hero slides">
+            <div className="glass-scrim pointer-events-auto relative flex items-center rounded-full px-1" role="group" aria-label="Hero slides">
+              {/* One pill glides over fixed-width dots: only its transform changes. */}
+              <span aria-hidden className="pointer-events-none absolute top-1/2 left-2 -mt-[3px] h-1.5 w-4 rounded-full bg-on-scrim transition-transform duration-[280ms] ease-[var(--ease-arch)] motion-reduce:transition-none" style={{ transform: `translateX(${current * 24}px)` }} />
               {slides.map((_, i) => (
                 <button
                   key={i}
@@ -377,7 +379,7 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
                   onClick={() => goTo(i)}
                   className="flex h-11 w-6 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-on-scrim"
                 >
-                  <span className={cn('block h-1.5 rounded-full transition-[width,background-color] duration-300 ease-[var(--ease-arch)]', i === current ? 'w-4 bg-on-scrim' : 'w-1.5 bg-on-scrim/75')} />
+                  <span className={cn('block size-1.5 rounded-full bg-on-scrim/75 transition-opacity duration-[280ms]', i === current && 'opacity-0')} />
                 </button>
               ))}
             </div>

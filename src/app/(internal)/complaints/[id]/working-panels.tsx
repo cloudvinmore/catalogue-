@@ -26,6 +26,7 @@ import {
 } from '@/lib/complaints/shared';
 import { formatINR } from '@/lib/money';
 import { removeComplaintFiles, uploadComplaintFile } from '@/lib/complaints/upload';
+import { runSafeAction } from '@/lib/net-action';
 import { acknowledgeComplaint, closeComplaint, decideComplaint, submitInspection } from '../actions';
 
 function Err({ text }: { text: string | null }) {
@@ -68,7 +69,7 @@ export function AcknowledgeButton({ id }: { id: string }) {
           disabled={pending}
           onClick={() =>
             start(async () => {
-              const r = await acknowledgeComplaint(id);
+              const r = await runSafeAction(() => acknowledgeComplaint(id));
               if (!r.ok) return setError(r.error);
               router.refresh();
             })
@@ -108,16 +109,16 @@ export function InspectionForm({ id }: { id: string }) {
     start(async () => {
       const paths: string[] = [];
       for (const p of photos) {
-        const up = await uploadComplaintFile('inspections', p.blob, 'webp', 'image/webp');
+        const up = await runSafeAction(() => uploadComplaintFile('inspections', p.blob, 'webp', 'image/webp'));
         if (!up.ok) {
-          await removeComplaintFiles(paths);
+          void runSafeAction(() => removeComplaintFiles(paths));
           return setError(up.error);
         }
         paths.push(up.path);
       }
-      const r = await submitInspection({ id, recommendation, notes, photos: paths, priority, estimatedCost: cost.value });
+      const r = await runSafeAction(() => submitInspection({ id, recommendation, notes, photos: paths, priority, estimatedCost: cost.value }));
       if (!r.ok) {
-        await removeComplaintFiles(paths);
+        void runSafeAction(() => removeComplaintFiles(paths));
         return setError(r.error);
       }
       router.refresh();
@@ -193,18 +194,20 @@ export function DecisionPanel({ id, inspection }: { id: string; inspection: Comp
     setAsking(false);
     const shared = { id, message, priority, officeNote: note };
     start(async () => {
-      const r = await decideComplaint(
-        rejecting
-          ? { ...shared, outcome: 'REJECT' }
-          : {
-              ...shared,
-              outcome: 'APPROVE',
-              decision: answer as (typeof COMPLAINT_DECISIONS)[number],
-              serviceMode: needsMode ? serviceMode || null : null,
-              chargeMode: needsCharge ? chargeMode || null : null,
-              approvedCost: cost.ok ? cost.value : null,
-              creditRequired,
-            },
+      const r = await runSafeAction(() =>
+        decideComplaint(
+          rejecting
+            ? { ...shared, outcome: 'REJECT' }
+            : {
+                ...shared,
+                outcome: 'APPROVE',
+                decision: answer as (typeof COMPLAINT_DECISIONS)[number],
+                serviceMode: needsMode ? serviceMode || null : null,
+                chargeMode: needsCharge ? chargeMode || null : null,
+                approvedCost: cost.ok ? cost.value : null,
+                creditRequired,
+              },
+        ),
       );
       if (!r.ok) return setError(r.error);
       router.refresh();
@@ -291,7 +294,7 @@ export function CloseButton({ id }: { id: string }) {
           disabled={pending}
           onClick={() =>
             start(async () => {
-              const r = await closeComplaint({ id });
+              const r = await runSafeAction(() => closeComplaint({ id }));
               if (!r.ok) return setError(r.error);
               router.refresh();
             })

@@ -11,8 +11,8 @@ import { sharedTabletState } from '@/lib/device/shared-tablet';
 
 const TEAM_MANIFEST = {
   id: '/ops',
-  name: 'indfurn team',
-  short_name: 'indfurn team',
+  name: 'INDFURN Team',
+  short_name: 'INDFURN Team',
   description: 'INDFURN warehouse, delivery and service',
   start_url: '/ops/login',
   scope: '/',

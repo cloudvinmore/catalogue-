@@ -7,6 +7,7 @@ import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/form';
+import { runSafeAction } from '@/lib/net-action';
 import { discountCapsSchema, type DiscountCapsInput } from '@/lib/validation/employee';
 import { saveDiscountCaps } from './actions';
 
@@ -21,7 +22,7 @@ export function DiscountCapsForm({ initial }: { initial: DiscountCapsInput }) {
       noValidate
       onSubmit={handleSubmit((data) =>
         start(async () => {
-          const res = await saveDiscountCaps(data);
+          const res = await runSafeAction(() => saveDiscountCaps(data));
           setMsg(res.ok ? { ok: true, text: 'Limits saved.' } : { ok: false, text: res.error });
         }),
       )}

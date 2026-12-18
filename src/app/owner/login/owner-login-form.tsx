@@ -7,13 +7,17 @@ import { Input, Label } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Alert } from '@/components/ui/card';
 import { normalizeEmployeeCode } from '@/lib/auth/employee';
+import { runSafeAction } from '@/lib/net-action';
 import { biometricsAvailable, biometricsBlockedReason, signInWithBiometrics } from '@/lib/webauthn/client';
 import { signIn, type SignInState } from '@/app/login/actions';
 import { upperCaseInput } from '@/lib/utils';
 
 /** Owner sign-in: ID + password, or one tap with Face ID / fingerprint. No card scanning and no links to other doors. */
 export function OwnerLoginForm({ next }: { next: string }) {
-  const [state, formAction, signingIn] = useActionState<SignInState, FormData>(signIn, {});
+  const [state, formAction, signingIn] = useActionState<SignInState, FormData>(async (prev, form) => {
+    const res = await runSafeAction(() => signIn(prev, form));
+    return 'ok' in res ? { error: res.error } : res;
+  }, {});
   const [typedAfter, setTypedAfter] = useState<SignInState | null>(null);
   const passwordError = state.error && typedAfter !== state ? state.error : null;
   const [code, setCode] = useState('');
@@ -31,7 +35,7 @@ export function OwnerLoginForm({ next }: { next: string }) {
     setBioBusy(true);
     setBioError(null);
     // With an ID typed the browser is pointed at that person's device; empty = it offers the passkeys it holds for this site.
-    const res = await signInWithBiometrics({ portal: 'owner', employeeCode: code.trim() ? normalizeEmployeeCode(code) : undefined, next: next || undefined });
+    const res = await runSafeAction(() => signInWithBiometrics({ portal: 'owner', employeeCode: code.trim() ? normalizeEmployeeCode(code) : undefined, next: next || undefined }));
     if (res.ok) {
       window.location.assign(res.redirect);
       return;

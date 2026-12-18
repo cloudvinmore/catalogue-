@@ -671,3 +671,20 @@ A dealer's salesperson is Sales Staff only; retired roster accounts can return a
 | `ops_list_drivers()` | rows gain `driver` (no desk duty, or a driver / delivery designation), drivers first |
 
 Run after 048, and again after re-running 030, 031, 043, 045 or 046.
+
+## 050_pickup_security_driver_jobs_and_credit_guard.sql
+
+Run after 049, and deploy the matching app code straight afterwards. Re-run after 033, 036, 046, 047 or 049.
+
+| Object | Change |
+| --- | --- |
+| `app.handles_return_pickup(uuid)` | new: true for the owner, and for an active approved `ops_staff` with `ops_dispatch`, `ops_receiving` or `ops_warehouse`, or with no desk duty in a department matching warehouse / logistic / despatch / dispatch. Not callable by a session |
+| `app.can_handle_return_pickup()` | new: registered internal session + the rule above for `auth.uid()`. SQL twin of `canHandleReturnPickup` |
+| `lookup_complaint_pickup`, `confirm_complaint_pickup` | raise `42501` "Your account does not handle return pickups" unless `app.can_handle_return_pickup()` |
+| `complaint media: pickup insert` (storage policy) | requires `app.can_handle_return_pickup()` |
+| `dealer_complaints` | table select revoked from `authenticated`; select granted per column, every column except `pickup_token`. A new column must be added to the grant |
+| `my_dealer_pickup_tokens()` | new: `{ complaint_id: token }` for the calling dealer login's approved complaints that wait for a pickup |
+| `ops_list_drivers()` | only `ops_staff` who pass `app.handles_return_pickup`; `driver` = no desk duty, drivers first |
+| `ops_assign_pickup` | a picked person must pass `app.handles_return_pickup` |
+| `ops_my_assigned_pickups()` | new: the caller's open PICKUP tasks (`task_id`, `complaint_id`, `token_no`, `firm_name`, `city`, `address`, `dealer_phone`, `item_label`, `vehicle_no`, `assigned_at`). No code, no amount |
+| `ops_record_credit_note` | also refuses `Rs` / `INR` directly before digits, a value that is only a decimal number, and `<digits>/-` |

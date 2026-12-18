@@ -310,12 +310,17 @@ html,
 }
 
 /*
-  The sign-in doors' one authored moment: the INDFURN wordmark comes into focus (blur 6px to crisp, 6px rise, 700ms), then the
+  The sign-in doors' one authored moment: the INDFURN wordmark comes into focus (blur 6px to crisp, 6px rise, 420ms), then the
   caption and the sign-in card follow. `--d` delays a part. Runs once per page load; reduced motion keeps the fade only.
 */
 @utility door-in {
-  animation: door-in 700ms var(--ease-arch) both;
+  animation: door-in 420ms var(--ease-arch) both;
   animation-delay: var(--d, 0ms);
+}
+
+/* One step of a sign-in door replacing the other: in from the right going on, from the left (`--dx: -12px`) going back. */
+@utility step-in {
+  animation: step-in 220ms var(--ease-arch) backwards;
 }
 
 /*
@@ -617,6 +622,13 @@ html,
   }
 }
 
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--dx, 12px));
+  }
+}
+
 @keyframes hero-progress {
   from {
     transform: scaleX(0);
@@ -715,7 +727,7 @@ html,
 
 /*
   Sheets (native <dialog>, src/components/sheet.tsx): open by sliding up 24px on phones and tablets or settling from 0.97 on
-  desktop, over 320ms, with the scrim and a 6px blur fading in behind; close in 180ms. Pure CSS (@starting-style +
+  desktop, over 320ms, with the scrim fading in behind (its 6px blur never animates, only the scrim's opacity); close in 180ms. Pure CSS (@starting-style +
   allow-discrete): browsers without it just open and close at once.
 */
 @layer components {
@@ -740,26 +752,21 @@ html,
     }
   }
   .sheet-dialog::backdrop {
-    background-color: transparent;
-    -webkit-backdrop-filter: blur(0);
-    backdrop-filter: blur(0);
+    opacity: 0;
+    background-color: color-mix(in srgb, var(--scrim) 45%, transparent);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
     transition:
-      background-color 280ms var(--ease-arch),
-      backdrop-filter 280ms var(--ease-arch),
-      -webkit-backdrop-filter 280ms var(--ease-arch),
+      opacity 280ms var(--ease-arch),
       overlay 280ms allow-discrete,
       display 280ms allow-discrete;
   }
   .sheet-dialog[open]::backdrop {
-    background-color: color-mix(in srgb, var(--scrim) 45%, transparent);
-    -webkit-backdrop-filter: blur(6px);
-    backdrop-filter: blur(6px);
+    opacity: 1;
   }
   @starting-style {
     .sheet-dialog[open]::backdrop {
-      background-color: transparent;
-      -webkit-backdrop-filter: blur(0);
-      backdrop-filter: blur(0);
+      opacity: 0;
     }
   }
   @media (width >= 64rem) {
@@ -784,6 +791,7 @@ html,
   .reveal,
   .mask-reveal,
   .stagger-in,
+  .step-in,
   .door-in {
     animation-name: fade-in !important;
     animation-delay: 0s !important;
@@ -888,6 +896,45 @@ html[data-nav='done'] .nav-progress {
 @media (prefers-reduced-motion: reduce) {
   .voice-bar {
     animation: none;
+  }
+}
+
+/*
+  A showroom tablet just paired (/login?pair=1): the halo settles in with a slight overshoot, the ring draws from the top, then
+  the tick. Both paths carry pathLength="1". Declared only without a reduced-motion preference: with one, the badge is simply
+  there, complete.
+*/
+@media (prefers-reduced-motion: no-preference) {
+  .pair-halo {
+    animation: pair-halo 560ms var(--ease-arch) both;
+  }
+  .pair-ring,
+  .pair-tick {
+    stroke-dasharray: 1;
+    animation: pair-draw 620ms var(--ease-arch) 100ms both;
+  }
+  .pair-tick {
+    animation-duration: 360ms;
+    animation-delay: 500ms;
+  }
+}
+@keyframes pair-halo {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+@keyframes pair-draw {
+  from {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  4% {
+    opacity: 1;
   }
 }
 

@@ -23,6 +23,7 @@ import { CardSettings } from '@/components/staff/card-settings';
 import { CardPreview, printIdCards, toCard } from '@/components/staff/id-card';
 import { EntityPicker } from '@/components/staff/entity-picker';
 import { PermissionSwitches } from '@/components/staff/permission-switches';
+import { runSafeAction } from '@/lib/net-action';
 import { entityOf } from '@/lib/entities';
 import { Portrait } from '@/app/(internal)/admin/staff-media/portrait';
 import { compressToWebp } from '@/lib/images/compress';
@@ -246,12 +247,12 @@ function AddMember({
           onSubmit={handleSubmit((data) =>
             start(async () => {
               setError(null);
-              const res = await addTeamMember({ ...data, permissions: flags, leaderId });
+              const res = await runSafeAction(() => addTeamMember({ ...data, permissions: flags, leaderId }));
               if (!res.ok) return setError(res.error);
 
               if (photoBlob) {
-                const path = await uploadStaffPhoto(res.data.id, photoBlob);
-                const cardRes = path ? await setMemberCard(res.data.id, { avatar_path: path }, leaderId) : null;
+                const path = await uploadStaffPhoto(res.data.id, photoBlob).catch(() => null);
+                const cardRes = path ? await setMemberCard(res.data.id, { avatar_path: path }, leaderId).catch(() => null) : null;
                 if (path && cardRes?.ok) {
                   showFlash(`${data.full_name} created & assigned to team.`);
                 } else {
@@ -456,7 +457,7 @@ function Member({
 
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, okText: string) =>
     start(async () => {
-      const res = await fn();
+      const res = await runSafeAction(fn);
       setMsg(res.ok ? { tone: 'ok', text: okText } : { tone: 'error', text: res.error ?? 'Failed' });
       refreshPendingCounts();
       router.refresh(); // also after a refusal, so a switch that was turned down snaps back to what is stored

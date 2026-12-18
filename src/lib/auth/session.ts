@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { isDealerRole, isInternalRole } from '@/lib/auth/roles';
-import { canAccess, canManageStaffPhotos, effectivePermissions, isDigitalMarketing, isShowroomClosed, type Permission } from '@/lib/auth/permissions';
+import { canAccess, canHandleReturnPickup, canManageStaffPhotos, effectivePermissions, getStartScreenForUser, isShowroomClosed, type Permission } from '@/lib/auth/permissions';
 import type { SessionProfile, UserRole } from '@/lib/types';
 import { hashDeviceKey } from '@/lib/device/device-key';
 import { deviceLockDevBypass, readDeviceKey } from '@/lib/device/lock';
@@ -127,9 +127,9 @@ export async function requirePermission(permission: Permission | readonly Permis
   return profile;
 }
 
-/** Return pickup: a Digital Marketing login is sent home. INDFURN Team does pickups, so it passes. */
-export function refuseDigitalMarketing(profile: SessionProfile): void {
-  if (isDigitalMarketing(profile)) redirect('/?denied=1');
+/** Return pickup pages: anyone who does not handle pickups is sent to their own start screen. */
+export function refuseReturnPickup(profile: SessionProfile): void {
+  if (!canHandleReturnPickup(profile)) redirect(getStartScreenForUser(profile));
 }
 
 /** Customer-facing showroom pages (kiosk, lookbook, compare): Digital Marketing and INDFURN Team are sent home. */

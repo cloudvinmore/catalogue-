@@ -1,8 +1,9 @@
 /**
- * The work queues of the INDFURN Team app (045): return pickups for everyone on the team, then one queue per duty the person
+ * The work queues of the INDFURN Team app (045): return pickups for whoever handles them, then one queue per duty the person
  * holds. Client-safe: names and wording only. The tasks in the duty queues come from complaint_tasks (046).
  */
-import { OPS_DUTIES, PERMISSION_LABEL, type OpsDuty, type PermissionSet } from '@/lib/auth/permissions';
+import { OPS_DUTIES, PERMISSION_LABEL, canHandleReturnPickup, type OpsDuty } from '@/lib/auth/permissions';
+import type { SessionProfile } from '@/lib/types';
 
 export type QueueKey = 'pickup' | OpsDuty;
 
@@ -31,8 +32,8 @@ const DUTY_COPY: Record<OpsDuty, { emptyTitle: string; emptyText: string }> = {
   ops_accounts: { emptyTitle: 'No credit notes to record', emptyText: 'Returns that need a credit note number will be listed here.' },
 };
 
-/** The queues this person works from, pickups first. */
-export function queuesFor(permissions: PermissionSet): Queue[] {
-  const duties = OPS_DUTIES.filter((d) => permissions[d]).map((key): Queue => ({ key, slug: key.replace(/^ops_/, ''), title: PERMISSION_LABEL[key].label, ...DUTY_COPY[key] }));
-  return [PICKUP, ...duties];
+/** The queues this person works from, pickups first. Empty for a Production or Support login. */
+export function queuesFor(profile: Pick<SessionProfile, 'role' | 'department' | 'permissions'>): Queue[] {
+  const duties = OPS_DUTIES.filter((d) => profile.permissions[d]).map((key): Queue => ({ key, slug: key.replace(/^ops_/, ''), title: PERMISSION_LABEL[key].label, ...DUTY_COPY[key] }));
+  return canHandleReturnPickup(profile) ? [PICKUP, ...duties] : duties;
 }

@@ -154,7 +154,7 @@ function ActivateForm({ person, onDone }: { person: RetiredPerson; onDone: (warn
       </fieldset>
       {driver || duties.length ? (
         <ul className="flex flex-col gap-1.5 text-xs text-muted">
-          {driver ? <li>No desk duty. They open on the pickup scanner and are listed first when dispatch picks a driver.</li> : null}
+          {driver ? <li>No desk duty. In Warehouse &amp; Logistics they open on the pickup scanner and are listed first when dispatch picks a driver. In any other department they have no pickup scanner.</li> : null}
           {duties.map((d) => (
             <li key={d}>
               <span className="font-semibold text-ink-2">{PERMISSION_LABEL[d].label}:</span> {PERMISSION_LABEL[d].note}

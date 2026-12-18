@@ -32,7 +32,7 @@ export function ScanView({
   /** The dealer app passes its own lookup and '/dealer', so a scan never leaves that app. */
   searchUrl?: string;
   base?: string;
-  /** False for Digital Marketing: a return-pickup QR is then just an unknown code. */
+  /** False for anyone who does not handle return pickups: a pickup QR is then just an unknown code. */
   pickup?: boolean;
 } = {}) {
   const router = useRouter();

@@ -5,6 +5,7 @@ import { useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import type { DriverOption } from '@/lib/ops/tasks';
+import { runSafeAction } from '@/lib/net-action';
 import { assignPickup, completeTask } from '../../actions';
 
 const card = 'flex flex-col gap-4 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5';
@@ -30,7 +31,7 @@ export function AssignForm({ complaintId, drivers, driverName, vehicleNo }: { co
   const [pending, start] = useTransition();
   const groups = [
     { label: 'Drivers', people: drivers.filter((d) => d.driver) },
-    { label: 'Other Team members', people: drivers.filter((d) => !d.driver) },
+    { label: 'Dispatch, receiving and warehouse', people: drivers.filter((d) => !d.driver) },
   ].filter((g) => g.people.length);
 
   function save(e: React.FormEvent) {
@@ -40,7 +41,7 @@ export function AssignForm({ complaintId, drivers, driverName, vehicleNo }: { co
     if (!driverId && !name.trim()) return setError('Pick a driver or type their name.');
     if (!vehicle.trim()) return setError('Enter the vehicle number.');
     start(async () => {
-      const r = await assignPickup({ complaintId, driverId: driverId || null, driverName: name, vehicleNo: vehicle });
+      const r = await runSafeAction(() => assignPickup({ complaintId, driverId: driverId || null, driverName: name, vehicleNo: vehicle }));
       if (!r.ok) return setError(r.error);
       setSaved(true);
       router.refresh();
@@ -98,7 +99,7 @@ export function CompleteForm({ id }: { id: string }) {
     e.preventDefault();
     setError(null);
     start(async () => {
-      const r = await completeTask({ id, note });
+      const r = await runSafeAction(() => completeTask({ id, note }));
       if (!r.ok) return setError(r.error);
       router.refresh();
     });

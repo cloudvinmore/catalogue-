@@ -10,6 +10,7 @@ import { useShortlist } from '@/components/shortlist';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { Input } from '@/components/ui/form';
+import { runSafeAction } from '@/lib/net-action';
 import { addDaysIst, todayIstDate } from '@/lib/followups-shared';
 import { canShareFile, fetchLookbookPdf, type LookbookPdf } from '@/lib/lookbook-client';
 import { lookbookMessage, whatsappLookbookHref } from '@/lib/lookbook-shared';
@@ -53,7 +54,7 @@ export function EndVisitSheet({
     e.preventDefault();
     setError(null);
     start(async () => {
-      const res = await endCustomerSessionWithFollowup({ dueDate, note }, productIds);
+      const res = await runSafeAction(() => endCustomerSessionWithFollowup({ dueDate, note }, productIds));
       if (!res.ok) return setError(res.error);
       shortlist?.clear();
       setNote('');
@@ -66,7 +67,7 @@ export function EndVisitSheet({
   function endOnly() {
     setError(null);
     start(async () => {
-      const res = await endCustomerSessionWithFollowup(undefined, productIds);
+      const res = await runSafeAction(() => endCustomerSessionWithFollowup(undefined, productIds));
       if (!res.ok) return setError(res.error);
       shortlist?.clear();
       setNote('');

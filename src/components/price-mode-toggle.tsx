@@ -5,6 +5,7 @@ import { Lock } from 'lucide-react';
 import { m } from 'motion/react';
 import { GLIDE } from '@/components/motion/presets';
 import { setPriceMode } from '@/app/(internal)/actions';
+import { runSafeAction } from '@/lib/net-action';
 import type { PriceMode } from '@/lib/catalogue-shared';
 import { SEGMENT_SHORT, type Segment } from '@/lib/customer-shared';
 import { cn } from '@/lib/utils';
@@ -46,7 +47,8 @@ export function PriceModeToggle({ mode, lockReason = null, segment }: { mode: Pr
           onClick={() =>
             start(async () => {
               setOptimistic(o.mode);
-              await setPriceMode(o.mode);
+              // A dropped connection leaves the switch where it was: the optimistic value ends with the transition.
+              await runSafeAction(() => setPriceMode(o.mode));
             })
           }
           className={cn(

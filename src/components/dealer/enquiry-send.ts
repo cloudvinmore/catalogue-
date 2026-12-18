@@ -4,6 +4,7 @@ import { sendDealerEnquiry } from '@/app/(dealer-app)/dealer/enquiry/actions';
 import { buildEnquiryText } from '@/lib/dealer/enquiry-text';
 import type { EnquiryLine } from '@/lib/dealer/enquiry-storage';
 import { whatsappLink } from '@/lib/money';
+import { runSafeAction } from '@/lib/net-action';
 
 export type EnquirySender = { firm: string; name: string; code: string };
 
@@ -12,8 +13,7 @@ type Logged = ({ ok: true } & LoggedEnquiry) | { ok: false; error: string };
 
 /** Logs the enquiry and builds the WhatsApp text from the lines the database accepted. */
 export async function logEnquiry(lines: EnquiryLine[], sender: EnquirySender): Promise<Logged> {
-  const res = await sendDealerEnquiry(lines.map((l) => ({ productId: l.productId, variantId: l.variantId, qty: l.qty }))).catch(() => null);
-  if (!res) return { ok: false, error: 'Could not send that. Check your connection and try again.' };
+  const res = await runSafeAction(() => sendDealerEnquiry(lines.map((l) => ({ productId: l.productId, variantId: l.variantId, qty: l.qty }))));
   if (!res.ok) return res;
   const { data } = res;
   const text = buildEnquiryText({ firm: sender.firm, senderName: sender.name, senderCode: sender.code, recipientName: data.name, target: data.target, items: data.items });

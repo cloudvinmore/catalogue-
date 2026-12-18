@@ -2486,3 +2486,46 @@ grant execute on function public.owner_activate_as_team(uuid, text[]) to authent
 revoke all on function public.ops_list_drivers() from public, anon;
 grant execute on function public.ops_list_drivers() to authenticated;
 -- <<< 049:access
+
+-- >>> 050:access
+-- Every column a signed-in session may read, which is all of them except pickup_token. Revoking the table privilege also
+-- drops earlier column grants, so this can run again. A column added to dealer_complaints later must be added here by its
+-- own migration (and be safe for the dealer who owns the row), or no screen can select it.
+revoke select on public.dealer_complaints from public, anon, authenticated;
+grant select (
+  id, token_no, dealer_org_id, raised_by, product_id, variant_id, product_text, description, voice_path, photos,
+  status, decision, dealer_message, picked_up_at, picked_up_by, collector_name, pickup_photo_path,
+  acknowledged_at, decided_at, closed_at, created_at, updated_at,
+  registered_by, service_mode, charge_mode, driver_name, vehicle_no, assigned_at, received_at, credit_note_ref
+) on public.dealer_complaints to authenticated;
+
+-- The photo taken at a pickup is uploaded by the person who confirms it.
+drop policy if exists "complaint media: pickup insert" on storage.objects;
+create policy "complaint media: pickup insert" on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'complaint-media' and (select app.can_handle_return_pickup())
+    and (storage.foldername(name))[1] = 'pickups'
+    and (storage.foldername(name))[2] = (select auth.uid())::text
+  );
+
+-- About another person: used only inside the definer functions.
+revoke all on function app.handles_return_pickup(uuid) from public, anon, authenticated;
+-- About the caller only: the storage policy above asks it with the caller's own role.
+revoke all on function app.can_handle_return_pickup() from public, anon, authenticated;
+grant execute on function app.can_handle_return_pickup() to authenticated, service_role;
+
+revoke all on function public.lookup_complaint_pickup(text) from public, anon;
+grant execute on function public.lookup_complaint_pickup(text) to authenticated;
+revoke all on function public.confirm_complaint_pickup(text, text) from public, anon;
+grant execute on function public.confirm_complaint_pickup(text, text) to authenticated;
+revoke all on function public.my_dealer_pickup_tokens() from public, anon;
+grant execute on function public.my_dealer_pickup_tokens() to authenticated;
+revoke all on function public.ops_list_drivers() from public, anon;
+grant execute on function public.ops_list_drivers() to authenticated;
+revoke all on function public.ops_assign_pickup(uuid, uuid, text, text) from public, anon;
+grant execute on function public.ops_assign_pickup(uuid, uuid, text, text) to authenticated;
+revoke all on function public.ops_my_assigned_pickups() from public, anon;
+grant execute on function public.ops_my_assigned_pickups() to authenticated;
+revoke all on function public.ops_record_credit_note(uuid, text) from public, anon;
+grant execute on function public.ops_record_credit_note(uuid, text) to authenticated;
+-- <<< 050:access

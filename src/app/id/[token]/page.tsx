@@ -45,7 +45,7 @@ export default async function PublicStaffCardPage({ params }: { params: Promise<
           footer={
             <>
               <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-ok" />
-              <span className="text-center text-balance">Verified employee · Active credential · Checked {checked}</span>
+              <span className="text-center text-balance">Active credential · Checked {checked}</span>
             </>
           }
         />

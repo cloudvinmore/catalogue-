@@ -9,6 +9,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { DraftRestoredNote, useFormDraft } from '@/components/draft-keeper';
 import { showFlash } from '@/components/flash';
 import { refreshPendingCounts } from '@/components/pending-count';
+import { runSafeAction } from '@/lib/net-action';
 import { focusFirstInvalid } from '@/lib/form-focus';
 import { useBusyLabel } from '@/lib/use-slow-status';
 import { Button } from '@/components/ui/button';
@@ -189,7 +190,7 @@ function ProductEditor({
       if (approval) {
         if (!data.variants.some((v) => v.is_active && v.images.length)) return setServerError('Add at least one photo before sending.');
         return startSave(async () => {
-          const res = await submitProductForApproval(data);
+          const res = await runSafeAction(() => submitProductForApproval(data));
           if (!res.ok) return setServerError(res.error);
           uploadedThisSession.current = [];
           draft.done();
@@ -200,7 +201,7 @@ function ProductEditor({
         });
       }
       startSave(async () => {
-        const res = await saveProduct({ ...data, publish_status });
+        const res = await runSafeAction(() => saveProduct({ ...data, publish_status }));
         if (!res.ok) return setServerError(res.error);
         uploadedThisSession.current = [];
         draft.done();
@@ -261,7 +262,7 @@ function ProductEditor({
   function remove_() {
     if (!initial?.id || !confirm('Delete this product, its colours and photos? This cannot be undone.')) return;
     startSave(async () => {
-      const res = await deleteProduct(initial.id!);
+      const res = await runSafeAction(() => deleteProduct(initial.id!));
       if (!res.ok) return setServerError(res.error);
       refreshPendingCounts();
       router.push('/admin/products');

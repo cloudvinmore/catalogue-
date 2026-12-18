@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { showFlash } from '@/components/flash';
 import { ErrorNotice } from '@/components/ui/notice';
 import { SkeletonRows } from '@/components/ui/skeleton';
+import { runSafeAction } from '@/lib/net-action';
 import { useBusyLabel } from '@/lib/use-slow-status';
 import { startCustomerSession } from '@/app/(internal)/customers/actions';
 import { repeatOrderToDraft } from '@/app/(internal)/orders/actions';
@@ -141,7 +142,7 @@ export function CallerPanel({
     const here = /^\/(products|p)\//.test(pathname) ? pathname : '/catalogue';
     setError(null);
     start(async () => {
-      const res = await startCustomerSession(id, brand, { channel: anyChannel ? channel : 'PHONE', next: draftId ? `/orders/${draftId}` : here });
+      const res = await runSafeAction(() => startCustomerSession(id, brand, { channel: anyChannel ? channel : 'PHONE', next: draftId ? `/orders/${draftId}` : here }));
       if (!res.ok) return setError(res.error);
       go(res.data.redirect);
     });
@@ -151,7 +152,7 @@ export function CallerPanel({
     setDoing('repeat');
     setError(null);
     start(async () => {
-      const res = await repeatOrderToDraft(orderId);
+      const res = await runSafeAction(() => repeatOrderToDraft(orderId));
       if (!res.ok) return setError(res.error);
       showFlash(res.data.skipped ? `Copied ${res.data.added} items at today's prices. ${res.data.skipped} could not be ordered today.` : `Copied ${res.data.added} items at today's prices.`);
       go(res.data.redirect);

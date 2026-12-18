@@ -11,6 +11,7 @@ import { OnboardingStatus } from '@/components/dealer/onboarding-status';
 import { RegisterForm } from '@/components/dealer/register-form';
 import { isAutofilledId } from '@/lib/auth/autofill';
 import { DEALER_CODE_RE, normalizeEmployeeCode } from '@/lib/auth/employee';
+import { runSafeAction } from '@/lib/net-action';
 import { upperCaseInput } from '@/lib/utils';
 import type { InviteKind } from '@/lib/dealer/shared';
 import { dealerContinue, dealerSignIn, lookupInvite, type DealerSignInState } from '../actions';
@@ -22,7 +23,6 @@ type View =
   | { at: 'invite' }
   | { at: 'register'; code: string; kind: InviteKind; firm: string; name: string };
 
-const OFFLINE = { ok: false as const, error: 'No connection. Check the network and try again.' };
 const quiet = 'inline-flex min-h-11 items-center rounded-field px-3 text-sm font-semibold text-ink-2 underline-offset-4 hover:text-ink hover:underline';
 const title = 'text-center font-display text-[32px] leading-tight font-medium text-balance';
 
@@ -36,14 +36,19 @@ export function DealerLoginForm({ startWithCode, initialId, notice }: { startWit
   const router = useRouter();
   const [view, setView] = useState<View>(startWithCode ? { at: 'invite' } : { at: 'id' });
   const [value, setValue] = useState(startWithCode ? '' : initialId);
+  const [dir, setDir] = useState<'on' | 'back' | null>(null); // null until the first change of step: the door has its own entrance
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
-  const [state, formAction, signingIn] = useActionState<DealerSignInState, FormData>(dealerSignIn, {});
+  const [state, formAction, signingIn] = useActionState<DealerSignInState, FormData>(async (prev, form) => {
+    const res = await runSafeAction(() => dealerSignIn(prev, form));
+    return 'ok' in res ? { error: res.error } : res;
+  }, {});
 
   const idRef = useRef<HTMLInputElement>(null);
   const leftId = useRef(''); // the ID behind "Change": a browser refilling it must not bounce the person forward again
 
   const go = (next: View, typed = '') => {
+    setDir(next.at === 'id' ? 'back' : 'on');
     setView(next);
     setValue(typed);
     setError(null);
@@ -53,12 +58,12 @@ export function DealerLoginForm({ startWithCode, initialId, notice }: { startWit
     setError(null);
     start(async () => {
       if (view.at === 'invite') {
-        const res = await lookupInvite(typed).catch(() => OFFLINE);
+        const res = await runSafeAction(() => lookupInvite(typed));
         if (!res.ok) return setError(res.error);
         go({ at: 'register', code: res.data.code, kind: res.data.kind, firm: res.data.firm, name: res.data.name });
         return;
       }
-      const res = await dealerContinue(typed).catch(() => OFFLINE);
+      const res = await runSafeAction(() => dealerContinue(typed));
       if (!res.ok) return setError(res.error);
       if (res.data.step === 'activate') return router.push(`/dealer/activate?id=${res.data.code}`);
       go({ at: res.data.step, code: res.data.code });
@@ -163,7 +168,9 @@ export function DealerLoginForm({ startWithCode, initialId, notice }: { startWit
     <div className="flex flex-col items-center gap-3">
       <DoorCard className="w-full">
         {notice}
-        {card()}
+        <div key={view.at} className={dir ? 'step-in' : undefined} style={{ '--dx': dir === 'back' ? '-12px' : '12px' } as React.CSSProperties}>
+          {card()}
+        </div>
       </DoorCard>
       {view.at === 'password' ? null : view.at === 'id' ? (
         <button type="button" onClick={() => go({ at: 'invite' })} className={quiet}>

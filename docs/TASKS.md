@@ -858,3 +858,26 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Printed card: QR code at 30 mm; card preview enlarged
 - [ ] Owner: deploy before printing or showing a new QR (`/I/` does not exist until then), then print one PVC card and scan it with an iPhone, an Android phone and `/login`
 - [x] Printed card: long names no longer drop details; the name shrinks to two lines and the detail lines shrink or tighten to fit above the barcode (checked on rendered PDFs, with and without an address)
+
+## Staff categories and scoped return pickup (2026-12-17, no migration)
+- [x] `/admin/employees`: Team split into Dispatch, Receiving, Warehouse, Drivers, Service, Accounts, Production, Support pills; duty badge on each Team row; the roster's departments in the filter and picker
+- [x] Return pickup only for the owner, Dispatch, Receiving, Warehouse manager and Warehouse & Logistics drivers (`canHandleReturnPickup`): Home, `/scan`, `/pickup`, `confirmPickup`, dock and `/ops`
+- [x] typecheck, lint and build pass; rule checked against the roster's roles; filter pills measured at 375, 768 and 1280px (signed-in screens not opened: no credentials entered)
+- [ ] Tester, on Cloud: sign in as a salesperson, a manager, a driver and an accounts person and check Home for the pickup scanner
+- [ ] Later, needs a migration: `confirm_complaint_pickup` and `lookup_complaint_pickup` still allow any internal login except Digital Marketing (sales and managers included) in Postgres
+
+## Showroom tablet pairing UX (2026-12-17, UI only, no migration)
+- [x] Pairing ends on an animated check and opens `/login` by itself (1.8s; 0.9s and no animation with reduced motion)
+- [x] A paired tablet shows its name instead of "Set up as showroom tablet" and `/login?pair=1` redirects to `/login`; a removed tablet gets the link back
+- [x] Clicked through at 375, 768 and 1280px on `next dev` against a fake device table (nothing written to Cloud); reduced motion simulated in the page
+- [ ] On the real tablet: pair once with a code from `/admin/devices` and watch it land on sign in
+
+## QA audit fixes and polish (2026-12-17, migration 050)
+- [x] 050: pickup functions follow `canHandleReturnPickup`, pickup code closed to staff sessions, driver picker and assignment limited to people who can collect, `ops_my_assigned_pickups`, tighter credit-note number guard
+- [x] My assigned pickups on `/pickup` and Team Home; dealer screens read the QR code through `my_dealer_pickup_tokens`
+- [x] Dropped connections show an inline message (`runSafeAction`); error pages return to the right app
+- [x] Motion: sheet scrim fades with a static blur, gliding indicator dots, 420ms door, sign-in step slide, pickup seal, timeline, complaint form ticks
+- [x] Voucher scrub, Jobs tab for Production / Support, install hint, app names, sentence case, ID page copy
+- [x] cloud:sql, typecheck, lint, build; offline message checked in the browser on `/login` and `/dealer/login`
+- [ ] Owner: paste 050 in the Cloud SQL Editor, check its last row, deploy straight afterwards
+- [ ] Tester, after 050 + deploy: one return end to end (assign a driver, driver sees it, dealer shows QR, driver confirms; a salesperson's scan is refused)

@@ -7,6 +7,7 @@ import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, Input, Textarea } from '@/components/ui/form';
+import { runSafeAction } from '@/lib/net-action';
 import { settingsSchema, type SettingsInput } from '@/lib/validation/employee';
 import { saveSettings } from './actions';
 
@@ -21,7 +22,7 @@ export function SettingsForm({ initial }: { initial: SettingsInput }) {
       className="flex flex-col gap-4"
       onSubmit={handleSubmit((data) =>
         start(async () => {
-          const res = await saveSettings(data);
+          const res = await runSafeAction(() => saveSettings(data));
           setMsg(res.ok ? { ok: true, text: 'Settings saved.' } : { ok: false, text: res.error });
         }),
       )}

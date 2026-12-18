@@ -16,12 +16,13 @@ import { Switch } from '@/components/ui/switch';
 import { Pills } from '@/components/filter-pills';
 import { CardSettings } from '@/components/staff/card-settings';
 import { EntityPicker } from '@/components/staff/entity-picker';
+import { runSafeAction } from '@/lib/net-action';
 import { ENTITY_LIST, entityOf } from '@/lib/entities';
 import { CardPreview, printIdCards, toCard } from '@/components/staff/id-card';
 import { PermissionSwitches } from '@/components/staff/permission-switches';
 import { Disclosure } from '@/components/ui/disclosure';
 import { Expand } from '@/components/motion/expand';
-import { DEFAULT_TEAM_ROLE, DEPARTMENTS, defaultPermissions, effectivePermissions, sameDepartment, type PermissionSet } from '@/lib/auth/permissions';
+import { DEFAULT_TEAM_ROLE, DEPARTMENTS, defaultPermissions, effectivePermissions, opsFunctions, sameDepartment, type OpsFunction, type PermissionSet } from '@/lib/auth/permissions';
 import { BLOOD_GROUPS, employeeSchema, type EmployeeInput } from '@/lib/validation/employee';
 import { cardLink } from '@/lib/qr/id-card';
 import { monogram } from '@/lib/qr/monogram';
@@ -38,15 +39,26 @@ type DeptFilter = 'All' | (typeof DEPARTMENTS)[number];
 const VIEWS: ViewMode[] = ['By team', 'All staff', 'Retired'];
 const STATUSES: StatusFilter[] = ['All', 'Active', 'Inactive'];
 const DEPT_FILTERS: DeptFilter[] = ['All', ...DEPARTMENTS];
-const ROLE_FILTERS = ['All', 'Managers', 'Sales', 'Digital Marketing', 'Team'] as const;
+const ROLE_FILTERS = ['All', 'Managers', 'Sales', 'Digital Marketing', 'Dispatch', 'Receiving', 'Warehouse', 'Drivers', 'Service', 'Accounts', 'Production', 'Support'] as const;
 type RoleFilter = (typeof ROLE_FILTERS)[number];
 const ENTITY_FILTERS = ['All', ...ENTITY_LIST.map((e) => e.label)];
-const FILTER_ROLE: Record<Exclude<RoleFilter, 'All'>, InternalRole> = {
-  Managers: 'manager',
-  Sales: 'sales_staff',
-  'Digital Marketing': 'marketing_staff',
-  Team: 'ops_staff',
+/** A pill is either an app role or, inside the Team role, a function (someone with two desk duties is under both). */
+const FILTER_MATCH: Record<Exclude<RoleFilter, 'All'>, { role: InternalRole } | { fn: OpsFunction }> = {
+  Managers: { role: 'manager' },
+  Sales: { role: 'sales_staff' },
+  'Digital Marketing': { role: 'marketing_staff' },
+  Dispatch: { fn: 'Dispatch' },
+  Receiving: { fn: 'Receiving' },
+  Warehouse: { fn: 'Warehouse Manager' },
+  Drivers: { fn: 'Driver' },
+  Service: { fn: 'Service' },
+  Accounts: { fn: 'Accounts' },
+  Production: { fn: 'Production' },
+  Support: { fn: 'Support' },
 };
+
+/** What the person's badge reads: their function on the Team, else their role. */
+const roleBadge = (e: EmployeeRow) => opsFunctions(e.role, e.department, e.permissions).join(' · ') || ROLE_LABEL[e.role];
 const OPS_REPORTS_NOTE = 'Team accounts report to the owner';
 const FIRST_SIGN_IN_NOTE = 'They choose their own password when they first sign in.';
 
@@ -79,7 +91,11 @@ export function EmployeesView({ employees, retired, currentUserId, devices }: { 
 
   const needle = q.trim().toLowerCase();
   const digits = needle.replace(/\D/g, '');
-  const inRole = (e: EmployeeRow, r: RoleFilter) => r === 'All' || e.role === FILTER_ROLE[r];
+  const inRole = (e: EmployeeRow, r: RoleFilter) => {
+    if (r === 'All') return true;
+    const match = FILTER_MATCH[r];
+    return 'role' in match ? e.role === match.role : opsFunctions(e.role, e.department, e.permissions).includes(match.fn);
+  };
   const inStatus = (e: EmployeeRow) => status === 'All' || (status === 'Active') === e.is_active;
   const inDept = (e: EmployeeRow, d: string) => d === 'All' || sameDepartment(e.department, d);
   const inEntity = (e: EmployeeRow, label: string) => label === 'All' || entityOf(e).label === label;
@@ -194,8 +210,8 @@ export function EmployeesView({ employees, retired, currentUserId, devices }: { 
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" aria-hidden />
           <Input type="search" name="staff-search" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, staff ID or phone…" aria-label="Search staff" className="pl-10" />
         </div>
-        <Pills label="Role" value={role} options={ROLE_FILTERS} counts={roleCounts} onChange={setRole} />
-        <Pills label="Department" value={dept} options={DEPT_FILTERS} counts={deptCounts} onChange={setDept} />
+        <Pills wrap label="Role" value={role} options={ROLE_FILTERS} counts={roleCounts} onChange={setRole} />
+        <Pills wrap label="Department" value={dept} options={DEPT_FILTERS} counts={deptCounts} onChange={setDept} />
         <Pills label="Organisation" value={entity} options={ENTITY_FILTERS} counts={entityCounts} onChange={setEntity} />
         <Pills label="Status" value={status} options={STATUSES} counts={statusCounts} onChange={setStatus} />
       </div>
@@ -436,7 +452,7 @@ function CreateEmployee({ adding, leaders, onDone }: { adding: Adding; leaders: 
             start(async () => {
               setError(null);
               if (isManager && !data.department) return setError('Choose the department this manager runs.');
-              const res = await createEmployee({ ...data, manager_id: data.role === 'super_admin' || data.role === 'ops_staff' ? '' : data.manager_id, permissions: flags });
+              const res = await runSafeAction(() => createEmployee({ ...data, manager_id: data.role === 'super_admin' || data.role === 'ops_staff' ? '' : data.manager_id, permissions: flags }));
               if (!res.ok) return setError(res.error);
               onDone();
               router.refresh();
@@ -584,7 +600,7 @@ function EmployeeItem({
 
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, okText: string) =>
     start(async () => {
-      const res = await fn();
+      const res = await runSafeAction(fn);
       setMsg(res.ok ? { tone: 'ok', text: okText } : { tone: 'error', text: res.error ?? 'Failed' });
       router.refresh(); // also after a refusal, so a switch that was turned down snaps back to what is stored
     });
@@ -618,7 +634,7 @@ function EmployeeItem({
               </span>
             ) : null}
             <span className="mt-1 flex flex-wrap gap-1.5 sm:hidden">
-              <Badge>{ROLE_LABEL[e.role]}</Badge>
+              <Badge className="whitespace-normal">{roleBadge(e)}</Badge>
               <Badge translate="no">{entityOf(e).label}</Badge>
               {!e.is_active ? <Badge className="border-danger/40 text-danger">Inactive</Badge> : null}
             </span>
@@ -628,7 +644,7 @@ function EmployeeItem({
               {entityOf(e).label}
             </Badge>
           )}
-          <Badge className={cn('hidden shrink-0 sm:inline-flex', variant === 'own' && 'sm:hidden')}>{ROLE_LABEL[e.role]}</Badge>
+          <Badge className={cn('hidden max-w-44 shrink-0 text-center whitespace-normal sm:inline-flex', variant === 'own' && 'sm:hidden')}>{roleBadge(e)}</Badge>
           <ChevronDown className={cn('size-4 shrink-0 text-muted transition-transform', open && 'rotate-180')} aria-hidden />
         </button>
         {!isSelf ? (

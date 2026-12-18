@@ -8,6 +8,7 @@ import { ConfirmButton } from '@/components/confirm-button';
 import { Button } from '@/components/ui/button';
 import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/form';
+import { runSafeAction } from '@/lib/net-action';
 import type { DeviceLockMode } from '@/lib/device/lock';
 import { cn } from '@/lib/utils';
 import { createTabletCode, revokeSharedTablet, setLockMode, signOutEveryone } from './actions';
@@ -33,7 +34,8 @@ export function DevicesView({ mode, personalCount, tablets, events }: { mode: De
   const run = (fn: () => Promise<Message>) =>
     start(async () => {
       setMsg(null);
-      setMsg(await fn());
+      const out = await runSafeAction(fn);
+      setMsg(out && 'ok' in out ? { tone: 'error', text: out.error } : out);
       router.refresh();
     });
 

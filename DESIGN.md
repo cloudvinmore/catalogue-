@@ -322,16 +322,17 @@ the keyframes, never into the curve. Only `transform`, `translate`, `scale`, `op
 | Product gallery (mouse) | Hover zooms the photo to 160% around the pointer (CSS variables, no re-render); each slide clips its own zoom |
 | Add to quote | A luminous orb in the screen's own primary and gold arcs from the button to the draft counter in 560ms (`flyToCart`, WAAPI on a throwaway element); the counter glows on landing and springs to 122% when its number changes; the button pops (1.045, 0.985, 1) and turns `ok` |
 | Filter pills, brand switcher | Active fill glides (`GLIDE`), optimistic on tap |
-| Sheets (`Sheet`: handover, phone order, staff media, QR print) | Phones: up 24px + fade, 320ms; from `lg`: scale 0.97 to 1. Backdrop fades in with a 6px blur. Close 180ms |
+| Sheets (`Sheet`: handover, phone order, staff media, QR print) | Phones: up 24px + fade, 320ms; from `lg`: scale 0.97 to 1. Backdrop fades in by opacity; its 6px blur is static and never animated. Close 180ms |
 | Toast | Rises 10px in 320ms; leaves down 6px in 180ms |
 | Icon swap (Bag to Check, Copy to Check) | `IconSwap`: out to 25% + blur, in from 25%, 300ms, no bounce. "Copied" shows only when the clipboard really took it |
 | Quantity stepper | The number settles 3px in the tap's direction on +/- only (`settle`, WAAPI), never while typing |
 | Totals (order summary, advance panel) | `SettleValue`: `tick-in` when a figure changes, never on first paint |
 | QR scanner lock-on | Our four corners tighten to 0.94 and turn `scan-ok` in 180ms, 30ms vibration, result handed over after 160ms |
 | Onboarding seal | Ring then tick drawn with `stroke-dashoffset` (about 1s) while the mark settles (scale and fade); reduced motion fades it in complete |
+| Tablet paired (`/login?pair=1`) | 64px `ok` badge: halo scales in (0.6, 1.06, 1), ring then tick drawn with `stroke-dashoffset` (under 900ms), then `/login` by itself at 1.8s; reduced motion shows it complete and moves on at 0.9s |
 | Waiting step | A slow ring spreads from the current step's dot (scale + opacity); hidden under reduced motion |
 | Public credential | One `credential-sweep` across the card, 900ms after a 420ms wait (transform + opacity); none under reduced motion |
-| Sign-in doors | `door-in` once: wordmark, caption +120ms, card +200ms (opacity, y 6px, blur 6px, 700ms) |
+| Sign-in doors | `door-in` once: wordmark, caption +120ms, card +200ms (opacity, y 6px, blur 6px, 420ms). Changing step slides the new one in 12px over 220ms (`step-in`; from the left after Change; fade only with reduced motion) |
 | Drawers, slide-down search, account menu | Height / y + opacity, 240 to 320ms, no bounce |
 | Brand palette switch | Registered colour tokens (shadow tint and highlight included) fade over 300ms |
 | Page on its way | A thin `primary` bar under the top edge (`.nav-progress`) from the tap until the address changes; the tapped dock tab highlights at once; skeletons shaped like the page hold the layout |

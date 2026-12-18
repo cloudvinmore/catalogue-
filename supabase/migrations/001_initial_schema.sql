@@ -13375,3 +13375,252 @@ begin
          where p.role::text = 'ops_staff' and p.is_active and p.approval_status = 'APPROVED') d);
 end $$;
 -- <<< 049:schema
+
+-- >>> 050:schema
+-- ---------------------------------------------------------------------
+-- 1. The rule, for a named person and for the caller. A desk duty of Service or Accounts takes a person out of the
+--    department branch.
+-- ---------------------------------------------------------------------
+create or replace function app.handles_return_pickup(p_profile uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1
+      from public.profiles p
+     cross join lateral (select app.effective_permissions(p.role::text, p.department, p.permissions) as flags) e
+     where p.id = p_profile and p.is_active and p.approval_status = 'APPROVED'
+       and (p.role::text = 'super_admin'
+            or (p.role::text = 'ops_staff'
+                and (e.flags -> 'ops_dispatch'  = 'true'::jsonb
+                  or e.flags -> 'ops_receiving' = 'true'::jsonb
+                  or e.flags -> 'ops_warehouse' = 'true'::jsonb
+                  or (e.flags -> 'ops_service'  is distinct from 'true'::jsonb
+                  and e.flags -> 'ops_accounts' is distinct from 'true'::jsonb
+                  and coalesce(p.department, '') ~* '(warehouse|logistic|despatch|dispatch)'))))
+  )
+$$;
+
+-- app.is_internal() brings the rest: a registered session and a password of the person's own.
+create or replace function app.can_handle_return_pickup() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(app.session_ok() and app.is_internal() and app.handles_return_pickup(auth.uid()), false)
+$$;
+
+-- ---------------------------------------------------------------------
+-- 2. The two pickup functions: 036 and 047 bodies with the rule above as their gate. (050)
+-- ---------------------------------------------------------------------
+create or replace function public.lookup_complaint_pickup(p_token text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_row record;
+begin
+  if not coalesce(app.can_handle_return_pickup(), false) then
+    raise exception 'Your account does not handle return pickups' using errcode = '42501';
+  end if;
+  if p_token is null or p_token !~ '^[0-9a-f]{48}$' then
+    return null;
+  end if;
+  select c.token_no, c.decision, c.status, c.picked_up_at, o.shop_name,
+         coalesce(p.name, c.product_text) as item
+    into v_row
+    from public.dealer_complaints c
+    join public.dealer_orgs o on o.id = c.dealer_org_id
+    left join public.products p on p.id = c.product_id
+   where c.pickup_token = p_token;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('token_no', v_row.token_no, 'firm', v_row.shop_name, 'decision', v_row.decision,
+                            'item', v_row.item, 'status', v_row.status, 'picked_up_at', v_row.picked_up_at);
+end $$;
+
+create or replace function public.confirm_complaint_pickup(p_token text, p_photo_path text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid  uuid := auth.uid();
+  v_name text;
+  v_id   uuid;
+  v_no   text;
+begin
+  if not coalesce(app.can_handle_return_pickup(), false) then
+    raise exception 'Your account does not handle return pickups' using errcode = '42501';
+  end if;
+  if p_token is null or p_token !~ '^[0-9a-f]{48}$' then
+    raise exception 'This pickup code is not valid' using errcode = '22023';
+  end if;
+  if p_photo_path is not null and p_photo_path !~ ('^pickups/' || v_uid::text || '/[0-9a-f-]{36}\.webp$') then
+    raise exception 'The photo is not valid' using errcode = '22023';
+  end if;
+  select pr.full_name into v_name from public.profiles pr where pr.id = v_uid;
+
+  select c.id into v_id
+    from public.dealer_complaints c
+   where c.pickup_token = p_token and c.status = 'APPROVED' and c.picked_up_at is null
+     for update;
+  if v_id is null then
+    raise exception 'This pickup was already confirmed, or the code is not active' using errcode = '22023';
+  end if;
+
+  insert into public.complaint_tasks (complaint_id, duty, kind, role, due_at)
+  values (v_id, 'ops_receiving', 'RECEIVE', 'OWNER', now() + make_interval(hours => app.return_sla_hours()))
+  on conflict (complaint_id, duty, kind) do nothing;
+
+  update public.dealer_complaints
+     set status = 'PICKED_UP', picked_up_at = now(), picked_up_by = v_uid, collector_name = v_name,
+         pickup_photo_path = p_photo_path, updated_at = now()
+   where id = v_id
+  returning token_no into v_no;
+
+  return jsonb_build_object('id', v_id, 'token_no', v_no, 'status', 'PICKED_UP');
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 3. The pickup code, for the dealer it was issued to and nobody else. The same rows the dealer select policy gives, as
+--    { complaint id: code }. pickup_token is left out of the column grant in 050:access, so this is the only read.
+-- ---------------------------------------------------------------------
+create or replace function public.my_dealer_pickup_tokens() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_object_agg(c.id, c.pickup_token), '{}'::jsonb)
+    from public.dealer_complaints c
+   where coalesce(app.session_ok(), false)
+     and c.dealer_org_id = app.dealer_org_id()
+     and (app.role()::text = 'dealer_owner' or c.raised_by = auth.uid())
+     and c.status = 'APPROVED'
+     and c.pickup_token is not null
+$$;
+
+-- ---------------------------------------------------------------------
+-- 4. Who dispatch can assign: Team people who can confirm the pickup, the Warehouse & Logistics drivers (no desk duty)
+--    first. 049 body with the rule added. (050)
+-- ---------------------------------------------------------------------
+create or replace function public.ops_list_drivers() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not coalesce(app.is_internal() and app.has_ops_duty('ops_dispatch'), false) then
+    raise exception 'Only dispatch assigns drivers' using errcode = '42501';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'name', d.full_name, 'driver', d.driver) order by d.driver desc, d.full_name), '[]'::jsonb)
+      from (
+        select p.id, p.full_name,
+               not exists (select 1
+                             from unnest(array['ops_dispatch','ops_receiving','ops_warehouse','ops_service','ops_accounts']) k
+                            where app.effective_permissions(p.role::text, p.department, p.permissions) -> k = 'true'::jsonb) as driver
+          from public.profiles p
+         where p.role::text = 'ops_staff' and app.handles_return_pickup(p.id)) d);
+end $$;
+
+-- 046 body; a person picked from the list must pass the same rule. A name typed in (an outside driver) is unchanged.
+create or replace function public.ops_assign_pickup(p_complaint uuid, p_driver_id uuid, p_driver_name text, p_vehicle_no text)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_name    text := nullif(left(trim(coalesce(p_driver_name, '')), 120), '');
+  v_vehicle text := nullif(left(upper(trim(coalesce(p_vehicle_no, ''))), 20), '');
+begin
+  if not coalesce(app.is_internal() and app.has_ops_duty('ops_dispatch'), false) then
+    raise exception 'Only dispatch assigns drivers' using errcode = '42501';
+  end if;
+  if p_driver_id is not null then
+    select p.full_name into v_name from public.profiles p
+     where p.id = p_driver_id and p.role::text = 'ops_staff' and app.handles_return_pickup(p.id);
+    if not found then
+      raise exception 'This person does not handle return pickups. Pick a driver from the list.' using errcode = '22023';
+    end if;
+  end if;
+  if v_name is null then
+    raise exception 'Enter the driver''s name' using errcode = '22023';
+  end if;
+  if v_vehicle is null then
+    raise exception 'Enter the vehicle number' using errcode = '22023';
+  end if;
+
+  perform 1 from public.complaint_tasks k
+   where k.complaint_id = p_complaint and k.duty = 'ops_dispatch' and k.role = 'OWNER' and k.status = 'OPEN'
+   for update;
+  if not found then
+    raise exception 'This complaint has no open dispatch task' using errcode = '22023';
+  end if;
+  update public.dealer_complaints
+     set driver_name = v_name, vehicle_no = v_vehicle, assigned_at = now(), updated_at = now()
+   where id = p_complaint;
+  update public.complaint_tasks
+     set assignee = p_driver_id
+   where complaint_id = p_complaint and duty = 'ops_dispatch' and role = 'OWNER' and status = 'OPEN';
+  return jsonb_build_object('id', p_complaint, 'driver_id', p_driver_id);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 5. A driver's own list. Open PICKUP tasks assigned to the caller, on a complaint still waiting to be collected. Where to
+--    go, whom to call and what to load: no price, no cost, no pickup code, nothing from the assessment or the decision.
+-- ---------------------------------------------------------------------
+create or replace function public.ops_my_assigned_pickups() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not coalesce(app.can_handle_return_pickup(), false) then
+    raise exception 'Your account does not handle return pickups' using errcode = '42501';
+  end if;
+  return (
+    select coalesce(jsonb_agg(to_jsonb(t) order by t.assigned_at nulls last, t.token_no), '[]'::jsonb) from (
+      select k.id as task_id, k.complaint_id, c.token_no, o.shop_name as firm_name, o.city, o.address,
+             o.mobile as dealer_phone, coalesce(p.name, c.product_text) as item_label, c.vehicle_no, c.assigned_at
+        from public.complaint_tasks k
+        join public.dealer_complaints c on c.id = k.complaint_id
+        join public.dealer_orgs o on o.id = c.dealer_org_id
+        left join public.products p on p.id = c.product_id
+       where k.assignee = auth.uid() and k.kind = 'PICKUP' and k.status = 'OPEN' and c.status = 'APPROVED'
+       order by c.assigned_at nulls last
+       limit 100
+    ) t);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 6. The credit note number: 047 body with a wider amount check. (050)
+-- ---------------------------------------------------------------------
+create or replace function public.ops_record_credit_note(p_complaint_id uuid, p_credit_note_ref text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_ref    text := regexp_replace(trim(coalesce(p_credit_note_ref, '')), '\s+', ' ', 'g');
+  v_closed boolean;
+begin
+  if not coalesce(app.is_internal() and app.has_ops_duty('ops_accounts'), false) then
+    raise exception 'Only accounts records a credit note' using errcode = '42501';
+  end if;
+  if v_ref = '' then
+    raise exception 'Enter the credit note number' using errcode = '22023';
+  end if;
+  if char_length(v_ref) > 60 or v_ref !~ '^[A-Za-z0-9][A-Za-z0-9 ./_#-]*$'
+     or v_ref ~* '(^|[^a-z])(rs|inr)\.?\s*[0-9]'     -- Rs45000, Rs. 45000, INR 45000
+     or v_ref ~  '^[0-9]+\s*\.\s*[0-9]+\s*(/-?)?$'   -- 45000.00, 45000.5/-
+     or v_ref ~  '^[0-9]+\s*/-$' then                -- 45000/-
+    raise exception 'Enter only the credit note number: letters, numbers, / and -, without an amount' using errcode = '22023';
+  end if;
+
+  perform 1 from public.complaint_tasks k
+   where k.complaint_id = p_complaint_id and k.duty = 'ops_accounts' and k.kind = 'ACCOUNTS' and k.status = 'OPEN'
+     for update;
+  if not found then
+    raise exception 'This ticket is not waiting for a credit note' using errcode = '22023';
+  end if;
+
+  -- Done before the complaint closes: the 046 trigger cancels whatever is still open on a closed complaint.
+  update public.complaint_tasks
+     set status = 'DONE', done_at = now(), done_by = auth.uid()
+   where complaint_id = p_complaint_id and kind = 'ACCOUNTS' and status = 'OPEN';
+
+  update public.dealer_complaints
+     set credit_note_ref = v_ref, updated_at = now()
+   where id = p_complaint_id;
+
+  perform app.settle_complaint_tasks(p_complaint_id);
+
+  -- A replacement can still be on its way to the dealer: then the ticket closes with that last task (ops_complete_task).
+  update public.dealer_complaints c
+     set status = 'CLOSED', closed_at = now(), updated_at = now(), pickup_token = null
+   where c.id = p_complaint_id and c.status in ('APPROVED','PICKED_UP')
+     and not exists (select 1 from public.complaint_tasks t
+                      where t.complaint_id = c.id and t.role = 'OWNER' and t.status = 'OPEN');
+  v_closed := found;
+
+  return jsonb_build_object('complaint_id', p_complaint_id, 'closed', v_closed);
+end $$;
+-- <<< 050:schema
