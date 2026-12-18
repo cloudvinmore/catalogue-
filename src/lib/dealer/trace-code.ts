@@ -40,6 +40,28 @@ export function dealerProductRef(employeeCode: string, productId: string): strin
   return `${dealerTraceCode(employeeCode)}-${productRefCode(employeeCode, productId)}`;
 }
 
+/*
+ * Staff references (internal logins other than the owner): the same alphabet, lengths, secret and `<login 6>-<product 4>` shape,
+ * but their own HMAC messages (`staff-trace:` / `staff-ref:`), so a staff code never equals a dealer code for the same text and a
+ * code read off a photo says which kind of login it names. The two dealer messages above must never change: every dealer photo
+ * ever taken is traced by them.
+ */
+
+/** The login part of a staff reference. */
+export function staffTraceCode(employeeCode: string): string {
+  return codeOf(`staff-trace:${employeeCode.toUpperCase()}`, LENGTH);
+}
+
+/** The product part of a staff reference: four characters that belong to this login AND this product. */
+export function staffProductRefCode(employeeCode: string, productId: string): string {
+  return codeOf(`staff-ref:${employeeCode.toUpperCase()}:${productId.toLowerCase()}`, PRODUCT_LENGTH);
+}
+
+/** What a staff screen prints for one product: `<login 6>-<product 4>`. */
+export function staffProductRef(employeeCode: string, productId: string): string {
+  return `${staffTraceCode(employeeCode)}-${staffProductRefCode(employeeCode, productId)}`;
+}
+
 /** What someone types off a photo ("ref · 8k4m2p-7qxa", or an older "8K4M2P"), or null when it cannot be a reference. */
 export function parseRefCode(input: string): { login: string; product: string | null } | null {
   let code = input.toUpperCase().replace(/[^A-Z0-9]/g, '');

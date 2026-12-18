@@ -23,7 +23,11 @@ import { PasskeyPrompt } from '@/components/passkey-prompt';
 import { PendingCountProvider } from '@/components/pending-count';
 import { PendingCountSeed } from '@/components/pending-seed';
 import { PRESENT_EXPIRED_PATH } from '@/lib/present-shared';
+import { StaffShield } from '@/components/staff/shield';
+import { StaffWatermark, staffWatermarkVars } from '@/components/staff/watermark';
 import { TopBar } from '@/components/top-bar';
+import { isStaffMarked } from '@/lib/staff-trace';
+import { cn } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,6 +43,11 @@ export default async function InternalLayout({ children }: { children: React.Rea
   if (viewer.profile.mustChangePassword) redirect('/change-password');
   const { profile } = viewer;
   scheduleSlaSweep();
+  // Every internal login except the owner carries the forensic watermark and the photo shield, in the normal shell AND in Present
+  // mode (so switching to it is no way round them). The tile that photo marks read is set once on <main>.
+  const marked = isStaffMarked(profile);
+  const mainStyle = marked ? staffWatermarkVars(profile) : undefined;
+  const scopeClass = cn('min-h-dvh bg-paper transition-colors duration-300', marked && 'staff-guard');
   const canViewCatalogue = canAccess(profile, 'view_catalogue');
   // Shortlist and the idle showcase face a customer: never part of the Digital Marketing workspace.
   const showroom = can(profile, 'showroom');
@@ -49,12 +58,14 @@ export default async function InternalLayout({ children }: { children: React.Rea
     if (viewer.present.expired) redirect(PRESENT_EXPIRED_PATH);
     const presentChips = canViewCatalogue ? await getCategoryChips(viewer.present.brand) : [];
     return (
-      <BrandThemeScope view={brand} lockView className="min-h-dvh bg-paper transition-colors duration-300">
+      <BrandThemeScope view={brand} lockView className={scopeClass}>
+        {marked ? <StaffShield /> : null}
+        {marked ? <StaffWatermark profile={profile} /> : null}
         <NavProgress />
         <PendingCountProvider initial={null}>
           <ShortlistProvider enabled={false}>
             <PresentBar brand={viewer.present.brand} prices={viewer.present.prices} categories={presentChips} expiresAt={viewer.present.expiresAt} />
-            <main className="mx-auto w-full max-w-[1440px] px-4 pt-6 pb-16 md:px-8 md:pt-8 lg:px-12">
+            <main style={mainStyle} className="mx-auto w-full max-w-[1440px] px-4 pt-6 pb-16 md:px-8 md:pt-8 lg:px-12">
               <OfflineStrip />
               <DraftKeeper userId={profile.id} role={profile.role}>
                 {children}
@@ -87,7 +98,9 @@ export default async function InternalLayout({ children }: { children: React.Rea
   const ordersPlacement = can(profile, 'orders') ? navPlacement(profile, '/orders') : 'none';
 
   return (
-    <BrandThemeScope view={brand} lockView={!brandSwitchAllowed(viewer)} className="min-h-dvh bg-paper transition-colors duration-300">
+    <BrandThemeScope view={brand} lockView={!brandSwitchAllowed(viewer)} className={scopeClass}>
+      {marked ? <StaffShield /> : null}
+      {marked ? <StaffWatermark profile={profile} /> : null}
       <NavProgress />
       <PendingCountProvider initial={hasPendingList ? 0 : null}>
         {hasPendingList ? (
@@ -98,7 +111,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
         <ShortlistProvider enabled={showroom}>
           <div className="flex min-h-dvh flex-col">
             <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} customer={viewer.customer} brand={brand} priceLocked={viewer.priceLocked} draftCount={draftCount} ordersPlacement={ordersPlacement} more={more} manage={manage} complaintCount={complaintCount} />
-            <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 lg:px-12 lg:pb-32">
+            <main style={mainStyle} className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 lg:px-12 lg:pb-32">
               <OfflineStrip />
               <PasskeyPrompt userId={profile.id} />
               <DraftKeeper userId={profile.id} role={profile.role}>

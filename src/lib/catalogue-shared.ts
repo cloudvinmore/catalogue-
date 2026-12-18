@@ -288,6 +288,8 @@ export type CatalogueCard = {
   availability?: string;
   /** "Added today", "Updated 2h ago": only for products changed in the last 7 days. */
   recency?: string;
+  /** Anti-leak reference for this person and this product (`Ref · XXXXXX-YYYY`): every internal login except the owner, never the owner. */
+  ref?: string;
 };
 
 export type CatalogueSort = 'newest' | 'name';
@@ -360,6 +362,8 @@ export type ProductDetail = {
   pieces_per_set: number;
   is_active: boolean;
   gst_rate?: number;
+  /** Anti-leak reference for this person and this product, present for every internal login except the owner. */
+  ref?: string;
   variants: DetailVariant[];
 };
 

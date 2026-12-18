@@ -8,6 +8,7 @@ import { loadLookbookProducts } from '@/lib/lookbook';
 import { LOOKBOOK_MAX_PRODUCTS } from '@/lib/lookbook-shared';
 import { buildLookbookPdf } from '@/lib/pdf/lookbook-pdf';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
+import { staffLoginRef } from '@/lib/staff-trace';
 import { createClient } from '@/lib/supabase/server';
 
 const noStore = { 'Cache-Control': 'private, no-store' };
@@ -99,6 +100,8 @@ export async function POST(req: Request) {
     contactCardUrl: contactCard?.url ?? null,
     contactOrganisation: contactCard?.organisation ?? null,
     contactPhoto: contactCard ? auth.profile.avatarUrl : null,
+    // Everyone but the owner: the maker's login code in every footer, so a leaked PDF can be traced (the dealer route sets none).
+    staffRef: staffLoginRef(auth.profile) ?? null,
   });
 
   return new NextResponse(Buffer.from(bytes), {

@@ -881,3 +881,16 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] cloud:sql, typecheck, lint, build; offline message checked in the browser on `/login` and `/dealer/login`
 - [ ] Owner: paste 050 in the Cloud SQL Editor, check its last row, deploy straight afterwards
 - [ ] Tester, after 050 + deploy: one return end to end (assign a driver, driver sees it, dealer shows QR, driver confirms; a salesperson's scan is refused)
+
+## Staff anti-leak protection (2026-12-18, no migration)
+- [x] `staffTraceCode` / `staffProductRefCode` / `staffProductRef` in `src/lib/dealer/trace-code.ts` (HMAC messages `staff-trace:` and `staff-ref:`, same alphabet and secret); the `dealer-trace:` and `dealer-ref:` messages untouched (the diff removes no line; the 12 dealer codes captured before the change are identical after it)
+- [x] `ref` on `CatalogueCard` and `ProductDetail` for every internal login except the owner (`listCatalogue`, so Home's new arrivals and "Show more" too, and `getProductDetail`); `assertPriceFree` and `guardPricePayload` still pass for price-free logins
+- [x] Forensic watermark `<Staff ID> · <Name> · <Department or role> · <date>` for every non-owner login, in the normal shell and in Present mode (`StaffWatermark place="page"`), in the full-screen photo overlay (`lightbox`) and inside photo frames (`PhotoMark`: product tiles and the product gallery, one CSS variable on `<main>`)
+- [x] `Ref · XXXXXX-YYYY` under the name (price-free) or on the price line (priced) of every tile, bottom right of tiles 16rem and wider, on the gallery photo, the full-screen photos and beside the MRP / DP figure; the staff lookbook PDF footer ends "Ref · XXXXXX"
+- [x] `StaffShield` + `.staff-guard`: no photo menu or drag, no Ctrl/Cmd+P and Ctrl/Cmd+S; photo reordering in the product form, text selection outside photo frames and every in-app PDF download keep working; no staff page uses `window.print()`
+- [x] Owner: `traceRefCode` finds staff (active, switched off and retired roles) and dealers, searches all products (hidden ones too) with the owner's own session; a manager traces dealers only. "Trace ref code" and "Inspect screenshot" are on `/admin/employees` as well as `/admin/dealers`
+- [x] Node check (scratch script, removed): 218 IDs (IN, VN and EMP ranges, a superset of the 43 real ones) give 218 unique login codes, all trace back to the right person and product, staff and dealer codes never match, each role is marked or not as listed above, the lookbook footer carries the code only for staff
+- [x] typecheck, lint and build pass
+- [ ] After deploy, signed in as a salesperson, a manager, a Digital Marketing login and a Warehouse / Dispatch / Driver login: photograph a catalogue tile and a product page with a tablet, then on `/admin/employees` open "Trace ref code" with the code and "Inspect screenshot" with the picture
+- [ ] After deploy, as the owner: no ref, mark or tag anywhere
+- [ ] Not covered: `/kiosk`, native-dialog sheets, the image file itself (see CLAUDE.md)

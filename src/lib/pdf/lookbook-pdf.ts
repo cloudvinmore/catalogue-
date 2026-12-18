@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { jsPDF } from 'jspdf';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
+import { TRACE_CODE_RE } from '@/lib/dealer/trace-code';
 import type { LookbookProduct } from '@/lib/lookbook-shared';
 import { loadPdfThumbs } from '@/lib/pdf/pdf-images';
 import { assertPriceFree } from '@/lib/price-guard';
@@ -30,6 +31,11 @@ export type LookbookMeta = {
   contactPhoto?: string | null;
   /** The same person's company: whose emblem sits in the middle of the QR. INDFURN when empty. */
   contactOrganisation?: string | null;
+  /**
+   * Staff lookbooks only: the 6-character login part of the maker's trace code (`staffLoginRef`), printed as "Ref · XXXXXX" at the
+   * end of every footer, so a leaked PDF names the login that made it. Never set for the owner or a dealer lookbook. Price-free.
+   */
+  staffRef?: string | null;
 };
 
 /** The first emblem of the code that is in public/ (traced into this route by next.config.ts). Null leaves the circle empty. */
@@ -127,6 +133,7 @@ export async function buildLookbookPdf(
   const cleanSalesName = meta.salespersonName ? safeEditorialText(meta.salespersonName).slice(0, 80) : '';
   const cleanSalesPhone = meta.salespersonPhone ? safeEditorialText(meta.salespersonPhone).slice(0, 24) : '';
   const cleanRef = meta.ref && /^LB-[0-9]{4}-[0-9]{4}$/.test(meta.ref) ? meta.ref : '';
+  const cleanStaffRef = meta.staffRef && TRACE_CODE_RE.test(meta.staffRef) ? meta.staffRef : '';
   const cleanBy = safeEditorialText(meta.preparedBy ?? cleanSalesName).slice(0, 80);
 
   doc.setProperties({
@@ -486,7 +493,7 @@ export async function buildLookbookPdf(
 
   /* ---- Footer (ZERO prices) ---- */
   const totalPages = doc.getNumberOfPages();
-  const footerLine = [cleanCustomer ? `Prepared for ${cleanCustomer} by ${cleanBy || 'INDFURN'}` : `Prepared by ${cleanBy || 'INDFURN'}`, dateDisplay, cleanRef ? `Ref ${cleanRef}` : '']
+  const footerLine = [cleanCustomer ? `Prepared for ${cleanCustomer} by ${cleanBy || 'INDFURN'}` : `Prepared by ${cleanBy || 'INDFURN'}`, dateDisplay, cleanRef ? `Ref ${cleanRef}` : '', cleanStaffRef ? `Ref · ${cleanStaffRef}` : '']
     .filter(Boolean)
     .join(' · ');
   for (let page = 1; page <= totalPages; page++) {

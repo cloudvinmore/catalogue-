@@ -9,12 +9,12 @@ import { canApproveDealers, canInviteDealers, canSelfApproveDealers, mustPickDea
 import { getCustomerDealerState } from '@/lib/dealer/customer-link';
 import { hashInviteCode, hashInviteToken, mintInviteCode, mintInviteToken } from '@/lib/dealer/invites';
 import { DEALER_BRANDS, DEALER_STATUS_LABEL, MARKUP_LIMITS, MAX_SEATS, PRICE_POLICIES, suggestedDealerBrands, type DealerOverview, type OwnPendingDealer, type TracedAccount } from '@/lib/dealer/shared';
-import { dealerTraceCode, parseRefCode } from '@/lib/dealer/trace-code';
-import { matchRefProducts } from '@/lib/dealer/trace-products';
+import { dealerTraceCode, parseRefCode, staffTraceCode } from '@/lib/dealer/trace-code';
+import { matchRefProducts, traceKey } from '@/lib/dealer/trace-products';
 import { notifyDealerApproved } from '@/lib/notifications/dealers';
 import { requiredMobile } from '@/lib/validation/customer';
 import { isB2B, type Segment } from '@/lib/customer-shared';
-import type { Brand } from '@/lib/types';
+import { INTERNAL_ROLES, RETIRED_ROLES, ROLE_LABEL, type Brand, type SessionProfile, type UserRole } from '@/lib/types';
 import type { ActionResult } from '@/lib/utils';
 
 // Every write is an RPC with the person's own session: the database re-checks who may do it.
@@ -33,10 +33,10 @@ function dbError(error: { code?: string; message: string }): string {
   return FAILED;
 }
 
-async function approver(): Promise<{ ok: true } | { ok: false; error: string }> {
+async function approver(): Promise<{ ok: true; profile: SessionProfile } | { ok: false; error: string }> {
   const auth = await authorize(['super_admin', 'manager']);
   if (!auth.ok) return auth;
-  return canApproveDealers(auth.profile) ? { ok: true } : { ok: false, error: NOT_ALLOWED };
+  return canApproveDealers(auth.profile) ? { ok: true, profile: auth.profile } : { ok: false, error: NOT_ALLOWED };
 }
 
 async function issue(args: Record<string, unknown>): Promise<ActionResult<Issued>> {
@@ -271,41 +271,95 @@ export async function setDealerPersonActive(profileId: string, active: boolean):
 
 /**
  * Whose catalogue reference this is: a 6-character login code, or a `6-4` code that also names the product. Every code is
- * worked out again and compared, so nothing about it is stored. An empty list means no dealer login has that code. Read only,
- * through the approver's own session.
+ * worked out again and compared, so nothing about it is stored. An empty list means no login has that code. Read only, through
+ * the caller's own session.
+ *
+ * The owner is looked up in BOTH worlds: dealer logins and every internal staff profile (active, switched off or retired, so a
+ * person who left after a photo leaked is still found), and the product part searches ALL products, hidden ones included. An
+ * approver who is not the owner traces dealers ONLY: a staff code is never compared for them, so nobody else can probe the
+ * staff list by trying codes.
  */
-export async function traceDealerRefCode(code: string): Promise<ActionResult<TracedAccount[]>> {
+export async function traceRefCode(code: string): Promise<ActionResult<TracedAccount[]>> {
   const auth = await approver();
   if (!auth.ok) return auth;
+  const isOwner = auth.profile.role === 'super_admin';
   const parsed = z.string().max(40).safeParse(code);
   const wanted = parsed.success ? parseRefCode(parsed.data) : null;
   if (!wanted) return { ok: false, error: 'A code is 6 characters, or 6 and then 4 (8K4M2P-7QXA). Codes never contain 0, 1, I, L, O or U.' };
-  const { data, error } = await (await createClient()).rpc('admin_list_dealers');
-  if (error) return { ok: false, error: dbError(error) };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('admin_list_dealers');
+  // The owner can still trace staff when the dealer tables are not set up; an approver has nothing else to search.
+  if (error && !isOwner) return { ok: false, error: dbError(error) };
+  if (error) console.error('[dealers] trace list', error.message);
 
   const found: TracedAccount[] = [];
   const brands = new Map<string, Brand[]>();
-  for (const d of (data as DealerOverview).dealers) {
+  for (const d of ((data as DealerOverview | null)?.dealers ?? [])) {
     const firmStatus = d.status === 'ACTIVE' ? null : DEALER_STATUS_LABEL[d.status];
     if (dealerTraceCode(d.dealer_code) === wanted.login) {
       brands.set(d.dealer_code, d.allowed_brands);
       const status = firmStatus ?? (d.owner?.activated_at ? 'Active' : 'Not activated yet');
-      found.push({ code: d.dealer_code, name: d.contact_name ?? 'Owner', firm: d.firm, mobile: d.mobile, role: 'Firm login', status });
+      found.push({ kind: 'dealer', code: d.dealer_code, name: d.contact_name ?? 'Owner', firm: d.firm, mobile: d.mobile, role: 'Firm login', status });
     }
     for (const s of d.staff ?? []) {
       if (dealerTraceCode(s.code) !== wanted.login) continue;
       brands.set(s.code, d.allowed_brands);
       const status = !s.is_active ? 'Switched off' : (firmStatus ?? (s.activated_at ? 'Active' : 'Not activated yet'));
-      found.push({ code: s.code, name: s.name, firm: d.firm, mobile: s.mobile, role: 'Team login', status });
+      found.push({ kind: 'dealer', code: s.code, name: s.name, firm: d.firm, mobile: s.mobile, role: 'Team login', status });
+    }
+  }
+
+  if (isOwner) {
+    // staff_profiles() is the owner's own read of the directory; the roster is small, and the retired roles are included on purpose.
+    const { data: people, error: staffError } = await supabase
+      .rpc('staff_profiles')
+      .select('employee_code, full_name, phone, designation, department, organisation, role, is_active, approval_status')
+      .in('role', [...INTERNAL_ROLES, ...RETIRED_ROLES])
+      .neq('role', 'super_admin');
+    if (staffError) {
+      console.error('[dealers] trace staff', staffError.message);
+      return { ok: false, error: 'Could not read the staff list. Try again.' };
+    }
+    for (const p of (people ?? []) as StaffTraceRow[]) {
+      if (!p.employee_code || staffTraceCode(p.employee_code) !== wanted.login) continue;
+      const retired = (RETIRED_ROLES as readonly string[]).includes(p.role);
+      const status = retired ? 'Retired role' : !p.is_active ? 'Switched off' : p.approval_status !== 'APPROVED' ? 'Waiting for approval' : 'Active';
+      found.push({
+        kind: 'staff',
+        code: p.employee_code,
+        name: p.full_name,
+        department: p.department,
+        designation: p.designation,
+        role: ROLE_LABEL[p.role] ?? p.role,
+        organisation: p.organisation,
+        mobile: p.phone,
+        status,
+      });
     }
   }
   if (!wanted.product || !found.length) return { ok: true, data: found };
 
   try {
-    const products = await matchRefProducts(found.map((a) => ({ code: a.code, brands: brands.get(a.code) ?? [] })), wanted.product);
-    return { ok: true, data: found.map((a) => ({ ...a, products: products.get(a.code) ?? [] })) };
+    const products = await matchRefProducts(
+      found.map((a) => ({ code: a.code, kind: a.kind, brands: a.kind === 'dealer' ? (brands.get(a.code) ?? []) : [] })),
+      wanted.product,
+      isOwner ? 'all' : 'published',
+    );
+    return { ok: true, data: found.map((a) => ({ ...a, products: products.get(traceKey(a)) ?? [] })) };
   } catch (e) {
     console.error('[dealers] trace products', e);
-    return { ok: false, error: 'Found the dealer, but could not read the products. Try again, or search with the first 6 characters.' };
+    return { ok: false, error: 'Found the login, but could not read the products. Try again, or search with the first 6 characters.' };
   }
 }
+
+type StaffTraceRow = {
+  employee_code: string | null;
+  full_name: string;
+  phone: string | null;
+  designation: string | null;
+  department: string | null;
+  organisation: string | null;
+  role: UserRole;
+  is_active: boolean;
+  approval_status: string;
+};

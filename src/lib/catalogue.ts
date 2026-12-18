@@ -13,6 +13,7 @@ import { assertPriceFree, guardPricePayload, type PriceAccess } from '@/lib/pric
 import { logPriceAudit } from '@/lib/price-audit';
 import { round2 } from '@/lib/money';
 import { sanitizeSearch, signImagePaths } from '@/lib/products';
+import { staffRefFor } from '@/lib/staff-trace';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { alternateSearch, searchFilter } from '@/lib/search-normalize';
 import { cachedPool, closestIds, type FuzzyCandidate } from '@/lib/fuzzy-match';
@@ -291,6 +292,9 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
     if (typeof r.availability === 'string' && r.availability) card.availability = r.availability;
     const recency = recencyLabel(r.created_at as string, r.updated_at as string);
     if (recency) card.recency = recency;
+    // Everyone but the owner: Home's new arrivals, the grid and "Show more" all come through here.
+    const ref = staffRefFor(viewer.profile, r.id);
+    if (ref) card.ref = ref;
     return card;
   });
 
@@ -440,6 +444,8 @@ export async function getProductDetail(viewer: Viewer, productId: string): Promi
     }),
   };
   if (priced && seesTax(viewer)) detail.gst_rate = Number(r.gst_rate);
+  const ref = staffRefFor(viewer.profile, detail.id);
+  if (ref) detail.ref = ref;
   if (payloadAccess(viewer) === 'dp') {
     await logPriceAudit(viewer.profile, 'VIEW_DP_PRODUCT', { customer: viewer.customer, product: { id: detail.id, sku: detail.sku_code } });
   }

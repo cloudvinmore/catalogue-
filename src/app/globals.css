@@ -1023,6 +1023,39 @@ html[data-nav='done'] .nav-progress {
 }
 
 /*
+  Staff app web deterrents (with StaffShield), for every internal login except the owner: the same easy-lift blocks as the dealer
+  app, but only where a photo is. Text elsewhere stays selectable (phone numbers, order numbers and addresses get copied all day).
+  `--staff-wm-photo` is the forensic tile the layout sets on <main>; `.staff-wm-sheet` paints it inside one photo frame.
+*/
+.staff-guard img {
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.staff-guard :has(> [data-staff-wm='photo']) {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.staff-guard :is(input, textarea) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+.staff-wm-sheet {
+  background-image: var(--staff-wm-photo);
+}
+/*
+  Nothing in the staff app prints through the browser (quotations, lookbooks, vouchers, ID cards and QR sheets are PDFs the app
+  builds and downloads), so the browser's own print of a staff screen is blank. The owner's screens carry no .staff-guard.
+*/
+@media print {
+  body:has(.staff-guard) {
+    display: none !important;
+  }
+}
+
+/*
   The legal documents (/dealer/legal/*) are the one dealer screen meant to be printed or saved as PDF. They sit outside
   `.dealer-guard`, so the rule above never reaches them; this gives them a white sheet and page margins.
 */

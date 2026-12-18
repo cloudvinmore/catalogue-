@@ -55,7 +55,7 @@ export default async function DealersPage() {
           <p className="mt-1.5 text-sm text-pretty text-muted">Each dealer signs in on one registered phone. Approve a registration to choose what they may see.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <TraceRefCode />
+          <TraceRefCode owner={profile.role === 'super_admin'} />
           <ScreenshotInspector />
         </div>
       </div>

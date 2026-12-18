@@ -98,17 +98,34 @@ export type DealerContext = {
   salesperson: { name: string; phone: string | null } | null;
 };
 
-/** The login a catalogue reference belongs to (`traceDealerRefCode`). */
-export type TracedAccount = {
+/** The dealer login a catalogue reference belongs to (`traceRefCode`). */
+export type TracedDealer = {
+  kind: 'dealer';
   code: string;
   name: string;
   firm: string;
   mobile: string | null;
   role: 'Firm login' | 'Team login';
   status: string;
-  /** Only when the code had a product part: what it names for this login. Empty when nothing in today's catalogue matches. */
+  /** Only when the code had a product part: what it names for this login. Empty when nothing in the catalogue matches. */
   products?: TracedProduct[];
 };
+/** The staff login a reference belongs to. Only the owner is ever given one: managers trace dealers and nothing else. */
+export type TracedStaff = {
+  kind: 'staff';
+  code: string;
+  name: string;
+  department: string | null;
+  designation: string | null;
+  /** The role as people read it ("Sales", "Manager", "Team", or "Warehouse (retired)"). */
+  role: string;
+  organisation: string | null;
+  mobile: string | null;
+  /** Active, Switched off or Waiting for approval; a retired role says so (a person who left is still found). */
+  status: string;
+  products?: TracedProduct[];
+};
+export type TracedAccount = TracedDealer | TracedStaff;
 export type TracedProduct = { id: string; sku: string; name: string; thumbUrl: string | null };
 
 /** One of a salesperson's own waiting registrations (SQL: sales_list_my_pending_dealers, 043). No price, no other firm. */

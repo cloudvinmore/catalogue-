@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { ImageOff } from 'lucide-react';
+import { RefTag } from '@/components/dealer/ref-tag';
 import { ShortlistToggle } from '@/components/shortlist';
+import { PhotoMark } from '@/components/staff/photo-mark';
 import { BrandBadge } from '@/components/ui/badge';
 import type { CatalogueCard } from '@/lib/catalogue-shared';
 import { formatINR } from '@/lib/money';
@@ -68,12 +70,16 @@ export function ProductCard({
                 <ImageOff className="size-6" strokeWidth={1.5} aria-label="No photo yet" />
               </span>
             )}
+            {/* Everyone but the owner: the forensic mark over the photo, and where the tile is wide enough, the reference at the bottom right. */}
+            {card.ref ? <PhotoMark /> : null}
             {showBrand ? <BrandBadge brand={card.brand} className="absolute top-2.5 left-2.5 z-10" /> : null}
             {soldOut ? (
               <span className="glass absolute bottom-2.5 left-2.5 z-10 rounded-tag px-2 py-0.5 text-[11px] font-semibold text-ink">{OUT_OF_STOCK}</span>
             ) : showRecency && card.recency ? (
               <span className="glass absolute bottom-2.5 left-2.5 z-10 rounded-tag px-2 py-0.5 text-[11px] font-semibold text-ink">{card.recency}</span>
             ) : null}
+            {/* Hidden on narrow tiles (two-up phones), where it would meet the badge at the bottom left: the line under the name carries it there. */}
+            {card.ref ? <RefTag code={card.ref} className="absolute right-2.5 bottom-2.5 z-10 hidden @min-[16rem]:block" /> : null}
           </span>
         </Link>
       </div>
@@ -86,6 +92,17 @@ export function ProductCard({
             <span className="text-sm font-bold text-ink">{formatINR(price.dp ?? price.mrp, { whole: true })}</span>
             <span className="text-[11px] text-muted">{price.dp != null ? '+ GST' : 'GST included'}</span>
             {price.dp != null ? <span className="text-[11px] text-muted">MRP {formatINR(price.mrp, { whole: true })}</span> : null}
+            {/* Beside the figure, so a photo of the price alone carries it. */}
+            {card.ref ? (
+              <span className="text-[11px] font-medium text-muted" translate="no">
+                Ref · {card.ref}
+              </span>
+            ) : null}
+          </span>
+        ) : card.ref ? (
+          // Price-free logins: right under the name.
+          <span className="text-[11px] font-medium text-muted tabular-nums" translate="no">
+            Ref · {card.ref}
           </span>
         ) : null}
 

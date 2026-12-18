@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 
 /**
- * Brings out the faint dealer watermark of a leaked screenshot. Everything happens on a canvas in this browser: the file is
+ * Brings out the faint watermark of a leaked screenshot (a dealer's or a staff member's). Everything happens on a canvas in this browser: the file is
  * never sent or stored, and it is dropped when the sheet closes. Keep it that way (no fetch, no upload, no storage).
  */
 export function ScreenshotInspector() {
@@ -187,7 +187,7 @@ function Inspector() {
               {mode === 'Auto reveal' ? null : <Slider label="Brightness" min={-96} max={96} value={brightness} onChange={setBrightness} />}
             </div>
           )}
-          <p className="text-sm text-pretty text-muted">The mark reads Dealer ID · Firm · Mobile · Date, on a slant. If it is not clear, move Contrast or try another view.</p>
+          <p className="text-sm text-pretty text-muted">A dealer’s mark reads Dealer ID · Firm · Mobile · Date and a staff member’s reads Staff ID · Name · Department · Date, on a slant. If it is not clear, move Contrast or try another view.</p>
           <div className="max-h-[52dvh] overflow-auto overscroll-contain rounded-card border border-line bg-tint">
             <canvas ref={canvas} role="img" aria-label={`${mode} view of ${picture.name}`} className={actualSize ? 'max-w-none' : 'h-auto w-full'} />
           </div>

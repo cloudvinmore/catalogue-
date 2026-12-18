@@ -6,8 +6,10 @@ import { PageBackLink } from '@/components/page-back-link';
 import { InterestTracker } from '@/components/interest-tracker';
 import { RecordRecentView } from '@/components/recently-viewed';
 import type { QuoteTarget } from '@/components/add-to-quote';
+import { RefTag } from '@/components/dealer/ref-tag';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
 import { ProductShowcase } from '@/components/product-showcase';
+import { StaffWatermark } from '@/components/staff/watermark';
 import { Alert } from '@/components/ui/card';
 import { isMrpOnlySegment } from '@/lib/customer-shared';
 import { draftLinesFor } from '@/lib/orders';
@@ -49,6 +51,9 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
   // Last check at the client boundary: price-free viewers get no price key at all, MRP-only viewers no DP key.
   const showcase = guardPricePayload(showcaseProps, payloadAccess(viewer), 'showcase');
   const quote = await quoteTargetFor(viewer, detail.id);
+  // Everyone but the owner (Present mode included): `ref` is set by the catalogue read for exactly those logins.
+  const ref = detail.ref ?? '';
+  const marked = ref !== '';
   const showPriceToggle = Boolean(!presenting && viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
 
   return (
@@ -75,6 +80,25 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
         outOfStock={isOutOfStock(detail.specs.availability)}
         {...(quote ? { quote } : {})}
         {...(presenting ? { presenting } : {})}
+        {...(marked
+          ? {
+              protectPhotos: true,
+              photoMark: true,
+              photoTag: <RefTag code={ref} />,
+              // Beside the figure, when this screen shows one.
+              ...(viewer.priced ? { priceRef: ref } : {}),
+              // The full-screen photos sit in the browser's top layer, above the page's own mark: they carry their own.
+              overlay: (
+                <>
+                  <StaffWatermark profile={viewer.profile} place="lightbox" />
+                  {/* Above the thumbnail strip, so it never covers a control. */}
+                  <div className="absolute inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] flex justify-center">
+                    <RefTag code={ref} tone="scrim" />
+                  </div>
+                </>
+              ),
+            }
+          : {})}
       />
 
       <section className="grid gap-8 border-t border-line pt-8 md:grid-cols-2 md:gap-12">

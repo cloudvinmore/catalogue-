@@ -9,6 +9,7 @@ import { AddToQuote, type QuoteTarget } from '@/components/add-to-quote';
 import { EASE_ARCH, GLIDE } from '@/components/motion/presets';
 import { ProductLightbox } from '@/components/product-lightbox';
 import { ShortlistToggle } from '@/components/shortlist';
+import { PhotoMark } from '@/components/staff/photo-mark';
 import { formatBrandLabel, type DetailVariant, type DisplayPrice, type Price, type ProductDetail } from '@/lib/catalogue-shared';
 import { formatINR, gstBasisLabel } from '@/lib/money';
 import { buttonVariants } from '@/components/ui/button';
@@ -34,10 +35,14 @@ type Props = {
   overlay?: ReactNode;
   /** Drawn inside the photo frame, bottom-centre over the product's base and above the dots (the dealer's catalogue reference). */
   photoTag?: ReactNode;
-  /** The dealer portal: photos cannot be dragged out (its CSS and DealerShield deal with the photo menu). */
+  /** Photos cannot be dragged out (the dealer portal and the staff app; their CSS and shield deal with the photo menu). */
   protectPhotos?: boolean;
   /** The dealer portal: the login's reference and firm, under its price. Absent whenever no price is shown. */
   priceNote?: DealerPriceNote;
+  /** Staff app, everyone but the owner: the forensic mark inside the gallery photo frame (`PhotoMark`). */
+  photoMark?: boolean;
+  /** Staff app: this person's reference for this product, printed beside the MRP / DP figure (absent when no price is shown). */
+  priceRef?: string;
 };
 
 /**
@@ -48,7 +53,7 @@ type Props = {
  * new photos crossfade in over 300ms while settling from 101.5% to 100%, and the finish name and price swap with a soft fade.
  * Under reduced motion the ring jumps and the photos only crossfade (MotionConfig reducedMotion="user").
  */
-export function ProductShowcase({ product, initialSku, mode, quote, presenting = false, outOfStock = false, actions, overlay, photoTag, protectPhotos = false, priceNote }: Props) {
+export function ProductShowcase({ product, initialSku, mode, quote, presenting = false, outOfStock = false, actions, overlay, photoTag, protectPhotos = false, priceNote, photoMark = false, priceRef }: Props) {
   const startIndex = Math.max(0, product.variants.findIndex((v) => v.variant_sku === initialSku));
   const [index, setIndex] = useState(startIndex);
   const active: ShowcaseVariant | undefined = product.variants[index];
@@ -73,7 +78,7 @@ export function ProductShowcase({ product, initialSku, mode, quote, presenting =
               animate={{ opacity: 1, scale: 1, x: 0, transition: { type: 'spring', stiffness: 260, damping: 30, mass: 0.8, opacity: { duration: 0.3, ease: EASE_ARCH } } }}
               exit={{ opacity: 0, transition: { duration: 0.2, ease: EASE_ARCH } }}
             >
-              <Gallery key={active?.id ?? 'none'} ringId={`thumb-ring-${active?.id ?? 'none'}`} images={active?.images ?? []} alt={`${product.name}${active ? ` in ${active.color_name}` : ''}`} overlay={overlay} photoTag={photoTag} protectPhotos={protectPhotos} outOfStock={outOfStock} />
+              <Gallery key={active?.id ?? 'none'} ringId={`thumb-ring-${active?.id ?? 'none'}`} images={active?.images ?? []} alt={`${product.name}${active ? ` in ${active.color_name}` : ''}`} overlay={overlay} photoTag={photoTag} protectPhotos={protectPhotos} photoMark={photoMark} outOfStock={outOfStock} />
             </m.div>
           </AnimatePresence>
         </div>
@@ -86,7 +91,7 @@ export function ProductShowcase({ product, initialSku, mode, quote, presenting =
             <h1 className="font-display text-3xl leading-[1.02] font-bold tracking-[-0.03em] text-ink sm:text-4xl">{product.name}</h1>
           </div>
 
-          {active?.price ? <PriceBlock key={active.id} price={active.price} gstRate={product.gst_rate} note={priceNote} /> : null}
+          {active?.price ? <PriceBlock key={active.id} price={active.price} gstRate={product.gst_rate} note={priceNote} staffRef={priceRef} /> : null}
 
           {product.variants.length > 0 ? (
             <div className="flex flex-col gap-3">
@@ -159,7 +164,7 @@ export function ProductShowcase({ product, initialSku, mode, quote, presenting =
 const rupees = (n: number) => formatINR(n, { whole: Number.isInteger(n) });
 
 /** Keyed on the colour by its caller, so a finish with a different price settles in rather than snapping. */
-function PriceBlock({ price, gstRate, note }: { price: Price | DisplayPrice; gstRate?: number; note?: DealerPriceNote }) {
+function PriceBlock({ price, gstRate, note, staffRef }: { price: Price | DisplayPrice; gstRate?: number; note?: DealerPriceNote; staffRef?: string }) {
   if ('amount' in price) {
     return (
       <div className="tick-in border-y border-line py-4">
@@ -182,8 +187,17 @@ function PriceBlock({ price, gstRate, note }: { price: Price | DisplayPrice; gst
           <span className="text-xs font-medium text-muted">MRP</span>
         </div>
       )}
-      {/* Dealer price is quoted before tax; MRP has the GST inside it. */}
-      {gstRate != null ? <p className="mt-1.5 text-xs text-muted tabular-nums">{gstBasisLabel(price.dp == null, gstRate)}</p> : null}
+      {/* Dealer price is quoted before tax; MRP has the GST inside it. The reference sits on the same line, so a crop of the price carries it. */}
+      {gstRate != null || staffRef ? (
+        <p className="mt-1.5 flex flex-wrap items-baseline gap-x-3 text-xs text-muted tabular-nums">
+          {gstRate != null ? <span>{gstBasisLabel(price.dp == null, gstRate)}</span> : null}
+          {staffRef ? (
+            <span className="text-[11px] font-medium" translate="no">
+              Ref · {staffRef}
+            </span>
+          ) : null}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -192,7 +206,7 @@ function PriceBlock({ price, gstRate, note }: { price: Price | DisplayPrice; gst
  * Swipeable multi-angle gallery: scroll-snap track, dots, and thumbnails. Whole photo is always visible; with a mouse, hovering
  * zooms to 160% around the pointer. A tap or click opens the same colour's photos full screen (`ProductLightbox`).
  */
-function Gallery({ images, alt, ringId, overlay, photoTag, protectPhotos, outOfStock }: { images: string[]; alt: string; /** One per colour, so the ring never glides across two galleries mid-crossfade. */ ringId: string; overlay?: ReactNode; photoTag?: ReactNode; protectPhotos: boolean; outOfStock: boolean }) {
+function Gallery({ images, alt, ringId, overlay, photoTag, protectPhotos, photoMark, outOfStock }: { images: string[]; alt: string; /** One per colour, so the ring never glides across two galleries mid-crossfade. */ ringId: string; overlay?: ReactNode; photoTag?: ReactNode; protectPhotos: boolean; photoMark: boolean; outOfStock: boolean }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(0);
   const [open, setOpen] = useState<number | null>(null);
@@ -260,6 +274,8 @@ function Gallery({ images, alt, ringId, overlay, photoTag, protectPhotos, outOfS
             </button>
           ))}
         </div>
+        {/* Outside the scrolling track, so the mark stays put while the photos swipe under it. */}
+        {photoMark ? <PhotoMark className="rounded-gallery" /> : null}
         {outOfStock ? (
           <span className="glass pointer-events-none absolute top-4 left-4 rounded-tag px-2.5 py-1 text-xs font-semibold text-ink">{OUT_OF_STOCK}</span>
         ) : null}
