@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { refreshPendingCounts } from '@/components/pending-count';
 import Link from '@/components/app-link';
 import { CheckCheck } from 'lucide-react';
 import { ConfirmButton } from '@/components/confirm-button';
@@ -18,17 +20,29 @@ const OFFLINE = { ok: false as const, error: 'No connection. Check the network a
 
 /** Dealer registrations, team logins and seat requests, decided right here. Everything else about a firm is on /admin/dealers. */
 export function DealerQueue({ requests, isOwner }: { requests: DealerRequests; isOwner: boolean }) {
-  const { approvals, seats, staff, salespeople } = requests;
+  const router = useRouter();
   const [msg, setMsg] = useState<DealerMessage>(null);
   const team = useStaffDecision(setMsg);
+  // Decided rows leave the queue at once; the refreshed page then agrees.
+  const [decided, setDecided] = useState<ReadonlySet<string>>(() => new Set());
+  const { salespeople } = requests;
+  const approvals = requests.approvals.filter((d) => !decided.has(`new-${d.id}`));
+  const seats = requests.seats.filter((d) => !decided.has(`seats-${d.id}`));
+  const staff = team.open(requests.staff);
+  const settled = (key?: string) => {
+    if (key) setDecided((prev) => new Set(prev).add(key));
+    refreshPendingCounts();
+    router.refresh();
+  };
   const [approving, setApproving] = useState<DealerRecord | null>(null);
   const [busy, start] = useTransition();
 
-  const run = (action: () => Promise<ActionResult>, done: string) =>
+  const run = (action: () => Promise<ActionResult>, done: string, key?: string) =>
     start(async () => {
       setMsg(null);
       const res = await action().catch(() => OFFLINE);
       setMsg(res.ok ? { tone: 'ok', text: done } : { tone: 'error', text: res.error });
+      if (res.ok) settled(key);
     });
 
   return (
@@ -53,7 +67,7 @@ export function DealerQueue({ requests, isOwner }: { requests: DealerRequests; i
                 <Button size="sm" className="hit-44" disabled={busy} onClick={() => setApproving(d)}>
                   Approve
                 </Button>
-                <ConfirmButton size="sm" variant="outline" className="hit-44" disabled={busy} confirmLabel="Tap again to reject" onConfirm={() => run(() => decideDealer({ approve: false, orgId: d.id }), `${d.firm} was rejected.`)}>
+                <ConfirmButton size="sm" variant="outline" className="hit-44" disabled={busy} confirmLabel="Tap again to reject" onConfirm={() => run(() => decideDealer({ approve: false, orgId: d.id }), `${d.firm} was rejected.`, `new-${d.id}`)}>
                   Reject
                 </ConfirmButton>
               </div>
@@ -65,10 +79,10 @@ export function DealerQueue({ requests, isOwner }: { requests: DealerRequests; i
                 Asks for <span className="font-semibold tabular-nums">{d.seats_requested}</span> team logins, has <span className="tabular-nums">{d.max_sub_users}</span>
               </Firm>
               <div className="flex gap-2">
-                <Button size="sm" className="hit-44" disabled={busy} onClick={() => run(() => decideSeatRequest(d.id, true), `${d.firm} now has ${d.seats_requested} team logins.`)}>
+                <Button size="sm" className="hit-44" disabled={busy} onClick={() => run(() => decideSeatRequest(d.id, true), `${d.firm} now has ${d.seats_requested} team logins.`, `seats-${d.id}`)}>
                   Allow
                 </Button>
-                <Button size="sm" variant="outline" className="hit-44" disabled={busy} onClick={() => run(() => decideSeatRequest(d.id, false), `Request from ${d.firm} declined.`)}>
+                <Button size="sm" variant="outline" className="hit-44" disabled={busy} onClick={() => run(() => decideSeatRequest(d.id, false), `Request from ${d.firm} declined.`, `seats-${d.id}`)}>
                   Decline
                 </Button>
               </div>
@@ -95,6 +109,7 @@ export function DealerQueue({ requests, isOwner }: { requests: DealerRequests; i
             onDone={() => {
               setMsg(firmApproved(approving));
               setApproving(null);
+              settled(`new-${approving.id}`);
             }}
           />
         ) : null}

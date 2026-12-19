@@ -18,6 +18,7 @@ import {
   type ShowcaseSlide,
 } from '@/lib/kiosk-shared';
 import { cn, safeNextPath } from '@/lib/utils';
+import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
 
 /** Refresh signed Supabase media links and session periodically while playing on a showroom TV. */
 const REFRESH_MS = 30 * 60 * 1000;
@@ -507,7 +508,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
               className="hidden items-center gap-2 rounded-full border border-line bg-surface/85 px-3.5 py-1.5 shadow-contact sm:inline-flex"
             >
               <span className={cn('size-2 rounded-full', brandDot[slide.brand])} aria-hidden />
-              <span className="micro text-ink">{formatBrandLabel(slide.brand)}</span>
+              {hasWordmark(slide.brand) ? <BrandWordmark brand={slide.brand} height={slide.brand === 'WESTLA' ? '10px' : '12px'} className="text-ink" /> : <span className="micro text-ink">{formatBrandLabel(slide.brand)}</span>}
               {tagline ? <span className="micro hidden text-muted md:inline">· {tagline}</span> : null}
             </div>
           ) : null}
@@ -564,7 +565,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
                           className="inline-flex w-fit items-center gap-2 rounded-full border border-line bg-surface/90 px-3 py-1 text-xs font-semibold text-ink-2 shadow-contact sm:px-3.5 sm:py-1.5"
                         >
                           <span className={cn('size-2 rounded-full', brandDot[slide.brand])} aria-hidden />
-                          <span>{formatBrandLabel(slide.brand)}</span>
+                          {hasWordmark(slide.brand) ? <BrandWordmark brand={slide.brand} height={slide.brand === 'WESTLA' ? '10px' : '12px'} className="text-ink" /> : <span>{formatBrandLabel(slide.brand)}</span>}
                           {slide.category ? <span className="text-muted">· {slide.category}</span> : null}
                         </span>
                         {slide.subBrand ? (
@@ -784,7 +785,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
                           {opt.dotClass ? (
                             <span className={cn('size-1.5 rounded-full transition-opacity', opt.dotClass, active && 'opacity-0')} aria-hidden />
                           ) : null}
-                          {opt.label}
+                          {hasWordmark(opt.value) ? <BrandWordmark brand={opt.value} height={opt.value === 'WESTLA' ? '10px' : '12px'} /> : opt.label}
                         </button>
                       );
                     })}

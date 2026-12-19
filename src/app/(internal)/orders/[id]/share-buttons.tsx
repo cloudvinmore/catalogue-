@@ -14,6 +14,7 @@ import { SLOW_NOTE, useSlowStatus } from '@/lib/use-slow-status';
  */
 export function ShareButtons({
   orderId,
+  version,
   docNumber,
   kind,
   customerName,
@@ -22,6 +23,8 @@ export function ShareButtons({
   balance,
 }: {
   orderId: string;
+  /** Changes when the document's notes or row change, so the PDF held for sharing is fetched again (QA P1-10). */
+  version: string;
   docNumber: string;
   kind: 'QUOTATION' | 'PI';
   customerName: string;
@@ -41,7 +44,7 @@ export function ShareButtons({
   useEffect(() => {
     let live = true;
     setPdf('building');
-    fetch(href)
+    fetch(href, { cache: 'no-store' })
       .then((r) => (r.ok ? r.blob() : null))
       .then((b) => {
         if (!live) return;
@@ -56,7 +59,7 @@ export function ShareButtons({
     return () => {
       live = false;
     };
-  }, [href, docNumber, attempt]);
+  }, [href, docNumber, attempt, version]);
 
   const first = customerName.split(' ')[0] || 'there';
   const text =

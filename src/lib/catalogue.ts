@@ -1,4 +1,5 @@
 import 'server-only';
+import { hasDetailedSpecs } from '@/lib/specs';
 import { createHash } from 'node:crypto';
 import { cache } from 'react';
 import { cookies } from 'next/headers';
@@ -314,8 +315,8 @@ export async function getCompareProducts(viewer: Viewer, rawIds: string[]): Prom
   const source = pricedSource(viewer);
   const priced = viewer.priced && viewer.priceMode;
   const cols = priced
-    ? `id, sku_code, name, brand, sub_brand, categories, specs, pieces_per_set, ${seesTax(viewer) ? 'gst_rate, ' : ''}${priceCols(viewer.priceMode!)}`
-    : 'id, sku_code, name, brand, sub_brand, categories, specs, pieces_per_set';
+    ? `id, sku_code, name, brand, sub_brand, categories, specs, description, manufacturer_info, pieces_per_set, ${seesTax(viewer) ? 'gst_rate, ' : ''}${priceCols(viewer.priceMode!)}`
+    : 'id, sku_code, name, brand, sub_brand, categories, specs, description, manufacturer_info, pieces_per_set';
 
   let q = supabase.from(source).select(cols).in('id', ids);
   const locked = lockedBrands(viewer);
@@ -360,6 +361,8 @@ export async function getCompareProducts(viewer: Viewer, rawIds: string[]): Prom
       heroUrl: hero ? (urls[hero] ?? null) : null,
       swatches: (variantsByProduct.get(r.id) ?? []).map((v) => ({ name: v.color_name, hex: v.color_hex })),
       specs: Object.fromEntries(Object.entries((r.specs as Record<string, unknown>) ?? {}).map(([k, v]) => [k, String(v ?? '')]).filter(([, v]) => v)),
+      // the texts themselves stay here: the compare screen only needs to know whether there are real details (QA P1-11)
+      detailed: hasDetailedSpecs(r.specs as Record<string, unknown> | null, r.description, r.manufacturer_info),
     };
     if (priced && viewer.priceMode) {
       item.price = toPrice(r, viewer.priceMode);

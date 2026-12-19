@@ -14,7 +14,8 @@ export const STAFF_AVATAR_BUCKET = 'staff-avatars' as const;
  * An INACTIVE card carries the Staff ID, organisation, and optional desk phone only — never a name, photo,
  * personal number, joining date, blood group, or emergency phone.
  * Emergency fields (`bloodGroup`, `emergencyPhone`) come back ONLY on ACTIVE cards when `show_emergency_on_card = true`.
- * `profileId` stays server-only inside `ResolvedPublicStaffCard` and is NEVER included in `PublicStaffCard`.
+ * Since 054 the function returns no profile id at all: scan logging finds the profile with the service role
+ * (`profileIdForCardToken` in staff-card-scans.ts), inside `after()`.
  */
 export type PublicStaffCard =
   | { status: 'INACTIVE'; employee_code: string | null; organisation: string | null; deskPhone: string | null }
@@ -36,8 +37,8 @@ export type PublicStaffCard =
 
 export type ResolvedPublicStaffCard = {
   card: PublicStaffCard;
-  /** Internal profile UUID used server-side ONLY for scan logging — never serialize to public HTML/client. */
-  profileId: string | null;
+  /** The checked token, for the scan logger (server-only). */
+  token: string;
 };
 
 /** A 10 minute link to one portrait. Service role: the visitor has no session and the bucket is private. */
@@ -47,7 +48,7 @@ export async function signAvatar(path: string | null): Promise<string | null> {
   return data?.signedUrl ? viaLocalProxy(data.signedUrl) : null;
 }
 
-/** Resolves a public staff ID token via anon RPC, separating server-only `profileId` from the public card payload. */
+/** Resolves a public staff ID token via the anon RPC (which carries no internal id since 054). */
 export async function resolvePublicStaffCard(token: string): Promise<ResolvedPublicStaffCard | null> {
   if (!CARD_TOKEN_RE.test(token)) return null;
   const anon = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -55,11 +56,10 @@ export async function resolvePublicStaffCard(token: string): Promise<ResolvedPub
   if (error) throw new Error('The card could not be checked.');
   const row = (data as Record<string, string | null | undefined>[] | null)?.[0];
   if (!row) return null;
-  const profileId = row.profile_id || null;
   const deskPhone = row.desk_phone || null;
   if (row.status !== 'ACTIVE') {
     return {
-      profileId,
+      token,
       card: {
         status: 'INACTIVE',
         employee_code: row.employee_code || null,
@@ -69,7 +69,7 @@ export async function resolvePublicStaffCard(token: string): Promise<ResolvedPub
     };
   }
   return {
-    profileId,
+    token,
     card: {
       status: 'ACTIVE',
       employee_code: row.employee_code!,

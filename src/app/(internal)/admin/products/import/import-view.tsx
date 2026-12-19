@@ -107,15 +107,21 @@ export function ImportView({ full }: { full: boolean }) {
       setBusy(null);
       return setError(res.error);
     }
-    const XLSX = await import('xlsx');
-    const wb = XLSX.utils.book_new();
-    const sheet = XLSX.utils.json_to_sheet(res.data.rows, { header: [...IMPORT_COLUMNS] });
-    sheet['!cols'] = IMPORT_COLUMNS.map((c) => ({ wch: Math.max(12, c.length + 2) }));
-    XLSX.utils.book_append_sheet(wb, sheet, 'Products');
-    XLSX.utils.book_append_sheet(wb, helpSheet(XLSX), 'How to fill');
-    XLSX.writeFile(wb, `indfurn-products-${today()}.xlsx`);
-    setBusy(null);
-    showFlash(`Downloaded ${res.data.rows.length} rows`);
+    // A failure building the file (the sheet library, a full disk) must not leave every button locked (QA P1-18).
+    try {
+      const XLSX = await import('xlsx');
+      const wb = XLSX.utils.book_new();
+      const sheet = XLSX.utils.json_to_sheet(res.data.rows, { header: [...IMPORT_COLUMNS] });
+      sheet['!cols'] = IMPORT_COLUMNS.map((c) => ({ wch: Math.max(12, c.length + 2) }));
+      XLSX.utils.book_append_sheet(wb, sheet, 'Products');
+      XLSX.utils.book_append_sheet(wb, helpSheet(XLSX), 'How to fill');
+      XLSX.writeFile(wb, `indfurn-products-${today()}.xlsx`);
+      showFlash(`Downloaded ${res.data.rows.length} rows`);
+    } catch {
+      setError('The file could not be made. Try again.');
+    } finally {
+      setBusy(null);
+    }
   }
 
   function reset() {

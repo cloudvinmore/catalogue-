@@ -14,6 +14,8 @@ import { DEALER_BRANDS } from '@/lib/dealer/shared';
 import { getDealerViewer } from '@/lib/dealer/viewer';
 import { DEALER_MAX_FIRST, DEALER_PAGE, firstBatchSize } from '@/lib/load-more';
 import { cn } from '@/lib/utils';
+import { brandSlug } from '@/lib/catalogue-shared';
+import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
 
 export const metadata: Metadata = { title: 'Catalogue' };
 
@@ -34,7 +36,7 @@ export default async function DealerCataloguePage({ searchParams }: { searchPara
   ]);
 
   const href = (next: Params) => {
-    const merged = { brand: brand ?? '', q, cat, ...next };
+    const merged = { brand: brand ? brandSlug(brand) : '', q, cat, ...next };
     const query = new URLSearchParams(Object.entries(merged).filter((e): e is [string, string] => !!e[1])).toString();
     return query ? `/dealer/catalogue?${query}` : '/dealer/catalogue';
   };
@@ -45,12 +47,22 @@ export default async function DealerCataloguePage({ searchParams }: { searchPara
     <div className="flex flex-col gap-5">
       <DealerWatermark viewer={viewer} />
       <header className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="page-title">Catalogue</h1>
+        {/* A brand picked: its official wordmark is the title; screen readers hear "VESLA catalogue". */}
+        <h1 className="page-title" translate="no">
+          {brand && hasWordmark(brand) ? (
+            <>
+              <BrandWordmark brand={brand} decorative className={brand === 'WESTLA' ? 'py-1.5 [--wm-h:28px] md:py-2 md:[--wm-h:40px]' : 'py-1 [--wm-h:34px] md:[--wm-h:48px]'} />
+              <span className="sr-only">{DEALER_BRANDS.find((b) => b.value === brand)?.label} catalogue</span>
+            </>
+          ) : (
+            'Catalogue'
+          )}
+        </h1>
         {viewer.hasPrices ? <PriceToggle hidden={viewer.hidden} /> : null}
       </header>
 
       <form action="/dealer/catalogue" role="search" className="flex gap-2">
-        {brand ? <input type="hidden" name="brand" value={brand} /> : null}
+        {brand ? <input type="hidden" name="brand" value={brandSlug(brand)} /> : null}
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" aria-hidden />
           <Input key={q} type="search" name="q" defaultValue={q} maxLength={60} placeholder="Name, code or colour…" aria-label="Search products" autoComplete="off" className="pl-10" />
@@ -64,8 +76,8 @@ export default async function DealerCataloguePage({ searchParams }: { searchPara
             All
           </Link>
           {brands.map((b) => (
-            <Link key={b.value} href={href({ brand: b.value, cat: '', n: '' })} aria-current={brand === b.value ? 'true' : undefined} className={pill(brand === b.value)} translate="no">
-              {b.label}
+            <Link key={b.value} href={href({ brand: brandSlug(b.value), cat: '', n: '' })} aria-current={brand === b.value ? 'true' : undefined} aria-label={b.label} className={pill(brand === b.value)} translate="no">
+              {hasWordmark(b.value) ? <BrandWordmark brand={b.value} height={b.value === 'WESTLA' ? '11px' : '13px'} decorative /> : b.label}
             </Link>
           ))}
         </nav>

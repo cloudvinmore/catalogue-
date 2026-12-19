@@ -52,6 +52,8 @@ export type OrderLine = {
   netUnit: number;
   gstRate: number;
   lineTotal: number;
+  /** Draft lines only: the product is now out of stock or no longer in the catalogue (cannot be quoted). */
+  outOfStock?: boolean;
 };
 
 export type OrderCustomer = {

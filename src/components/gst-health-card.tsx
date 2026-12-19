@@ -4,8 +4,8 @@ import { Button } from '@/components/ui/button';
 import type { FilingState, GstProfile } from '@/lib/gst/types';
 import { cn } from '@/lib/utils';
 
-const STATE_STYLE: Record<FilingState, string> = { ON_TIME: 'bg-ok', LATE: 'bg-accent', MISSED: 'bg-danger' };
-const STATE_WORD: Record<FilingState, string> = { ON_TIME: 'filed on time', LATE: 'filed late', MISSED: 'not filed' };
+const STATE_STYLE: Record<FilingState, string> = { ON_TIME: 'bg-ok', LATE: 'bg-accent', MISSED: 'bg-danger', UNKNOWN: 'bg-line-strong' };
+const STATE_WORD: Record<FilingState, string> = { ON_TIME: 'filed on time', LATE: 'filed late', MISSED: 'not filed', UNKNOWN: 'filed, date unclear' };
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const monthName = (period: string) => `${MONTH[Number(period.slice(5, 7)) - 1]} ${period.slice(0, 4)}`;
 

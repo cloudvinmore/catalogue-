@@ -15,6 +15,7 @@ import {
   type CardScanRow,
   type CardScanSummary,
 } from '@/lib/staff-card-scans-shared';
+import { CARD_TOKEN_RE } from '@/lib/auth/employee';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 
@@ -76,18 +77,31 @@ async function detectSignedInScanner(cookieList: CookieSnap[]): Promise<{ id: st
   }
 }
 
+/** Card roles: the same list `get_public_staff_card` answers for (owner and dealers have no public card). */
+const CARD_ROLES = ['manager', 'sales_staff', 'warehouse_staff', 'accounts_staff', 'production_staff', 'marketing_staff', 'ops_staff'];
+
+/**
+ * The profile behind a card token, read with the service role on the server only (054: the public card function no longer
+ * returns an internal id, so a stranger with a token never learns it).
+ */
+export async function profileIdForCardToken(token: string): Promise<string | null> {
+  if (!CARD_TOKEN_RE.test(token)) return null;
+  const { data } = await createAdminClient().from('profiles').select('id').eq('id_card_token', token).in('role', CARD_ROLES).maybeSingle();
+  return (data?.id as string | undefined) ?? null;
+}
+
 /**
  * Records a scan or action click into `public.staff_card_scans` using the service role.
  * Never throws: logging must never break or delay public card verification.
  */
 export async function recordStaffCardScan({
-  profileId,
+  token,
   card,
   eventType,
   meta,
   cookieList,
 }: {
-  profileId: string;
+  token: string;
   card: PublicStaffCard;
   eventType: CardScanEvent;
   meta: ScanMeta;
@@ -96,6 +110,8 @@ export async function recordStaffCardScan({
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return;
   try {
     const admin = createAdminClient();
+    const profileId = await profileIdForCardToken(token);
+    if (!profileId) return;
 
     if (eventType === 'VIEW') {
       const since = new Date(Date.now() - VIEW_DEDUPE_MS).toISOString();
@@ -154,16 +170,15 @@ export async function recordStaffCardScan({
 
 /** Captures request metadata synchronously before render completes, then logs `'VIEW'` non-blockingly via `after()`. */
 export async function scheduleStaffCardView(resolved: ResolvedPublicStaffCard): Promise<void> {
-  if (!resolved.profileId) return;
   try {
     const [reqHeaders, cookieStore] = await Promise.all([headers(), cookies()]);
     const meta = extractScanMetadata(reqHeaders, 'GET');
     if (!meta) return;
     const cookieList = cookieStore.getAll().map(({ name, value }) => ({ name, value }));
-    const profileId = resolved.profileId;
+    const token = resolved.token;
     after(async () => {
       await recordStaffCardScan({
-        profileId,
+        token,
         card: resolved.card,
         eventType: 'VIEW',
         meta,

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import { BRAND_DISPLAY, type BrandView } from '@/lib/catalogue-shared';
 import { cn } from '@/lib/utils';
+import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
 
 /** What the chooser shows for one pool: a lead photo and the piece count. Never a price. */
 export type ChooserPreview = { image: string | null; count: number };
@@ -17,15 +18,15 @@ const PORTALS = [
     theme: 'vesla',
     ring: 'group-hover:ring-primary/80',
     glow: 'hover:shadow-[0_32px_72px_-28px_color-mix(in_srgb,var(--primary)_65%,transparent)]',
-    // The official wordmark, white on the photo scrim. Phone heights scale with the viewport so it fits the half-width card.
-    logo: { src: '/brands/vesla-white.png', width: 644, height: 116, size: 'h-[clamp(1rem,5.3vw,1.5rem)] sm:h-7 lg:h-8' },
+    // The official wordmark (BrandWordmark), white on the photo scrim. Phone heights scale with the viewport so it fits the half-width card.
+    logo: { size: '[--wm-h:clamp(1rem,5.3vw,1.5rem)] sm:[--wm-h:1.75rem] lg:[--wm-h:2rem]' },
   },
   {
     view: 'WONDERWOOD',
     theme: 'wonderwud',
     ring: 'group-hover:ring-gold/85',
     glow: 'hover:shadow-[0_32px_72px_-28px_color-mix(in_srgb,var(--gold)_60%,transparent)]',
-    logo: { src: '/brands/wonderwud-white.png', width: 1010, height: 175, size: 'h-[clamp(1.125rem,5.7vw,1.75rem)] sm:h-8 lg:h-10' },
+    logo: { size: '[--wm-h:clamp(1.125rem,5.7vw,1.75rem)] sm:[--wm-h:2rem] lg:[--wm-h:2.5rem]' },
   },
   {
     view: 'GENERAL',
@@ -34,7 +35,7 @@ const PORTALS = [
     glow: 'hover:shadow-lift',
     logo: null,
   },
-] as const satisfies readonly { view: BrandView; theme: string; ring: string; glow: string; logo: { src: string; width: number; height: number; size: string } | null }[];
+] as const satisfies readonly { view: BrandView; theme: string; ring: string; glow: string; logo: { size: string } | null }[];
 
 const pieces = (n: number) => `${n.toLocaleString('en-IN')} ${n === 1 ? 'piece' : 'pieces'}`;
 
@@ -121,15 +122,8 @@ export function CatalogueChooser({
                     translate="no"
                     className="flex min-w-0 flex-col gap-1.5 transition-transform duration-500 ease-[var(--ease-arch)] group-hover:-translate-y-1 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0 sm:gap-2"
                   >
-                    {p.logo ? (
-                      <img
-                        src={p.logo.src}
-                        alt={brand.name}
-                        width={p.logo.width}
-                        height={p.logo.height}
-                        decoding="async"
-                        className={cn('w-auto max-w-full self-start object-contain object-left drop-shadow-md', p.logo.size)}
-                      />
+                    {p.logo && hasWordmark(p.view) ? (
+                      <BrandWordmark brand={p.view} className={cn('max-w-full self-start text-on-scrim drop-shadow-md', p.logo.size)} />
                     ) : (
                       <span className="font-display text-[clamp(1.5rem,7.4vw,2rem)] leading-[0.95] font-semibold tracking-[-0.01em] text-on-scrim sm:text-[48px] lg:text-[64px]">{brand.name}</span>
                     )}

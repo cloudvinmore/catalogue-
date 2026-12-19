@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { FilePlus2, Undo2 } from 'lucide-react';
 import { ConfirmButton } from '@/components/confirm-button';
@@ -11,6 +11,7 @@ import { showFlash } from '@/components/flash';
 import { ErrorNotice } from '@/components/ui/notice';
 import { B2B_QUOTE_REMINDER } from '@/lib/orders-shared';
 import type { GstType } from '@/lib/money';
+import { setPendingSave, useHasPendingSaves } from '@/lib/pending-saves';
 import { cn } from '@/lib/utils';
 
 /** What each finished step confirms, with the next thing to do. The page re-renders with the new status underneath. */
@@ -107,6 +108,12 @@ export function NotesField({ orderId, notes }: { orderId: string; notes: string 
   const { run, busy, error, failedOp } = useOp(orderId);
   const [value, setValue] = useState(notes ?? '');
   const [saved, setSaved] = useState(false);
+  // A changed note holds Create quotation until it is saved (it saves on blur, which a tap on the button causes first).
+  const dirty = value.trim() !== (notes ?? '').trim();
+  useEffect(() => {
+    setPendingSave('notes', dirty);
+    return () => setPendingSave('notes', false);
+  }, [dirty]);
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor="order-notes" className="text-[13px] font-semibold text-ink-2">
@@ -138,9 +145,11 @@ export function NotesField({ orderId, notes }: { orderId: string; notes: string 
 
 /* ---------------------------------------------------------------- draft */
 
-export function DraftActions({ orderId, hasItems, isB2B }: { orderId: string; hasItems: boolean; isB2B: boolean }) {
+export function DraftActions({ orderId, hasItems, isB2B, blockedLines = 0 }: { orderId: string; hasItems: boolean; isB2B: boolean; blockedLines?: number }) {
   const { run, busy, error, failedOp } = useOp(orderId);
   const [remind, setRemind] = useState(false);
+  const saving = useHasPendingSaves();
+  const held = saving || blockedLines > 0;
   return (
     <div className="flex flex-col gap-3.5">
       <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5 sm:p-6" aria-labelledby="quote-title">
@@ -154,7 +163,7 @@ export function DraftActions({ orderId, hasItems, isB2B }: { orderId: string; ha
               {B2B_QUOTE_REMINDER}
             </p>
             <div className="flex flex-wrap gap-2">
-              <Button onClick={() => run('quote', { op: 'quote' })} disabled={busy !== null}>
+              <Button onClick={() => run('quote', { op: 'quote' })} disabled={busy !== null || held}>
                 <FilePlus2 /> Create quotation
               </Button>
               <Button variant="ghost" onClick={() => setRemind(false)}>
@@ -163,10 +172,17 @@ export function DraftActions({ orderId, hasItems, isB2B }: { orderId: string; ha
             </div>
           </div>
         ) : (
-          <Button className="self-start" disabled={!hasItems || busy !== null} onClick={() => (isB2B ? setRemind(true) : run('quote', { op: 'quote' }))}>
+          <Button className="self-start" disabled={!hasItems || busy !== null || held} onClick={() => (isB2B ? setRemind(true) : run('quote', { op: 'quote' }))}>
             <FilePlus2 /> Create quotation
           </Button>
         )}
+        {blockedLines > 0 ? (
+          <p className="text-sm text-danger">Remove the out-of-stock {blockedLines === 1 ? 'item' : 'items'} above first.</p>
+        ) : saving ? (
+          <p className="text-sm text-muted" role="status">
+            Saving your changes…
+          </p>
+        ) : null}
       </section>
       {!hasItems ? <p className="text-sm text-muted">Add at least one item to continue.</p> : null}
       <ErrorLine error={error} op={failedOp} />
@@ -207,7 +223,16 @@ export function DocActions({ orderId, canRevise, canCancel }: { orderId: string;
     <div className="flex flex-col gap-2.5 border-t border-line pt-4">
       <div className="flex flex-wrap gap-2.5">
         {canRevise ? (
-          <Button variant="outline" disabled={busy !== null} onClick={() => run('revise', { op: 'revise' }, (d) => router.push(`/orders/${d.id as string}`))}>
+          <Button
+            variant="outline"
+            disabled={busy !== null}
+            onClick={() =>
+              run('revise', { op: 'revise' }, (d) => {
+                if (typeof d.message === 'string') showFlash(d.message);
+                router.push(`/orders/${d.id as string}`);
+              })
+            }
+          >
             <FilePlus2 /> Revise
           </Button>
         ) : null}

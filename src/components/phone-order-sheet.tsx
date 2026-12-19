@@ -154,7 +154,16 @@ export function CallerPanel({
     start(async () => {
       const res = await runSafeAction(() => repeatOrderToDraft(orderId));
       if (!res.ok) return setError(res.error);
-      showFlash(res.data.skipped ? `Copied ${res.data.added} items at today's prices. ${res.data.skipped} could not be ordered today.` : `Copied ${res.data.added} items at today's prices.`);
+      const { added, skipped, already } = res.data;
+      showFlash(
+        [
+          `Copied ${added} item${added === 1 ? '' : 's'} at today's prices.`,
+          already ? `${already} already on the draft kept ${already === 1 ? 'its' : 'their'} quantity and discount.` : '',
+          skipped ? `${skipped} could not be ordered today.` : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+      );
       go(res.data.redirect);
     });
   }

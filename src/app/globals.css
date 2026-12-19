@@ -538,7 +538,7 @@ html,
   text-transform: uppercase;
 }
 
-/* On phones the top bar holds up to eight controls (Pending, Complaints, Search, menu, Account, Lock, Sign out): the brand mark gives up some size (see top-bar.tsx). */
+/* On phones the top bar holds up to seven controls (Pending, Complaints, Search, menu, Account, Sign out): the brand mark gives up some size (see top-bar.tsx). */
 @media (max-width: 559px) {
   .topbar-mark-compact a {
     gap: 0.375rem;
@@ -1301,5 +1301,40 @@ html[data-nav='done'] .nav-progress {
   .legal-print {
     page: legal;
     min-height: 0;
+  }
+}
+
+/* Official brand wordmarks (components/brand-wordmark.tsx): the transparent PNG is a mask filled with currentColor, so the
+   same artwork is ink on light surfaces and white on dark ones. Height from --wm-h (default 1em); the width is computed from
+   the artwork's ratio (never auto), so a flex or inline parent can never collapse it to 0. */
+@layer components {
+  .brand-wordmark {
+    --wm-ratio: 5.5517; /* 644 / 116 */
+    display: inline-block;
+    flex: none;
+    height: var(--wm-h, 1em);
+    width: calc(var(--wm-h, 1em) * var(--wm-ratio));
+    max-width: 100%;
+    background-color: currentColor;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-size: contain;
+    mask-size: contain;
+    -webkit-mask-position: left center;
+    mask-position: left center;
+  }
+  .brand-wordmark-center {
+    -webkit-mask-position: center;
+    mask-position: center;
+  }
+  .brand-wordmark-vesla {
+    --wm-ratio: 5.5517;
+    -webkit-mask-image: url('/brands/vesla-white.png');
+    mask-image: url('/brands/vesla-white.png');
+  }
+  .brand-wordmark-wonderwud {
+    --wm-ratio: 5.7714; /* 1010 / 175 */
+    -webkit-mask-image: url('/brands/wonderwud-white.png');
+    mask-image: url('/brands/wonderwud-white.png');
   }
 }

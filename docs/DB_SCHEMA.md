@@ -724,3 +724,27 @@ Run after 052, as one query, before deploying the matching app code. Re-run afte
 | `public.list_staff_card_scans(p_limit, p_only_revoked)` & `public.staff_card_scan_summary()` | New `security definer` read RPCs (`authenticated` only). Owner (`app.is_admin()`) sees all staff scans; managers (`app.is_manager()` with `manage_team`) see own scans plus direct reports (`manager_id = auth.uid()`); anyone else raises `42501`. Summary returns `total_30d`, `unique_30d`, `revoked_7d`, and latest revoked scan metadata (`latest_revoked_at`, `latest_revoked_code`, `latest_revoked_name`, `latest_revoked_city`, `latest_revoked_device`) |
 
 Check row at the end of the file: `show_emergency_column_expect_true`, `scans_rls_expect_true`, `direct_scans_access_expect_false`, `toggle_readable_expect_true`, `private_emergency_values_expect_false`, `card_rpc_updated_expect_1`, `anon_can_check_card_expect_true`, `scan_rpcs_privileges_expect_true`, `inactive_cards_leaking_expect_0`, `active_hidden_emergency_leaking_expect_0`.
+
+## 054_qa_audit_security_and_integrity_fixes.sql
+
+Run after 053, as one query. Re-run after 007, 025, 039, 042, 046, 047, 050, 051, 052 or 053 (they bring back older bodies). `001` carries the `054:schema` block and `002` the `054:access` block, verbatim. Safe before or after the matching app deploy.
+
+| Object | Change |
+| --- | --- |
+| `public.order_items.discount_set_by` | new `uuid -> profiles(id) on delete set null` + index. Stamped by the trigger below: whose limit the line's current discount was given under (kept when the discount stays or comes down, copied from the source line on a revision) |
+| `app.guard_item_discount_cap()` + trigger `order_items_zz_discount_cap` | `before insert or update`, only for `authenticated` / `anon` callers with `auth.uid()`. Refuses a discount value without a type; refuses adding (or raising the qty of) a product that is inactive, unpublished, out of stock or a dead colour (`app.product_unorderable`), except a revision's unchanged copy; refuses a line discount (`app.line_discount_pct`, including the implied discount of `net_unit_price`) above `app.discount_cap_of(auth.uid())` unless it is unchanged / lower than before, an unchanged agreed discount on a new rate, a revision's unchanged copy, or covered by an APPROVED order snapshot |
+| `app.revision_source_line(...)`, `app.product_unorderable(uuid, uuid)`, `app.quote_blockers(uuid)` | new helpers, `security definer`, not callable by API roles. `quote_blockers` returns the first reason a draft cannot be quoted: unorderable line, value without type, a discount above its setter's limit, or `grand_total` more than max(₹1, ₹0.02 per line) away from its lines (MRP: Σ net × qty; DP: Σ line + GST) |
+| `public.finalize_quotation(uuid)` | 007 body + `app.quote_blockers` before a number is given |
+| `public.products.prices_set_by` | new `uuid -> profiles(id) on delete set null` + index; backfilled from `submitted_by` for unpublished rows (before the trigger exists). Trigger `products_aa_price_author` (`app.stamp_price_author`) sets it to `auth.uid()` on insert or when MRP / DP / GST change, keeps it otherwise; no signed-in user (SQL editor, service role) = left as written |
+| `public.get_product_submission(uuid)` | prices (`mrp_price`, `dp_price`, `gst_rate`, variant `price_delta`) only when the caller holds `manage_products`, or the row is unpublished and `prices_set_by = auth.uid()`; new key `prices_visible` |
+| `public.confirm_product_media(uuid)` | 051 body; `submitted_by = coalesce(submitted_by, auth.uid())` in both waiting branches |
+| `public.resubmit_product_draft(uuid)` | 042 body; a caller who needs approval keeps the existing submitter and becomes it only on an unpriced, ownerless row |
+| `app.check_publish_floor()` + constraint triggers `products_publish_floor`, `product_variants_publish_floor` | `deferrable initially deferred`. A row being written that ends PUBLISHED + active needs MRP and DP above 0 and every active colour at `least(mrp, dp) + price_delta > 0` (`23514`) |
+| `public.bulk_submit_product_drafts(jsonb)` | 051 body; a colour on a draft with no prices cannot have a negative `price_delta` |
+| `app.looks_like_amount(text)` + `public.ops_record_credit_note(uuid, text)` | immutable amount test (Rs / INR before or after a number, rupee(s), `/-`, two-decimal amounts, the 050 patterns); the credit note function uses it. Mirrored in `src/lib/ops/credit-note.ts` |
+| `public.ops_list_tasks(text, uuid)` | 046 body + `received_at` and, for ACCOUNTS tasks, `credit_note_ref` (still `returns jsonb`, no signature change) |
+| `public.update_own_card(jsonb)` | 053 body; switching the phone on needs a saved number, switching emergency info on needs a blood group or emergency phone; clearing the phone switches it off |
+| `public.get_public_staff_card(text)` | dropped and created again without `profile_id` (anon never receives an internal id); the scan logger reads it with the service role |
+| `public.list_staff_card_scans(int, boolean)`, `public.staff_card_scan_summary()` | a manager sees a direct report's scans only while that person is in a team role (`app.is_team_role`) |
+
+Check row at the end of the file: `guard_triggers_expect_2`, `floor_triggers_expect_2`, `author_columns_expect_true`, `submission_masks_by_author_expect_true`, `quote_rechecks_lines_expect_true`, `card_rpc_profile_id_expect_0`, `anon_can_check_card_expect_true`, `valid_refs_refused_expect_false`, `amounts_refused_expect_true`, `live_products_below_floor_expect_0`.

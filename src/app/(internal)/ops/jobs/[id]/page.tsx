@@ -45,14 +45,18 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
     // Dispatch edits these below; everyone else with the job reads them.
     ['Driver', assigns ? null : t.driver_name],
     ['Vehicle number', assigns ? null : t.vehicle_no],
+    // (054) Accounts sees that the return reached the warehouse, and afterwards the number it recorded
+    ['Received at warehouse', t.received_at ? complaintStamp(t.received_at) : null],
+    ['Credit note no.', t.kind === 'ACCOUNTS' ? (t.credit_note_ref ?? null) : null],
   ];
+  const creditDone = t.kind === 'ACCOUNTS' && t.status === 'DONE';
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 pb-24 lg:pb-10">
       <MarkRead entityId={t.complaint_id} />
       <header className="reveal">
         <PageBackLink href={`/ops/jobs?duty=${slug}`} label={PERMISSION_LABEL[t.duty].label} />
-        <h1 className="page-title text-balance">{taskTitle(t.kind, t.duty)}</h1>
+        <h1 className="page-title text-balance">{creditDone ? 'Credit note recorded' : taskTitle(t.kind, t.duty)}</h1>
         <p className="mt-2 text-sm text-muted tabular-nums">
           <span translate="no">{ticketLabel(t.token_no)}</span> · created {complaintStamp(t.created_at)}
         </p>
@@ -66,6 +70,11 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
           <p className="font-semibold text-ink">
             {t.status === 'CANCELLED' ? 'The complaint was closed, so this job was cancelled.' : `Done${t.done_at ? ` on ${complaintStamp(t.done_at)}` : ''}${t.done_by_name ? ` by ${t.done_by_name}` : ''}.`}
           </p>
+          {creditDone && t.credit_note_ref ? (
+            <p className="mt-1">
+              Credit note no. <span className="font-semibold text-ink tabular-nums" translate="no">{t.credit_note_ref}</span>
+            </p>
+          ) : null}
           {t.note ? <p className="mt-1 break-words whitespace-pre-line">{t.note}</p> : null}
         </div>
       ) : null}

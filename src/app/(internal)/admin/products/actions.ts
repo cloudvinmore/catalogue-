@@ -370,7 +370,12 @@ export async function priceAndPublishProduct(input: unknown): Promise<ActionResu
   const { id, ...prices } = parsed.data;
 
   const supabase = await createClient();
-  const { data: colours } = await supabase.from('product_variants').select('images').eq('product_id', id).eq('is_active', true);
+  const { data: colours, error: colourError } = await supabase.from('product_variants').select('images, price_delta, color_name').eq('product_id', id).eq('is_active', true);
+  if (colourError) return { ok: false, error: friendlyDbError(colourError.message) };
+  // A colour price change must not take any price to zero or below (QA P1-13; Postgres repeats it at publish, 054).
+  const floor = Math.min(prices.mrp_price, prices.dp_price);
+  const below = (colours ?? []).find((v) => floor + Number(v.price_delta ?? 0) <= 0);
+  if (below) return { ok: false, error: `${below.color_name as string}: its colour price change brings the price to zero or below. Fix it in the product editor first.` };
   const status: PublishStatus = colours?.some((v) => (v.images as string[]).length) ? 'PUBLISHED' : 'PENDING_MEDIA';
 
   const { data, error } = await supabase

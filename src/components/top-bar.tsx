@@ -1,10 +1,9 @@
 import { Suspense } from 'react';
 import Link from '@/components/app-link';
-import { Lock, LogOut, MessageSquareWarning, MonitorPlay } from 'lucide-react';
+import { LogOut, MessageSquareWarning, MonitorPlay } from 'lucide-react';
 import { signOut } from '@/app/login/actions';
 import { CountBadge } from '@/components/count-badge';
 import { AccountLink } from '@/components/account-link';
-import { LockNowButton } from '@/components/locked-note';
 import { ShellMenu } from '@/components/shell-menu';
 import { ShortlistCount } from '@/components/shortlist';
 import { GlobalSearch } from '@/components/global-search';
@@ -24,7 +23,7 @@ import { cn } from '@/lib/utils';
 /**
  * 56px glass header (photos scrolling beneath soften into colour), the same on every screen size: brand mark on the left; on the
  * right, Pending (for everyone with a queue), phone order, Search, the More / Manage menu (pages the dock has no room for),
- * the round portrait (a link straight to /account), a Lock button and a one-tap Sign out. Below 560px every control narrows to 40px (still 44px
+ * the round portrait (a link straight to /account), and a one-tap Sign out. Below 560px every control narrows to 40px (still 44px
  * tall) and the mark shrinks, so nothing overflows at 375px; with both Pending and Complaints the tablet labels stack under the icons.
  * The brand mark alone carries the VESLA / Wonderwud identity. When a customer visit is active, the slim customer strip sits below.
  */
@@ -84,7 +83,7 @@ export function TopBar({
             'flex shrink-0 items-center gap-0.5 sm:gap-1',
             // A phone has no room for Pending, Complaints and the phone-order icon: the icon gives way (Home has the same search).
             'max-[519px]:[&:has(>[data-pending]):has(>[data-complaints])>[data-phone-order]]:hidden',
-            // Below 560px every control narrows to 40px (still 44px tall) so the mark keeps its room next to Account, Lock and Sign out.
+            // Below 560px every control narrows to 40px (still 44px tall) so the mark keeps its room next to Account and Sign out.
             'max-[559px]:gap-0 max-[559px]:[&>a]:w-10 max-[559px]:[&>button]:w-10 max-[559px]:[&>div>button]:w-10 max-[559px]:[&>div>button]:min-w-10 max-[559px]:[&>div>button]:px-0 max-[559px]:[&>form>button]:w-10',
           )}
         >
@@ -133,14 +132,6 @@ export function TopBar({
           />
           {/* The portrait opens /account directly (Show my card QR and Sign out are there too). Present mode never renders this bar. */}
           <AccountLink avatarUrl={profile.avatarUrl} fullName={profile.full_name} />
-          {/* Hands a shared tablet over: IdleLock listens for this event and signs this device out (the old menu's "Lock now"). */}
-          <LockNowButton
-            label="Lock screen"
-            className="press-sm flex size-11 shrink-0 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-tint/70 hover:text-ink md:w-auto md:min-w-11 md:flex-col md:gap-0.5 md:px-1"
-          >
-            <Lock className="size-[18px]" strokeWidth={1.8} aria-hidden />
-            <span aria-hidden className="hidden text-[10px] leading-none font-medium whitespace-nowrap md:block">Lock</span>
-          </LockNowButton>
           <form action={signOut}>
             <button type="submit" aria-label="Sign out" title="Sign out" className="press-sm flex size-11 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-tint/70 hover:text-ink md:w-auto md:min-w-11 md:flex-col md:gap-0.5 md:px-1">
               <LogOut className="size-[18px]" strokeWidth={1.8} aria-hidden />

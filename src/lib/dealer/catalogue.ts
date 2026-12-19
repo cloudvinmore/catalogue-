@@ -7,6 +7,7 @@ import { CURRENCY_TEXT_RE, dedupeUuids, sanitizeSpecs } from '@/lib/lookbook';
 import type { LookbookProduct } from '@/lib/lookbook-shared';
 import { alternateSearch, searchFilter } from '@/lib/search-normalize';
 import { isOutOfStock } from '@/lib/specs';
+import { parseBrand } from '@/lib/catalogue-shared';
 import { cachedPool, closestIds, type FuzzyCandidate } from '@/lib/fuzzy-match';
 import type { DisplayPrice, SearchHit, Swatch } from '@/lib/catalogue-shared';
 import type { Brand } from '@/lib/types';
@@ -99,7 +100,9 @@ export type DealerQuery = { brand?: Brand | null; q?: string; category?: string;
  */
 export function dealerListing(viewer: DealerViewer, params: { brand?: string; q?: string; category?: string }) {
   const { me, org } = viewer.context;
-  const brand = org.allowed_brands.find((b) => b === params.brand) ?? null;
+  // `?brand=vesla` (the address word) or an older `?brand=WESTLA`: both name the same brand
+  const wanted = parseBrand(params.brand);
+  const brand = org.allowed_brands.find((b) => b === wanted) ?? null;
   const q = (typeof params.q === 'string' ? params.q : '').slice(0, 60).trim();
   const category = (typeof params.category === 'string' ? params.category : '').slice(0, 60);
   const scope = createHash('sha256')

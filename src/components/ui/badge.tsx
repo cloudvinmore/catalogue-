@@ -2,6 +2,7 @@ import * as React from 'react';
 import { cn } from '@/lib/utils';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
 import type { Brand } from '@/lib/types';
+import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
 
 /** Quiet status pill: the theme's tint, a hairline and the theme's text colour. */
 export function Badge({ className, ...props }: React.HTMLAttributes<HTMLSpanElement>) {
@@ -33,7 +34,7 @@ export function BrandBadge({ brand, subBrand, className }: { brand: Brand; subBr
       )}
     >
       <span className={cn('size-1.5 rounded-full', brandDot[brand])} aria-hidden />
-      {formatBrandLabel(brand)}
+      {hasWordmark(brand) ? <BrandWordmark brand={brand} height={brand === 'WESTLA' ? '10px' : '12px'} /> : formatBrandLabel(brand)}
       {subBrand ? <span className="font-medium tracking-[0.08em] text-muted normal-case">{subBrand}</span> : null}
     </span>
   );

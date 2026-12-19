@@ -34,12 +34,3 @@ export function LockedNote({ reason }: { reason: ExitReason | null }) {
     </div>
   );
 }
-
-/** "Lock now" for handing a shared tablet to someone else; IdleLock does the work. */
-export function LockNowButton({ className, children, label }: { className: string; children: React.ReactNode; label?: string }) {
-  return (
-    <button type="button" aria-label={label} title={label} data-idle-keep onClick={() => window.dispatchEvent(new Event('indfurn:lock'))} className={className}>
-      {children}
-    </button>
-  );
-}

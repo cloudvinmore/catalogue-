@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ImageOff, Minus, Plus, Trash2 } from 'lucide-react';
+import { Alert } from '@/components/ui/card';
 import { discountError, formatRupees, gstBasisLabel, lineFigures, type DiscountType } from '@/lib/money';
 import { patchOrder } from '@/lib/orders-client';
 import type { OrderLine } from '@/lib/orders-shared';
+import { setPendingSave } from '@/lib/pending-saves';
 import { cn } from '@/lib/utils';
 
 function Thumb({ url, name }: { url: string | null; name: string }) {
@@ -51,6 +53,9 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
   const [error, setError] = useState<string | null>(null);
   const first = useRef(true);
   const reverting = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveKey = `line:${line.id}`;
+  useEffect(() => () => setPendingSave(saveKey, false), [saveKey]);
   const [removing, setRemoving] = useState(false);
   useEffect(() => {
     if (!removing) return;
@@ -73,11 +78,15 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
       reverting.current = false; // the fields were just put back to what is stored: nothing to save, and the reason stays up
       return;
     }
+    // a field showing a problem holds the quotation too: what is on screen is not what would be issued
+    setPendingSave(saveKey, true);
     if (problem) return;
     setState('saving');
     setError(null);
     const t = setTimeout(async () => {
-      const r = await patchOrder(orderId, { op: 'update_item', item_id: line.id, qty, discount_type: discount > 0 ? type : null, discount_value: discount });
+      timer.current = null;
+      const r = await patchOrder(orderId, { op: 'update_item', item_id: line.id, qty, discount_type: discount > 0 ? type : null, discount_value: discount > 0 ? discount : 0 });
+      setPendingSave(saveKey, false);
       if (!r.ok) {
         setState('error');
         setError(r.error);
@@ -95,11 +104,16 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
       setState('saved');
       router.refresh();
     }, 600);
+    timer.current = t;
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [qty, type, value]);
 
   async function remove() {
+    // a quantity or discount still waiting to save is dropped with the line
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    setPendingSave(saveKey, false);
     const r = await patchOrder(orderId, { op: 'remove_item', item_id: line.id });
     if (!r.ok) {
       setState('error');
@@ -109,7 +123,12 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
   }
 
   return (
-    <div className="rounded-card border border-line bg-surface p-4 sm:p-5">
+    <div className={cn('rounded-card border bg-surface p-4 sm:p-5', line.outOfStock ? 'border-danger/40' : 'border-line')}>
+      {line.outOfStock ? (
+        <Alert tone="error" className="mb-3.5">
+          {line.name} is out of stock or no longer in the catalogue. Remove it to create the quotation.
+        </Alert>
+      ) : null}
       <div className="flex gap-3.5">
         <Thumb url={line.imageUrl} name={line.name} />
         <div className="min-w-0 flex-1">
@@ -153,7 +172,7 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
             }}
             className="w-12 bg-transparent text-center font-semibold tabular-nums"
           />
-          <button type="button" aria-label="One more" onClick={() => setQty((q) => Math.min(9999, q + 1))} className="press flex size-11 items-center justify-center rounded-full hover:bg-ink/5">
+          <button type="button" aria-label="One more" disabled={line.outOfStock} onClick={() => setQty((q) => Math.min(9999, q + 1))} className="press flex size-11 items-center justify-center rounded-full hover:bg-ink/5 disabled:opacity-35">
             <Plus className="size-4" />
           </button>
         </div>

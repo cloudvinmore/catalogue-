@@ -33,6 +33,10 @@ export type OpsTask = {
   city: string | null;
   address: string | null;
   priority: Priority;
+  /** When the warehouse received the return (054; null before it arrives, or before 054 is applied). */
+  received_at?: string | null;
+  /** Accounts jobs only: the credit note number recorded (054). A number, never an amount. */
+  credit_note_ref?: string | null;
 };
 
 /** Open tasks of the duties this person holds, high priority first. Row visibility is decided in Postgres. */

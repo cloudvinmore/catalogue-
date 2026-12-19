@@ -73,6 +73,9 @@ function startValues(p: ProductSubmission, pending: OwnRequest | null): Values {
   const next = { ...p, ...pending?.proposed };
   const asked = new Map(pending?.proposed.variant_deltas?.map((d) => [d.variant_id, d.price_delta]));
   const amount = (n: number | string | null) => (n === null ? Number.NaN : Number(n)); // hidden: an empty box, never 0
+  // A media-only sender sees no live GST rate either: the select starts on "No change" unless they asked for one before.
+  const hidden = p.mrp_price === null;
+  const gst = pending?.proposed.gst_rate !== undefined ? Number(pending.proposed.gst_rate) : hidden ? Number.NaN : amount(p.gst_rate);
   return {
     name: next.name,
     brand: next.brand,
@@ -82,7 +85,7 @@ function startValues(p: ProductSubmission, pending: OwnRequest | null): Values {
     tags: next.tags,
     mrp_price: amount(next.mrp_price),
     dp_price: amount(next.dp_price),
-    gst_rate: Number(next.gst_rate),
+    gst_rate: gst,
     deltas: Object.fromEntries(p.variants.map((v) => [v.id, asked.get(v.id) ?? amount(v.price_delta)])),
     note: pending?.note ?? '',
   };
@@ -107,13 +110,13 @@ function RequestForm({
   const { register, getValues, setError: setFieldError, clearErrors, formState } = form;
   const colours = product.variants.filter((v) => v.is_active);
   const hidden = product.mrp_price === null;
-  const gstOptions = [...new Set([...GST_RATES, Number(product.gst_rate)])].sort((a, b) => a - b);
+  const gstOptions = [...new Set([...GST_RATES, ...(hidden || product.gst_rate === null ? [] : [Number(product.gst_rate)])])].sort((a, b) => a - b);
 
   function send() {
     setError(null);
     clearErrors();
     const values = getValues();
-    const changes = changedFields(product, values);
+    const changes = changedFields(hidden ? { ...product, gst_rate: null } : product, values);
     if (!Object.keys(changes).length) return setError('Nothing has changed yet.');
     if (hidden && (changes.mrp_price === undefined) !== (changes.dp_price === undefined)) {
       setFieldError(changes.mrp_price === undefined ? 'mrp_price' : 'dp_price', { message: 'Enter this too' });
@@ -168,6 +171,7 @@ function RequestForm({
               </Field>
               <Field label="GST %" htmlFor="req-gst">
                 <Select id="req-gst" className="px-3 tabular-nums" {...register('gst_rate', { valueAsNumber: true })}>
+                  {hidden ? <option value="">No change</option> : null}
                   {gstOptions.map((r) => (
                     <option key={r} value={r}>
                       {r}%

@@ -5,11 +5,12 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { isBrandThemedPath, parseBrandView, type BrandTheme } from '@/lib/catalogue-shared';
 import { useBrandThemeOverride } from '@/components/brand-theme-sync';
 import { cn } from '@/lib/utils';
+import { BrandWordmark } from '@/components/brand-wordmark';
 
 
 /**
- * The mark itself: spaced-caps `VESLA` with a terracotta dot and its caption, `Wonderwud` with its brass dot (both in the display
- * serif), and the `INDFURN` wordmark (`font-wordmark`) for everything else. `locked` (a presented screen) sends every mark to the
+ * The mark itself: the official VESLA wordmark with a terracotta dot and its caption, the Wonderwud wordmark with its brass dot
+ * (`BrandWordmark`, ink on the light top bar; the link's aria-label names it), and the `INDFURN` wordmark (`font-wordmark`) for everything else. `locked` (a presented screen) sends every mark to the
  * plain catalogue, which is the only place a locked screen can go.
  */
 export function BrandMark({ theme, locked = false }: { theme: BrandTheme; locked?: boolean }) {
@@ -19,7 +20,7 @@ export function BrandMark({ theme, locked = false }: { theme: BrandTheme; locked
     return (
       <Link href={locked ? '/catalogue' : '/catalogue?brand=WESTLA'} translate="no" className="inline-flex h-11 items-center gap-2.5 text-ink" aria-label="VESLA collection">
         <span className="size-2 shrink-0 rounded-full bg-primary" aria-hidden />
-        <span className="font-display text-[19px] font-semibold tracking-[0.24em] uppercase sm:text-xl">VESLA</span>
+        <BrandWordmark brand="WESTLA" className="[--wm-h:11px] min-[440px]:[--wm-h:13px] min-[560px]:[--wm-h:16px]" decorative />
         <span className={cn('hidden border-l border-line pl-2.5 text-[10px] font-semibold tracking-[0.18em] whitespace-nowrap text-ink-2 uppercase', taglineFrom)}>
           Vividly Modern
         </span>
@@ -30,7 +31,7 @@ export function BrandMark({ theme, locked = false }: { theme: BrandTheme; locked
     return (
       <Link href={locked ? '/catalogue' : '/catalogue?brand=WONDERWOOD'} translate="no" className="inline-flex h-11 items-center gap-2.5 text-ink" aria-label="Wonderwud collection">
         <span className="size-2 shrink-0 rounded-full bg-gold" aria-hidden />
-        <span className="font-display text-[23px] font-semibold tracking-[-0.01em]">Wonderwud</span>
+        <BrandWordmark brand="WONDERWOOD" className="[--wm-h:11.5px] min-[440px]:[--wm-h:14px] min-[560px]:[--wm-h:19px]" decorative />
         <span className={cn('hidden border-l border-line pl-2.5 text-[10px] font-semibold tracking-[0.18em] whitespace-nowrap text-ink-2 uppercase', taglineFrom)}>
           Natural character
         </span>

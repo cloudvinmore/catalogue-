@@ -18,7 +18,7 @@ import { CategoryChipRow } from '@/components/category-chips';
 import { PillLinks } from '@/components/pill-links';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
 import { buttonVariants } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
 
 export const metadata: Metadata = { title: 'Catalogue' };
 export const dynamic = 'force-dynamic';
@@ -102,8 +102,13 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
       <BrandThemeSync theme={themeForView(listView)} override />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 translate="no" className={cn('page-title', listView === 'WESTLA' && 'tracking-[0.04em] uppercase')}>
-            {heading}
+          {/* One brand on screen: its official wordmark is the title (the heading still reads "VESLA" / "Wonderwud" to screen readers). */}
+          <h1 translate="no" className="page-title">
+            {heading === BRAND_VIEW_LABEL[listView] && hasWordmark(listView) ? (
+              <BrandWordmark brand={listView} className={listView === 'WESTLA' ? 'py-1.5 [--wm-h:28px] md:py-2 md:[--wm-h:40px]' : 'py-1 [--wm-h:34px] md:[--wm-h:48px]'} />
+            ) : (
+              heading
+            )}
           </h1>
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
             <span className="tabular-nums">

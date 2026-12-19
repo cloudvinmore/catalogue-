@@ -7,6 +7,7 @@ import { SLOW_NOTE, useSlowStatus } from '@/lib/use-slow-status';
 import { compressToWebp } from '@/lib/images/compress';
 import { getBrowserClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
+import { fetchImageBlob } from '@/lib/images/cors-fetch';
 
 // The studio loads the first time someone picks or edits a photo, not with the form.
 const ProductPhotoEditor = dynamic(() => import('@/components/products/product-photo-editor').then((m) => m.ProductPhotoEditor), { ssr: false });
@@ -120,9 +121,7 @@ export const VariantImages = memo(function VariantImages({
     try {
       let blob = own;
       if (!blob) {
-        const res = await fetch(src);
-        if (!res.ok) throw new Error(String(res.status));
-        blob = await res.blob();
+        blob = await fetchImageBlob(src);
       }
       if (!blob.size) throw new Error('empty');
       setEditor({ files: [new File([blob], `photo-${idx + 1}.webp`, { type: blob.type || 'image/webp' })], replace: path });
@@ -255,7 +254,7 @@ export const VariantImages = memo(function VariantImages({
               className="flex w-32 shrink-0 flex-col gap-1"
             >
               <div className={cn('relative aspect-square overflow-hidden rounded-field border bg-tint', main ? 'border-2 border-gold' : 'border-line')}>
-                {src ? <img src={src} alt={`Photo ${idx + 1}`} loading="lazy" decoding="async" className="size-full object-cover" /> : null}
+                {src ? <img src={src} alt={`Photo ${idx + 1}`} crossOrigin="anonymous" loading="lazy" decoding="async" className="size-full object-cover" /> : null}
                 <button type="button" aria-label={`Edit photo ${idx + 1}`} title="Crop, rotate and adjust" disabled={opening !== null || replacing !== null} onClick={() => void editSaved(path, idx)} className="absolute top-0 left-0 flex size-11 items-center justify-center disabled:opacity-60">
                   <span className="flex size-7 items-center justify-center rounded-full bg-scrim/70 text-on-scrim">
                     {opening === path ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Crop className="size-4" aria-hidden />}

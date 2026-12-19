@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { m } from 'motion/react';
 import { GLIDE } from '@/components/motion/presets';
+import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
 import { cn } from '@/lib/utils';
 
 export type BrandSwitcherItem = { view: string; label: string; href: string; dot?: string };
@@ -43,7 +44,8 @@ export function BrandSwitcher({ items, current }: { items: BrandSwitcherItem[]; 
             >
               {on ? <m.span layoutId="brand-switcher-pill" transition={GLIDE} className="absolute inset-0 -z-10 rounded-full bg-primary shadow-sm" aria-hidden /> : null}
               {v.dot ? <span className={cn('size-1.5 shrink-0 rounded-full transition-opacity duration-200', v.dot, on && 'opacity-0')} aria-hidden /> : null}
-              {v.label}
+              {/* the official wordmark takes the pill's text colour: ink at rest, white under the gliding fill */}
+              {hasWordmark(v.view) ? <BrandWordmark brand={v.view} height={v.view === 'WESTLA' ? '11px' : '13px'} /> : v.label}
             </Link>
           );
         })}

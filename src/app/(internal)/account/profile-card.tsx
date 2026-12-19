@@ -32,7 +32,7 @@ function ownEmergencyCopy(bloodGroup: string | null, emergencyPhone: string | nu
   if (bg && em) return `Shows ${bg} & emergency contact (${em}) on the back of the ID card.`;
   if (bg) return `Shows ${bg} on the back of the ID card.`;
   if (em) return `Shows emergency contact (${em}) on the back of the ID card.`;
-  return 'Add blood group or emergency phone first.';
+  return 'Ask your manager or admin to add your blood group or emergency phone.';
 }
 
 /**
@@ -123,9 +123,10 @@ export function ProfileCard({ me }: { me: OwnProfile }) {
             <div className="flex min-h-11 items-center justify-between gap-3 py-3 text-sm">
               <span id="show-phone-label">
                 Show my number on my public ID card
-                <span className="block text-xs text-muted">Anyone who scans the card can see it.</span>
+                <span className="block text-xs text-muted">{me.phone ? 'Anyone who scans the card can see it.' : 'Save a mobile number first.'}</span>
               </span>
-              <Switch checked={me.showPhone} disabled={pending} aria-labelledby="show-phone-label" onCheckedChange={(on) => run(() => updateOwnCard({ show_phone_on_card: on }), 'Card updated')} />
+              {/* switching on needs the number behind it; switching off always works (054 repeats it) */}
+              <Switch checked={me.showPhone} disabled={pending || (!me.showPhone && !me.phone)} aria-labelledby="show-phone-label" onCheckedChange={(on) => run(() => updateOwnCard({ show_phone_on_card: on }), 'Card updated')} />
             </div>
             <div className="flex min-h-11 items-center justify-between gap-3 py-3 text-sm">
               <span id="show-emergency-label">
@@ -134,7 +135,7 @@ export function ProfileCard({ me }: { me: OwnProfile }) {
               </span>
               <Switch
                 checked={me.showEmergency}
-                disabled={pending}
+                disabled={pending || (!me.showEmergency && !(me.bloodGroup?.trim() || me.emergencyPhone?.trim()))}
                 aria-labelledby="show-emergency-label"
                 onCheckedChange={(on) => run(() => updateOwnCard({ show_emergency_on_card: on }), 'Card updated')}
               />

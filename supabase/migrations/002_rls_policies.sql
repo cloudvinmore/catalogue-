@@ -2780,3 +2780,240 @@ end $$;
 revoke all on function public.staff_card_scan_summary() from public, anon;
 grant execute on function public.staff_card_scan_summary() to authenticated;
 -- <<< 053:access
+
+-- >>> 054:access
+-- ---------------------------------------------------------------------
+-- 6. Helpers are not callable from the Data API
+-- ---------------------------------------------------------------------
+revoke all on function app.revision_source_line(uuid, uuid, uuid, numeric, text, numeric) from public, anon, authenticated;
+revoke all on function app.product_unorderable(uuid, uuid) from public, anon, authenticated;
+revoke all on function app.guard_item_discount_cap() from public, anon, authenticated;
+revoke all on function app.quote_blockers(uuid) from public, anon, authenticated;
+revoke all on function app.stamp_price_author() from public, anon, authenticated;
+revoke all on function app.check_publish_floor() from public, anon, authenticated;
+revoke all on function public.finalize_quotation(uuid) from public, anon;
+grant execute on function public.finalize_quotation(uuid) to authenticated, service_role;
+revoke all on function public.get_product_submission(uuid) from public, anon;
+grant execute on function public.get_product_submission(uuid) to authenticated;
+revoke all on function public.confirm_product_media(uuid) from public, anon;
+grant execute on function public.confirm_product_media(uuid) to authenticated;
+revoke all on function public.resubmit_product_draft(uuid) from public, anon;
+grant execute on function public.resubmit_product_draft(uuid) to authenticated;
+revoke all on function public.bulk_submit_product_drafts(jsonb) from public, anon;
+grant execute on function public.bulk_submit_product_drafts(jsonb) to authenticated;
+revoke all on function public.ops_record_credit_note(uuid, text) from public, anon;
+grant execute on function public.ops_record_credit_note(uuid, text) to authenticated;
+revoke all on function public.ops_list_tasks(text, uuid) from public, anon;
+grant execute on function public.ops_list_tasks(text, uuid) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- 7. Own card: a choice can be switched on only with the value behind it (P1-9)
+-- ---------------------------------------------------------------------
+create or replace function public.update_own_card(p_change jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid   uuid := auth.uid();
+  v_me    public.profiles%rowtype;
+  v_phone text;
+begin
+  if v_uid is null or not app.is_internal()
+     or exists (select 1 from public.profiles where id = v_uid and must_change_password) then
+    raise exception 'Sign in again to change your details' using errcode = '42501';
+  end if;
+  if p_change is null or jsonb_typeof(p_change) <> 'object'
+     or (p_change - array['phone','show_phone_on_card','show_emergency_on_card']) <> '{}'::jsonb then
+    raise exception 'Only your phone number and card choices can be changed here' using errcode = '42501';
+  end if;
+  if p_change ? 'phone' and p_change->>'phone' is not null and p_change->>'phone' !~ '^[6-9][0-9]{9}$' then
+    raise exception 'Enter a 10-digit mobile number' using errcode = '22023';
+  end if;
+  if p_change ? 'show_phone_on_card' and jsonb_typeof(p_change->'show_phone_on_card') <> 'boolean' then
+    raise exception 'The card choice must be true or false' using errcode = '22023';
+  end if;
+  if p_change ? 'show_emergency_on_card' and jsonb_typeof(p_change->'show_emergency_on_card') <> 'boolean' then
+    raise exception 'The card choice must be true or false' using errcode = '22023';
+  end if;
+  select * into v_me from public.profiles where id = v_uid;
+  v_phone := nullif(btrim(case when p_change ? 'phone' then p_change->>'phone' else v_me.phone end), '');
+  -- (054) switching on needs the value behind it; switching off always works
+  if (p_change->'show_phone_on_card') = 'true'::jsonb and v_phone is null then
+    raise exception 'Save a mobile number before showing it on your card' using errcode = '22023';
+  end if;
+  if (p_change->'show_emergency_on_card') = 'true'::jsonb
+     and nullif(btrim(coalesce(v_me.blood_group, '')), '') is null
+     and nullif(btrim(coalesce(v_me.emergency_phone, '')), '') is null then
+    raise exception 'Ask your manager or admin to add your blood group or emergency phone first' using errcode = '22023';
+  end if;
+  update public.profiles p set
+    phone                  = case when p_change ? 'phone' then p_change->>'phone' else p.phone end,
+    -- the owner has no public card; a cleared phone is no longer shown
+    show_phone_on_card     = case when p.role::text = 'super_admin' or v_phone is null then false
+                                  when p_change ? 'show_phone_on_card' then (p_change->>'show_phone_on_card')::boolean
+                                  else p.show_phone_on_card end,
+    show_emergency_on_card = case when p.role::text = 'super_admin' then false
+                                  when p_change ? 'show_emergency_on_card' then (p_change->>'show_emergency_on_card')::boolean
+                                  else p.show_emergency_on_card end
+   where p.id = v_uid;
+end $$;
+revoke all on function public.update_own_card(jsonb) from public, anon;
+grant execute on function public.update_own_card(jsonb) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- 8. Public staff card resolver: 053 body without profile_id (P1-12)
+-- ---------------------------------------------------------------------
+drop function if exists public.get_public_staff_card(text);
+create function public.get_public_staff_card(p_token text)
+returns table (
+  status text,
+  employee_code text,
+  full_name text,
+  designation text,
+  department text,
+  organisation text,
+  avatar_path text,
+  public_phone text,
+  doj date,
+  desk_phone text,
+  blood_group text,
+  emergency_phone text
+)
+language sql stable security definer set search_path = '' as $$
+  select case when l.live then 'ACTIVE' else 'INACTIVE' end,
+         p.employee_code,
+         case when l.live then p.full_name end,
+         case when l.live then p.designation end,
+         case when l.live then p.department end,
+         p.organisation,
+         case when l.live then p.avatar_path end,
+         case when l.live and p.show_phone_on_card then p.phone end,
+         case when l.live then p.doj end,
+         (select nullif(btrim(s.value ->> 'phone'), '') from public.app_settings s where s.key = 'company_profile'),
+         case when l.live and p.show_emergency_on_card then p.blood_group end,
+         case when l.live and p.show_emergency_on_card then p.emergency_phone end
+    from public.profiles p
+   cross join lateral (select p.is_active and p.approval_status::text = 'APPROVED' as live) l
+   where p.id_card_token = p_token
+     and p.role::text in ('manager','sales_staff','warehouse_staff','accounts_staff','production_staff','marketing_staff','ops_staff')
+$$;
+revoke all on function public.get_public_staff_card(text) from public;
+grant execute on function public.get_public_staff_card(text) to anon, authenticated, service_role;
+
+-- ---------------------------------------------------------------------
+-- 9. Card scans: a manager sees only direct reports still in a team role (P2-3)
+-- ---------------------------------------------------------------------
+drop function if exists public.list_staff_card_scans(int, boolean);
+create function public.list_staff_card_scans(p_limit int default 120, p_only_revoked boolean default false)
+returns table (
+  id bigint,
+  profile_id uuid,
+  employee_code text,
+  full_name text,
+  organisation text,
+  card_status text,
+  event_type text,
+  city text,
+  region text,
+  country text,
+  device_label text,
+  scanner_name text,
+  scanner_code text,
+  created_at timestamptz
+)
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_uid        uuid := auth.uid();
+  v_is_owner   boolean := coalesce(app.is_admin(), false);
+  v_is_manager boolean := coalesce(app.is_manager() and app.has_permission('manage_team'), false);
+  v_limit      int := least(greatest(coalesce(p_limit, 120), 1), 300);
+begin
+  if v_uid is null or not (v_is_owner or v_is_manager) then
+    raise exception 'Not allowed' using errcode = '42501';
+  end if;
+
+  return query
+  select s.id,
+         s.profile_id,
+         s.employee_code,
+         s.full_name,
+         s.organisation,
+         s.card_status,
+         s.event_type,
+         s.city,
+         s.region,
+         s.country,
+         s.device_label,
+         s.scanner_name,
+         s.scanner_code,
+         s.created_at
+    from public.staff_card_scans s
+   where (not coalesce(p_only_revoked, false) or s.card_status = 'INACTIVE')
+     and (
+       v_is_owner
+       or s.profile_id = v_uid
+       or exists (select 1 from public.profiles p where p.id = s.profile_id and p.manager_id = v_uid and app.is_team_role(p.role::text))
+     )
+   order by s.created_at desc, s.id desc
+   limit v_limit;
+end $$;
+revoke all on function public.list_staff_card_scans(int, boolean) from public, anon;
+grant execute on function public.list_staff_card_scans(int, boolean) to authenticated;
+
+create or replace function public.staff_card_scan_summary() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_uid        uuid := auth.uid();
+  v_is_owner   boolean := coalesce(app.is_admin(), false);
+  v_is_manager boolean := coalesce(app.is_manager() and app.has_permission('manage_team'), false);
+  v_total_30d  int := 0;
+  v_unique_30d int := 0;
+  v_revoked_7d int := 0;
+  v_rev_at     timestamptz;
+  v_rev_code   text;
+  v_rev_name   text;
+  v_rev_city   text;
+  v_rev_device text;
+begin
+  if v_uid is null or not (v_is_owner or v_is_manager) then
+    raise exception 'Not allowed' using errcode = '42501';
+  end if;
+
+  select count(*) filter (where s.event_type = 'VIEW' and s.created_at >= now() - interval '30 days')::int,
+         count(distinct s.visitor_hash) filter (where s.event_type = 'VIEW' and s.created_at >= now() - interval '30 days' and s.visitor_hash is not null)::int,
+         count(*) filter (where s.card_status = 'INACTIVE' and s.event_type = 'VIEW' and s.created_at >= now() - interval '7 days')::int
+    into v_total_30d, v_unique_30d, v_revoked_7d
+    from public.staff_card_scans s
+   where s.created_at >= now() - interval '30 days'
+     and (
+       v_is_owner
+       or s.profile_id = v_uid
+       or exists (select 1 from public.profiles p where p.id = s.profile_id and p.manager_id = v_uid and app.is_team_role(p.role::text))
+     );
+
+  select s.created_at, s.employee_code, s.full_name, s.city, s.device_label
+    into v_rev_at, v_rev_code, v_rev_name, v_rev_city, v_rev_device
+    from public.staff_card_scans s
+   where s.card_status = 'INACTIVE'
+     and s.event_type = 'VIEW'
+     and s.created_at >= now() - interval '7 days'
+     and (
+       v_is_owner
+       or s.profile_id = v_uid
+       or exists (select 1 from public.profiles p where p.id = s.profile_id and p.manager_id = v_uid and app.is_team_role(p.role::text))
+     )
+   order by s.created_at desc, s.id desc
+   limit 1;
+
+  return jsonb_build_object(
+    'total_30d', coalesce(v_total_30d, 0),
+    'unique_30d', coalesce(v_unique_30d, 0),
+    'revoked_7d', coalesce(v_revoked_7d, 0),
+    'latest_revoked_at', v_rev_at,
+    'latest_revoked_code', v_rev_code,
+    'latest_revoked_name', v_rev_name,
+    'latest_revoked_city', v_rev_city,
+    'latest_revoked_device', v_rev_device
+  );
+end $$;
+revoke all on function public.staff_card_scan_summary() from public, anon;
+grant execute on function public.staff_card_scan_summary() to authenticated;
+-- <<< 054:access

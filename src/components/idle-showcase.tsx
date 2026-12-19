@@ -17,6 +17,7 @@ import {
   type ShowcaseSlide,
 } from '@/lib/kiosk-shared';
 import { cn } from '@/lib/utils';
+import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
 
 /*
  * The 5-minute idle showcase. An overlay on the screen that went quiet, not a page of its own: nothing is navigated, so the
@@ -396,13 +397,17 @@ function SlideLayer({ slide, onBroken }: { slide: ShowcaseSlide; onBroken: () =>
   );
 }
 
-/** VESLA is set in spaced capitals, Wonderwud and General in the serif (DESIGN.md). */
-function BrandMark({ brand, className }: { brand: ShowcaseSlide['brand']; className?: string }) {
+/** VESLA and Wonderwud in their official wordmarks (ink on the light card); General in the serif (DESIGN.md). */
+function BrandMark({ brand, className, large = false }: { brand: ShowcaseSlide['brand']; className?: string; large?: boolean }) {
   const name = BRAND_DISPLAY[brand].name;
+  if (hasWordmark(brand)) {
+    const h = brand === 'WESTLA' ? (large ? '[--wm-h:26px] sm:[--wm-h:32px]' : '[--wm-h:13px]') : large ? '[--wm-h:34px] sm:[--wm-h:42px]' : '[--wm-h:17px]';
+    return <BrandWordmark brand={brand} align={large ? 'center' : 'left'} className={cn('text-ink', h)} />;
+  }
   return (
     <span
       translate="no"
-      className={cn('font-display text-ink', brand === 'WESTLA' ? 'text-sm font-semibold tracking-[0.42em] uppercase' : 'text-lg font-medium', className)}
+      className={cn('font-display text-lg font-medium text-ink', className)}
     >
       {name}
     </span>
@@ -440,7 +445,7 @@ function Ambient({ view }: { view: BrandView }) {
     >
       <div className="showcase-float glass flex w-full max-w-md flex-col items-center gap-5 rounded-panel border border-line/70 px-8 py-12 text-center shadow-float sm:max-w-lg sm:px-12 sm:py-16">
         {brand ? (
-          <BrandMark brand={brand} className={brand === 'WESTLA' ? 'text-xl sm:text-2xl' : 'text-4xl sm:text-5xl'} />
+          <BrandMark brand={brand} large className={brand === 'WESTLA' ? 'text-xl sm:text-2xl' : 'text-4xl sm:text-5xl'} />
         ) : (
           <span translate="no" className="font-wordmark pl-[0.2em] text-2xl text-ink sm:text-3xl">
             INDFURN

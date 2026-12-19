@@ -54,7 +54,7 @@ export async function POST(req: Request) {
   const token = parsed.data.token.toLowerCase();
   const eventType = parsed.data.event;
   const resolved = await resolvePublicStaffCard(token).catch(() => null);
-  if (!resolved || !resolved.profileId) {
+  if (!resolved) {
     return NextResponse.json({ ok: false }, { status: 404, headers: NO_STORE });
   }
 
@@ -70,10 +70,10 @@ export async function POST(req: Request) {
   }
 
   const cookieList = (await cookies()).getAll().map(({ name, value }) => ({ name, value }));
-  const profileId = resolved.profileId;
+  const cardToken = resolved.token;
   after(async () => {
     await recordStaffCardScan({
-      profileId,
+      token: cardToken,
       card: resolved.card,
       eventType,
       meta,

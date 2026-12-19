@@ -5,6 +5,7 @@ import type { CardQr, CardQrEmblem } from '@/lib/qr/card-qr';
 import { entityOf } from '@/lib/entities';
 import { getQrBaseUrl } from '@/lib/qr/base-url';
 import { monogram } from '@/lib/qr/monogram';
+import { fetchImageBlob } from '@/lib/images/cors-fetch';
 
 /** Code 128 barcode of the Staff ID only (no name, no phone): what the card's 1D barcode holds. */
 export async function barcodeDataUrl(code: string, opts: { height?: number; width?: number } = {}): Promise<string> {
@@ -95,7 +96,7 @@ export function cardQrDataUrl(card: StaffCard): Promise<string> {
 /** The portrait cropped to 4:5 as JPEG (jsPDF cannot embed WebP everywhere). Null when it cannot be loaded. */
 async function portraitDataUrl(url: string): Promise<string | null> {
   try {
-    const bitmap = await createImageBitmap(await (await fetch(url)).blob());
+    const bitmap = await createImageBitmap(await fetchImageBlob(url));
     const canvas = document.createElement('canvas');
     canvas.width = 320;
     canvas.height = 400;

@@ -12,6 +12,7 @@ import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import type { ActionResult } from '@/lib/utils';
 import { GST_RATES, productChangesSchema, type ProductChangesInput } from '@/lib/validation/product';
 import { approveSubmission, approveUpdateRequest, rejectSubmission, rejectUpdateRequest, requestSubmissionChanges } from '../admin/products/actions';
+import { marginWarning } from '../admin/products/price-warning';
 
 type Props = {
   /** The figures as they would be published (for a change request: what was asked for). */
@@ -119,6 +120,9 @@ export function DecisionPanel(props: Props) {
               </Select>
             </Field>
           </div>
+          <p role="status" className="text-[13px] text-danger empty:hidden">
+            {marginWarning(values.mrp === '' ? undefined : Number(values.mrp), values.dp === '' ? undefined : Number(values.dp), Number(values.gst))}
+          </p>
           {isProduct ? (
             <Field label="Description" htmlFor="fix-description">
               <Textarea id="fix-description" rows={3} maxLength={4000} value={values.description} onChange={set('description')} />

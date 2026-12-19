@@ -4,6 +4,7 @@ import { BrandThemeSync } from '@/components/brand-theme-sync';
 import { PageBackLink } from '@/components/page-back-link';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
 import { canAccess } from '@/lib/auth/permissions';
+import { refuseShowroom } from '@/lib/auth/session';
 import { getCompareProducts, getViewer } from '@/lib/catalogue';
 import { CompareView } from './compare-view';
 
@@ -14,6 +15,8 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
   const [sp, viewer] = await Promise.all([searchParams, getViewer()]);
   if (!viewer) redirect('/login');
   if (!canAccess(viewer.profile, 'view_catalogue')) redirect('/?denied=1');
+  // A showroom tool (shortlist compare): closed to Digital Marketing and the INDFURN Team like the shortlist itself (QA P1-7).
+  refuseShowroom(viewer.profile);
 
   const urlIds = [...new Set((sp.ids ?? '').split(',').map((s) => s.trim()).filter((s) => /^[0-9a-f-]{36}$/i.test(s)))].slice(0, 3);
   const products = urlIds.length ? await getCompareProducts(viewer, urlIds) : [];

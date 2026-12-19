@@ -1,6 +1,7 @@
 'use server';
 
 import { getBrandView } from '@/lib/catalogue';
+import { isShowroomClosed } from '@/lib/auth/permissions';
 import { authorizePermission } from '@/lib/auth/session';
 import { getShowcase } from '@/lib/kiosk';
 import type { ShowcasePayload } from '@/lib/kiosk-shared';
@@ -14,6 +15,8 @@ import type { ShowcasePayload } from '@/lib/kiosk-shared';
 export async function loadShowcase(): Promise<{ ok: true; data: ShowcasePayload } | { ok: false; error: string }> {
   const auth = await authorizePermission('view_catalogue');
   if (!auth.ok) return auth;
+  // The showcase is a showroom surface: Digital Marketing and the INDFURN Team have none (QA P1-7).
+  if (isShowroomClosed(auth.profile)) return { ok: false, error: 'The showcase is not part of your account.' };
   try {
     return { ok: true, data: await getShowcase(await getBrandView()) };
   } catch (e) {

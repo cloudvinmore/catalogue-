@@ -188,7 +188,8 @@ export async function getProductForMedia(id: string): Promise<MediaProduct | nul
 
 /**
  * get_product_submission (039): everything about one product, for the submission and change-request forms. Since 042 the
- * price fields of a live product are null for a person without manage_products.
+ * price fields of a live product are null for a person without manage_products; since 054 also any product whose prices
+ * that person did not type themselves (`products.prices_set_by`), GST rate included.
  */
 export type ProductSubmission = Pick<
   ProductRow,
@@ -196,7 +197,10 @@ export type ProductSubmission = Pick<
 > & {
   mrp_price: number | null;
   dp_price: number | null;
-  gst_rate: number;
+  /** Null where prices are hidden (054). */
+  gst_rate: number | null;
+  /** (054) false = the prices are not this caller's to see; the form must not be filled from the blanks. Missing = true (pre-054). */
+  prices_visible?: boolean;
   variants: (Pick<VariantRow, 'id' | 'variant_sku' | 'color_name' | 'color_hex' | 'images' | 'is_hero' | 'is_active'> & { price_delta: number | null })[];
 };
 

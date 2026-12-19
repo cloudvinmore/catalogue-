@@ -11,7 +11,7 @@ import { useShortlist } from '@/components/shortlist';
 import type { CompareProduct } from '@/lib/catalogue-shared';
 import { MAX_COMPARE } from '@/lib/shortlist-storage';
 import { formatINR, gstBasisLabel } from '@/lib/money';
-import { SPEC_FIELDS, specLabel, specRows as productSpecRows } from '@/lib/specs';
+import { SPEC_FIELDS, shownSpecRows, specLabel, specRows as productSpecRows } from '@/lib/specs';
 import { cn } from '@/lib/utils';
 
 export function CompareView({
@@ -65,7 +65,9 @@ export function CompareView({
   // Build aligned specification rows: core SPEC_FIELDS first, then any custom detail keys sorted A–Z.
   const structuredKeys = new Set<string>(SPEC_FIELDS.map((f) => f.key));
   // Read each product the way its own page does, so the stock defaults and older keys show the same here.
-  const shown = new Map(products.map((p) => [p.id, new Map(productSpecRows(p.specs).map((r) => [r.key, r.value]))]));
+  // A product still being written up shows only its availability, never the stock warranty / manufacturer lines (QA P1-11).
+  const rowsFor = (p: (typeof products)[number]) => (p.detailed ? productSpecRows(p.specs) : shownSpecRows(p.specs).rows);
+  const shown = new Map(products.map((p) => [p.id, new Map(rowsFor(p).map((r) => [r.key, r.value]))]));
   const extraKeys = [...new Set(products.flatMap((p) => [...shown.get(p.id)!.keys()].filter((k) => !structuredKeys.has(k))))].sort((a, b) =>
     specLabel(a).localeCompare(specLabel(b), 'en', { sensitivity: 'base' }),
   );

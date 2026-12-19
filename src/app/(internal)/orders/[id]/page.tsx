@@ -96,7 +96,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           {order.status === 'DRAFT' ? (
             <>
               <EditableLines orderId={order.id} items={order.items} gstInclusive={order.totals.gstInclusive} />
-              <DraftActions orderId={order.id} hasItems={order.items.length > 0} isB2B={b2b} />
+              <DraftActions orderId={order.id} hasItems={order.items.length > 0} isB2B={b2b} blockedLines={order.items.filter((l) => l.outOfStock).length} />
             </>
           ) : (
             <>
@@ -123,7 +123,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                       )}
                     </p>
                   ) : null}
-                  <ShareButtons orderId={order.id} docNumber={order.docNumber} kind={kind} customerName={c.name} whatsapp={c.whatsapp ?? c.mobile} total={order.totals.grandTotal} balance={kind === 'PI' ? order.advance.balance : undefined} />
+                  <ShareButtons orderId={order.id} version={`${order.updatedAt}|${order.notes ?? ''}`} docNumber={order.docNumber} kind={kind} customerName={c.name} whatsapp={c.whatsapp ?? c.mobile} total={order.totals.grandTotal} balance={kind === 'PI' ? order.advance.balance : undefined} />
                   {qrItems.length ? (
                     <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
                       <ProductQrPrint items={qrItems} fileStem={order.docNumber} />

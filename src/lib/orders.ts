@@ -211,6 +211,21 @@ function assertWithinCap(cap: number | null, next: Discount, previous?: Discount
   throw new OrderError(`The most you can discount is ${formatPct(cap)}. Ask your manager or the owner for anything above that.`, 403);
 }
 
+/**
+ * Which of these products cannot be quoted now: out of stock, switched off, unpublished or gone (054, P1-4). Reads the
+ * price-free view, so it works for MRP-only staff too. Postgres repeats it (order_items_zz_discount_cap, finalize_quotation).
+ */
+async function unorderableProducts(supabase: Sb, productIds: (string | null)[]): Promise<Set<string>> {
+  const ids = [...new Set(productIds.filter((p): p is string => Boolean(p)))];
+  const live = new Map<string, boolean>();
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await supabase.from('products_public').select('id, is_active, availability:specs->>availability').in('id', ids.slice(i, i + 100));
+    if (error) throw dbFail(error);
+    for (const r of (data ?? []) as Row[]) live.set(r.id as string, r.is_active === true && !isOutOfStock(r.availability));
+  }
+  return new Set(ids.filter((id) => live.get(id) !== true));
+}
+
 const storedDiscount = (r: Row): Discount => ({ base: num(r.base_unit_price), type: (r.discount_type as DiscountType | null) ?? null, value: num(r.discount_value) });
 
 /* ----------------------------------------------------------------------------- add / edit lines */
@@ -280,7 +295,7 @@ export async function addItemToDraft(viewer: Viewer, raw: AddItemInput): Promise
     requested_qty: input.qty,
     base_unit_price: base,
     discount_type: input.discount_value > 0 ? discountType : null,
-    discount_value: input.discount_value,
+    discount_value: discountType ? input.discount_value : 0,
     net_unit_price: fig.netUnit,
     gst_rate: num(p.gst_rate),
     line_total: fig.lineTotal,
@@ -406,10 +421,11 @@ export async function repriceDraftOrder(profile: SessionProfile, orderId: string
   if (!rates) throw new OrderError('Could not read the latest prices. Try again.', 500);
 
   const cap = await discountLimit(profile);
+  const blocked = await unorderableProducts(supabase, rows.map((r) => r.productId));
   let updated = 0;
   let unavailable = 0;
   for (const line of rows) {
-    const rate = rateFor(line, tier, rates);
+    const rate = line.productId && blocked.has(line.productId) ? null : rateFor(line, tier, rates);
     if (rate === null) {
       unavailable++;
       continue;
@@ -510,6 +526,11 @@ export async function loadOrder(id: string): Promise<OrderView | null> {
       lineTotal: num(i.line_total),
     };
   });
+  // (054) a draft says which lines can no longer be quoted, so the screen can offer Remove before Create quotation
+  if (status === 'DRAFT' && lines.length) {
+    const blocked = await unorderableProducts(supabase, lines.map((l) => l.productId)).catch(() => new Set<string>());
+    for (const l of lines) if (!l.productId || blocked.has(l.productId)) l.outOfStock = true;
+  }
 
   const gstType = order.gst_type as GstType;
   const counted = lines.filter((l) => l.qty > 0);
@@ -667,8 +688,12 @@ export async function runOrderOp(profile: SessionProfile, orderId: string, op: O
   switch (op.op) {
     case 'update_item': {
       if (!steps.canEdit) throw new OrderError('Items can only be changed while the order is a draft.', 409);
-      const { data: item } = await supabase.from('order_items').select('id, base_unit_price, discount_type, discount_value, gst_rate').eq('id', op.item_id).eq('order_id', orderId).maybeSingle();
+      const { data: item } = await supabase.from('order_items').select('id, product_id, requested_qty, base_unit_price, discount_type, discount_value, gst_rate').eq('id', op.item_id).eq('order_id', orderId).maybeSingle();
       if (!item) throw new OrderError('Item not found.', 404);
+      // an out-of-stock line may come down or go, never up
+      if (op.qty > Number(item.requested_qty) && (!item.product_id || (await unorderableProducts(supabase, [item.product_id as string])).size)) {
+        throw new OrderError(OUT_OF_STOCK_QUOTE, 409);
+      }
       const type = (op.discount_type ?? null) as DiscountType | null;
       const dErr = discountError(num(item.base_unit_price), type, op.discount_value);
       if (dErr) throw new OrderError(dErr, 400);
@@ -678,7 +703,7 @@ export async function runOrderOp(profile: SessionProfile, orderId: string, op: O
       const fig = lineFigures({ base: num(item.base_unit_price), qty: op.qty, discountType: type, discountValue: op.discount_value, gstRate: num(item.gst_rate), gstInclusive: isGstInclusiveTier(order.tier) });
       const { error } = await supabase
         .from('order_items')
-        .update({ requested_qty: op.qty, discount_type: op.discount_value > 0 ? type : null, discount_value: op.discount_value, net_unit_price: fig.netUnit, line_total: fig.lineTotal })
+        .update({ requested_qty: op.qty, discount_type: op.discount_value > 0 ? type : null, discount_value: type ? op.discount_value : 0, net_unit_price: fig.netUnit, line_total: fig.lineTotal })
         .eq('id', op.item_id);
       if (error) throw dbFail(error);
       await recalcOrder(supabase, orderId);
@@ -706,6 +731,13 @@ export async function runOrderOp(profile: SessionProfile, orderId: string, op: O
     }
     case 'quote': {
       if (!steps.canQuote) throw new OrderError('Only a draft can become a quotation.', 409);
+      const { data: lines, error: linesError } = await supabase.from('order_items').select('product_id, name_snapshot').eq('order_id', orderId);
+      if (linesError) throw dbFail(linesError);
+      const blocked = await unorderableProducts(supabase, ((lines ?? []) as Row[]).map((l) => l.product_id as string | null));
+      const stuck = ((lines ?? []) as Row[]).filter((l) => !l.product_id || blocked.has(l.product_id as string));
+      if (stuck.length) {
+        throw new OrderError(`${stuck.map((l) => l.name_snapshot as string).join(', ')} ${stuck.length === 1 ? 'is' : 'are'} out of stock or no longer in the catalogue. Remove ${stuck.length === 1 ? 'it' : 'them'} before creating the quotation.`, 409);
+      }
       await recalcOrder(supabase, orderId);
       const { data, error } = await supabase.rpc('finalize_quotation', { p_order: orderId });
       if (error) throw dbFail(error);
@@ -724,7 +756,11 @@ export async function runOrderOp(profile: SessionProfile, orderId: string, op: O
       if (error) throw dbFail(error);
       const newId = data as unknown as string;
       await recalcOrder(supabase, newId);
-      return { id: newId };
+      // The revision keeps every line (so it can be edited); an out-of-stock one must be removed before it is quoted again.
+      const { data: copied } = await supabase.from('order_items').select('product_id').eq('order_id', newId);
+      const blocked = await unorderableProducts(supabase, ((copied ?? []) as Row[]).map((l) => l.product_id as string | null));
+      const stuck = ((copied ?? []) as Row[]).filter((l) => !l.product_id || blocked.has(l.product_id as string)).length;
+      return stuck ? { id: newId, message: `${stuck} item${stuck === 1 ? ' is' : 's are'} now out of stock. Remove ${stuck === 1 ? 'it' : 'them'} before quoting.` } : { id: newId };
     }
     case 'cancel': {
       if (!steps.canCancel) throw new OrderError('This order can no longer be cancelled.', 409);

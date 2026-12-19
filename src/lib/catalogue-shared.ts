@@ -37,6 +37,11 @@ export function parseBrand(value: unknown): Brand | null {
   return BRAND_ALIASES[aliasKey(value)] ?? null;
 }
 
+/** The lower-case address word for a brand (`?brand=vesla`): never the stored enum name. `parseBrand` reads both back. */
+export function brandSlug(brand: Brand): string {
+  return brand === 'WESTLA' ? 'vesla' : brand === 'WONDERWOOD' ? 'wonderwud' : 'general';
+}
+
 /** Display name for a stored (or typed) brand. Unknown text is returned unchanged rather than hidden. */
 export function formatBrandLabel(brand: Brand | string | null | undefined): string {
   const parsed = parseBrand(brand);
@@ -317,6 +322,8 @@ export type CompareProduct = {
   heroUrl: string | null;
   swatches: Swatch[];
   specs: Record<string, string>;
+  /** True once the product records real details (`hasDetailedSpecs`); otherwise only its availability is shown. */
+  detailed: boolean;
   gst_rate?: number;
   price?: Price;
 };

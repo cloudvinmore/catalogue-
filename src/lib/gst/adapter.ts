@@ -48,12 +48,13 @@ function filingState(rtn: 'GSTR1' | 'GSTR3B', retPeriod: string, filedOn: string
   if (!filedOn) return 'MISSED';
   const m = /^(\d{2})(\d{4})$/.exec(retPeriod);
   const [d, mo, y] = filedOn.split(/[-/]/).map(Number);
-  if (!m || !d || !mo || !y) return 'ON_TIME';
+  // a filing date that cannot be read is not evidence either way (QA P1-16)
+  if (!m || !d || !mo || !y) return 'UNKNOWN';
   const due = Date.UTC(Number(m[2]), Number(m[1]), dueDay(rtn)); // month index = return month => next calendar month
   return Date.UTC(y, mo - 1, d) <= due ? 'ON_TIME' : 'LATE';
 }
 
-async function fetchSandbox(gstin: string): Promise<GstProfile> {
+async function fetchSandbox(gstin: string, retried = false): Promise<GstProfile> {
   const base = (process.env.GST_API_BASE_URL ?? 'https://api.sandbox.co.in').replace(/\/+$/, '');
   const key = process.env.GST_API_KEY;
   const secret = process.env.GST_API_SECRET;
@@ -64,6 +65,11 @@ async function fetchSandbox(gstin: string): Promise<GstProfile> {
   const searchRes = await fetch(`${base}/gst/compliance/public/gstin/search`, { method: 'POST', headers, body: JSON.stringify({ gstin }), signal: AbortSignal.timeout(20_000) });
   const search = (await searchRes.json().catch(() => ({}))) as SandboxEnvelope<Record<string, unknown>>;
   const info = unwrap(search);
+  // an expired or revoked sign-in: forget the held token and sign in once more
+  if ((searchRes.status === 401 || searchRes.status === 403) && !retried) {
+    token = null;
+    return fetchSandbox(gstin, true);
+  }
   if (!searchRes.ok || !info) throw new GstProviderError(searchRes.status === 404 ? 'No GST registration found for this GSTIN.' : 'GST provider could not look up this GSTIN.');
 
   const stsRaw = String(info.sts ?? '').toLowerCase();
@@ -77,7 +83,10 @@ async function fetchSandbox(gstin: string): Promise<GstProfile> {
   const filed = new Map<string, string | undefined>(); // `${rtn}:${MMYYYY}` -> filed-on date
   for (const fy of fys) {
     const res = await fetch(`${base}/gst/compliance/public/gstrs/track?gstin=${gstin}&financial_year=${fy}`, { headers, signal: AbortSignal.timeout(20_000) });
-    if (!res.ok) continue;
+    // A year that did not load would read as 12 missed returns and be cached as High risk for 30 days: give up instead,
+    // nothing is rated or saved, and the next lookup asks again (QA P1-16).
+    if (res.status === 401 || res.status === 403) token = null;
+    if (!res.ok) throw new GstProviderError('GST returns could not be read right now. Try again in a few minutes.');
     const body = (await res.json().catch(() => ({}))) as SandboxEnvelope<{ EFiledlist?: { rtntype?: string; ret_prd?: string; dof?: string; status?: string }[] }>;
     for (const e of unwrap(body)?.EFiledlist ?? []) {
       if ((e.rtntype === 'GSTR1' || e.rtntype === 'GSTR3B') && e.ret_prd && /filed/i.test(e.status ?? 'Filed')) filed.set(`${e.rtntype}:${e.ret_prd}`, e.dof);

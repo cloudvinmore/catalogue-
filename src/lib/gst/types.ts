@@ -2,7 +2,8 @@
 
 export type GstHealth = 'HEALTHY' | 'CAUTION' | 'HIGH_RISK';
 export type GstStatus = 'Active' | 'Cancelled' | 'Suspended' | 'Inactive';
-export type FilingState = 'ON_TIME' | 'LATE' | 'MISSED';
+/** UNKNOWN: filed, but the filing date could not be read (counts neither for nor against). */
+export type FilingState = 'ON_TIME' | 'LATE' | 'MISSED' | 'UNKNOWN';
 
 /** One month of returns, oldest first. `period` is YYYY-MM (the return period, not the filing date). */
 export type MonthFiling = { period: string; gstr1: FilingState; gstr3b: FilingState };
@@ -51,7 +52,8 @@ export function rateGstHealth(status: GstStatus, filings: MonthFiling[]): GstHea
     longest = Math.max(longest, run);
   }
   if (longest >= 3) return 'HIGH_RISK';
-  const problems = filings.reduce((n, f) => n + (f.gstr1 !== 'ON_TIME' ? 1 : 0) + (f.gstr3b !== 'ON_TIME' ? 1 : 0), 0);
+  const bad = (s: FilingState) => s === 'LATE' || s === 'MISSED';
+  const problems = filings.reduce((n, f) => n + (bad(f.gstr1) ? 1 : 0) + (bad(f.gstr3b) ? 1 : 0), 0);
   const recentMissed = filings.slice(-3).some((f) => f.gstr1 === 'MISSED' || f.gstr3b === 'MISSED');
   if (problems >= 2 || recentMissed) return 'CAUTION';
   return 'HEALTHY';

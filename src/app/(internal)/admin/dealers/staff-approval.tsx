@@ -1,9 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
 import { MessageCircle, Phone } from 'lucide-react';
 import { ConfirmButton } from '@/components/confirm-button';
 import { CopyButton } from '@/components/copy-button';
+import { refreshPendingCounts } from '@/components/pending-count';
 import { buttonVariants } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { approvalMessage } from '@/lib/dealer/messages';
@@ -71,17 +73,24 @@ export function DealerNotice({ message }: { message: DealerMessage }) {
 
 /** Approve or reject one team login, each on a second tap. `notify` receives the outcome, with the message for them. */
 export function useStaffDecision(notify: (message: DealerMessage) => void) {
+  const router = useRouter();
   const [busy, start] = useTransition();
+  // Decided logins leave the list at once; the refreshed page then agrees.
+  const [decided, setDecided] = useState<ReadonlySet<string>>(() => new Set());
   const decide = ({ firm, member }: PendingDealerStaff, decision: 'APPROVE' | 'REJECT') =>
     start(async () => {
       notify(null);
       const res = await decideDealerStaff(member.id, decision).catch(() => ({ ok: false as const, error: 'No connection. Check the network and try again.' }));
       if (!res.ok) return notify({ tone: 'error', text: res.error });
+      setDecided((prev) => new Set(prev).add(member.id));
+      refreshPendingCounts();
+      router.refresh();
       if (decision === 'REJECT') return notify({ tone: 'ok', text: `${member.name} was rejected.` });
       const message = approvalMessage({ name: member.name, firm: firm.firm, partnerId: member.code, link: signInLink(), team: true });
       notify({ tone: 'ok', text: `${member.name} is approved.`, partnerId: member.code, ...(member.mobile ? { whatsapp: whatsappLink(member.mobile, message) } : {}) });
     });
-  return { busy, decide };
+  const open = (people: PendingDealerStaff[]) => people.filter((p) => !decided.has(p.member.id));
+  return { busy, decide, open };
 }
 
 function Call({ mobile, label }: { mobile: string; label: string }) {

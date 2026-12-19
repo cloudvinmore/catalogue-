@@ -35,9 +35,11 @@ type Current = {
 };
 
 /** The sender's side: since 042 a person who may not price holds no current figures (null). */
-type SenderCurrent = Omit<Current, 'mrp_price' | 'dp_price' | 'variants'> & {
+type SenderCurrent = Omit<Current, 'mrp_price' | 'dp_price' | 'gst_rate' | 'variants'> & {
   mrp_price: number | string | null;
   dp_price: number | string | null;
+  /** Null where the GST rate is hidden too (a media-only sender): then only a rate picked in the form is a change. */
+  gst_rate: number | string | null;
   variants: { id: string; price_delta: number | string | null }[];
 };
 
@@ -74,7 +76,7 @@ export function changedFields(current: SenderCurrent, edited: Edited): ProductCh
   if (!same(sorted(flat(specs)), sorted(flat(specsFromJson(current.specs))))) out.specs = specs;
   if (asks(edited.mrp_price, current.mrp_price)) out.mrp_price = edited.mrp_price;
   if (asks(edited.dp_price, current.dp_price)) out.dp_price = edited.dp_price;
-  if (edited.gst_rate !== Number(current.gst_rate)) out.gst_rate = edited.gst_rate;
+  if (asks(edited.gst_rate, current.gst_rate)) out.gst_rate = edited.gst_rate;
   const deltas = current.variants.flatMap((v) => {
     const next = edited.deltas[v.id];
     return asks(next, v.price_delta) ? [{ variant_id: v.id, price_delta: next }] : [];

@@ -129,6 +129,11 @@ export default async function PendingProductPage({
   if (!own) {
     return page(<p className="text-sm text-muted">{status === 'REJECTED' ? 'A rejected product cannot be sent again.' : 'Someone else sent this one. They and the Manager can change it.'}</p>);
   }
+  // (054) Someone else typed these prices (a Manager priced it, or it was theirs): the form would start blank and a resubmit
+  // would send GST 0 and colour deltas 0, so it is not offered.
+  if (own.prices_visible === false) {
+    return page(<p className="text-sm text-muted">A Manager set the prices on this product. Ask them to send it on.</p>);
+  }
   const price = (n: number | null) => (Number(n) > 0 ? Number(n) : Number.NaN);
   const initial: ProductInput = {
     id: own.id,

@@ -35,7 +35,9 @@ export async function GET() {
     headers: {
       'Content-Type': 'application/manifest+json; charset=utf-8',
       'X-Robots-Tag': 'noindex, nofollow',
-      'Cache-Control': 'public, max-age=300',
+      // the answer depends on the device cookie (404 on a shared tablet): never a shared cache
+      'Cache-Control': 'private, max-age=300',
+      Vary: 'Cookie',
     },
   });
 }

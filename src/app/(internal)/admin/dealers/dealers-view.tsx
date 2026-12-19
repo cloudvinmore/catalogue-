@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { refreshPendingCounts } from '@/components/pending-count';
 import { Loader2, MessageCircle, Plus, Store } from 'lucide-react';
 import { ConfirmButton } from '@/components/confirm-button';
 import { Disclosure } from '@/components/ui/disclosure';
@@ -55,7 +57,16 @@ const priceFact = (d: DealerRecord) => {
 };
 
 export function DealersView({ overview, isOwner, enquiries }: { overview: DealerOverview; isOwner: boolean; enquiries: Record<string, DealerEnquiryRow[]> }) {
-  const { dealers, salespeople, blocks } = overview;
+  const { salespeople, blocks } = overview;
+  const router = useRouter();
+  // A firm approved or rejected here leaves Pending at once (the refreshed list then has its new status).
+  const [decided, setDecided] = useState<ReadonlySet<string>>(() => new Set());
+  const dealers = overview.dealers.filter((d) => !(d.status === 'PENDING' && decided.has(d.id)));
+  const settled = (orgId?: string) => {
+    if (orgId) setDecided((prev) => new Set(prev).add(orgId));
+    refreshPendingCounts();
+    router.refresh();
+  };
   const [filter, setFilter] = useState<string>(DEALER_STATUS_LABEL.PENDING);
   const [msg, setMsg] = useState<DealerMessage>(null);
   const team = useStaffDecision(setMsg);
@@ -68,19 +79,22 @@ export function DealersView({ overview, isOwner, enquiries }: { overview: Dealer
 
   // Team logins waiting for INDFURN belong to trading firms; they are listed under Pending with the new registrations.
   // The same rule as pendingStaff() in lib/dealer/requests.ts (server only).
-  const waiting: PendingDealerStaff[] = dealers
-    .filter((d) => d.status === 'ACTIVE')
-    .flatMap((firm) => (firm.staff ?? []).filter((s) => s.approval_status === 'PENDING' && s.is_active).map((member) => ({ firm, member })));
+  const waiting: PendingDealerStaff[] = team.open(
+    dealers
+      .filter((d) => d.status === 'ACTIVE')
+      .flatMap((firm) => (firm.staff ?? []).filter((s) => s.approval_status === 'PENDING' && s.is_active).map((member) => ({ firm, member }))),
+  );
   const onPending = filter === DEALER_STATUS_LABEL.PENDING;
   const counts = Object.fromEntries(DEALER_STATUSES.map((s) => [DEALER_STATUS_LABEL[s], dealers.filter((d) => d.status === s).length]));
   counts[DEALER_STATUS_LABEL.PENDING] += waiting.length;
   const shown = dealers.filter((d) => DEALER_STATUS_LABEL[d.status] === filter);
 
-  const run = (action: () => Promise<ActionResult>, done: string) =>
+  const run = (action: () => Promise<ActionResult>, done: string, decidedOrg?: string) =>
     start(async () => {
       setMsg(null);
       const res = await action().catch(() => OFFLINE);
       setMsg(res.ok ? { tone: 'ok', text: done } : { tone: 'error', text: res.error });
+      if (res.ok) settled(decidedOrg);
     });
 
   const newCode = (d: DealerRecord, profileId = d.owner!.id, mobile = d.mobile) =>
@@ -173,7 +187,7 @@ export function DealersView({ overview, isOwner, enquiries }: { overview: Dealer
                             <Button size="sm" disabled={busy} onClick={() => setApproving(d)}>
                               Approve
                             </Button>
-                            <ConfirmButton size="sm" variant="outline" disabled={busy} confirmLabel="Tap again to reject" onConfirm={() => run(() => decideDealer({ approve: false, orgId: d.id }), `${d.firm} was rejected.`)}>
+                            <ConfirmButton size="sm" variant="outline" disabled={busy} confirmLabel="Tap again to reject" onConfirm={() => run(() => decideDealer({ approve: false, orgId: d.id }), `${d.firm} was rejected.`, d.id)}>
                               Reject
                             </ConfirmButton>
                           </>
@@ -311,6 +325,7 @@ export function DealersView({ overview, isOwner, enquiries }: { overview: Dealer
             onDone={() => {
               setMsg({ tone: 'ok', text: `Salesperson saved for ${assigning.firm}.` });
               setAssigning(null);
+              settled();
             }}
           />
         ) : null}
@@ -325,6 +340,7 @@ export function DealersView({ overview, isOwner, enquiries }: { overview: Dealer
             onDone={() => {
               setMsg(firmApproved(approving));
               setApproving(null);
+              settled(approving.id);
             }}
           />
         ) : null}
@@ -338,6 +354,7 @@ export function DealersView({ overview, isOwner, enquiries }: { overview: Dealer
             onDone={() => {
               setMsg({ tone: 'ok', text: `Prices saved for ${pricingFor.firm}.` });
               setPricingFor(null);
+              settled();
             }}
           />
         ) : null}

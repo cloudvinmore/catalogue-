@@ -651,6 +651,8 @@ function planUpdate(sheet: SheetProduct, ex: ExistingProduct, taken: Taken, base
   const touched: UpsertVariant[] = [];
   let heroId: string | null = null;
   let newHero: UpsertVariant | null = null;
+  // Two new colours whose made-up SKUs come out the same ("Dark Walnut" / "Dark-Walnut") would overwrite each other (QA P1-18).
+  const seen = new Set<string>();
   for (const v of sheet.variants) {
     const match = findColour(ex.variants, v);
     if (match) {
@@ -696,6 +698,8 @@ function planUpdate(sheet: SheetProduct, ex: ExistingProduct, taken: Taken, base
       const owner = taken.get(sku);
       if (owner && owner !== ex.id) return fail(`Colour SKU ${sku} is already used by another product.`);
       if (ex.variants.some((c) => c.variant_sku.toUpperCase() === sku)) return fail(`Colour SKU ${sku} already belongs to another colour of this product. Name that colour instead.`);
+      if (seen.has(sku)) return fail(`Colour SKU ${sku} appears twice. Give each colour its own variant_sku.`);
+      seen.add(sku);
       const delta = v.price_delta ?? 0;
       if (Math.min(next.dp, next.mrp) + delta <= 0) return fail(`${v.color_name}: the colour price change brings a price to zero or below.`);
       const row: UpsertVariant = { variant_sku: sku, color_name: v.color_name, color_hex: v.color_hex ?? null, price_delta: delta, images: [], is_hero: false, is_active: true };

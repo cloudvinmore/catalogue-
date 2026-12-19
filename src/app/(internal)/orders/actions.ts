@@ -41,7 +41,7 @@ export async function searchOrders(form: FormData): Promise<void> {
  * database tier triggers check it again. Discounts are not copied (they were agreed for that deal). Starts a PHONE visit
  * for the customer, so the draft opens straight after.
  */
-export async function repeatOrderToDraft(orderId: string): Promise<ActionResult<{ redirect: string; added: number; skipped: number }>> {
+export async function repeatOrderToDraft(orderId: string): Promise<ActionResult<{ redirect: string; added: number; skipped: number; already: number }>> {
   const auth = await authorizePermission('create_orders');
   if (!auth.ok) return auth;
   if (!canAccess(auth.profile, 'manage_customers')) return { ok: false, error: 'Your account cannot start customer visits.' };
@@ -61,6 +61,16 @@ export async function repeatOrderToDraft(orderId: string): Promise<ActionResult<
   if (!customer) return { ok: false, error: 'Customer not found.' };
   const lines = ((items ?? []) as { product_id: string | null; variant_id: string | null; requested_qty: number }[]).filter((l) => l.product_id && l.variant_id);
   if (!lines.length) return { ok: false, error: 'That order has no products that can be repeated.' };
+  // (054) What can still be ordered is known before anything changes: no visit is switched for an order that cannot repeat.
+  const [{ data: liveProducts, error: liveError }, { data: liveVariants }] = await Promise.all([
+    supabase.from('products_public').select('id, is_active, availability:specs->>availability').in('id', [...new Set(lines.map((l) => l.product_id!))]),
+    supabase.from('product_variants_public').select('id').in('id', [...new Set(lines.map((l) => l.variant_id!))]),
+  ]);
+  if (liveError) return { ok: false, error: 'Could not check stock. Try again.' };
+  const orderable = new Set(((liveProducts ?? []) as { id: string; is_active: boolean; availability: string | null }[]).filter((p) => p.is_active && !isOutOfStock(p.availability)).map((p) => p.id));
+  const liveColours = new Set(((liveVariants ?? []) as { id: string }[]).map((v) => v.id));
+  const repeatable = lines.filter((l) => orderable.has(l.product_id!) && liveColours.has(l.variant_id!));
+  if (!repeatable.length) return { ok: false, error: 'None of those products can be ordered today.' };
 
   const segment = customer.segment as Segment;
   const usual: SessionBrand = (customer.default_brand_view as SessionBrand | null) ?? 'BOTH'; // the catalogue last chosen for them
@@ -86,9 +96,17 @@ export async function repeatOrderToDraft(orderId: string): Promise<ActionResult<
   };
 
   let draftId = (await findOpenDraft(supabase, customer.id))?.id ?? null;
+  // A colour already on the open draft keeps its negotiated quantity and discount: adding it again would overwrite them.
+  const { data: onDraftRows } = draftId ? await supabase.from('order_items').select('variant_id').eq('order_id', draftId) : { data: [] };
+  const onDraft = new Set(((onDraftRows ?? []) as { variant_id: string | null }[]).map((r) => r.variant_id));
   let added = 0;
-  let skipped = 0;
-  for (const l of lines) {
+  let skipped = lines.length - repeatable.length;
+  let already = 0;
+  for (const l of repeatable) {
+    if (onDraft.has(l.variant_id)) {
+      already++;
+      continue;
+    }
     try {
       const r = await addItemToDraft(asCustomer, { product_id: l.product_id!, variant_id: l.variant_id!, qty: l.requested_qty, discount_type: null, discount_value: 0 });
       draftId = r.orderId;
@@ -99,8 +117,8 @@ export async function repeatOrderToDraft(orderId: string): Promise<ActionResult<
     }
   }
   revalidatePath('/', 'layout');
-  if (!draftId || !added) return { ok: false, error: 'None of those products can be ordered today.' };
-  return { ok: true, data: { redirect: `/orders/${draftId}`, added, skipped } };
+  if (!draftId || (!added && !already)) return { ok: false, error: 'None of those products can be ordered today.' };
+  return { ok: true, data: { redirect: `/orders/${draftId}`, added, skipped, already } };
 }
 
 const shortlistQuoteSchema = z.object({
@@ -130,14 +148,25 @@ export async function startQuoteFromShortlist(input: unknown): Promise<ActionRes
   const supabase = await createClient();
   // Products that went out of stock after they were shortlisted (the shortlist lives in the browser): the price-free view says so.
   // If this read fails the quote is not made: addItemToDraft re-checks every line, but a failed read must not look like "in stock".
-  const { data: stockRows, error: stockError } = await supabase
-    .from('products_public')
-    .select('id, availability:specs->>availability')
-    .in('id', items.map((i) => i.productId));
-  if (stockError) return { ok: false, error: 'Could not check stock. Try again.' };
-  const soldOut = new Set(((stockRows ?? []) as { id: string; availability: string | null }[]).filter((p) => isOutOfStock(p.availability)).map((p) => p.id));
+  const [{ data: stockRows, error: stockError }, { data: variantRows, error: variantError }] = await Promise.all([
+    supabase.from('products_public').select('id, is_active, availability:specs->>availability').in('id', items.map((i) => i.productId)),
+    // The price-free view: only the ids of live colours are needed here.
+    supabase
+      .from('product_variants_public')
+      .select('id, product_id, is_hero')
+      .in('product_id', items.map((i) => i.productId))
+      .order('is_hero', { ascending: false })
+      .order('variant_sku', { ascending: true }),
+  ]);
+  if (stockError || variantError) return { ok: false, error: 'Could not check stock. Try again.' };
+  const stock = (stockRows ?? []) as { id: string; is_active: boolean; availability: string | null }[];
+  const soldOut = new Set(stock.filter((p) => isOutOfStock(p.availability)).map((p) => p.id));
+  // (054) switched off or no longer in the catalogue counts as not orderable too, and is known before any visit changes
+  const gone = new Set(items.map((i) => i.productId).filter((id) => !stock.some((p) => p.id === id && p.is_active)));
+  const variants = (variantRows ?? []) as { id: string; product_id: string }[];
+  const quotable = items.filter((i) => !soldOut.has(i.productId) && !gone.has(i.productId) && variants.some((v) => v.product_id === i.productId));
   // Nothing left to quote: refuse before a visit is started for the chosen customer.
-  if (items.every((i) => soldOut.has(i.productId))) return { ok: false, error: OUT_OF_STOCK_QUOTE };
+  if (!quotable.length) return { ok: false, error: items.some((i) => soldOut.has(i.productId)) ? OUT_OF_STOCK_QUOTE : 'None of those products can be ordered today.' };
 
   let customer = viewer.customer;
   if (customerId && customer?.customerId !== customerId) {
@@ -167,14 +196,6 @@ export async function startQuoteFromShortlist(input: unknown): Promise<ActionRes
   }
   if (!customer) return { ok: false, error: 'Choose a customer for the quote.' };
 
-  // The price-free view: only the ids of live colours are needed here.
-  const { data: variantRows } = await supabase
-    .from('product_variants_public')
-    .select('id, product_id, is_hero')
-    .in('product_id', items.map((i) => i.productId))
-    .order('is_hero', { ascending: false })
-    .order('variant_sku', { ascending: true });
-  const variants = (variantRows ?? []) as { id: string; product_id: string }[];
   let draftId = (await findOpenDraft(supabase, customer.customerId))?.id ?? null;
   const { data: lines } = draftId ? await supabase.from('order_items').select('product_id, variant_id').eq('order_id', draftId) : { data: [] };
   const onDraft = (lines ?? []) as { product_id: string | null; variant_id: string | null }[];

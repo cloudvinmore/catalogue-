@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/form';
+import { creditNoteRefProblem } from '@/lib/ops/credit-note';
 import { recordCreditNote } from '../../actions';
 
 /** Accounts enters the credit note's number and nothing else: there is no amount field on purpose (047). */
@@ -16,7 +17,8 @@ export function CreditNoteForm({ complaintId }: { complaintId: string }) {
   function save(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!ref.trim()) return setError('Enter the credit note number.');
+    const problem = creditNoteRefProblem(ref);
+    if (problem) return setError(problem);
     start(async () => {
       const r = await recordCreditNote({ complaintId, reference: ref }).catch(() => ({ ok: false as const, error: 'No connection. Check the network and try again.' }));
       if (!r.ok) return setError(r.error);

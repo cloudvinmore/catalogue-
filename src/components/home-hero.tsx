@@ -6,6 +6,7 @@ import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { BRAND_VIEW_HERO, BRAND_VIEW_LABEL, clampBannerDelay, focalPosition, heroFrameVars, heroShowsWhole, themeForView, type BrandView } from '@/lib/catalogue-shared';
 import type { HeroSlide } from '@/lib/catalogue';
 import { cn } from '@/lib/utils';
+import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
 
 const exploreHref = (view: BrandView) => `/catalogue?brand=${view}`;
 
@@ -61,17 +62,24 @@ export function HomeHero({ view, slides, delayMs = 4500, headroom = 0, ...text }
     >
       <div className="flex flex-col gap-3">
         <Heading id="hero-h" className="flex flex-col gap-3">
-          <span
-            translate="no"
-            className={cn(
-              'leading-[0.95] break-words',
-              wordmark ? 'font-wordmark text-[34px] md:text-[54px] xl:text-[72px]' : 'font-display font-semibold',
-              !wordmark && (text.title ? 'text-[34px] md:text-[56px] xl:text-[72px]' : 'text-[52px] md:text-[76px] xl:text-[104px]'),
-              view === 'WESTLA' && 'tracking-[0.2em] uppercase',
-            )}
-          >
-            {name}
-          </span>
+          {!text.title && hasWordmark(view) ? (
+            // The official wordmark, white (on-primary) on the brand's own panel.
+            <BrandWordmark
+              brand={view}
+              className={view === 'WESTLA' ? '[--wm-h:34px] md:[--wm-h:50px] xl:[--wm-h:68px]' : '[--wm-h:42px] md:[--wm-h:60px] xl:[--wm-h:82px]'}
+            />
+          ) : (
+            <span
+              translate="no"
+              className={cn(
+                'leading-[0.95] break-words',
+                wordmark ? 'font-wordmark text-[34px] md:text-[54px] xl:text-[72px]' : 'font-display font-semibold',
+                !wordmark && (text.title ? 'text-[34px] md:text-[56px] xl:text-[72px]' : 'text-[52px] md:text-[76px] xl:text-[104px]'),
+              )}
+            >
+              {name}
+            </span>
+          )}
           <span className="max-w-md text-[15px] font-medium text-balance md:text-lg">{copy.tagline ?? copy.headline}</span>
         </Heading>
       </div>
@@ -419,7 +427,7 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
           </span>
         ) : null}
         <Heading id="hero-h" translate="no" className="sr-only min-w-0 font-display font-semibold tracking-[-0.01em] text-ink md:not-sr-only md:truncate md:text-[22px] md:leading-none">
-          {name}
+          {!title && hasWordmark(view) ? <BrandWordmark brand={view} height={view === 'WESTLA' ? '17px' : '21px'} /> : name}
           {view === 'BOTH' && !title ? <span className="hidden xl:inline"> Collection</span> : null}
         </Heading>
         {/* Below 1280px this wrapper is `contents`: the bar lays out exactly as if it were not there. */}

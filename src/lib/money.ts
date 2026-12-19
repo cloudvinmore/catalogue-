@@ -100,7 +100,8 @@ const divRound = (num: number, den: number) => Math.floor((num * 2 + den) / (den
 /** The discount rules: percent 0-100, flat rupees 0 up to the base price (per unit). Returns an error message or null. */
 export function discountError(base: number, type: DiscountType | null, value: number): string | null {
   if (!Number.isFinite(value) || value < 0) return 'Discount cannot be negative.';
-  if (!type || value === 0) return null;
+  if (value === 0) return null;
+  if (!type) return 'Choose percent or rupees for the discount.';
   if (type === 'PERCENT' && value > 100) return 'A percentage discount can be at most 100%. Enter a smaller number.';
   if (type === 'FIXED' && paise(value) > paise(base)) return `Discount cannot exceed the item price (${formatRupees(base)}). Enter a smaller amount.`;
   return null;

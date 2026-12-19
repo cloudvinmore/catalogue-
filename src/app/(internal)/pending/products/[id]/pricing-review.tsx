@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import { GST_RATES, productPricingSchema, sendBackSchema } from '@/lib/validation/product';
+import { marginWarning } from '../../../admin/products/price-warning';
 import { deleteProduct, priceAndPublishProduct, sendBackProduct } from '../../../admin/products/actions';
 
 const OFFLINE = 'That did not save. Check the connection and try again.';
@@ -70,15 +71,15 @@ export function PricingReview({ productId, gstRate, hasPhoto }: { productId: str
     <Card>
       <CardHeader>
         <CardTitle>Price</CardTitle>
-        <p className="text-sm text-muted">Without GST, in rupees. Colour price differences can be set later in the product editor.</p>
+        <p className="text-sm text-muted">MRP includes GST; the dealer price has GST added on top. Colour price differences can be set later in the product editor.</p>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <form onSubmit={publish} className="flex flex-col gap-4" noValidate>
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="MRP (₹)" htmlFor="mrp_price" error={errors.mrp_price}>
+            <Field label="MRP ₹ (incl. GST)" htmlFor="mrp_price" error={errors.mrp_price}>
               <Input id="mrp_price" type="number" inputMode="decimal" min="1" step="0.01" autoComplete="off" value={mrp} onChange={(e) => setMrp(e.target.value)} />
             </Field>
-            <Field label="Dealer price (₹)" htmlFor="dp_price" error={errors.dp_price}>
+            <Field label="Dealer price ₹ (+ GST)" htmlFor="dp_price" error={errors.dp_price}>
               <Input id="dp_price" type="number" inputMode="decimal" min="1" step="0.01" autoComplete="off" value={dp} onChange={(e) => setDp(e.target.value)} />
             </Field>
             <Field label="GST rate" htmlFor="gst_rate">
@@ -91,6 +92,9 @@ export function PricingReview({ productId, gstRate, hasPhoto }: { productId: str
               </Select>
             </Field>
           </div>
+          <p role="status" className="text-[13px] text-danger empty:hidden">
+            {marginWarning(mrp === '' ? undefined : Number(mrp), dp === '' ? undefined : Number(dp), Number(gst))}
+          </p>
           {!hasPhoto ? <Alert>There is no photo yet. Saving the price sends this to Graphics, and it goes live when they add one.</Alert> : null}
           {errors.form ? <Alert tone="error">{errors.form}</Alert> : null}
           <div className="flex flex-wrap gap-2">

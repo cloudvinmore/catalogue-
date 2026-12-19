@@ -115,6 +115,17 @@ employee's credential and printed card) and nowhere else: top bar (15px at
 `0.14em` under 440px), both sign-in doors, the public and `/account` ID card masthead, and the printed staff card (drawn as a
 picture, since jsPDF has only built-in fonts). Never for headings, labels, prices, VESLA or Wonderwud.
 
+**The VESLA and Wonderwud wordmarks (2026-12-19)** are the official artwork, never typed: `BrandWordmark`
+(`src/components/brand-wordmark.tsx`) draws `public/brands/vesla-white.png` (644 x 116) or `wonderwud-white.png` (1010 x 175) as a
+CSS mask filled with `currentColor`, so one file is `ink` on light surfaces and `on-primary` / `on-scrim` (white) on dark ones. It is
+sized by height (`height` prop or a `[--wm-h:…]` class, responsive allowed) and its width is computed from the artwork's ratio
+(`.brand-wordmark` in globals.css: `flex: none`, never `width: auto`), so no flex or inline parent can collapse it. Heights in use:
+top bar VESLA 11 / 13 / 16px and Wonderwud 11.5 / 14 / 19px (under 440, under 560, from 560px: measured to fit the top bar from 375 to 1280px); brand switcher and dealer pills 11 / 13px; `BrandBadge` and kiosk tags 10 / 12px; the
+Home hero bar 17 / 21px; the single-brand catalogue title (staff `/catalogue`, dealer `/dealer/catalogue` with a brand picked) VESLA 28 / 40px and Wonderwud 34 / 48px (phone / from 768px), the `h1` keeping the name for screen readers; the no-banner brand panel 34-68 / 42-82px; the catalogue chooser and idle showcase scale with the screen.
+Wonderwud is set ~20% taller than VESLA so the two read at the same weight. Where it stands for the name, the screen-reader text is
+the name (`sr-only`, or the link's `aria-label`). General, All brands and INDFURN stay text. Plain text remains in `<option>`, the
+page `<title>`, PDFs, Excel, aria-labels and sentences.
+
 | Style | Spec | Use |
 | --- | --- | --- |
 | `page-title` | Serif 42px / 1, 500, -0.015em; 58px from 768px; lining figures; balanced | One per page |
@@ -173,7 +184,7 @@ Each action has one obvious home per viewport:
   `CountBadge` pill (18px, terracotta, white bold tabular figures) on the dock icon, the button, Home and the Pending tabs.
   Below 560px every top-bar control narrows to 40px (44px tall) and the brand mark steps down a size (14px below 440px).
 - **Scan** is a dock tab where there is room, otherwise in More (and always the shortcut inside search). No separate top-bar scan button.
-- **Account** (the round portrait, a direct link to `/account`: `aria-label` "My account", 44px, a hairline ring on hover and focus, a `primary` ring while on the page), **Lock** (its own icon button, "Lock screen") and **Sign out** (its own icon button) are always in the top bar's right cluster. There is no avatar dropdown: Show my card QR and Sign out are on `/account`, which also has Lock screen. There is no appearance setting.
+- **Account** (the round portrait, a direct link to `/account`: `aria-label` "My account", 44px, a hairline ring on hover and focus, a `primary` ring while on the page), and **Sign out** (its own icon button) are always in the top bar's right cluster. There is no avatar dropdown: Show my card QR and Sign out are on `/account`. There is no manual Lock button (the 30-minute idle lock still signs out an unattended tablet). There is no appearance setting.
 - **Back** is in the page, never in the top bar: a child page draws one `PageBackLink` to its parent at the top left, above its title.
   Top-level sections draw none (the dock and menu switch between them), and `/catalogue` never has one.
 - **Search** is the top-bar slide-down: pages do not add a second box for finding a product to show. The back-office lists (Products,
@@ -184,7 +195,7 @@ Each action has one obvious home per viewport:
 
 - **Buttons**: pill-shaped, `primary` fill or `surface` outline, 44px tall (36px `sm` only inside dense rows), press scales to 0.97 (0.98 for `lg`).
 - **Chips and filter pills**: pill-shaped; the active one carries the `primary` fill on a gliding indicator (one `layoutId` per row).
-- **Brand switcher**: one segmented rail (`surface`, hairline, `shadow-contact`) with a gliding `primary` pill; scrolls sideways on a phone and keeps the active segment centred. Home and the catalogue use the same rail, the same labels and order (`BRAND_SWITCH_ITEMS`), all in Plus Jakarta; no per-brand lettering.
+- **Brand switcher**: one segmented rail (`surface`, hairline, `shadow-contact`) with a gliding `primary` pill; scrolls sideways on a phone and keeps the active segment centred. Home and the catalogue use the same rail, the same labels and order (`BRAND_SWITCH_ITEMS`); All brands and General in Plus Jakarta, VESLA and Wonderwud as their official wordmarks (ink at rest, white under the gliding pill).
 - **Catalogue chooser** (quick reference, no visit): three photographic portals, `gallery` radius, each in its own palette. VESLA and
   Wonderwud stand side by side at every width, 375px included (270px tall, 380px from `sm`, 460px from `lg`); General lies full width
   below (180 / 220 / 260px). No "All brands" tile. The photo is the collection's Home banner, else a product photo, else a light study in
@@ -204,7 +215,7 @@ Each action has one obvious home per viewport:
   (products, compare, lookbook) it steps back through history only when the screen just left is that parent, so scroll and "Show
   more" survive. On a view that opens on its parent's own address (Add staff) it is a button that closes the view.
 - **Top bar**: `glass` with a `line` hairline below, `max-w-[1440px]`. Left: the serif mark (INDFURN, or VESLA / Wonderwud on their
-  screens). Right: connection badge, phone order, search, Manage / More menu, account avatar (link), Lock, Sign out. Search is icon-only at every size. From `md` Lock and Sign out
+  screens). Right: connection badge, phone order, search, Manage / More menu, account avatar (link), Sign out. Search is icon-only at every size. From `md` Lock and Sign out
   carry a 10px label under the icon (so does Complaints while it shares the bar with Pending, and so does Pending when both are there, until they become pills at `lg`); the Manage / More label and border show from `md`, or from `xl` while Pending or Complaints is in the bar;
   phones stay icon-only (40px wide below 560px). Every icon-only control has `aria-label` and `title`.
 - **Cursors** (mouse only: `(hover: hover) and (pointer: fine)`; phones and tablets untouched): two native CSS cursors from

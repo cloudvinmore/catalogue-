@@ -10,7 +10,7 @@ import { Sheet } from '@/components/sheet';
 import { MakeQuotation } from '@/components/shortlist-quote';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { formatBrandLabel, type ShortlistItem } from '@/lib/catalogue-shared';
-import { MAX_COMPARE, MAX_SHORTLIST, readShortlist, SHORTLIST_CLEARED_EVENT, SHORTLIST_KEY, toShortlistItem, writeShortlist } from '@/lib/shortlist-storage';
+import { MAX_COMPARE, MAX_SHORTLIST, readShortlist, scopeShortlistToVisit, SHORTLIST_CLEARED_EVENT, SHORTLIST_KEY, toShortlistItem, writeShortlist } from '@/lib/shortlist-storage';
 import { cn } from '@/lib/utils';
 
 type ShortlistContextValue = {
@@ -34,10 +34,15 @@ const ShortlistContext = createContext<ShortlistContextValue | null>(null);
  * compare, a Lookbook PDF, or a quotation. `enabled` false (no catalogue access, or Present mode) gives no context at all,
  * so every shortlist control renders nothing; the picks stay in storage for when presenting stops.
  */
-export function ShortlistProvider({ enabled = true, children }: { enabled?: boolean; children: React.ReactNode }) {
+export function ShortlistProvider({ enabled = true, visitId = null, children }: { enabled?: boolean; visitId?: string | null; children: React.ReactNode }) {
   const [items, setItems] = useState<ShortlistItem[]>([]);
   const [ready, setReady] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+
+  // Runs before the read below: picks that belong to another customer's visit are gone before they can show.
+  useEffect(() => {
+    if (scopeShortlistToVisit(visitId)) setItems([]);
+  }, [visitId]);
 
   useEffect(() => {
     if (!enabled) return;

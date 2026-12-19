@@ -20,7 +20,7 @@ function emergencyStatusCopy(person: Pick<EmployeeRow, 'blood_group' | 'emergenc
   if (bg && em) return `Shows ${bg} & emergency contact (${em}) on the back of the ID card.`;
   if (bg) return `Shows ${bg} on the back of the ID card.`;
   if (em) return `Shows emergency contact (${em}) on the back of the ID card.`;
-  return 'Add blood group or emergency phone first.';
+  return 'Add a blood group or emergency phone to this person first.';
 }
 
 /**
@@ -93,7 +93,7 @@ export function CardSettings({ person, save, renew, photo = false }: { person: E
         </span>
         <Switch
           checked={person.show_phone_on_card}
-          disabled={pending}
+          disabled={pending || (!person.show_phone_on_card && !person.phone)}
           aria-label={`Show work phone on ${person.full_name}’s public ID card`}
           onCheckedChange={(on) => run(() => save({ show_phone_on_card: on }))}
         />
@@ -105,7 +105,7 @@ export function CardSettings({ person, save, renew, photo = false }: { person: E
         </span>
         <Switch
           checked={person.show_emergency_on_card ?? false}
-          disabled={pending}
+          disabled={pending || (!person.show_emergency_on_card && !(person.blood_group?.trim() || person.emergency_phone?.trim()))}
           aria-label={`Show emergency info on ${person.full_name}’s card back`}
           onCheckedChange={(on) => run(() => save({ show_emergency_on_card: on }))}
         />
