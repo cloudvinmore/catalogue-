@@ -538,8 +538,8 @@ html,
   text-transform: uppercase;
 }
 
-/* The top bar with its Pending button holds six controls: on phones the brand mark gives up some size (see top-bar.tsx). */
-@media (max-width: 439px) {
+/* On phones the top bar holds up to eight controls (Pending, Complaints, Search, menu, Account, Lock, Sign out): the brand mark gives up some size (see top-bar.tsx). */
+@media (max-width: 559px) {
   .topbar-mark-compact a {
     gap: 0.375rem;
   }
@@ -548,6 +548,14 @@ html,
   }
   .topbar-mark-compact a span.uppercase {
     letter-spacing: 0.1em;
+  }
+}
+@media (max-width: 439px) {
+  .topbar-mark-compact a {
+    gap: 0.1875rem;
+  }
+  .topbar-mark-compact a span:not([aria-hidden]) {
+    font-size: 0.875rem;
   }
 }
 
@@ -948,6 +956,55 @@ html,
 }
 
 /*
+  Floating dialog (native <dialog>, src/components/floating-dialog.tsx): a compact card centred over the page at every size.
+  Opens in 220ms (fade, 0.96 to 1, 12px up) over a scrim that fades in (its 4px blur never animates, only the opacity); closes in
+  160ms. Pure CSS (@starting-style + allow-discrete). The page behind stops scrolling while one is open.
+*/
+@layer components {
+  .modal-dialog {
+    opacity: 1;
+    transform: none;
+    transition:
+      transform 220ms var(--ease-arch),
+      opacity 220ms var(--ease-arch),
+      overlay 220ms allow-discrete,
+      display 220ms allow-discrete;
+  }
+  .modal-dialog:not([open]) {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+    transition-duration: 160ms;
+  }
+  @starting-style {
+    .modal-dialog[open] {
+      opacity: 0;
+      transform: translateY(12px) scale(0.96);
+    }
+  }
+  .modal-dialog::backdrop {
+    opacity: 0;
+    background-color: color-mix(in srgb, var(--scrim) 45%, transparent);
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+    transition:
+      opacity 220ms var(--ease-arch),
+      overlay 220ms allow-discrete,
+      display 220ms allow-discrete;
+  }
+  .modal-dialog[open]::backdrop {
+    opacity: 1;
+  }
+  @starting-style {
+    .modal-dialog[open]::backdrop {
+      opacity: 0;
+    }
+  }
+}
+html:has(.modal-dialog[open]) {
+  overflow: hidden;
+}
+
+/*
   Reduced motion: movement goes, feedback stays. Entrances and number settles become plain fades, presses stop scaling, sheets
   fade without sliding, and nothing waits on a stagger. Colour, opacity and focus transitions keep working, so a confirmation
   is still seen. (motion/react follows the same rule through MotionConfig reducedMotion="user".)
@@ -993,8 +1050,15 @@ html,
     scale: none !important;
   }
   .sheet-dialog,
-  .sheet-dialog:not([open]) {
+  .sheet-dialog:not([open]),
+  .modal-dialog,
+  .modal-dialog:not([open]) {
     transform: none !important;
+  }
+  @starting-style {
+    .modal-dialog[open] {
+      transform: none !important;
+    }
   }
   @starting-style {
     .sheet-dialog[open] {

@@ -6,9 +6,12 @@ import { DeviceAppCard } from '@/components/account/device-app-card';
 import { NotificationsCard } from '@/components/account/notifications-card';
 import { ShowCardButton } from '@/components/account/show-card-button';
 import { PasskeyManager, type PasskeyItem } from '@/components/passkey-manager';
+import { LockNowButton } from '@/components/locked-note';
 import { OwnPasswordForm } from '@/components/own-password-form';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
+import { Lock } from 'lucide-react';
 import { sharesOwnCard } from '@/lib/auth/permissions';
 import { alertScope } from '@/lib/notifications/scope';
 import { ROLE_LABEL } from '@/lib/types';
@@ -48,7 +51,7 @@ export default async function AccountPage() {
             ) : null}
           </p>
         </div>
-        {/* Same rule as the account menu: people who hand out their own public card. The server refuses everyone else again. */}
+        {/* Same rule as the top-bar card sharing: people who hand out their own public card. The server refuses everyone else again. */}
         {sharesOwnCard(profile) ? <ShowCardButton fullName={profile.full_name} detail={department ? `${role}, ${department}` : role} avatarUrl={profile.avatarUrl} /> : null}
       </header>
 
@@ -76,7 +79,7 @@ export default async function AccountPage() {
         </CardHeader>
         <div className="divide-y divide-line">
           <div className="p-5">
-            <OwnPasswordForm collapsible username={profile.employee_code ?? ''} change={changeOwnPassword} note="Change your login password. Face ID and fingerprint keep working." />
+            <OwnPasswordForm modal username={profile.employee_code ?? ''} change={changeOwnPassword} note="Change your login password. Face ID and fingerprint keep working." />
           </div>
           <PasskeyManager embedded userId={profile.id} items={(data ?? []) as PasskeyItem[]} remove={removePasskey} />
         </div>
@@ -86,14 +89,19 @@ export default async function AccountPage() {
 
       <Card className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h2 className="font-semibold">Sign out</h2>
-          <p className="mt-0.5 text-sm text-pretty text-muted">Ends your session on this device. You will need your password or Face ID to come back.</p>
+          <h2 className="font-semibold">Lock or sign out</h2>
+          <p className="mt-0.5 text-sm text-pretty text-muted">Lock screen signs this device out until the next person signs in. Sign out ends your session here; you will need your password or Face ID to come back.</p>
         </div>
-        <form action={signOut}>
-          <Button type="submit" variant="outline" className="w-full sm:w-auto">
-            Sign out
-          </Button>
-        </form>
+        <div className="flex flex-col gap-2 sm:shrink-0 sm:flex-row">
+          <LockNowButton label="Lock screen" className={cn(buttonVariants({ variant: 'outline' }), 'w-full sm:w-auto')}>
+            <Lock aria-hidden /> Lock screen
+          </LockNowButton>
+          <form action={signOut}>
+            <Button type="submit" variant="outline" className="w-full sm:w-auto">
+              Sign out
+            </Button>
+          </form>
+        </div>
       </Card>
     </div>
   );

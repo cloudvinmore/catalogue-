@@ -10,9 +10,13 @@
  *      fades smoothly (cosine ramp across 22..58 px) into a smooth C-infinity background gradient fitted directly to the
  *      source's clean interior ring. That completely removes the outer squircle edge, corners, vignette, and grey rings.
  *   3. Output variants per brand:
- *        - Standard (`192`, `512`, `apple-180`): artwork centered with foreground height = 71.5% (~92-95% squircle scale).
- *        - Maskable (`maskable-192`, `maskable-512`): artwork centered with foreground height = 58% (~75-77% squircle scale)
- *          so every petal tip and label letter stays well inside the Android adaptive-icon safe zone.
+ *        - `any` (`192`, `512`): a curved-corner squircle (corner radius 22% of the size) with crisp TRANSPARENT outer corners and a
+ *          faint inset hairline, so it never reads as a hard square in install prompts, desktop PWAs and browser tabs.
+ *          Foreground height = 68% of the canvas.
+ *        - iOS (`apple-180`): FULL-BLEED square, no transparent pixel (iOS fills transparency with black and applies its own
+ *          mask). Foreground height = 66%.
+ *        - Maskable (`maskable-192`, `maskable-512`): FULL-BLEED square with the foreground height = 58%, so every petal tip and
+ *          label letter stays well inside the Android adaptive-icon safe zone (the launcher's own mask does the curving).
  *      Default internal aliases (`icon-192`, `icon-512`, `icon-maskable-192`, `icon-maskable-512`, `apple-touch-icon`,
  *      and `public/apple-touch-icon.png`) point to the Team icon; Staff ID QR codes use `qr-mark.png` separately.
  */
@@ -32,8 +36,16 @@ const ICONS: readonly IconSpec[] = [
   { key: 'admin', sourceBase: 'admin-ind', solidBlack: true },
 ];
 
-const STANDARD_FG_SHARE = 0.715;
+/** `any` icons: curved squircle, transparent corners. */
+const ANY_FG_SHARE = 0.68;
+/** iOS home-screen icon: full-bleed, the OS rounds it. Kept inside the ~68% inner zone. */
+const APPLE_FG_SHARE = 0.66;
 const MASKABLE_FG_SHARE = 0.58;
+/** Corner radius of an `any` icon as a share of its size (112 / 512). */
+const SQUIRCLE_RADIUS = 0.2188;
+/** Inset hairline of an `any` icon: distance from the edge and stroke width, as shares of the size. */
+const HAIRLINE_INSET = 0.028;
+const HAIRLINE_WIDTH = 0.006;
 const SQUIRCLE_INSET_PX = 10;
 const SHADOW_KEEP_PX = 20;
 const FADE_END_PX = 52;
@@ -368,7 +380,25 @@ function buildBackgroundBuffer(art: ProcessedArtwork, size: number, scale: numbe
   return buf;
 }
 
-async function renderIcon(art: ProcessedArtwork, size: number, fgShare: number, outPath: string) {
+type IconShape = 'squircle' | 'full-bleed';
+
+/** Squircle outline of an `any` icon: used as the alpha mask (opaque inside, transparent corners). */
+function squircleMaskSvg(size: number) {
+  const rx = Math.round(size * SQUIRCLE_RADIUS * 100) / 100;
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect width="${size}" height="${size}" rx="${rx}" fill="#fff"/></svg>`);
+}
+
+/** A faint light line just inside the squircle edge; reads as a bevel on the dark and coloured grounds alike. */
+function hairlineSvg(size: number) {
+  const inset = size * HAIRLINE_INSET;
+  const rx = Math.max(0, size * SQUIRCLE_RADIUS - inset);
+  const w = size * HAIRLINE_WIDTH;
+  return Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect x="${inset}" y="${inset}" width="${size - 2 * inset}" height="${size - 2 * inset}" rx="${rx}" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="${w}"/></svg>`,
+  );
+}
+
+async function renderIcon(art: ProcessedArtwork, size: number, fgShare: number, outPath: string, shape: IconShape = 'full-bleed') {
   const scale = (size * fgShare) / art.fgHeight;
   const scaledW = Math.round(art.cropW * scale);
   const scaledH = Math.round(art.cropH * scale);
@@ -381,13 +411,26 @@ async function renderIcon(art: ProcessedArtwork, size: number, fgShare: number, 
     .png()
     .toBuffer();
 
-  await sharp(bgBuf, { raw: { width: size, height: size, channels: 4 } })
+  // Opaque full-bleed square first (never a transparent pixel).
+  const square = await sharp(bgBuf, { raw: { width: size, height: size, channels: 4 } })
     .composite([{ input: fgBuf, left, top }])
     .flatten({ background: '#000000' })
-    .png({ compressionLevel: 9 })
-    .toFile(outPath);
+    .png()
+    .toBuffer();
 
-  console.log(`  ${path.relative(process.cwd(), outPath)}  ${size}x${size}`);
+  if (shape === 'full-bleed') {
+    await sharp(square).png({ compressionLevel: 9 }).toFile(outPath);
+  } else {
+    // Curved squircle: hairline over the artwork, then the squircle as the alpha channel.
+    await sharp(square)
+      .composite([{ input: hairlineSvg(size) }])
+      .ensureAlpha()
+      .composite([{ input: squircleMaskSvg(size), blend: 'dest-in' }])
+      .png({ compressionLevel: 9 })
+      .toFile(outPath);
+  }
+
+  console.log(`  ${path.relative(process.cwd(), outPath)}  ${size}x${size}  ${shape}`);
 }
 
 async function renderSvgPng(source: string, size: number, outPath: string) {
@@ -422,32 +465,32 @@ async function main() {
   const admin = artworks.get('admin')!;
 
   // Team (all internal staff + default staff portal aliases)
-  await renderIcon(team, 192, STANDARD_FG_SHARE, path.join(icons, 'team-192.png'));
-  await renderIcon(team, 512, STANDARD_FG_SHARE, path.join(icons, 'team-512.png'));
+  await renderIcon(team, 192, ANY_FG_SHARE, path.join(icons, 'team-192.png'), 'squircle');
+  await renderIcon(team, 512, ANY_FG_SHARE, path.join(icons, 'team-512.png'), 'squircle');
   await renderIcon(team, 192, MASKABLE_FG_SHARE, path.join(icons, 'team-maskable-192.png'));
   await renderIcon(team, 512, MASKABLE_FG_SHARE, path.join(icons, 'team-maskable-512.png'));
-  await renderIcon(team, 180, STANDARD_FG_SHARE, path.join(icons, 'team-apple-180.png'));
+  await renderIcon(team, 180, APPLE_FG_SHARE, path.join(icons, 'team-apple-180.png'));
 
-  await renderIcon(team, 192, STANDARD_FG_SHARE, path.join(icons, 'icon-192.png'));
-  await renderIcon(team, 512, STANDARD_FG_SHARE, path.join(icons, 'icon-512.png'));
+  await renderIcon(team, 192, ANY_FG_SHARE, path.join(icons, 'icon-192.png'), 'squircle');
+  await renderIcon(team, 512, ANY_FG_SHARE, path.join(icons, 'icon-512.png'), 'squircle');
   await renderIcon(team, 192, MASKABLE_FG_SHARE, path.join(icons, 'icon-maskable-192.png'));
   await renderIcon(team, 512, MASKABLE_FG_SHARE, path.join(icons, 'icon-maskable-512.png'));
-  await renderIcon(team, 180, STANDARD_FG_SHARE, path.join(icons, 'apple-touch-icon.png'));
-  await renderIcon(team, 180, STANDARD_FG_SHARE, path.join(pub, 'apple-touch-icon.png'));
+  await renderIcon(team, 180, APPLE_FG_SHARE, path.join(icons, 'apple-touch-icon.png'));
+  await renderIcon(team, 180, APPLE_FG_SHARE, path.join(pub, 'apple-touch-icon.png'));
 
   // Partner (external dealers)
-  await renderIcon(partner, 192, STANDARD_FG_SHARE, path.join(icons, 'partner-192.png'));
-  await renderIcon(partner, 512, STANDARD_FG_SHARE, path.join(icons, 'partner-512.png'));
+  await renderIcon(partner, 192, ANY_FG_SHARE, path.join(icons, 'partner-192.png'), 'squircle');
+  await renderIcon(partner, 512, ANY_FG_SHARE, path.join(icons, 'partner-512.png'), 'squircle');
   await renderIcon(partner, 192, MASKABLE_FG_SHARE, path.join(icons, 'partner-maskable-192.png'));
   await renderIcon(partner, 512, MASKABLE_FG_SHARE, path.join(icons, 'partner-maskable-512.png'));
-  await renderIcon(partner, 180, STANDARD_FG_SHARE, path.join(icons, 'partner-apple-180.png'));
+  await renderIcon(partner, 180, APPLE_FG_SHARE, path.join(icons, 'partner-apple-180.png'));
 
   // Admin (owner portal)
-  await renderIcon(admin, 192, STANDARD_FG_SHARE, path.join(icons, 'admin-192.png'));
-  await renderIcon(admin, 512, STANDARD_FG_SHARE, path.join(icons, 'admin-512.png'));
+  await renderIcon(admin, 192, ANY_FG_SHARE, path.join(icons, 'admin-192.png'), 'squircle');
+  await renderIcon(admin, 512, ANY_FG_SHARE, path.join(icons, 'admin-512.png'), 'squircle');
   await renderIcon(admin, 192, MASKABLE_FG_SHARE, path.join(icons, 'admin-maskable-192.png'));
   await renderIcon(admin, 512, MASKABLE_FG_SHARE, path.join(icons, 'admin-maskable-512.png'));
-  await renderIcon(admin, 180, STANDARD_FG_SHARE, path.join(icons, 'admin-apple-180.png'));
+  await renderIcon(admin, 180, APPLE_FG_SHARE, path.join(icons, 'admin-apple-180.png'));
 
   // Preserved neutral assets: Staff ID card QR center mark, push notification badge, public card favicon
   const markSvg = legacyMonogramSvg();

@@ -34,6 +34,7 @@ export function ShellMenu({
   present = false,
   presentPool = 'BOTH',
   poolFixed = false,
+  tight = false,
 }: {
   more: NavItem[];
   manage: NavItem[];
@@ -41,6 +42,8 @@ export function ShellMenu({
   present?: boolean;
   presentPool?: BrandView;
   poolFixed?: boolean;
+  /** The bar also holds Pending and / or Complaints: the label and border wait for 1280px instead of 768px. */
+  tight?: boolean;
 }) {
   const pathname = usePathname();
   const params = useSearchParams();
@@ -106,13 +109,16 @@ export function ShellMenu({
         aria-label={label}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          'press-sm flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 text-sm font-semibold transition-colors sm:border sm:px-3.5',
-          current ? 'text-ink sm:border-primary/40 sm:bg-surface' : 'text-ink-2 hover:text-ink sm:border-line sm:bg-surface/70 sm:hover:border-line-strong',
+          'press-sm flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 text-sm font-semibold transition-colors',
+          tight ? 'xl:border xl:px-3.5' : 'md:border md:px-3.5',
+          current
+            ? cn('text-ink', tight ? 'xl:border-primary/40 xl:bg-surface' : 'md:border-primary/40 md:bg-surface')
+            : cn('text-ink-2 hover:text-ink', tight ? 'xl:border-line xl:bg-surface/70 xl:hover:border-line-strong' : 'md:border-line md:bg-surface/70 md:hover:border-line-strong'),
         )}
       >
         <LayoutGrid className={cn('size-[18px]', current && 'text-primary')} strokeWidth={1.8} aria-hidden />
-        <span className="hidden sm:inline">{label}</span>
-        <ChevronDown className={cn('hidden size-3.5 transition-transform duration-200 sm:block', open && 'rotate-180')} aria-hidden />
+        <span className={cn('hidden', tight ? 'xl:inline' : 'md:inline')}>{label}</span>
+        <ChevronDown className={cn('hidden size-3.5 transition-transform duration-200', tight ? 'xl:block' : 'md:block', open && 'rotate-180')} aria-hidden />
       </button>
       <AnimatePresence>
         {open ? (

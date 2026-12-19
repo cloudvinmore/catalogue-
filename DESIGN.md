@@ -170,9 +170,9 @@ Each action has one obvious home per viewport:
 - **Pending** (018): a dock tab for everyone with a queue (Graphics beside their three jobs; others as tab 2) **and** a top-bar button
   (icon + badge on phones, a labelled pill from 640px). The one deliberate repeat: waiting work must not be missed. Counts are the
   `CountBadge` pill (18px, terracotta, white bold tabular figures) on the dock icon, the button, Home and the Pending tabs.
-  With that extra control, below 440px the top-bar controls narrow to 40px (44px tall) and the brand mark steps down a size.
+  Below 560px every top-bar control narrows to 40px (44px tall) and the brand mark steps down a size (14px below 440px).
 - **Scan** is a dock tab where there is room, otherwise in More (and always the shortcut inside search). No separate top-bar scan button.
-- **Account** (avatar menu: Account, Lock now) and **Sign out** (its own icon button) are always in the top bar's right cluster. There is no appearance setting.
+- **Account** (the round portrait, a direct link to `/account`: `aria-label` "My account", 44px, a hairline ring on hover and focus, a `primary` ring while on the page), **Lock** (its own icon button, "Lock screen") and **Sign out** (its own icon button) are always in the top bar's right cluster. There is no avatar dropdown: Show my card QR and Sign out are on `/account`, which also has Lock screen. There is no appearance setting.
 - **Back** is in the page, never in the top bar: a child page draws one `PageBackLink` to its parent at the top left, above its title.
   Top-level sections draw none (the dock and menu switch between them), and `/catalogue` never has one.
 - **Search** is the top-bar slide-down: pages do not add a second box for finding a product to show. The back-office lists (Products,
@@ -203,9 +203,9 @@ Each action has one obvious home per viewport:
   (products, compare, lookbook) it steps back through history only when the screen just left is that parent, so scroll and "Show
   more" survive. On a view that opens on its parent's own address (Add staff) it is a button that closes the view.
 - **Top bar**: `glass` with a `line` hairline below, `max-w-[1440px]`. Left: the serif mark (INDFURN, or VESLA / Wonderwud on their
-  screens). Right: connection badge, phone order, search, Manage / More menu, account avatar, Sign out. Search is icon-only at every size. From `md` Sign out
-  carries a 10px label under the icon (so does Complaints while it shares the bar with Pending, until it becomes a pill at `lg`);
-  phones stay icon-only. Every icon-only control has `aria-label` and `title`.
+  screens). Right: connection badge, phone order, search, Manage / More menu, account avatar (link), Lock, Sign out. Search is icon-only at every size. From `md` Lock and Sign out
+  carry a 10px label under the icon (so does Complaints while it shares the bar with Pending, and so does Pending when both are there, until they become pills at `lg`); the Manage / More label and border show from `md`, or from `xl` while Pending or Complaints is in the bar;
+  phones stay icon-only (40px wide below 560px). Every icon-only control has `aria-label` and `title`.
 - **Cursors** (mouse only: `(hover: hover) and (pointer: fine)`; phones and tablets untouched): two native CSS cursors from
   `public/cursors/`, drawn by the operating system so they never lag. `arrow.svg` (hotspot 6 3) is the default: a bold tailless
   arrow with rounded corners, `#0D0C0B` with a white edge. `hand.svg` (hotspot 11 3) is the pointer over anything clickable (links,
@@ -227,7 +227,7 @@ Each action has one obvious home per viewport:
   Swipe, double tap to 2.5x, pinch to 4x, pan while zoomed, arrow keys and Escape.
 - **Shortlist** (`shortlist.tsx`): one floating `glass` bar above the dock (count, Compare, Lookbook PDF, Make quotation); two rows on a
   phone, one from `sm`, with room kept under the page. From `md` a count also sits in the top bar. The orb flies to the visible count.
-- **My account** (`/account`, staff): one 672px column of resting cards, in this order: header (role, department, Staff ID in tabular figures, an outline **Show my card QR** pill for people who hand out their card), the staff pass with a "Contact and privacy" block (hairline-divided switch rows, 44px), **Notifications** (round `paper` icon, a status line with a dot: `ok` Enabled, `line-strong` Off, `danger` Blocked, `muted` Not supported; one switch; a hairline, then "You get an alert when" and a short bulleted list), **Security and sign-in** (one card, `CardHeader` + hairline-divided rows: Password as a quiet row with an outline **Change password** pill that opens the three boxes in place with **Save password** and **Cancel**; Face ID / fingerprint; Your devices), **This device and app** (Open as: Installed app / Browser, install pill) and a **Sign out** row with an outline pill. No page-level boxes inside boxes; the dealer account keeps its open password card.
+- **My account** (`/account`, staff): one 672px column of resting cards, in this order: header (role, department, Staff ID in tabular figures, an outline **Show my card QR** pill for people who hand out their card), the staff pass with a "Contact and privacy" block (hairline-divided switch rows, 44px), **Notifications** (round `paper` icon, a status line with a dot: `ok` Enabled, `line-strong` Off, `danger` Blocked, `muted` Not supported; one switch; a hairline, then "You get an alert when" and a short bulleted list), **Security and sign-in** (one card, `CardHeader` + hairline-divided rows: Password as a quiet row with an outline **Change password** pill that opens the floating dialog (see Floating dialog) with the three boxes, **Update password** and **Cancel**; Face ID / fingerprint; Your devices), **This device and app** (Open as: Installed app / Browser, install pill) and a **Sign out** row with an outline pill. No page-level boxes inside boxes; the dealer account keeps its open password card.
 - **Present mode**: locked to one brand pool. The diagonal staff watermark is off (the customer sees a clean screen); the `Ref · XXXXXX-YYYY` mark, the faint per-photo mark and the photo shield stay on. `glass` bar with the pool's mark, a quiet "Presenting · MRP" note, pool-scoped search and an outline **Exit** pill with a lock icon (one tap opens a password sheet); no dock, customer strip, price switch, codes, account menu or actions.
 - **Product cards** (`data-cursor="view"`): a square photo cropped low (`object-[50%_82%]`: brochure shots carry their headline at the top) on a `tint` mat with a neutral 10% black inset photo edge (gold on hover), then the name (two lines max), the price (DP with MRP beside it for dealers) and finish dots. In the All brands view a `glass` `BrandBadge` sits top left on the photo. No arrow chip. Hover: the tile lifts 6px, the photo
   zooms to 106% over 500ms and its shadow blooms from `contact` to `lift`.
@@ -244,7 +244,9 @@ Each action has one obvious home per viewport:
 - **Home quick start**: one customer search; the matched card asks Showroom / Phone / Expo and starts the session.
 - **Password fields**: `PasswordInput` everywhere (eye / eye-off toggle on the right, 44px target, `aria-pressed`).
 - **Inputs**: 44px, 12px radius, `field` outline, `primary` focus ring at 14% opacity.
-- **Strips and sheets**: the account menu, sheets and install sheet float on `surface` with `shadow-float`.
+- **Strips and sheets**: sheets, the install sheet and the shell menu float on `surface` with `shadow-float`.
+- **Floating dialog** (`FloatingDialog`, `.modal-dialog`): a short form that floats instead of taking the page: a native modal `<dialog>`, `w-[calc(100%-2rem)] max-w-md`, height fits the form (never full height), centred at 375, 768 and 1280px, `rounded-gallery border-line bg-surface shadow-float`, over a `scrim` 45% backdrop with a 4px blur. Title in the display serif, a 44px `×`, a one-line note; buttons right-aligned from `sm` (Cancel ghost, primary action), stacked with the primary on top on phones. Enters in 220ms (opacity 0 to 1, scale 0.96 to 1, 12px up), leaves in 160ms; reduced motion keeps the fades only. The page behind cannot scroll. First use: Change password on `/account`.
+- **App icons**: the `any` icons (192 / 512, favicon and install prompts) are curved squircles with transparent corners and a faint inset hairline; iOS (`apple-180`) and Android maskable icons are full-bleed squares with the artwork inside the safe zone, so the OS mask never meets a transparent or double-clipped edge. Staff and Team share the emerald `team-*` set, Partner is coral, Admin matte black.
 - **Dealer home** (`/dealer`): one quiet header (partner line, firm name in the display serif, the Hide / Show prices pill), then
   the same hero as Home with the firm's own banners only ("Explore catalogue"; a two-brand firm's bar names both brands). Below it:
   airy brand cards with design counts (2+ brands), one row of category chips, a snapping New arrivals rail (a mouse keeps its
@@ -334,7 +336,8 @@ the keyframes, never into the curve. Only `transform`, `translate`, `scale`, `op
 | Waiting step | A slow ring spreads from the current step's dot (scale + opacity); hidden under reduced motion |
 | Public staff pass | Damped pendulum sway from `top center` (~1.1s) on load, one `credential-sweep` across the holder, subtle `±6°` pointer/device-orientation tilt with `--gx`/`--gy` PVC glare, and 650ms 3D `rotateY(180deg)` flip to back (`EASE_ARCH`); revoked pass adds a crisp `.revoked-stamp` slam at 0.25s. Reduced motion replaces flip with a quick fade and disables sway, tilt and stamp slam |
 | Sign-in doors | `door-in` once: wordmark, caption +120ms, card +200ms (opacity, y 6px, blur 6px, 420ms). Changing step slides the new one in 12px over 220ms (`step-in`; from the left after Change; fade only with reduced motion) |
-| Drawers, slide-down search, account menu | Height / y + opacity, 240 to 320ms, no bounce |
+| Drawers, slide-down search, shell menu | Height / y + opacity, 240 to 320ms, no bounce |
+| Floating dialog (Change password) | Opacity + scale 0.96 to 1 + 12px up, 220ms out-expo, leaves in 160ms; backdrop fades with it |
 | Brand palette switch | Registered colour tokens (shadow tint and highlight included) fade over 300ms |
 | Page on its way | A thin `primary` bar under the top edge (`.nav-progress`) from the tap until the address changes; the tapped dock tab highlights at once; skeletons shaped like the page hold the layout |
 

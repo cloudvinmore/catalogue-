@@ -38,7 +38,7 @@ export function BrandMark({ theme, locked = false }: { theme: BrandTheme; locked
     );
   }
   return (
-    <Link href={locked ? '/catalogue' : '/'} translate="no" className="font-wordmark inline-flex h-11 items-center pl-[0.2em] text-[18px] text-ink max-[439px]:pl-0 max-[439px]:text-[15px] max-[439px]:tracking-[0.14em]" aria-label={locked ? 'INDFURN catalogue' : 'INDFURN home'}>
+    <Link href={locked ? '/catalogue' : '/'} translate="no" className="font-wordmark inline-flex h-11 items-center pl-[0.2em] text-[18px] text-ink max-[559px]:pl-0 max-[559px]:text-[15px] max-[559px]:tracking-[0.14em] max-[439px]:text-[14px] max-[439px]:tracking-[0.1em]" aria-label={locked ? 'INDFURN catalogue' : 'INDFURN home'}>
       INDFURN
     </Link>
   );
