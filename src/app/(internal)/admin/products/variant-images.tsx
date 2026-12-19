@@ -1,11 +1,15 @@
 'use client';
 
 import { memo, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, ImagePlus, Loader2, Star, X } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import { ArrowLeft, ArrowRight, Crop, ImagePlus, Loader2, Star, X } from 'lucide-react';
 import { SLOW_NOTE, useSlowStatus } from '@/lib/use-slow-status';
 import { compressToWebp } from '@/lib/images/compress';
 import { getBrowserClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
+
+// The studio loads the first time someone picks or edits a photo, not with the form.
+const ProductPhotoEditor = dynamic(() => import('@/components/products/product-photo-editor').then((m) => m.ProductPhotoEditor), { ssr: false });
 
 const BUCKET = 'product-images';
 const MAX_PHOTOS = 10;
@@ -24,8 +28,11 @@ const tileButton = 'hit-44 flex h-9 flex-1 items-center justify-center rounded-t
 
 /**
  * Photo strip for one product colour.
- *   - Multi-file picker AND desktop drag-and-drop of several angles at once; each shows as a thumbnail immediately.
- *   - Compresses to WebP and uploads to `product-images`, 3 at a time.
+ *   - Multi-file picker AND desktop drag-and-drop of several angles at once. Every pick opens the photo studio first
+ *     (frame to 1:1 / 4:5, fit or fill, rotate, straighten, adjust); "Use original" skips the editing, never the compression.
+ *   - Compresses to WebP and uploads to `product-images`, 3 at a time; each shows as a thumbnail immediately.
+ *   - Edit on a saved photo re-opens it in the studio and puts the new file in that same slot (the old file is deleted on save,
+ *     like any removed photo). A re-edit is not stamped again: the brand stamp is already in the saved picture.
  *   - Reorder (arrows or drag), 1-tap main photo, delete. The first photo is the main one.
  */
 export const VariantImages = memo(function VariantImages({
@@ -68,18 +75,25 @@ export const VariantImages = memo(function VariantImages({
   };
 
   const [previews, setPreviews] = useState<Record<string, string>>({});
+  // This session's own uploads, kept so Edit needs no download (the page's CSP does not allow fetching a blob: link).
+  const sent = useRef(new Map<string, Blob>());
   const [queue, setQueue] = useState<Upload[]>([]);
   const [dragOver, setDragOver] = useState(false);
   const [dragTile, setDragTile] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The studio is open on these files; `replace` = the saved photo being re-edited. */
+  const [editor, setEditor] = useState<{ files: File[]; replace?: string } | null>(null);
+  const [opening, setOpening] = useState<string | null>(null); // a saved photo being fetched for the studio
+  const [replacing, setReplacing] = useState<string | null>(null); // a saved photo whose edited copy is uploading
 
   const ready = /^[A-Z0-9][A-Z0-9._-]+$/.test(skuCode) && /^[A-Z0-9][A-Z0-9._-]+$/.test(variantSku);
   const busy = queue.some((q) => q.stage === 'queued' || q.stage === 'uploading');
   const slow = useSlowStatus(busy);
   const full = paths.length >= MAX_PHOTOS;
-  const canAdd = ready && !busy && !full;
+  const canAdd = ready && !busy && !full && !replacing;
 
-  async function processFiles(fileList: FileList | File[]) {
+  /** Checks the pick, then hands it to the studio. Nothing is compressed or sent until the studio is done. */
+  function pickFiles(fileList: FileList | File[]) {
     setError(null);
     if (!ready) return setError('Enter the product SKU and colour SKU first.');
     const images = Array.from(fileList).filter((f) => f.type.startsWith('image/') || /\.(png|jpe?g|webp|avif|heic|heif)$/i.test(f.name));
@@ -90,7 +104,62 @@ export const VariantImages = memo(function VariantImages({
 
     const chosen = images.slice(0, cap);
     if (images.length > cap) {
-      setError(`Only ${cap} more ${cap === 1 ? 'photo fits' : 'photos fit'} (limit ${MAX_PHOTOS} per colour). Uploading the first ${cap}.`);
+      setError(`Only ${cap} more ${cap === 1 ? 'photo fits' : 'photos fit'} (limit ${MAX_PHOTOS} per colour). Opening the first ${cap}.`);
+    }
+    if (inputRef.current) inputRef.current.value = ''; // picking the same file again must still fire
+    setEditor({ files: chosen });
+  }
+
+  /** A saved photo into the studio: fetch it (it is a signed link, or this session's own copy), then edit it as the only file. */
+  async function editSaved(path: string, idx: number) {
+    const own = sent.current.get(path);
+    const src = signedUrls[path];
+    if (!own && !src) return setError('This photo is still loading. Try again in a moment.');
+    setError(null);
+    setOpening(path);
+    try {
+      let blob = own;
+      if (!blob) {
+        const res = await fetch(src);
+        if (!res.ok) throw new Error(String(res.status));
+        blob = await res.blob();
+      }
+      if (!blob.size) throw new Error('empty');
+      setEditor({ files: [new File([blob], `photo-${idx + 1}.webp`, { type: blob.type || 'image/webp' })], replace: path });
+    } catch {
+      setError(navigator.onLine ? 'This photo could not be opened for editing (the storage server did not allow the download). You can remove it and add it again.' : 'No connection. Try again when you are back online.');
+    } finally {
+      setOpening(null);
+    }
+  }
+
+  function finishEditing(files: File[]) {
+    const replace = editor?.replace;
+    setEditor(null);
+    if (files.length) void upload(files, replace);
+  }
+
+  /** The existing pipeline: compress to WebP, upload 3 at a time, then add to the strip (or swap into a re-edited photo's slot). */
+  async function upload(chosen: File[], replace?: string) {
+    if (replace) {
+      setReplacing(replace);
+      try {
+        const blob = await compressToWebp(chosen[0], { watermark: null });
+        const path = `products/${skuCode}/${variantSku}/${crypto.randomUUID()}.webp`;
+        const { error: upErr } = await getBrowserClient().storage.from(BUCKET).upload(path, blob, { contentType: 'image/webp', cacheControl: '31536000', upsert: false });
+        if (upErr) throw upErr;
+        onUploaded(path);
+        sent.current.set(path, blob);
+        setPreviews((p) => ({ ...p, [path]: objectUrl(blob) }));
+        const now = latest.current.paths;
+        // Same slot, same order: the main photo stays main. If it was removed while uploading, there is nothing to replace.
+        if (now.includes(replace)) latest.current.onChange(now.map((p) => (p === replace ? path : p)));
+      } catch {
+        setError(navigator.onLine ? 'The edited photo was not accepted (max 1 MB after compression). The original is unchanged.' : 'Connection dropped while uploading. The original is unchanged.');
+      } finally {
+        setReplacing(null);
+      }
+      return;
     }
 
     queue.forEach((q) => release(q.preview)); // tiles left over from a failed batch
@@ -117,6 +186,7 @@ export const VariantImages = memo(function VariantImages({
           if (upErr) throw upErr;
           results[idx] = path;
           onUploaded(path);
+          sent.current.set(path, blob);
           const url = objectUrl(blob);
           setPreviews((p) => ({ ...p, [path]: url }));
           update(idx, { stage: 'done' });
@@ -130,7 +200,6 @@ export const VariantImages = memo(function VariantImages({
 
     const added = results.filter((p): p is string => Boolean(p));
     if (added.length) latest.current.onChange([...latest.current.paths, ...added]);
-    if (inputRef.current) inputRef.current.value = '';
     // The real tiles replace the finished ones; failures stay on screen.
     batch.forEach((item, i) => results[i] && release(item.preview));
     setQueue((prev) => prev.filter((q) => q.stage === 'error'));
@@ -163,7 +232,7 @@ export const VariantImages = memo(function VariantImages({
           setDragOver(false);
           if (dragTile != null || !canAdd) return;
           e.preventDefault();
-          if (e.dataTransfer.files?.length) void processFiles(e.dataTransfer.files);
+          if (e.dataTransfer.files?.length) pickFiles(e.dataTransfer.files);
         }}
       >
         {paths.map((path, idx) => {
@@ -187,6 +256,16 @@ export const VariantImages = memo(function VariantImages({
             >
               <div className={cn('relative aspect-square overflow-hidden rounded-field border bg-tint', main ? 'border-2 border-gold' : 'border-line')}>
                 {src ? <img src={src} alt={`Photo ${idx + 1}`} loading="lazy" decoding="async" className="size-full object-cover" /> : null}
+                <button type="button" aria-label={`Edit photo ${idx + 1}`} title="Crop, rotate and adjust" disabled={opening !== null || replacing !== null} onClick={() => void editSaved(path, idx)} className="absolute top-0 left-0 flex size-11 items-center justify-center disabled:opacity-60">
+                  <span className="flex size-7 items-center justify-center rounded-full bg-scrim/70 text-on-scrim">
+                    {opening === path ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Crop className="size-4" aria-hidden />}
+                  </span>
+                </button>
+                {replacing === path ? (
+                  <span className="absolute inset-0 flex items-center justify-center bg-surface/60">
+                    <Loader2 className="size-6 animate-spin text-primary" aria-label={`Saving edited photo ${idx + 1}`} />
+                  </span>
+                ) : null}
                 <button type="button" aria-label={`Remove photo ${idx + 1}`} onClick={() => onChange(paths.filter((p) => p !== path))} className="absolute top-0 right-0 flex size-11 items-center justify-center">
                   <span className="flex size-7 items-center justify-center rounded-full bg-scrim/70 text-on-scrim">
                     <X className="size-4" aria-hidden />
@@ -241,7 +320,7 @@ export const VariantImages = memo(function VariantImages({
           multiple
           hidden
           onChange={(e) => {
-            if (e.target.files?.length) void processFiles(e.target.files);
+            if (e.target.files?.length) pickFiles(e.target.files);
           }}
         />
       </div>
@@ -254,6 +333,7 @@ export const VariantImages = memo(function VariantImages({
         <p className="text-xs text-muted">Add the product SKU and colour name to upload photos.</p>
       ) : null}
       {failed || error ? <p className="text-xs text-danger">{failed ? `${failed.name}: ${failed.error}` : error}</p> : null}
+      {editor ? <ProductPhotoEditor files={editor.files} replacing={!!editor.replace} onComplete={finishEditing} onCancel={() => setEditor(null)} /> : null}
     </div>
   );
 });
