@@ -9,6 +9,7 @@ import { RefTag } from '@/components/dealer/ref-tag';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
 import { ProductShowcase } from '@/components/product-showcase';
 import { StaffWatermark } from '@/components/staff/watermark';
+import { markPolicy } from '@/lib/staff-marks';
 import { Alert } from '@/components/ui/card';
 import { isMrpOnlySegment } from '@/lib/customer-shared';
 import { draftLinesFor } from '@/lib/orders';
@@ -53,6 +54,8 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
   // Everyone but the owner (Present mode included): `ref` is set by the catalogue read for exactly those logins.
   const ref = detail.ref ?? '';
   const marked = ref !== '';
+  // Presenting to a customer: the diagonal watermark steps aside (here, in the full-screen photos); the reference stays.
+  const marks = markPolicy(viewer.profile.role, { presenting });
   const showPriceToggle = Boolean(!presenting && viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
 
   return (
@@ -89,7 +92,7 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
               // The full-screen photos sit in the browser's top layer, above the page's own mark: they carry their own.
               overlay: (
                 <>
-                  <StaffWatermark profile={viewer.profile} place="lightbox" />
+                  {marks.watermark ? <StaffWatermark profile={viewer.profile} place="lightbox" /> : null}
                   {/* Above the thumbnail strip, so it never covers a control. */}
                   <div className="absolute inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] flex justify-center">
                     <RefTag code={ref} tone="scrim" />

@@ -13,7 +13,18 @@ export type PasskeyItem = { id: string; device_name: string | null; created_at: 
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'never');
 
 /** Enable Face ID / fingerprint on THIS device, and see or remove the devices already registered. */
-export function PasskeyManager({ userId, items, remove }: { userId: string; items: PasskeyItem[]; remove: (id: string) => Promise<{ ok: boolean; error?: string }> }) {
+export function PasskeyManager({
+  userId,
+  items,
+  remove,
+  embedded = false,
+}: {
+  userId: string;
+  items: PasskeyItem[];
+  remove: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  /** Inside the Security card on /account: the parent draws the border and the hairlines between its rows. */
+  embedded?: boolean;
+}) {
   const router = useRouter();
   const [available, setAvailable] = useState<boolean | null>(null);
   const [here, setHere] = useState(false);
@@ -39,14 +50,14 @@ export function PasskeyManager({ userId, items, remove }: { userId: string; item
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="rounded-card border border-line bg-surface p-5">
+    <div className={embedded ? 'divide-y divide-line' : 'flex flex-col gap-5'}>
+      <div className={embedded ? 'p-5' : 'rounded-card border border-line bg-surface p-5'}>
         <div className="flex items-start gap-3">
           <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-paper">
             <Fingerprint className="size-5" />
           </span>
           <div className="min-w-0">
-            <h2 className="font-semibold">Face ID / fingerprint on this device</h2>
+            {embedded ? <h3 className="font-semibold">Face ID / fingerprint on this device</h3> : <h2 className="font-semibold">Face ID / fingerprint on this device</h2>}
             <p className="text-sm text-muted">
               {here ? 'This device is set up.' : 'Unlock the app in one tap instead of typing your password. Your face or fingerprint never leaves this device.'}
             </p>
@@ -61,10 +72,14 @@ export function PasskeyManager({ userId, items, remove }: { userId: string; item
         </div>
       </div>
 
-      <div className="rounded-card border border-line bg-surface">
-        <h2 className="border-b border-line px-5 py-3 font-semibold">Your devices</h2>
+      <div className={embedded ? undefined : 'rounded-card border border-line bg-surface'}>
+        {embedded ? (
+          <h3 className="px-5 pt-5 pb-2 font-semibold">Your devices</h3>
+        ) : (
+          <h2 className="border-b border-line px-5 py-3 font-semibold">Your devices</h2>
+        )}
         {items.length === 0 ? (
-          <p className="px-5 py-4 text-sm text-muted">No devices yet. You always have your password.</p>
+          <p className={embedded ? 'px-5 pb-5 text-sm text-muted' : 'px-5 py-4 text-sm text-muted'}>No devices yet. You always have your password.</p>
         ) : (
           <ul className="divide-y divide-line">
             {items.map((p) => (
@@ -77,7 +92,6 @@ export function PasskeyManager({ userId, items, remove }: { userId: string; item
                 </div>
                 <Button
                   variant="outline"
-                  size="sm"
                   disabled={pending}
                   onClick={() =>
                     start(async () => {

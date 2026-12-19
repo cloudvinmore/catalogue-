@@ -5,6 +5,8 @@ export type NotificationKind = 'COMPLAINT_NEW' | 'COMPLAINT_INSPECTED' | 'COMPLA
 export const PUSH_MESSAGE = 'indfurn:push';
 /** sessionStorage: who this tab has already re-saved its subscription for. Cleared on the sign-in doors. */
 export const PUSH_SAVED_KEY = 'indfurn_push_saved';
+/** localStorage prefix: `<prefix><profile id>` = "1" when that person switched alerts off on this browser (the account page's switch). */
+export const PUSH_OFF_PREFIX = 'indfurn_push_off:';
 
 /**
  * The browser vendors' push services. The server posts to whatever address a browser registered, so anything else is refused

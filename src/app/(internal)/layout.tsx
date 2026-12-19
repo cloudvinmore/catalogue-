@@ -26,7 +26,7 @@ import { PRESENT_EXPIRED_PATH } from '@/lib/present-shared';
 import { StaffShield } from '@/components/staff/shield';
 import { StaffWatermark, staffWatermarkVars } from '@/components/staff/watermark';
 import { TopBar } from '@/components/top-bar';
-import { isStaffMarked } from '@/lib/staff-trace';
+import { markPolicy } from '@/lib/staff-marks';
 import { cn } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
@@ -43,9 +43,11 @@ export default async function InternalLayout({ children }: { children: React.Rea
   if (viewer.profile.mustChangePassword) redirect('/change-password');
   const { profile } = viewer;
   scheduleSlaSweep();
-  // Every internal login except the owner carries the forensic watermark and the photo shield, in the normal shell AND in Present
-  // mode (so switching to it is no way round them). The tile that photo marks read is set once on <main>.
-  const marked = isStaffMarked(profile);
+  // Every internal login except the owner carries the photo shield and the per-photo marks / references, in the normal shell AND in
+  // Present mode (so switching to it is no way round them). The diagonal page watermark is the one mark that steps aside while
+  // presenting to a customer (`markPolicy`, both with and without MRP). The tile that photo marks read is set once on <main>.
+  const marks = markPolicy(profile.role, { presenting: viewer.present !== null });
+  const marked = marks.shield;
   const mainStyle = marked ? staffWatermarkVars(profile) : undefined;
   const scopeClass = cn('min-h-dvh bg-paper transition-colors duration-300', marked && 'staff-guard');
   const canViewCatalogue = canAccess(profile, 'view_catalogue');
@@ -60,7 +62,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
     return (
       <BrandThemeScope view={brand} lockView className={scopeClass}>
         {marked ? <StaffShield /> : null}
-        {marked ? <StaffWatermark profile={profile} /> : null}
+        {marks.watermark ? <StaffWatermark profile={profile} /> : null}
         <NavProgress />
         <PendingCountProvider initial={null}>
           <ShortlistProvider enabled={false}>
@@ -100,7 +102,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
   return (
     <BrandThemeScope view={brand} lockView={!brandSwitchAllowed(viewer)} className={scopeClass}>
       {marked ? <StaffShield /> : null}
-      {marked ? <StaffWatermark profile={profile} /> : null}
+      {marks.watermark ? <StaffWatermark profile={profile} /> : null}
       <NavProgress />
       <PendingCountProvider initial={hasPendingList ? 0 : null}>
         {hasPendingList ? (

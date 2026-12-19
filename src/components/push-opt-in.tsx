@@ -3,40 +3,10 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { PUSH_SAVED_KEY } from '@/lib/notifications/shared';
+import { PUSH_PUBLIC_KEY, pushChosenOff, setPushChosenOff, subscribeThisBrowser } from '@/lib/push-client';
 import { cn } from '@/lib/utils';
 
-const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? '';
 const DISMISSED = 'indfurn_push_dismissed';
-
-function keyBytes(base64Url: string): Uint8Array<ArrayBuffer> {
-  const base64 = (base64Url + '='.repeat((4 - (base64Url.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/');
-  const raw = atob(base64);
-  const bytes = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-  return bytes;
-}
-
-const sameKey = (a: ArrayBuffer | null, b: Uint8Array) => !!a && a.byteLength === b.length && new Uint8Array(a).every((v, i) => v === b[i]);
-
-const call = (method: 'POST' | 'DELETE', body: unknown) => fetch('/api/push/subscribe', { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-
-/** Subscribes this browser (permission already granted) and saves it for the signed-in person. Returns an error to show. */
-async function subscribe(): Promise<string | null> {
-  const registration = await navigator.serviceWorker.ready;
-  const key = keyBytes(PUBLIC_KEY);
-  let subscription = await registration.pushManager.getSubscription();
-  // Made under an older key pair: it could never be sent to again.
-  if (subscription && !sameKey(subscription.options.applicationServerKey, key)) {
-    await call('DELETE', { endpoint: subscription.endpoint });
-    await subscription.unsubscribe();
-    subscription = null;
-  }
-  subscription ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-  const res = await call('POST', subscription.toJSON());
-  if (res.ok) return null;
-  if (res.status === 409) await subscription.unsubscribe(); // a shared showroom tablet: nothing is left behind on it
-  return ((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? 'Could not turn alerts on. Try again.';
-}
 
 type State = 'hidden' | 'ask' | 'ios';
 
@@ -51,7 +21,7 @@ export function PushOptIn({ userId, note, className }: { userId: string; note: s
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!PUBLIC_KEY || !window.isSecureContext) return;
+    if (!PUSH_PUBLIC_KEY || !window.isSecureContext) return;
     let dismissed = false;
     try {
       dismissed = localStorage.getItem(DISMISSED) === '1';
@@ -69,13 +39,15 @@ export function PushOptIn({ userId, note, className }: { userId: string; note: s
       return;
     }
     if (Notification.permission !== 'granted') return;
+    // Switched off on this device from /account: stay off until the person turns it on there.
+    if (pushChosenOff(userId)) return;
     try {
       if (sessionStorage.getItem(PUSH_SAVED_KEY) === userId) return;
       sessionStorage.setItem(PUSH_SAVED_KEY, userId);
     } catch {
       /* storage blocked: saving twice does no harm */
     }
-    void subscribe().catch(() => {});
+    void subscribeThisBrowser().catch(() => {});
   }, [userId]);
 
   async function turnOn() {
@@ -85,8 +57,9 @@ export function PushOptIn({ userId, note, className }: { userId: string; note: s
       // First, straight from the tap: browsers only ask in answer to one.
       const permission = await Notification.requestPermission();
       if (permission !== 'granted') return setState('hidden');
-      const problem = await subscribe();
+      const problem = await subscribeThisBrowser();
       if (problem) return setError(problem);
+      setPushChosenOff(userId, false);
       setState('hidden');
     } catch {
       setError('Could not turn alerts on. Check the connection and try again.');

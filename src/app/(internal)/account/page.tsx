@@ -1,10 +1,17 @@
 import type { Metadata } from 'next';
 import { requireSession } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
-import { InstallAppButton } from '@/components/install-app-button';
+import { signOut } from '@/app/login/actions';
+import { DeviceAppCard } from '@/components/account/device-app-card';
+import { NotificationsCard } from '@/components/account/notifications-card';
+import { ShowCardButton } from '@/components/account/show-card-button';
 import { PasskeyManager, type PasskeyItem } from '@/components/passkey-manager';
-import { ROLE_LABEL } from '@/lib/types';
 import { OwnPasswordForm } from '@/components/own-password-form';
+import { Button } from '@/components/ui/button';
+import { Card, CardHeader, CardTitle } from '@/components/ui/card';
+import { sharesOwnCard } from '@/lib/auth/permissions';
+import { alertScope } from '@/lib/notifications/scope';
+import { ROLE_LABEL } from '@/lib/types';
 import { changeOwnPassword, removePasskey } from './actions';
 import { ProfileCard } from './profile-card';
 
@@ -20,9 +27,31 @@ export default async function AccountPage() {
     supabase.rpc('my_profile').select('phone, show_phone_on_card, show_emergency_on_card, blood_group, emergency_phone, organisation, doj').maybeSingle(),
   ]);
 
+  const role = ROLE_LABEL[profile.role];
+  const department = profile.department && profile.department !== role ? profile.department : null;
+  // Staff app only. Not for the owner: the staff app opens the staff door when signed out, which refuses the owner.
+  // Not for INDFURN Team either: this page carries the Sales manifest, and their app installs from /ops/login.
+  const canInstall = profile.role !== 'super_admin' && profile.role !== 'ops_staff';
+
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
-      <h1 className="page-title">My account</h1>
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="page-title">My account</h1>
+          <p className="mt-1 text-sm text-pretty text-muted">
+            {[role, department].filter(Boolean).join(', ')}
+            {profile.employee_code ? (
+              <>
+                {' · '}
+                <span className="tabular-nums">{profile.employee_code}</span>
+              </>
+            ) : null}
+          </p>
+        </div>
+        {/* Same rule as the account menu: people who hand out their own public card. The server refuses everyone else again. */}
+        {sharesOwnCard(profile) ? <ShowCardButton fullName={profile.full_name} detail={department ? `${role}, ${department}` : role} avatarUrl={profile.avatarUrl} /> : null}
+      </header>
+
       <ProfileCard
         me={{
           id: profile.id,
@@ -38,13 +67,34 @@ export default async function AccountPage() {
           card: { designation: profile.designation, department: profile.department, organisation: own?.organisation ?? null, employee_code: profile.employee_code ?? '', doj: own?.doj ?? null },
         }}
       />
-      <PasskeyManager userId={profile.id} items={(data ?? []) as PasskeyItem[]} remove={removePasskey} />
-      <OwnPasswordForm username={profile.employee_code ?? ''} change={changeOwnPassword} note="Face ID and fingerprint keep working after a change." />
-      {/* Staff app only. Not for the owner: the staff app opens the staff door when signed out, which refuses the owner. */}
-      {/* Not for INDFURN Team either: this page carries the Sales manifest, and their app installs from /ops/login. */}
-      {profile.role !== 'super_admin' && profile.role !== 'ops_staff' ? (
-        <InstallAppButton variant="card" title="Install INDFURN App" description="Open the catalogue from your home screen, full screen, without the browser bar." />
-      ) : null}
+
+      <NotificationsCard userId={profile.id} scope={alertScope(profile)} />
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Security and sign-in</CardTitle>
+        </CardHeader>
+        <div className="divide-y divide-line">
+          <div className="p-5">
+            <OwnPasswordForm collapsible username={profile.employee_code ?? ''} change={changeOwnPassword} note="Change your login password. Face ID and fingerprint keep working." />
+          </div>
+          <PasskeyManager embedded userId={profile.id} items={(data ?? []) as PasskeyItem[]} remove={removePasskey} />
+        </div>
+      </Card>
+
+      <DeviceAppCard canInstall={canInstall} />
+
+      <Card className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h2 className="font-semibold">Sign out</h2>
+          <p className="mt-0.5 text-sm text-pretty text-muted">Ends your session on this device. You will need your password or Face ID to come back.</p>
+        </div>
+        <form action={signOut}>
+          <Button type="submit" variant="outline" className="w-full sm:w-auto">
+            Sign out
+          </Button>
+        </form>
+      </Card>
     </div>
   );
 }

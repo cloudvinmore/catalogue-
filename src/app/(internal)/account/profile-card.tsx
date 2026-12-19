@@ -65,7 +65,7 @@ export function ProfileCard({ me }: { me: OwnProfile }) {
   return (
     <Card className={cn('flex flex-col gap-5 p-5', me.hasCard && 'md:grid md:grid-cols-[20rem_minmax(0,1fr)] md:content-start md:items-start md:gap-x-8')}>
       {me.hasCard ? (
-        <figure className="flex flex-col gap-2.5 md:row-span-5">
+        <figure className="flex flex-col gap-2.5 md:row-span-3">
           <Credential
             heading="h2"
             hardware="slot"
@@ -100,45 +100,48 @@ export function ProfileCard({ me }: { me: OwnProfile }) {
 
       <p className="text-xs text-pretty text-muted">ID photos are managed by the Graphics & Digital Marketing team.</p>
 
-      <form
-        className="flex flex-wrap items-end gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          run(() => updateOwnCard({ phone }), 'Mobile number saved');
-        }}
-      >
-        <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium text-ink">
-          Mobile number
-          <Input type="tel" name="phone" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
-        </label>
-        <Button type="submit" variant="outline" disabled={pending || phone === me.phone}>
-          Save number
-        </Button>
-      </form>
+      <div className="flex flex-col gap-1 border-t border-line pt-4">
+        <h3 className="text-sm font-semibold text-ink">Contact and privacy</h3>
+        <form
+          className="flex flex-wrap items-end gap-2 pt-2 pb-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(() => updateOwnCard({ phone }), 'Mobile number saved');
+          }}
+        >
+          <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium text-ink">
+            Mobile number
+            <Input type="tel" name="phone" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          </label>
+          <Button type="submit" variant="outline" disabled={pending || phone === me.phone}>
+            Save number
+          </Button>
+        </form>
 
-      {me.hasCard ? (
-        <>
-          <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
-            <span>
-              Show my number on my public ID card
-              <span className="block text-xs text-muted">Anyone who scans the card can see it.</span>
-            </span>
-            <Switch checked={me.showPhone} disabled={pending} aria-label="Show my number on my public ID card" onCheckedChange={(on) => run(() => updateOwnCard({ show_phone_on_card: on }), 'Card updated')} />
+        {me.hasCard ? (
+          <div className="divide-y divide-line border-t border-line">
+            <div className="flex min-h-11 items-center justify-between gap-3 py-3 text-sm">
+              <span id="show-phone-label">
+                Show my number on my public ID card
+                <span className="block text-xs text-muted">Anyone who scans the card can see it.</span>
+              </span>
+              <Switch checked={me.showPhone} disabled={pending} aria-labelledby="show-phone-label" onCheckedChange={(on) => run(() => updateOwnCard({ show_phone_on_card: on }), 'Card updated')} />
+            </div>
+            <div className="flex min-h-11 items-center justify-between gap-3 py-3 text-sm">
+              <span id="show-emergency-label">
+                Show emergency info on card back
+                <span className="block text-xs text-muted">{ownEmergencyCopy(me.bloodGroup, me.emergencyPhone)}</span>
+              </span>
+              <Switch
+                checked={me.showEmergency}
+                disabled={pending}
+                aria-labelledby="show-emergency-label"
+                onCheckedChange={(on) => run(() => updateOwnCard({ show_emergency_on_card: on }), 'Card updated')}
+              />
+            </div>
           </div>
-          <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
-            <span>
-              Show emergency info on card back
-              <span className="block text-xs text-muted">{ownEmergencyCopy(me.bloodGroup, me.emergencyPhone)}</span>
-            </span>
-            <Switch
-              checked={me.showEmergency}
-              disabled={pending}
-              aria-label="Show emergency info on card back"
-              onCheckedChange={(on) => run(() => updateOwnCard({ show_emergency_on_card: on }), 'Card updated')}
-            />
-          </div>
-        </>
-      ) : null}
+        ) : null}
+      </div>
       <div aria-live="polite">{note ? <Alert tone={note.tone}>{note.text}</Alert> : null}</div>
     </Card>
   );

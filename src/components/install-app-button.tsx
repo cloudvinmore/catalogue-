@@ -44,6 +44,7 @@ export function InstallAppButton({
   variant = 'pill',
   title,
   description,
+  caption,
   className,
 }: {
   label?: string;
@@ -51,6 +52,8 @@ export function InstallAppButton({
   variant?: 'pill' | 'card';
   title?: string;
   description?: string;
+  /** A line above the pill, drawn only while the pill itself is (pill variant). */
+  caption?: string;
   className?: string;
 }) {
   const [mode, setMode] = useState<Mode>('hidden');
@@ -172,6 +175,7 @@ export function InstallAppButton({
 
   return (
     <div className={cn('flex flex-col items-center gap-3', className)}>
+      {caption ? <p className="text-sm text-pretty text-muted">{caption}</p> : null}
       {pill}
       {guide}
       {androidHint}

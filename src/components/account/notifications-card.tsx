@@ -1,0 +1,154 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { Bell, BellOff } from 'lucide-react';
+import { Alert } from '@/components/ui/card';
+import { Switch } from '@/components/ui/switch';
+import { hasSubscription, pushChosenOff, pushEnvironment, setPushChosenOff, subscribeThisBrowser, unsubscribeThisBrowser } from '@/lib/push-client';
+import { cn } from '@/lib/utils';
+
+export type PushStatus = 'checking' | 'on' | 'off' | 'blocked' | 'ios-install' | 'unsupported' | 'unavailable';
+
+const BADGE: Record<PushStatus, { label: string; dot: string }> = {
+  checking: { label: 'Checking…', dot: 'bg-line-strong' },
+  on: { label: 'Enabled on this device', dot: 'bg-ok' },
+  off: { label: 'Off on this device', dot: 'bg-line-strong' },
+  blocked: { label: 'Blocked in browser', dot: 'bg-danger' },
+  'ios-install': { label: 'Not supported on this browser', dot: 'bg-muted' },
+  unsupported: { label: 'Not supported on this browser', dot: 'bg-muted' },
+  unavailable: { label: 'Not supported on this browser', dot: 'bg-muted' },
+};
+
+const HELP: Partial<Record<PushStatus, string>> = {
+  blocked: 'Notifications are blocked for this site. Allow them in your browser’s site settings, then open this page again.',
+  'ios-install': 'Install the app to your Home Screen to enable alerts on iPhone.',
+  unsupported: 'This browser cannot show instant alerts.',
+  unavailable: 'Instant alerts are not set up yet. Ask the owner.',
+};
+
+/** The card as people see it, for a given state (kept apart from the browser checks so every state can be drawn on its own). */
+export function NotificationsCardView({
+  status,
+  busy = false,
+  note,
+  scope,
+  onToggle,
+}: {
+  status: PushStatus;
+  busy?: boolean;
+  note?: { tone: 'ok' | 'error'; text: string } | null;
+  /** What this person's role is told about (`alertScope`). */
+  scope: string[];
+  onToggle: (next: boolean) => void;
+}) {
+  const badge = BADGE[status];
+  const switchable = status === 'on' || status === 'off';
+  const help = HELP[status];
+  return (
+    <section aria-labelledby="notifications-h" className="rounded-card border border-line bg-surface">
+      <div className="flex items-start gap-3 px-5 pt-5">
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-paper">
+          {status === 'on' ? <Bell className="size-5" aria-hidden /> : <BellOff className="size-5 text-muted" aria-hidden />}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 id="notifications-h" className="font-semibold">
+            Notifications
+          </h2>
+          <p className="mt-0.5 inline-flex items-center gap-2 text-sm text-ink-2" role="status">
+            <span aria-hidden className={cn('size-2 shrink-0 rounded-full', badge.dot)} />
+            {badge.label}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-3 px-5 pt-3 pb-5">
+        {switchable ? (
+          <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
+            <span id="notifications-switch-label">
+              Instant alerts on this device
+              <span className="block text-xs text-muted">Shown on this phone or computer, even when the app is closed.</span>
+            </span>
+            <Switch checked={status === 'on'} disabled={busy} aria-labelledby="notifications-switch-label" onCheckedChange={onToggle} />
+          </div>
+        ) : null}
+        {help ? <p className="text-sm text-pretty text-muted">{help}</p> : null}
+        <div aria-live="polite">{note ? <Alert tone={note.tone}>{note.text}</Alert> : null}</div>
+
+        <div className="border-t border-line pt-3">
+          <h3 className="text-xs font-semibold text-ink-2">You get an alert when</h3>
+          {scope.length ? (
+            <ul className="mt-1.5 flex flex-col gap-1 text-sm text-pretty text-ink-2">
+              {scope.map((line) => (
+                <li key={line} className="flex gap-2">
+                  <span aria-hidden className="mt-2 size-1 shrink-0 rounded-full bg-line-strong" />
+                  <span>{line}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1.5 text-sm text-pretty text-muted">Nothing needs an alert for your role right now.</p>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * The switch for alerts on THIS device. It uses the existing Web Push route (`/api/push/subscribe`) through `lib/push-client.ts`: on
+ * asks the browser for permission (from the tap), subscribes and saves; off removes the saved subscription and remembers the choice
+ * on this browser, so the quiet re-save elsewhere in the app does not switch it back on.
+ */
+export function NotificationsCard({ userId, scope }: { userId: string; scope: string[] }) {
+  const [status, setStatus] = useState<PushStatus>('checking');
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+
+  const check = useCallback(async () => {
+    const env = pushEnvironment();
+    if (env !== 'ok') return setStatus(env);
+    if (Notification.permission === 'denied') return setStatus('blocked');
+    if (Notification.permission === 'granted' && !pushChosenOff(userId) && (await hasSubscription())) return setStatus('on');
+    setStatus('off');
+  }, [userId]);
+
+  useEffect(() => {
+    void check();
+    // Allowing notifications in the browser's own settings happens outside the page: look again when the person comes back.
+    const again = () => {
+      if (document.visibilityState === 'visible') void check();
+    };
+    document.addEventListener('visibilitychange', again);
+    return () => document.removeEventListener('visibilitychange', again);
+  }, [check]);
+
+  async function toggle(next: boolean) {
+    setBusy(true);
+    setNote(null);
+    try {
+      if (next) {
+        // The browser only asks in answer to a tap, so this is the first thing that happens.
+        const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+        if (permission === 'denied') return setStatus('blocked');
+        if (permission !== 'granted') return setNote({ tone: 'error', text: 'Alerts were not allowed. Turn the switch on again and choose Allow.' });
+        const problem = await subscribeThisBrowser();
+        if (problem) return setNote({ tone: 'error', text: problem });
+        setPushChosenOff(userId, false);
+        setStatus('on');
+        setNote({ tone: 'ok', text: 'Alerts are on for this device.' });
+      } else {
+        const problem = await unsubscribeThisBrowser();
+        if (problem) return setNote({ tone: 'error', text: problem });
+        setPushChosenOff(userId, true);
+        setStatus('off');
+        setNote({ tone: 'ok', text: 'Alerts are off for this device.' });
+      }
+    } catch {
+      setNote({ tone: 'error', text: next ? 'Could not turn alerts on. Check the connection and try again.' : 'Could not turn alerts off. Check the connection and try again.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <NotificationsCardView status={status} busy={busy} note={note} scope={scope} onToggle={(next) => void toggle(next)} />;
+}
