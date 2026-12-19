@@ -127,7 +127,14 @@ export default async function PendingProductPage({
   // Without manage_products: your own (or nobody's) unpublished product, edited with its prices and sent for approval.
   const own = status === 'REJECTED' ? null : await getProductSubmission(id);
   if (!own) {
-    return page(<p className="text-sm text-muted">{status === 'REJECTED' ? 'A rejected product cannot be sent again.' : 'Someone else sent this one. They and the Manager can change it.'}</p>);
+    // Read-only and price-free (getProductForMedia carries no price column): photos, colours, categories, description and specs.
+    const signedUrls = await signImagePaths(product.variants.flatMap((v) => v.images));
+    return page(
+      <>
+        <p className="text-sm text-muted">{status === 'REJECTED' ? 'This submission was rejected and cannot be sent again.' : 'Someone else sent this one. They and the Manager can change it.'}</p>
+        <ProductFacts product={product} signedUrls={signedUrls} />
+      </>,
+    );
   }
   // (054) Someone else typed these prices (a Manager priced it, or it was theirs): the form would start blank and a resubmit
   // would send GST 0 and colour deltas 0, so it is not offered.

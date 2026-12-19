@@ -1068,3 +1068,21 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 ## Top bar and catalogue titles follow-up (2026-12-19)
 - [x] Removed the manual Lock button: top bar keeps the portrait link and Sign out; `/account` bottom card is now "Sign out" only; `LockNowButton` deleted (no callers). `IdleLock` (30 min) and `LockedNote` unchanged.
 - [x] Single-brand `/catalogue` and `/dealer/catalogue` titles use `BrandWordmark` (accessible text kept, no overflow at 375 / 1280px).
+
+## /admin/products A to Z sort, quick-jump rail and rejected products (2026-12-19, no SQL)
+- [x] Sort control in the toolbar: A–Z (default) or Recent (the page's newest-first order). Written to the address only when Recent (`?sort=recent`) and carried by `returnTo` (`return-href.ts`), so Back keeps it with category, brand, status and search.
+- [x] Rejected products no longer lead `All`: non-rejected first, rejected after them under "Rejected · N". The Rejected pill still shows them alone at the top.
+- [x] A–Z mode with more than 8 products: sticky letter headings (`#` for digits and symbols) and a right-edge A–Z rail (tap or drag; a bubble shows the letter). A letter beyond the first page raises the page size before scrolling, so one tap always lands.
+- [x] Digital Marketing opening a rejected (or someone else's) unpublished product now sees the price-free `ProductFacts` (photos, colours, categories, description, specs) with the rejection note.
+- [x] Checked on a local fixture (133 rows, no Cloud) at 375 / 768 / 1280px: no overflow, rail clear of switches and prices, S and W land under the top bar. typecheck, lint and build pass.
+
+## Complaints, dealer and Team workflow upgrade (2026-12-19, no SQL, plan `docs/DEC19_COMPLAINTS_OPS_PLAN.md`)
+- [x] 1 New customer form defaults the salesperson to the signed-in sales person (still editable, re-checked by the actions).
+- [x] 2 Staff complaint page: "I'm on it" gate, then the Assessment form opens in a floating dialog (`?assess=1`, stripped with `replaceState`); cards fold on phones (`CollapsibleCard`); "Now with" line; waiting-on strip before closing; handover voucher only when goods change hands.
+- [x] 3 Complaint photos: `compressComplaintPhoto` (1080px WebP 0.74, parallel), parallel uploads, `SubmitTicker` with real steps, Submit held while photos compress.
+- [x] 4 Decision panel: Paid asks for the charge (required), FOC clears it; the Approved cost field shows only for Return / Replacement / Guidance.
+- [x] 5 Dealer app: top-bar Complaints icon with open count and attention ring for both roles, Home chip only for a waiting pickup QR (banner removed), stage card + single-track stepper, Submitted details folds on phones.
+- [x] 6 Team Home: urgent strip, red high-priority / overdue pills on queues, hero + Recently added below the queues (price-free for everyone, no shortlist heart).
+- [x] 7 Team Jobs: Open (default range All) / Completed (default range Today), Today / Last 7 days / All pills, Open today / Open in all / Done today strip, red edge on high priority rows, `listDoneOpsTasks` (ids only, batches of 8, cap 25).
+- [x] 8 Passkey prompt removed from the staff shell (passkeys stay on `/account`).
+- [ ] Browser pass at 375 / 768 / 1280px with a Dispatch and a Receiving + Warehouse Team login, a dealer owner and a dealer team login (not run by the build session).

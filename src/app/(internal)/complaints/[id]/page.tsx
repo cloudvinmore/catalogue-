@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { Clock } from 'lucide-react';
 import { ComplaintDetails, type StoredFile } from '@/components/complaints/complaint-details';
 import { ComplaintFlags } from '@/components/complaints/complaint-flags';
 import { ContactButtons } from '@/components/complaints/contact-buttons';
@@ -13,17 +14,17 @@ import { canApproveDealers } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
 import { complaintProductThumbs, getComplaintInternal } from '@/lib/complaints/internal';
 import { listComplaintQueue } from '@/lib/complaints/queue';
-import { complaintStamp, decisionTerms, hasVoucher, staffStatusText, ticketLabel } from '@/lib/complaints/shared';
+import { complaintStamp, DECISION_LABEL, decisionTerms, dutyName, hasVoucher, nowWith, openOwnerTasks, PRIORITY_LABEL, RECOMMENDATION_LABEL, staffStatusText, TASK_LABEL, ticketLabel } from '@/lib/complaints/shared';
 import { InspectionSummary, InternalCard, OfficeSummary } from './internal-cards';
-import { AcknowledgeButton, CloseButton, DecisionPanel, InspectionForm } from './working-panels';
+import { AssessmentPanel, CloseButton, DecisionPanel } from './working-panels';
 
 export const metadata: Metadata = { title: 'Complaint' };
 export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default async function ComplaintPage({ params }: { params: Promise<{ id: string }> }) {
-  const [profile, { id }] = await Promise.all([requirePermission('manage_customers'), params]);
+export default async function ComplaintPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ assess?: string }> }) {
+  const [profile, { id }, { assess }] = await Promise.all([requirePermission('manage_customers'), params, searchParams]);
   if (!UUID.test(id)) notFound();
   const [c, queue] = await Promise.all([getComplaintInternal(id), listComplaintQueue('all', id)]);
   if (!c) notFound();
@@ -34,6 +35,14 @@ export default async function ComplaintPage({ params }: { params: Promise<{ id: 
   const toClose = approver && c.closable;
   const file = (path: string | null): StoredFile | null => (path && c.urls[path] ? { path, url: c.urls[path] } : null);
   const files = (paths: string[]) => paths.map(file).filter((f): f is StoredFile => f !== null);
+  const now = nowWith({ status: c.status, inspectorName: c.inspection?.inspector_name, tasks: c.tasks });
+  const waiting = openOwnerTasks(c.tasks);
+  const showWaiting = approver && !c.closable && c.status !== 'CLOSED' && c.status !== 'REJECTED' && c.status !== 'INSPECTED' && !toInspect;
+  const handover = c.tasks.some((t) => (t.kind === 'PICKUP' || t.kind === 'REPLACEMENT_DELIVERY' || t.kind === 'SPARE_DELIVERY') && t.status !== 'CANCELLED');
+  const firstLine = (c.description ?? '').split('\n')[0].trim();
+  const cut = firstLine.length > 80 ? `${firstLine.slice(0, 79).trimEnd()}…` : firstLine;
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const openTasks = c.tasks.filter((t) => t.status === 'OPEN').length;
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
@@ -56,6 +65,11 @@ export default async function ComplaintPage({ params }: { params: Promise<{ id: 
         </p>
         {/* The office's answer once there is one, else what the assessment said. */}
         <ComplaintFlags className="mt-2.5" priority={(c.office ?? c.inspection)?.priority} />
+        {now ? (
+          <p className="mt-2.5 text-sm text-ink-2">
+            <span className="font-semibold text-ink">Now with</span> · {now}
+          </p>
+        ) : null}
       </header>
 
       {contact.mobile ? (
@@ -101,21 +115,51 @@ export default async function ComplaintPage({ params }: { params: Promise<{ id: 
         description={c.description}
         voice={file(c.voice_path)}
         photos={files(c.photos)}
+        summary={
+          <>
+            <span className="truncate font-semibold text-ink">{c.product_name ?? c.product_text ?? 'No product named'}</span>
+            {cut ? <span className="line-clamp-1">{cut}</span> : null}
+            <span className="text-xs text-muted">
+              {[plural(c.photos.length, 'photo'), c.voice_path ? 'voice note' : null, complaintStamp(c.created_at)].filter(Boolean).join(' · ')}
+            </span>
+          </>
+        }
       />
 
       {toInspect ? (
         <InternalCard title="Assessment">
-          {c.status === 'REGISTERED' ? <AcknowledgeButton id={c.id} /> : null}
-          <InspectionForm id={c.id} />
+          <AssessmentPanel id={c.id} status={c.status as 'REGISTERED' | 'AWAITING_INSPECTION'} defaultOpen={assess === '1'} />
         </InternalCard>
       ) : c.inspection ? (
-        <InternalCard title="Assessment report">
+        <InternalCard
+          title="Assessment report"
+          summary={
+            <>
+              <span className="font-semibold text-ink">
+                {RECOMMENDATION_LABEL[c.inspection.recommendation]} · {PRIORITY_LABEL[c.inspection.priority]} priority
+              </span>
+              <span className="text-xs text-muted">
+                {[c.inspection.inspector_name ?? 'Assessed by staff', complaintStamp(c.inspection.created_at), plural(c.inspection.photos.length, 'photo')].join(' · ')}
+              </span>
+            </>
+          }
+        >
           <InspectionSummary inspection={c.inspection} photos={files(c.inspection.photos)} />
         </InternalCard>
       ) : null}
 
       {c.office ? (
-        <InternalCard title="Office record">
+        <InternalCard
+          title="Office record"
+          summary={
+            <>
+              <span className="font-semibold text-ink">{c.decision ? DECISION_LABEL[c.decision] : c.status === 'REJECTED' ? 'Not approved' : 'Decided'}</span>
+              <span className="text-xs text-muted">
+                {[`${c.office.decided_by_name ? `${c.office.decided_by_name}, ` : ''}${complaintStamp(c.office.decided_at)}`, openTasks ? `${plural(openTasks, 'team task')} open` : null].filter(Boolean).join(' · ')}
+              </span>
+            </>
+          }
+        >
           <OfficeSummary office={c.office} tasks={c.tasks} />
         </InternalCard>
       ) : null}
@@ -129,7 +173,24 @@ export default async function ComplaintPage({ params }: { params: Promise<{ id: 
         </section>
       ) : null}
 
-      {approver && hasVoucher(c.status, c.decision) ? <VoucherButton complaintId={c.id} tokenNo={c.token_no} /> : null}
+      {approver && hasVoucher(c.status, c.decision) && handover ? <VoucherButton complaintId={c.id} tokenNo={c.token_no} quiet /> : null}
+
+      {showWaiting ? (
+        <div role="status" className="flex items-start gap-3 rounded-field bg-tint p-3.5 text-sm text-ink-2">
+          <Clock className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
+          <div className="flex min-w-0 flex-col gap-1">
+            {waiting.length ? (
+              waiting.map((t) => (
+                <p key={t.duty + t.kind}>
+                  Waiting on <span className="font-semibold text-ink">{dutyName(t.duty)}</span> to finish <span className="font-semibold text-ink">{TASK_LABEL[t.kind] ?? t.kind}</span> before this ticket can be closed.
+                </p>
+              ))
+            ) : (
+              <p>Waiting on the Team before this ticket can be closed.</p>
+            )}
+          </div>
+        </div>
+      ) : null}
 
       {toClose ? <CloseButton id={c.id} /> : null}
     </div>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import Link from '@/components/app-link';
 import { useSearchParams } from 'next/navigation';
 import { ImageOff, SearchX } from 'lucide-react';
@@ -26,6 +27,98 @@ import type { ProductListRow } from './product-list-rows';
 import { ADMIN_PRODUCTS_PATH, buildProductsFilterSearch, withAdminProductsReturn } from './return-href';
 
 const PAGE = 40;
+/** The A to Z rail and letter headings only appear with more than this many products (nothing to jump over in a short list). */
+const RAIL_MIN = 8;
+const LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'] as const;
+
+type Sort = 'az' | 'recent';
+
+/** The heading a product sits under: its first letter A to Z (accents dropped), else `#`. */
+function letterOf(name: string): string {
+  const c = name.trim().normalize('NFD').charAt(0).toUpperCase();
+  return c >= 'A' && c <= 'Z' ? c : '#';
+}
+
+const byName = (a: ProductListRow, b: ProductListRow) =>
+  a.name.localeCompare(b.name, 'en', { numeric: true, sensitivity: 'base' }) || a.sku_code.localeCompare(b.sku_code);
+
+/** Right-edge A to Z rail: tap a letter or drag along it. Letters with no product are dimmed and ignored. */
+function LetterRail({ available, active, onPick }: { available: ReadonlySet<string>; active: string | null; onPick: (letter: string) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+
+  function letterAt(clientY: number): string | null {
+    const box = ref.current?.getBoundingClientRect();
+    if (!box || box.height === 0) return null;
+    const i = Math.min(LETTERS.length - 1, Math.max(0, Math.floor(((clientY - box.top) / box.height) * LETTERS.length)));
+    return LETTERS[i];
+  }
+  function move(clientY: number) {
+    const l = letterAt(clientY);
+    if (l && available.has(l) && l !== dragging) {
+      setDragging(l);
+      onPick(l);
+    }
+  }
+  const shownLetter = dragging ?? active;
+  const at = shownLetter ? LETTERS.indexOf(shownLetter as (typeof LETTERS)[number]) : -1;
+
+  return (
+    <div aria-label="Jump to letter" role="group" className="absolute inset-y-0 right-0 w-7">
+      <div className="sticky top-[4.5rem] h-[min(36rem,calc(100dvh-11rem))]">
+        <div
+          ref={ref}
+          className="flex h-full touch-none flex-col justify-between rounded-full py-1 select-none"
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            setDragging(null);
+            move(e.clientY);
+          }}
+          onPointerMove={(e) => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId)) move(e.clientY);
+          }}
+          onPointerUp={(e) => {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+            setDragging(null);
+          }}
+          onPointerCancel={() => setDragging(null)}
+        >
+          {LETTERS.map((l) => (
+            <button
+              key={l}
+              type="button"
+              tabIndex={available.has(l) ? 0 : -1}
+              aria-label={`Jump to ${l === '#' ? 'numbers and symbols' : l}`}
+              disabled={!available.has(l)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onPick(l);
+                }
+              }}
+              className={cn(
+                'flex w-full flex-1 items-center justify-center text-[11px] leading-none',
+                available.has(l) ? 'font-semibold text-ink' : 'pointer-events-none text-muted/35',
+                l === active && 'text-primary',
+              )}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+        {dragging && at >= 0 ? (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute right-9 flex size-12 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-xl font-semibold text-on-primary shadow-float"
+            style={{ top: `${((at + 0.5) / LETTERS.length) * 100}%` }}
+          >
+            {dragging}
+          </span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
 
 const BRAND_OPTIONS = ['All', ...BRANDS.map(formatBrandLabel)];
 
@@ -107,7 +200,10 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
   });
   const [category, setCategory] = useState(() => params.get('category') ?? '');
   const [status, setStatus] = useState<StatusSlug>(() => STATUSES.find((s) => s.slug === params.get('status'))?.slug ?? 'all');
+  const [sort, setSort] = useState<Sort>(() => (params.get('sort') === 'recent' ? 'recent' : 'az'));
   const [limit, setLimit] = useState(PAGE);
+  const [activeLetter, setActiveLetter] = useState<string | null>(null);
+  const clearLetter = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastParamsRef = useRef(normalizedParams);
@@ -129,7 +225,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
   const categories = useMemo(() => [...new Set(rows.flatMap((p) => p.categories))].sort((a, b) => a.localeCompare(b)), [rows]);
   const inCategory = categories.includes(category) ? category : '';
   // Computed synchronously from React state so row links carry the active filters even inside the typing debounce window.
-  const filterSearch = useMemo(() => buildProductsFilterSearch({ q, brand, category: inCategory, status }), [q, brand, inCategory, status]);
+  const filterSearch = useMemo(() => buildProductsFilterSearch({ q, brand, category: inCategory, status, sort }), [q, brand, inCategory, status, sort]);
   const returnHref = filterSearch ? `${ADMIN_PRODUCTS_PATH}${filterSearch}` : ADMIN_PRODUCTS_PATH;
 
   // Keep filter state in sync with external URL navigations (soft Back/Forward, dock tab tap to bare /admin/products).
@@ -152,6 +248,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
     setBrand(asked ? formatBrandLabel(asked) : 'All');
     setCategory(params.get('category') ?? '');
     setStatus(STATUSES.find((s) => s.slug === params.get('status'))?.slug ?? 'all');
+    setSort(params.get('sort') === 'recent' ? 'recent' : 'az');
     setLimit(PAGE);
   }, [normalizedParams, params]);
 
@@ -199,6 +296,48 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
       statusCounts: Object.fromEntries(STATUSES.map((s) => [s.label, ofBrand.filter(s.test).length])),
     };
   }, [rows, deferredQ, brand, inCategory, status]);
+
+  // Order: the page reads products newest first, so Recent keeps that order. A to Z sorts by name. Rejected products never lead
+  // the whole list: they follow the rest under their own heading (the Rejected pill shows them alone, at the top).
+  const { main, tail } = useMemo(() => {
+    const ordered = sort === 'az' ? [...shown].sort(byName) : shown;
+    if (status === 'rejected') return { main: ordered, tail: [] as ProductListRow[] };
+    return { main: ordered.filter((p) => p.publish_status !== 'REJECTED'), tail: ordered.filter((p) => p.publish_status === 'REJECTED') };
+  }, [shown, sort, status]);
+  const railOn = sort === 'az' && main.length > RAIL_MIN;
+  const firstOfLetter = useMemo(() => {
+    const first = new Map<string, number>();
+    main.forEach((p, i) => {
+      const l = letterOf(p.name);
+      if (!first.has(l)) first.set(l, i);
+    });
+    return first;
+  }, [main]);
+  const availableLetters = useMemo(() => new Set(firstOfLetter.keys()), [firstOfLetter]);
+  const visibleMain = main.slice(0, limit);
+  const visibleTail = tail.slice(0, Math.max(0, limit - main.length));
+  const groups = useMemo(() => {
+    if (!railOn) return [{ letter: null as string | null, items: visibleMain }];
+    const out: { letter: string | null; items: ProductListRow[] }[] = [];
+    for (const p of visibleMain) {
+      const l = letterOf(p.name);
+      const last = out[out.length - 1];
+      if (last && last.letter === l) last.items.push(p);
+      else out.push({ letter: l, items: [p] });
+    }
+    return out;
+  }, [railOn, visibleMain]);
+
+  /** Opens that letter's section (raising the page size first when it sits beyond what is on screen) and scrolls to it. */
+  function jumpToLetter(letter: string) {
+    const idx = firstOfLetter.get(letter);
+    if (idx === undefined) return;
+    if (idx >= limit) flushSync(() => setLimit(idx + PAGE));
+    document.getElementById(`az-${letter === '#' ? 'other' : letter}`)?.scrollIntoView({ block: 'start' });
+    setActiveLetter(letter);
+    if (clearLetter.current) clearTimeout(clearLetter.current);
+    clearLetter.current = setTimeout(() => setActiveLetter(null), 1500);
+  }
 
   // A pill stays while it has products at all, or is part of this person's job.
   const relevant: StatusSlug[] = full ? ['all', 'published', 'out-of-stock', 'awaiting-approval', 'pending-photos'] : ['all', 'published', 'awaiting-approval', 'pending-photos', 'missing-photos'];
@@ -260,6 +399,69 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
     }
   }
 
+  function renderRow(p: ProductListRow) {
+      const waiting = p.publish_status !== 'PUBLISHED';
+      const out = isOutOfStock(p.availability);
+      const problem = failed[p.id];
+      return (
+        <li key={p.id}>
+          {/* The link and the stock switch are siblings, so a tap on the switch can never open the product. */}
+          <div className="flex items-center hover:bg-paper">
+            <Link
+              href={withAdminProductsReturn(waiting ? `/pending/products/${p.id}` : `/admin/products/${p.id}`, returnHref)}
+              onClick={() => syncUrl(filterSearch)}
+              className="flex min-w-0 flex-1 items-center gap-3 p-3 focus-visible:-outline-offset-2"
+            >
+              <span className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-field bg-paper">
+                {p.hero ? <img src={p.hero} alt="" loading="lazy" className="size-full object-cover" /> : <ImageOff className="size-5 text-muted" aria-label="No photo" />}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="truncate font-semibold">{p.name}</span>
+                  <BrandBadge brand={p.brand} subBrand={p.sub_brand} />
+                  {waiting ? (
+                    <StatusDot dot={PUBLISH_DOT[p.publish_status]}>{PUBLISH_LABEL[p.publish_status]}</StatusDot>
+                  ) : !p.is_active ? (
+                    <span className="text-xs text-danger">Hidden</span>
+                  ) : null}
+                  {out ? <Badge className="border-danger/40 text-danger">{OUT_OF_STOCK}</Badge> : null}
+                </span>
+                <span className="block text-sm break-words text-muted">
+                  {p.sku_code} · {p.categories.join(', ')}
+                </span>
+                <span className="mt-1 flex flex-wrap items-center gap-1">
+                  {p.swatches?.slice(0, 8).map((v) => (
+                    <span key={v.id} title={v.color_name} className="size-3.5 rounded-full border border-line" style={{ background: v.color_hex ?? 'var(--tint)' }} />
+                  ))}
+                  <span className={cn('text-xs text-muted', p.swatches?.length && 'ml-1')}>
+                    {p.colours} {p.colours === 1 ? 'colour' : 'colours'}
+                    {showGaps && p.uncovered ? ` · ${p.uncovered} without photos` : ''}
+                  </span>
+                </span>
+              </span>
+              {p.prices ? (
+                <span className="hidden shrink-0 text-right text-sm tabular-nums sm:block">
+                  <span className="block">DP {formatINR(p.prices.dp, { whole: true })}</span>
+                  <span className="block text-muted">MRP {formatINR(p.prices.mrp, { whole: true })}</span>
+                </span>
+              ) : null}
+            </Link>
+            {full && !waiting ? (
+              <StockSwitch name={p.name} out={out} saving={saving.has(p.id)} onChange={(inStock) => void setInStock(p, inStock)} />
+            ) : full ? (
+              // Keeps the price column in line with the rows that have a switch (prices show from `sm`).
+              <span aria-hidden className={cn('hidden shrink-0 sm:block', STOCK_CELL)} />
+            ) : null}
+          </div>
+          {problem ? (
+            <p role="alert" className="px-3 pb-3 text-sm text-danger">
+              {p.name} was not changed. {problem}
+            </p>
+          ) : null}
+        </li>
+      );
+  }
+
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-col gap-2">
@@ -295,6 +497,19 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
         <p role="status" className="text-sm text-muted tabular-nums">
           Showing {shown.length} of {rows.length} {rows.length === 1 ? 'product' : 'products'}
         </p>
+        <div role="group" aria-label="Sort products" className="inline-flex rounded-full border border-line bg-surface p-0.5">
+          {([['az', 'A–Z'], ['recent', 'Recent']] as const).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={sort === value}
+              onClick={() => apply(setSort, value as Sort)}
+              className={cn('hit-44 rounded-full px-3.5 text-sm font-semibold', sort === value ? 'bg-primary text-on-primary' : 'text-ink-2 hover:bg-paper')}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         {filtered ? (
           <button type="button" onClick={reset} className="hit-44 text-sm font-semibold text-primary underline underline-offset-4 hover:text-primary-hover">
             Reset filters
@@ -311,70 +526,29 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
           Search by name, SKU, colour or category.
         </EmptyState>
       ) : (
-        <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
-          {shown.slice(0, limit).map((p) => {
-            const waiting = p.publish_status !== 'PUBLISHED';
-            const out = isOutOfStock(p.availability);
-            const problem = failed[p.id];
-            return (
-              <li key={p.id} className="[contain-intrinsic-size:auto_92px] [content-visibility:auto]">
-                {/* The link and the stock switch are siblings, so a tap on the switch can never open the product. */}
-                <div className="flex items-center hover:bg-paper">
-                  <Link
-                    href={withAdminProductsReturn(waiting ? `/pending/products/${p.id}` : `/admin/products/${p.id}`, returnHref)}
-                    onClick={() => syncUrl(filterSearch)}
-                    className="flex min-w-0 flex-1 items-center gap-3 p-3 focus-visible:-outline-offset-2"
-                  >
-                    <span className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-field bg-paper">
-                      {p.hero ? <img src={p.hero} alt="" loading="lazy" className="size-full object-cover" /> : <ImageOff className="size-5 text-muted" aria-label="No photo" />}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span className="truncate font-semibold">{p.name}</span>
-                        <BrandBadge brand={p.brand} subBrand={p.sub_brand} />
-                        {waiting ? (
-                          <StatusDot dot={PUBLISH_DOT[p.publish_status]}>{PUBLISH_LABEL[p.publish_status]}</StatusDot>
-                        ) : !p.is_active ? (
-                          <span className="text-xs text-danger">Hidden</span>
-                        ) : null}
-                        {out ? <Badge className="border-danger/40 text-danger">{OUT_OF_STOCK}</Badge> : null}
-                      </span>
-                      <span className="block text-sm break-words text-muted">
-                        {p.sku_code} · {p.categories.join(', ')}
-                      </span>
-                      <span className="mt-1 flex flex-wrap items-center gap-1">
-                        {p.swatches?.slice(0, 8).map((v) => (
-                          <span key={v.id} title={v.color_name} className="size-3.5 rounded-full border border-line" style={{ background: v.color_hex ?? 'var(--tint)' }} />
-                        ))}
-                        <span className={cn('text-xs text-muted', p.swatches?.length && 'ml-1')}>
-                          {p.colours} {p.colours === 1 ? 'colour' : 'colours'}
-                          {showGaps && p.uncovered ? ` · ${p.uncovered} without photos` : ''}
-                        </span>
-                      </span>
-                    </span>
-                    {p.prices ? (
-                      <span className="hidden shrink-0 text-right text-sm tabular-nums sm:block">
-                        <span className="block">DP {formatINR(p.prices.dp, { whole: true })}</span>
-                        <span className="block text-muted">MRP {formatINR(p.prices.mrp, { whole: true })}</span>
-                      </span>
-                    ) : null}
-                  </Link>
-                  {full && !waiting ? (
-                    <StockSwitch name={p.name} out={out} saving={saving.has(p.id)} onChange={(inStock) => void setInStock(p, inStock)} />
-                  ) : full ? (
-                    // Keeps the price column in line with the rows that have a switch (prices show from `sm`).
-                    <span aria-hidden className={cn('hidden shrink-0 sm:block', STOCK_CELL)} />
+        <div className="relative">
+          <div className={cn(railOn && 'pr-7')}>
+            <div className="overflow-clip rounded-card border border-line bg-surface">
+              {groups.map((g) => (
+                <section key={g.letter ?? 'all'} id={g.letter ? `az-${g.letter === '#' ? 'other' : g.letter}` : undefined} className="-scroll-mt-6">
+                  {g.letter ? (
+                    <h2 className="sticky top-14 z-10 border-y border-line bg-paper/95 px-3 py-1 text-xs font-bold tracking-wider text-muted backdrop-blur-sm first:border-t-0">{g.letter}</h2>
                   ) : null}
-                </div>
-                {problem ? (
-                  <p role="alert" className="px-3 pb-3 text-sm text-danger">
-                    {p.name} was not changed. {problem}
-                  </p>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
+                  <ul className="divide-y divide-line">{g.items.map(renderRow)}</ul>
+                </section>
+              ))}
+              {visibleTail.length ? (
+                <section className="-scroll-mt-6">
+                  {main.length ? (
+                    <h2 className="border-y border-line bg-paper px-3 py-2 text-xs font-bold tracking-wider text-muted">Rejected · {tail.length}</h2>
+                  ) : null}
+                  <ul className="divide-y divide-line">{visibleTail.map(renderRow)}</ul>
+                </section>
+              ) : null}
+            </div>
+          </div>
+          {railOn ? <LetterRail available={availableLetters} active={activeLetter} onPick={jumpToLetter} /> : null}
+        </div>
       )}
 
       {shown.length > limit ? (

@@ -19,7 +19,6 @@ import { PresentBar } from '@/components/present-bar';
 import { NotificationBridge } from '@/components/notification-bridge';
 import { BottomNav } from '@/components/nav-links';
 import { NavProgress } from '@/components/nav-progress';
-import { PasskeyPrompt } from '@/components/passkey-prompt';
 import { PendingCountProvider } from '@/components/pending-count';
 import { PendingCountSeed } from '@/components/pending-seed';
 import { PRESENT_EXPIRED_PATH } from '@/lib/present-shared';
@@ -115,7 +114,6 @@ export default async function InternalLayout({ children }: { children: React.Rea
             <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} customer={viewer.customer} brand={brand} priceLocked={viewer.priceLocked} draftCount={draftCount} ordersPlacement={ordersPlacement} more={more} manage={manage} complaintCount={complaintCount} />
             <main style={mainStyle} className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 lg:px-12 lg:pb-32">
               <OfflineStrip />
-              <PasskeyPrompt userId={profile.id} />
               <DraftKeeper userId={profile.id} role={profile.role}>
                 {children}
               </DraftKeeper>

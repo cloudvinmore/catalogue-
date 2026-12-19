@@ -1,4 +1,5 @@
 import { ImageOff } from 'lucide-react';
+import { CollapsibleCard } from '@/components/complaints/collapsible-card';
 import { PhotoGallery } from '@/components/complaints/photo-gallery';
 import { VoicePlayer } from '@/components/voice-recorder';
 
@@ -13,6 +14,7 @@ export function ComplaintDetails({
   description,
   voice,
   photos,
+  summary,
 }: {
   title: string;
   item: string | null;
@@ -21,12 +23,11 @@ export function ComplaintDetails({
   description: string | null;
   voice: StoredFile | null;
   photos: StoredFile[];
+  /** Staff page: summary lines that stay visible while the card is folded on a phone. */
+  summary?: React.ReactNode;
 }) {
-  return (
-    <section aria-labelledby="cmp-details" className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5">
-      <h2 id="cmp-details" className="font-display text-xl font-bold tracking-[-0.02em]">
-        {title}
-      </h2>
+  const body = (
+    <>
       <div className="flex items-center gap-3.5">
         <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-field bg-tint text-muted">
           {thumbUrl ? (
@@ -43,6 +44,21 @@ export function ComplaintDetails({
       {description ? <p className="border-t border-line pt-4 text-[15px] leading-relaxed break-words whitespace-pre-line">{description}</p> : null}
       {voice ? <VoicePlayer key={voice.path} src={voice.url} /> : null}
       {photos.length ? <PhotoGallery key={photos.map((p) => p.path).join('|')} urls={photos.map((p) => p.url)} alt="complaint photo" /> : null}
+    </>
+  );
+  if (summary) {
+    return (
+      <CollapsibleCard title={title} summary={summary}>
+        {body}
+      </CollapsibleCard>
+    );
+  }
+  return (
+    <section aria-labelledby="cmp-details" className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5">
+      <h2 id="cmp-details" className="font-display text-xl font-bold tracking-[-0.02em]">
+        {title}
+      </h2>
+      {body}
     </section>
   );
 }

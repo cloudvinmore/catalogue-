@@ -61,3 +61,54 @@ async function stampWatermark(blob: Blob, text: string): Promise<Blob> {
 
   return new Promise((resolve) => canvas.toBlob((b) => resolve(b ?? blob), 'image/webp', 0.82));
 }
+
+const COMPLAINT_LONG_EDGE = 1080;
+const COMPLAINT_QUALITY = 0.74;
+const COMPLAINT_MAX_BYTES = 900 * 1024; // the bucket limit is 1 MB
+
+/**
+ * Fast path for complaint evidence: one decode, one draw, one WebP encode (no watermark, it is not catalogue media).
+ * Falls back to `compressToWebp` when the browser cannot decode the file (some HEIC), encodes something other than
+ * WebP (Safari before 17 writes PNG) or the result is too big for the bucket.
+ */
+export async function compressComplaintPhoto(file: File): Promise<Blob> {
+  try {
+    let bitmap: ImageBitmap;
+    try {
+      bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    } catch {
+      bitmap = await createImageBitmap(file);
+    }
+    try {
+      const scale = Math.min(1, COMPLAINT_LONG_EDGE / Math.max(bitmap.width, bitmap.height));
+      const w = Math.max(1, Math.round(bitmap.width * scale));
+      const h = Math.max(1, Math.round(bitmap.height * scale));
+      let blob: Blob | null = null;
+      if (typeof OffscreenCanvas !== 'undefined') {
+        const canvas = new OffscreenCanvas(w, h);
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(bitmap, 0, 0, w, h);
+          blob = await canvas.convertToBlob({ type: 'image/webp', quality: COMPLAINT_QUALITY });
+        }
+      } else {
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(bitmap, 0, 0, w, h);
+          blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', COMPLAINT_QUALITY));
+        }
+      }
+      if (blob && blob.type === 'image/webp' && blob.size <= COMPLAINT_MAX_BYTES) return blob;
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    // fall through to the slower, wider-compatible path
+  }
+  return compressToWebp(file, { maxDimension: COMPLAINT_LONG_EDGE, targetMB: 0.25 });
+}

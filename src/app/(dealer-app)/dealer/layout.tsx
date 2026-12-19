@@ -4,8 +4,11 @@ import { LogOut } from 'lucide-react';
 import { requireDealer } from '@/lib/auth/session';
 import { getDealerContext } from '@/lib/dealer/context';
 import { dealerComplaintsOpen } from '@/lib/dealer/features';
+import { dealerPickupTokens } from '@/lib/dealer/pickup-tokens';
+import { createClient } from '@/lib/supabase/server';
 import { DEALER_METADATA } from '@/lib/dealer/metadata';
 import { DEALER_TERMS_VERSION } from '@/lib/dealer/shared';
+import { DealerComplaintsButton } from '@/components/dealer/complaints-button';
 import { DealerAvatar } from '@/components/dealer/dealer-avatar';
 import { DealerDock } from '@/components/dealer/dock';
 import { DealerShield } from '@/components/dealer/shield';
@@ -28,11 +31,24 @@ export default async function DealerAppLayout({ children }: { children: React.Re
   // The header's face: a team login's photo, else the firm's logo, else initials. Signed with the dealer's own session.
   const photoPath = context?.me.role === 'dealer_staff' ? context.me.avatar_url : null;
   const logoPath = context?.org.firm_logo_path;
-  // Only a team login has a Complaints tab, so only it asks.
+  // Both dealer roles get the top-bar Complaints icon, so both ask whether complaints are open for the firm.
   const [urls, complaints] = await Promise.all([
     ready ? signMediaPaths(STAFF_AVATAR_BUCKET, [photoPath, logoPath].filter((p): p is string => !!p)) : ({} as Record<string, string>),
-    ready && context?.me.role === 'dealer_staff' ? dealerComplaintsOpen() : false,
+    ready ? dealerComplaintsOpen() : false,
   ]);
+  // Two cheap numbers with the dealer's own session (never a code or text from a ticket): open tickets, and whether something waits.
+  let openCount = 0;
+  let attention = false;
+  if (ready && complaints) {
+    const supabase = await createClient();
+    const [open, unread, pickups] = await Promise.all([
+      supabase.from('dealer_complaints').select('id', { count: 'exact', head: true }).not('status', 'in', '(CLOSED,REJECTED)'),
+      supabase.from('user_notifications').select('id', { count: 'exact', head: true }).in('kind', ['COMPLAINT_DECIDED', 'COMPLAINT_ASSIGNED', 'CREDIT_NOTE_DONE']).is('read_at', null),
+      dealerPickupTokens(),
+    ]);
+    openCount = open.count ?? 0;
+    attention = (unread.count ?? 0) > 0 || pickups.size > 0;
+  }
 
   return (
     // `dealer-guard`: no printing, no photo menu or drag, and no text selection while a price is on screen (globals.css).
@@ -49,9 +65,12 @@ export default async function DealerAppLayout({ children }: { children: React.Re
             INDFURN
           </Link>
           {ready && context ? (
-            <Link href="/dealer/account" aria-label="Your account" className="press-sm -mr-0.5 grid size-11 place-items-center rounded-full">
-              <DealerAvatar name={context.org.firm} photo={photoPath ? urls[photoPath] : null} logo={logoPath ? urls[logoPath] : null} />
-            </Link>
+            <div className="flex items-center gap-1">
+              {complaints ? <DealerComplaintsButton open={openCount} attention={attention} /> : null}
+              <Link href="/dealer/account" aria-label="Your account" className="press-sm -mr-0.5 grid size-11 place-items-center rounded-full">
+                <DealerAvatar name={context.org.firm} photo={photoPath ? urls[photoPath] : null} logo={logoPath ? urls[logoPath] : null} />
+              </Link>
+            </div>
           ) : (
             // Before the terms are accepted (or without access) there is no account page to hold Sign out.
             <form action={dealerSignOut}>
@@ -72,7 +91,7 @@ export default async function DealerAppLayout({ children }: { children: React.Re
           </div>
         )}
       </main>
-      {ready && context ? <DealerDock owner={context.me.role === 'dealer_owner'} complaints={complaints} /> : null}
+      {ready && context ? <DealerDock owner={context.me.role === 'dealer_owner'} complaints={complaints && context.me.role === 'dealer_staff'} /> : null}
     </div>
   );
 }

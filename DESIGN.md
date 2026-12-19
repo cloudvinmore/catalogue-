@@ -360,3 +360,13 @@ Never animate on keyboard input, never stagger a high-frequency interaction, and
 `card-rise` (no scroll timeline), `door-in` and `tick-in` become a plain 220ms fade; there is no add-to-quote
 flight (the counter only fades its glow); cards, portals and the dock do not lift; presses do not scale; sheets fade without sliding or scaling; the hero slider jumps; card photos do not
 zoom; the scanner corners change colour without tightening; `motion/react` (via `MotionConfig`) keeps opacity and drops transforms.
+
+## Long alphabetical lists (A–Z headings and quick-jump rail)
+Used by `/admin/products` in A to Z mode with more than 8 rows. Letter headings are slim `h2`s (`bg-paper/95`, `border-y border-line`, `text-xs font-bold tracking-wider text-muted`) that stick at `top-14`, under the 56px top bar; the card around them is `overflow-clip` (never `overflow-hidden`, which stops `sticky`). The A–Z rail lives in its own 28px gutter to the right of the card (the list gets `pr-7` only while the rail shows), so it can never cover a switch or a price at 375, 768 or 1280px. Letters with products are `text-ink font-semibold`, empty ones `text-muted/35` and inert; the rail alone is `touch-none` so the page still scrolls everywhere else. While dragging, a 48px `bg-primary text-on-primary shadow-float` bubble shows the letter beside the finger. A sort switch is a two-button pill (`aria-pressed`, 44px tall); rejected rows follow the rest under a plain `Rejected · N` heading.
+
+## Complaint and Team workflow components (2026-12-19)
+- **SubmitTicker**: a slim `bg-tint` bar with a `primary` fill (`scaleX`, 320ms) and one line (`h-5`) that rolls up on each real step; "Sent" with a check at the end. Sits in the form's sticky footer, also inside the Assessment dialog.
+- **CollapsibleCard**: one 44px+ header button (title, optional tag, summary lines that stay visible, chevron); folds on phones, open from 768px; body height + opacity 220ms.
+- **Stepper**: one track behind the dots (rail `line-strong`, `primary` fill growing to the last reached stage); the current dot breathes (`breathe` keyframes, off under reduced motion). Below 420px only the current stage is named ("Step 3 of 5").
+- **Urgent strip and queue pill**: `danger/8` tint with `danger` border, ink text, `danger` only on the icon; the queue pill is `bg-danger text-on-primary`, 11px. High priority rows get a 4px `danger` left edge.
+- **Dealer top-bar Complaints icon**: 44px round, `CountBadge`, a breathing `primary` ring while something waits; sits beside the avatar (checked 375px).

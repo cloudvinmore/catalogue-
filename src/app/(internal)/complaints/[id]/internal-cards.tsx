@@ -1,24 +1,36 @@
 import { EyeOff } from 'lucide-react';
 import type { StoredFile } from '@/components/complaints/complaint-details';
+import { CollapsibleCard } from '@/components/complaints/collapsible-card';
 import { PhotoGallery } from '@/components/complaints/photo-gallery';
 import type { ComplaintDetail } from '@/lib/complaints/internal';
 import { PERMISSION_LABEL, type OpsDuty } from '@/lib/auth/permissions';
-import { complaintStamp, PRIORITY_LABEL, RECOMMENDATION_LABEL } from '@/lib/complaints/shared';
+import { complaintStamp, PRIORITY_LABEL, RECOMMENDATION_LABEL, TASK_LABEL } from '@/lib/complaints/shared';
 import { formatINR } from '@/lib/money';
 
 /*
  * Staff only. These live beside the staff route on purpose, so nothing under /dealer can import an inspection card.
  */
 
-/** A card the dealer never sees, and that says so. */
-export function InternalCard({ title, children }: { title: string; children: React.ReactNode }) {
+const INTERNAL_PILL = (
+  <span className="inline-flex items-center gap-1.5 rounded-full border border-line-strong px-2.5 py-1 font-sans text-[11px] leading-none font-semibold tracking-normal text-ink-2">
+    <EyeOff className="size-3.5" aria-hidden /> Internal only · Hidden from dealer
+  </span>
+);
+
+/** A card the dealer never sees, and that says so. With a `summary` it folds on phones (the pill stays in its header). */
+export function InternalCard({ title, summary, children }: { title: string; summary?: React.ReactNode; children: React.ReactNode }) {
+  if (summary) {
+    return (
+      <CollapsibleCard title={title} tag={INTERNAL_PILL} summary={summary}>
+        {children}
+      </CollapsibleCard>
+    );
+  }
   return (
     <section aria-label={title} className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-display text-xl font-bold tracking-[-0.02em]">{title}</h2>
-        <p className="inline-flex items-center gap-1.5 rounded-full border border-line-strong px-2.5 py-1 text-[11px] leading-none font-semibold text-ink-2">
-          <EyeOff className="size-3.5" aria-hidden /> Internal only · Hidden from dealer
-        </p>
+        {INTERNAL_PILL}
       </div>
       {children}
     </section>
@@ -62,18 +74,6 @@ function Facts({ rows }: { rows: [string, string | null][] }) {
   );
 }
 
-const TASK_LABEL: Record<string, string> = {
-  PICKUP: 'Pick up',
-  REPLACEMENT_DELIVERY: 'Deliver the replacement',
-  SPARE_DELIVERY: 'Deliver the spare part',
-  PART_ID: 'Identify the part',
-  REPAIR: 'Repair & Service',
-  GUIDANCE: 'Technical Guidance',
-  COORDINATE: 'Coordination only',
-  RECEIVE: 'Check in the return',
-  TRIAGE: 'Confirm the return',
-  ACCOUNTS: 'Credit note',
-};
 const TASK_STATUS: Record<ComplaintDetail['tasks'][number]['status'], string> = { OPEN: 'Open', DONE: 'Done', CANCELLED: 'Cancelled' };
 
 export function OfficeSummary({ office, tasks }: { office: NonNullable<ComplaintDetail['office']>; tasks: ComplaintDetail['tasks'] }) {

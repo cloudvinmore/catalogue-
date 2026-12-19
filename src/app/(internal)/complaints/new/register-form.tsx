@@ -12,7 +12,8 @@ import { VoiceRecorder, type VoiceNote } from '@/components/voice-recorder';
 import { runSafeAction } from '@/lib/net-action';
 import { voiceExtension } from '@/lib/audio/mime';
 import type { SearchHit } from '@/lib/catalogue-shared';
-import { removeComplaintFiles, uploadComplaintFile } from '@/lib/complaints/upload';
+import { SubmitTicker, type Ticker } from '@/components/complaints/submit-ticker';
+import { removeComplaintFiles, uploadComplaintFiles, type UploadItem } from '@/lib/complaints/upload';
 import { fetchJson } from '@/lib/net';
 import { registerComplaintForDealer } from '../actions';
 
@@ -38,7 +39,8 @@ export function RegisterForm({ firms }: { firms: FirmOption[] }) {
   const issueOk = voice ? 'Voice note added' : left && description.trim() ? 'Description added' : null;
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [step, setStep] = useState<string | null>(null);
+  const [ticker, setTicker] = useState<Ticker | null>(null);
+  const [compressing, setCompressing] = useState(false);
   const [sent, setSent] = useState(false);
   const [pending, start] = useTransition();
   const asked = useRef(0);
@@ -84,25 +86,26 @@ export function RegisterForm({ firms }: { firms: FirmOption[] }) {
       return setError('Describe the problem in words or record a voice note.');
     }
     start(async () => {
-      const uploaded: string[] = [];
+      let uploaded: string[] = [];
+      const items: UploadItem[] = [];
+      if (voice) items.push({ folder: 'complaints', blob: voice.blob, ext: voiceExtension(voice.mime), contentType: voice.mime });
+      for (const p of photos) items.push({ folder: 'complaints', blob: p.blob, ext: 'webp', contentType: 'image/webp' });
+      const steps = items.length ? [`Uploading evidence (0/${items.length})…`, 'Registering ticket…'] : ['Registering ticket…'];
+      setTicker({ steps, index: 0 });
       const res = await runSafeAction(async () => {
         let voicePath: string | null = null;
-        if (voice) {
-          setStep('Uploading voice note…');
-          const up = await uploadComplaintFile('complaints', voice.blob, voiceExtension(voice.mime), voice.mime);
-          if (!up.ok) return up;
-          uploaded.push(up.path);
-          voicePath = up.path;
+        let photoPaths: string[] = [];
+        if (items.length) {
+          const up = await uploadComplaintFiles(items, (n, total) => setTicker({ steps: [`Uploading evidence (${n}/${total})…`, 'Registering ticket…'], index: 0 }));
+          if (!up.ok) {
+            uploaded = up.uploaded;
+            return up;
+          }
+          uploaded = up.paths;
+          voicePath = voice ? up.paths[0] : null;
+          photoPaths = voice ? up.paths.slice(1) : up.paths;
         }
-        const photoPaths: string[] = [];
-        for (const [i, p] of photos.entries()) {
-          setStep(`Uploading photo ${i + 1} of ${photos.length}…`);
-          const up = await uploadComplaintFile('complaints', p.blob, 'webp', 'image/webp');
-          if (!up.ok) return up;
-          uploaded.push(up.path);
-          photoPaths.push(up.path);
-        }
-        setStep('Registering…');
+        setTicker({ steps, index: steps.length - 1 });
         return registerComplaintForDealer({
           orgId,
           productId: product.id,
@@ -115,10 +118,11 @@ export function RegisterForm({ firms }: { firms: FirmOption[] }) {
       if (!res.ok) {
         // Not awaited: with no connection this cannot finish either, and the message should not wait for it.
         void runSafeAction(() => removeComplaintFiles(uploaded));
-        setStep(null);
+        setTicker(null);
         return setError(res.error);
       }
       setSent(true);
+      setTicker((t) => (t ? { ...t, done: true } : t));
       router.replace(`/complaints/${res.data.id}`);
     });
   }
@@ -211,7 +215,7 @@ export function RegisterForm({ firms }: { firms: FirmOption[] }) {
         <h2 id="reg-photos" className={heading}>
           Photos
         </h2>
-        <PhotoPicker value={photos} onChange={setPhotos} disabled={pending} />
+        <PhotoPicker value={photos} onChange={setPhotos} disabled={pending} onBusyChange={setCompressing} />
       </section>
 
       {error ? (
@@ -219,13 +223,11 @@ export function RegisterForm({ firms }: { firms: FirmOption[] }) {
           {error}
         </p>
       ) : null}
-      <Button type="submit" size="lg" disabled={pending} className="w-full">
-        {pending ? <Loader2 className="animate-spin" aria-hidden /> : null}
-        {pending ? (step ?? 'Registering…') : 'Register complaint'}
+      {pending && ticker ? <SubmitTicker steps={ticker.steps} index={ticker.index} done={ticker.done} /> : null}
+      <Button type="submit" size="lg" disabled={pending || compressing} className="w-full">
+        {pending || compressing ? <Loader2 className="animate-spin" aria-hidden /> : null}
+        {compressing ? 'Preparing photos…' : pending ? 'Registering…' : 'Register complaint'}
       </Button>
-      <p role="status" className="sr-only">
-        {pending ? step : ''}
-      </p>
     </form>
   );
 }

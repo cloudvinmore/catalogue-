@@ -25,3 +25,25 @@ export async function uploadComplaintFile(folder: UploadFolder, blob: Blob, ext:
 export async function removeComplaintFiles(paths: string[]) {
   if (paths.length) await getBrowserClient().storage.from(COMPLAINT_BUCKET).remove(paths);
 }
+
+export type UploadItem = { folder: UploadFolder; blob: Blob; ext: 'webp' | 'm4a' | 'webm'; contentType: string };
+
+/**
+ * Uploads every item at once. `onProgress(done, total)` fires as each one finishes. When any fails, `uploaded` lists the
+ * paths that did land so the caller can remove them, and `error` is the first failure. Paths come back in item order.
+ */
+export async function uploadComplaintFiles(items: UploadItem[], onProgress?: (done: number, total: number) => void): Promise<{ ok: true; paths: string[] } | { ok: false; error: string; uploaded: string[] }> {
+  let done = 0;
+  const settled = await Promise.allSettled(
+    items.map(async (it) => {
+      const up = await uploadComplaintFile(it.folder, it.blob, it.ext, it.contentType);
+      if (!up.ok) throw new Error(up.error);
+      onProgress?.(++done, items.length);
+      return up.path;
+    }),
+  );
+  const uploaded = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+  const failed = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+  if (failed) return { ok: false, error: failed.reason instanceof Error ? failed.reason.message : 'A file could not be uploaded. Check the connection and try again.', uploaded };
+  return { ok: true, paths: uploaded };
+}

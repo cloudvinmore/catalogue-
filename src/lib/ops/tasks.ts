@@ -53,6 +53,45 @@ export async function getOpsTask(id: string): Promise<OpsTask | null> {
   return assertPriceFree(((data ?? []) as OpsTask[])[0] ?? null, 'ops task');
 }
 
+/**
+ * Finished tasks of this person's duties since `sinceIso`, newest first, at most `limit` (25). Read-only, RLS decides rows.
+ * Only `id` is selected from `complaint_tasks` (never `details` or `*`); each row's text then comes from `getOpsTask`, in
+ * batches of 8 so the Completed tab does not open dozens of RPCs at once. An unreadable table gives `ok: false`, not a throw.
+ */
+export async function listDoneOpsTasks(sinceIso: string, duty?: OpsDuty, limit = 25): Promise<{ ok: boolean; tasks: OpsTask[] }> {
+  let q = (await createClient()).from('complaint_tasks').select('id').eq('status', 'DONE').gte('done_at', sinceIso);
+  if (duty) q = q.eq('duty', duty);
+  const { data, error } = await q.order('done_at', { ascending: false }).limit(limit);
+  if (error) {
+    console.error('[ops] finished jobs', error.message);
+    return { ok: false, tasks: [] };
+  }
+  const ids = ((data ?? []) as { id: string }[]).map((r) => r.id);
+  const tasks: OpsTask[] = [];
+  try {
+    for (let i = 0; i < ids.length; i += 8) {
+      const batch = await Promise.all(ids.slice(i, i + 8).map((id) => getOpsTask(id)));
+      for (const t of batch) if (t) tasks.push(t);
+    }
+  } catch (e) {
+    console.error('[ops] finished jobs', e);
+    return { ok: false, tasks };
+  }
+  return { ok: true, tasks };
+}
+
+/** How many tasks of this person's duties were finished since `sinceIso`: a head count on ids only, no rows. Null when unreadable. */
+export async function countDoneOpsTasks(sinceIso: string, duty?: OpsDuty): Promise<number | null> {
+  let q = (await createClient()).from('complaint_tasks').select('id', { count: 'exact', head: true }).eq('status', 'DONE').gte('done_at', sinceIso);
+  if (duty) q = q.eq('duty', duty);
+  const { count, error } = await q;
+  if (error) {
+    console.error('[ops] finished count', error.message);
+    return null;
+  }
+  return count ?? 0;
+}
+
 /** A Team member dispatch can assign: someone who can confirm the pickup. `driver` = listed under "Drivers"; see `orderDriverOptions`. */
 export type DriverOption = { id: string; name: string; driver?: boolean };
 

@@ -9,7 +9,7 @@ import { Field, Input } from '@/components/ui/form';
  * Downloads the price-free handover voucher of a ticket (047). Fetched with the page's own session, so it also works in an
  * installed app. A ticket is about one item; the quantity can be changed for spare parts before printing.
  */
-export function VoucherButton({ complaintId, tokenNo }: { complaintId: string; tokenNo: string }) {
+export function VoucherButton({ complaintId, tokenNo, quiet = false }: { complaintId: string; tokenNo: string; /** A slim row for the end of a ticket page, instead of its own card. */ quiet?: boolean }) {
   const [qty, setQty] = useState('1');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +37,30 @@ export function VoucherButton({ complaintId, tokenNo }: { complaintId: string; t
     } finally {
       setBusy(false);
     }
+  }
+
+  if (quiet) {
+    return (
+      <form onSubmit={print} noValidate aria-label="Handover voucher" className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 rounded-card border border-line bg-surface px-4 py-3.5">
+        <div className="min-w-0">
+          <h2 className="text-[15px] font-semibold">Handover voucher</h2>
+          <p className="mt-0.5 text-xs text-muted">One page for the dealer to sign. No prices.</p>
+        </div>
+        <div className="flex items-end gap-2">
+          <Field label="Qty" className="w-20">
+            <Input value={qty} onChange={(e) => setQty(e.target.value)} type="number" inputMode="numeric" min={1} max={999} name="qty" autoComplete="off" disabled={busy} />
+          </Field>
+          <Button type="submit" variant="outline" size="sm" disabled={busy} className="h-11">
+            <Printer aria-hidden /> {busy ? 'Preparing…' : 'Print'}
+          </Button>
+        </div>
+        {error ? (
+          <p role="alert" className="basis-full text-sm text-danger">
+            {error}
+          </p>
+        ) : null}
+      </form>
+    );
   }
 
   return (

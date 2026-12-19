@@ -1204,6 +1204,16 @@ html[data-nav='done'] .nav-progress {
 .pulse-ring {
   animation: pulse-ring 2.4s var(--ease-arch) infinite;
 }
+/* Soft ring that breathes around a control that wants attention (dealer Complaints icon, current stepper dot). */
+@keyframes breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 32%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary) 0%, transparent);
+  }
+}
 @keyframes pulse-ring {
   from {
     opacity: 0.45;

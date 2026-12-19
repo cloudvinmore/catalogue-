@@ -4,17 +4,21 @@ import { useEffect, useRef, useState } from 'react';
 import { Camera, Loader2, X } from 'lucide-react';
 import { FieldCheck } from '@/components/ui/field-check';
 import { MAX_COMPLAINT_PHOTOS } from '@/lib/complaints/shared';
-import { compressToWebp } from '@/lib/images/compress';
+import { compressComplaintPhoto } from '@/lib/images/compress';
 
 export type PickedPhoto = { id: string; blob: Blob; url: string };
 
 /** Up to three photo slots, each photo compressed to WebP in the browser. Photos only: a video is refused. */
-export function PhotoPicker({ value, onChange, disabled, label = 'Add photo', max = MAX_COMPLAINT_PHOTOS }: { value: PickedPhoto[]; onChange: (next: PickedPhoto[]) => void; disabled?: boolean; label?: string; max?: number }) {
+export function PhotoPicker({ value, onChange, disabled, label = 'Add photo', max = MAX_COMPLAINT_PHOTOS, onBusyChange }: { value: PickedPhoto[]; onChange: (next: PickedPhoto[]) => void; disabled?: boolean; label?: string; max?: number; /** True while picked photos are still being compressed, so a form can hold its Submit button. */ onBusyChange?: (busy: boolean) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [over, setOver] = useState(false);
   const urls = useRef<string[]>([]);
+
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
 
   useEffect(() => {
     const held = urls.current;
@@ -33,14 +37,19 @@ export function PhotoPicker({ value, onChange, disabled, label = 'Add photo', ma
     }
     setBusy(true);
     try {
+      // All picked photos compress together (order kept); one that cannot be read does not drop the others.
+      const results = await Promise.allSettled(picked.map((f) => compressComplaintPhoto(f)));
       const next = [...value];
-      for (const f of picked) {
-        const blob = await compressToWebp(f);
-        const url = URL.createObjectURL(blob);
-        urls.current.push(url);
-        next.push({ id: crypto.randomUUID(), blob, url });
+      let failed = false;
+      for (const r of results) {
+        if (r.status === 'fulfilled') {
+          const url = URL.createObjectURL(r.value);
+          urls.current.push(url);
+          next.push({ id: crypto.randomUUID(), blob: r.value, url });
+        } else failed = true;
       }
       onChange(next);
+      if (failed) setError('That photo could not be read. Try another.');
     } catch {
       setError('That photo could not be read. Try another.');
     } finally {

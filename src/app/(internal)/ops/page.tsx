@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { ChevronRight, ClipboardCheck, QrCode, ShieldAlert } from 'lucide-react';
+import { Suspense } from 'react';
+import { AlertTriangle, ChevronRight, ClipboardCheck, QrCode, ShieldAlert } from 'lucide-react';
 import Link from '@/components/app-link';
 import { Avatar } from '@/components/avatar';
 import { AssignedPickups } from '@/components/ops/assigned-pickups';
@@ -12,6 +13,7 @@ import { queuesFor } from '@/lib/ops/queues';
 import { listReturns } from '@/lib/ops/returns';
 import { listOpsTasks } from '@/lib/ops/tasks';
 import { isOverdue, type PendingReturn } from '@/lib/ops/triage';
+import { OpsShowcase } from './ops-showcase';
 
 export const metadata: Metadata = { title: 'Team' };
 
@@ -38,13 +40,31 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
     }
     if (queue.key === 'ops_warehouse') {
       const ready = returns.filter((r) => r.recommended_bucket).length;
-      const late = returns.filter((r) => isOverdue(r.due_at, now)).length;
-      const parts = [ready ? `${ready} to confirm` : null, late ? `${late} overdue` : null].filter(Boolean);
-      return parts.length ? parts.join(' · ') : queue.emptyTitle;
+      return ready ? `${ready} to confirm` : queue.emptyTitle;
     }
     const n = tasks.filter((t) => t.duty === queue.key && t.role === 'OWNER').length;
     return n ? `${n} open` : queue.emptyTitle;
   };
+
+  /** The red pill beside a queue's name: high priority open jobs, or (warehouse) overdue returns. */
+  const pill = (queue: (typeof duties)[number]) => {
+    if (queue.key === 'ops_warehouse') {
+      const late = returns.filter((r) => isOverdue(r.due_at, now)).length;
+      return late ? `${late} overdue` : null;
+    }
+    if (queue.key === 'ops_receiving') return null;
+    const high = tasks.filter((t) => t.duty === queue.key && t.role === 'OWNER' && t.priority === 'HIGH').length;
+    return high ? `${high} high priority` : null;
+  };
+  const urgentByQueue = duties.map((q) => {
+    if (q.key === 'ops_warehouse') return { q, n: returns.filter((r) => isOverdue(r.due_at, now)).length };
+    if (q.key === 'ops_receiving') return { q, n: 0 };
+    return { q, n: tasks.filter((t) => t.duty === q.key && t.role === 'OWNER' && t.priority === 'HIGH').length };
+  });
+  // Overdue returns are the warehouse's, but receiving may be the only desk the person holds: send them where they can act.
+  const overdueReturns = returns.filter((r) => isOverdue(r.due_at, now)).length;
+  const urgent = urgentByQueue.reduce((sum, u) => sum + u.n, 0) + (profile.permissions.ops_warehouse ? 0 : overdueReturns);
+  const urgentTarget = urgentByQueue.find((u) => u.n > 0)?.q ?? (overdueReturns ? duties.find((d) => d.key === 'ops_receiving') : undefined);
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pb-24 lg:pb-10">
@@ -73,25 +93,41 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
         </div>
       ) : null}
 
+      {urgent > 0 && urgentTarget ? (
+        <section aria-label="Urgent jobs" className="flex flex-col gap-3 rounded-card border border-danger/30 bg-danger/8 p-4 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 flex-1 items-start gap-3">
+            <AlertTriangle className="mt-0.5 size-5 shrink-0 text-danger" aria-hidden />
+            <div className="min-w-0">
+              <p className="text-[15px] font-semibold text-ink">
+                {urgent} urgent {urgent === 1 ? 'job' : 'jobs'}
+              </p>
+              <p className="text-[13px] text-ink-2">High priority or past due</p>
+            </div>
+          </div>
+          <Link href={`/ops/jobs?duty=${urgentTarget.slug}&range=all`} className={buttonVariants({ variant: 'outline', className: 'self-start sm:self-auto' })}>
+            Open jobs
+          </Link>
+        </section>
+      ) : null}
+
       {pickup && profile.role === 'ops_staff' ? <AssignedPickups /> : null}
 
+      {/* Phones scan from the dock's Scan tab, so the card below is for tablets and up. */}
       {pickup ? (
-      <section aria-labelledby="ops-pickup" className="rounded-panel border border-line bg-surface p-5 shadow-sm sm:flex sm:items-center sm:gap-6 sm:p-6">
+      <section aria-labelledby="ops-pickup" className="hidden items-center gap-3 rounded-panel border border-line bg-surface p-4 shadow-sm sm:flex sm:gap-6 sm:p-6">
         <div className="min-w-0 flex-1">
-          <h2 id="ops-pickup" className="font-display text-2xl font-semibold tracking-[-0.02em] text-balance text-ink">
+          <h2 id="ops-pickup" className="font-display text-xl font-semibold tracking-[-0.02em] text-balance text-ink sm:text-2xl">
             {pickup.title}
           </h2>
           <p className="mt-1.5 text-sm text-pretty text-muted">
             {pickup.emptyTitle}. {pickup.emptyText}
           </p>
         </div>
-        <Link href="/pickup" className={buttonVariants({ size: 'lg', className: 'mt-4 w-full sm:mt-0 sm:w-auto' })}>
+        <Link href="/pickup" className={buttonVariants({ size: 'lg', className: 'shrink-0 sm:px-7' })}>
           <QrCode aria-hidden /> Scan pickup QR
         </Link>
       </section>
       ) : null}
-
-      <PushOptIn userId={profile.id} note="Your phone tells you when a job comes in for you." />
 
       {!queues.length ? (
         <EmptyState as="section" icon={<ClipboardCheck />} title="No jobs for your account">
@@ -109,7 +145,10 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
               <li key={queue.key}>
                 <Link href={`/ops/jobs?duty=${queue.slug}`} className="flex min-h-16 items-center gap-3 px-5 py-3 transition-colors hover:bg-tint/55 focus-visible:-outline-offset-2">
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] font-medium text-ink">{queue.title}</span>
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-medium text-ink">
+                      {queue.title}
+                      {pill(queue) ? <span className="rounded-full bg-danger px-2 py-0.5 text-[11px] leading-4 font-semibold text-on-primary">{pill(queue)}</span> : null}
+                    </span>
                     <span className="block text-[13px] text-muted tabular-nums">{summary(queue)}</span>
                   </span>
                   <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
@@ -119,6 +158,13 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
           </ul>
         </section>
       )}
+
+      <PushOptIn userId={profile.id} note="Your phone tells you when a job comes in for you." />
+
+      {/* Below the queues, in its own boundary: the queues never wait for the banner or the photos. Price-free for everyone. */}
+      <Suspense fallback={null}>
+        <OpsShowcase />
+      </Suspense>
     </div>
   );
 }

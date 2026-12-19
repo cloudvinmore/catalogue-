@@ -72,7 +72,7 @@ export function OnboardingForm({
   const [billing, setBilling] = useState('');
   const [shipSame, setShipSame] = useState(true);
   const [shipping, setShipping] = useState('');
-  const [salesman, setSalesman] = useState('');
+  const [salesman, setSalesman] = useState(() => (executives.some((x) => x.id === userId) ? userId : ''));
   const [note, setNote] = useState('');
   const [brand, setBrand] = useState<SessionBrand | ''>('');
 

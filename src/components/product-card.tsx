@@ -22,6 +22,7 @@ export function ProductCard({
   showBrand = false,
   showRecency = false,
   virtualize = true,
+  shortlist = true,
 }: {
   card: CatalogueCard;
   eager?: boolean;
@@ -29,6 +30,8 @@ export function ProductCard({
   showRecency?: boolean;
   /** False where Back must land on the same spot: a skipped card is only a 360px guess, so the page above it would shift. */
   virtualize?: boolean;
+  /** False where the shortlist is closed to the viewer (the Team app). */
+  shortlist?: boolean;
 }) {
   const shown = card.swatches.slice(0, 5);
   const extra = card.swatches.length - shown.length;
@@ -44,7 +47,7 @@ export function ProductCard({
     >
       <div className="@container relative">
         {/* Out of stock: a product can be looked at but not shortlisted (the server refuses it in a quote too). */}
-        {soldOut ? null : (
+        {soldOut || !shortlist ? null : (
           <ShortlistToggle
             variant="card"
             item={{ id: card.id, sku_code: card.sku_code, name: card.name, brand: card.brand, heroUrl: card.heroUrl }}

@@ -1,4 +1,6 @@
 // Dealer complaints (033): wording and shapes shared by the dealer app, the staff screens and the pickup page.
+import { PERMISSION_LABEL, type OpsDuty } from '@/lib/auth/permissions';
+
 export const COMPLAINT_STATUSES = ['REGISTERED', 'AWAITING_INSPECTION', 'INSPECTED', 'APPROVED', 'REJECTED', 'PICKED_UP', 'CLOSED'] as const;
 export type ComplaintStatus = (typeof COMPLAINT_STATUSES)[number];
 /** What the office can approve today (046). Rejecting is the sixth decision. */
@@ -217,3 +219,69 @@ export type DealerComplaint = {
 /** Columns the dealer pages select. No inspection column exists on this table; the pickup code is read through `dealerPickupTokens()`. */
 export const DEALER_COMPLAINT_COLS =
   'id, token_no, status, decision, description, voice_path, photos, product_id, product_text, dealer_message, picked_up_at, collector_name, pickup_photo_path, created_at, updated_at, service_mode, charge_mode, driver_name, vehicle_no, assigned_at, received_at, credit_note_ref';
+
+/** What a Team task is called on a ticket (staff screens only). */
+export const TASK_LABEL: Record<string, string> = {
+  PICKUP: 'Pick up',
+  REPLACEMENT_DELIVERY: 'Deliver the replacement',
+  SPARE_DELIVERY: 'Deliver the spare part',
+  PART_ID: 'Identify the part',
+  REPAIR: 'Repair & Service',
+  GUIDANCE: 'Technical Guidance',
+  COORDINATE: 'Coordination only',
+  RECEIVE: 'Check in the return',
+  TRIAGE: 'Confirm the return',
+  ACCOUNTS: 'Credit note',
+};
+
+export type TaskLine = { duty: string; kind: string; role: 'OWNER' | 'VIEW'; status: 'OPEN' | 'DONE' | 'CANCELLED' };
+
+/** The open jobs a ticket still waits on: Team tasks that own a result, not the ones that only watch. */
+export const openOwnerTasks = (tasks: TaskLine[]) => tasks.filter((t) => t.role === 'OWNER' && t.status === 'OPEN');
+
+export const dutyName = (duty: string) => PERMISSION_LABEL[duty as OpsDuty]?.label ?? duty;
+
+/** "Now with": who the ticket is waiting on. Pure, so a dealer screen can reuse the parts that name no one. Null once it is over. */
+export function nowWith(c: { status: ComplaintStatus; inspectorName?: string | null; tasks: TaskLine[] }): string | null {
+  switch (c.status) {
+    case 'REGISTERED':
+      return 'Waiting for the firm’s salesperson';
+    case 'AWAITING_INSPECTION':
+      return c.inspectorName ? `Assessment: ${c.inspectorName}` : 'Assessment in progress';
+    case 'INSPECTED':
+      return 'Office approval';
+    case 'APPROVED':
+    case 'PICKED_UP': {
+      const duties = [...new Set(openOwnerTasks(c.tasks).map((t) => dutyName(t.duty)))];
+      return duties.length ? duties.join(', ') : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * The dealer's "what is happening / what happens next" pair. Fixed sentences only: no staff names, internal notes, amounts or
+ * service location. `hasPickupCode` is whether this dealer's pickup QR is waiting.
+ */
+export function dealerStageText(c: { status: ComplaintStatus; decision: ComplaintDecision | null; service_mode: ServiceMode | null; charge_mode: ChargeMode | null; dealer_message: string | null; received_at: string | null; credit_note_ref: string | null }, hasPickupCode: boolean): { now: string; next: string | null } {
+  switch (c.status) {
+    case 'REGISTERED':
+      return { now: 'Your complaint is with our sales team.', next: 'They will contact you to assess it.' };
+    case 'AWAITING_INSPECTION':
+      return { now: 'Our team is assessing the item.', next: 'The office decides once the assessment is done.' };
+    case 'INSPECTED':
+      return { now: 'Assessment done. Our office is choosing the best resolution.', next: 'You will be told the decision here.' };
+    case 'APPROVED': {
+      const label = c.decision ? DECISION_LABEL[c.decision] : 'your request';
+      const terms = decisionTerms(c.service_mode, c.charge_mode);
+      return { now: `Approved for ${label}${terms ? ` (${terms})` : ''}.`, next: needsPickup(c.decision) && hasPickupCode ? 'Show the pickup QR below when our team arrives.' : 'Our team will coordinate with you.' };
+    }
+    case 'PICKED_UP':
+      return { now: c.received_at ? 'Collected by our team. Received at warehouse.' : 'Collected by our team.', next: 'We will close the ticket once it is resolved.' };
+    case 'REJECTED':
+      return { now: c.dealer_message ? `Not approved. ${c.dealer_message}` : 'Not approved.', next: null };
+    case 'CLOSED':
+      return { now: c.credit_note_ref ? `Resolved and closed. Credit note no. ${c.credit_note_ref}.` : 'Resolved and closed.', next: null };
+  }
+}

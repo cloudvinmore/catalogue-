@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, MessageCircle, Phone } from 'lucide-react';
+import { ArrowRight, MessageCircle, Phone, QrCode } from 'lucide-react';
 import { DealerProductCard } from '@/components/dealer/dealer-card';
 import { HomeActions } from '@/components/dealer/home-actions';
 import { PriceToggle } from '@/components/dealer/price-toggle';
@@ -29,15 +29,10 @@ const list = new Intl.ListFormat('en-GB', { style: 'long', type: 'conjunction' }
 const brandLine = (names: string[]) => list.format(names).replace(' and ', ' & ');
 
 type OpenComplaint = { id: string; token_no: string; status: ComplaintStatus; decision: ComplaintDecision | null };
-type Decision = { entity_id: string; title: string; body: string };
 
-/** The one thing to tell the dealer first: a decision not opened yet, else a return still waiting to be picked up. */
-function complaintBanner(open: OpenComplaint[], tokens: Map<string, string> | null, news: Decision | null): { id: string; title: string; text: string | null } | null {
-  const ready = (c: OpenComplaint) => c.status === 'APPROVED' && needsPickup(c.decision) && Boolean(tokens?.has(c.id));
-  const fresh = news ? open.find((c) => c.id === news.entity_id) : undefined;
-  const waiting = news ? (fresh && ready(fresh) ? fresh : undefined) : open.find(ready);
-  if (waiting) return { id: waiting.id, title: `${ticketLabel(waiting.token_no)} approved · Return pickup QR ready`, text: null };
-  return news ? { id: news.entity_id, title: news.title, text: news.body } : null;
+/** The one ticket whose return pickup QR is waiting, if any. (A decision is carried by the top-bar badge, not a banner.) */
+function pickupChip(open: OpenComplaint[], tokens: Map<string, string> | null): OpenComplaint | null {
+  return open.find((c) => c.status === 'APPROVED' && needsPickup(c.decision) && Boolean(tokens?.has(c.id))) ?? null;
 }
 
 export default async function DealerHomePage() {
@@ -48,7 +43,7 @@ export default async function DealerHomePage() {
   const isOwner = me.role === 'dealer_owner';
   const [supabase, complaintsOpen] = await Promise.all([createClient(), dealerComplaintsOpen()]);
 
-  const [hero, { cards }, categories, counts, complaints, pickupTokens, firmOwner, news, profile] = await Promise.all([
+  const [hero, { cards }, categories, counts, complaints, pickupTokens, firmOwner, profile] = await Promise.all([
     getDealerHero(viewer),
     listDealerCatalogue(viewer, { limit: 10 }),
     dealerCategories(),
@@ -57,11 +52,9 @@ export default async function DealerHomePage() {
     complaintsOpen ? dealerPickupTokens() : null,
     // A team login sends its cart to the firm's owner. Row security limits this to its own firm; the name only.
     isOwner ? null : supabase.from('profiles').select('full_name').eq('role', 'dealer_owner').eq('is_active', true).limit(1).maybeSingle(),
-    // A decision this login has not opened yet (040). Row security gives each login only its own alerts.
-    complaintsOpen ? supabase.from('user_notifications').select('entity_id, title, body').eq('kind', 'COMPLAINT_DECIDED').is('read_at', null).order('created_at', { ascending: false }).limit(1).maybeSingle() : null,
     getSessionProfile(),
   ]);
-  const banner = complaintsOpen ? complaintBanner((complaints?.data ?? []) as OpenComplaint[], pickupTokens, (news?.data ?? null) as Decision | null) : null;
+  const chip = complaintsOpen ? pickupChip((complaints?.data ?? []) as OpenComplaint[], pickupTokens) : null;
 
   const view: BrandView = brands.length === 1 ? brands[0].value : 'BOTH';
   const twoBrands = brands.length === 2 ? brandLine(brands.map((b) => b.label)) : undefined;
@@ -71,16 +64,6 @@ export default async function DealerHomePage() {
   return (
     <div className="-mx-4 flex flex-col gap-8 overflow-x-clip px-4 md:-mx-8 md:gap-10 md:px-8">
       <DealerWatermark viewer={viewer} />
-
-      {banner ? (
-        <Link href={`/dealer/complaints/${banner.id}`} className="reveal press flex min-h-16 items-center gap-3 rounded-panel border-2 border-primary bg-surface p-4 shadow-lift sm:p-5">
-          <span className="min-w-0 flex-1">
-            <span className="block font-display text-[22px] leading-tight font-semibold text-balance break-words lining-nums md:text-[26px]">{banner.title}</span>
-            {banner.text ? <span className="mt-1 block text-sm text-pretty text-ink-2">{banner.text}</span> : null}
-          </span>
-          <ArrowRight className="size-5 shrink-0 text-primary" aria-hidden />
-        </Link>
-      ) : null}
 
       {/* On a phone the price switch shares the partner line, so a long firm name keeps the full width. */}
       <header className="reveal -mb-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 md:-mb-4">
@@ -96,6 +79,15 @@ export default async function DealerHomePage() {
         ) : null}
         <h1 className="col-span-2 min-w-0 font-display text-[30px] leading-[1.08] font-medium tracking-[-0.01em] text-balance break-words md:col-span-1 md:col-start-1 md:text-[42px]">{org.firm}</h1>
       </header>
+
+      {chip ? (
+        <Link href={`/dealer/complaints/${chip.id}`} className="press -mt-2 flex min-h-11 items-center gap-2 self-start rounded-full border border-primary/40 bg-surface px-4 text-sm font-semibold md:-mt-4">
+          <QrCode className="size-4 shrink-0 text-primary" aria-hidden />
+          <span className="min-w-0 truncate">
+            <span translate="no" className="tabular-nums">{ticketLabel(chip.token_no)}</span> · Pickup QR ready
+          </span>
+        </Link>
+      ) : null}
 
       {profile && complaintsOpen ? <PushOptIn userId={profile.id} note="Your phone tells you as soon as INDFURN decides on a complaint." /> : null}
 
