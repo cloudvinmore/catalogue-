@@ -1036,3 +1036,9 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] typecheck, lint and build pass
 - [ ] On Cloud, with a real login: add photos on `/admin/products/new` and on a media-only login's submission, edit a saved photo and save, and confirm the browser can download a signed `product-images` link as a blob (Storage CORS; not testable here because nothing may touch Cloud). If it cannot, Edit shows "This photo could not be opened for editing" and the photo stays as it was.
 - [ ] Known limits, on purpose: a photo that is replaced after being uploaded in the same editing session leaves its first file in Storage if the form is then saved (the same as removing such a photo with the X today; Cancel clears both). HEIC opens in the studio only where the browser can decode it (Safari); elsewhere the studio offers Use original, which behaves exactly as before.
+
+## Phone status bar and navigation bar colours (2026-12-19, no migration, no dependency)
+- [x] All four manifests (Staff, Team, Partner, Admin) now set `theme_color` and `background_color` to `#F4F1EB`; `id`, `scope`, `start_url`, names and icons are unchanged.
+- [x] `src/lib/theme-color.ts` (`THEME_COLOR`, `applyBrandTheme`, `resetBrandTheme`): `BrandThemeScope` and `BrandThemeSync` keep `<meta name="theme-color">` in step with `data-brand-theme` (default `#F4F1EB`, VESLA `#F6EFEA`, Wonderwud `#F0F2EC`); the default is restored on unmount.
+- [x] `html { background-color: var(--paper) }`; root `viewport.themeColor` `#F4F1EB`; `viewportFit: 'cover'` deliberately left out (top bars have no `safe-area-inset-top` padding).
+- [ ] On a real Android phone: reinstall or wait for the installed apps to refresh their manifests (Android re-reads them over a day or so), then check the status bar and navigation bar on Staff, Team, Partner and Admin.

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { BrandTheme } from '@/lib/catalogue-shared';
+import { applyBrandTheme } from '@/lib/theme-color';
 
 type Listener = (theme: BrandTheme | null) => void;
 
@@ -35,7 +36,7 @@ export function useBrandThemeOverride(): BrandTheme | null {
 export function BrandThemeSync({ theme, override = false }: { theme: BrandTheme; override?: boolean }) {
   useEffect(() => {
     if (override) publishOverride(theme);
-    document.documentElement.setAttribute('data-brand-theme', theme);
+    applyBrandTheme(theme); // sets data-brand-theme and the phone's theme-color together
   }, [theme, override]);
 
   useEffect(() => {

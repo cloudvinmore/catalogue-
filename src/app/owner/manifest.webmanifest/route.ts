@@ -21,8 +21,8 @@ const OWNER_MANIFEST = {
   start_url: '/owner/login',
   scope: '/',
   display: 'standalone',
-  background_color: '#0D0C0B',
-  theme_color: '#000000',
+  background_color: '#F4F1EB',
+  theme_color: '#F4F1EB', // the app's light canvas, so the phone's status and navigation bars blend in
   lang: 'en-IN',
   dir: 'ltr',
   icons: [

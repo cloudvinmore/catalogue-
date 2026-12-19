@@ -599,6 +599,8 @@ html,
     -webkit-tap-highlight-color: transparent;
     scroll-padding-top: 5rem;
     color-scheme: light;
+    /* Same canvas as body: the system navigation bar and iOS overscroll never show a white strip behind it. */
+    background-color: var(--paper);
   }
 
   body {

@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { isBrandThemedPath, parseBrandView, themeForView, type BrandView } from '@/lib/catalogue-shared';
 import { useBrandThemeOverride } from '@/components/brand-theme-sync';
+import { applyBrandTheme, resetBrandTheme } from '@/lib/theme-color';
 
 /**
  * App shell wrapper that sets `data-brand-theme` (see globals.css) and keeps `<html data-brand-theme>`
@@ -21,15 +22,10 @@ export function BrandThemeScope({ view, lockView = false, className, children }:
   const effectiveTheme = themed ? (override ?? baseline) : 'default';
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-brand-theme', effectiveTheme);
+    applyBrandTheme(effectiveTheme); // also moves <meta name="theme-color"> to this palette's paper
   }, [effectiveTheme]);
 
-  useEffect(
-    () => () => {
-      document.documentElement.removeAttribute('data-brand-theme');
-    },
-    [],
-  );
+  useEffect(() => resetBrandTheme, []);
 
   return (
     <div data-brand-theme={effectiveTheme} className={className}>

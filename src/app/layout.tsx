@@ -41,8 +41,9 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   // Light only (DESIGN.md): the three palettes are gallery-light, so the browser chrome stays Alabaster whatever the phone's setting.
-  themeColor: '#f4f1eb',
+  themeColor: '#F4F1EB',
   colorScheme: 'light',
+  // No viewportFit: 'cover'. The top bars (staff, Team, owner) do not pad for env(safe-area-inset-top), so content would slide under a notch.
 };
 
 /** Keeps Chrome's install event if it fires before React hydrates; InstallAppButton picks it up from window.__indfurnInstall. */

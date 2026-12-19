@@ -18,7 +18,7 @@ const TEAM_MANIFEST = {
   scope: '/',
   display: 'standalone',
   background_color: '#F4F1EB',
-  theme_color: '#145439',
+  theme_color: '#F4F1EB', // the app's light canvas, so the phone's status and navigation bars blend in
   lang: 'en-IN',
   dir: 'ltr',
   icons: [
