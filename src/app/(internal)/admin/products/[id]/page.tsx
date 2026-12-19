@@ -14,6 +14,7 @@ import { MediaForm } from '../media-form';
 import { UpdateRequest, type OwnRequest } from '../update-request';
 import { ProductForm } from '../product-form';
 import { ProductQrCard } from '../product-qr-card';
+import { safeAdminProductsReturn, withAdminProductsReturn } from '../return-href';
 import { Alert } from '@/components/ui/card';
 
 export const metadata: Metadata = { title: 'Edit product' };
@@ -24,18 +25,19 @@ export default async function EditProductPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ created?: string }>;
+  searchParams: Promise<{ created?: string; returnTo?: string | string[] }>;
 }) {
   const profile = await requirePermission(MEDIA_ACCESS);
-  const [{ id }, { created }] = await Promise.all([params, searchParams]);
+  const [{ id }, { created, returnTo }] = await Promise.all([params, searchParams]);
   if (!z.string().uuid().safeParse(id).success) notFound();
+  const backHref = safeAdminProductsReturn(returnTo);
 
-  if (!canAccess(profile, 'manage_products')) return <MediaEditor id={id} userId={profile.id} />;
+  if (!canAccess(profile, 'manage_products')) return <MediaEditor id={id} userId={profile.id} backHref={backHref} />;
 
   const [product, categories] = await Promise.all([getAdminProduct(id), listCategories()]);
   if (!product) notFound();
   // Waiting for a price or an approval, sent back or rejected: handled on the review screen, not in the full form.
-  if (product.publish_status !== 'PUBLISHED' && product.publish_status !== 'PENDING_MEDIA') redirect(`/pending/products/${id}`);
+  if (product.publish_status !== 'PUBLISHED' && product.publish_status !== 'PENDING_MEDIA') redirect(withAdminProductsReturn(`/pending/products/${id}`, backHref));
 
   const signedUrls = await signImagePaths(product.product_variants.flatMap((v) => v.images));
   const initial: ProductInput = {
@@ -69,7 +71,7 @@ export default async function EditProductPage({
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
       <div>
-        <PageBackLink href="/admin/products" label="Products" />
+        <PageBackLink href={backHref} label="Products" />
         <h1 className="page-title">
           {product.name} <span className="font-sans text-base font-medium tracking-normal text-muted">{product.sku_code}</span>
         </h1>
@@ -101,22 +103,22 @@ export default async function EditProductPage({
         justCreated={created === '1'}
       />
       <AvailabilityCard productId={product.id} initial={initial.specs?.availability ?? ''} />
-      <ProductForm initial={initial} categorySuggestions={categories} signedUrls={signedUrls} status={product.publish_status} />
+      <ProductForm initial={initial} categorySuggestions={categories} signedUrls={signedUrls} status={product.publish_status} backHref={backHref} />
     </div>
   );
 }
 
 /** manage_media without manage_products: the price-free editor. Nothing on this path reads a price column. */
-async function MediaEditor({ id, userId }: { id: string; userId: string }) {
+async function MediaEditor({ id, userId, backHref }: { id: string; userId: string; backHref: string }) {
   const [product, categories, pending] = await Promise.all([getProductForMedia(id), listCategories(), ownRequest(id, userId)]);
   if (!product) notFound();
-  if (product.publish_status !== 'PUBLISHED') redirect(`/pending/products/${id}`);
+  if (product.publish_status !== 'PUBLISHED') redirect(withAdminProductsReturn(`/pending/products/${id}`, backHref));
   const signedUrls = await signImagePaths(product.variants.flatMap((v) => v.images));
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
       <div>
-        <PageBackLink href="/admin/products" label="Products" />
+        <PageBackLink href={backHref} label="Products" />
         <h1 className="page-title">
           {product.name} <span className="font-sans text-base font-medium tracking-normal text-muted">{product.sku_code}</span>
         </h1>
@@ -139,6 +141,7 @@ async function MediaEditor({ id, userId }: { id: string; userId: string }) {
         variants={product.variants}
         signedUrls={signedUrls}
         categorySuggestions={categories}
+        backHref={backHref}
       />
     </div>
   );

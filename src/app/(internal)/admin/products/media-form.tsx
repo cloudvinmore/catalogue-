@@ -128,7 +128,7 @@ export function MediaForm({
           showFlash(moved.data?.status === 'PENDING_PRICING' ? WAITING_FOR_PRICE : then.done);
           refreshPendingCounts();
           if (approval) {
-            router.push('/pending?tab=mine');
+            router.push(backHref === '/pending' ? '/pending?tab=mine' : backHref);
           } else {
             // Published: this page now renders the "Live in Catalogue!" panel with the link to the product.
             router.refresh();
@@ -137,7 +137,8 @@ export function MediaForm({
           return;
         }
         setSaved(true);
-        router.refresh();
+        showFlash(mode === 'edit' ? 'Photos saved' : 'Saved for later');
+        router.push(backHref);
       } catch {
         setError('That did not save. Check the connection and try again.');
       }

@@ -17,6 +17,7 @@ import { createClient } from '@/lib/supabase/server';
 import { specsFromJson, type ProductInput } from '@/lib/validation/product';
 import { MediaForm } from '../../../admin/products/media-form';
 import { ProductForm } from '../../../admin/products/product-form';
+import { parseAdminProductsReturn, withAdminProductsReturn } from '../../../admin/products/return-href';
 import { DeleteDraft, PricingReview } from './pricing-review';
 import { ProductFacts } from './product-facts';
 import { SubmissionReview } from './submission-review';
@@ -31,14 +32,21 @@ export const dynamic = 'force-dynamic';
  * media-only person their own unpublished product and nobody else's. Once published, the page says so: publishing
  * re-renders it, and it must not move on by itself.
  */
-export default async function PendingProductPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PendingProductPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ returnTo?: string | string[] }>;
+}) {
   const profile = await requirePermission(MEDIA_ACCESS);
-  const { id } = await params;
+  const [{ id }, { returnTo }] = await Promise.all([params, searchParams]);
   if (!z.string().uuid().safeParse(id).success) notFound();
+  const fromProducts = parseAdminProductsReturn(returnTo);
   const product = await getProductForMedia(id);
   if (!product) notFound();
   if (product.publish_status === 'PUBLISHED') {
-    return <Published id={id} name={product.name} live={product.is_active} canBrowse={canAccess(profile, 'view_catalogue')} />;
+    return <Published id={id} name={product.name} live={product.is_active} canBrowse={canAccess(profile, 'view_catalogue')} fromProducts={fromProducts} />;
   }
 
   const approver = canAccess(profile, 'manage_products');
@@ -46,11 +54,13 @@ export default async function PendingProductPage({ params }: { params: Promise<{
   // A product waiting for photos already has its price: the owner and managers get the full editor. Anyone else doing photos
   // gets the price-free editor, catalogue editors included.
   const leader = profile.role === 'super_admin' || profile.role === 'manager';
-  if (approver && leader && status === 'PENDING_MEDIA') redirect(`/admin/products/${id}`);
+  if (approver && leader && status === 'PENDING_MEDIA') {
+    redirect(fromProducts ? withAdminProductsReturn(`/admin/products/${id}`, fromProducts) : `/admin/products/${id}`);
+  }
 
   const header = (
     <div className="flex flex-col items-start gap-2">
-      <PageBackLink href="/pending" label="Pending" className="mb-0" />
+      <PageBackLink href={fromProducts ?? '/pending'} label={fromProducts ? 'Products' : 'Pending'} className="mb-0" />
       <h1 className="page-title text-balance">{product.name}</h1>
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
         <span translate="no">{product.sku_code}</span>
@@ -88,7 +98,7 @@ export default async function PendingProductPage({ params }: { params: Promise<{
           categorySuggestions={await listCategories()}
           mode="confirm"
           approval={!approver}
-          backHref="/pending"
+          backHref={fromProducts ?? '/pending'}
         />
       </>,
     );
@@ -154,12 +164,12 @@ export default async function PendingProductPage({ params }: { params: Promise<{
       signedUrls={await signImagePaths(own.variants.flatMap((v) => v.images))}
       status={status}
       mode="approval"
-      backHref="/pending?tab=mine"
+      backHref={fromProducts ?? '/pending?tab=mine'}
     />,
   );
 }
 
-function Published({ id, name, live, canBrowse }: { id: string; name: string; live: boolean; canBrowse: boolean }) {
+function Published({ id, name, live, canBrowse, fromProducts }: { id: string; name: string; live: boolean; canBrowse: boolean; fromProducts: string | null }) {
   return (
     <div className="mx-auto w-full max-w-2xl">
       <EmptyState
@@ -172,12 +182,12 @@ function Published({ id, name, live, canBrowse }: { id: string; name: string; li
                 View in Catalogue →
               </Link>
             ) : (
-              <Link href={`/admin/products/${id}`} className={buttonVariants()}>
+              <Link href={fromProducts ? withAdminProductsReturn(`/admin/products/${id}`, fromProducts) : `/admin/products/${id}`} className={buttonVariants()}>
                 Open the product
               </Link>
             )}
-            <Link href="/pending" className={buttonVariants({ variant: 'outline' })}>
-              Back to Pending
+            <Link href={fromProducts ?? '/pending'} className={buttonVariants({ variant: 'outline' })}>
+              {fromProducts ? 'Back to Products' : 'Back to Pending'}
             </Link>
           </>
         }

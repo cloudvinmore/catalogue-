@@ -1,6 +1,6 @@
 'use client';
 
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Link from '@/components/app-link';
 import { useSearchParams } from 'next/navigation';
 import { ImageOff, SearchX } from 'lucide-react';
@@ -23,6 +23,7 @@ import { BRANDS } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { setProductAvailability } from './actions';
 import type { ProductListRow } from './product-list-rows';
+import { ADMIN_PRODUCTS_PATH, buildProductsFilterSearch, withAdminProductsReturn } from './return-href';
 
 const PAGE = 40;
 
@@ -97,6 +98,8 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
   const rows = useMemo(() => saved.map((p) => (p.id in stock ? { ...p, availability: stock[p.id] } : p)), [saved, stock]);
 
   const params = useSearchParams();
+  const paramsKey = params.toString();
+  const normalizedParams = paramsKey ? `?${paramsKey}` : '';
   const [q, setQ] = useState(() => params.get('q') ?? '');
   const [brand, setBrand] = useState(() => {
     const asked = parseBrand(params.get('brand'));
@@ -106,23 +109,79 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
   const [status, setStatus] = useState<StatusSlug>(() => STATUSES.find((s) => s.slug === params.get('status'))?.slug ?? 'all');
   const [limit, setLimit] = useState(PAGE);
 
-  useEffect(() => {
-    // Debounced: Safari refuses rapid history writes.
-    const timer = setTimeout(() => {
-      const next = new URLSearchParams();
-      if (q.trim()) next.set('q', q.trim());
-      const stored = parseBrand(brand);
-      if (stored) next.set('brand', stored);
-      if (category) next.set('category', category);
-      if (status !== 'all') next.set('status', status);
-      const search = next.size ? `?${next}` : '';
-      if (search !== window.location.search) window.history.replaceState(null, '', `${window.location.pathname}${search}`);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [q, brand, category, status]);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastParamsRef = useRef(normalizedParams);
+  /** History searches written by this component, so their async `useSearchParams` echo never clobbers newer typing. */
+  const pendingUrlWrites = useRef<string[]>([]);
+  const prevQRef = useRef(q);
+
+  const syncUrl = useCallback((search: string) => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (search !== window.location.search) {
+      pendingUrlWrites.current.push(search);
+      window.history.replaceState(null, '', `${window.location.pathname}${search}`);
+    }
+  }, []);
 
   const categories = useMemo(() => [...new Set(rows.flatMap((p) => p.categories))].sort((a, b) => a.localeCompare(b)), [rows]);
   const inCategory = categories.includes(category) ? category : '';
+  // Computed synchronously from React state so row links carry the active filters even inside the typing debounce window.
+  const filterSearch = useMemo(() => buildProductsFilterSearch({ q, brand, category: inCategory, status }), [q, brand, inCategory, status]);
+  const returnHref = filterSearch ? `${ADMIN_PRODUCTS_PATH}${filterSearch}` : ADMIN_PRODUCTS_PATH;
+
+  // Keep filter state in sync with external URL navigations (soft Back/Forward, dock tab tap to bare /admin/products).
+  useEffect(() => {
+    if (normalizedParams === lastParamsRef.current) return;
+    lastParamsRef.current = normalizedParams;
+    const ownIdx = pendingUrlWrites.current.indexOf(normalizedParams);
+    if (ownIdx !== -1) {
+      pendingUrlWrites.current.splice(0, ownIdx + 1);
+      return;
+    }
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    const nextQ = params.get('q') ?? '';
+    const asked = parseBrand(params.get('brand'));
+    prevQRef.current = nextQ;
+    setQ(nextQ);
+    setBrand(asked ? formatBrandLabel(asked) : 'All');
+    setCategory(params.get('category') ?? '');
+    setStatus(STATUSES.find((s) => s.slug === params.get('status'))?.slug ?? 'all');
+    setLimit(PAGE);
+  }, [normalizedParams, params]);
+
+  // Mirror filters into the address bar: immediate for dropdown/pill changes, debounced for typing (Safari refuses rapid writes).
+  useEffect(() => {
+    if (filterSearch === window.location.search) {
+      prevQRef.current = q;
+      return;
+    }
+    const qChanged = prevQRef.current !== q;
+    prevQRef.current = q;
+    if (!qChanged) {
+      syncUrl(filterSearch);
+      return;
+    }
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
+      if (filterSearch !== window.location.search) {
+        pendingUrlWrites.current.push(filterSearch);
+        window.history.replaceState(null, '', `${window.location.pathname}${filterSearch}`);
+      }
+    }, 300);
+    return () => {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+  }, [filterSearch, q, syncUrl]);
 
   // Typing stays ahead of the list.
   const deferredQ = useDeferredValue(q);
@@ -156,11 +215,13 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
   }
 
   function reset() {
+    prevQRef.current = '';
     setQ('');
     setBrand('All');
     setCategory('');
     setStatus('all');
     setLimit(PAGE);
+    syncUrl('');
   }
 
   /**
@@ -259,7 +320,11 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
               <li key={p.id} className="[contain-intrinsic-size:auto_92px] [content-visibility:auto]">
                 {/* The link and the stock switch are siblings, so a tap on the switch can never open the product. */}
                 <div className="flex items-center hover:bg-paper">
-                  <Link href={waiting ? `/pending/products/${p.id}` : `/admin/products/${p.id}`} className="flex min-w-0 flex-1 items-center gap-3 p-3 focus-visible:-outline-offset-2">
+                  <Link
+                    href={withAdminProductsReturn(waiting ? `/pending/products/${p.id}` : `/admin/products/${p.id}`, returnHref)}
+                    onClick={() => syncUrl(filterSearch)}
+                    className="flex min-w-0 flex-1 items-center gap-3 p-3 focus-visible:-outline-offset-2"
+                  >
                     <span className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-field bg-paper">
                       {p.hero ? <img src={p.hero} alt="" loading="lazy" className="size-full object-cover" /> : <ImageOff className="size-5 text-muted" aria-label="No photo" />}
                     </span>

@@ -197,7 +197,7 @@ function ProductEditor({
           refreshPendingCounts();
           showFlash(SENT_FOR_APPROVAL);
           if (another) return carryOn({ id: res.data.id, name: data.name, status: 'PENDING_APPROVAL' });
-          router.push('/pending?tab=mine');
+          router.push(backHref === '/admin/products' ? '/pending?tab=mine' : backHref);
         });
       }
       startSave(async () => {
@@ -212,16 +212,20 @@ function ProductEditor({
         }
         // A waiting product's switch is off only because it was waiting. The form keeps its first values across a refresh,
         // so without this the next "Save product" would hide the product that has just gone live.
-        if (waiting && res.data.status === 'PUBLISHED') {
-          setValue('is_active', true);
-          showFlash('Live in Catalogue!');
-        }
+        if (waiting && res.data.status === 'PUBLISHED') setValue('is_active', true);
         setSaved({ status: res.data.status, active: !!getValues('is_active') });
-        // A new product moves to its own page, which would drop the note under the buttons.
-        if (isNew && res.data.status === 'PENDING_MEDIA') showFlash('Sent for photos. Track it in Pending.');
-        if (isNew && res.data.status === 'PUBLISHED') showFlash('Live in Catalogue!');
-        if (isNew) router.replace(`/admin/products/${res.data.id}?created=1`);
-        else router.refresh();
+        if (isNew) {
+          // A new product moves to its own page, which would drop the note under the buttons.
+          if (res.data.status === 'PENDING_MEDIA') showFlash('Sent for photos. Track it in Pending.');
+          if (res.data.status === 'PUBLISHED') showFlash('Live in Catalogue!');
+          router.replace(`/admin/products/${res.data.id}?created=1`);
+          return;
+        }
+        if (res.data.status === 'PENDING_MEDIA') showFlash('Saved. It is in the Pending list for photos.');
+        else if (waiting && res.data.status === 'PUBLISHED') showFlash('Live in Catalogue!');
+        else if (!getValues('is_active')) showFlash('Saved, and hidden from the catalogue.');
+        else showFlash(`Saved ${data.name}`);
+        router.push(backHref);
       });
     },
     () => {
@@ -265,7 +269,7 @@ function ProductEditor({
       const res = await runSafeAction(() => deleteProduct(initial.id!));
       if (!res.ok) return setServerError(res.error);
       refreshPendingCounts();
-      router.push('/admin/products');
+      router.push(backHref);
     });
   }
 
