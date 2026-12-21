@@ -1,5 +1,5 @@
 /**
- * INDFURN Team app manifest, served at /ops/manifest.webmanifest and linked only from /ops/* (045), so installing from the Team
+ * Indfurn Team app manifest, served at /ops/manifest.webmanifest and linked only from /ops/* (045), so installing from the Team
  * door gives its own home-screen app that opens /ops/login. Scope is `/`: the catalogue, scanner and pickup pages are part of it.
  *
  * Public (middleware allowlist) because a browser may fetch it without a session; it holds names, colours and icon paths only.
@@ -11,8 +11,8 @@ import { sharedTabletState } from '@/lib/device/shared-tablet';
 
 const TEAM_MANIFEST = {
   id: '/ops',
-  name: 'INDFURN Team',
-  short_name: 'INDFURN Team',
+  name: 'Indfurn Team',
+  short_name: 'Indfurn Team',
   description: 'INDFURN warehouse, delivery and service',
   start_url: '/ops/login',
   scope: '/',

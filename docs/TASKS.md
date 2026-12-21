@@ -1087,7 +1087,7 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] 8 Passkey prompt removed from the staff shell (passkeys stay on `/account`).
 - [ ] Browser pass at 375 / 768 / 1280px with a Dispatch and a Receiving + Warehouse Team login, a dealer owner and a dealer team login (not run by the build session).
 
-- [x] App names pass (2026-12-21): staff **INDFURN Team** and Team **INDFURN Team** in both manifests, layout / ops metadata and install copy (`/account` card, `/admin/devices` tablet note); `STATIC_CACHE` bumped to `indfurn-static-v6`; no manifest `id` / `start_url` / `scope` changed, Owner and Dealer untouched.
+- [x] App names pass (2026-12-21): staff **Indfurn Team** and Team **Indfurn Team** in both manifests, layout / ops metadata and install copy (`/account` card, `/admin/devices` tablet note); `STATIC_CACHE` bumped to `indfurn-static-v6`; no manifest `id` / `start_url` / `scope` changed, Owner and Dealer untouched.
 
 ## Dec 21 · Batch 2: one floating overlay system + remaining P2 polish (2026-12-21, no SQL, no new dependency, plan `docs/DEC21_OVERLAY_P2_PLAN.md`)
 - [x] Phase 1 Overlay foundation: `shadow-modal`, one backdrop (scrim 50% + 6px blur) and scroll lock for `.modal-dialog` and `.sheet-dialog`; `FloatingDialog` gets `size` (`sm` / `md` / `lg` / `studio`), pinned `footer`, `DialogActions`, `closeOnBackdrop`, `focusSelector`, `bodyClassName`, `useFooterSlot()`; `Sheet` gets the same three parts, `footer` and `busy`; global search panel no longer offset by `lg:left-64`; `Switch` off vs disabled look; credential copy "checked live".

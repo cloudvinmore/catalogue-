@@ -38,9 +38,9 @@ const STAFF_METADATA: Metadata = {
   title: { default: 'INDFURN Catalogue', template: '%s · INDFURN' },
   description: 'INDFURN internal showroom catalogue',
   robots: { index: false, follow: false },
-  applicationName: 'INDFURN Team',
+  applicationName: 'Indfurn Team',
   manifest: '/manifest.webmanifest',
-  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'INDFURN Team' },
+  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'Indfurn Team' },
   icons: {
     icon: [{ url: '/icons/team-192.png', sizes: '192x192', type: 'image/png' }],
     apple: [{ url: '/icons/team-apple-180.png', sizes: '180x180', type: 'image/png' }],
