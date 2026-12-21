@@ -36,7 +36,7 @@ const SEG = 'h-11 rounded-full px-4 text-[13px] font-semibold transition-colors 
  * Live framing view of one slide, drawn as the Home hero really draws it. From 768px the phone (or, with the toggle, the tablet) and
  * the desktop stand side by side; below that one size at a time. Every size reads the same focal point: drag the pin (or tap the
  * photo) on any size that crops it. A size that shows the slide whole says so on its frame and has no pin. Guides outline the
- * phone's dots and Explore pill and the tablet / desktop bar, and draw thirds. Saves are debounced and one at a time.
+ * phone's dots and the tablet / desktop bar, and draw thirds. (There is no Explore button: the whole stage is the link.) Saves are debounced and one at a time.
  */
 export function BannerPreview({
   slide,
@@ -301,14 +301,11 @@ function Framer({
           ) : null}
 
           {!showBar ? (
-            <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between p-[calc(var(--u)*12)]">
+            <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-center p-[calc(var(--u)*12)]">
               <span className={cn('glass-scrim flex items-center gap-[calc(var(--u)*4)] rounded-full px-[calc(var(--u)*10)]', guides && GUIDE)} style={{ height: 'calc(var(--u) * 44)' }}>
                 {Array.from({ length: Math.min(total, 6) }, (_, i) => (
                   <span key={i} className={cn('block rounded-full bg-on-scrim', i === index ? 'w-[calc(var(--u)*16)]' : 'w-[calc(var(--u)*6)] opacity-75')} style={{ height: 'calc(var(--u) * 6)' }} />
                 ))}
-              </span>
-              <span className={cn('glass-scrim flex items-center rounded-full px-[calc(var(--u)*20)] font-semibold text-on-scrim', guides && GUIDE)} style={{ height: 'calc(var(--u) * 44)', fontSize: 'calc(var(--u) * 13)' }}>
-                Explore
               </span>
             </div>
           ) : null}
@@ -337,24 +334,19 @@ function Framer({
             <span translate="no" className="truncate font-display font-semibold text-ink" style={{ fontSize: u(22) }}>
               {desktop && name === 'INDFURN' ? 'INDFURN Collection' : name}
             </span>
-            <span className="flex shrink-0 items-center" style={{ gap: u(20) }}>
-              {desktop && total > 1 ? (
-                <span className="flex items-center text-ink-2" style={{ gap: u(8) }}>
-                  <span className="grid place-items-center rounded-full border border-line" style={{ width: u(36), height: u(36) }}>
-                    <ChevronLeft style={{ width: u(16), height: u(16) }} />
-                  </span>
-                  <span className="text-center font-semibold tabular-nums" style={{ fontSize: u(12), minWidth: u(68) }}>
-                    {String(index + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
-                  </span>
-                  <span className="grid place-items-center rounded-full border border-line" style={{ width: u(36), height: u(36) }}>
-                    <ChevronRight style={{ width: u(16), height: u(16) }} />
-                  </span>
+            {desktop && total > 1 ? (
+              <span className="flex shrink-0 items-center text-ink-2" style={{ gap: u(8) }}>
+                <span className="grid place-items-center rounded-full border border-line" style={{ width: u(36), height: u(36) }}>
+                  <ChevronLeft style={{ width: u(16), height: u(16) }} />
                 </span>
-              ) : null}
-              <span className="flex items-center rounded-full bg-primary font-semibold text-on-primary" style={{ height: u(44), fontSize: u(13), padding: `0 ${u(20)}` }}>
-                Explore collection
+                <span className="text-center font-semibold tabular-nums" style={{ fontSize: u(12), minWidth: u(68) }}>
+                  {String(index + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
+                </span>
+                <span className="grid place-items-center rounded-full border border-line" style={{ width: u(36), height: u(36) }}>
+                  <ChevronRight style={{ width: u(16), height: u(16) }} />
+                </span>
               </span>
-            </span>
+            ) : null}
           </div>
         ) : null}
       </div>

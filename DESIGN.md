@@ -206,7 +206,7 @@ Each action has one obvious home per viewport:
   Wonderwud stand side by side at every width, 375px included (270px tall, 380px from `sm`, 460px from `lg`); General lies full width
   below (180 / 220 / 260px). No "All brands" tile. The photo is the collection's Home banner, else a product photo, else a light study in
   the palette; a bottom scrim keeps the name and tagline at AA. VESLA and Wonderwud show their official wordmark in white (`public/brands/*-white.png`); General is set in the serif. A `glass-scrim`
-  piece count sits top left, an Explore pill at the foot. Hover: lift 6px, accent glow, photo to 105% over 1.4s. Photo URLs and counts
+  piece count sits top left; there is no button, the whole card is the link (aria-label names the collection). Hover: lift 6px, accent glow, photo to 105% over 1.4s. Photo URLs and counts
   only, never a price.
 - **Sign-in doors**: the INDFURN wordmark, caption and card arrive once (`door-in`); the owner door's double mat is brass (`gold` 45% / 25%), the staff door's a neutral hairline. The staff, Team and Partner doors are two steps on one page. Step 1 is the ID alone
   (plus Scan ID card on the staff and Team doors) and Continue; a scan, or a password manager filling the ID, goes on by itself,
@@ -230,14 +230,14 @@ Each action has one obvious home per viewport:
   buttons, selects, summaries, `label[for]`, checkbox and radio inputs, `.cursor-pointer`, `[data-cursor]`): a classic white gloved
   hand with a thick black outline, a white halo and three lines on the back. Text fields keep the I-beam, disabled controls
   `not-allowed`, and other cursor utilities (crosshair) win. No JavaScript, no motion, no hover states beyond the swap.
-- **Hero controls**: phones and tablets: one `glass-scrim` **Explore** pill (to `/catalogue?brand=<view>`), swipe, and dots on phones or
+- **Hero controls**: phones and tablets: **no Explore button**: an empty link covers the stage (to `/catalogue?brand=<view>`), swipe, and centred dots on phones or
   a progress line under the stage from `md`; no arrow buttons and no counter. **Desktop (1280px and up): the media is never covered**
   (no copy, scrim, scroll cue or floating controls). The stage spans the page canvas, `min(66svh, 600px)` tall (at least 440px), capped so
   it and its bar end above the floating dock, and leads Home above the greeting. The desktop stage is always full bleed around each
   slide's focal point. **Below 1280px, wide banners** (width at least 1.4 times the height) are instead shown whole over a blurred
   copy of themselves, so a headline in the artwork is never cut (phones keep them at the top of the stage, clear of the controls).
   Slides dissolve (900ms) and a filled photo settles from 1.03 to 1. The bar below (`px-7 py-4`) holds the brand name (INDFURN Collection for All brands) on the left and, on the right, 36px
-  previous / next circles around `01 / 04` (mouse or trackpad only) and the **Explore collection** pill, with the 2px progress line on
+  previous / next circles around `01 / 04` (mouse or trackpad only), with the 2px progress line on
   the bar's top edge. A pool shows only its own banners (BOTH with
   none of its own mixes VESLA and Wonderwud); with none, a typographic panel in that brand's palette, also on Home. No stock photo ever
   stands in for a brand.
@@ -271,7 +271,7 @@ Each action has one obvious home per viewport:
 - **Scrolling pill rails** (`scroll-fade-x`, with `useScrollFade`): a rail that scrolls sideways (filter pills, the brand switcher) fades its right 24px while more is hidden there and drops the fade once scrolled to the end, so the last pill is crisp. Keep `py-0.5` on the rail so focus rings are not clipped by the mask.
 - **App icons**: the `any` icons (192 / 512, favicon and install prompts) are curved squircles with transparent corners and a faint inset hairline; iOS (`apple-180`) and Android maskable icons are full-bleed squares with the artwork inside the safe zone, so the OS mask never meets a transparent or double-clipped edge. Staff and Team share the emerald `team-*` set, Partner is coral, Admin matte black.
 - **Dealer home** (`/dealer`): one quiet header (partner line, firm name in the display serif, the Hide / Show prices pill), then
-  the same hero as Home with the firm's own banners only ("Explore catalogue"; a two-brand firm's bar names both brands). Below it:
+  the same hero as Home with the firm's own banners only (the hero links to the catalogue; a two-brand firm's bar names both brands). Below it:
   airy brand cards with design counts (2+ brands), one row of category chips, a snapping New arrivals rail (a mouse keeps its
   scrollbar), three equal tiles (Cart, Lookbook PDF, Complaints, with a `CountBadge`) and the "Your INDFURN contact" card with
   Call and WhatsApp. Chips and rail scroll edge to edge inside themselves; the page never scrolls sideways.
@@ -345,7 +345,7 @@ the keyframes, never into the curve. Only `transform`, `translate`, `scale`, `op
 | Hero headline | `mask-reveal` once per slide (re-keyed): rises 0.45em out of a `clip-path` mask, 640ms |
 | Product grid entrance | `card-rise`: y 24px + fade over 560ms, 45ms apart (8 steps max); tiles below the fold rise again on scroll where `animation-timeline: view()` exists. Other grids keep `stagger-in` (6px, 25ms apart, 12 steps max) |
 | Product card hover | Lift 6px and shadow bloom over 500ms, photo to 106% |
-| Chooser portal hover | Lift 6px + accent glow, photo to 105% over 1.4s, title and Explore pill rise 4px |
+| Chooser portal hover | Lift 6px + accent glow, photo to 105% over 1.4s, title rises 4px |
 | Dock (`lg`) hover | Icon lifts 4px and grows to 112% |
 | Finish (colour) change | Selection ring glides between swatches and thumbnails (`layoutId`); the new gallery springs in from x 14px and scale 1.04 while the old one fades (popLayout) |
 | Product gallery (mouse) | Hover zooms the photo to 160% around the pointer (CSS variables, no re-render); each slide clips its own zoom |
@@ -399,6 +399,15 @@ Staff (`ProductCard`) and dealer (`DealerProductCard`) catalogue tiles keep the 
 Dot-free, compact pill in the brand's own muted tint: fill = `--brand-*` 12% into `--surface`, hairline = brand 32%, label = brand 72% into `--ink` (VESLA terracotta, Wonderwud forest, General stone), `backdrop-blur-sm`, `z-20` on tiles. The catalogue brand switcher has no dot either.
 
 ## Home banner studio (2026-12-21)
-- `/admin/products/banners`: brand tabs, then one panel: the live preview (phone and desktop side by side from 768px, a Phone | Tablet switch for the small slot, one size at a time on phones; "Shown whole" on a size that does not crop the slide, a pin only where it does; a Guides switch outlines the phone dots, Explore pill and tablet / desktop bar and draws thirds), one action row for the chosen slide (Edit photo, move, two-tap delete), a filmstrip ending in an Add tile, and one helper line. Slide speed is a settings-style row under the panel with its choice in a small dialog.
+- `/admin/products/banners`: brand tabs, then one panel: the live preview (phone and desktop side by side from 768px, a Phone | Tablet switch for the small slot, one size at a time on phones; "Shown whole" on a size that does not crop the slide, a pin only where it does; a Guides switch outlines the phone dots and tablet / desktop bar and draws thirds), one action row for the chosen slide (Edit photo, move, two-tap delete), a filmstrip ending in an Add tile, and one helper line. Slide speed is a settings-style row under the panel with its choice in a small dialog.
 - Photos go through the photo studio in its banner frames (16:9 Banner, Cinema = the desktop stage). The stage stays the one dark surface; the Guides overlay (thirds, the desktop band shaded with `scrim`) is never exported.
 
+
+## Product page on phones: photo and colours on the first screen (2026-12-21)
+Staff `/products/[id]`, `/p/[sku]` and dealer `/dealer/products/[id]`, `/dealer/p/[sku]` share one `ProductShowcase`, so one change covers both.
+- **Below 768px** the order drawn is: photo, thumbnails, colour picker, name, price, actions (`order` utilities only: the markup, reading order and tab order stay name, price, colour). From `md` it is the two-column showroom as before: sticky photo left, name, price, colours, actions right.
+- **Photo frame**: square at the column's full width (`w-full`: without it the browser carries the height cap over to the width and shrinks the frame), at most 44% of the screen's height and never under 15rem (`max-h-[max(44svh,15rem)]`, off from `md`), `object-contain`, so the whole photo shows. Thumbnails are 48px on phones (64px from `md`) and drop away on phones shorter than 40rem (dots and swiping stay). The back row sits closer to the top bar, gaps between blocks are 12 to 16px, the name is 28px and the price 24px (from `md`: 36px and 30px as before).
+- **Checked** at 375 x 667 (photo 343 x 293, swatches end about 23px above the 80px dock zone), 390 x 844 (photo 358 square, name on screen too), 360 x 640 (swatches 8px above the dock) and 360 x 560 (thumbnails hidden), 768 and 1280: no horizontal overflow, the two-column layout unchanged.
+- **Colour picker**: up to six colours wrap as before; seven or more are one sideways row that runs to the screen edges, fades at the right edge while more is hidden (`scroll-fade-x`) and keeps the chosen circle centred. The row has 12px of padding above and below, so the lift of the chosen circle and the crimson glow of an out-of-stock one are never clipped. Steady crimson rings, OOS blocking and the 44px circles are untouched.
+- **Choosing a colour** swaps the photo where it was tapped and rewrites `?color=` with `history.replaceState` (never a push: trying five colours still leaves one Back to the catalogue). Tapping the colour already on show returns its photos to the first one.
+- **Scroll to the photo** (`revealGallery`, `src/lib/reveal-gallery.ts`, phones only): after a tap, if any of the photo frame is above the sticky top bar's bottom edge or below the bottom of the screen, the page scrolls so the frame rests 8px under the bar (smooth; instant under reduced motion). The bar's edge is measured from the real sticky header, so the dealer bar's safe-area padding counts. A frame that is already whole in view, or within 2px of its resting place, never moves the page. From `md` the photo column is sticky and nothing scrolls.

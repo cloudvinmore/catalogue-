@@ -2116,11 +2116,11 @@ async function main() {
 
       // Home: one hero, clean header, price switch only where products are presented
       const homeSales = await page('/', salesCookie);
-      check('Home: hero with "Explore collection", no brand tile grid, no "Start a customer visit" in the header, no D2C/B2B switch', /Explore collection/.test(homeSales) && !/Browse the catalogue/.test(homeSales) && !/Start a customer visit/.test(homeSales) && !/aria-label="Price view"/.test(homeSales) && /Good (morning|afternoon|evening), Local/.test(homeSales.replace(/<!-- -->/g, "")), homeSales.length);
+      check('Home: hero linking to the catalogue (no Explore button), no brand tile grid, no "Start a customer visit" in the header, no D2C/B2B switch', /aria-label="Open the [^"]+ catalogue"/.test(homeSales) && !/>Explore</.test(homeSales) && !/Browse the catalogue/.test(homeSales) && !/Start a customer visit/.test(homeSales) && !/aria-label="Price view"/.test(homeSales) && /Good (morning|afternoon|evening), Local/.test(homeSales.replace(/<!-- -->/g, "")), homeSales.length);
       check('Home: New customer visit sits in the customer bar once, Scan and Orders come from the nav (no repeated quick links or top-bar scan)', (homeSales.match(/New customer visit</g) ?? []).length === 1 && /href="\/scan"/.test(homeSales) && /href="\/orders"/.test(homeSales) && !/aria-label="Scan a QR code"/.test(homeSales));
-      check('Home with no customer: Explore collection opens /catalogue (the chooser)', /href="\/catalogue"[^>]*>Explore collection/.test(homeSales));
+      check('Home with no customer: the hero link opens /catalogue (the chooser)', /href="\/catalogue"/.test(homeSales) && /aria-label="Open the [^"]+ catalogue"/.test(homeSales));
       const homeCust = await page('/', `${rajeshCk}; indfurn_brand=WONDERWOOD`);
-      check('Home with a Wonderwud customer: Wonderwud hero on the app palette (brand themes are catalogue-only), CTA into that pool, the customer pill stays', /Furniture with natural character/.test(homeCust) && themeOf(homeCust) === 'default' && /href="\/catalogue\?brand=WONDERWOOD"[^>]*>Explore collection/.test(homeCust) && /Menon Furniture Mart/.test(homeCust));
+      check('Home with a Wonderwud customer: Wonderwud hero on the app palette (brand themes are catalogue-only), CTA into that pool, the customer pill stays', /Furniture with natural character/.test(homeCust) && themeOf(homeCust) === 'default' && /href="\/catalogue\?brand=WONDERWOOD"/.test(homeCust) && /Open the Wonderwud catalogue/.test(homeCust) && /Menon Furniture Mart/.test(homeCust));
       const homeVesla = await page('/', `${salesCookie}; indfurn_brand=WESTLA`);
       check('Home hero for VESLA reads "Furniture for modern living" with the Vividly Modern tagline, on the app palette', /Furniture for modern living/.test(homeVesla) && /Vividly Modern/.test(homeVesla) && themeOf(homeVesla) === 'default');
       check('the account button carries initials and the name', /aria-label="Account, Local Sales"/.test(homeSales) && />LS</.test(homeSales));
@@ -2140,7 +2140,7 @@ async function main() {
       const bannerImg = /<img[^>]+banners\/both-smoke1\.webp[^>]*>/.exec(homeBanner)?.[0] ?? '';
       check('Home hero shows the uploaded banner as a signed URL (sales can read it)', bannerImg.includes('token='), bannerImg.slice(0, 200));
       const hostile = (await page('/', `${salesCookie}; indfurn_brand=GENERAL`)) + (await page('/', `${salesCookie}; indfurn_brand=WESTLA`));
-      check('a stored path that is not a banners/ file is never signed or shown', !/etc\/passwd|products\/ZZ\/x\.webp/.test(hostile) && /Explore collection/.test(hostile));
+      check('a stored path that is not a banners/ file is never signed or shown', !/etc\/passwd|products\/ZZ\/x\.webp/.test(hostile) && /Open the [^"]+ catalogue/.test(hostile));
       await w.from('app_settings').upsert({ key: 'hero_banners', value: {} }, { onConflict: 'key' });
       const afterWarehouse = await a.from('app_settings').select('value').eq('key', 'hero_banners').single();
       check('warehouse cannot change the banners (RLS)', (afterWarehouse.data?.value as Record<string, string> | undefined)?.BOTH === bannerPath, afterWarehouse.data);

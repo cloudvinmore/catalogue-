@@ -32,7 +32,7 @@ export function DealerPriceFigure({ price, note }: { price: DisplayPrice; note?:
   return (
     <>
       <div className="flex items-baseline gap-2">
-        <p className="text-3xl leading-none font-bold tracking-[-0.03em] text-ink tabular-nums">{formatRupees(price.amount)}</p>
+        <p className="text-2xl leading-none font-bold tracking-[-0.03em] text-ink tabular-nums md:text-3xl">{formatRupees(price.amount)}</p>
         {tag(price) ? <span className="text-xs font-medium text-muted">{tag(price)}</span> : null}
       </div>
       <p className="mt-1.5 flex flex-wrap items-baseline gap-x-3 text-xs text-muted">

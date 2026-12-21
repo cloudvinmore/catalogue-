@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { BRAND_VIEW_HERO, BRAND_VIEW_LABEL, clampBannerDelay, focalPosition, heroFrameVars, heroShowsWhole, themeForView, type BrandView } from '@/lib/catalogue-shared';
 import type { HeroSlide } from '@/lib/catalogue';
 import { cn } from '@/lib/utils';
@@ -12,9 +12,9 @@ const exploreHref = (view: BrandView) => `/catalogue?brand=${view}`;
 
 /** What another Home may change. The staff Home passes none of it. */
 type HeroText = {
-  /** Where Explore goes. */
+  /** Where a tap on the hero goes. */
   ctaHref?: string;
-  /** The link's words in the bar from 768px. */
+  /** The hero link's accessible name (it has no visible button). */
   ctaLabel?: string;
   /** The heading and picture names, where the view's own name would be wrong (a firm with two of the three brands). */
   title?: string;
@@ -25,22 +25,18 @@ type HeroText = {
 const SLIDE_BUTTON =
   'press-sm hit-44 flex size-9 items-center justify-center rounded-full border border-line bg-surface text-ink hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
-/** The one control on the hero media on phones. From 768px the same link sits in the bar under the stage. */
-function ExplorePill({ view, href, title, className, label = 'Explore', solid = false }: { view: BrandView; href?: string; title?: string; className?: string; label?: string; solid?: boolean }) {
+/**
+ * The hero has no button: this empty link covers it (the stage of the carousel, the whole typographic panel) so a tap or click
+ * anywhere opens the catalogue. The slide dots sit above it (z-10, their own pointer events), so they never nest in the link.
+ */
+function HeroLink({ href, label }: { href: string; label: string }) {
   return (
     <Link
-      href={href ?? exploreHref(view)}
-      className={cn(
-        'press group/pill pointer-events-auto inline-flex h-11 items-center rounded-full px-5 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2',
-        solid
-          ? 'bg-primary text-on-primary hover:bg-primary-hover focus-visible:outline-primary'
-          : 'glass-scrim text-on-scrim hover:bg-scrim/75 focus-visible:outline-on-scrim',
-        className,
-      )}
-    >
-      {label} <span className="sr-only">{title ?? BRAND_VIEW_LABEL[view]}</span>
-      {solid ? <ArrowRight className="ml-1.5 size-3.5 transition-transform duration-200 group-hover/pill:translate-x-0.5 motion-reduce:transition-none" aria-hidden /> : null}
-    </Link>
+      href={href}
+      aria-label={label}
+      data-cursor="view"
+      className="absolute inset-0 z-[5] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary"
+    />
   );
 }
 
@@ -58,7 +54,7 @@ export function HomeHero({ view, slides, delayMs = 4500, headroom = 0, ...text }
     <section
       aria-labelledby="hero-h"
       data-brand-theme={themeForView(view)}
-      className="relative flex min-h-[240px] flex-col justify-between gap-8 overflow-hidden rounded-gallery bg-primary p-6 text-on-primary md:min-h-[300px] md:p-10 xl:min-h-[420px] xl:p-14"
+      className="relative flex min-h-[240px] flex-col justify-end gap-8 overflow-hidden rounded-gallery bg-primary p-6 text-on-primary md:min-h-[300px] md:p-10 xl:min-h-[420px] xl:p-14"
     >
       <div className="flex flex-col gap-3">
         <Heading id="hero-h" className="flex flex-col gap-3">
@@ -83,7 +79,7 @@ export function HomeHero({ view, slides, delayMs = 4500, headroom = 0, ...text }
           <span className="max-w-md text-[15px] font-medium text-balance md:text-lg">{copy.tagline ?? copy.headline}</span>
         </Heading>
       </div>
-      <ExplorePill view={view} href={text.ctaHref} title={text.title} className="self-end" />
+      <HeroLink href={text.ctaHref ?? exploreHref(view)} label={text.ctaLabel ?? `Open the ${name} catalogue`} />
     </section>
   );
 }
@@ -93,8 +89,9 @@ export function HomeHero({ view, slides, delayMs = 4500, headroom = 0, ...text }
  * The stage has one fixed shape per screen size (`heroFrame`: phone 4/3, tablet 16/9, desktop a cinema height tied to the screen,
  * through CSS variables), whatever the photos are, so nothing is measured in the browser and Home never shifts. Slides fill it
  * with object-fit: cover around their saved focal point; below 1280px a wide banner is instead shown whole over a blurred copy of
- * itself (phones keep it at the top, clear of the controls). Phones get dots and a glass Explore pill on the media; from 768px a slim
- * bar under the stage holds the brand name and the Explore link, with a hairline of progress along its top edge.
+ * itself (phones keep it at the top, clear of the controls). There is no Explore button: an empty link covers the stage, so a tap or
+ * click on the picture opens the catalogue. Phones get the dots, centred on the media; from 768px a slim bar under the stage holds
+ * the brand name, with a hairline of progress along its top edge.
  * From 1280px the media carries nothing at all (no copy, scrim or controls): slides dissolve, a photo settles from 1.03 to 1, and
  * the bar below also holds previous / 01 / 04 / next for mice and trackpads. Touch screens of any width swipe and never see arrows.
  * The desktop height is capped so the hero and its bar end above the floating dock.
@@ -104,7 +101,7 @@ export function HomeHero({ view, slides, delayMs = 4500, headroom = 0, ...text }
  * is in the viewport of a visible tab, and never on mobile data / data saver or with reduced motion; those keep the posters,
  * which advance like pictures.
  */
-function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLabel = 'Explore collection', title, headingAs: Heading = 'h1' }: { view: BrandView; slides: HeroSlide[]; delayMs: number; headroom: number } & HeroText) {
+function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLabel, title, headingAs: Heading = 'h1' }: { view: BrandView; slides: HeroSlide[]; delayMs: number; headroom: number } & HeroText) {
   // The links this carousel started with are kept while the files are the same: a new `?token=` on a later render would restart a
   // playing video and download it again.
   const mediaKey = latest.map((s) => [s.url.split('?')[0], s.posterUrl?.split('?')[0], s.w, s.h, s.fx, s.fy].join(' ')).join('|');
@@ -372,9 +369,12 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
           })}
         </div>
 
-        {/* Phones only: dots bottom-left, Explore bottom-right. From 768px the bar below carries both jobs. */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-3 p-3 md:hidden">
-          {total > 1 ? (
+        {/* The whole stage opens the catalogue (no button). The dots below float above this link. */}
+        <HeroLink href={ctaHref ?? exploreHref(view)} label={ctaLabel ?? `Open the ${name} catalogue`} />
+
+        {/* Phones only: the dots, centred at the foot of the media. */}
+        {total > 1 ? (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-center p-3 md:hidden">
             <div className="glass-scrim pointer-events-auto relative flex items-center rounded-full px-1" role="group" aria-label="Hero slides">
               {/* One pill glides over fixed-width dots: only its transform changes. */}
               <span aria-hidden className="pointer-events-none absolute top-1/2 left-2 -mt-[3px] h-1.5 w-4 rounded-full bg-on-scrim transition-transform duration-[280ms] ease-[var(--ease-arch)] motion-reduce:transition-none" style={{ transform: `translateX(${current * 24}px)` }} />
@@ -391,18 +391,15 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
                 </button>
               ))}
             </div>
-          ) : (
-            <span />
-          )}
-          <ExplorePill view={view} href={ctaHref} title={title} />
-        </div>
+          </div>
+        ) : null}
 
-        {/* Desktop: the media carries nothing at all. Controls, brand name and Explore sit in the bar below it. */}
+        {/* Desktop: the media carries nothing at all. Controls and the brand name sit in the bar below it. */}
       </div>
 
       {/* Bar under the stage from 768px (on phones only the heading stays, for screen readers). From 1280px it is a little airier and
           also holds the slide controls, so nothing ever sits on top of the desktop media. */}
-      <div className="contents md:relative md:flex md:items-center md:justify-between md:gap-4 md:border-t md:border-line md:bg-surface md:py-2 md:pr-3 md:pl-6 xl:gap-6 xl:py-4 xl:pr-7 xl:pl-7">
+      <div className="contents md:relative md:flex md:min-h-[60px] md:items-center md:justify-between md:gap-4 md:border-t md:border-line md:bg-surface md:py-2 md:pr-3 md:pl-6 xl:min-h-[76px] xl:gap-6 xl:py-4 xl:pr-7 xl:pl-7">
         {total > 1 ? (
           <span aria-hidden className="absolute inset-x-0 -top-px hidden h-0.5 overflow-hidden bg-line md:block">
             {currentIsVideo ? (
@@ -446,7 +443,6 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
               </button>
             </div>
           ) : null}
-          <ExplorePill view={view} href={ctaHref} title={title} label={ctaLabel} solid className="hidden shrink-0 md:inline-flex" />
         </div>
       </div>
     </section>

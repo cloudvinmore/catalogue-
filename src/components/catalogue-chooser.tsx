@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { ArrowUpRight } from 'lucide-react';
 import { BRAND_DISPLAY, type BrandView } from '@/lib/catalogue-shared';
 import { cn } from '@/lib/utils';
 import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
@@ -70,10 +69,11 @@ export function CatalogueChooser({
               <Link
                 href={`/catalogue?brand=${p.view}`}
                 data-brand-theme={p.theme}
-                data-cursor="explore"
+                data-cursor="view"
+                aria-label={`Open the ${brand.name} catalogue${preview?.count ? `, ${pieces(preview.count)}` : ''}`}
                 aria-current={active ? 'true' : undefined}
                 className={cn(
-                  'group relative isolate flex w-full min-w-0 flex-col justify-end overflow-hidden rounded-gallery bg-scrim shadow-lift transition-[translate,box-shadow] duration-500 ease-[var(--ease-arch)] hover:-translate-y-1.5 active:translate-y-0 motion-reduce:hover:translate-y-0',
+                  'group relative isolate flex w-full min-w-0 flex-col justify-end overflow-hidden rounded-gallery bg-scrim shadow-lift transition-[translate,box-shadow] duration-500 ease-[var(--ease-arch)] hover:-translate-y-1.5 active:translate-y-0 motion-reduce:hover:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
                   wide ? 'min-h-[180px] sm:min-h-[220px] lg:min-h-[260px]' : 'min-h-[270px] sm:min-h-[380px] lg:min-h-[460px]',
                   p.glow,
                 )}
@@ -117,7 +117,8 @@ export function CatalogueChooser({
                   </span>
                 ) : null}
 
-                <span className={cn('flex flex-col gap-3 p-3.5 sm:gap-4 sm:p-7', wide ? 'sm:flex-row sm:items-end sm:justify-between lg:p-9' : 'lg:p-9')}>
+                {/* No button: the whole card is the link. */}
+                <span className="flex flex-col p-3.5 sm:p-7 lg:p-9">
                   <span
                     translate="no"
                     className="flex min-w-0 flex-col gap-1.5 transition-transform duration-500 ease-[var(--ease-arch)] group-hover:-translate-y-1 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0 sm:gap-2"
@@ -128,13 +129,7 @@ export function CatalogueChooser({
                       <span className="face-general text-[clamp(1.5rem,7.4vw,2rem)] leading-[0.95] font-bold tracking-[-0.01em] text-on-scrim sm:text-[48px] lg:text-[64px]">{brand.name}</span>
                     )}
                     {brand.tagline ? <span className="max-w-xs text-xs text-pretty text-on-scrim/85 sm:text-[15px]">{brand.tagline}</span> : null}
-                  </span>
-                  <span className={cn('flex flex-wrap items-center justify-between gap-2 sm:gap-3', wide && 'sm:justify-end')}>
                     {wide ? null : <span className="hidden text-xs font-medium text-on-scrim/80 sm:inline">Includes General</span>}
-                    <span className="glass-scrim inline-flex h-11 items-center gap-2 rounded-full px-4 text-[13px] font-semibold text-on-scrim transition-[translate,background-color] duration-500 ease-[var(--ease-arch)] group-hover:-translate-y-1 group-hover:bg-scrim/80 motion-reduce:group-hover:translate-y-0 sm:px-5 sm:text-sm">
-                      Explore
-                      <ArrowUpRight aria-hidden className="size-4 transition-transform duration-500 ease-[var(--ease-arch)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transition-none" />
-                    </span>
                   </span>
                 </span>
               </Link>

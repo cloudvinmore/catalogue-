@@ -35,7 +35,8 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
     <div className="flex flex-col gap-8">
       <DealerWatermark viewer={viewer} />
       {profile ? <RecordRecentView userId={profile.id} scope="dealer" id={product.id} sku={product.sku_code} name={product.name} brand={product.brand} /> : null}
-      <div className="flex items-center justify-between gap-3">
+      {/* Phones: the row sits closer to the top bar and the photo, so the colour picker under it fits the first screen. */}
+      <div className="-mt-2 -mb-4 flex items-center justify-between gap-3 md:m-0">
         <PageBackLink href="/dealer/catalogue" label="Catalogue" preferHistoryBack className="mb-0 self-center" />
         {viewer.hasPrices ? <PriceToggle hidden={viewer.hidden} /> : null}
       </div>

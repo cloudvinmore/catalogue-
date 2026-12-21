@@ -93,7 +93,7 @@ export default async function DealerHomePage() {
 
       {profile && complaintsOpen ? <PushOptIn userId={profile.id} note="Your phone tells you as soon as INDFURN decides on a complaint." /> : null}
 
-      <HomeHero view={view} title={twoBrands} slides={hero.slides} delayMs={hero.delayMs} headroom={HEADROOM} headingAs="h2" ctaHref="/dealer/catalogue" ctaLabel="Explore catalogue" />
+      <HomeHero view={view} title={twoBrands} slides={hero.slides} delayMs={hero.delayMs} headroom={HEADROOM} headingAs="h2" ctaHref="/dealer/catalogue" ctaLabel={twoBrands ? `Open the ${twoBrands} catalogue` : undefined} />
 
       {portalBrands.length > 1 || categories.length ? (
         <div className="flex flex-col gap-3">

@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from '@/components/app-link';
 import { ImageOff, Palette, Pencil } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
@@ -21,9 +21,21 @@ import { ShortlistToggle } from '@/components/shortlist';
 import { PhotoMark } from '@/components/staff/photo-mark';
 import { formatBrandLabel, type DetailVariant, type DisplayPrice, type Price, type ProductDetail } from '@/lib/catalogue-shared';
 import { formatINR, gstBasisLabel } from '@/lib/money';
+import { revealGallery } from '@/lib/reveal-gallery';
 import { COLOUR_OUT_OF_STOCK, OUT_OF_STOCK } from '@/lib/specs';
+import { useScrollFade } from '@/lib/use-scroll-fade';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+
+/** Most colours that wrap as a plain row of swatches; one more and a phone gets a single sideways-scrolling row instead. */
+const SWATCH_ROW_MAX = 6;
+
+/**
+ * The photo frame is square at the column's full width, and on a phone at most 44% of the screen's height (never under 15rem), so
+ * the colour picker below it stays on the first screen. `w-full` is what keeps it full width: with `width: auto` the browser
+ * carries the height cap over to the width and shrinks the frame instead. The whole photo shows (`object-contain`).
+ */
+const STAGE_PHONE = 'aspect-square w-full max-h-[max(44svh,15rem)] md:max-h-none';
 
 /** Staff screens carry MRP / DP; the dealer portal carries its one display price. */
 type ShowcaseVariant = Omit<DetailVariant, 'price'> & { price?: Price | DisplayPrice };
@@ -69,6 +81,11 @@ type Props = {
  * The finish change is the page's one authored moment: the gold ring glides to the tapped swatch (shared layoutId), the
  * new photos crossfade in over 300ms while settling from 101.5% to 100%, and the finish name and price swap with a soft fade.
  * Under reduced motion the ring jumps and the photos only crossfade (MotionConfig reducedMotion="user").
+ *
+ * Phones (< md): the colour picker sits right under the photo, so a tap swaps the picture where it was tapped. The URL follows with
+ * `replaceState` (one history entry however many colours are tried, so one Back leaves the page). When the photo has been scrolled
+ * out from under the top bar, `revealGallery` brings it back; when it is already whole the page does not move. From `md` the
+ * photo column is sticky and the picker keeps its place in the details column.
  */
 export function ProductShowcase({
   product,
@@ -100,6 +117,11 @@ export function ProductShowcase({
   const startIndex = matchedInitial >= 0 ? matchedInitial : firstInStock >= 0 ? firstInStock : 0;
 
   const [index, setIndex] = useState(startIndex);
+  // Bumped when the colour already showing is tapped again, so its gallery returns to the first photo.
+  const [photoReset, setPhotoReset] = useState(0);
+  const galleryRef = useRef<HTMLDivElement>(null);
+  const railRef = useRef<HTMLDivElement>(null);
+  const railMoved = useRef(false);
   const active: ShowcaseVariant | undefined = product.variants[index];
   const sku = active?.variant_sku ?? product.sku_code;
   const activeOos = allColoursOos || isVariantOos(active);
@@ -107,18 +129,35 @@ export function ProductShowcase({
   const pillLabel = partialOos ? COLOUR_OUT_OF_STOCK : OUT_OF_STOCK;
 
   const colourTotal = product.variants.length;
+  // Seven or more colours would wrap to a second row of swatches under the photo on a phone: they scroll sideways instead.
+  const swatchRail = colourTotal > SWATCH_ROW_MAX;
+  useScrollFade(railRef);
+
+  // On a phone the swatch row scrolls sideways when it holds many colours: the chosen one is kept centred (not on first paint).
+  useEffect(() => {
+    const rail = railRef.current;
+    const chosen = rail?.children[index];
+    if (!rail || !(chosen instanceof HTMLElement) || rail.scrollWidth <= rail.clientWidth) return;
+    const left = Math.max(0, chosen.offsetLeft - (rail.clientWidth - chosen.offsetWidth) / 2);
+    const calm = !railMoved.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    railMoved.current = true;
+    rail.scrollTo({ left, behavior: calm ? 'auto' : 'smooth' });
+  }, [index]);
 
   function pick(i: number) {
+    if (i === index) setPhotoReset((n) => n + 1);
     setIndex(i);
+    // Always a replace, never a push: trying five colours leaves one history entry, so one Back still returns to the catalogue.
     const url = new URL(window.location.href);
     url.searchParams.set('color', product.variants[i].variant_sku);
     window.history.replaceState(null, '', url);
+    revealGallery(galleryRef.current);
   }
 
   return (
     <div className="flex flex-col gap-7">
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-7 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:gap-10 xl:gap-14">
-        <div className="md:sticky md:top-20 md:self-start">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:gap-10 xl:gap-14">
+        <div ref={galleryRef} className="md:sticky md:top-20 md:self-start">
           {/* popLayout lifts the outgoing colour out of the flow, so the two galleries overlap and crossfade instead of flashing. */}
           <AnimatePresence initial={false} mode="popLayout">
             <m.div
@@ -138,17 +177,19 @@ export function ProductShowcase({
                 photoMark={photoMark}
                 outOfStock={activeOos}
                 outOfStockLabel={pillLabel}
+                resetKey={photoReset}
               />
             </m.div>
           </AnimatePresence>
         </div>
 
-        <div className="flex flex-col gap-6 md:pt-1">
-          <div className="flex flex-col gap-2.5">
+        {/* Phones: colour picker first (right under the photo), then name, price, actions. `order` only moves what is drawn: the reading and tab order stay name, price, colour. From md the order is the markup's. */}
+        <div className="flex flex-col gap-4 md:gap-6 md:pt-1">
+          <div className="order-2 flex flex-col gap-1.5 md:order-1 md:gap-2.5">
             <p className="text-xs font-medium tracking-[0.02em] text-muted tabular-nums" translate="no">
               {presenting ? formatBrandLabel(product.brand) : `${formatBrandLabel(product.brand)} · ${sku}`}
             </p>
-            <h1 className="font-display text-3xl leading-[1.02] font-bold tracking-[-0.03em] text-ink sm:text-4xl">{product.name}</h1>
+            <h1 className="font-display text-[1.75rem] leading-[1.05] font-bold tracking-[-0.03em] text-ink sm:text-4xl sm:leading-[1.02]">{product.name}</h1>
             {/* Facing a customer only the calm status shows: no staff wording about shortlists or quotations. */}
             {allColoursOos ? (
               <OutOfStockNotice note={presenting ? null : (outOfStockNote ?? OUT_OF_STOCK_NOTE)} className="mt-1 self-start" />
@@ -161,10 +202,10 @@ export function ProductShowcase({
             ) : null}
           </div>
 
-          {active?.price ? <PriceBlock key={active.id} price={active.price} gstRate={product.gst_rate} note={priceNote} staffRef={priceRef} /> : null}
+          {active?.price ? <PriceBlock key={active.id} price={active.price} gstRate={product.gst_rate} note={priceNote} staffRef={priceRef} className="order-3 md:order-2" /> : null}
 
           {product.variants.length > 0 ? (
-            <div className="flex flex-col gap-3">
+            <div className="order-1 flex flex-col gap-1.5 md:order-3 md:gap-3">
               {/* One header line: the active colour's name once, and the quiet availability on the right. */}
               <div className="flex items-center justify-between gap-3">
                 <p aria-live="polite" className="flex min-w-0 items-center gap-2 text-sm text-muted">
@@ -179,7 +220,17 @@ export function ProductShowcase({
                 </p>
               </div>
               {/* Pure circles: the true colour, always. The selected one is lifted and framed; an out-of-stock one wears a steady deep-crimson glowing ring (`.oos-swatch-ring`), selected or not. */}
-              <div role="radiogroup" aria-label="Colours" className="-m-1 flex flex-wrap gap-x-1.5 gap-y-1 p-1">
+              {/* Up to six colours wrap as before. More than six: one row on a phone that runs to the screen edges and fades there while there
+                  is more to scroll; the padding keeps the selected lift and the crimson glow of an out-of-stock circle from being clipped. */}
+              <div
+                ref={railRef}
+                role="radiogroup"
+                aria-label="Colours"
+                className={cn(
+                  'relative -m-1 flex flex-wrap gap-x-1.5 gap-y-1 p-1',
+                  swatchRail && 'no-scrollbar scroll-fade-x max-md:-mx-4 max-md:-my-3 max-md:flex-nowrap max-md:overflow-x-auto max-md:px-4 max-md:py-3',
+                )}
+              >
                 {product.variants.map((v, i) => {
                   const vOut = allColoursOos || isVariantOos(v);
                   const selected = i === index;
@@ -223,12 +274,12 @@ export function ProductShowcase({
           ) : null}
 
           {product.pieces_per_set > 1 ? (
-            <p className="text-sm text-muted">
+            <p className="order-4 text-sm text-muted">
               Sold as a set of <span className="font-semibold text-ink tabular-nums">{product.pieces_per_set}</span>
             </p>
           ) : null}
 
-          <div className="flex flex-wrap gap-2.5 pt-1 empty:hidden">
+          <div className="order-5 flex flex-wrap gap-2.5 pt-1 empty:hidden">
             {actions !== undefined ? (
               actions
             ) : (
@@ -267,27 +318,27 @@ export function ProductShowcase({
 /** Drop ".00" on whole-rupee prices; keep paise when present. */
 const rupees = (n: number) => formatINR(n, { whole: Number.isInteger(n) });
 
-/** Keyed on the colour by its caller, so a finish with a different price settles in rather than snapping. */
-function PriceBlock({ price, gstRate, note, staffRef }: { price: Price | DisplayPrice; gstRate?: number; note?: DealerPriceNote; staffRef?: string }) {
+/** Keyed on the colour by its caller, so a finish with a different price settles in rather than snapping. `className` carries the phone order. */
+function PriceBlock({ price, gstRate, note, staffRef, className }: { price: Price | DisplayPrice; gstRate?: number; note?: DealerPriceNote; staffRef?: string; className?: string }) {
   if ('amount' in price) {
     return (
-      <div className="tick-in border-y border-line py-4">
+      <div className={cn('tick-in border-y border-line py-3 md:py-4', className)}>
         <DealerPriceFigure price={price} note={note} />
       </div>
     );
   }
   return (
-    <div className="tick-in border-y border-line py-4">
+    <div className={cn('tick-in border-y border-line py-3 md:py-4', className)}>
       {price.dp != null ? (
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <p className="text-3xl leading-none font-bold tracking-[-0.03em] text-ink tabular-nums">{rupees(price.dp)}</p>
+          <p className="text-2xl leading-none font-bold tracking-[-0.03em] text-ink tabular-nums md:text-3xl">{rupees(price.dp)}</p>
           <p className="text-sm text-muted tabular-nums">
             MRP <span className="line-through">{rupees(price.mrp)}</span>
           </p>
         </div>
       ) : (
         <div className="flex items-baseline gap-2">
-          <p className="text-3xl leading-none font-bold tracking-[-0.03em] text-ink tabular-nums">{rupees(price.mrp)}</p>
+          <p className="text-2xl leading-none font-bold tracking-[-0.03em] text-ink tabular-nums md:text-3xl">{rupees(price.mrp)}</p>
           <span className="text-xs font-medium text-muted">MRP</span>
         </div>
       )}
@@ -320,6 +371,7 @@ function Gallery({
   photoMark,
   outOfStock,
   outOfStockLabel = OUT_OF_STOCK,
+  resetKey = 0,
 }: {
   images: string[];
   alt: string;
@@ -331,14 +383,22 @@ function Gallery({
   photoMark: boolean;
   outOfStock: boolean;
   outOfStockLabel?: string;
+  /** Changes when the colour on show is tapped again: the strip glides back to the first photo. A new colour mounts a new gallery, which starts there. */
+  resetKey?: number;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(0);
   const [open, setOpen] = useState<number | null>(null);
 
+  useEffect(() => {
+    if (resetKey === 0) return;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    trackRef.current?.scrollTo({ left: 0, behavior: calm ? 'auto' : 'smooth' });
+  }, [resetKey]);
+
   if (images.length === 0) {
     return (
-      <div className="relative flex aspect-[4/5] items-center justify-center overflow-hidden rounded-gallery bg-tint text-sm text-muted sm:aspect-square">
+      <div data-gallery-stage className={cn('relative flex items-center justify-center overflow-hidden rounded-gallery bg-tint text-sm text-muted', STAGE_PHONE)}>
         <span className="flex flex-col items-center gap-2">
           <ImageOff className="size-8" strokeWidth={1.5} /> No photo for this colour yet
         </span>
@@ -354,8 +414,8 @@ function Gallery({
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="relative">
+    <div className="flex flex-col gap-2 md:gap-3">
+      <div data-gallery-stage className="relative">
         <div
           ref={trackRef}
           onScroll={(e) => {
@@ -372,7 +432,7 @@ function Gallery({
             el.style.setProperty('--zy', `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
           }}
           data-cursor="zoom"
-          className="flex aspect-[4/5] snap-x snap-mandatory overflow-x-auto rounded-gallery bg-tint no-scrollbar sm:aspect-square"
+          className={cn('flex snap-x snap-mandatory overflow-x-auto rounded-gallery bg-tint no-scrollbar', STAGE_PHONE)}
           aria-label="Product photos"
         >
           {images.map((src, i) => (
@@ -415,7 +475,8 @@ function Gallery({
         ) : null}
       </div>
       {images.length > 1 ? (
-        <div className="-m-1 flex gap-2 overflow-x-auto p-1 no-scrollbar">
+        // Phones shorter than 40rem (640px) drop the small strip: the dots and swiping stay, and the colour picker is not pushed under the dock.
+        <div className="-m-1 flex gap-2 overflow-x-auto p-1 no-scrollbar max-md:[@media(max-height:40rem)]:hidden">
           {images.map((src, i) => (
             <button
               key={src}
@@ -423,7 +484,7 @@ function Gallery({
               onClick={() => go(i)}
               aria-label={`Show photo ${i + 1}`}
               aria-current={i === current ? 'true' : undefined}
-              className={cn('press-sm relative size-16 shrink-0 rounded-card bg-tint transition-opacity duration-200', i === current ? 'opacity-100' : 'opacity-75 hover:opacity-100')}
+              className={cn('press-sm relative size-12 shrink-0 rounded-card bg-tint transition-opacity duration-200 md:size-16', i === current ? 'opacity-100' : 'opacity-75 hover:opacity-100')}
             >
               <img src={src} alt="" draggable={!protectPhotos} loading="lazy" className="size-full rounded-card object-cover" />
               {i === current ? <m.span layoutId={ringId} transition={GLIDE} className="pointer-events-none absolute -inset-1 rounded-[calc(var(--radius-card)+4px)] border-2 border-primary" aria-hidden /> : null}

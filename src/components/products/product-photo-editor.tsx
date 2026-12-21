@@ -891,7 +891,7 @@ const DESKTOP_STAGE = 1344 / 594;
 
 /**
  * Banner guides, over the stage only (never exported): on a 16:9 banner the band the desktop stage keeps when the focal point is in
- * the middle (it can be moved afterwards with the pin); phones and tablets show the whole banner, with their dots, Explore and bar
+ * the middle (it can be moved afterwards with the pin); phones and tablets show the whole banner, with their dots and bar
  * outside the picture. A cinema banner is the desktop stage's own shape, so nothing is cut there.
  */
 function BannerGuides({ aspect }: { aspect: Aspect }) {

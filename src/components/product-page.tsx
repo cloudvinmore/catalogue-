@@ -64,7 +64,8 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-8">
-      <div className="flex items-center justify-between gap-3">
+      {/* Phones: the row sits closer to the top bar and the photo, so the colour picker under it fits the first screen. */}
+      <div className="-mt-2 -mb-4 flex items-center justify-between gap-3 md:m-0">
         <PageBackLink href="/catalogue" label="Catalogue" preferHistoryBack className="mb-0 self-center" />
         {showPriceToggle && viewer.priceMode ? (
           <PriceModeToggle mode={viewer.priceMode} lockReason={viewer.lockReason} segment={viewer.customer?.segment} />
