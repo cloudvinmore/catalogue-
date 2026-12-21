@@ -92,16 +92,14 @@ export function AvailabilityCard({
                       key={v.id}
                       className={cn(
                         'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium',
-                        vOut ? 'border-line bg-tint/70 text-muted line-through' : 'border-line bg-surface text-ink-2',
+                        vOut ? 'border-line bg-tint/70 text-muted' : 'border-line bg-surface text-ink-2',
                       )}
                     >
                       <span
                         aria-hidden
-                        className={cn('relative size-2.5 shrink-0 overflow-hidden rounded-full ring-1 ring-ink/20', vOut && 'opacity-55')}
+                        className="size-2.5 shrink-0 rounded-full ring-1 ring-ink/20"
                         style={{ background: v.color_hex ?? 'var(--tint)' }}
-                      >
-                        {vOut ? <span className="absolute inset-0 m-auto h-[1.5px] w-4 -rotate-45 bg-ink" /> : null}
-                      </span>
+                      />
                       {v.color_name}
                     </span>
                   );

@@ -25,6 +25,7 @@ import { useScrollFade } from '@/lib/use-scroll-fade';
 import { cn } from '@/lib/utils';
 import { setProductStockState } from './actions';
 import type { ProductListRow } from './product-list-rows';
+import { StockOverlay } from './stock-overlay';
 import { ADMIN_PRODUCTS_PATH, buildProductsFilterSearch, withAdminProductsReturn } from './return-href';
 
 const PAGE = 40;
@@ -169,22 +170,20 @@ function without<T>(record: Record<string, T>, id: string): Record<string, T> {
   return rest;
 }
 
-/** Compact colour swatch dot with optional diagonal slash for out-of-stock colours. */
-function SwatchDot({ hex, out, size = 'sm' }: { hex: string | null; out: boolean; size?: 'xs' | 'sm' }) {
+/** Compact colour swatch dot: always the true colour (stock state is said in words, never drawn over the colour). */
+function SwatchDot({ hex, size = 'sm' }: { hex: string | null; size?: 'xs' | 'sm' }) {
   return (
     <span
       aria-hidden
-      className={cn(
-        'relative inline-block shrink-0 overflow-hidden rounded-full ring-1 ring-ink/20',
-        size === 'xs' ? 'size-2.5' : 'size-3',
-        out && 'opacity-55',
-      )}
+      className={cn('inline-block shrink-0 rounded-full ring-1 ring-ink/20', size === 'xs' ? 'size-2.5' : 'size-3')}
       style={{ background: hex ?? 'var(--tint)' }}
-    >
-      {out ? <span className="absolute inset-0 m-auto h-[1.5px] w-4 -rotate-45 bg-ink" /> : null}
-    </span>
+    />
   );
 }
+
+// TEMP_STOCK_UX_AB: 'overlay' (switch opens the stock sheet) or 'inline' (switch + chevron accordion); remembered per browser.
+type StockMode = 'overlay' | 'inline';
+const STOCK_MODE_KEY = 'indfurn_admin_stock_ux_mode';
 
 /**
  * Two-part right-side stock control on every published row (sibling outside `<Link>` so taps never navigate away):
@@ -197,7 +196,7 @@ function RowStockControl({
   summary,
   outCount,
   total,
-  hasVariants,
+  control,
   expanded,
   saving,
   panelId,
@@ -208,7 +207,8 @@ function RowStockControl({
   summary: StockSummary;
   outCount: number;
   total: number;
-  hasVariants: boolean;
+  /** single = one colour (switch only); inline = switch + chevron; overlay = switch opens the sheet (TEMP_STOCK_UX_AB). */
+  control: 'single' | 'inline' | 'overlay';
   expanded: boolean;
   saving: boolean;
   panelId: string;
@@ -217,7 +217,7 @@ function RowStockControl({
 }) {
   const fullOut = summary === 'out_of_stock';
   const partialOut = summary === 'partial';
-  const statusLabel = fullOut ? 'Out' : partialOut ? `${outCount}/${total} out` : 'In stock';
+  const statusLabel = fullOut ? 'Out' : partialOut ? `${outCount}/${total} out` : control === 'overlay' && total > 1 ? `${total} colours` : 'In stock';
 
   return (
     <div className="flex w-[4.75rem] shrink-0 flex-col items-center justify-center py-2 pr-2.5 pl-1">
@@ -226,9 +226,11 @@ function RowStockControl({
           checked={!fullOut}
           disabled={saving}
           aria-label={
-            partialOut
-              ? `${name}, ${outCount} of ${total} colours out of stock. Switch off to mark all out of stock`
-              : `${name} is in stock`
+            control === 'overlay'
+              ? `${name} stock. Opens the colour stock sheet`
+              : partialOut
+                ? `${name}, ${outCount} of ${total} colours out of stock. Switch off to mark all out of stock`
+                : `${name} is in stock`
           }
           onCheckedChange={onToggleWhole}
           className="after:-inset-x-1.5 after:-top-1.5 after:-bottom-0.5"
@@ -243,7 +245,7 @@ function RowStockControl({
       >
         {statusLabel}
       </span>
-      {hasVariants ? (
+      {control === 'inline' ? (
         <button
           type="button"
           aria-expanded={expanded}
@@ -276,6 +278,23 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
   const [failed, setFailed] = useState<Record<string, string>>({});
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(new Set());
   const [filtersOpen, setFiltersOpen] = useState(false);
+  // TEMP_STOCK_UX_AB
+  const [stockMode, setStockMode] = useState<StockMode>('overlay');
+  const [overlayId, setOverlayId] = useState<string | null>(null);
+  const [overlayOpen, setOverlayOpen] = useState(false);
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(STOCK_MODE_KEY);
+      if (saved === 'inline' || saved === 'overlay') setStockMode(saved);
+    } catch {}
+  }, []);
+  function chooseStockMode(next: StockMode) {
+    setStockMode(next);
+    setOverlayOpen(false);
+    try {
+      window.localStorage.setItem(STOCK_MODE_KEY, next);
+    } catch {}
+  }
   const inFlight = useRef(new Set<string>());
   const wasInStock = useRef(new Map<string, Exclude<(typeof AVAILABILITY_OPTIONS)[number], typeof OUT_OF_STOCK>>());
 
@@ -638,6 +657,8 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
     );
   }
 
+  const overlayRow = overlayId ? (rows.find((r) => r.id === overlayId) ?? null) : null;
+
   function renderRow(p: ProductListRow) {
     const waiting = p.publish_status !== 'PUBLISHED';
     const variants = p.variants ?? [];
@@ -648,7 +669,9 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
     const outCount = fullOut ? variants.length : variants.filter((v) => oos.has(v.id.toLowerCase())).length;
     const problem = failed[p.id];
     const isSaving = saving.has(p.id);
-    const expanded = full && !waiting && variants.length > 0 && expandedIds.has(p.id);
+    const multi = variants.length > 1;
+    const control: 'single' | 'inline' | 'overlay' = !multi ? 'single' : stockMode === 'inline' ? 'inline' : 'overlay';
+    const expanded = full && !waiting && control === 'inline' && expandedIds.has(p.id);
     const panelId = `stock-panel-${p.id}`;
     const showNamedSwatches = variants.length > 0 && variants.length <= 2;
     const currentInStockStatus = inStockOptionOf(p.availability);
@@ -726,11 +749,12 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
                             title={vOut ? `${v.color_name} (${OUT_OF_STOCK})` : v.color_name}
                             className={cn(
                               'inline-flex min-w-0 items-center gap-1 text-[11px] leading-tight',
-                              vOut ? 'text-muted line-through' : 'text-ink-2',
+                              vOut ? 'text-muted' : 'text-ink-2',
                             )}
                           >
-                            <SwatchDot hex={v.color_hex} out={vOut} size="xs" />
+                            <SwatchDot hex={v.color_hex} size="xs" />
                             <span className="max-w-[5.5rem] truncate">{v.color_name}</span>
+                            {vOut ? <span className="shrink-0 text-[10px] font-semibold text-danger">Out</span> : null}
                           </span>
                         );
                       })}
@@ -741,7 +765,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
                         const vOut = fullOut || oos.has(v.id.toLowerCase());
                         return (
                           <span key={v.id} title={vOut ? `${v.color_name} (${OUT_OF_STOCK})` : v.color_name} className="inline-flex">
-                            <SwatchDot hex={v.color_hex} out={vOut} size="sm" />
+                            <SwatchDot hex={v.color_hex} size="sm" />
                           </span>
                         );
                       })}
@@ -771,18 +795,23 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
               summary={summary}
               outCount={outCount}
               total={variants.length}
-              hasVariants={variants.length >= 1}
+              control={control}
               expanded={expanded}
               saving={isSaving}
               panelId={panelId}
-              onToggleWhole={(inStock) => setWholeStock(p, inStock)}
+              onToggleWhole={(inStock) => {
+                if (control === 'overlay') {
+                  setOverlayId(p.id);
+                  setOverlayOpen(true);
+                } else setWholeStock(p, inStock);
+              }}
               onToggleExpand={() => toggleExpanded(p.id)}
             />
           ) : null}
         </div>
 
         {/* Inline expandable panel: colour variants, exact DP/MRP prices (full managers only), and 1-tap per-colour switches. */}
-        {full && !waiting && variants.length >= 1 ? (
+        {full && !waiting && control === 'inline' ? (
           <Expand open={expanded}>
             <div id={panelId} className="border-t border-line bg-paper/70">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 px-3 py-2">
@@ -828,13 +857,9 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
                     >
                       <span
                         aria-hidden
-                        className={cn('relative size-4 shrink-0 overflow-hidden rounded-full ring-1 ring-ink/15', vOut && 'opacity-60')}
+                        className="size-4 shrink-0 rounded-full ring-1 ring-ink/15"
                         style={{ background: v.color_hex ?? 'var(--tint)' }}
-                      >
-                        {vOut ? (
-                          <span className="absolute inset-0 m-auto h-[1.5px] w-5 -rotate-45 bg-[color-mix(in_srgb,var(--ink)_90%,transparent)] shadow-[0_0_0_1px_var(--paper)]" />
-                        ) : null}
-                      </span>
+                      />
 
                       {v.thumbUrl ? (
                         <span className="size-9 shrink-0 overflow-hidden rounded-field bg-tint ring-1 ring-black/10">
@@ -845,7 +870,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
                       <div className="min-w-0 flex-1 sm:flex sm:items-center sm:justify-between sm:gap-4">
                         <div className="min-w-0">
                           <p className="flex items-center gap-1.5">
-                            <span className={cn('truncate text-[13px] leading-snug font-semibold', vOut ? 'text-muted line-through decoration-muted/65' : 'text-ink')}>
+                            <span className={cn('truncate text-[13px] leading-snug font-semibold', vOut ? 'text-muted' : 'text-ink')}>
                               {v.color_name}
                             </span>
                             {vOut ? <span className="shrink-0 text-[10px] leading-none font-semibold whitespace-nowrap text-danger">Out</span> : null}
@@ -1075,6 +1100,24 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
             ? `Showing ${shown.length} of ${rows.length}`
             : `${rows.length} ${rows.length === 1 ? 'product' : 'products'}${sort === 'recent' ? ' · Recent first' : ''}`}
         </p>
+        {full ? (
+          <div role="group" aria-label="Stock editing style" className="ml-auto inline-flex h-9 shrink-0 items-center rounded-full border border-line bg-surface p-0.5">
+            {([['overlay', 'Overlay'], ['inline', 'Inline']] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={stockMode === value}
+                onClick={() => chooseStockMode(value)}
+                className={cn(
+                  'hit-44 h-8 rounded-full px-3 text-xs font-semibold whitespace-nowrap transition-colors',
+                  stockMode === value ? 'bg-primary text-on-primary' : 'text-ink-2 hover:bg-tint',
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : null}
         {filtered ? (
           <button
             type="button"
@@ -1133,6 +1176,22 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
             {limit} of {shown.length} on screen
           </p>
         </div>
+      ) : null}
+
+      {full ? (
+        <StockOverlay
+          open={overlayOpen}
+          row={overlayRow}
+          summary={overlayRow ? rowStockSummary(overlayRow) : 'in_stock'}
+          inStockOptions={IN_STOCK}
+          currentInStock={inStockOptionOf(overlayRow?.availability ?? null)}
+          saving={overlayRow ? saving.has(overlayRow.id) : false}
+          error={overlayRow ? failed[overlayRow.id] : undefined}
+          onClose={() => setOverlayOpen(false)}
+          onWhole={(inStock) => overlayRow && setWholeStock(overlayRow, inStock)}
+          onVariant={(id, inStock) => overlayRow && setVariantInStock(overlayRow, id, inStock)}
+          onStatus={(next) => overlayRow && setInStockStatus(overlayRow, next)}
+        />
       ) : null}
 
       {/* Mobile / Tablet Filters Dialog */}

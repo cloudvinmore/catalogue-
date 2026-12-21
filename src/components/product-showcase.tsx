@@ -191,7 +191,8 @@ export function ProductShowcase({
                   </span>
                 </div>
                 {/* What is on screen, said in words: name and live status of the picked colour. */}
-                <p aria-live="polite" className="text-sm text-muted">
+                <p aria-live="polite" className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
+                  <span aria-hidden className="size-3.5 shrink-0 rounded-full ring-1 ring-ink/20" style={{ background: active?.color_hex ?? 'var(--tint)' }} />
                   Selected:{' '}
                   <span key={active?.id} className="fade-in inline-block font-semibold text-ink">
                     {active?.color_name}
@@ -200,11 +201,12 @@ export function ProductShowcase({
                   <span className={cn('font-semibold', activeOos ? 'text-danger' : 'text-ok')}>{activeOos ? 'Out of stock' : 'In stock'}</span>
                 </p>
               </div>
-              <div role="radiogroup" aria-label="Colours" className="-m-1 flex flex-wrap gap-2 p-1">
+              <div role="radiogroup" aria-label="Colours" className="-m-1 grid grid-cols-2 gap-2 p-1 sm:grid-cols-3 md:grid-cols-2 xl:grid-cols-3">
                 {product.variants.map((v, i) => {
                   const vOut = allColoursOos || isVariantOos(v);
                   const selected = i === index;
                   const baseLabel = presenting ? v.color_name : `${v.color_name} (${v.variant_sku})`;
+                  const thumb = v.images[0] ?? null;
                   return (
                     <button
                       key={v.id}
@@ -214,46 +216,60 @@ export function ProductShowcase({
                       aria-label={vOut ? `${baseLabel}, out of stock` : `${baseLabel}, in stock`}
                       onClick={() => pick(i)}
                       className={cn(
-                        'press-sm relative flex min-h-11 max-w-full items-center gap-2.5 rounded-full border bg-surface py-1.5 pr-4 pl-1.5 text-left transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary',
-                        selected ? 'border-transparent shadow-contact' : 'border-line hover:border-line-strong',
+                        'press-sm relative flex min-h-14 min-w-0 items-center gap-2.5 rounded-card border bg-surface p-2 text-left transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+                        selected ? 'border-transparent bg-paper shadow-lift' : 'border-line hover:border-line-strong',
                       )}
                     >
-                      {/* Real finish colour, hairline for pale ones. A strike marks an out-of-stock colour, which stays tappable. */}
-                      <span className="relative size-8 shrink-0">
-                        <span
-                          className={cn('relative block size-full overflow-hidden rounded-full ring-1 ring-ink/20 transition-opacity duration-200', vOut && 'opacity-60')}
-                          style={{ background: v.color_hex ?? 'var(--tint)' }}
-                        >
-                          {vOut ? (
+                      {/* The colour itself: that finish's own photo with a true-colour dot, else a generous swatch. Never struck or dimmed. */}
+                      <span className="relative size-10 shrink-0">
+                        {thumb ? (
+                          <>
+                            <img
+                              src={thumb}
+                              alt=""
+                              loading="lazy"
+                              draggable={!protectPhotos}
+                              className="size-full rounded-field bg-tint object-cover object-[50%_82%] ring-1 ring-ink/10"
+                            />
                             <span
                               aria-hidden
-                              className="pointer-events-none absolute inset-0 m-auto h-[2px] w-11 -rotate-45 rounded-full bg-[color-mix(in_srgb,var(--ink)_90%,transparent)] shadow-[0_0_0_1.5px_var(--surface)]"
+                              className="absolute -right-1 -bottom-1 size-4 rounded-full ring-2 ring-surface"
+                              style={{ background: v.color_hex ?? 'var(--tint)' }}
                             />
-                          ) : null}
-                        </span>
-                        {selected ? (
-                          <span aria-hidden className="fade-in absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full bg-primary text-on-primary ring-2 ring-surface">
-                            <Check className="size-2.5" strokeWidth={3} />
-                          </span>
-                        ) : null}
+                          </>
+                        ) : (
+                          <span
+                            aria-hidden
+                            className="block size-full rounded-full ring-1 ring-ink/15"
+                            style={{ background: v.color_hex ?? 'var(--tint)' }}
+                          />
+                        )}
                       </span>
-                      <span className="flex min-w-0 flex-col gap-0.5">
-                        <span className={cn('max-w-[10.5rem] truncate text-[13px] leading-tight', vOut ? 'font-medium text-muted' : selected ? 'font-semibold text-ink' : 'font-medium text-ink-2')}>
+                      <span className="flex min-w-0 flex-1 flex-col gap-1">
+                        <span className={cn('text-[13px] leading-tight break-words', selected ? 'font-semibold text-ink' : 'font-medium text-ink-2')}>
                           {v.color_name}
                         </span>
-                        {vOut ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] leading-none font-semibold text-danger">
-                            <span aria-hidden className="size-1 rounded-full bg-danger" />
-                            Out of stock
-                          </span>
-                        ) : null}
+                        <span
+                          className={cn(
+                            'inline-flex items-center gap-1 text-[11px] leading-none font-semibold',
+                            vOut ? 'text-danger' : 'text-ok',
+                          )}
+                        >
+                          <span aria-hidden className={cn('size-1.5 rounded-full', vOut ? 'bg-danger' : 'bg-ok')} />
+                          {vOut ? 'Out of stock' : 'In stock'}
+                        </span>
                       </span>
+                      {selected ? (
+                        <span aria-hidden className="fade-in flex size-5 shrink-0 items-center justify-center self-start rounded-full bg-primary text-on-primary">
+                          <Check className="size-3" strokeWidth={3} />
+                        </span>
+                      ) : null}
                       {/* The gold ring glides between colours (shared layoutId); reduced motion makes it jump. */}
                       {selected ? (
                         <m.span
                           layoutId={`swatch-ring-${product.id}`}
                           transition={GLIDE}
-                          className="pointer-events-none absolute -inset-px rounded-full border-2 border-gold"
+                          className="pointer-events-none absolute -inset-px rounded-card border-2 border-gold"
                           aria-hidden
                         />
                       ) : null}

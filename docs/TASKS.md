@@ -1169,3 +1169,9 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] `DESIGN.md` and `CLAUDE.md` updated to the new rule. `npm run typecheck`, `lint` and `build` run at the end of this batch (see its summary).
 - [ ] Not verified in a live browser by this batch: look at 375 / 768 / 1280px in Default, VESLA and Wonderwud (tile plaque fit, blur edge at the rounded corners, lightbox with a pinch, reduced-motion on).
 
+
+## Single-colour 1-tap + Overlay | Inline stock A/B + clean colour display (2026-12-21, UI only, zero SQL, zero new deps)
+- [x] `/admin/products`: one-colour products show only the Stock switch; multi-colour products follow a TEMP `Overlay | Inline` switcher (full managers only, default Overlay, saved in `localStorage`). New `stock-overlay.tsx`.
+- [x] No slash / strike / dimming on any colour swatch (`colour-availability.tsx`, `product-showcase.tsx`, `products-manager-view.tsx`, `availability-card.tsx`, `stock-variant-dialog.tsx`). Tiles show dots + `N colours` only; the product page picker shows photo/swatch + full name + In stock / Out of stock per colour.
+- [ ] **Awaiting decision:** keep Overlay or Inline. To drop Overlay: delete `stock-overlay.tsx`, the `stockMode` / `overlayId` / `overlayOpen` state, the switcher group and the `<StockOverlay>` mount in `products-manager-view.tsx`, and make `control` `'inline'` for multi-colour rows. To drop Inline: delete the `Expand` panel, `expandedIds`, `toggleExpanded`, the chevron in `RowStockControl`, and make `control` `'overlay'`. Search `TEMP_STOCK_UX_AB`.
+- [ ] Not checked in a live browser (375 / 768 / 1280px, three themes).

@@ -109,7 +109,7 @@ export function ProductCard({
           </span>
         ) : null}
 
-        <ColourAvailability swatches={card.swatches} soldOut={soldOut} markFirst />
+        <ColourAvailability swatches={card.swatches} markFirst />
       </Link>
     </div>
   );

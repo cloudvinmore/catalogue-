@@ -53,7 +53,7 @@ export function DealerProductCard({
             Ref · {card.ref}
           </span>
         )}
-        <ColourAvailability swatches={card.swatches} soldOut={soldOut} />
+        <ColourAvailability swatches={card.swatches} />
       </span>
     </Link>
   );

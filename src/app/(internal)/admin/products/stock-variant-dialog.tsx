@@ -199,19 +199,13 @@ export function StockVariantDialog({
               ) : (
                 <span
                   aria-hidden
-                  className={cn('relative size-10 shrink-0 overflow-hidden rounded-full ring-1 ring-ink/20', isOut && 'opacity-55')}
+                  className="size-10 shrink-0 rounded-full ring-1 ring-ink/20"
                   style={{ background: v.color_hex ?? 'var(--tint)' }}
-                >
-                  {isOut ? (
-                    <span className="absolute inset-0 flex items-center justify-center">
-                      <span className="h-[2px] w-12 -rotate-45 bg-ink shadow-[0_0_0_1px_var(--paper)]" />
-                    </span>
-                  ) : null}
-                </span>
+                />
               )}
 
               <div className="min-w-0 flex-1">
-                <p className={cn('truncate text-sm font-semibold', isOut ? 'text-ink-2 line-through decoration-muted/60' : 'text-ink')}>
+                <p className={cn('truncate text-sm font-semibold', isOut ? 'text-ink-2' : 'text-ink')}>
                   {v.color_name}
                 </p>
                 <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted tabular-nums">
