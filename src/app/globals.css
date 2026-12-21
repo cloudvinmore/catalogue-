@@ -1406,10 +1406,17 @@ html[data-nav='done'] .nav-progress {
 }
 
 
-/* Brand mark drawn straight on a tile photo: no fill, only a soft scrim-tinted shadow so it holds on pale and dark photos. */
+/* Brand mark on a whole-product out-of-stock tile (dark veil): on-scrim colour with a soft scrim-tinted shadow. */
 .brand-mark-photo {
   filter: drop-shadow(0 1px 1.5px color-mix(in srgb, var(--scrim) 60%, transparent))
     drop-shadow(0 0 7px color-mix(in srgb, var(--scrim) 38%, transparent));
+}
+/* Default tile mark: deep --ink with a faint --surface halo, so a dark piece in the corner still separates without a box. */
+.brand-mark-ink {
+  filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--surface) 75%, transparent));
+}
+.brand-mark-ink-text {
+  text-shadow: 0 1px 2px color-mix(in srgb, var(--surface) 75%, transparent);
 }
 .brand-mark-photo-text {
   text-shadow:
@@ -1417,38 +1424,47 @@ html[data-nav='done'] .nav-progress {
     0 0 7px color-mix(in srgb, var(--scrim) 38%, transparent);
 }
 
-/* Out-of-stock colour swatch ring (2026-12-21): a crisp --danger ring set off the colour circle (the true fill stays visible),
-   with a soft halo that breathes (opacity + scale only). Reduced motion keeps the static glow. */
+/* Out-of-stock colour swatch ring (2026-12-21, steady pass): a tight deep-crimson ring (--danger deepened with --ink) hugging the
+   colour circle (true fill stays visible) plus a strong crimson glow on ::before. The glow only oscillates between 0.78 and 1
+   opacity, so it never fades out; reduced motion keeps the same strong static glow. A selected one adds an --ink frame on ::after
+   (2px --paper gap, then 2px --ink) outside the ring, painted over the glow, so "out of stock" and "selected" both read at once. */
 .oos-swatch-ring {
   position: absolute;
   inset: 4px;
   border-radius: 9999px;
-  border: 2px solid var(--danger);
+  border: 2px solid color-mix(in srgb, var(--danger) 82%, var(--ink));
   pointer-events: none;
 }
-.oos-swatch-ring::after {
+.oos-swatch-ring::before {
   content: '';
   position: absolute;
   inset: -2px;
   border-radius: 9999px;
   box-shadow:
-    0 0 9px 1px color-mix(in srgb, var(--danger) 70%, transparent),
-    0 0 0 1px color-mix(in srgb, var(--danger) 35%, transparent);
-  opacity: 0.85;
+    0 0 6px 1px color-mix(in srgb, var(--danger) 80%, transparent),
+    0 0 12px 2px color-mix(in srgb, var(--danger) 38%, transparent);
+  opacity: 1;
+}
+.oos-swatch-ring[data-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 9999px;
+  box-shadow:
+    0 0 0 2px var(--paper),
+    0 0 0 4px var(--ink);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .oos-swatch-ring::after {
-    animation: oos-ring-breathe 2.2s ease-in-out infinite alternate;
+  .oos-swatch-ring::before {
+    animation: oos-ring-breathe 2.4s ease-in-out infinite alternate;
   }
 }
 @keyframes oos-ring-breathe {
   from {
-    opacity: 0.4;
-    transform: scale(0.97);
+    opacity: 0.78;
   }
   to {
     opacity: 1;
-    transform: scale(1.08);
   }
 }
 

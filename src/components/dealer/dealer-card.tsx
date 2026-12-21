@@ -41,7 +41,7 @@ export function DealerProductCard({
           </span>
         )}
         {soldOut ? <OutOfStockCardOverlay size="compact" /> : null}
-        {showBrand ? <BrandMark brand={card.brand} className="absolute top-3 left-3 z-20" /> : null}
+        {showBrand ? <BrandMark brand={card.brand} onScrim={soldOut} className="absolute top-3 left-3 z-20" /> : null}
       </span>
       <span className="flex flex-col gap-1.5 px-0.5 pt-3">
         <span className="line-clamp-2 text-[15px] leading-[1.3] font-semibold tracking-[-0.01em] break-words text-ink group-hover:text-primary">{card.name}</span>

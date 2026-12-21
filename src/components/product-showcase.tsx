@@ -178,7 +178,7 @@ export function ProductShowcase({
                   {activeOos ? 'Out of stock' : colourTotal > 1 ? `${inStockCount} of ${colourTotal} available` : null}
                 </p>
               </div>
-              {/* Pure circles: the true colour, always. The selected one is lifted and framed; an out-of-stock one wears a glowing --danger ring (`.oos-swatch-ring`), selected or not. */}
+              {/* Pure circles: the true colour, always. The selected one is lifted and framed; an out-of-stock one wears a steady deep-crimson glowing ring (`.oos-swatch-ring`), selected or not. */}
               <div role="radiogroup" aria-label="Colours" className="-m-1 flex flex-wrap gap-x-1.5 gap-y-1 p-1">
                 {product.variants.map((v, i) => {
                   const vOut = allColoursOos || isVariantOos(v);
@@ -195,14 +195,12 @@ export function ProductShowcase({
                       onClick={() => pick(i)}
                       className="press-sm relative flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
-                      {/* Out of stock: crisp --danger ring + breathing halo around the circle; selected adds the ink frame outside it. */}
+                      {/* Out of stock: tight deep-crimson ring + steady glow around the circle; selected adds the ink frame (paper gap) outside it. */}
                       {vOut ? (
                         <span
                           aria-hidden
-                          className={cn(
-                            'oos-swatch-ring transition-[box-shadow] duration-300 ease-[var(--ease-arch)] motion-reduce:transition-none',
-                            selected && 'shadow-[0_0_0_2px_var(--paper),0_0_0_3.5px_var(--ink)]',
-                          )}
+                          data-selected={selected}
+                          className="oos-swatch-ring"
                         />
                       ) : null}
                       <span

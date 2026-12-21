@@ -31,18 +31,18 @@ const BRAND_TINT: Record<Brand, string> = {
 };
 
 /**
- * Brand mark over a catalogue tile photo (2026-12-21): the official wordmark from `public/brands/vesla-white.png` /
- * `wonderwud-white.png` drawn directly on the photo, with NO fill, border, blur or dot. Legibility on pale and dark photos
- * comes only from a soft scrim-tinted drop shadow (`.brand-mark-photo`, globals.css). General has no artwork: plain text with
- * the same shadow. Place it `absolute top-2.5 left-2.5 z-20`. Other surfaces (compare, pending, QR) keep `BrandBadge`.
+ * Brand mark over a catalogue tile photo (2026-12-21): the official wordmark drawn directly on the photo in deep `--ink`
+ * (most photos are pale), with NO fill, border, blur or dot, only a faint light halo (`.brand-mark-ink`, globals.css) so a dark
+ * corner still separates. On a whole-product out-of-stock tile (dark blur veil) pass `onScrim`: `--on-scrim` with the dark shadow.
+ * General has no artwork: plain text, same rule. Place it `absolute top-3 left-3 z-20`. Other surfaces keep `BrandBadge`.
  */
-export function BrandMark({ brand, className }: { brand: Brand; className?: string }) {
+export function BrandMark({ brand, className, onScrim = false }: { brand: Brand; className?: string; onScrim?: boolean }) {
   return (
-    <span translate="no" className={cn('pointer-events-none inline-flex items-center text-on-scrim', className)}>
+    <span translate="no" className={cn('pointer-events-none inline-flex items-center', onScrim ? 'text-on-scrim' : 'text-ink', className)}>
       {hasWordmark(brand) ? (
-        <BrandWordmark brand={brand} height={brand === 'WESTLA' ? '12px' : '14px'} className="brand-mark-photo" />
+        <BrandWordmark brand={brand} height={brand === 'WESTLA' ? '12px' : '14px'} className={onScrim ? 'brand-mark-photo' : 'brand-mark-ink'} />
       ) : (
-        <span className="brand-mark-photo-text text-[13px] leading-none font-semibold tracking-[0.02em]">{formatBrandLabel(brand)}</span>
+        <span className={cn(onScrim ? 'brand-mark-photo-text' : 'brand-mark-ink-text', 'text-[13px] leading-none font-semibold tracking-[0.02em]')}>{formatBrandLabel(brand)}</span>
       )}
     </span>
   );
