@@ -1,35 +1,92 @@
 'use client';
 
+import { useState } from 'react';
 import {
   BadgeIndianRupee,
   Ban,
   CheckCircle2,
+  MapPin,
   MessageCircle,
   PauseCircle,
   Phone,
   PlayCircle,
   RotateCcw,
   SlidersHorizontal,
-  Smartphone,
   SmartphoneNfc,
   UserRoundCheck,
   Users,
   XCircle,
 } from 'lucide-react';
 import { ConfirmButton } from '@/components/confirm-button';
+import { DeviceInfoLabel } from '@/components/device-info-label';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Disclosure } from '@/components/ui/disclosure';
 import { SettingsGroup, SettingsInfoRow, SettingsRow } from '@/components/ui/settings-list';
 import { accessFromRecord, accessSummary } from '@/lib/dealer/catalogue-access';
-import { DEALER_STATUS_LABEL, type DealerEnquiryRow, type DealerRecord, type DealerStaff, type DealerStatus } from '@/lib/dealer/shared';
+import { DEALER_STATUS_LABEL, type DealerDevice, type DealerEnquiryRow, type DealerRecord, type DealerStaff, type DealerStatus } from '@/lib/dealer/shared';
 import { approvalMessage } from '@/lib/dealer/messages';
+import { shortDay } from '@/lib/device/ua';
 import { whatsappLink } from '@/lib/money';
 import { getQrBaseUrl } from '@/lib/qr/base-url';
+import { monogram } from '@/lib/qr/monogram';
 import { cn } from '@/lib/utils';
 import { DealerNotice, type DealerMessage } from './staff-approval';
-import { STATUS_DOT, day, deviceState, priceSummary, seatsUsed, when } from './dealer-format';
+import { STATUS_DOT, day, deviceState, formatDealerPhone, priceSummary, priceTierBadge, seatsUsed, when } from './dealer-format';
+
+function telHref(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length === 10) return `tel:+91${digits}`;
+  if (digits.length === 12 && digits.startsWith('91')) return `tel:+${digits}`;
+  if (digits.length === 11 && digits.startsWith('0')) return `tel:+91${digits.slice(1)}`;
+  return `tel:${raw.trim()}`;
+}
+
+function deviceMeta(device: DealerDevice): string {
+  return [`bound ${shortDay(device.bound_at)}`, device.last_seen_at ? `seen ${shortDay(device.last_seen_at)}` : null].filter(Boolean).join(' · ');
+}
+
+/** Framed firm logo (when uploaded and reachable) or crisp architectural monogram avatar. */
+export function DealerLogoBadge({
+  firm,
+  logoUrl,
+  size = 'md',
+  className,
+}: {
+  firm: string;
+  logoUrl?: string | null;
+  size?: 'md' | 'lg';
+  className?: string;
+}) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const showImage = Boolean(logoUrl && failedUrl !== logoUrl);
+  const dims = size === 'lg' ? 'size-14 sm:size-16 text-lg sm:text-xl' : 'size-12 text-base';
+  return (
+    <span
+      className={cn(
+        'relative flex shrink-0 items-center justify-center overflow-hidden rounded-field border',
+        showImage ? 'border-line bg-surface' : 'border-line-strong/45 bg-tint/80 font-display font-bold tracking-[-0.02em] text-ink-2',
+        dims,
+        className,
+      )}
+      aria-hidden
+    >
+      {showImage ? (
+        <img
+          src={logoUrl!}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailedUrl(logoUrl ?? null)}
+          className="size-full object-contain p-1"
+        />
+      ) : (
+        <span translate="no">{monogram(firm) || 'DF'}</span>
+      )}
+    </span>
+  );
+}
 
 export function StatusPill({ status }: { status: DealerStatus }) {
   return (
@@ -60,14 +117,14 @@ export type ManageActions = {
 };
 
 /**
- * One firm, in the Settings-hub manner: a header with who and how to reach them, then rows grouped by job. Each row states the
- * current value and opens the same dialog the list used to have a button for (those stack over this one, so the page never jumps).
- * The firm is read live by the screen, so an optimistic update shows here at once.
+ * One firm, in the Settings-hub manner: a business-card header with logo/monogram, contact number, status and price tier, then
+ * rows grouped by job. Sub-dialogs stack cleanly over this one so the list behind never jumps.
  */
 export function DealerManageDialog({
   open,
   onClose,
   dealer: d,
+  branding,
   salespeopleNames,
   enquiries,
   waitingForApproval,
@@ -78,6 +135,7 @@ export function DealerManageDialog({
   open: boolean;
   onClose: () => void;
   dealer: DealerRecord;
+  branding?: { logoUrl: string | null; city: string | null };
   salespeopleNames: Record<string, string>;
   enquiries: DealerEnquiryRow[];
   /** Team logins of this firm that wait for INDFURN. */
@@ -93,6 +151,8 @@ export function DealerManageDialog({
   const canReinstall = !!d.owner && d.status !== 'SUSPENDED' && d.status !== 'REVOKED';
   const canReset = !!d.owner && !!device && d.status !== 'REVOKED';
   const team = d.staff ?? [];
+  const phone = formatDealerPhone(d.mobile);
+  const tier = priceTierBadge(d);
 
   return (
     <FloatingDialog
@@ -113,25 +173,58 @@ export function DealerManageDialog({
     >
       <DealerNotice message={message} />
 
-      <div className="flex flex-col gap-3 rounded-card border border-line bg-tint/50 p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-tag bg-surface px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums ring-1 ring-line" translate="no">
-            {d.dealer_code}
-          </span>
-          <StatusPill status={d.status} />
+      <div className="flex flex-col gap-4 rounded-card border border-line bg-tint/45 p-4 sm:p-5">
+        <div className="flex flex-col gap-3.5 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex min-w-0 items-start gap-3.5">
+            <DealerLogoBadge firm={d.firm} logoUrl={branding?.logoUrl} size="lg" />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-tag bg-surface px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums ring-1 ring-line" translate="no">
+                  {d.dealer_code}
+                </span>
+                <StatusPill status={d.status} />
+              </div>
+              <p className="mt-2 text-sm font-medium break-words text-ink">{d.contact_name ?? 'No contact name recorded'}</p>
+              {d.mobile && phone ? (
+                <a
+                  href={telHref(d.mobile)}
+                  className="hit-44 mt-0.5 inline-flex items-center gap-1.5 text-sm font-medium tabular-nums text-primary transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <Phone className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
+                  <span>{phone}</span>
+                </a>
+              ) : (
+                <p className="mt-0.5 text-sm text-muted">No contact number</p>
+              )}
+              {branding?.city ? (
+                <p className="mt-1 inline-flex items-center gap-1 text-xs text-muted">
+                  <MapPin className="size-3.5 shrink-0" strokeWidth={1.6} aria-hidden />
+                  <span>{branding.city}</span>
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="flex shrink-0 flex-col rounded-field border border-line bg-surface px-3.5 py-2.5 sm:min-w-36 sm:items-end sm:text-right">
+            <span className="micro text-muted">Price tier</span>
+            {live ? (
+              <>
+                <span className={cn('mt-0.5 font-display text-lg leading-tight font-bold tracking-[-0.02em] tabular-nums', tier.priced ? 'text-ink' : 'text-muted')}>
+                  {tier.label}
+                </span>
+                <span className="mt-0.5 text-xs text-muted">{tier.basis}</span>
+              </>
+            ) : d.status === 'PENDING' ? (
+              <span className="mt-0.5 text-sm font-medium text-muted">Set on approval</span>
+            ) : (
+              <span className="mt-0.5 text-sm font-medium text-muted">Inactive</span>
+            )}
+          </div>
         </div>
-        <p className="text-sm break-words text-ink-2">
-          {d.contact_name ?? 'No contact name'}
-          {d.mobile ? (
-            <>
-              {' · '}
-              <span className="tabular-nums">{d.mobile}</span>
-            </>
-          ) : null}
-        </p>
+
         {d.mobile ? (
           <div className="flex flex-wrap gap-2">
-            <a href={`tel:+91${d.mobile}`} className={buttonVariants({ variant: 'outline', className: 'max-sm:flex-1' })}>
+            <a href={telHref(d.mobile)} className={buttonVariants({ variant: 'outline', className: 'max-sm:flex-1' })}>
               <Phone aria-hidden /> Call
             </a>
             <a href={whatsappLink(d.mobile, '')} target="_blank" rel="noreferrer" className={buttonVariants({ variant: 'outline', className: 'max-sm:flex-1' })}>
@@ -143,7 +236,7 @@ export function DealerManageDialog({
 
       {live ? (
         <SettingsGroup title="Access & assignment">
-          <SettingsRow icon={<BadgeIndianRupee />} label="Pricing policy" value={priceSummary(d)} onClick={actions.prices} disabled={busy} />
+          <SettingsRow icon={<BadgeIndianRupee />} label="Price tier" value={priceSummary(d)} onClick={actions.prices} disabled={busy} />
           <SettingsRow
             icon={<UserRoundCheck />}
             label="Assigned salesperson"
@@ -166,7 +259,7 @@ export function DealerManageDialog({
       ) : d.status === 'PENDING' ? (
         <SettingsGroup title="Registration">
           <SettingsInfoRow label="Contact" value={d.contact_name ?? 'Not recorded'} />
-          <SettingsInfoRow label="Mobile" value={d.mobile ?? 'Not recorded'} />
+          <SettingsInfoRow label="Mobile" value={phone ?? 'Not recorded'} />
           <SettingsInfoRow label="Phone" value={state.label} />
         </SettingsGroup>
       ) : (
@@ -195,23 +288,39 @@ export function DealerManageDialog({
       {canReinstall || canReset || (d.status !== 'REVOKED' && d.owner) ? (
         <SettingsGroup title="Device & security">
           {d.owner && d.status !== 'REVOKED' ? (
-            <SettingsInfoRow
-              icon={<Smartphone />}
-              label="Bound device"
-              value={
-                <>
+            <div className="flex flex-col gap-2 px-4 py-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[15px] font-medium text-ink">Linked device</span>
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted">
+                  <span className={cn('size-1.5 rounded-full', state.linked ? 'bg-ok' : 'bg-line-strong')} aria-hidden />
                   {state.label}
-                  {device ? (
-                    <span className="mt-0.5 block font-mono text-[11px] break-all text-muted/80" translate="no">
-                      {[device.ua_summary ?? 'registered', `since ${when.format(new Date(device.bound_at))}`].join(' · ')}
-                    </span>
-                  ) : null}
-                </>
-              }
+                </span>
+              </div>
+              {device ? (
+                <DeviceInfoLabel uaSummary={device.ua_summary} meta={deviceMeta(device)} />
+              ) : (
+                <p className="text-[13px] text-muted">No device is currently bound to this account.</p>
+              )}
+            </div>
+          ) : null}
+          {canReset ? (
+            <SettingsRow
+              icon={<RotateCcw />}
+              label="Reset device lock"
+              value="Unbinds the current phone and signs them out right away"
+              onClick={actions.resetDevice}
+              disabled={busy}
             />
           ) : null}
-          {canReinstall ? <SettingsRow icon={<SmartphoneNfc />} label="New phone / Re-install" value="Re-activate and set a new password" onClick={actions.newCode} disabled={busy} /> : null}
-          {canReset ? <SettingsRow icon={<RotateCcw />} label="Reset device" value="Unlink the phone, keep the password" onClick={actions.resetDevice} disabled={busy} /> : null}
+          {canReinstall ? (
+            <SettingsRow
+              icon={<SmartphoneNfc />}
+              label="Send setup link"
+              value="One-time link to set a password and link a phone; old phone signs out when used"
+              onClick={actions.newCode}
+              disabled={busy}
+            />
+          ) : null}
         </SettingsGroup>
       ) : null}
 
@@ -224,6 +333,7 @@ export function DealerManageDialog({
                 member={s}
                 busy={busy}
                 canApprove={d.status === 'ACTIVE'}
+                canSendLink={d.status !== 'SUSPENDED'}
                 onDecide={(decision) => actions.teamDecide(s, decision)}
                 onActive={(active) => actions.teamActive(s, active)}
                 onReset={() => actions.teamReset(s)}
@@ -240,7 +350,7 @@ export function DealerManageDialog({
             {enquiries.map((e) => (
               <li key={e.id} className="py-3 first:pt-0 last:pb-0">
                 <p className="text-sm font-semibold break-words">
-                  {e.by} <span className="font-normal text-muted">· {when.format(new Date(e.at))} · to {e.target === 'SALESPERSON' ? 'salesperson' : 'firm owner'}</span>
+                  {e.by} <span className="font-normal text-muted">on {when.format(new Date(e.at))} · to {e.target === 'SALESPERSON' ? 'salesperson' : 'firm owner'}</span>
                 </p>
                 <ul className="mt-1 text-sm break-words text-ink-2">
                   {e.lines.map((l, i) => (
@@ -279,18 +389,45 @@ export function DealerManageDialog({
   );
 }
 
-function TeamRow({ member: s, busy, canApprove, onActive, onReset, onCode, onDecide }: { member: DealerStaff; busy: boolean; canApprove: boolean; onActive: (active: boolean) => void; onReset: () => void; onCode: () => void; onDecide: (decision: 'APPROVE' | 'REJECT') => void }) {
+function TeamRow({
+  member: s,
+  busy,
+  canApprove,
+  canSendLink,
+  onActive,
+  onReset,
+  onCode,
+  onDecide,
+}: {
+  member: DealerStaff;
+  busy: boolean;
+  canApprove: boolean;
+  canSendLink: boolean;
+  onActive: (active: boolean) => void;
+  onReset: () => void;
+  onCode: () => void;
+  onDecide: (decision: 'APPROVE' | 'REJECT') => void;
+}) {
   const pending = s.approval_status === 'PENDING';
   const state = !s.is_active ? 'Switched off' : pending ? 'Waiting for INDFURN approval' : s.activated_at ? 'Active' : 'Not activated yet';
+  const phone = formatDealerPhone(s.mobile);
+
   return (
-    <li className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
+    <li className="flex flex-col gap-2.5 py-3.5 first:pt-0 last:pb-0">
       <div className="flex items-start gap-2.5">
         <Users className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold break-words">
-            {s.name}, <span className="tabular-nums" translate="no">{s.code}</span>
+            {s.name}, <span className="font-mono text-xs tabular-nums text-ink-2" translate="no">{s.code}</span>
           </p>
-          <p className="text-[13px] text-muted">{[state, s.mobile, s.device ? 'Phone linked' : 'Not linked yet'].filter(Boolean).join(' · ')}</p>
+          <p className="text-[13px] text-muted">{[state, phone].filter(Boolean).join(' · ')}</p>
+          <div className="mt-1.5">
+            {s.device ? (
+              <DeviceInfoLabel uaSummary={s.device.ua_summary} meta={deviceMeta(s.device)} compact />
+            ) : (
+              <p className="text-xs text-muted">No device linked</p>
+            )}
+          </div>
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -315,12 +452,14 @@ function TeamRow({ member: s, busy, canApprove, onActive, onReset, onCode, onDec
             Switch on
           </Button>
         )}
-        <Button size="sm" variant="outline" className="hit-44" disabled={busy} onClick={onCode}>
-          New phone / Re-install
-        </Button>
         {s.device ? (
           <Button size="sm" variant="outline" className="hit-44" disabled={busy} onClick={onReset}>
-            Reset device
+            Reset device lock
+          </Button>
+        ) : null}
+        {canSendLink ? (
+          <Button size="sm" variant="outline" className="hit-44" disabled={busy} onClick={onCode}>
+            Send setup link
           </Button>
         ) : null}
       </div>

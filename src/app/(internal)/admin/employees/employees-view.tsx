@@ -4,7 +4,8 @@ import { useEffect, useId, useMemo, useRef, useState, useTransition } from 'reac
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ChevronDown, KeyRound, Loader2, Printer, ScanSearch, Search, SearchCheck, Smartphone, UserPlus } from 'lucide-react';
+import { ChevronDown, KeyRound, Loader2, Printer, ScanSearch, Search, SearchCheck, UserPlus } from 'lucide-react';
+import { DeviceInfoLabel } from '@/components/device-info-label';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
@@ -72,8 +73,8 @@ const isLeader = (e: EmployeeRow) => e.role === 'manager' || e.role === 'super_a
 /** What the add form starts from: a new manager, or a staff member (optionally already on a manager's team). */
 type Adding = { mode: 'manager' } | { mode: 'staff'; manager?: EmployeeRow };
 
-/** A person's registered device (null summary = none yet) and whether the single-device lock applies to them. */
-export type StaffDevice = { summary: string | null; locked: boolean };
+/** A person's registered device (null uaSummary = none yet) and whether the single-device lock applies to them. */
+export type StaffDevice = { uaSummary: string | null; meta: string | null; locked: boolean };
 
 export function EmployeesView({
   employees,
@@ -659,12 +660,14 @@ function EmployeeItem({
               {managerName ? ` · reports to ${managerName}` : ''}
             </span>
             {device ? (
-              <span className="mt-1 flex items-start gap-1.5 text-xs text-muted">
-                <Smartphone className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-                <span className="min-w-0">
-                  {device.summary ?? 'No device yet'}
-                  {device.locked ? '' : ' · lock off'}
-                </span>
+              <span className="mt-1 block">
+                {device.uaSummary ? (
+                  <DeviceInfoLabel uaSummary={device.uaSummary} meta={[device.meta, device.locked ? null : 'lock off'].filter(Boolean).join(' · ') || null} compact />
+                ) : (
+                  <span className="text-xs text-muted">
+                    No device yet{device.locked ? '' : ' · lock off'}
+                  </span>
+                )}
               </span>
             ) : null}
             <span className="mt-1 flex flex-wrap gap-1.5 sm:hidden">
@@ -820,11 +823,15 @@ function DeviceControls({
     <div className="flex flex-col gap-3 rounded-card bg-tint/60 p-3.5">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium">Device</p>
-          <p className="text-sm text-ink-2">{device.summary ?? 'None yet. Their next sign-in registers the device they use.'}</p>
+          <p className="text-sm font-medium">Registered device</p>
+          {device.uaSummary ? (
+            <DeviceInfoLabel uaSummary={device.uaSummary} meta={device.meta} className="mt-1" />
+          ) : (
+            <p className="mt-0.5 text-sm text-ink-2">None yet. Their next sign-in registers the device they use.</p>
+          )}
         </div>
         <Button variant="outline" size="sm" className="hit-44" disabled={pending} onClick={() => setConfirming(true)}>
-          Reset device
+          Reset device lock
         </Button>
       </div>
       <div className="flex min-h-11 items-center justify-between gap-3">
@@ -845,11 +852,11 @@ function DeviceControls({
         onClose={close}
         focusSelector={null}
         size="sm"
-        title="Reset device"
+        title="Reset device lock"
         note={
           isSelf
-            ? 'This is your own account. While the lock is enforced you are signed out, and your next sign-in registers the device you use.'
-            : `${e.full_name}’s next sign-in registers the device they use. While the lock is enforced, the old one is signed out.`
+            ? 'Unbinds your current device and signs you out so you can sign in on a new or reinstalled device.'
+            : `Unbinds the current device so ${e.full_name} can sign in on a new or reinstalled device.`
         }
         footer={
           <DialogActions>
@@ -861,16 +868,16 @@ function DeviceControls({
               onClick={() => {
                 const remove = passkeys;
                 close();
-                run(() => resetStaffDevice(e.id, remove), remove ? 'Device reset and Face ID / fingerprint removed.' : 'Device reset.');
+                run(() => resetStaffDevice(e.id, remove), remove ? 'Device lock reset and Face ID / fingerprint removed.' : 'Device lock reset.');
               }}
             >
-              Reset device
+              Reset device lock
             </Button>
           </DialogActions>
         }
       >
         <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
-          <input type="checkbox" checked={passkeys} onChange={(ev) => setPasskeys(ev.target.checked)} className="mt-0.5 size-[18px] accent-[var(--ink)]" />
+          <input type="checkbox" checked={passkeys} onChange={(ev) => setPasskeys(ev.target.checked)} className="mt-0.5 size-[18px] accent-primary" />
           <span>Also remove Face ID / fingerprint sign-ins (for a lost phone)</span>
         </label>
       </FloatingDialog>

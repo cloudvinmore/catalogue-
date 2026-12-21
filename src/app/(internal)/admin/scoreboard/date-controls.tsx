@@ -14,7 +14,7 @@ const pill = 'press-sm inline-flex h-11 items-center rounded-full border px-4 te
 export function DateControls({ date, today, yesterday }: { date: string; today: string; yesterday: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const open = (day: string) => start(() => router.push(day === today ? '/admin/scoreboard' : `/admin/scoreboard?date=${day}`, { scroll: false }));
+  const open = (day: string) => start(() => router.replace(day === today ? '/admin/scoreboard' : `/admin/scoreboard?date=${day}`, { scroll: false }));
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -27,6 +27,7 @@ export function DateControls({ date, today, yesterday }: { date: string; today: 
         <Link
           key={day}
           href={href}
+          replace
           scroll={false}
           aria-current={date === day ? 'page' : undefined}
           className={cn(pill, date === day ? 'border-primary bg-primary font-semibold text-on-primary' : 'border-line bg-surface font-medium text-ink-2 hover:bg-tint hover:text-ink')}

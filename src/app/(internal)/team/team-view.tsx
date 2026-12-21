@@ -5,7 +5,8 @@ import Link from '@/components/app-link';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Camera, ChevronDown, Clock3, Crop, KeyRound, Loader2, Printer, Smartphone, Trash2, UserPlus, UsersRound } from 'lucide-react';
+import { Camera, ChevronDown, Clock3, Crop, KeyRound, Loader2, Printer, Trash2, UserPlus, UsersRound } from 'lucide-react';
+import { DeviceInfoLabel } from '@/components/device-info-label';
 import { PageBackLink } from '@/components/page-back-link';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -33,13 +34,15 @@ import { uploadStaffPhoto } from '@/lib/images/staff-photo';
 import { DEFAULT_TEAM_ROLE, TEAM_ROLES, canAddMarketing, defaultPermissions, effectivePermissions, PERMISSIONS, type PermissionSet } from '@/lib/auth/permissions';
 import { BLOOD_GROUPS, teamMemberSchema, type TeamMemberInput } from '@/lib/validation/employee';
 import { ROLE_LABEL, type EmployeeRow } from '@/lib/types';
+import type { TeamDeviceRecord } from '@/lib/device/team';
+import { shortDay } from '@/lib/device/ua';
 import { cn, upperCaseInput } from '@/lib/utils';
 import { addTeamMember, resetMemberPassword, resetTeamMemberDevice, setMemberActive, renewMemberCard, setMemberCard, setMemberPermissions } from './actions';
 
 type Props = {
   team: EmployeeRow[];
   /** Each member's registered device (null = none yet). Null when devices cannot be read: the device parts are left out. */
-  devices: Record<string, string | null> | null;
+  devices: Record<string, TeamDeviceRecord | null> | null;
   leaderId: string;
   leaderDepartment: string | null;
   leaderOrganisation: string | null;
@@ -442,22 +445,23 @@ function AddMember({
 }
 
 /** The registered device and its reset, behind a confirmation. */
-function MemberDevice({ name, device, pending, onReset }: { name: string; device: string; pending: boolean; onReset: (removePasskeys: boolean) => void }) {
+function MemberDevice({ name, device, pending, onReset }: { name: string; device: TeamDeviceRecord; pending: boolean; onReset: (removePasskeys: boolean) => void }) {
   const [confirming, setConfirming] = useState(false);
   const [passkeys, setPasskeys] = useState(false);
   const close = () => {
     setConfirming(false);
     setPasskeys(false);
   };
+  const meta = [`bound ${shortDay(device.bound_at)}`, device.last_seen_at ? `seen ${shortDay(device.last_seen_at)}` : null].filter(Boolean).join(' · ');
 
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-card bg-tint/60 p-3.5">
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium">Device</p>
-        <p className="text-sm text-ink-2">{device}</p>
+        <p className="text-sm font-medium">Registered device</p>
+        <DeviceInfoLabel uaSummary={device.ua_summary} meta={meta} className="mt-1" />
       </div>
       <Button variant="outline" size="sm" className="hit-44" disabled={pending} onClick={() => setConfirming(true)}>
-        Reset device
+        Reset device lock
       </Button>
 
       <FloatingDialog
@@ -465,8 +469,8 @@ function MemberDevice({ name, device, pending, onReset }: { name: string; device
         onClose={close}
         focusSelector={null}
         size="sm"
-        title="Reset device"
-        note={`${name} is signed out, and their next sign-in registers the phone or PC they use.`}
+        title="Reset device lock"
+        note={`Unbinds the current device so ${name} can sign in on a new or reinstalled device.`}
         footer={
           <DialogActions>
             <Button variant="ghost" onClick={close}>
@@ -480,13 +484,13 @@ function MemberDevice({ name, device, pending, onReset }: { name: string; device
                 onReset(remove);
               }}
             >
-              Reset device
+              Reset device lock
             </Button>
           </DialogActions>
         }
       >
         <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
-          <input type="checkbox" checked={passkeys} onChange={(ev) => setPasskeys(ev.target.checked)} className="mt-0.5 size-[18px] accent-[var(--ink)]" />
+          <input type="checkbox" checked={passkeys} onChange={(ev) => setPasskeys(ev.target.checked)} className="mt-0.5 size-[18px] accent-primary" />
           <span>Also remove Face ID / Fingerprint passkeys (for a lost phone)</span>
         </label>
       </FloatingDialog>
@@ -503,7 +507,7 @@ function Member({
 }: {
   member: EmployeeRow;
   /** Undefined = devices unavailable; null = no device bound yet. */
-  device: string | null | undefined;
+  device: TeamDeviceRecord | null | undefined;
   leaderId: string;
   holder?: PermissionSet;
   asOwner: boolean;
@@ -537,9 +541,12 @@ function Member({
               {m.employee_code} · {m.designation ?? ROLE_LABEL[m.role]}
             </span>
             {device !== undefined ? (
-              <span className="mt-1 flex items-start gap-1.5 text-xs text-muted">
-                <Smartphone className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-                <span className="min-w-0">{device ?? 'No device bound yet'}</span>
+              <span className="mt-1 block">
+                {device ? (
+                  <DeviceInfoLabel uaSummary={device.ua_summary} meta={[`bound ${shortDay(device.bound_at)}`, device.last_seen_at ? `seen ${shortDay(device.last_seen_at)}` : null].filter(Boolean).join(' · ')} compact />
+                ) : (
+                  <span className="text-xs text-muted">No device bound yet</span>
+                )}
               </span>
             ) : null}
           </span>
@@ -569,7 +576,7 @@ function Member({
               device={device}
               pending={pending}
               onReset={(removePasskeys) =>
-                run(() => resetTeamMemberDevice(m.id, removePasskeys, owner), removePasskeys ? 'Device reset and Face ID / fingerprint removed.' : 'Device reset.')
+                run(() => resetTeamMemberDevice(m.id, removePasskeys, owner), removePasskeys ? 'Device lock reset and Face ID / fingerprint removed.' : 'Device lock reset.')
               }
             />
           ) : null}

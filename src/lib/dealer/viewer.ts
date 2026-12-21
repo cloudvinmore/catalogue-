@@ -20,6 +20,8 @@ export type DealerViewer = {
   hidden: boolean;
   /** Select price columns and draw the watermark. */
   showPrices: boolean;
+  /** Opaque display-tier label for the server-side catalogue "Show more" scope hash (empty when prices are off). */
+  priceLabel: string;
   /**
    * Brands with at least one visible product for this firm (055), in DEALER_BRANDS order.
    * Falls back to `allowed_brands` if the shape RPC errors or migration 055 is not applied yet.
@@ -51,7 +53,8 @@ async function build(context: DealerContext): Promise<DealerViewer> {
   const catalogueStamp = typeof shapeObj?.stamp === 'string' ? shapeObj.stamp : '';
   const hasPrices = Boolean(data?.length);
   const showPrices = hasPrices && !hidden;
-  return { context, hasPrices, hidden, showPrices, visibleBrands, catalogueStamp, traceRef: dealerTraceCode(context.me.code) };
+  const rawLabel = showPrices && typeof data?.[0]?.price_label === 'string' ? data[0].price_label : '';
+  return { context, hasPrices, hidden, showPrices, priceLabel: rawLabel, visibleBrands, catalogueStamp, traceRef: dealerTraceCode(context.me.code) };
 }
 
 /** Pages. Null when the firm's access is not available (the layout says so). */

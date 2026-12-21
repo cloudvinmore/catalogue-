@@ -136,7 +136,7 @@ export function dealerListing(viewer: DealerViewer, params: { brand?: string; q?
   const colour = parseColourParam(params.colour);
   const inStock = parseStockParam(params.stock);
   const scope = createHash('sha256')
-    .update(JSON.stringify(['ref', me.code, viewer.showPrices, viewer.visibleBrands, viewer.catalogueStamp, brand, q, category, sort, letter ?? '', colour?.toLowerCase() ?? '', inStock]))
+    .update(JSON.stringify(['ref', me.code, viewer.showPrices, viewer.priceLabel, viewer.visibleBrands, viewer.catalogueStamp, brand, q, category, sort, letter ?? '', colour?.toLowerCase() ?? '', inStock]))
     .digest('base64url')
     .slice(0, 22);
   return { brand, q, category, sort, letter, colour, inStock, scope };

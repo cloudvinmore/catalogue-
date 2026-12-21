@@ -55,7 +55,7 @@ export const STAFF_PRICE_LABEL: Record<PricePolicy, string> = { ...PRICE_POLICY_
 export const MARKUP_LIMITS = { min: 1, max: 500 } as const;
 export const MAX_SEATS = 20;
 
-export type DealerDevice = { ua_summary: string | null; bound_at: string };
+export type DealerDevice = { ua_summary: string | null; bound_at: string; last_seen_at?: string | null };
 export type DealerStaff = {
   id: string;
   code: string;

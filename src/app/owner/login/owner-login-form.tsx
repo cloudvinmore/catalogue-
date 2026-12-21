@@ -5,6 +5,7 @@ import { Fingerprint, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
+import { DeviceHintField } from '@/components/device-hint-field';
 import { Alert } from '@/components/ui/card';
 import { normalizeEmployeeCode } from '@/lib/auth/employee';
 import { runSafeAction } from '@/lib/net-action';
@@ -63,6 +64,7 @@ export function OwnerLoginForm({ next }: { next: string }) {
       <form action={formAction} className="flex flex-col gap-4">
         {next ? <input type="hidden" name="next" value={next} /> : null}
         <input type="hidden" name="portal" value="owner" />
+        <DeviceHintField />
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="employee_code">Owner ID</Label>
           <Input

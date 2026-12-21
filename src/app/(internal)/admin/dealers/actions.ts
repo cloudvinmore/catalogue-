@@ -160,19 +160,24 @@ export async function decideDealer(input: z.input<typeof Decision>): Promise<Act
   const parsed = Decision.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   const d = parsed.data;
-  // Prices first: if the database refuses them, the firm is not approved with something else.
-  if (d.approve && d.pricing) {
-    const set = await write('admin_set_dealer_pricing', pricingArgs(d.orgId, d.pricing));
-    if (!set.ok) return set;
-  }
-  // Catalogue access next (before approval): a refused rule stops the approval.
+  // Catalogue access runs first (before approval) so a refused rule stops the approval.
   if (d.approve && d.access) {
     const setAccess = await write('admin_set_dealer_catalogue_access', { p_org: d.orgId, p_access: d.access });
     if (!setAccess.ok) return setAccess;
   }
+  // Pricing commits atomically inside admin_decide_dealer (migration 043/049), which calls admin_set_dealer_pricing.
   const result = await write(
     'admin_decide_dealer',
-    d.approve ? { p_org: d.orgId, p_approve: true, p_brands: d.brands, p_salesperson: d.salespersonId, p_seats: d.seats } : { p_org: d.orgId, p_approve: false },
+    d.approve
+      ? {
+          p_org: d.orgId,
+          p_approve: true,
+          p_brands: d.brands,
+          p_salesperson: d.salespersonId,
+          p_seats: d.seats,
+          ...(d.pricing ? { p_pricing_policy: d.pricing.policy, p_markup: d.pricing.policy === 'MARKUP' ? d.pricing.markup : null } : {}),
+        }
+      : { p_org: d.orgId, p_approve: false },
   );
   if (result.ok && d.approve) {
     await alertApproved((o) => {

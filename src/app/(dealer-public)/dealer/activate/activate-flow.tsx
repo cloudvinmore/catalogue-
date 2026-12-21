@@ -10,6 +10,7 @@ import { LegalConsent } from '@/components/dealer/terms-agreement';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
+import { DeviceHintField } from '@/components/device-hint-field';
 import { Alert } from '@/components/ui/card';
 import { passwordChecks } from '@/lib/validation/password';
 import { cn } from '@/lib/utils';
@@ -111,6 +112,7 @@ export function ActivateFlow({ code, firm, documentHash, activated }: { code: st
             <input type="hidden" name="code" value={code} />
             <input type="hidden" name="accept" value={accepted ? 'on' : ''} />
             <input type="hidden" name="documentHash" value={documentHash} />
+            <DeviceHintField />
             {/* Password managers file the new password under this name. */}
             <input type="text" name="username" autoComplete="username" value={code} readOnly hidden />
             <div className="flex flex-col items-center gap-2.5 text-center">

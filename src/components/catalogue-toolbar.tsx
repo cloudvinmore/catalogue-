@@ -104,6 +104,8 @@ export function CatalogueToolbar({
               content: !isAll(b) && hasWordmark(b.view) ? <BrandWordmark brand={b.view} height={b.view === 'WESTLA' ? '11px' : '13px'} decorative /> : undefined,
               selected: b.value === brand.value,
               href: href({ brand: b.value || undefined, cat: undefined, colour: undefined, letter: undefined }),
+              replace: true,
+              scroll: false,
             }))}
           />
         ) : null}
@@ -121,7 +123,7 @@ export function CatalogueToolbar({
               </>
             ),
           }}
-          items={sorts.map((s) => ({ key: s, label: SORT_LABEL[s], selected: s === sort, href: href({ sort: sortParam(s) || undefined }) }))}
+          items={sorts.map((s) => ({ key: s, label: SORT_LABEL[s], selected: s === sort, href: href({ sort: sortParam(s) || undefined }), replace: true, scroll: false }))}
         />
 
         {colours.length || chosenColour ? (
@@ -135,7 +137,7 @@ export function CatalogueToolbar({
         <button
           type="button"
           aria-pressed={inStock}
-          onClick={() => router.push(href({ stock: inStock ? undefined : 'in' }), { scroll: false })}
+          onClick={() => router.replace(href({ stock: inStock ? undefined : 'in' }), { scroll: false })}
           className={cn(PILL, inStock ? ON : QUIET)}
         >
           {inStock ? <Check aria-hidden className="size-3.5" /> : null}
@@ -156,6 +158,8 @@ export function CatalogueToolbar({
           <li>
             <Link
               href={href({ colour: undefined })}
+              replace
+              scroll={false}
               onClick={() => setColourOpen(false)}
               aria-current={!chosenColour ? 'true' : undefined}
               className={cn('press-sm flex min-h-12 items-center gap-2.5 rounded-field border px-3 text-sm font-medium', !chosenColour ? 'border-primary bg-tint text-ink' : 'border-line bg-surface text-ink-2 hover:border-line-strong')}
@@ -169,6 +173,8 @@ export function CatalogueToolbar({
               <li key={c.name}>
                 <Link
                   href={href({ colour: c.name })}
+                  replace
+                  scroll={false}
                   onClick={() => setColourOpen(false)}
                   aria-current={on ? 'true' : undefined}
                   className={cn('press-sm flex min-h-12 items-center gap-2.5 rounded-field border px-3 text-sm', on ? 'border-primary bg-tint font-semibold text-ink' : 'border-line bg-surface font-medium text-ink-2 hover:border-line-strong')}

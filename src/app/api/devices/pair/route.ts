@@ -12,7 +12,7 @@ const json = (body: unknown, status = 200) => NextResponse.json(body, { status, 
 const BAD_CODE = 'That code is not valid any more. Ask the owner for a new one.';
 const FAILED = 'Could not set up this tablet. Try again with a new code.';
 
-const Body = z.object({ code: z.string().min(1).max(32) });
+const Body = z.object({ code: z.string().min(1).max(32), deviceHint: z.string().max(120).optional() });
 const PAIR_WINDOW_MS = 10 * 60_000;
 const PAIR_ALL = 'pair:all-failures';
 
@@ -30,7 +30,11 @@ export async function POST(req: Request) {
   // A cross-site form cannot send JSON.
   if (!(req.headers.get('content-type') ?? '').includes('application/json')) return json({ ok: false, error: 'Send JSON.' }, 415);
   const parsed = Body.safeParse(await req.json().catch(() => null));
-  const code = parsed.success ? normalizePairingCode(parsed.data.code) : null;
+  if (!parsed.success) {
+    recordHit(PAIR_ALL);
+    return json({ ok: false, error: BAD_CODE }, 400);
+  }
+  const code = normalizePairingCode(parsed.data.code);
   if (!code) {
     recordHit(PAIR_ALL);
     return json({ ok: false, error: BAD_CODE }, 400);
@@ -72,7 +76,7 @@ export async function POST(req: Request) {
     kind: 'shared',
     key_hash: hashDeviceKey(key),
     label: claimed.label,
-    ua_summary: summarizeUserAgent(req.headers.get('user-agent')),
+    ua_summary: summarizeUserAgent(req.headers.get('user-agent'), parsed.data.deviceHint),
     created_by: claimed.created_by,
   });
   if (error) {

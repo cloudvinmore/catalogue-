@@ -18,6 +18,10 @@ export type ActionMenuItem = {
   badge?: React.ReactNode;
   /** Single-choice menus (an order, a brand): the item is a `menuitemradio` and the chosen one carries a check. */
   selected?: boolean;
+  /** Replace the current history entry (filter links) instead of pushing a new one. */
+  replace?: boolean;
+  /** Control scroll reset on navigation (defaults to Next's behavior). */
+  scroll?: boolean;
 } & ({ href: string; onSelect?: never } | { onSelect: () => void; href?: never });
 
 const ITEM =
@@ -155,7 +159,7 @@ export function ActionMenu({
                 const role = radio ? 'menuitemradio' : 'menuitem';
                 const checked = radio ? Boolean(it.selected) : undefined;
                 return it.href !== undefined ? (
-                  <Link key={it.key} href={it.href} role={role} aria-checked={checked} aria-label={it.content ? it.label : undefined} tabIndex={-1} className={ITEM} onClick={() => setOpen(false)}>
+                  <Link key={it.key} href={it.href} replace={it.replace} scroll={it.scroll} role={role} aria-checked={checked} aria-label={it.content ? it.label : undefined} tabIndex={-1} className={ITEM} onClick={() => setOpen(false)}>
                     {body}
                   </Link>
                 ) : (

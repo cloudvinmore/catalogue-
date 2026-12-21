@@ -25,6 +25,7 @@ const SignIn = z.object({
   password: z.string().min(1).max(200),
   next: z.string().optional(),
   portal: z.string().optional(),
+  device_hint: z.string().max(120).optional(),
 });
 
 /** The ONE failure message: wrong password, unknown ID, inactive or unapproved account, and wrong door all read the same. */
@@ -36,9 +37,10 @@ export async function signIn(_prev: SignInState, formData: FormData): Promise<Si
     password: formData.get('password') ?? '',
     next: formData.get('next') ?? undefined,
     portal: formData.get('portal') ?? undefined,
+    device_hint: typeof formData.get('device_hint') === 'string' ? formData.get('device_hint') : undefined,
   });
   if (!parsed.success) return { error: GENERIC_ERROR };
-  const { employee_code, password, next } = parsed.data;
+  const { employee_code, password, next, device_hint } = parsed.data;
   const portal = parsePortal(parsed.data.portal);
 
   const result = await passwordSignIn({
@@ -48,6 +50,7 @@ export async function signIn(_prev: SignInState, formData: FormData): Promise<Si
     portal,
     attemptKey: signInKey(employee_code),
     genericError: GENERIC_ERROR,
+    deviceHint: device_hint,
   });
   if (!result.ok) return { error: result.error };
   const { profile } = result;

@@ -75,10 +75,9 @@
   --shadow-tint: #2a2118;
   --highlight: rgb(255 255 255 / 0.85);
   /* Display faces (2026-12-21). Default / All brands / Home greetings = Cormorant Garamond, the "Catalogue" title face. Restated here so a
-     default scope nested in a branded page (the catalogue chooser cards) resets to it. General's own face is `.face-general` below. */
+     default scope nested in a branded page (the catalogue chooser cards) resets to it. Brand faces live on `:root` below. */
   --font-display: var(--font-cormorant), 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
   --font-editorial: var(--font-cormorant), 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
-  --font-brand-general: var(--font-bodoni), 'Bodoni 72', Didot, 'Times New Roman', serif;
 }
 
 /* VESLA, Terracotta and Porcelain (light) */
@@ -134,10 +133,16 @@
 }
 
 /* Fixed faces that never follow a brand theme. `.face-editorial` = Cormorant Garamond (the out-of-stock placard keeps it in every palette);
-   `.face-general` = General's own display face (Bodoni Moda): its catalogue title, switcher label, chooser portal, hero panel and tile mark.
-   Unlayered on purpose, so they win over the `font-display` utility wherever both are present. Weight stays with the utility. */
+   `.face-vesla` (Jost), `.face-wonderwud` (Fraunces) and `.face-general` (Bodoni Moda) bind each brand's own loaded face for card labels
+   and un-themed surfaces. Unlayered on purpose, so they win over `font-sans` and `font-display` wherever both are present. */
 .face-editorial {
   font-family: var(--font-editorial);
+}
+.face-vesla {
+  font-family: var(--font-brand-vesla);
+}
+.face-wonderwud {
+  font-family: var(--font-brand-wonderwud);
 }
 .face-general {
   font-family: var(--font-brand-general);
@@ -174,6 +179,10 @@ html,
   --brand-vesla: #b03f1f;
   --brand-wonderwud: #163c2b;
   --brand-general: #6b6e62;
+  /* Brand typography tokens. Fixed across every theme so card labels always render in each brand's own loaded face. */
+  --font-brand-vesla: var(--font-jost), 'Century Gothic', 'Avenir Next', ui-sans-serif, system-ui, sans-serif;
+  --font-brand-wonderwud: var(--font-fraunces), Georgia, 'Times New Roman', serif;
+  --font-brand-general: var(--font-bodoni), 'Bodoni 72', Didot, 'Times New Roman', serif;
   /* Fixed dark scrim for photo captions, the camera viewport and glass controls over media: always dark, in every palette. */
   --scrim: #111214;
   --on-scrim: #f5f5f2;
@@ -1433,63 +1442,6 @@ html[data-nav='done'] .nav-progress {
   );
 }
 
-
-/* Tile brand mark shading (2026-12-21, richer pass). The mark itself stays fill-free (no box, border, pill or blur). Two seamless layers sit
-   behind it so VESLA, Wonderwud and General hold up over white, grey, warm wood, colourful and dark photos:
-   1. a multi-layer halo on the glyphs (`drop-shadow` / `text-shadow`, tight to wide) in the palette's own --surface (ink marks) or --scrim
-      (on-scrim marks, whole-product out-of-stock tiles);
-   2. `.brand-mark-feather::before`, a whisper-soft radial feather behind the top-left corner that fades to nothing before its edge, so
-      there is no visible shape. It is part of the (absolute, z-20) mark's own stacking context, never over the heart, ref tag or forensic mark
-      (all pointer-events none, and the feather ends well short of the right-hand controls). */
-.brand-mark-feather::before {
-  content: '';
-  position: absolute;
-  inset: -12px -18px -12px -14px;
-  z-index: -1;
-  pointer-events: none;
-  background: radial-gradient(
-    ellipse at 42% 50%,
-    color-mix(in srgb, var(--surface) 64%, transparent) 0%,
-    color-mix(in srgb, var(--surface) 34%, transparent) 46%,
-    transparent 76%
-  );
-}
-.brand-mark-feather-scrim::before {
-  background: radial-gradient(
-    ellipse at 42% 50%,
-    color-mix(in srgb, var(--scrim) 58%, transparent) 0%,
-    color-mix(in srgb, var(--scrim) 30%, transparent) 46%,
-    transparent 76%
-  );
-}
-/* Mark on a whole-product out-of-stock tile (dark veil): on-scrim colour, four dark layers. */
-.brand-mark-photo {
-  filter: drop-shadow(0 0 1px color-mix(in srgb, var(--scrim) 85%, transparent))
-    drop-shadow(0 1px 3px color-mix(in srgb, var(--scrim) 70%, transparent))
-    drop-shadow(0 2px 9px color-mix(in srgb, var(--scrim) 55%, transparent))
-    drop-shadow(0 0 18px color-mix(in srgb, var(--scrim) 40%, transparent));
-}
-/* Default tile mark: deep --ink under four light layers of --surface. */
-.brand-mark-ink {
-  filter: drop-shadow(0 0 1px color-mix(in srgb, var(--surface) 95%, transparent))
-    drop-shadow(0 1px 3px color-mix(in srgb, var(--surface) 85%, transparent))
-    drop-shadow(0 1px 9px color-mix(in srgb, var(--surface) 70%, transparent))
-    drop-shadow(0 0 18px color-mix(in srgb, var(--surface) 55%, transparent));
-}
-.brand-mark-ink-text {
-  text-shadow:
-    0 0 1px color-mix(in srgb, var(--surface) 95%, transparent),
-    0 1px 3px color-mix(in srgb, var(--surface) 85%, transparent),
-    0 1px 9px color-mix(in srgb, var(--surface) 70%, transparent),
-    0 0 18px color-mix(in srgb, var(--surface) 55%, transparent);
-}
-.brand-mark-photo-text {
-  text-shadow:
-    0 0 1px color-mix(in srgb, var(--scrim) 85%, transparent),
-    0 1px 3px color-mix(in srgb, var(--scrim) 70%, transparent),
-    0 2px 9px color-mix(in srgb, var(--scrim) 55%, transparent),
-    0 0 18px color-mix(in srgb, var(--scrim) 40%, transparent);
-}
 
 /* Out-of-stock colour swatch ring (2026-12-21, steady pass): a tight deep-crimson ring (--danger deepened with --ink) hugging the
    colour circle (true fill stays visible) plus a strong crimson glow on ::before. The glow only oscillates between 0.78 and 1

@@ -62,6 +62,7 @@ export function LetterJumpStrip({ items, active = '', layoutId, className }: { i
                 key={item.key || 'all'}
                 href={item.href}
                 prefetch={false}
+                replace
                 scroll={false}
                 onClick={() => setPicked(item.key)}
                 aria-current={active === item.key ? 'page' : undefined}

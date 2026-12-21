@@ -5,7 +5,9 @@ import { ChevronDown, ImageOff, Search, X } from 'lucide-react';
 import { m } from 'motion/react';
 import { loadCatalogueIndex } from '@/app/(internal)/admin/dealers/actions';
 import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
+import { Expand } from '@/components/motion/expand';
 import { GLIDE } from '@/components/motion/presets';
+import { OutOfStockTag } from '@/components/out-of-stock-mark';
 import { Badge, brandDot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/form';
@@ -28,7 +30,6 @@ import {
   type PriceLimit,
 } from '@/lib/dealer/catalogue-access';
 import { DEALER_BRANDS } from '@/lib/dealer/shared';
-import { OutOfStockTag } from '@/components/out-of-stock-mark';
 import { formatRupees, round2 } from '@/lib/money';
 import { isOutOfStock } from '@/lib/specs';
 import type { Brand } from '@/lib/types';
@@ -37,9 +38,9 @@ import { cn } from '@/lib/utils';
 const OFFLINE_INDEX_ERROR = 'No connection. Check the network and try again.';
 const PRICE_PRESETS = [
   { label: 'No limit', max: null },
-  { label: '≤ ₹10,000', max: 10_000 },
-  { label: '≤ ₹25,000', max: 25_000 },
-  { label: '≤ ₹50,000', max: 50_000 },
+  { label: '≤ ₹10k', max: 10_000 },
+  { label: '≤ ₹25k', max: 25_000 },
+  { label: '≤ ₹50k', max: 50_000 },
 ] as const;
 const PAGE_SIZE = 50;
 const PRICE_RE = /^\d{1,10}(\.\d{1,2})?$/;
@@ -148,8 +149,34 @@ function toggleItem(list: string[], id: string, add: boolean): string[] {
   return list.filter((x) => x !== id);
 }
 
+function formatPriceSummary(price: AccessDraft['price'], locked: boolean): string {
+  if (locked) return 'Restricted by price limit';
+  if (!price || isLockedPrice(price)) return 'No limit';
+  const basis = price.basis === 'DP' ? 'DP' : 'MRP';
+  if (price.min !== null && price.max !== null) return `${formatRupees(price.min)}–${formatRupees(price.max)} ${basis}`;
+  if (price.max !== null) return `Up to ${formatRupees(price.max)} ${basis}`;
+  if (price.min !== null) return `From ${formatRupees(price.min)} ${basis}`;
+  return 'No limit';
+}
+
+function canResetDraft(draft: AccessDraft, can: { mrp: boolean; dp: boolean }): boolean {
+  const locked = isPriceLockedForViewer(draft, can);
+  if (isDefaultAccess(draft)) return false;
+  if (
+    locked &&
+    draft.categories === null &&
+    draft.mode === 'EXCLUDE' &&
+    draft.hidden_product_ids.length === 0 &&
+    draft.allowed_product_ids.length === 0 &&
+    draft.hidden_variant_ids.length === 0
+  ) {
+    return false;
+  }
+  return true;
+}
+
 /**
- * Three tactile brand selector pills (reused by Approve's Setup tab and the full catalogue access picker).
+ * Three tactile brand selector cards (reused by Approve's Setup tab and the Catalogue Access picker).
  * Keeps at least one brand selected so the draft is always valid.
  */
 export function BrandPills({
@@ -174,7 +201,7 @@ export function BrandPills({
 
   return (
     <div className="flex flex-col gap-2">
-      <div role="group" aria-label="Brands this dealer may see" className="grid grid-cols-3 gap-2">
+      <div role="group" aria-label="Brands this dealer may see" className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-3">
         {DEALER_BRANDS.map((b) => {
           const active = draft.brands.includes(b.value);
           const count = counts?.[b.value];
@@ -187,7 +214,7 @@ export function BrandPills({
               title={onlyOne ? 'At least one brand is required' : undefined}
               onClick={() => toggleBrand(b.value)}
               className={cn(
-                'press-sm relative flex min-h-14 flex-col items-center justify-center gap-1 overflow-hidden rounded-card border px-2 py-2.5 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+                'press-sm relative flex min-h-14 flex-col items-center justify-center gap-1.5 overflow-hidden rounded-card border px-3 py-2.5 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
                 active ? 'border-primary text-on-primary' : 'border-line bg-surface text-ink hover:border-line-strong hover:bg-tint/60',
               )}
             >
@@ -219,7 +246,8 @@ export function BrandPills({
 }
 
 /**
- * Sticky impact bar for the dialog footer: live model count, active filter chips, 0-visible warning and reset button.
+ * Calm sticky footer readout for the dialog: visible model count, 0-visible warning, and Reset filters action.
+ * Active filter chips live once in the picker's top summary strip so nothing is repeated.
  */
 export function AccessImpactBar({
   index,
@@ -233,38 +261,29 @@ export function AccessImpactBar({
   const vis = useMemo(() => visibleSet(index, draft), [index, draft]);
   const total = index.products.length;
   const locked = isPriceLockedForViewer(draft, index.can);
-  const canReset = !isDefaultAccess(draft) && !(locked && draft.categories === null && draft.mode === 'EXCLUDE' && draft.hidden_product_ids.length === 0 && draft.allowed_product_ids.length === 0 && draft.hidden_variant_ids.length === 0);
-  const chips = accessChips(draft);
+  const canReset = canResetDraft(draft, index.can);
   const zero = vis.products.size === 0;
 
   return (
-    <div aria-live="polite" className="flex flex-col gap-1.5 border-b border-line pb-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div aria-live="polite" className="flex flex-wrap items-center justify-between gap-2 pb-1">
+      <div className="min-w-0">
         <p className={cn('text-sm font-semibold tabular-nums', zero ? 'text-danger' : 'text-ink')}>
           {locked ? `Up to ${vis.products.size} of ${total} models visible` : `${vis.products.size} of ${total} models visible`}
         </p>
-        <Button variant="ghost" size="sm" className="hit-44 -mr-2 h-8 px-2.5 text-xs text-muted hover:text-ink" disabled={!canReset} onClick={onReset}>
+        {zero ? <p className="text-xs font-medium text-danger">Widen the filter so at least one model stays visible.</p> : null}
+      </div>
+      {canReset ? (
+        <Button variant="ghost" size="sm" className="hit-44 -mr-2 text-xs text-muted hover:text-ink" onClick={onReset}>
           Reset filters
         </Button>
-      </div>
-      {zero ? (
-        <p className="text-xs font-medium text-danger">No model would be visible. Widen the filter.</p>
-      ) : chips.length > 0 ? (
-        <div className="flex flex-wrap gap-1.5">
-          {chips.map((c) => (
-            <Badge key={c} className="px-2 py-0.5 text-[11px] leading-tight">
-              {c}
-            </Badge>
-          ))}
-        </div>
       ) : null}
     </div>
   );
 }
 
 /**
- * Full per-dealer catalogue access picker:
- * Brands → Categories → Price limit (gated by can.mrp / can.dp) → Models + collapsible Colours (N).
+ * Redesigned calm per-dealer catalogue access picker with progressive disclosure:
+ * Scope summary -> Brand cards -> Collapsible Category & Price rows -> Model & Colour overrides.
  * Controlled component; all predicates come straight from `lib/dealer/catalogue-access.ts`.
  */
 export function DealerCatalogueAccessPicker({
@@ -286,6 +305,9 @@ export function DealerCatalogueAccessPicker({
   const [listView, setListView] = useState<'all' | 'marked'>('all');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [openColours, setOpenColours] = useState<ReadonlySet<string>>(() => new Set());
+  // Progressive disclosure: start closed on default rules so models stay immediately reachable on 375px phones; auto-open when customized.
+  const [categoriesOpen, setCategoriesOpen] = useState(() => draft.categories !== null);
+  const [priceOpen, setPriceOpen] = useState(() => draft.price !== null && !isLockedPrice(draft.price));
   const [showMin, setShowMin] = useState(() => draft.price !== null && !isLockedPrice(draft.price) && draft.price.min !== null);
 
   const locked = isPriceLockedForViewer(draft, index.can);
@@ -364,6 +386,8 @@ export function DealerCatalogueAccessPicker({
     onChange({ ...draft, price: nextPrice });
   }
 
+  const vis = useMemo(() => visibleSet(index, draft), [index, draft]);
+  const summaryChips = useMemo(() => accessChips(draft), [draft]);
   const categoryCounts = useMemo(() => countByCategory(index, draft), [index, draft]);
   const validProductIds = useMemo(() => new Set(index.products.map((p) => p.id)), [index.products]);
   const markedSet = useMemo(
@@ -418,199 +442,268 @@ export function DealerCatalogueAccessPicker({
   }
 
   const allCategoriesActive = draft.categories === null;
+  const categorySummary = allCategoriesActive
+    ? 'All categories'
+    : draft.categories!.length <= 2
+      ? draft.categories!.join(', ')
+      : `${draft.categories!.length} categories selected`;
 
   return (
-    <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]">
-      {/* Left column: Brands, Categories, Price limit (sticky on desktop/tablet) */}
-      <div className="flex min-w-0 flex-col gap-5 md:sticky md:top-0 md:self-start">
-        {showBrands ? (
-          <section className="flex flex-col gap-2.5">
-            <h3 className="text-[15px] font-semibold text-ink">Brands</h3>
-            <BrandPills index={index} draft={draft} onChange={onChange} />
-          </section>
+    <div className="flex flex-col gap-6">
+      {/* Live scope summary: calm single-line overview with active rule chips */}
+      <div className="flex flex-col gap-2 border-b border-line pb-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className={cn('text-base font-semibold tabular-nums', vis.products.size === 0 ? 'text-danger' : 'text-ink')}>
+            {locked ? `Up to ${vis.products.size} of ${index.products.length} models visible` : `${vis.products.size} of ${index.products.length} models visible`}
+          </p>
+          <span className="text-xs text-muted">{isDefaultAccess(draft) ? 'Full brand access' : 'Custom rules active'}</span>
+        </div>
+        {summaryChips.length > 0 ? (
+          <div className="flex flex-wrap gap-1.5">
+            {summaryChips.map((chip) => (
+              <Badge key={chip} className="border-line bg-tint/70 px-2.5 py-0.5 text-[11px] font-medium text-ink-2">
+                {chip}
+              </Badge>
+            ))}
+          </div>
         ) : null}
+      </div>
 
+      {/* Section 1: Brands (full width so official wordmarks always breathe cleanly) */}
+      {showBrands ? (
         <section className="flex flex-col gap-2.5">
-          <h3 className="text-[15px] font-semibold text-ink">Categories</h3>
-          <div className="flex flex-wrap gap-2">
+          <h3 className="text-sm font-semibold text-ink">Brands</h3>
+          <BrandPills index={index} draft={draft} onChange={onChange} />
+        </section>
+      ) : null}
+
+      {/* Section 2: Progressive-disclosure scope filters inside one clean hairline panel */}
+      <section className="flex flex-col gap-2.5">
+        <h3 className="text-sm font-semibold text-ink">Scope filters</h3>
+        <div className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
+          {/* Categories row */}
+          <div>
             <button
               type="button"
-              aria-pressed={allCategoriesActive}
-              onClick={() => onChange({ ...draft, categories: null })}
-              className={cn(
-                'press-sm inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold transition-colors',
-                allCategoriesActive ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink hover:border-line-strong hover:bg-tint/60',
-              )}
+              aria-expanded={categoriesOpen}
+              onClick={() => setCategoriesOpen((v) => !v)}
+              className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-tint/45 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
             >
-              All categories
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-medium text-ink">Categories</span>
+                <span className="mt-0.5 block truncate text-[13px] text-muted">{categorySummary}</span>
+              </span>
+              <ChevronDown className={cn('size-4 shrink-0 text-muted transition-transform duration-200 motion-reduce:transition-none', categoriesOpen && 'rotate-180')} aria-hidden />
             </button>
-            {categoryCounts.map(({ category, count }) => {
-              const active = draft.categories !== null && draft.categories.includes(category);
-              return (
-                <button
-                  key={category}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => toggleCategory(category)}
-                  className={cn(
-                    'press-sm inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium transition-colors',
-                    active ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink hover:border-line-strong hover:bg-tint/60',
-                  )}
-                >
-                  <span>{category}</span>
-                  <span className={cn('text-xs tabular-nums', active ? 'text-on-primary/80' : 'text-muted')}>{count}</span>
-                </button>
-              );
-            })}
-          </div>
-          {categoryCounts.length === 0 ? <p className="text-xs text-muted">No categories in the selected brands.</p> : null}
-        </section>
-
-        {canShowPriceBlock ? (
-          <section className="flex flex-col gap-2.5">
-            <h3 className="text-[15px] font-semibold text-ink">Price limit</h3>
-            {locked ? (
-              <p className="rounded-field border border-line bg-tint/60 px-3.5 py-3 text-xs leading-relaxed text-muted">
-                A price limit set by someone with price access also applies.
-              </p>
-            ) : (
-              <div className="flex flex-col gap-3 rounded-card border border-line bg-tint/35 p-3.5">
-                <div className="flex flex-col gap-1.5">
-                  <div role="radiogroup" aria-label="Price comparison basis" className="grid grid-cols-2 gap-1 rounded-field border border-line bg-surface p-1">
-                    {(['MRP', ...(index.can.dp ? (['DP'] as const) : [])] as PriceBasis[]).map((basis) => {
-                      const active = effectiveBasis === basis;
-                      return (
-                        <button
-                          key={basis}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          onClick={() => {
-                            setBasisChoice(basis);
-                            commitPrice(basis, minText, maxText);
-                          }}
-                          className={cn(
-                            'press-sm min-h-11 rounded-tag px-3 text-[13px] font-semibold transition-colors',
-                            active ? 'bg-primary text-on-primary' : 'text-ink-2 hover:bg-tint',
-                            !index.can.dp && 'col-span-2',
-                          )}
-                        >
-                          {basis === 'DP' ? 'Dealer price' : 'MRP'}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <p className="text-xs text-muted">{effectiveBasis === 'DP' ? 'Compared with dealer price.' : 'Compared with MRP.'}</p>
-                </div>
-
-                <div className="flex flex-wrap gap-1.5">
-                  {PRICE_PRESETS.map((preset) => {
-                    const active =
-                      preset.max === null
-                        ? draft.price === null && !minText.trim() && !maxText.trim()
-                        : editablePrice !== null && editablePrice.max === preset.max && editablePrice.min === null;
+            <Expand open={categoriesOpen}>
+              <div className="border-t border-line/70 px-4 py-3.5">
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={allCategoriesActive}
+                    onClick={() => onChange({ ...draft, categories: null })}
+                    className={cn(
+                      'press-sm inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold transition-colors',
+                      allCategoriesActive ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
+                    )}
+                  >
+                    All categories
+                  </button>
+                  {categoryCounts.map(({ category, count }) => {
+                    const active = draft.categories !== null && draft.categories.includes(category);
                     return (
                       <button
-                        key={preset.label}
+                        key={category}
                         type="button"
                         aria-pressed={active}
-                        onClick={() => applyPreset(preset.max)}
+                        onClick={() => toggleCategory(category)}
                         className={cn(
-                          'press-sm inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-semibold tabular-nums transition-colors',
-                          active ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink hover:border-line-strong hover:bg-tint/60',
+                          'press-sm inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium transition-colors',
+                          active ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
                         )}
                       >
-                        {preset.label}
+                        <span>{category}</span>
+                        <span className={cn('text-xs tabular-nums', active ? 'text-on-primary/80' : 'text-muted')}>{count}</span>
                       </button>
                     );
                   })}
                 </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor={`${uid}-max-price`} className="text-[13px] font-semibold text-ink-2">
-                    Max price (₹)
-                  </label>
-                  <Input
-                    id={`${uid}-max-price`}
-                    type="text"
-                    inputMode="decimal"
-                    autoComplete="off"
-                    placeholder="No limit"
-                    value={maxText}
-                    aria-invalid={showPriceError && !priceCheck.ready && maxText.trim() !== '' ? true : undefined}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setMaxText(val);
-                      commitPrice(effectiveBasis, minText, val);
-                    }}
-                    onBlur={() => setPriceTouched(true)}
-                  />
-                </div>
-
-                {showMin ? (
-                  <div className="flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <label htmlFor={`${uid}-min-price`} className="text-[13px] font-semibold text-ink-2">
-                        Min price (₹)
-                      </label>
-                      <button
-                        type="button"
-                        className="hit-44 text-xs font-medium text-muted hover:text-ink"
-                        onClick={() => {
-                          setShowMin(false);
-                          setMinText('');
-                          commitPrice(effectiveBasis, '', maxText);
-                        }}
-                      >
-                        Clear
-                      </button>
-                    </div>
-                    <Input
-                      id={`${uid}-min-price`}
-                      type="text"
-                      inputMode="decimal"
-                      autoComplete="off"
-                      placeholder="No minimum"
-                      value={minText}
-                      aria-invalid={showPriceError && minText.trim() !== '' ? true : undefined}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setMinText(val);
-                        commitPrice(effectiveBasis, val, maxText);
-                      }}
-                      onBlur={() => setPriceTouched(true)}
-                    />
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setShowMin(true)}
-                    className="inline-flex min-h-11 w-fit items-center text-[13px] font-semibold text-primary hover:underline"
-                  >
-                    Add a minimum
-                  </button>
-                )}
-
-                {showPriceError ? (
-                  <p role="alert" className="text-xs font-medium text-danger">
-                    {priceCheck.error}
-                  </p>
-                ) : null}
+                {categoryCounts.length === 0 ? <p className="text-xs text-muted">No categories in the selected brands.</p> : null}
               </div>
-            )}
-          </section>
-        ) : null}
-      </div>
+            </Expand>
+          </div>
 
-      {/* Right column: Mode switch, search, models + collapsible Colours (N) */}
-      <section className="flex min-w-0 flex-col gap-3.5">
-        <div className="flex flex-col gap-2">
-          <h3 className="text-[15px] font-semibold text-ink">Models</h3>
-          <div role="radiogroup" aria-label="Model selection mode" className="grid grid-cols-1 gap-1 rounded-field border border-line bg-tint/60 p-1 sm:grid-cols-2">
+          {/* Price limit row */}
+          {canShowPriceBlock ? (
+            <div>
+              <button
+                type="button"
+                aria-expanded={priceOpen}
+                onClick={() => !locked && setPriceOpen((v) => !v)}
+                disabled={locked}
+                className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-tint/45 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary disabled:cursor-default disabled:hover:bg-transparent"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] font-medium text-ink">Price limit</span>
+                  <span className="mt-0.5 block truncate text-[13px] text-muted tabular-nums">{formatPriceSummary(draft.price, locked)}</span>
+                </span>
+                {locked ? (
+                  <span className="shrink-0 text-xs font-medium text-muted">Locked</span>
+                ) : (
+                  <ChevronDown className={cn('size-4 shrink-0 text-muted transition-transform duration-200 motion-reduce:transition-none', priceOpen && 'rotate-180')} aria-hidden />
+                )}
+              </button>
+              {!locked ? (
+                <Expand open={priceOpen}>
+                  <div className="flex flex-col gap-4 border-t border-line/70 px-4 py-4">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div role="radiogroup" aria-label="Price comparison basis" className="grid grid-cols-2 gap-1 rounded-full bg-tint p-1 sm:inline-grid sm:w-auto sm:min-w-56">
+                        {(['MRP', ...(index.can.dp ? (['DP'] as const) : [])] as PriceBasis[]).map((basis) => {
+                          const active = effectiveBasis === basis;
+                          return (
+                            <button
+                              key={basis}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              onClick={() => {
+                                setBasisChoice(basis);
+                                commitPrice(basis, minText, maxText);
+                              }}
+                              className={cn(
+                                'press-sm min-h-10 hit-44 rounded-full px-4 text-[13px] font-semibold transition-colors',
+                                active ? 'bg-surface text-ink shadow-sm' : 'text-ink-2 hover:text-ink',
+                                !index.can.dp && 'col-span-2',
+                              )}
+                            >
+                              {basis === 'DP' ? 'Dealer price' : 'MRP'}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {PRICE_PRESETS.map((preset) => {
+                          const active =
+                            preset.max === null
+                              ? draft.price === null && !minText.trim() && !maxText.trim()
+                              : editablePrice !== null && editablePrice.max === preset.max && editablePrice.min === null;
+                          return (
+                            <button
+                              key={preset.label}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => applyPreset(preset.max)}
+                              className={cn(
+                                'press-sm inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-semibold tabular-nums transition-colors',
+                                active ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
+                              )}
+                            >
+                              {preset.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="flex flex-col gap-1.5">
+                        <label htmlFor={`${uid}-max-price`} className="text-[13px] font-semibold text-ink-2">
+                          Maximum {effectiveBasis} (₹)
+                        </label>
+                        <Input
+                          id={`${uid}-max-price`}
+                          type="text"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          placeholder="No limit"
+                          value={maxText}
+                          aria-invalid={showPriceError && !priceCheck.ready && maxText.trim() !== '' ? true : undefined}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setMaxText(val);
+                            commitPrice(effectiveBasis, minText, val);
+                          }}
+                          onBlur={() => setPriceTouched(true)}
+                          className="tabular-nums"
+                        />
+                      </div>
+
+                      {showMin ? (
+                        <div className="flex flex-col gap-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <label htmlFor={`${uid}-min-price`} className="text-[13px] font-semibold text-ink-2">
+                              Minimum {effectiveBasis} (₹)
+                            </label>
+                            <button
+                              type="button"
+                              className="hit-44 text-xs font-medium text-muted hover:text-ink"
+                              onClick={() => {
+                                setShowMin(false);
+                                setMinText('');
+                                commitPrice(effectiveBasis, '', maxText);
+                              }}
+                            >
+                              Clear
+                            </button>
+                          </div>
+                          <Input
+                            id={`${uid}-min-price`}
+                            type="text"
+                            inputMode="decimal"
+                            autoComplete="off"
+                            placeholder="No minimum"
+                            value={minText}
+                            aria-invalid={showPriceError && minText.trim() !== '' ? true : undefined}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setMinText(val);
+                              commitPrice(effectiveBasis, val, maxText);
+                            }}
+                            onBlur={() => setPriceTouched(true)}
+                            className="tabular-nums"
+                          />
+                        </div>
+                      ) : (
+                        <div className="flex items-end">
+                          <button
+                            type="button"
+                            onClick={() => setShowMin(true)}
+                            className="inline-flex min-h-11 items-center text-[13px] font-semibold text-primary hover:underline"
+                          >
+                            + Add minimum price
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {showPriceError ? (
+                      <p role="alert" className="text-xs font-medium text-danger">
+                        {priceCheck.error}
+                      </p>
+                    ) : null}
+                  </div>
+                </Expand>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </section>
+
+      {/* Section 3: Model & Colour Overrides */}
+      <section className="flex flex-col gap-3.5 border-t border-line pt-5">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-ink">Model overrides</h3>
+            <p className="mt-0.5 text-xs text-muted">
+              {draft.mode === 'EXCLUDE' ? 'New matching products appear automatically unless turned off.' : 'Only models switched on here appear. New products stay hidden.'}
+            </p>
+          </div>
+          <div role="radiogroup" aria-label="Model selection mode" className="grid shrink-0 grid-cols-2 gap-1 rounded-full bg-tint p-1">
             {(
               [
-                { mode: 'EXCLUDE', label: 'All matching, hide some' },
-                { mode: 'INCLUDE', label: 'Only the models I pick' },
+                { mode: 'EXCLUDE', label: 'Include all' },
+                { mode: 'INCLUDE', label: 'Selected only' },
               ] as const
             ).map((opt) => {
               const active = draft.mode === opt.mode;
@@ -626,19 +719,16 @@ export function DealerCatalogueAccessPicker({
                     setVisibleCount(PAGE_SIZE);
                   }}
                   className={cn(
-                    'press-sm relative min-h-11 rounded-tag px-3 text-[13px] font-semibold transition-colors',
-                    active ? 'text-on-primary' : 'text-ink-2 hover:bg-surface/60 hover:text-ink',
+                    'press-sm relative min-h-10 hit-44 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap transition-colors',
+                    active ? 'text-on-primary' : 'text-ink-2 hover:text-ink',
                   )}
                 >
-                  {active ? <m.span layoutId={`${uid}-mode`} transition={GLIDE} aria-hidden className="absolute inset-0 rounded-tag bg-primary" /> : null}
+                  {active ? <m.span layoutId={`${uid}-mode`} transition={GLIDE} aria-hidden className="absolute inset-0 rounded-full bg-primary shadow-sm" /> : null}
                   <span className="relative z-10">{opt.label}</span>
                 </button>
               );
             })}
           </div>
-          <p className="text-xs text-muted">
-            {draft.mode === 'EXCLUDE' ? 'New products appear automatically.' : 'New products stay hidden until you add them.'}
-          </p>
         </div>
 
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
@@ -648,7 +738,7 @@ export function DealerCatalogueAccessPicker({
               type="search"
               autoComplete="off"
               aria-label="Search models"
-              placeholder="Name, SKU, colour or category"
+              placeholder="Search name, SKU, colour or category"
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -689,7 +779,7 @@ export function DealerCatalogueAccessPicker({
                   }}
                   className={cn(
                     'press-sm inline-flex min-h-11 items-center rounded-full border px-3.5 text-[13px] font-semibold whitespace-nowrap tabular-nums transition-colors',
-                    active ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink hover:border-line-strong hover:bg-tint/60',
+                    active ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
                   )}
                 >
                   {pill.label}
@@ -724,7 +814,7 @@ export function DealerCatalogueAccessPicker({
             ))}
           </ul>
         ) : (
-          <div className="rounded-card border border-line bg-tint/40 px-4 py-8 text-center">
+          <div className="rounded-card border border-line bg-tint/35 px-4 py-8 text-center">
             <p className="text-sm font-medium text-ink">
               {needle
                 ? `No models match “${search.trim()}”.`
@@ -758,7 +848,7 @@ export function DealerCatalogueAccessPicker({
 
         {listView === 'all' && outsidePoolCount > 0 ? (
           <p className="text-xs text-muted tabular-nums">
-            {outsidePoolCount} more {outsidePoolCount === 1 ? 'is' : 'are'} outside the brands, categories or price limit.
+            {outsidePoolCount} more {outsidePoolCount === 1 ? 'model is' : 'models are'} outside the selected brands, categories or price limit.
           </p>
         ) : null}
       </section>
@@ -794,10 +884,10 @@ function ModelRow({
 
   return (
     <li className="flex flex-col">
-      <div className="flex items-start gap-3 px-3.5 py-3">
-        <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-field bg-tint text-muted">
+      <div className="flex items-start gap-3 px-4 py-3.5">
+        <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-field border border-line/70 bg-tint text-muted">
           {p.heroUrl ? (
-            <img src={p.heroUrl} alt="" width={40} height={40} loading="lazy" decoding="async" className="size-full object-cover object-[50%_82%]" />
+            <img src={p.heroUrl} alt="" width={44} height={44} loading="lazy" decoding="async" className="size-full object-cover object-[50%_82%]" />
           ) : (
             <ImageOff className="size-4" aria-hidden />
           )}
@@ -805,10 +895,10 @@ function ModelRow({
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-sm leading-snug font-semibold break-words text-ink">{p.name}</span>
+            <span className={cn('text-sm leading-snug font-semibold break-words', included ? 'text-ink' : 'text-muted')}>{p.name}</span>
             {soldOut ? <OutOfStockTag /> : null}
           </div>
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted tabular-nums">
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted tabular-nums">
             <span className="inline-flex items-center gap-1.5 font-mono">
               <span className={cn('size-1.5 shrink-0 rounded-full', brandDot[p.brand])} aria-hidden />
               {p.sku_code}
@@ -816,19 +906,20 @@ function ModelRow({
             {p.mrp_price != null ? <span>MRP {formatRupees(p.mrp_price)}</span> : null}
             {index.can.dp && p.dp_price != null ? <span>DP {formatRupees(p.dp_price)}</span> : null}
           </p>
-          {noColourLeft ? <p className="mt-1 text-xs font-medium text-danger">No colour left · this model is hidden.</p> : null}
+          {noColourLeft ? <p className="mt-1 text-xs font-medium text-danger">No colour visible, so this model stays hidden.</p> : null}
 
           {p.variants.length > 0 ? (
             <button
               type="button"
               aria-expanded={coloursOpen}
               onClick={onToggleColours}
-              className="mt-0.5 inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-ink-2 hover:text-primary"
+              className="mt-0.5 inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-ink-2 transition-colors hover:text-primary"
             >
               <span>
-                Colours ({p.variants.length}){hiddenCount > 0 ? ` · ${hiddenCount} hidden` : ''}
+                {p.variants.length} {p.variants.length === 1 ? 'colour' : 'colours'}
+                {hiddenCount > 0 ? ` · ${hiddenCount} hidden` : ''}
               </span>
-              <ChevronDown className={cn('size-3.5 transition-transform duration-200', coloursOpen && 'rotate-180')} aria-hidden />
+              <ChevronDown className={cn('size-3.5 transition-transform duration-200 motion-reduce:transition-none', coloursOpen && 'rotate-180')} aria-hidden />
             </button>
           ) : null}
         </div>
@@ -839,17 +930,17 @@ function ModelRow({
       </div>
 
       {coloursOpen && p.variants.length > 0 ? (
-        <div className="flex flex-wrap gap-2 border-t border-line bg-tint/30 px-3.5 py-2.5">
+        <div className="grid grid-cols-1 gap-2 border-t border-line bg-tint/25 px-4 py-3 sm:grid-cols-2">
           {p.variants.map((v) => {
             const withinLimit = variantInScope(v, p, neutralVariantsDraft, index.can);
             const active = withinLimit && !draft.hidden_variant_ids.includes(v.id);
-            let limitNote: string | null = null;
+            let statusLabel = active ? 'Shown' : 'Hidden';
             if (!withinLimit && activeLimit) {
               const base = activeLimit.basis === 'DP' ? p.dp_price : p.mrp_price;
               const vPrice = base != null ? round2(base + (v.price_delta ?? 0)) : null;
-              if (vPrice === null) limitNote = 'No price';
-              else if (activeLimit.max !== null && vPrice > activeLimit.max) limitNote = 'Over the limit';
-              else limitNote = 'Under minimum';
+              if (vPrice === null) statusLabel = 'No price';
+              else if (activeLimit.max !== null && vPrice > activeLimit.max) statusLabel = 'Over limit';
+              else statusLabel = 'Under min';
             }
             return (
               <button
@@ -859,17 +950,17 @@ function ModelRow({
                 disabled={!withinLimit}
                 onClick={() => onToggleVariant(v.id, !active)}
                 className={cn(
-                  'press-sm inline-flex min-h-11 items-center gap-2 rounded-full border px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55',
+                  'press-sm flex min-h-11 w-full items-center gap-2.5 rounded-field border px-3 py-2 text-left text-xs transition-colors disabled:cursor-not-allowed',
                   !withinLimit
-                    ? 'border-dashed border-line-strong bg-soft text-muted'
+                    ? 'border-dashed border-line-strong bg-soft/60 text-muted'
                     : active
-                      ? 'border-primary bg-primary text-on-primary'
-                      : 'border-line bg-surface text-ink-2 line-through hover:border-line-strong hover:bg-tint/60',
+                      ? 'border-primary/40 bg-surface text-ink'
+                      : 'border-line bg-tint/60 text-muted hover:border-line-strong',
                 )}
               >
-                <span className="size-3 shrink-0 rounded-full ring-1 ring-ink/20" style={{ background: v.color_hex ?? 'var(--tint)' }} aria-hidden />
-                <span>{v.color_name}</span>
-                {limitNote ? <span className="text-[11px] font-normal no-underline">({limitNote})</span> : null}
+                <span className="size-4 shrink-0 rounded-full ring-1 ring-ink/15" style={{ background: v.color_hex ?? 'var(--tint)' }} aria-hidden />
+                <span className="min-w-0 flex-1 truncate font-medium">{v.color_name}</span>
+                <span className={cn('shrink-0 text-[11px] font-semibold', !withinLimit ? 'text-muted' : active ? 'text-ok' : 'text-muted')}>{statusLabel}</span>
               </button>
             );
           })}

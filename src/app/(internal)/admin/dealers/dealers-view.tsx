@@ -3,9 +3,10 @@
 import { useId, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { refreshPendingCounts } from '@/components/pending-count';
-import { ChevronRight, Loader2, Plus, Search, SlidersHorizontal, Store } from 'lucide-react';
+import { ChevronRight, Loader2, Lock, MapPin, Phone, Plus, Search, SlidersHorizontal, Store } from 'lucide-react';
 import { m } from 'motion/react';
 import { AccessImpactBar, BrandPills, DealerCatalogueAccessPicker, useCatalogueIndex } from '@/components/dealer/catalogue-access-picker';
+import { DeviceInfoLabel } from '@/components/device-info-label';
 import { Disclosure } from '@/components/ui/disclosure';
 import { InviteSheet } from '@/components/dealer/invite-sheet';
 import { IssuedInvitePanel } from '@/components/dealer/issued-invite';
@@ -36,7 +37,6 @@ import {
   DEALER_STATUS_LABEL,
   MARKUP_LIMITS,
   PRICE_POLICIES,
-  PRICE_POLICY_LABEL,
   brandNames,
   type DealerBlock,
   type DealerEnquiryRow,
@@ -51,8 +51,21 @@ import { cn, type ActionResult } from '@/lib/utils';
 import { DealerNotice, PendingStaffList, firmApproved, useStaffDecision, type DealerMessage } from './staff-approval';
 import { createReinstallCode, decideDealer, decideSeatRequest, resetDealerDevice, setDealerPersonActive, setDealerPricing, setDealerSalesperson, setDealerStatus } from './actions';
 import { CatalogueAccessDialog } from './catalogue-access-dialog';
-import { DealerManageDialog, StatusPill } from './dealer-manage';
-import { OFFLINE, brandLabels, day, deviceState, needsSalesperson, priceSummary, seatsUsed, when } from './dealer-format';
+import { DealerLogoBadge, DealerManageDialog, StatusPill } from './dealer-manage';
+import {
+  OFFLINE,
+  PRICE_POLICY_CARD,
+  brandLabels,
+  day,
+  deviceState,
+  formatDealerPhone,
+  needsSalesperson,
+  priceSummary,
+  priceTierBadge,
+  seatsUsed,
+  when,
+  type DealerBrandingMap,
+} from './dealer-format';
 
 const REASON: Record<DealerBlock['reason'], string> = {
   other_device: 'Sign-in from another phone refused',
@@ -77,10 +90,11 @@ function useTarget<T>() {
   };
 }
 
-/** One confirmation for every action that signs someone out or cannot be undone. */
+/** One confirmation for every account status action that signs someone out or cannot be undone. */
 type Ask = {
   title: string;
   note: string;
+  body: string;
   label: string;
   destructive?: boolean;
   action: () => Promise<ActionResult>;
@@ -90,10 +104,33 @@ type Ask = {
   closeManage?: boolean;
 };
 
+/** Unified reset target for owner or team login, with optional one-step new-phone setup link generation. */
+type ResetTarget = {
+  orgId: string;
+  firm: string;
+  personName: string;
+  profileId: string;
+  mobile: string | null;
+  canIssueLink: boolean;
+  patchChanges: Partial<DealerRecord>;
+};
+
 const ALL = 'All';
 const FILTERS = [ALL, ...(['ACTIVE', 'PENDING', 'SUSPENDED', 'REVOKED'] as const).map((s) => DEALER_STATUS_LABEL[s])];
 
-export function DealersView({ overview, isOwner, enquiries, tools }: { overview: DealerOverview; isOwner: boolean; enquiries: Record<string, DealerEnquiryRow[]>; tools: React.ReactNode }) {
+export function DealersView({
+  overview,
+  branding,
+  isOwner,
+  enquiries,
+  tools,
+}: {
+  overview: DealerOverview;
+  branding: DealerBrandingMap;
+  isOwner: boolean;
+  enquiries: Record<string, DealerEnquiryRow[]>;
+  tools: React.ReactNode;
+}) {
   const { salespeople, blocks } = overview;
   const router = useRouter();
   // What the server just confirmed shows at once (a firm moves tab, the counts follow); the refreshed overview then replaces it.
@@ -121,6 +158,7 @@ export function DealersView({ overview, isOwner, enquiries, tools }: { overview:
   const pricingFor = useTarget<DealerRecord>();
   const catalogueFor = useTarget<DealerRecord>();
   const assigning = useTarget<DealerRecord>();
+  const resetting = useTarget<ResetTarget>();
   const reinstall = useTarget<IssuedInvite>();
   const confirming = useTarget<Ask>();
   const [busy, start] = useTransition();
@@ -139,10 +177,15 @@ export function DealersView({ overview, isOwner, enquiries, tools }: { overview:
     (d) =>
       (filter === ALL || DEALER_STATUS_LABEL[d.status] === filter) &&
       (!unassignedOnly || needsSalesperson(d)) &&
-      (!needle || [d.firm, d.dealer_code, d.contact_name ?? '', d.mobile ?? ''].some((v) => v.toLowerCase().includes(needle))),
+      (!needle || [d.firm, d.dealer_code, d.contact_name ?? '', d.mobile ?? '', branding[d.id]?.city ?? ''].some((v) => v.toLowerCase().includes(needle))),
   );
   const salespersonNames = Object.fromEntries(salespeople.map((p) => [p.id, p.name]));
-  const summary = [`${dealers.length} ${dealers.length === 1 ? 'dealer' : 'dealers'}`, `${counts[DEALER_STATUS_LABEL.ACTIVE]} active`, counts[DEALER_STATUS_LABEL.PENDING] ? `${counts[DEALER_STATUS_LABEL.PENDING]} awaiting approval` : null].filter(Boolean).join(' · ');
+  const summaryParts = [
+    `${dealers.length} ${dealers.length === 1 ? 'dealer' : 'dealers'}`,
+    `${counts[DEALER_STATUS_LABEL.ACTIVE]} active`,
+    counts[DEALER_STATUS_LABEL.PENDING] ? `${counts[DEALER_STATUS_LABEL.PENDING]} awaiting approval` : null,
+  ].filter(Boolean);
+  const summary = summaryParts.join(', ');
 
   /** Runs one server action. A success updates the list from what was just confirmed, then asks the server for the real rows. */
   const run = (action: () => Promise<ActionResult>, done: string, opts?: { patch?: { id: string; changes: Partial<DealerRecord> }; after?: (ok: boolean) => void }) =>
@@ -169,7 +212,8 @@ export function DealersView({ overview, isOwner, enquiries, tools }: { overview:
 
   const rejectAsk = (d: DealerRecord): Ask => ({
     title: 'Reject this registration?',
-    note: `${d.firm} will not get access. Use Approve instead if the details are right.`,
+    note: `${d.firm}, ${d.dealer_code}`,
+    body: 'This firm will not get access and this cannot be undone from here. Use Approve instead if the details are right.',
     label: 'Reject registration',
     destructive: true,
     action: () => decideDealer({ approve: false, orgId: d.id }),
@@ -179,7 +223,8 @@ export function DealersView({ overview, isOwner, enquiries, tools }: { overview:
   });
   const suspendAsk = (d: DealerRecord): Ask => ({
     title: 'Suspend this dealer?',
-    note: `${d.firm} is signed out at once and cannot sign in until you resume them.`,
+    note: `${d.firm}, ${d.dealer_code}`,
+    body: 'They are signed out at once and cannot sign in until you choose Resume access. Their linked device and password remain saved.',
     label: 'Suspend dealer',
     action: () => setDealerStatus(d.id, 'SUSPENDED'),
     done: `${d.firm} is suspended and signed out.`,
@@ -187,7 +232,8 @@ export function DealersView({ overview, isOwner, enquiries, tools }: { overview:
   });
   const revokeAsk = (d: DealerRecord): Ask => ({
     title: 'Revoke this dealer for good?',
-    note: `${d.firm} loses access and is signed out. Their phone and team logins stop working.`,
+    note: `${d.firm}, ${d.dealer_code}`,
+    body: 'All access ends immediately and their linked phone and team logins stop working. This cannot be undone from here.',
     label: 'Revoke dealer',
     destructive: true,
     action: () => setDealerStatus(d.id, 'REVOKED'),
@@ -230,7 +276,7 @@ export function DealersView({ overview, isOwner, enquiries, tools }: { overview:
         <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
           <div className="relative min-w-0 flex-1 basis-52 lg:w-72 lg:flex-none">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" aria-hidden />
-            <Input type="search" name="dealer-search" autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search firm, Partner ID or mobile…" aria-label="Search dealers" className="pl-10" />
+            <Input type="search" name="dealer-search" autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search firm, Partner ID, city or mobile…" aria-label="Search dealers" className="pl-10" />
           </div>
           {unassigned ? (
             <button
@@ -294,66 +340,98 @@ export function DealersView({ overview, isOwner, enquiries, tools }: { overview:
             const brands = brandLabels(d);
             const state = deviceState(d);
             const customTag = live ? accessTag(d) : null;
+            const brandInfo = branding[d.id];
+            const phone = formatDealerPhone(d.mobile);
+            const tier = priceTierBadge(d);
+            const device = d.owner?.device ?? null;
+
             return (
-              <li key={d.id} className="relative flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-tint/55 sm:px-5">
-                {/* The whole row opens Manage; the Approve button sits above it. */}
-                <button type="button" onClick={() => open(d)} aria-haspopup="dialog" aria-label={`Manage ${d.firm}`} className="absolute inset-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary" />
-                <div className="pointer-events-none relative grid min-w-0 flex-1 gap-x-6 gap-y-1.5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:items-center">
-                  <div className="min-w-0">
-                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="text-[15px] font-semibold break-words text-ink">{d.firm}</span>
+              <li key={d.id} className="relative flex items-start gap-3.5 px-4 py-4 transition-colors hover:bg-tint/45 sm:items-center sm:gap-4 sm:px-5">
+                {/* Whole business card opens Manage; Approve button on Pending rows sits above it. */}
+                <button
+                  type="button"
+                  onClick={() => open(d)}
+                  aria-haspopup="dialog"
+                  aria-label={`Manage ${d.firm}`}
+                  className="absolute inset-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                />
+
+                <DealerLogoBadge firm={d.firm} logoUrl={brandInfo?.logoUrl} size="md" className="pointer-events-none relative" />
+
+                <div className="pointer-events-none relative flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="text-[15px] leading-snug font-semibold break-words text-ink">{d.firm}</span>
                       <span className="rounded-tag bg-tint px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-ink-2" translate="no">
                         {d.dealer_code}
                       </span>
                       <StatusPill status={d.status} />
-                    </p>
-                    <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
-                      <span className="break-words tabular-nums">{[d.contact_name, d.mobile].filter(Boolean).join(' · ') || 'No contact recorded'}</span>
-                      {live
-                        ? brands.map((b) => (
-                            <span key={b} className="rounded-tag border border-line px-1.5 text-[11px] leading-[18px] text-ink-2" translate="no">
+                    </div>
+
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-2">
+                      <span className="break-words font-medium">{d.contact_name ?? 'No contact name'}</span>
+                      {phone ? (
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap tabular-nums text-muted">
+                          <Phone className="size-3.5 shrink-0" strokeWidth={1.6} aria-hidden />
+                          {phone}
+                        </span>
+                      ) : null}
+                      {brandInfo?.city ? (
+                        <span className="inline-flex items-center gap-1 text-muted">
+                          <MapPin className="size-3.5 shrink-0" strokeWidth={1.6} aria-hidden />
+                          {brandInfo.city}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {live ? (
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted">
+                        <div className="flex flex-wrap items-center gap-1">
+                          {brands.map((b) => (
+                            <span key={b} className="rounded-tag border border-line bg-tint/40 px-1.5 py-0.5 text-[11px] leading-none font-medium text-ink-2" translate="no">
                               {b}
                             </span>
-                          ))
-                        : null}
-                    </p>
-                  </div>
-                  <div className="min-w-0 text-[13px] text-muted">
-                    {live ? (
-                      <>
-                        <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          {person ? <span className="font-medium text-ink-2">{person}</span> : <span className="rounded-full border border-accent/40 bg-accent/10 px-2 py-0.5 text-xs font-medium text-ink">Unassigned</span>}
-                        </p>
-                        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                          <span>{priceSummary(d)}</span>
-                          {customTag ? (
-                            <>
-                              <span aria-hidden>·</span>
-                              <Badge className="px-2 py-0 text-[11px] leading-[18px]">{customTag}</Badge>
-                            </>
-                          ) : null}
-                          <span aria-hidden>·</span>
-                          <span className="tabular-nums">
-                            {seatsUsed(d)}/{d.max_sub_users} seats
-                          </span>
-                          <span aria-hidden>·</span>
-                          <span className="inline-flex items-center gap-1">
+                          ))}
+                          {customTag ? <Badge className="px-1.5 py-0 text-[11px] leading-[18px]">{customTag}</Badge> : null}
+                        </div>
+                        {person ? (
+                          <span className="font-medium text-ink-2">{person}</span>
+                        ) : (
+                          <span className="rounded-full border border-accent/40 bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-ink">Unassigned</span>
+                        )}
+                        <span className="tabular-nums">
+                          {seatsUsed(d)}/{d.max_sub_users} seats
+                        </span>
+                        {device ? (
+                          <DeviceInfoLabel uaSummary={device.ua_summary} compact />
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5">
                             <span className={cn('size-1.5 rounded-full', state.linked ? 'bg-ok' : 'bg-line-strong')} aria-hidden />
                             {state.label}
                           </span>
-                        </p>
-                      </>
+                        )}
+                      </div>
                     ) : d.status === 'PENDING' ? (
-                      <>
-                        <p>Registered {day.format(new Date(d.created_at))}</p>
-                        <p className="mt-0.5">Waiting for approval</p>
-                      </>
+                      <p className="mt-1.5 text-xs text-muted">Registered {day.format(new Date(d.created_at))}, waiting for approval</p>
                     ) : (
-                      <p>{d.approved_at ? 'Access revoked' : 'Registration rejected'}</p>
+                      <p className="mt-1.5 text-xs text-muted">{d.approved_at ? 'Access revoked' : 'Registration rejected'}</p>
                     )}
                   </div>
+
+                  {live ? (
+                    <div className="flex shrink-0 items-baseline justify-between gap-2 border-t border-line/70 pt-2 sm:flex-col sm:items-end sm:border-t-0 sm:pt-0 sm:text-right">
+                      <span className="micro text-muted sm:hidden">Price tier</span>
+                      <div className="flex items-baseline gap-1.5 sm:flex-col sm:items-end sm:gap-0.5">
+                        <span className={cn('font-display text-base leading-tight font-bold tracking-[-0.02em] tabular-nums', tier.priced ? 'text-ink' : 'text-muted')}>
+                          {tier.label}
+                        </span>
+                        <span className="text-[11px] leading-tight text-muted">{tier.basis}</span>
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
-                <div className="relative flex shrink-0 items-center gap-1.5">
+
+                <div className="relative flex shrink-0 items-center gap-1.5 self-center">
                   {d.status === 'PENDING' ? (
                     <Button size="sm" className="hit-44" disabled={busy} onClick={() => approving.show(d)}>
                       Approve
@@ -375,10 +453,14 @@ export function DealersView({ overview, isOwner, enquiries, tools }: { overview:
         <Disclosure label={`Blocked sign-ins, last 30 days (${blocks.length})`}>
           <ul className="divide-y divide-line">
             {blocks.map((b) => (
-              <li key={b.id} className="py-2.5 text-sm first:pt-0 last:pb-0">
+              <li key={b.id} className="flex flex-col gap-1 py-3 text-sm first:pt-0 last:pb-0">
                 <p className="font-semibold break-words">{[b.firm ?? b.full_name, b.employee_code].filter(Boolean).join(', ')}</p>
                 <p className="text-ink-2">{REASON[b.reason]}</p>
-                <p className="text-xs break-words text-muted">{[when.format(new Date(b.created_at)), b.ua_summary, b.ip_hint].filter(Boolean).join(', ')}</p>
+                <DeviceInfoLabel
+                  uaSummary={b.ua_summary}
+                  meta={[when.format(new Date(b.created_at)), b.ip_hint].filter(Boolean).join(' · ')}
+                  compact
+                />
               </li>
             ))}
           </ul>
@@ -392,6 +474,7 @@ export function DealersView({ overview, isOwner, enquiries, tools }: { overview:
           open={managing.open}
           onClose={managing.hide}
           dealer={managed}
+          branding={branding[managed.id]}
           salespeopleNames={salespersonNames}
           enquiries={enquiries[managed.id] ?? []}
           waitingForApproval={waiting.filter((w) => w.firm.id === managed.id).length}
@@ -408,13 +491,14 @@ export function DealersView({ overview, isOwner, enquiries, tools }: { overview:
             revoke: () => ask(revokeAsk(managed)),
             newCode: () => newCode(managed),
             resetDevice: () =>
-              ask({
-                title: 'Reset device',
-                note: 'Use when the phone is lost or stolen. It removes the registered phone and signs the dealer out. Their password stays as it is.',
-                label: 'Reset device',
-                action: () => resetDealerDevice(managed.owner!.id),
-                done: `Phone removed. Give ${managed.firm} a New phone / Re-install code to register again.`,
-                patch: { id: managed.id, changes: { owner: { ...managed.owner!, device: null } } },
+              resetting.show({
+                orgId: managed.id,
+                firm: managed.firm,
+                personName: managed.contact_name ?? managed.firm,
+                profileId: managed.owner!.id,
+                mobile: managed.mobile,
+                canIssueLink: managed.status !== 'SUSPENDED' && managed.status !== 'REVOKED',
+                patchChanges: { owner: { ...managed.owner!, device: null } },
               }),
             seats: (allow) => seatDecision(managed, allow),
             teamDecide: (member, decision) => team.decide({ firm: managed, member }, decision),
@@ -423,13 +507,14 @@ export function DealersView({ overview, isOwner, enquiries, tools }: { overview:
                 patch: { id: managed.id, changes: { staff: managed.staff.map((x) => (x.id === member.id ? { ...x, is_active: active } : x)) } },
               }),
             teamReset: (member) =>
-              ask({
-                title: 'Reset device',
-                note: `Use when ${member.name} lost the phone. It removes the registered phone and signs them out. Their password stays as it is.`,
-                label: 'Reset device',
-                action: () => resetDealerDevice(member.id),
-                done: `Phone removed. Give ${member.name} a New phone / Re-install code to register again.`,
-                patch: { id: managed.id, changes: { staff: managed.staff.map((x) => (x.id === member.id ? { ...x, device: null } : x)) } },
+              resetting.show({
+                orgId: managed.id,
+                firm: managed.firm,
+                personName: member.name,
+                profileId: member.id,
+                mobile: member.mobile,
+                canIssueLink: managed.status !== 'SUSPENDED' && managed.status !== 'REVOKED',
+                patchChanges: { staff: managed.staff.map((x) => (x.id === member.id ? { ...x, device: null } : x)) },
               }),
             teamCode: (member) => newCode(managed, member.id, member.mobile),
           }}
@@ -485,7 +570,7 @@ export function DealersView({ overview, isOwner, enquiries, tools }: { overview:
           onClose={pricingFor.hide}
           onDone={(pricing) => {
             const d = pricingFor.item!;
-            setMsg({ tone: 'ok', text: `Prices saved for ${d.firm}.` });
+            setMsg({ tone: 'ok', text: `Price tier saved for ${d.firm}.` });
             patch(d.id, { pricing });
             pricingFor.hide();
             settled();
@@ -507,13 +592,35 @@ export function DealersView({ overview, isOwner, enquiries, tools }: { overview:
           }}
         />
       ) : null}
+      {resetting.item ? (
+        <ResetDeviceDialog
+          key={resetting.n}
+          open={resetting.open}
+          target={resetting.item}
+          onClose={resetting.hide}
+          onDone={(res) => {
+            const target = resetting.item!;
+            patch(target.orgId, target.patchChanges);
+            resetting.hide();
+            settled();
+            if (res.invite) {
+              setMsg({ tone: 'ok', text: `Device lock reset and setup link created for ${target.personName}.` });
+              reinstall.show(res.invite);
+            } else if (res.inviteError) {
+              setMsg({ tone: 'error', text: `Device lock reset for ${target.personName}, but the setup link failed: ${res.inviteError}` });
+            } else {
+              setMsg({ tone: 'ok', text: `Device lock reset for ${target.personName}.` });
+            }
+          }}
+        />
+      ) : null}
       {reinstall.item ? (
         <FloatingDialog
           key={reinstall.n}
           open={reinstall.open}
           onClose={reinstall.hide}
-          title="New phone / Re-install"
-          note="Use when the dealer changes phones, reinstalls the app, or needs to re-activate and set a new password."
+          title="New-phone setup link"
+          note="One-time link to set a new password and link a phone. The previous phone signs out once this link is used."
           size="sm"
           focusSelector={null}
         >
@@ -554,32 +661,154 @@ export function DealersView({ overview, isOwner, enquiries, tools }: { overview:
             </DialogActions>
           }
         >
-          <p className="text-sm text-ink-2">{confirming.item.destructive ? 'This cannot be undone from here.' : 'The dealer can register a phone again once you give them a New phone / Re-install code.'}</p>
+          <p className="text-sm text-pretty text-ink-2">{confirming.item.body}</p>
         </FloatingDialog>
       ) : null}
     </div>
   );
 }
 
-function PriceFields({ value, onChange, isOwner }: { value: PriceForm; onChange: (next: PriceForm) => void; isOwner: boolean }) {
+/** Unified device-lock reset dialog with optional one-step setup link creation. */
+function ResetDeviceDialog({
+  open,
+  target,
+  onClose,
+  onDone,
+}: {
+  open: boolean;
+  target: ResetTarget;
+  onClose: () => void;
+  onDone: (result: { invite?: IssuedInvite; inviteError?: string }) => void;
+}) {
+  const [issueLink, setIssueLink] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, start] = useTransition();
+  const checkId = useId();
+
   return (
-    <>
-      <Field label="Prices this firm sees" hint={isOwner ? undefined : 'Only the owner can give dealer price.'}>
-        <Select name="policy" value={value.policy} onChange={(e) => onChange({ ...value, policy: e.target.value as PricePolicy })}>
-          {PRICE_POLICIES.map((p) => (
-            <option key={p} value={p} disabled={p === 'DP' && !isOwner}>
-              {PRICE_POLICY_LABEL[p]}
-              {p === 'DP' && !isOwner ? ' · owner only' : ''}
-            </option>
-          ))}
-        </Select>
-      </Field>
+    <FloatingDialog
+      open={open}
+      onClose={onClose}
+      title="Reset device lock"
+      note={`${target.personName} · ${target.firm}`}
+      size="sm"
+      busy={busy}
+      focusSelector={null}
+      footer={
+        <DialogFooter error={error}>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button
+            disabled={busy}
+            onClick={() => {
+              setError(null);
+              start(async () => {
+                const res = await resetDealerDevice(target.profileId).catch(() => OFFLINE);
+                if (!res.ok) return setError(res.error);
+                if (!issueLink) return onDone({});
+                const invite = await createReinstallCode(target.profileId).catch(() => OFFLINE);
+                if (invite.ok) {
+                  onDone({ invite: { ...invite.data, mobile: target.mobile ?? '', firm: target.firm } });
+                } else {
+                  onDone({ inviteError: invite.error });
+                }
+              });
+            }}
+          >
+            {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Reset device lock
+          </Button>
+        </DialogFooter>
+      }
+    >
+      <p className="text-sm text-pretty text-ink-2">
+        Unbinds the current phone so this dealer/staff member can sign in on a new or reinstalled phone. Active sessions end right away; their password stays as it is.
+      </p>
+      {target.canIssueLink ? (
+        <label
+          htmlFor={checkId}
+          className="flex min-h-11 cursor-pointer items-start gap-3 rounded-field border border-line bg-tint/45 px-3.5 py-3 text-sm transition-colors hover:bg-tint/70 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary"
+        >
+          <input
+            id={checkId}
+            type="checkbox"
+            checked={issueLink}
+            disabled={busy}
+            onChange={(e) => setIssueLink(e.target.checked)}
+            className="mt-0.5 size-4 shrink-0 accent-primary"
+          />
+          <span className="min-w-0">
+            <span className="block font-medium text-ink">Also generate a new-phone setup link now</span>
+            <span className="mt-0.5 block text-xs text-muted">Creates a one-time link to set a fresh password and bind the next phone.</span>
+          </span>
+        </label>
+      ) : null}
+    </FloatingDialog>
+  );
+}
+
+/** Tactile >= 44px radio-card tier selector (replaces cramped parenthetical native select). */
+function PriceFields({ value, onChange, isOwner }: { value: PriceForm; onChange: (next: PriceForm) => void; isOwner: boolean }) {
+  const groupId = useId();
+  return (
+    <div className="flex flex-col gap-3">
+      <fieldset className="flex flex-col gap-2">
+        <legend className="text-[13px] font-semibold text-ink-2">Price tier this firm sees</legend>
+        {!isOwner ? <p className="text-xs text-muted">Only the owner can assign Dealer price (DP).</p> : null}
+        <div className="grid gap-2">
+          {PRICE_POLICIES.map((p) => {
+            const meta = PRICE_POLICY_CARD[p];
+            const locked = p === 'DP' && !isOwner;
+            const selected = value.policy === p;
+            const inputId = `${groupId}-${p}`;
+            return (
+              <label
+                key={p}
+                htmlFor={inputId}
+                className={cn(
+                  'press-sm flex min-h-14 items-center justify-between gap-3 rounded-field border px-3.5 py-2.5 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary',
+                  locked ? 'cursor-not-allowed border-line bg-tint/35 opacity-60' : 'cursor-pointer',
+                  selected && !locked ? 'border-primary bg-primary/5 ring-1 ring-primary/25' : !locked && 'border-line bg-surface hover:border-line-strong hover:bg-tint/45',
+                )}
+              >
+                <span className="flex min-w-0 items-center gap-3">
+                  <input
+                    id={inputId}
+                    type="radio"
+                    name="policy"
+                    value={p}
+                    checked={selected}
+                    disabled={locked}
+                    onChange={() => onChange({ ...value, policy: p })}
+                    className="size-4 shrink-0 accent-primary"
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-ink">{meta.short}</span>
+                    <span className="block text-xs text-muted">{locked ? 'Owner only' : meta.basis}</span>
+                  </span>
+                </span>
+                {locked ? <Lock className="size-4 shrink-0 text-muted" aria-hidden /> : null}
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
       {value.policy === 'MARKUP' ? (
         <Field label="Markup on dealer price, %">
-          <Input name="markup" type="number" inputMode="decimal" required min={MARKUP_LIMITS.min} max={MARKUP_LIMITS.max} step="0.01" value={value.markup} onChange={(e) => onChange({ ...value, markup: e.target.value })} />
+          <Input
+            name="markup"
+            type="number"
+            inputMode="decimal"
+            required
+            min={MARKUP_LIMITS.min}
+            max={MARKUP_LIMITS.max}
+            step="0.01"
+            value={value.markup}
+            onChange={(e) => onChange({ ...value, markup: e.target.value })}
+          />
         </Field>
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -670,7 +899,7 @@ function PricingDialog({ open, dealer, isOwner, onClose, onDone }: { open: boole
     <FloatingDialog
       open={open}
       onClose={onClose}
-      title="Prices"
+      title="Price tier"
       note={`${dealer.firm}, ${dealer.dealer_code}`}
       size="sm"
       busy={busy}
@@ -681,7 +910,7 @@ function PricingDialog({ open, dealer, isOwner, onClose, onDone }: { open: boole
             Cancel
           </Button>
           <Button type="submit" form={formId} disabled={busy || (form.policy === 'DP' && !isOwner)}>
-            {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Save prices
+            {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Save price tier
           </Button>
         </DialogFooter>
       }
@@ -700,6 +929,9 @@ function PricingDialog({ open, dealer, isOwner, onClose, onDone }: { open: boole
           });
         }}
       >
+        <p className="rounded-field border border-line bg-tint/45 px-3 py-2 text-xs text-ink-2">
+          Currently saved: <span className="font-semibold text-ink">{priceSummary(dealer)}</span>
+        </p>
         <PriceFields value={form} onChange={setForm} isOwner={isOwner} />
         <p className="text-sm text-pretty text-muted">Applies to the firm at once. Team logins can never see more than the firm does.</p>
       </form>
@@ -760,7 +992,7 @@ export function ApproveDealerDialog({
     if (isDefault) return `All ${visCount} models`;
     const filterChips = accessChips(draft).slice(draft.brands.length);
     const countLabel = lockedLimit ? `Up to ${visCount} of ${index.products.length} models` : `${visCount} of ${index.products.length} models`;
-    return filterChips.length ? `${countLabel} · ${filterChips.join(' · ')}` : countLabel;
+    return filterChips.length ? `${countLabel}, ${filterChips.join(', ')}` : countLabel;
   })();
 
   const resetFilters = () => {
@@ -803,7 +1035,7 @@ export function ApproveDealerDialog({
         </div>
       }
     >
-      <div className="sticky top-0 z-10 -mx-5 border-b border-line bg-surface px-5 pb-3 sm:-mx-6 sm:px-6">
+      <div className="sticky top-0 z-10 -mx-5 border-b border-line bg-surface px-5 pt-1 pb-3 sm:-mx-6 sm:px-6">
         <div role="tablist" aria-label="Approval setup sections" className="grid grid-cols-2 gap-1 rounded-field border border-line bg-tint/60 p-1 sm:inline-grid sm:w-auto sm:min-w-72">
           {(
             [
@@ -896,7 +1128,7 @@ export function ApproveDealerDialog({
           });
         }}
       >
-        <div id={`${tabUid}-panel-setup`} role="tabpanel" aria-labelledby={`${tabUid}-tab-setup`} hidden={tab !== 'setup'} className={cn('flex flex-col gap-4', tab === 'setup' && 'max-w-xl')}>
+        <div id={`${tabUid}-panel-setup`} role="tabpanel" aria-labelledby={`${tabUid}-tab-setup`} hidden={tab !== 'setup'} className={cn('flex flex-col gap-5', tab === 'setup' && 'max-w-xl')}>
           <div className="flex flex-col gap-2">
             <span className="text-[13px] font-semibold text-ink-2">Brands this dealer may see</span>
             <BrandPills index={index} draft={draft} onChange={setDraft} />

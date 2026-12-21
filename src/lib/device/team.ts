@@ -8,8 +8,10 @@ import { deviceSummary } from './ua';
  * direct report of the team being managed (never the owner or a manager).
  */
 
-/** profile id -> its live personal device line, or null for none. Null overall when the devices cannot be read. */
-export async function readTeamDevices(profileIds: readonly string[]): Promise<Record<string, string | null> | null> {
+export type TeamDeviceRecord = { ua_summary: string | null; bound_at: string; last_seen_at: string | null };
+
+/** profile id -> its live personal device record, or null for none. Null overall when the devices cannot be read. */
+export async function readTeamDeviceDetails(profileIds: readonly string[]): Promise<Record<string, TeamDeviceRecord | null> | null> {
   if (!profileIds.length) return {};
   const { data, error } = await createAdminClient()
     .from('staff_devices')
@@ -21,8 +23,20 @@ export async function readTeamDevices(profileIds: readonly string[]): Promise<Re
     console.error('[device] team read', error.message);
     return null;
   }
-  const bound = new Map((data ?? []).map((d) => [d.profile_id as string, deviceSummary(d)]));
+  const bound = new Map(
+    (data ?? []).map((d) => [
+      d.profile_id as string,
+      { ua_summary: (d.ua_summary as string | null) ?? null, bound_at: String(d.bound_at), last_seen_at: (d.last_seen_at as string | null) ?? null },
+    ]),
+  );
   return Object.fromEntries(profileIds.map((id) => [id, bound.get(id) ?? null]));
+}
+
+/** profile id -> its live personal device line, or null for none. Null overall when the devices cannot be read. */
+export async function readTeamDevices(profileIds: readonly string[]): Promise<Record<string, string | null> | null> {
+  const details = await readTeamDeviceDetails(profileIds);
+  if (!details) return null;
+  return Object.fromEntries(Object.entries(details).map(([id, d]) => [id, d ? deviceSummary(d) : null]));
 }
 
 /** Unbinds the person's own device and ends all their sessions; their next sign-in registers the device they use. */

@@ -2,6 +2,7 @@
 
 import { browserSupportsWebAuthn, platformAuthenticatorIsAvailable, startAuthentication, startRegistration, WebAuthnError } from '@simplewebauthn/browser';
 import type { Portal } from '@/lib/auth/portal';
+import { captureClientDeviceHint, captureClientDeviceHintSync } from '@/lib/device-info';
 
 type RegOptions = Parameters<typeof startRegistration>[0]['optionsJSON'];
 type AuthOptions = Parameters<typeof startAuthentication>[0]['optionsJSON'];
@@ -30,10 +31,7 @@ export const markRegisteredHere = (userId: string) => window.localStorage.setIte
 export const isRegisteredHere = (userId: string) => window.localStorage.getItem(registeredKey(userId)) === '1';
 
 export function deviceLabel(): string {
-  const ua = navigator.userAgent;
-  const device = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android phone' : /Windows/.test(ua) ? 'Windows PC' : /Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux PC' : 'This device';
-  const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
-  return browser ? `${device}, ${browser}` : device;
+  return captureClientDeviceHintSync() ?? 'This device';
 }
 
 async function post<T>(url: string, body: unknown): Promise<{ ok: boolean; status: number; data: T & { error?: string } }> {
@@ -57,7 +55,7 @@ export async function enableBiometrics(userId: string): Promise<{ ok: true } | {
   } catch (e) {
     return { ok: false, error: friendly(e) };
   }
-  const done = await post('/api/webauthn/register/verify', { challengeId: start.data.challengeId, response, deviceName: deviceLabel() });
+  const done = await post('/api/webauthn/register/verify', { challengeId: start.data.challengeId, response, deviceName: (await captureClientDeviceHint()) ?? deviceLabel() });
   if (!done.ok) return { ok: false, error: done.data.error ?? 'Could not save this device.' };
   markRegisteredHere(userId);
   return { ok: true };
@@ -76,7 +74,8 @@ export async function signInWithBiometrics(opts: { portal: Portal; employeeCode?
   } catch (e) {
     return { ok: false, error: friendly(e) };
   }
-  const done = await post<{ redirect: string }>('/api/webauthn/login/verify', { challengeId: start.data.challengeId, response, portal: opts.portal, next: opts.next });
+  const deviceHint = await captureClientDeviceHint();
+  const done = await post<{ redirect: string }>('/api/webauthn/login/verify', { challengeId: start.data.challengeId, response, portal: opts.portal, next: opts.next, deviceHint });
   if (!done.ok) return { ok: false, error: done.data.error ?? 'Could not sign you in. Use your password instead.' };
   return { ok: true, redirect: done.data.redirect ?? '/' };
 }

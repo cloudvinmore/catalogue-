@@ -15,7 +15,7 @@ export function LegalToolbar({ backHref }: { backHref: string }) {
         <Link
           href={backHref}
           onClick={(e) => {
-            if (e.metaKey || e.ctrlKey || e.shiftKey || entryBehind() === null) return;
+            if (e.metaKey || e.ctrlKey || e.shiftKey || entryBehind() !== backHref) return;
             e.preventDefault();
             router.back();
           }}

@@ -37,6 +37,8 @@ export function BrandSwitcher({ items, current }: { items: BrandSwitcherItem[]; 
             <Link
               key={v.view}
               href={v.href}
+              replace
+              scroll={false}
               onClick={() => setPicked(v.view)}
               aria-current={current === v.view ? 'true' : undefined}
               className={cn(

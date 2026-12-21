@@ -67,7 +67,7 @@ const OTHER_ACCOUNT = 'This phone is already registered to another INDFURN accou
 const FAILED = 'Could not complete the registration. Try again.';
 
 /** Redeem an invite on THIS browser: create (or re-open) the login and bind the phone to it. */
-export async function redeemInvite(input: { code: string; token: string; mobile: string; firm: string; name: string; headers: Headers }): Promise<Redeemed> {
+export async function redeemInvite(input: { code: string; token: string; mobile: string; firm: string; name: string; headers: Headers; deviceHint?: string | null }): Promise<Redeemed> {
   const admin = createAdminClient();
   const cookie = await readDeviceKey();
   const { data: device, error: deviceError } = cookie
@@ -101,7 +101,7 @@ export async function redeemInvite(input: { code: string; token: string; mobile:
       p_firm: input.firm,
       p_name: input.name,
       p_key_hash: hashDeviceKey(key),
-      p_ua: summarizeUserAgent(input.headers.get('user-agent')),
+      p_ua: summarizeUserAgent(input.headers.get('user-agent'), input.deviceHint),
     });
 
   let outcome;

@@ -31,10 +31,12 @@ export async function passwordSignIn(input: {
   attemptKey: string;
   /** The ONE failure message: wrong password, unknown ID, inactive or unapproved account, and wrong door all read the same. */
   genericError: string;
+  /** Optional display-only client device hint (never trusted for auth). */
+  deviceHint?: string | null;
   /** A further account check for this door (a dealer's firm must be active). Refusal reads like any other failure. */
   accept?: (profile: SignInProfile) => Promise<boolean>;
 }): Promise<PasswordSignIn> {
-  const { code, email, password, portal, attemptKey, genericError, accept } = input;
+  const { code, email, password, portal, attemptKey, genericError, deviceHint, accept } = input;
   const requestHeaders = await headers();
   const ip = clientIp(requestHeaders);
   const limit = rateLimit(`signin:${ip}:${code}`, 8, 10 * 60_000);
@@ -83,6 +85,7 @@ export async function passwordSignIn(input: {
     portal,
     cookieValue,
     headers: requestHeaders,
+    deviceHint,
   });
   if (!device.allowed) return refuse(device.error);
   if (!(await admitSession(device, data.session.access_token, data.user.id))) return refuse(NO_SESSION);

@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/form';
 import { upperCaseInput } from '@/lib/utils';
+import { captureClientDeviceHint } from '@/lib/device-info';
 
 /** How long the confirmation stays up. Shorter with reduced motion: there is no animation to watch first. */
 const REDIRECT_MS = 1800;
@@ -51,7 +52,8 @@ export function PairTablet() {
     setError(null);
     start(async () => {
       try {
-        const res = await fetch('/api/devices/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+        const deviceHint = await captureClientDeviceHint();
+        const res = await fetch('/api/devices/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, ...(deviceHint ? { deviceHint } : {}) }) });
         const body = await res.json().catch(() => ({}));
         if (!res.ok || !body.ok) return setError(body.error ?? 'Could not set up this tablet. Try again.');
         setPaired(String(body.label));

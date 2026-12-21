@@ -38,6 +38,7 @@ export function CategoryChipRow({ items, active, layoutId = 'category-chip-pill'
           <Link
             key={it.key || 'all'}
             href={it.href}
+            replace
             scroll={false}
             onClick={() => setPicked(it.key || undefined)}
             aria-current={(active ?? '') === it.key ? 'true' : undefined}

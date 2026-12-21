@@ -55,6 +55,7 @@ const Registration = z.object({
   mobile: requiredMobile,
   firm: z.string().trim().max(120),
   name: z.string().trim().max(80),
+  deviceHint: z.string().max(120).optional(),
 });
 
 export type Registered = { dealerCode: string; kind: InviteKind; approved: boolean };
@@ -72,7 +73,7 @@ export async function registerFromInvite(input: z.input<typeof Registration>): P
     return { ok: false, error: 'Enter your firm name and your name.' };
   }
   if (invite.kind === 'STAFF' && parsed.data.name.length < 2) return { ok: false, error: 'Enter your name.' };
-  const result = await redeemInvite({ ...parsed.data, headers: await headers() });
+  const result = await redeemInvite({ ...parsed.data, headers: await headers(), deviceHint: parsed.data.deviceHint });
   if (!result.ok) return { ok: false, error: result.error };
   // Staff see the waiting partner at once: this also drops the cached Pending count.
   revalidatePath('/', 'layout');
@@ -96,17 +97,21 @@ async function firmIsActive(profile: SignInProfile): Promise<boolean> {
   return data?.status === 'ACTIVE';
 }
 
-const dealerPassword = (code: string, password: string, accept: (p: SignInProfile) => Promise<boolean>) =>
-  passwordSignIn({ code, email: dealerEmail(code), password, portal: 'dealer', attemptKey: signInKey(`D:${code}`), genericError: SIGN_IN_ERROR, accept });
+const dealerPassword = (code: string, password: string, deviceHint: string | undefined, accept: (p: SignInProfile) => Promise<boolean>) =>
+  passwordSignIn({ code, email: dealerEmail(code), password, portal: 'dealer', attemptKey: signInKey(`D:${code}`), genericError: SIGN_IN_ERROR, deviceHint, accept });
 
 export async function dealerSignIn(_prev: DealerSignInState, formData: FormData): Promise<DealerSignInState> {
   const parsed = z
-    .object({ code: DealerCode, password: z.string().min(1).max(200) })
-    .safeParse({ code: formData.get('code') ?? '', password: formData.get('password') ?? '' });
+    .object({ code: DealerCode, password: z.string().min(1).max(200), device_hint: z.string().max(120).optional() })
+    .safeParse({
+      code: formData.get('code') ?? '',
+      password: formData.get('password') ?? '',
+      device_hint: typeof formData.get('device_hint') === 'string' ? formData.get('device_hint') : undefined,
+    });
   if (!parsed.success) return { error: SIGN_IN_ERROR };
-  const { code, password } = parsed.data;
+  const { code, password, device_hint } = parsed.data;
   // An account sent back to activation (new phone) has no usable password until it activates again.
-  const result = await dealerPassword(code, password, async (profile) => {
+  const result = await dealerPassword(code, password, device_hint, async (profile) => {
     if (!(await firmIsActive(profile))) return false;
     const { data } = await createAdminClient().from('profiles').select('activated_at').eq('employee_code', code).maybeSingle();
     return Boolean(data?.activated_at);
@@ -142,7 +147,8 @@ export async function activateDealer(_prev: ActivateState, formData: FormData): 
     console.error('[dealer] activation password', error.message);
     return { error: 'Could not save your password. Choose a different one and try again.' };
   }
-  const result = await dealerPassword(step.code, passwords.data.password, firmIsActive);
+  const deviceHint = typeof formData.get('device_hint') === 'string' ? (formData.get('device_hint') as string).slice(0, 120) : undefined;
+  const result = await dealerPassword(step.code, passwords.data.password, deviceHint, firmIsActive);
   if (!result.ok) return { error: result.error };
   await deactivateVisit();
   await clearPresentMode();

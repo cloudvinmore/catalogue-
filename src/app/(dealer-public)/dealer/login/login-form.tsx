@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
+import { DeviceHintField } from '@/components/device-hint-field';
 import { DoorCard } from '@/components/dealer/door';
 import { OnboardingStatus } from '@/components/dealer/onboarding-status';
 import { RegisterForm } from '@/components/dealer/register-form';
@@ -97,6 +98,7 @@ export function DealerLoginForm({ startWithCode, initialId, notice }: { startWit
       return (
         <form action={formAction} className="flex flex-col gap-4">
           <input type="hidden" name="code" value={view.code} />
+          <DeviceHintField />
           <h1 className={title}>Partner sign in</h1>
           <div className="flex min-h-11 items-center justify-between gap-2 rounded-full border border-line bg-tint/60 pr-1 pl-4">
             <p className="min-w-0 text-sm text-muted">

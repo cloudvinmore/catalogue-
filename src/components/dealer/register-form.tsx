@@ -10,6 +10,7 @@ import { Field, Input } from '@/components/ui/form';
 import { Alert } from '@/components/ui/card';
 import { registerFromInvite, type Registered } from '@/app/(dealer-public)/dealer/actions';
 import { upperCaseInput } from '@/lib/utils';
+import { captureClientDeviceHint } from '@/lib/device-info';
 import type { InviteKind } from '@/lib/dealer/shared';
 
 const TITLE: Record<InviteKind, string> = { OWNER: 'Register your firm', STAFF: 'Join your firm', REINSTALL: 'Link this phone' };
@@ -98,7 +99,8 @@ export function RegisterForm({
         e.preventDefault();
         setError(null);
         start(async () => {
-          const res = await registerFromInvite({ code, ...form }).catch(() => ({ ok: false as const, error: 'No connection. Check the network and try again.' }));
+          const deviceHint = await captureClientDeviceHint();
+          const res = await registerFromInvite({ code, ...form, ...(deviceHint ? { deviceHint } : {}) }).catch(() => ({ ok: false as const, error: 'No connection. Check the network and try again.' }));
           if (res.ok) setDone(res.data);
           else setError(res.error);
         });

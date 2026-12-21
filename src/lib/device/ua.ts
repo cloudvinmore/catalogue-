@@ -1,33 +1,15 @@
 // Short device wording for the owner's screens. Pure and client-safe.
+import { parseDeviceInfo, sanitizeDeviceHint } from '@/lib/device-info';
 
-/** "iPhone · Safari" from a user-agent string. Display only: a user-agent proves nothing. */
-export function summarizeUserAgent(ua: string | null | undefined): string {
-  const s = ua ?? '';
-  const device = /iPhone/.test(s)
-    ? 'iPhone'
-    : /iPad/.test(s)
-      ? 'iPad'
-      : /Android/.test(s)
-        ? /Mobile/.test(s) ? 'Android phone' : 'Android tablet'
-        : /Windows/.test(s)
-          ? 'Windows PC'
-          : /Macintosh/.test(s)
-            ? 'Mac or iPad' // iPadOS asks for desktop sites with a Mac user-agent
-            : /Linux/.test(s)
-              ? 'Linux PC'
-              : 'Unknown device';
-  const browser = /Edg(A|iOS)?\//.test(s)
-    ? 'Edge'
-    : /SamsungBrowser\//.test(s)
-      ? 'Samsung Internet'
-      : /(Firefox|FxiOS)\//.test(s)
-        ? 'Firefox'
-        : /(Chrome|CriOS)\//.test(s)
-          ? 'Chrome'
-          : /Safari\//.test(s)
-            ? 'Safari'
-            : '';
-  return browser ? `${device} · ${browser}` : device;
+/**
+ * Clean human-readable device summary ("Android Phone · Chrome", "iPhone (iOS) · Installed App (PWA)").
+ * Prefers a sanitized client-captured hint (which distinguishes iPadOS desktop-mode UAs, PWA standalone mode, and models),
+ * otherwise parses the raw User-Agent header. Display only: proves nothing about identity.
+ */
+export function summarizeUserAgent(ua: string | null | undefined, clientHint?: string | null): string {
+  const hinted = sanitizeDeviceHint(clientHint);
+  if (hinted) return hinted;
+  return parseDeviceInfo(ua).storedSummary;
 }
 
 const IST = 'Asia/Kolkata';
@@ -42,9 +24,11 @@ export function shortDay(iso: string, now: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: IST }).format(d);
 }
 
-/** "iPhone · Safari · bound 3 Dec · seen today". */
+/** "Android Phone · Chrome · bound 3 Dec · seen today". */
 export function deviceSummary(d: { ua_summary: string | null; bound_at: string; last_seen_at: string | null }, now: Date = new Date()): string {
-  return [d.ua_summary ?? 'Unknown device', `bound ${shortDay(d.bound_at, now)}`, d.last_seen_at ? `seen ${shortDay(d.last_seen_at, now)}` : null]
+  const info = parseDeviceInfo(d.ua_summary);
+  const headline = info.model ? `${info.label} · ${info.model}` : info.label;
+  return [headline, `bound ${shortDay(d.bound_at, now)}`, d.last_seen_at ? `seen ${shortDay(d.last_seen_at, now)}` : null]
     .filter(Boolean)
     .join(' · ');
 }

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { PageBackLink } from '@/components/page-back-link';
 import { requireRole } from '@/lib/auth/session';
 import { getDeviceOverview, listDeviceBlocks } from '@/lib/device/owner-reads';
-import { deviceSummary } from '@/lib/device/ua';
+import { shortDay } from '@/lib/device/ua';
 import { Alert } from '@/components/ui/card';
 import { IOS_INSTALL_NOTE } from '@/components/device-notes';
 import { DevicesView, type BlockItem } from './devices-view';
@@ -25,13 +25,19 @@ export default async function DevicesPage() {
 
   const tablets = (overview?.devices ?? [])
     .filter((d) => d.kind === 'shared')
-    .map((d) => ({ id: d.id, label: d.label ?? 'Showroom tablet', summary: deviceSummary(d) }));
+    .map((d) => ({
+      id: d.id,
+      label: d.label ?? 'Showroom tablet',
+      uaSummary: d.ua_summary,
+      meta: [`bound ${shortDay(d.bound_at)}`, d.last_seen_at ? `seen ${shortDay(d.last_seen_at)}` : null].filter(Boolean).join(' · '),
+    }));
   const personal = (overview?.devices ?? []).filter((d) => d.kind === 'personal').length;
   const events: BlockItem[] = blocks.map((b) => ({
     id: b.id,
     who: [b.full_name ?? 'Unknown person', b.employee_code].filter(Boolean).join(', '),
     what: REASON[b.reason],
-    detail: [when.format(new Date(b.created_at)), b.ua_summary, b.ip_hint, b.portal === 'owner' ? 'owner door' : b.portal === 'dealer' ? 'dealer door' : null].filter(Boolean).join(' · '),
+    uaSummary: b.ua_summary,
+    detail: [when.format(new Date(b.created_at)), b.ip_hint, b.portal === 'owner' ? 'owner door' : b.portal === 'dealer' ? 'dealer door' : null].filter(Boolean).join(' · '),
   }));
 
   return (

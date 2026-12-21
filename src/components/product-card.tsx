@@ -13,9 +13,10 @@ import { cn } from '@/lib/utils';
 
 /**
  * Gallery tile: a square photo cropped low (brochure shots carry their headline at the top, so the crop keeps the furniture and
- * drops the title), a neutral 10% photo outline, then the name (two lines at most), the price and the finish dots. When browsing
- * all brands, a small glass brand badge sits on the photo. On hover the tile lifts 6px, the photo zooms to 106% and its shadow
- * blooms; on a mouse the cursor is the gloved hand. Renders ZERO price markup for Warehouse (`card.price` is absent).
+ * drops the title), a neutral 10% photo outline, then the footer: the brand name in its own typeface when browsing all brands,
+ * the product name (two lines at most), the price and the finish dots. The top-left of the photo stays completely clean. On hover
+ * the tile lifts 6px, the photo zooms to 106% and its shadow blooms; on a mouse the cursor is the gloved hand. Renders ZERO price
+ * markup for Warehouse (`card.price` is absent).
  */
 export function ProductCard({
   card,
@@ -50,8 +51,7 @@ export function ProductCard({
           <ShortlistToggle
             variant="card"
             item={{ id: card.id, sku_code: card.sku_code, name: card.name, brand: card.brand, heroUrl: card.heroUrl }}
-            // On a narrow tile the button keeps just its icon, so it never covers the brand badge.
-            className={cn('absolute top-2.5 right-2.5 z-20', showBrand && '@max-[13rem]:w-7 @max-[13rem]:px-0 @max-[13rem]:after:-inset-x-2 @max-[13rem]:max-md:w-8 @max-[13rem]:max-md:after:-inset-x-1.5 @max-[13rem]:[&>span]:hidden')}
+            className="absolute top-2.5 right-2.5 z-20"
           />
         )}
         <Link
@@ -75,9 +75,8 @@ export function ProductCard({
             )}
             {/* Full-product out of stock: light blur veil + hairline mark (tiles only); corner chrome stays crisp at z-20. */}
             {soldOut ? <OutOfStockCardOverlay size="compact" /> : null}
-            {/* Everyone but the owner: keep watermark, BrandBadge, and RefTag crisp at z-20 above the veil. */}
+            {/* Everyone but the owner: keep watermark and RefTag crisp at z-20 above the veil. */}
             {card.ref ? <PhotoMark className="z-20" /> : null}
-            {showBrand ? <BrandMark brand={card.brand} onScrim={soldOut} className="absolute top-3 left-3 z-20" /> : null}
             {!soldOut && showRecency && card.recency ? (
               <span className="glass absolute bottom-2.5 left-2.5 z-20 rounded-tag px-2 py-0.5 text-[11px] font-semibold text-ink">{card.recency}</span>
             ) : null}
@@ -87,8 +86,11 @@ export function ProductCard({
         </Link>
       </div>
 
-      <Link href={`/products/${card.id}`} data-cursor="view" className="flex flex-1 flex-col gap-1.5 px-0.5 pt-3.5">
-        <span className="line-clamp-2 text-[15px] leading-[1.3] font-semibold tracking-[-0.01em] text-ink transition-colors group-hover:text-primary">{card.name}</span>
+      <Link href={`/products/${card.id}`} data-cursor="view" className="flex min-w-0 flex-1 flex-col gap-1.5 px-0.5 pt-3">
+        <span className="flex min-w-0 flex-col gap-0.5">
+          {showBrand ? <BrandMark brand={card.brand} /> : null}
+          <span className="line-clamp-2 text-[15px] leading-[1.3] font-semibold tracking-[-0.01em] break-words text-ink transition-colors group-hover:text-primary">{card.name}</span>
+        </span>
 
         {price ? (
           <span className="flex flex-wrap items-baseline gap-x-2 tabular-nums">

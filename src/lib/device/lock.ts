@@ -6,6 +6,7 @@ import { clientIp } from '@/lib/rate-limit';
 import type { Portal } from '@/lib/auth/portal';
 import type { createClient } from '@/lib/supabase/server';
 import { DEVICE_COOKIE, deviceCookieOptions, hashDeviceKey, mintDeviceKey, parseDeviceKey, sessionIdOf } from './device-key';
+import { parseDeviceInfo, sanitizeDeviceHint } from '@/lib/device-info';
 import { summarizeUserAgent } from './ua';
 
 /**
@@ -78,13 +79,13 @@ function ipHint(headers: Headers): string | null {
   return ip.includes(':') ? `${ip.split(':').slice(0, 3).join(':')}:…` : ip.replace(/\.\d+$/, '.x');
 }
 
-export async function logBlock(event: { profileId: string; employeeCode: string | null; reason: BlockReason; portal: Portal | null; headers: Headers }): Promise<void> {
+export async function logBlock(event: { profileId: string; employeeCode: string | null; reason: BlockReason; portal: Portal | null; headers: Headers; deviceHint?: string | null }): Promise<void> {
   const { error } = await createAdminClient().from('device_block_events').insert({
     profile_id: event.profileId,
     employee_code: event.employeeCode,
     reason: event.reason,
     portal: event.portal,
-    ua_summary: summarizeUserAgent(event.headers.get('user-agent')),
+    ua_summary: summarizeUserAgent(event.headers.get('user-agent'), event.deviceHint),
     ip_hint: ipHint(event.headers),
   });
   if (error) console.error('[device] block event not recorded', error.message);
@@ -94,8 +95,8 @@ export type DeviceCheck =
   | { allowed: true; mode: DeviceLockMode; deviceId: string | null; key: string | null }
   | { allowed: false; error: string };
 
-type DeviceRow = { id: string; kind: string; profile_id: string | null; key_hash: string; revoked_at: string | null };
-const DEVICE_COLUMNS = 'id, kind, profile_id, key_hash, revoked_at';
+type DeviceRow = { id: string; kind: string; profile_id: string | null; key_hash: string; revoked_at: string | null; ua_summary: string | null };
+const DEVICE_COLUMNS = 'id, kind, profile_id, key_hash, revoked_at, ua_summary';
 
 /**
  * May this browser sign this person in? Binds the person's first device. Order matters: a shared tablet is allowed first
@@ -105,14 +106,30 @@ const DEVICE_COLUMNS = 'id, kind, profile_id, key_hash, revoked_at';
  *   enforce -> blocked and logged
  * The dealer door ignores all of this: see checkDealerDevice.
  */
+/** Only upgrade stored ua_summary when a richer display hint arrives (or previous summary lacked OS/PWA detail). */
+function nextUaSummary(existing: string | null | undefined, rawUa: string | null, deviceHint?: string | null): string | null {
+  const candidate = summarizeUserAgent(rawUa, deviceHint);
+  if (!candidate || candidate === existing) return null;
+  const hinted = sanitizeDeviceHint(deviceHint);
+  if (hinted) return candidate;
+  // Without a client hint, only replace empty or clearly vague legacy entries.
+  if (!existing || existing === 'Unknown device') return candidate;
+  const prev = parseDeviceInfo(existing);
+  const curr = parseDeviceInfo(candidate);
+  if (prev.formFactor === 'unknown' && curr.formFactor !== 'unknown') return candidate;
+  return null;
+}
+
 export async function checkAndBindDevice(input: {
   profileId: string;
   employeeCode: string;
   portal: Portal;
   cookieValue: string | null;
   headers: Headers;
+  /** Optional display-only summary captured on the client (UA-CH, iPadOS touch, PWA standalone). */
+  deviceHint?: string | null;
 }): Promise<DeviceCheck> {
-  const { profileId, employeeCode, portal, headers } = input;
+  const { profileId, employeeCode, portal, headers, deviceHint } = input;
   if (portal === 'dealer') return checkDealerDevice(input);
   const admin = createAdminClient();
   let mode: DeviceLockMode;
@@ -143,17 +160,20 @@ export async function checkAndBindDevice(input: {
     const live = !!row && !row.revoked_at;
     const now = new Date().toISOString();
 
-    const allow = async (deviceId: string | null, key: string | null): Promise<DeviceCheck> => {
-      if (deviceId) await admin.from('staff_devices').update({ last_seen_at: now }).eq('id', deviceId);
+    const allow = async (deviceId: string | null, key: string | null, currentSummary?: string | null): Promise<DeviceCheck> => {
+      if (deviceId) {
+        const upgraded = nextUaSummary(currentSummary, headers.get('user-agent'), deviceHint);
+        await admin.from('staff_devices').update({ last_seen_at: now, ...(upgraded ? { ua_summary: upgraded } : {}) }).eq('id', deviceId);
+      }
       return { allowed: true, mode, deviceId, key };
     };
 
     if (live && row.kind === 'shared') {
       // The owner never signs in on a floor tablet, whatever the lock mode or their own lock switch say.
       if (portal === 'owner') return { allowed: false, error: OWNER_ON_TABLET_ERROR };
-      return allow(row.id, cookie);
+      return allow(row.id, cookie, row.ua_summary);
     }
-    if (live && mine && row.id === mine.id) return allow(mine.id, cookie);
+    if (live && mine && row.id === mine.id) return allow(mine.id, cookie, mine.ua_summary);
 
     // First device. A key that is somebody else's live device cannot be taken over; a revoked one is replaced by a new key.
     if (!mine && !live) {
@@ -162,7 +182,7 @@ export async function checkAndBindDevice(input: {
         kind: 'personal',
         profile_id: profileId,
         key_hash: hashDeviceKey(key),
-        ua_summary: summarizeUserAgent(headers.get('user-agent')),
+        ua_summary: summarizeUserAgent(headers.get('user-agent'), deviceHint),
         last_seen_at: now,
         created_by: profileId,
       });
@@ -178,7 +198,7 @@ export async function checkAndBindDevice(input: {
     if (mode === 'off' || !lockOn || deviceLockDevBypass()) return { allowed: true, mode, deviceId: null, key: cookie };
 
     const reason: BlockReason = !cookie ? 'no_key' : row?.kind === 'shared' ? 'shared_not_allowed' : 'other_device';
-    await logBlock({ profileId, employeeCode, reason, portal, headers });
+    await logBlock({ profileId, employeeCode, reason, portal, headers, deviceHint });
     if (mode === 'audit') return { allowed: true, mode, deviceId: null, key: cookie };
     return { allowed: false, error: portal === 'owner' ? OWNER_BLOCKED_ERROR : DEVICE_BLOCKED_ERROR };
   } catch (e) {
@@ -216,15 +236,19 @@ export async function isDealerDevice(profileId: string): Promise<boolean> {
  * Dealers are always locked, whatever the staff mode, the per-person switch or the development bypass say, and never on a
  * shared tablet. A password sign-in never binds a phone: only registering or a re-install code does (030).
  */
-async function checkDealerDevice(input: { profileId: string; employeeCode: string; cookieValue: string | null; headers: Headers }): Promise<DeviceCheck> {
+async function checkDealerDevice(input: { profileId: string; employeeCode: string; cookieValue: string | null; headers: Headers; deviceHint?: string | null }): Promise<DeviceCheck> {
   try {
     const cookie = parseDeviceKey(input.cookieValue);
     const mine = await liveDealerDevice(input.profileId);
     if (cookie && mine && mine.key_hash === hashDeviceKey(cookie)) {
-      await createAdminClient().from('staff_devices').update({ last_seen_at: new Date().toISOString() }).eq('id', mine.id);
+      const upgraded = nextUaSummary(mine.ua_summary, input.headers.get('user-agent'), input.deviceHint);
+      await createAdminClient()
+        .from('staff_devices')
+        .update({ last_seen_at: new Date().toISOString(), ...(upgraded ? { ua_summary: upgraded } : {}) })
+        .eq('id', mine.id);
       return { allowed: true, mode: 'enforce', deviceId: mine.id, key: cookie };
     }
-    await logBlock({ profileId: input.profileId, employeeCode: input.employeeCode, reason: cookie ? 'other_device' : 'no_key', portal: 'dealer', headers: input.headers });
+    await logBlock({ profileId: input.profileId, employeeCode: input.employeeCode, reason: cookie ? 'other_device' : 'no_key', portal: 'dealer', headers: input.headers, deviceHint: input.deviceHint });
     return { allowed: false, error: DEALER_BLOCKED_ERROR };
   } catch (e) {
     console.error('[device] dealer check failed', e);

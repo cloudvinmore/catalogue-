@@ -89,13 +89,13 @@ export function CatalogueAccessDialog({
       open={open}
       onClose={onClose}
       title="Catalogue access"
-      note={`${dealer.firm}, ${dealer.dealer_code}`}
+      note={`${dealer.firm} (${dealer.dealer_code})`}
       size="xl"
       mobileFullScreen
       busy={busy}
       focusSelector={null}
       footer={
-        <div className="flex flex-col gap-2.5">
+        <div className="flex flex-col gap-2">
           {index ? <AccessImpactBar index={index} draft={draft} onReset={() => setDraft((d) => resetDraftFilters(d, index.can))} /> : null}
           {error ? (
             <p role="alert" className="text-sm text-danger">
@@ -114,7 +114,7 @@ export function CatalogueAccessDialog({
       }
     >
       {indexError ? (
-        <div role="alert" className="flex flex-col items-start gap-3 rounded-card border border-line bg-tint/60 p-4">
+        <div role="alert" className="flex flex-col items-start gap-3 rounded-card border border-line bg-tint/50 p-4">
           <p className="text-sm text-ink-2">{indexError}</p>
           <Button variant="outline" size="sm" className="hit-44" onClick={reload}>
             Try again
@@ -122,7 +122,7 @@ export function CatalogueAccessDialog({
         </div>
       ) : !index || loading ? (
         <div className="flex flex-col gap-4">
-          <SkeletonChips count={4} />
+          <SkeletonChips count={3} />
           <SkeletonRows count={5} thumb label="Loading catalogue models" />
         </div>
       ) : (

@@ -5,6 +5,7 @@ import { Fingerprint, Loader2, QrCode, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
+import { DeviceHintField } from '@/components/device-hint-field';
 import { Alert } from '@/components/ui/card';
 import { QrScanner } from '@/components/qr-scanner';
 import { QrRejectNotice } from '@/components/qr-reject-notice';
@@ -254,6 +255,7 @@ export function LoginForm({ next }: { next: string }) {
         <input type="hidden" name="employee_code" value={greeting.employee_code} />
         {safeNext ? <input type="hidden" name="next" value={safeNext} /> : null}
         <input type="hidden" name="portal" value="staff" />
+        <DeviceHintField />
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="password">Password</Label>
           {/* Off screen, not hidden: Chrome and Safari match and save the password against this ID. The action reads employee_code. */}

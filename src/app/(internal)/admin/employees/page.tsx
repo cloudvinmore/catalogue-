@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { withAvatarUrls } from '@/lib/staff-avatars';
 import { requireRole } from '@/lib/auth/session';
 import { getDeviceOverview } from '@/lib/device/owner-reads';
-import { deviceSummary } from '@/lib/device/ua';
+import { shortDay } from '@/lib/device/ua';
 import { getCardScanSummary } from '@/lib/staff-card-scans';
 import { INTERNAL_ROLES, RETIRED_ROLES, type EmployeeRow } from '@/lib/types';
 import { EmployeesView, type StaffDevice } from './employees-view';
@@ -40,7 +40,14 @@ export default async function EmployeesPage() {
     ? Object.fromEntries(
         employees.map((e) => {
           const bound = overview.devices.find((d) => d.kind === 'personal' && d.profile_id === e.id);
-          return [e.id, { summary: bound ? deviceSummary(bound) : null, locked: !overview.unlocked.includes(e.id) }];
+          return [
+            e.id,
+            {
+              uaSummary: bound?.ua_summary ?? null,
+              meta: bound ? [`bound ${shortDay(bound.bound_at)}`, bound.last_seen_at ? `seen ${shortDay(bound.last_seen_at)}` : null].filter(Boolean).join(' · ') : null,
+              locked: !overview.unlocked.includes(e.id),
+            },
+          ];
         }),
       )
     : null;

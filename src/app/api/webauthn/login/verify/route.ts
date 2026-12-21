@@ -25,6 +25,7 @@ const Body = z.object({
   response: z.custom<AuthenticationResponseJSON>((v) => typeof v === 'object' && v !== null && 'id' in v && 'response' in v),
   portal: z.string().optional(),
   next: z.string().optional(),
+  deviceHint: z.string().max(120).optional(),
 });
 
 /**
@@ -37,7 +38,7 @@ export async function POST(req: Request) {
   if (!rateLimit(`pk-login:${clientIp(req.headers)}`, 20, 10 * 60_000).ok) return fail('Too many attempts. Wait a few minutes.', 429);
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return fail('Invalid request.', 400);
-  const { challengeId, response, next } = parsed.data;
+  const { challengeId, response, next, deviceHint } = parsed.data;
   const portal = parsePortal(parsed.data.portal);
 
   // Per credential and address, plus a higher ceiling across all addresses, on top of the per-address limit above. A
@@ -104,6 +105,7 @@ export async function POST(req: Request) {
     portal,
     cookieValue,
     headers: req.headers,
+    deviceHint,
   });
   if (!device.allowed) return fail(device.error, 403);
 

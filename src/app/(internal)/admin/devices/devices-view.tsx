@@ -4,6 +4,7 @@ import Link from '@/components/app-link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { Loader2, LogOut } from 'lucide-react';
+import { DeviceInfoLabel } from '@/components/device-info-label';
 import { ConfirmButton } from '@/components/confirm-button';
 import { Button } from '@/components/ui/button';
 import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -13,8 +14,8 @@ import type { DeviceLockMode } from '@/lib/device/lock';
 import { cn } from '@/lib/utils';
 import { createTabletCode, revokeSharedTablet, setLockMode, signOutEveryone } from './actions';
 
-export type TabletItem = { id: string; label: string; summary: string };
-export type BlockItem = { id: number; who: string; what: string; detail: string };
+export type TabletItem = { id: string; label: string; uaSummary: string | null; meta: string };
+export type BlockItem = { id: number; who: string; what: string; uaSummary: string | null; detail: string };
 
 const MODES: { value: DeviceLockMode; label: string; note: string }[] = [
   { value: 'off', label: 'Off', note: 'Anyone with an ID and password can sign in on any device. Each person’s first device is noted.' },
@@ -93,10 +94,10 @@ export function DevicesView({ mode, personalCount, tablets, events }: { mode: De
           {tablets.length ? (
             <ul className="divide-y divide-line">
               {tablets.map((t) => (
-                <li key={t.id} className="flex flex-wrap items-center gap-3 py-2.5">
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">{t.label}</span>
-                    <span className="block text-xs text-muted">{t.summary}</span>
+                <li key={t.id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="block truncate font-semibold text-ink">{t.label}</span>
+                    <DeviceInfoLabel uaSummary={t.uaSummary} meta={t.meta} compact />
                   </span>
                   <ConfirmButton
                     variant="outline"
@@ -171,10 +172,10 @@ export function DevicesView({ mode, personalCount, tablets, events }: { mode: De
           {events.length ? (
             <ul className="divide-y divide-line">
               {events.map((e) => (
-                <li key={e.id} className="py-2.5">
-                  <p className="text-sm font-semibold">{e.who}</p>
+                <li key={e.id} className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0">
+                  <p className="text-sm font-semibold text-ink">{e.who}</p>
                   <p className="text-sm text-ink-2">{e.what}</p>
-                  <p className="text-xs text-muted tabular-nums">{e.detail}</p>
+                  <DeviceInfoLabel uaSummary={e.uaSummary} meta={e.detail} compact />
                 </li>
               ))}
             </ul>

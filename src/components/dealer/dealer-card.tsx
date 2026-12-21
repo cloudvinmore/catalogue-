@@ -8,7 +8,7 @@ import type { DealerCard } from '@/lib/dealer/catalogue';
 import { isOutOfStock } from '@/lib/specs';
 import { cn } from '@/lib/utils';
 
-/** A dealer catalogue tile: photo, name, price if there is one, finish dots, this login's reference in small text. No shortlist, no product code. */
+/** A dealer catalogue tile: clean photo, optional brand typography, name, price if there is one, finish dots, this login's reference in small text. No shortlist, no product code. */
 export function DealerProductCard({
   card,
   eager = false,
@@ -41,10 +41,12 @@ export function DealerProductCard({
           </span>
         )}
         {soldOut ? <OutOfStockCardOverlay size="compact" /> : null}
-        {showBrand ? <BrandMark brand={card.brand} onScrim={soldOut} className="absolute top-3 left-3 z-20" /> : null}
       </span>
-      <span className="flex flex-col gap-1.5 px-0.5 pt-3">
-        <span className="line-clamp-2 text-[15px] leading-[1.3] font-semibold tracking-[-0.01em] break-words text-ink group-hover:text-primary">{card.name}</span>
+      <span className="flex min-w-0 flex-col gap-1.5 px-0.5 pt-3">
+        <span className="flex min-w-0 flex-col gap-0.5">
+          {showBrand ? <BrandMark brand={card.brand} /> : null}
+          <span className="line-clamp-2 text-[15px] leading-[1.3] font-semibold tracking-[-0.01em] break-words text-ink group-hover:text-primary">{card.name}</span>
+        </span>
         {/* With a price the reference sits on its line, so a photo of the figure carries it. */}
         {card.price ? (
           <DealerPriceLine price={card.price} traceRef={card.ref} />
