@@ -2,8 +2,8 @@ import { OUT_OF_STOCK } from '@/lib/specs';
 import { cn } from '@/lib/utils';
 
 /**
- * High-contrast obsidian plaque used inline inside cart rows and pickers.
- * Uses semantic tokens (`--ink`, `--on-scrim`, `--danger`) so contrast stays >= 11:1 across Default, VESLA and Wonderwud
+ * High-contrast hairline label used inline inside cart rows and pickers.
+ * Uses semantic tokens (`--ink`, `--danger`) so contrast stays >= 11:1 across Default, VESLA and Wonderwud
  * themes on light and dark backgrounds.
  */
 export function OutOfStockTag({
@@ -31,11 +31,11 @@ export function OutOfStockTag({
 }
 
 /**
- * Dead-center plaque inside the full-frame out-of-stock veil (`OutOfStockCardOverlay`). Set in the display face (Cormorant
- * Garamond, bold, tracked capitals) on a hairline obsidian pill with a soft inner highlight and a crimson status dot; text is
- * `on-scrim` on `ink` (about 16:1) in every palette. `compact` (catalogue tiles) scales its type with the tile's width
+ * Dead-center placard inside the full-frame out-of-stock veil (`OutOfStockCardOverlay`). Set in the display face (Cormorant
+ * Garamond, bold, tracked capitals) on an ivory `--surface` placard (`.oos-placard`) with crimson `--danger` rules above and below;
+ * the lettering is `--danger` mixed into `--ink` (about 11:1 on the placard) in every palette, and the placard stands clear of the dark veil. `compact` (catalogue tiles) scales its type with the tile's width
  * (`cqw` of the overlay, which is a size container), so `OUT OF STOCK` never wraps or meets a corner on a 2-up 375px phone.
- * The dot's ring only breathes inside an `.oos-settle` parent (detail and full-screen photos), and never under reduced motion.
+ * No dot, no pill. The placard settles in only inside an `.oos-settle` parent, and never under reduced motion.
  */
 export function OutOfStockCenterBadge({
   label = OUT_OF_STOCK,
@@ -50,13 +50,12 @@ export function OutOfStockCenterBadge({
   const compact = size === 'compact';
   const gallery = size === 'gallery';
   return (
-    // Bare tracked capitals between two hairlines: no pill, no dot. `gallery` (product page photo) sits on a near-solid band.
+    // Ivory museum placard: crimson rules above and below, deep crimson-ink Cormorant capitals. No pill, no dot.
     <span
       className={cn(
-        'font-display inline-flex max-w-full items-center justify-center border-y border-on-scrim/40 leading-none font-bold whitespace-nowrap text-on-scrim uppercase',
-        gallery ? 'oos-band' : 'oos-plaque',
+        'oos-placard font-display inline-flex max-w-full items-center justify-center leading-none font-bold whitespace-nowrap uppercase',
         compact
-          ? 'px-[clamp(0.25rem,3cqw,0.625rem)] py-[clamp(0.3125rem,3cqw,0.5rem)] text-[length:clamp(11px,7.4cqw,14px)] tracking-[0.14em]'
+          ? 'px-[clamp(0.25rem,3cqw,0.625rem)] py-[clamp(0.3125rem,3cqw,0.5rem)] text-[length:clamp(11px,7.4cqw,14px)] tracking-[0.12em]'
           : gallery
             ? 'px-[clamp(0.75rem,4cqw,1.25rem)] py-[clamp(0.5rem,3cqw,0.75rem)] text-[length:clamp(13px,4.4cqw,18px)] tracking-[0.18em]'
             : 'px-3 py-2.5 text-[15px] tracking-[0.2em] sm:px-4 sm:text-[17px]',

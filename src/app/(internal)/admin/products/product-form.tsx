@@ -342,7 +342,7 @@ function ProductEditor({
             />
           )}
 
-          {initial?.id && !approval ? (
+          {initial?.id && !approval && status !== 'PUBLISHED' ? (
             <>
               <Button variant="ghost" className="self-start text-danger" disabled={saving} onClick={() => setAskDelete(true)}>
                 <Trash2 /> Delete product

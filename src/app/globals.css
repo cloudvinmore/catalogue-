@@ -1380,13 +1380,23 @@ html[data-nav='done'] .nav-progress {
   -webkit-backdrop-filter: blur(4.5px) saturate(0.94);
   backdrop-filter: blur(4.5px) saturate(0.94);
 }
-/* Bare typographic mark: hairlines above and below, a soft scrim behind so it holds over pale photos. */
-.oos-plaque {
-  background-color: color-mix(in srgb, var(--scrim) 38%, transparent);
-  text-shadow: 0 1px 10px color-mix(in srgb, var(--scrim) 70%, transparent);
+/* Out-of-stock placard (2026-12-21, high-contrast pass): a luminous ivory museum placard (--surface, so it follows each palette's
+   own warm white) that separates unmistakably from the dark blurred veil on both pale and dark furniture photos. Crimson hairline
+   rules above and below (--danger), a quiet 1px hairline at the sides, crisp 4px corners, and the lettering in a deep crimson-ink
+   (--danger mixed into --ink: about 11:1 on --surface in Default, VESLA and Wonderwud). Shadow is mixed from --shadow-tint. */
+.oos-placard {
+  background-color: color-mix(in srgb, var(--surface) 96%, transparent);
+  color: color-mix(in oklab, var(--danger) 62%, var(--ink));
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
+  border-block: 2px solid var(--danger);
+  border-radius: calc(var(--radius-tag) - 4px);
+  box-shadow:
+    inset 0 1px 0 var(--highlight),
+    0 1px 2px color-mix(in srgb, var(--shadow-tint) 40%, transparent),
+    0 10px 26px -8px color-mix(in srgb, var(--shadow-tint) 55%, transparent);
 }
-/* Product page gallery (2026-12-21): no blur, only a very light scrim so the furniture stays recognisable; the mark carries its
-   own near-solid band (`oos-band`, about 9:1 white on it even over a white photo), square-cornered, between two hairlines. */
+/* Product page gallery (2026-12-21): no blur, only a very light scrim so the furniture stays recognisable; the placard
+   (`oos-placard`) carries its own ivory surface. */
 .oos-veil-light {
   background: radial-gradient(
     ellipse at 50% 46%,
@@ -1394,9 +1404,7 @@ html[data-nav='done'] .nav-progress {
     color-mix(in srgb, var(--scrim) 24%, transparent) 100%
   );
 }
-.oos-band {
-  background-color: color-mix(in srgb, var(--scrim) 74%, transparent);
-}
+
 
 /* Brand mark drawn straight on a tile photo: no fill, only a soft scrim-tinted shadow so it holds on pale and dark photos. */
 .brand-mark-photo {

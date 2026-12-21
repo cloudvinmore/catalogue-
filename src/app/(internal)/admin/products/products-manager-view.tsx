@@ -4,7 +4,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { flushSync } from 'react-dom';
 import Link from '@/components/app-link';
 import { useSearchParams } from 'next/navigation';
-import { ChevronDown, ImageOff, SearchX, SlidersHorizontal, X } from 'lucide-react';
+import { ChevronDown, EyeOff, ImageOff, RotateCcw, SearchX, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { showFlash } from '@/components/flash';
 import { StatusDot } from '@/components/ledger';
@@ -23,7 +23,8 @@ import { AVAILABILITY_OPTIONS, OUT_OF_STOCK, isOutOfStock, stockSummary, type St
 import { BRANDS } from '@/lib/types';
 import { useScrollFade } from '@/lib/use-scroll-fade';
 import { cn } from '@/lib/utils';
-import { setProductStockState } from './actions';
+import { deleteProduct, hideProduct, restoreProductToInStock, setProductStockState } from './actions';
+import { LifecycleDialog, type LifecycleKind } from './lifecycle-dialog';
 import type { ProductListRow } from './product-list-rows';
 import { StockOverlay } from './stock-overlay';
 import { ADMIN_PRODUCTS_PATH, buildProductsFilterSearch, withAdminProductsReturn } from './return-href';
@@ -49,7 +50,8 @@ const byName = (a: ProductListRow, b: ProductListRow) =>
 const colourKey = (name: string) => name.trim().toLowerCase();
 
 function rowStockSummary(p: ProductListRow): StockSummary {
-  if (p.publish_status !== 'PUBLISHED') return 'in_stock';
+  // A hidden product is archived, not a stock problem: it lives under Hidden only.
+  if (p.publish_status !== 'PUBLISHED' || !p.is_active) return 'in_stock';
   const activeIds = (p.variants ?? []).map((v) => v.id);
   return stockSummary({ availability: p.availability, out_of_stock_variants: p.outOfStockVariantIds }, activeIds);
 }
@@ -274,6 +276,12 @@ function RowStockControl({
  */
 export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRow[]; full: boolean }) {
   const [overrides, setOverrides] = useState<Record<string, StockOverride>>({});
+  // Hide / Retrieve / Delete (full managers): applied at once, the revalidated list then replaces them.
+  const [activeOverrides, setActiveOverrides] = useState<Record<string, boolean>>({});
+  const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set());
+  const [lifecycle, setLifecycle] = useState<{ id: string; kind: LifecycleKind } | null>(null);
+  const [lifecycleBusy, setLifecycleBusy] = useState(false);
+  const [lifecycleError, setLifecycleError] = useState<string | null>(null);
   const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
   const [failed, setFailed] = useState<Record<string, string>>({});
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(new Set());
@@ -302,15 +310,21 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
   if (seen !== saved) {
     setSeen(saved);
     setOverrides((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => saving.has(id))));
+    setActiveOverrides({});
+    setDeletedIds(new Set());
   }
 
   const rows = useMemo(
     () =>
-      saved.map((p) => {
-        const o = overrides[p.id];
-        return o ? { ...p, availability: o.availability, outOfStockVariantIds: o.outOfStockVariantIds } : p;
-      }),
-    [saved, overrides],
+      saved
+        .filter((p) => !deletedIds.has(p.id))
+        .map((p) => {
+          const o = overrides[p.id];
+          const withStock = o ? { ...p, availability: o.availability, outOfStockVariantIds: o.outOfStockVariantIds } : p;
+          const active = activeOverrides[p.id];
+          return active === undefined ? withStock : { ...withStock, is_active: active };
+        }),
+    [saved, overrides, activeOverrides, deletedIds],
   );
 
   const params = useSearchParams();
@@ -507,7 +521,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
   // Hide 0-count secondary status tabs cleanly unless active.
   const statusItems = STATUSES.filter((s) => {
     if (s.slug === 'all') return true;
-    if (s.slug === 'out-of-stock') return full;
+    if (s.slug === 'out-of-stock' || s.slug === 'inactive') return full;
     if (s.slug === status) return true;
     return statusCounts[s.slug] > 0;
   });
@@ -657,11 +671,50 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
     );
   }
 
+  /** Hide (from Out of stock), Retrieve (from Hidden) and Delete: one confirmation for hide and delete, a single tap for retrieve. */
+  async function retrieveRow(p: ProductListRow) {
+    if (inFlight.current.has(p.id)) return;
+    inFlight.current.add(p.id);
+    setSaving(new Set(inFlight.current));
+    setFailed((prev) => without(prev, p.id));
+    const res = await runSafeAction(() => restoreProductToInStock({ id: p.id }));
+    inFlight.current.delete(p.id);
+    setSaving(new Set(inFlight.current));
+    if (res.ok) {
+      setActiveOverrides((prev) => ({ ...prev, [p.id]: true }));
+      setOverrides((prev) => ({ ...prev, [p.id]: { availability: res.data.availability, outOfStockVariantIds: [] } }));
+      showFlash(`${p.name} is back in stock and in the catalogue`);
+    } else setFailed((prev) => ({ ...prev, [p.id]: res.error }));
+  }
+
+  async function confirmLifecycle() {
+    const target = lifecycle && rows.find((r) => r.id === lifecycle.id);
+    if (!lifecycle || !target) return;
+    setLifecycleBusy(true);
+    setLifecycleError(null);
+    const res =
+      lifecycle.kind === 'hide'
+        ? await runSafeAction(() => hideProduct({ id: target.id }))
+        : await runSafeAction(() => deleteProduct(target.id));
+    setLifecycleBusy(false);
+    if (!res.ok) return setLifecycleError(res.error);
+    if (lifecycle.kind === 'hide') {
+      setActiveOverrides((prev) => ({ ...prev, [target.id]: false }));
+      showFlash(`${target.name} hidden. Find it under Hidden.`);
+    } else {
+      setDeletedIds((prev) => new Set(prev).add(target.id));
+      showFlash(`${target.name} deleted`);
+    }
+    setLifecycle(null);
+  }
+
+  const lifecycleRow = lifecycle ? (rows.find((r) => r.id === lifecycle.id) ?? null) : null;
   const overlayRow = overlayId ? (rows.find((r) => r.id === overlayId) ?? null) : null;
 
   function renderRow(p: ProductListRow) {
     const waiting = p.publish_status !== 'PUBLISHED';
     const variants = p.variants ?? [];
+    const hiddenRow = full && !waiting && !p.is_active;
     const summary = full ? rowStockSummary(p) : 'in_stock';
     const fullOut = summary === 'out_of_stock';
     const partialOut = summary === 'partial';
@@ -789,7 +842,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
             </span>
           </Link>
 
-          {full && !waiting ? (
+          {full && !waiting && !hiddenRow ? (
             <RowStockControl
               name={p.name}
               summary={summary}
@@ -900,6 +953,56 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
               </ul>
             </div>
           </Expand>
+        ) : null}
+
+        {/* Lifecycle: only an out-of-stock product can be hidden or deleted from here; a hidden one can be retrieved or deleted.
+            An in-stock product has no delete on the row (open it to hide or delete). */}
+        {full && !waiting && (fullOut || hiddenRow) ? (
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-line/70 px-3 py-1.5">
+            {hiddenRow ? (
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => void retrieveRow(p)}
+                className="press-sm hit-44 inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-3.5 text-xs font-semibold text-on-primary transition-colors hover:bg-primary-hover disabled:opacity-50"
+              >
+                <RotateCcw aria-hidden className="size-3.5" /> Retrieve to In stock
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => setWholeStock(p, true)}
+                  className="press-sm hit-44 inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:bg-tint disabled:opacity-50"
+                >
+                  <RotateCcw aria-hidden className="size-3.5" /> Mark in stock
+                </button>
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => {
+                    setLifecycleError(null);
+                    setLifecycle({ id: p.id, kind: 'hide' });
+                  }}
+                  className="press-sm hit-44 inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:bg-tint disabled:opacity-50"
+                >
+                  <EyeOff aria-hidden className="size-3.5" /> Hide
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={() => {
+                setLifecycleError(null);
+                setLifecycle({ id: p.id, kind: 'delete' });
+              }}
+              className="press-sm hit-44 ml-auto inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-danger transition-colors hover:bg-danger/10 disabled:opacity-50"
+            >
+              <Trash2 aria-hidden className="size-3.5" /> Delete
+            </button>
+          </div>
         ) : null}
 
         {problem ? (
@@ -1191,6 +1294,20 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
           onWhole={(inStock) => overlayRow && setWholeStock(overlayRow, inStock)}
           onVariant={(id, inStock) => overlayRow && setVariantInStock(overlayRow, id, inStock)}
           onStatus={(next) => overlayRow && setInStockStatus(overlayRow, next)}
+        />
+      ) : null}
+
+      {lifecycleRow ? (
+        <LifecycleDialog
+          kind={lifecycle?.kind ?? null}
+          name={lifecycleRow.name}
+          sku={lifecycleRow.sku_code}
+          busy={lifecycleBusy}
+          error={lifecycleError}
+          onConfirm={() => void confirmLifecycle()}
+          onClose={() => {
+            if (!lifecycleBusy) setLifecycle(null);
+          }}
         />
       ) : null}
 

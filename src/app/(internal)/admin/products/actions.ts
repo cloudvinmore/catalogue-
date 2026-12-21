@@ -246,12 +246,85 @@ export async function deleteProduct(id: string): Promise<ActionResult> {
 
   const supabase = await createClient();
   const images = await existingImages(supabase, [id]);
-  const { error } = await supabase.from('products').delete().eq('id', id);
-  if (error) return { ok: false, error: error.message };
+  const { data: gone, error } = await supabase.from('products').delete().eq('id', id).select('id');
+  if (error) {
+    // A foreign key still holding the product: never a raw Postgres message, and Hide keeps everything.
+    if (error.code === '23503') return { ok: false, error: 'This product is still referenced by other records, so it cannot be deleted. Hide it instead.' };
+    return { ok: false, error: 'The product was not deleted. Try again, or hide it instead.' };
+  }
+  // RLS answers a refused delete with zero rows, not an error.
+  if (!gone?.length) return { ok: false, error: 'The product was not deleted. It may already be gone, or you may not have access.' };
   if (images.length) await removeMedia(supabase, PRODUCT_IMAGES_BUCKET, images);
 
   refresh(id);
+  revalidateCatalogues();
   return { ok: true };
+}
+
+/** Catalogues, dealer catalogue, search and lists all read the product views: move them together. */
+function revalidateCatalogues() {
+  for (const path of ['/catalogue', '/dealer', '/dealer/catalogue', '/kiosk', '/admin/products']) revalidatePath(path);
+}
+
+const hideSchema = z.object({ id: z.string().uuid() });
+
+/**
+ * Hide a live product (zero SQL: `products.is_active = false` on a PUBLISHED row, the same switch the product form's
+ * "Show this product" box writes). Every catalogue view (staff, dealer, search, kiosk, lookbooks) already requires `is_active`.
+ * Photos, colours, specs, prices and per-colour stock stay exactly as they were, so it can come back months later.
+ */
+export async function hideProduct(input: unknown): Promise<ActionResult<{ id: string }>> {
+  const auth = await authorizePermission('manage_products');
+  if (!auth.ok) return auth;
+  const parsed = hideSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: 'Unknown product.' };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('products')
+    .update({ is_active: false })
+    .eq('id', parsed.data.id)
+    .eq('publish_status', 'PUBLISHED')
+    .select('id')
+    .maybeSingle();
+  if (error || !data) return { ok: false, error: 'The product was not hidden. Only a live product can be hidden.' };
+
+  refresh(data.id);
+  revalidateCatalogues();
+  return { ok: true, data: { id: data.id } };
+}
+
+/**
+ * Retrieve a hidden product straight to In stock: switches it back on and clears every out-of-stock mark (the whole-product
+ * availability returns to its last in-stock choice, else Ready stock; per-colour marks are removed), so it reappears ready to sell.
+ */
+export async function restoreProductToInStock(input: unknown): Promise<ActionResult<{ id: string; availability: string }>> {
+  const auth = await authorizePermission('manage_products');
+  if (!auth.ok) return auth;
+  const parsed = hideSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: 'Unknown product.' };
+
+  const supabase = await createClient();
+  const { data: row } = await supabase
+    .from('products')
+    .select('specs, publish_status')
+    .eq('id', parsed.data.id)
+    .maybeSingle();
+  if (!row || row.publish_status !== 'PUBLISHED') return { ok: false, error: 'Only a hidden live product can be retrieved.' };
+
+  const specs = (row.specs ?? {}) as Record<string, unknown>;
+  const availability = previousInStockChoice(specs);
+  const { data, error } = await supabase
+    .from('products')
+    .update({ is_active: true, specs: { ...baseSpecsWithoutStock(specs), availability } })
+    .eq('id', parsed.data.id)
+    .select('id')
+    .maybeSingle();
+  if (error || !data) return { ok: false, error: 'The product was not brought back. Try again.' };
+
+  refresh(data.id);
+  revalidateCatalogues();
+  return { ok: true, data: { id: data.id, availability } };
 }
 
 type Client = Awaited<ReturnType<typeof createClient>>;

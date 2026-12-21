@@ -11,6 +11,7 @@ import { outOfStockVariantIds } from '@/lib/specs';
 import { specsFromJson, type ProductInput } from '@/lib/validation/product';
 import { createClient } from '@/lib/supabase/server';
 import { AvailabilityCard } from '../availability-card';
+import { ProductLifecycleCard } from '../product-lifecycle-card';
 import { MediaForm } from '../media-form';
 import { UpdateRequest, type OwnRequest } from '../update-request';
 import { ProductForm } from '../product-form';
@@ -80,7 +81,7 @@ export default async function EditProductPage({
       {product.publish_status !== 'PUBLISHED' ? (
         <Alert>{PUBLISH_LABEL[product.publish_status]}: Graphics has this on their Pending list. It is not in the catalogue yet.</Alert>
       ) : !product.is_active ? (
-        <Alert tone="error">Hidden from the catalogue and search. Tick “Show this product in the catalogue” below and save to put it back.</Alert>
+        <Alert tone="error">Hidden from the catalogue and search. Use Retrieve to In stock below to put it back on sale.</Alert>
       ) : created === '1' ? (
         <Alert>
           Live in Catalogue!{' '}
@@ -118,7 +119,10 @@ export default async function EditProductPage({
             thumbUrl: v.images[0] ? (signedUrls[v.images[0]] ?? null) : null,
           }))}
       />
-      <ProductForm initial={initial} categorySuggestions={categories} signedUrls={signedUrls} status={product.publish_status} backHref={backHref} />
+      {product.publish_status === 'PUBLISHED' ? (
+        <ProductLifecycleCard productId={product.id} name={product.name} sku={product.sku_code} hidden={!product.is_active} backHref={backHref} />
+      ) : null}
+      <ProductForm key={String(product.is_active)} initial={initial} categorySuggestions={categories} signedUrls={signedUrls} status={product.publish_status} backHref={backHref} />
     </div>
   );
 }
