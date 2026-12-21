@@ -1086,3 +1086,5 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] 7 Team Jobs: Open (default range All) / Completed (default range Today), Today / Last 7 days / All pills, Open today / Open in all / Done today strip, red edge on high priority rows, `listDoneOpsTasks` (ids only, batches of 8, cap 25).
 - [x] 8 Passkey prompt removed from the staff shell (passkeys stay on `/account`).
 - [ ] Browser pass at 375 / 768 / 1280px with a Dispatch and a Receiving + Warehouse Team login, a dealer owner and a dealer team login (not run by the build session).
+
+- [x] App names pass (2026-12-21): staff **INDFURN Staff** and Team **INDFURN Team** confirmed in both manifests, layout / ops metadata and install copy (`/account` card, `/admin/devices` tablet note); `STATIC_CACHE` bumped to `indfurn-static-v6`; no manifest `id` / `start_url` / `scope` changed, Owner and Dealer untouched.

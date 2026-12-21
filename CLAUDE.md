@@ -503,7 +503,7 @@ before any SQL/RLS change. New screens: frontend-design while building, then web
 - **My assigned pickups**: `ops_my_assigned_pickups()` (open PICKUP tasks assigned to the caller: ticket, firm, place, phone, item, vehicle; no code, no amount) is listed above the scanner on `/pickup` and on Team Home (`components/ops/assigned-pickups.tsx`).
 - **Dropped connections**: a client transition that awaits a server action or an upload wraps it in `runSafeAction` (`lib/net-action.ts`), or the throw reaches the error boundary and wipes what was typed. It never retries.
 - **Error pages**: `ErrorPanel`'s "Back to Home" is the home of the app being used; `/dealer`, the dealer door, `/owner/login` and `/ops` have their own `error.tsx`.
-- Installed app names: staff **INDFURN Staff**, Team **INDFURN Team** (manifest `id`s unchanged).
+- Installed app names: staff **INDFURN Staff**, Team **INDFURN Team** (manifest `id`s unchanged). The `/account` install card reads "Install INDFURN Staff app"; `STATIC_CACHE` is `indfurn-static-v6` (2026-12-21 name pass).
 - SQL order: run 050 after 049, and again after re-running 033, 036, 046, 047 or 049. Run it on Cloud and deploy the matching code straight afterwards: older dealer screens select `pickup_token`.
 
 ## Sales own-only scope (Migration 048)

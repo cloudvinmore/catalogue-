@@ -27,7 +27,7 @@ export function DeviceAppCard({ canInstall }: { canInstall: boolean }) {
       {canInstall ? (
         <div className="mt-1 border-t border-line pt-3">
           <InstallAppButton
-            label="Install INDFURN App"
+            label="Install INDFURN Staff app"
             iosLabel="Add to Home Screen"
             caption="Open the catalogue from your home screen, full screen, without the browser bar."
             className="items-start"
