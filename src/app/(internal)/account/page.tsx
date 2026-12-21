@@ -3,10 +3,10 @@ import { KeyRound, LogOut } from 'lucide-react';
 import { requireSession } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 import { signOut } from '@/app/login/actions';
+import { DigitalIdCard } from '@/components/account/digital-id-card';
 import { InstallRow } from '@/components/account/install-row';
 import { NotificationsRow } from '@/components/account/notifications-card';
 import { PasskeyRow } from '@/components/account/passkey-row';
-import { ShowCardButton } from '@/components/account/show-card-button';
 import type { PasskeyItem } from '@/components/passkey-manager';
 import { OwnPasswordForm } from '@/components/own-password-form';
 import { SettingsDialogRow } from '@/components/ui/settings-dialog';
@@ -18,7 +18,7 @@ import { changeOwnPassword, removePasskey } from './actions';
 import { CompanyRules } from './company-rules';
 import { ProfileCard } from './profile-card';
 
-export const metadata: Metadata = { title: 'My account' };
+export const metadata: Metadata = { title: 'Settings' };
 
 export default async function AccountPage() {
   const profile = await requireSession();
@@ -39,23 +39,21 @@ export default async function AccountPage() {
   const owner = profile.role === 'super_admin';
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="page-title">{owner ? 'Account & settings' : 'My account'}</h1>
-          <p className="mt-1 text-sm text-pretty text-muted">
-            {[role, department].filter(Boolean).join(', ')}
-            {profile.employee_code ? (
-              <>
-                {' · '}
-                <span className="tabular-nums">{profile.employee_code}</span>
-              </>
-            ) : null}
-          </p>
-        </div>
-        {/* Same rule as the top-bar card sharing: people who hand out their own public card. The server refuses everyone else again. */}
-        {sharesOwnCard(profile) ? <ShowCardButton fullName={profile.full_name} detail={department ? `${role}, ${department}` : role} avatarUrl={profile.avatarUrl} /> : null}
-      </header>
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 sm:gap-6">
+      <div className="flex flex-col gap-4">
+        <h1 className="page-title">Settings</h1>
+        {/* Same rule as top-bar card sharing: only staff who hand out their own public card get Show QR. Owner never does. */}
+        <DigitalIdCard
+          fullName={profile.full_name}
+          role={role}
+          designation={profile.designation}
+          department={department}
+          organisation={own?.organisation ?? null}
+          employeeCode={profile.employee_code}
+          avatarUrl={profile.avatarUrl}
+          canShowQr={sharesOwnCard(profile)}
+        />
+      </div>
 
       <SettingsGroup title="Account & security">
         <ProfileCard

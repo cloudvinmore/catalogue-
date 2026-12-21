@@ -302,6 +302,35 @@ export type CatalogueCard = {
 
 export type CatalogueSort = 'newest' | 'name';
 
+export const CATALOGUE_ALPHA = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'] as const;
+export const CATALOGUE_LETTERS = [...CATALOGUE_ALPHA, '#'] as const;
+export type CatalogueLetter = (typeof CATALOGUE_LETTERS)[number];
+
+/** Validates a single uppercase A–Z letter (or '#' for digits/symbols); anything else returns undefined. */
+export function parseCatalogueLetter(value: unknown): CatalogueLetter | undefined {
+  if (typeof value !== 'string') return undefined;
+  const ch = value.trim().toUpperCase();
+  if (ch === '#') return '#';
+  return /^[A-Z]$/.test(ch) ? (ch as CatalogueLetter) : undefined;
+}
+
+/** Starting letter bucket for a product name ('A'–'Z', or '#' for digits/symbols). */
+export function startingLetter(name: string): CatalogueLetter | null {
+  const ch = name.trim().charAt(0).toUpperCase();
+  if (!ch) return null;
+  return ch >= 'A' && ch <= 'Z' ? (ch as CatalogueLetter) : '#';
+}
+
+/** Distinct available starting letters in canonical A–Z, # order. */
+export function collectStartingLetters(rows: readonly { name: string }[]): CatalogueLetter[] {
+  const present = new Set<CatalogueLetter>();
+  for (const row of rows) {
+    const ch = startingLetter(row.name);
+    if (ch) present.add(ch);
+  }
+  return CATALOGUE_LETTERS.filter((l) => present.has(l));
+}
+
 /** Price-free summary of one shortlisted piece, kept in sessionStorage (never holds price fields). */
 export type ShortlistItem = {
   id: string;
@@ -394,5 +423,11 @@ export type SearchColour = { variant_sku: string; color_name: string; color_hex:
 
 export type CategoryChip = { category: string; products: number };
 
-/** Catalogue link for a category. `brand` keeps an explicitly chosen catalogue (?brand=) while the category changes. */
-export const categoryHref = (c: string, brand?: string) => `/catalogue?${brand ? `brand=${brand}&` : ''}cat=${encodeURIComponent(c)}`;
+/** Catalogue link for a category. `brand` keeps an explicitly chosen catalogue (?brand=) and `sort` keeps A–Z while changing category. */
+export const categoryHref = (c: string, brand?: string, sort?: CatalogueSort) => {
+  const sp = new URLSearchParams();
+  if (brand) sp.set('brand', brand);
+  sp.set('cat', c);
+  if (sort === 'name') sp.set('sort', 'name');
+  return `/catalogue?${sp.toString()}`;
+};

@@ -67,7 +67,7 @@ export default async function DealerAppLayout({ children }: { children: React.Re
           {ready && context ? (
             <div className="flex items-center gap-1">
               {complaints ? <DealerComplaintsButton open={openCount} attention={attention} /> : null}
-              <Link href="/dealer/account" aria-label="Your account" className="press-sm -mr-0.5 grid size-11 place-items-center rounded-full">
+              <Link href="/dealer/account" aria-label="Settings" title="Settings" className="press-sm -mr-0.5 grid size-11 place-items-center rounded-full">
                 <DealerAvatar name={context.org.firm} photo={photoPath ? urls[photoPath] : null} logo={logoPath ? urls[logoPath] : null} />
               </Link>
             </div>

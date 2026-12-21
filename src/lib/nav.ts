@@ -32,7 +32,7 @@ const TEAM: NavItem = { href: '/team', label: 'Team', icon: 'staff', prefixes: [
 /** INDFURN Team (045): their app opens on /ops, and Account is a dock tab. */
 const OPS_HOME: NavItem = { href: '/ops', label: 'Home', icon: 'home', exact: true };
 const OPS_JOBS: NavItem = { href: '/ops/jobs', label: 'Jobs', icon: 'jobs', prefixes: ['/ops/jobs'] };
-const ACCOUNT: NavItem = { href: '/account', label: 'Account', icon: 'account', prefixes: ['/account'] };
+const ACCOUNT: NavItem = { href: '/account', label: 'Settings', icon: 'settings', prefixes: ['/account'] };
 /** A catalogue editor's way into the product pages (bottom bar); the owner reaches them through the Admin tab. */
 const PRODUCTS_EDITOR: NavItem = { href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products', '/admin/qr-studio'] };
 /** Graphics & Digital Marketing: their three jobs are dock tabs on every screen size. */

@@ -3,21 +3,20 @@ import { FileText, KeyRound, LogOut } from 'lucide-react';
 import { requireDealer } from '@/lib/auth/session';
 import { dealerComplaintsOpen } from '@/lib/dealer/features';
 import { legalPath } from '@/lib/dealer/legal-documents';
-import { brandNames } from '@/lib/dealer/shared';
 import { getDealerViewer } from '@/lib/dealer/viewer';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { InstallRow } from '@/components/account/install-row';
 import { NotificationsRow } from '@/components/account/notifications-card';
+import { PartnerPassCard } from '@/components/dealer/partner-pass-card';
 import { PhotoField } from '@/components/dealer/photo-field';
 import { Card, CardContent } from '@/components/ui/card';
 import { OwnPasswordForm } from '@/components/own-password-form';
 import { SettingsDialogRow } from '@/components/ui/settings-dialog';
 import { SettingsGroup, SettingsInfoRow, SettingsRow } from '@/components/ui/settings-list';
-import { monogram } from '@/lib/qr/monogram';
 import { changeDealerPassword, dealerSignOut } from '../actions';
 
-export const metadata: Metadata = { title: 'Account' };
+export const metadata: Metadata = { title: 'Settings' };
 
 const accepted = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 
@@ -34,34 +33,28 @@ export default async function DealerAccountPage() {
   const photoPath = staff ? me.avatar_url : null;
   const logoPath = org.firm_logo_path;
   const urls = await signMediaPaths(STAFF_AVATAR_BUCKET, [photoPath, logoPath].filter((p): p is string => !!p));
+  const photo = photoPath ? urls[photoPath] : null;
   const logo = logoPath ? urls[logoPath] : null;
   const where = [org.firm_address, org.firm_city].filter(Boolean).join(', ');
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
-      <h1 className="page-title reveal">Account</h1>
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 sm:gap-6">
+      <div className="flex flex-col gap-4">
+        <h1 className="page-title reveal">Settings</h1>
+        <PartnerPassCard
+          firm={org.firm}
+          dealerCode={org.dealer_code}
+          personName={me.full_name}
+          isStaff={staff}
+          photoUrl={photo}
+          logoUrl={logo}
+          visibleBrands={viewer.visibleBrands}
+        />
+      </div>
 
       {/* Read only: INDFURN sets all of it. */}
       <SettingsGroup>
-        <div className="flex items-center gap-4 px-4 py-4">
-          <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-card border border-line bg-surface">
-            {logo ? (
-              <img src={logo} alt={`${org.firm} logo`} draggable={false} className="size-full object-contain p-1.5" />
-            ) : (
-              <span aria-hidden className="font-display text-2xl font-semibold text-muted">
-                {monogram(org.firm)}
-              </span>
-            )}
-          </span>
-          <div className="min-w-0">
-            <h2 className="font-display text-[24px] leading-tight font-semibold break-words">{org.firm}</h2>
-            <p className="mt-0.5 text-[13px] text-muted">
-              Partner ID <span className="tabular-nums">{org.dealer_code}</span>
-            </p>
-          </div>
-        </div>
         {where ? <SettingsInfoRow label="Address" value={where} /> : null}
-        <SettingsInfoRow label="Brands" value={brandNames(viewer.visibleBrands) || 'None yet'} />
         {staff ? <SettingsInfoRow label="Your login" value={me.code} /> : null}
         <SettingsInfoRow label="Name" value={me.full_name} />
         <SettingsInfoRow label="Mobile" value={me.mobile ?? 'Not recorded'} />
@@ -73,7 +66,7 @@ export default async function DealerAccountPage() {
       {staff && me.photo_folder ? (
         <Card>
           <CardContent>
-            <PhotoField folder={me.photo_folder} name={me.full_name} src={photoPath ? urls[photoPath] : null} logo={logo} className="size-20 text-xl">
+            <PhotoField folder={me.photo_folder} name={me.full_name} src={photo} logo={logo} className="size-20 text-xl">
               <h2 className="text-base font-semibold">Your photo</h2>
               <p className="text-sm text-pretty text-muted">Shown at the top of this app.</p>
             </PhotoField>

@@ -7,7 +7,7 @@ import { CURRENCY_TEXT_RE, dedupeUuids, sanitizeSpecs } from '@/lib/lookbook';
 import type { LookbookProduct } from '@/lib/lookbook-shared';
 import { alternateSearch, searchFilter } from '@/lib/search-normalize';
 import { INTERNAL_SPEC_KEYS, isOutOfStock, isVariantOutOfStock, outOfStockVariantIds, stockSummary, type StockSummary } from '@/lib/specs';
-import { parseBrand } from '@/lib/catalogue-shared';
+import { collectStartingLetters, parseBrand, parseCatalogueLetter, type CatalogueLetter, type CatalogueSort } from '@/lib/catalogue-shared';
 import { cachedPool, closestIds, type FuzzyCandidate } from '@/lib/fuzzy-match';
 import type { DisplayPrice, SearchHit, Swatch } from '@/lib/catalogue-shared';
 import type { Brand } from '@/lib/types';
@@ -104,27 +104,49 @@ async function variantMatches(supabase: Awaited<ReturnType<typeof createClient>>
 }
 
 /** `offset` / `withTotal`: "Show more" reads only the next batch, and how many there are in all. */
-export type DealerQuery = { brand?: Brand | null; q?: string; category?: string; limit: number; offset?: number; withTotal?: boolean };
+export type DealerQuery = { brand?: Brand | null; q?: string; category?: string; sort?: CatalogueSort; letter?: CatalogueLetter; limit: number; offset?: number; withTotal?: boolean };
 
 /**
  * What `/dealer/catalogue` lists for its address, for the page and for "Show more". A brand outside the firm's list is dropped.
  * `scope` names the login, whether prices are on, the firm's brands and the filters: loaded batches are kept only while it stays.
  */
-export function dealerListing(viewer: DealerViewer, params: { brand?: string; q?: string; category?: string }) {
+export function dealerListing(viewer: DealerViewer, params: { brand?: string; q?: string; category?: string; sort?: string; letter?: string }) {
   const { me } = viewer.context;
   // `?brand=vesla` (the address word) or an older `?brand=WESTLA`: both name the same brand
   const wanted = parseBrand(params.brand);
   const brand = viewer.visibleBrands.find((b) => b === wanted) ?? null;
   const q = (typeof params.q === 'string' ? params.q : '').slice(0, 60).trim();
   const category = (typeof params.category === 'string' ? params.category : '').slice(0, 60);
+  const sort: CatalogueSort = params.sort === 'name' ? 'name' : 'newest';
+  const letter = sort === 'name' ? parseCatalogueLetter(params.letter) : undefined;
   const scope = createHash('sha256')
-    .update(JSON.stringify(['ref', me.code, viewer.showPrices, viewer.visibleBrands, viewer.catalogueStamp, brand, q, category]))
+    .update(JSON.stringify(['ref', me.code, viewer.showPrices, viewer.visibleBrands, viewer.catalogueStamp, brand, q, category, sort, letter ?? '']))
     .digest('base64url')
     .slice(0, 22);
-  return { brand, q, category, scope };
+  return { brand, q, category, sort, letter, scope };
 }
 
-/** Newest first. Brands outside the firm's list are absent from the view, so `brand` can only narrow. */
+/** Distinct starting letters (`dealer_products` names only, zero prices, Migration 055 rules automatic). */
+export async function dealerLetters(opts: { brand?: Brand | null; q?: string; category?: string }): Promise<CatalogueLetter[]> {
+  const supabase = await createClient();
+  const run = async (term: string) => {
+    const matches = term ? await variantMatches(supabase, term) : [];
+    let q = supabase.from('dealer_products').select('name');
+    if (opts.brand) q = q.eq('brand', opts.brand);
+    if (opts.category) q = q.contains('categories', [opts.category]);
+    if (term) q = q.or(searchFilter(term, matches.map((m) => m.product_id)));
+    const { data, error } = await q.limit(2000);
+    if (error) throw new Error(error.message);
+    return (data ?? []) as { name: string }[];
+  };
+  const term = sanitizeSearch(opts.q);
+  let rows = await run(term);
+  const alt = term && rows.length === 0 ? alternateSearch(term) : null;
+  if (alt) rows = await run(alt);
+  return collectStartingLetters(rows);
+}
+
+/** Defaults to newest first; 'name' sorts A–Z. Brands outside the firm's list are absent from the view, so `brand` can only narrow. */
 export async function listDealerCatalogue(viewer: DealerViewer, query: DealerQuery): Promise<{ cards: DealerCard[]; hasMore: boolean; total: number }> {
   const supabase = await createClient();
   const offset = query.offset ?? 0;
@@ -135,11 +157,14 @@ export async function listDealerCatalogue(viewer: DealerViewer, query: DealerQue
       let q = supabase.from('dealer_products').select(cols, options);
       if (query.brand) q = q.eq('brand', query.brand);
       if (query.category) q = q.contains('categories', [query.category]);
+      if (query.letter) q = query.letter === '#' ? q.not('name', 'imatch', '^[a-z]') : q.ilike('name', `${query.letter}%`);
       if (term) q = q.or(searchFilter(term, matches.map((m) => m.product_id)));
       return q;
     };
     // One row more than asked says whether there is more.
-    const slice = matching(columns(viewer, LIST_COLS)).order('updated_at', { ascending: false }).order('name').order('id').range(offset, offset + query.limit);
+    let slice = matching(columns(viewer, LIST_COLS));
+    if (query.sort !== 'name') slice = slice.order('updated_at', { ascending: false }).order('created_at', { ascending: false });
+    slice = slice.order('name').order('id').range(offset, offset + query.limit);
     const [{ data, error }, counted] = await Promise.all([slice, query.withTotal ? matching('id', { count: 'exact', head: true }) : null]);
     if (error || counted?.error) throw new Error((error ?? counted!.error)!.message);
     return { rows: (data ?? []) as unknown as Row[], total: counted?.count ?? null };

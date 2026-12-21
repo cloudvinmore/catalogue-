@@ -133,8 +133,8 @@ export function TopBar({
             poolFixed={customer !== null}
             tight={queues}
           />
-          {/* The portrait opens /account directly (Show my card QR and Sign out are there too). Present mode never renders this bar. */}
-          <AccountLink avatarUrl={profile.avatarUrl} fullName={profile.full_name} owner={profile.role === 'super_admin'} />
+          {/* The portrait opens Settings (/account) directly (Digital ID card, Show QR where eligible, and Sign out are there too). Present mode never renders this bar. */}
+          <AccountLink avatarUrl={profile.avatarUrl} fullName={profile.full_name} />
           <form action={signOut}>
             <button type="submit" aria-label="Sign out" title="Sign out" className="press-sm flex size-11 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-tint/70 hover:text-ink md:w-auto md:min-w-11 md:flex-col md:gap-0.5 md:px-1">
               <LogOut className="size-[18px]" strokeWidth={1.8} aria-hidden />

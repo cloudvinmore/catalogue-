@@ -3,10 +3,10 @@ import Link from '@/components/app-link';
 import { redirect } from 'next/navigation';
 import { BookOpen, PackageOpen, ScanLine, SearchX, X } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
-import { getCatalogueListing, getCategoryChips, getHeroBannerUrl, getViewer, listCatalogue, lockedBrandView, type Viewer } from '@/lib/catalogue';
+import { getCatalogueLetters, getCatalogueListing, getCategoryChips, getHeroBannerUrl, getViewer, listCatalogue, lockedBrandView, type Viewer } from '@/lib/catalogue';
 import { canAccess } from '@/lib/auth/permissions';
 import { canOpen } from '@/lib/nav';
-import { BRAND_SWITCH_ITEMS, BRAND_VIEW_LABEL, brandsForView, themeForView, type BrandView } from '@/lib/catalogue-shared';
+import { BRAND_SWITCH_ITEMS, BRAND_VIEW_LABEL, CATALOGUE_ALPHA, brandsForView, themeForView, type BrandView, type CatalogueLetter } from '@/lib/catalogue-shared';
 import { RecentlyViewed } from '@/components/recently-viewed';
 import { CATALOGUE_MAX_FIRST, CATALOGUE_PAGE, firstBatchSize } from '@/lib/load-more';
 import { BrandLockBadge } from '@/components/brand-lock-badge';
@@ -15,6 +15,7 @@ import { BrandThemeSync } from '@/components/brand-theme-sync';
 import { CatalogueChooser, type ChooserPreview } from '@/components/catalogue-chooser';
 import { CatalogueGrid } from '@/components/catalogue-grid';
 import { CategoryChipRow } from '@/components/category-chips';
+import { LetterJumpStrip } from '@/components/letter-jump-strip';
 import { PillLinks } from '@/components/pill-links';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
 import { buttonVariants } from '@/components/ui/button';
@@ -23,7 +24,7 @@ import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
 export const metadata: Metadata = { title: 'Catalogue' };
 export const dynamic = 'force-dynamic';
 
-type Search = { brand?: string; q?: string; cat?: string; show?: string; sort?: string };
+type Search = { brand?: string; q?: string; cat?: string; show?: string; sort?: string; letter?: string };
 
 const CHOOSER_VIEWS = ['WESTLA', 'WONDERWOOD', 'GENERAL'] as const satisfies readonly BrandView[];
 
@@ -71,19 +72,20 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
   // and a ?brand= in the address is dropped (a redirect), so the URL never claims another brand than the one on screen.
   if (lockedBrandView(viewer) && sp.brand) {
     const keep = new URLSearchParams();
-    for (const [k, v] of Object.entries({ q: sp.q, cat: sp.cat, show: sp.show, sort: sp.sort })) if (v) keep.set(k, v);
+    for (const [k, v] of Object.entries({ q: sp.q, cat: sp.cat, show: sp.show, sort: sp.sort, letter: sp.letter })) if (v) keep.set(k, v);
     const rest = keep.toString();
     redirect(rest ? `/catalogue?${rest}` : '/catalogue');
   }
   // Which pool this address lists, and under what name "Show more" appends to it (the same rule the server action uses).
-  const { view, listView, locked, choosing, q, category: cat, sort, scope } = await getCatalogueListing(viewer, { brand: sp.brand, q: sp.q, category: sp.cat, sort: sp.sort });
+  const { view, listView, locked, choosing, q, category: cat, sort, letter, scope } = await getCatalogueListing(viewer, { brand: sp.brand, q: sp.q, category: sp.cat, sort: sp.sort, letter: sp.letter });
   const presenting = viewer.present !== null;
   const split = !locked;
-  const [{ cards, hasMore, total }, categories, previews] = await Promise.all([
+  const [{ cards, hasMore, total }, categories, previews, availableLetters] = await Promise.all([
     // `?show=` is what an earlier "Show more" reached: a reload (or a Back the router could not serve itself) draws that far.
-    listCatalogue(viewer, { view: listView, q, category: cat, limit: firstBatchSize(sp.show, CATALOGUE_PAGE, CATALOGUE_MAX_FIRST), sort, withTotal: true }),
+    listCatalogue(viewer, { view: listView, q, category: cat, limit: firstBatchSize(sp.show, CATALOGUE_PAGE, CATALOGUE_MAX_FIRST), sort, letter, withTotal: true }),
     getCategoryChips(listView),
     choosing ? chooserPreviews(viewer) : null,
+    sort === 'name' ? getCatalogueLetters(viewer, { view: listView, q, category: cat }) : ([] as CatalogueLetter[]),
   ]);
   const showPriceToggle = Boolean(!presenting && viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
   const showVisitHint = Boolean(!presenting && !viewer.customer && canOpen(viewer.profile, '/customers/new'));
@@ -92,10 +94,13 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
 
   const href = (patch: Partial<Search>) => {
     const next = new URLSearchParams();
-    const merged = { brand: locked ? undefined : (listView as string), q, cat, sort: sort === 'name' ? sort : undefined, ...patch };
+    const merged = { brand: locked ? undefined : (listView as string), q, cat, sort: sort === 'name' ? sort : undefined, letter, ...patch };
     for (const [k, v] of Object.entries(merged)) if (v) next.set(k, String(v));
     return `/catalogue?${next.toString()}`;
   };
+  const letterSet = new Set(availableLetters);
+  const stripLetters: CatalogueLetter[] = letterSet.has('#') || letter === '#' ? [...CATALOGUE_ALPHA, '#'] : [...CATALOGUE_ALPHA];
+  const showLetterStrip = sort === 'name' && (availableLetters.length > 0 || Boolean(letter));
 
   return (
     <div className="flex flex-col gap-6">
@@ -145,41 +150,53 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
         <CatalogueChooser current={view} previews={previews} />
       ) : (
         <div className="flex flex-col gap-2">
-          <BrandSwitcher current={listView} items={BRAND_SWITCH_ITEMS.map((v) => ({ view: v.view, label: BRAND_VIEW_LABEL[v.view], href: href({ brand: v.view }), dot: v.dot }))} />
+          <BrandSwitcher current={listView} items={BRAND_SWITCH_ITEMS.map((v) => ({ view: v.view, label: BRAND_VIEW_LABEL[v.view], href: href({ brand: v.view, letter: undefined, show: undefined }), dot: v.dot }))} />
           <BrandNote view={listView} />
         </div>
       )}
 
-      {categories.length ? <CategoryChipRow categories={categories} active={cat} brand={split && sp.brand ? view : undefined} /> : null}
+      {categories.length ? <CategoryChipRow categories={categories} active={cat} brand={split && sp.brand ? view : undefined} sort={sort === 'name' ? 'name' : undefined} /> : null}
 
-      <PillLinks
-        variant="segmented"
-        label="Order of products"
-        layoutId="catalogue-sort"
-        current={sort}
-        items={[
-          { key: 'newest', label: 'Recently updated', href: href({ sort: 'newest' }) },
-          { key: 'name', label: 'A to Z', href: href({ sort: 'name' }) },
-        ]}
-      />
+      <div className="flex flex-col gap-3">
+        <PillLinks
+          variant="segmented"
+          label="Order of products"
+          layoutId="catalogue-sort"
+          current={sort}
+          items={[
+            { key: 'newest', label: 'Recent', href: href({ sort: 'newest', letter: undefined, show: undefined }) },
+            { key: 'name', label: 'A–Z', href: href({ sort: 'name', show: undefined }) },
+          ]}
+        />
+        {showLetterStrip ? (
+          <LetterJumpStrip
+            layoutId="catalogue-letter"
+            active={letter ?? ''}
+            items={[
+              { key: '', label: 'All', href: href({ letter: undefined, show: undefined }), disabled: false },
+              ...stripLetters.map((l) => ({ key: l, label: l, href: href({ letter: l, show: undefined }), disabled: !letterSet.has(l) })),
+            ]}
+          />
+        ) : null}
+      </div>
 
       {q || cat ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {q ? (
-            <Link href={href({ q: undefined })} className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface py-1.5 pr-2.5 pl-3.5 text-xs font-medium transition-colors hover:border-ink">
+            <Link href={href({ q: undefined, show: undefined })} className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface py-1.5 pr-2.5 pl-3.5 text-xs font-medium transition-colors hover:border-ink">
               “{q}” <X className="size-3.5" aria-label="Clear search" />
             </Link>
           ) : null}
           {cat ? (
-            <Link href={href({ cat: undefined })} className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface py-1.5 pr-2.5 pl-3.5 text-xs font-medium transition-colors hover:border-ink">
+            <Link href={href({ cat: undefined, show: undefined })} className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface py-1.5 pr-2.5 pl-3.5 text-xs font-medium transition-colors hover:border-ink">
               {cat} <X className="size-3.5" aria-label="Clear category" />
             </Link>
           ) : null}
         </div>
       ) : null}
 
-      {/* Not on a screen facing a customer, and not in the way of a search or a category. */}
-      {presenting || q || cat ? null : (
+      {/* Not on a screen facing a customer, and not in the way of a search, category or letter jump. */}
+      {presenting || q || cat || letter ? null : (
         <RecentlyViewed userId={viewer.profile.id} scope="staff" brands={brandsForView(listView)} photos={Object.fromEntries(cards.flatMap((c) => (c.heroUrl ? [[c.id, c.heroUrl]] : [])))} />
       )}
 
@@ -227,6 +244,18 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
           >
             The category has no active products in the brands shown here.
           </EmptyState>
+        ) : letter ? (
+          <EmptyState
+            icon={<SearchX />}
+            title={`No products starting with “${letter}”.`}
+            actions={
+              <Link href={href({ letter: undefined, show: undefined })} className={buttonVariants()}>
+                Show all letters
+              </Link>
+            }
+          >
+            Choose another letter from the strip above, or switch back to all letters.
+          </EmptyState>
         ) : (
           <EmptyState
             icon={<PackageOpen />}
@@ -249,7 +278,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
           cards={cards}
           total={total}
           hasMore={hasMore}
-          params={{ brandParam: sp.brand?.slice(0, 40), q, category: cat, sort: sp.sort ? sort : undefined }}
+          params={{ brandParam: sp.brand?.slice(0, 40), q, category: cat, sort: sp.sort ? sort : undefined, letter }}
           showBrand={listView === 'BOTH'}
         />
       )}

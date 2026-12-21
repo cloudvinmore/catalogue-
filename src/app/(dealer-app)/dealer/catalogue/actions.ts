@@ -1,6 +1,7 @@
 'use server';
 
 import { z } from 'zod';
+import { CATALOGUE_LETTERS } from '@/lib/catalogue-shared';
 import { dealerListing, listDealerCatalogue, type DealerCard } from '@/lib/dealer/catalogue';
 import { authorizeDealerViewer } from '@/lib/dealer/viewer';
 import { DEALER_PAGE, type NextBatch } from '@/lib/load-more';
@@ -14,6 +15,8 @@ const input = z.object({
   brand: z.string().max(40).optional(),
   q: z.string().max(200).optional(),
   category: z.string().max(200).optional(),
+  sort: z.enum(['newest', 'name']).optional(),
+  letter: z.enum(CATALOGUE_LETTERS).optional(),
 });
 
 /** "Show more": the next slice of this dealer's own catalogue, read like the page reads it. */
@@ -24,8 +27,8 @@ export async function loadMoreDealerProducts(raw: z.input<typeof input>): Promis
   if (!parsed.success) return { ok: false, error: 'Could not load more products. Reload the page.' };
   const { offset, limit, ...params } = parsed.data;
 
-  const { brand, q, category, scope } = dealerListing(auth.viewer, params);
-  const { cards, hasMore, total } = await listDealerCatalogue(auth.viewer, { brand, q, category: category || undefined, limit, offset, withTotal: true });
+  const { brand, q, category, sort, letter, scope } = dealerListing(auth.viewer, params);
+  const { cards, hasMore, total } = await listDealerCatalogue(auth.viewer, { brand, q, category: category || undefined, sort, letter, limit, offset, withTotal: true });
   return { ok: true, scope, items: cards, hasMore, total };
 }
 

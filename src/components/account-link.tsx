@@ -6,18 +6,17 @@ import { Avatar } from '@/components/avatar';
 import { cn } from '@/lib/utils';
 
 /**
- * The signed-in person's round portrait, one tap to /account (role, department, Staff ID, Show my card QR, password, passkeys,
- * notifications, this device, Sign out). It replaced the old avatar dropdown (2026-12-19): Account is this link, Lock now is its
- * own top-bar button, and "Show my card QR" and Sign out live on /account.
+ * The signed-in person's round portrait, one tap to Settings (/account: Digital ID card, Show QR where eligible, password,
+ * passkeys, notifications, install, owner company rules, Sign out).
  */
-export function AccountLink({ fullName, avatarUrl, owner = false }: { fullName: string; avatarUrl: string | null; owner?: boolean }) {
+export function AccountLink({ fullName, avatarUrl }: { fullName: string; avatarUrl: string | null }) {
   const onAccount = usePathname() === '/account';
   return (
     <Link
       href="/account"
-      aria-label={owner ? 'Account & settings' : 'My account'}
+      aria-label="Settings"
       aria-current={onAccount ? 'page' : undefined}
-      title={`${owner ? 'Account & settings' : 'My account'}, ${fullName}`}
+      title={`Settings, ${fullName}`}
       className="group press flex size-11 shrink-0 items-center justify-center rounded-full"
     >
       <Avatar

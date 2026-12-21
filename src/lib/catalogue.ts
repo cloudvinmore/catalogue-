@@ -26,11 +26,14 @@ import {
   MAX_HERO_SLIDES,
   PRICE_MODE_COOKIE,
   brandsForView,
+  collectStartingLetters,
   normalizeHeroBanners,
   parseBrandView,
+  parseCatalogueLetter,
   recencyLabel,
   type BrandView,
   type CatalogueCard,
+  type CatalogueLetter,
   type CatalogueSort,
   type CategoryChip,
   type CompareProduct,
@@ -148,22 +151,23 @@ export async function getBrandView(param?: string): Promise<BrandView> {
  * the person, their price access, the pool, the visit, Present mode and the filters. The grid keeps its loaded batches only
  * while it stays the same.
  */
-export async function getCatalogueListing(viewer: Viewer, params: { brand?: string; q?: string; category?: string; sort?: string }) {
+export async function getCatalogueListing(viewer: Viewer, params: { brand?: string; q?: string; category?: string; sort?: string; letter?: string }) {
   const view = await brandViewFor(viewer, params.brand);
   const locked = lockedBrandView(viewer);
   const q = params.q?.trim().slice(0, 60) || undefined;
   const category = params.category?.trim().slice(0, 60) || undefined;
   const sort: CatalogueSort = params.sort === 'name' ? 'name' : 'newest';
+  const letter = sort === 'name' ? parseCatalogueLetter(params.letter) : undefined;
   // Quick-reference mode: nobody is being presented to and no catalogue was picked or searched yet, so ask which one to browse.
-  const choosing = !locked && !params.brand && !params.sort && !q && !category;
+  const choosing = !locked && !params.brand && !params.sort && !q && !category && !letter;
   // A search, the list under the chooser or "View all" must not hide new stock behind a remembered brand: all brands
   // unless one is in the address. Never while locked: the locked catalogue is the only one there.
-  const listView: BrandView = !locked && !params.brand && (q || choosing || params.sort) ? 'BOTH' : view;
+  const listView: BrandView = !locked && !params.brand && (q || choosing || params.sort || letter) ? 'BOTH' : view;
   const scope = createHash('sha256')
-    .update(JSON.stringify(['availability', viewer.profile.id, payloadAccess(viewer), listView, locked, viewer.customer?.visitId ?? null, viewer.present !== null, q ?? '', category ?? '', sort]))
+    .update(JSON.stringify(['availability', viewer.profile.id, payloadAccess(viewer), listView, locked, viewer.customer?.visitId ?? null, viewer.present !== null, q ?? '', category ?? '', sort, letter ?? '']))
     .digest('base64url')
     .slice(0, 22);
-  return { view, listView, locked, choosing, q, category, sort, scope };
+  return { view, listView, locked, choosing, q, category, sort, letter, scope };
 }
 
 const CARD_COLS = 'id, sku_code, name, brand, sub_brand, created_at, updated_at, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants';
@@ -212,6 +216,26 @@ export const getCategoryChips = cache(async (askedView?: BrandView): Promise<Cat
   return ((data ?? []) as { category: string; products: number }[]).map((r) => ({ category: r.category, products: Number(r.products) }));
 });
 
+/** Distinct starting letters (price-free `products_public` names only) for the active brand/category/search scope. */
+export async function getCatalogueLetters(viewer: Viewer, opts: { view: BrandView; q?: string; category?: string }): Promise<CatalogueLetter[]> {
+  const supabase = await createClient();
+  const view = lockedBrandView(viewer) ?? opts.view;
+  const run = async (term: string) => {
+    const matches = term ? await variantMatches(supabase, term) : [];
+    let q = supabase.from('products_public').select('name').in('brand', brandsForView(view));
+    if (opts.category) q = q.contains('categories', [opts.category]);
+    if (term) q = q.or(searchFilter(term, matches.map((m) => m.product_id)));
+    const { data, error } = await q.limit(2000);
+    if (error) throw new Error(error.message);
+    return (data ?? []) as { name: string }[];
+  };
+  const term = sanitizeSearch(opts.q);
+  let rows = await run(term);
+  const alt = term && rows.length === 0 ? alternateSearch(term) : null;
+  if (alt) rows = await run(alt);
+  return collectStartingLetters(rows);
+}
+
 /** `sort` defaults to newest first (added or changed most recently), so new stock is seen; 'name' is A to Z. */
 export type CatalogueQuery = {
   view: BrandView;
@@ -219,6 +243,8 @@ export type CatalogueQuery = {
   category?: string;
   limit: number;
   sort?: CatalogueSort;
+  /** Validated single uppercase A–Z letter (or '#' for digits/symbols), honoured for server-side prefix filtering. */
+  letter?: CatalogueLetter;
   /** Rows to skip: "Show more" reads only the next batch. */
   offset?: number;
   /** Count every match too. Without it `total` is only what was read up to here. */
@@ -242,6 +268,7 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
       // The views already hold only published rows (018); the base table also holds products still waiting on /pending.
       if (source === 'products') q = q.eq('publish_status', 'PUBLISHED');
       if (query.category) q = q.contains('categories', [query.category]);
+      if (query.letter) q = query.letter === '#' ? q.not('name', 'imatch', '^[a-z]') : q.ilike('name', `${query.letter}%`);
       if (term) q = q.or(searchFilter(term, matches.map((m) => m.product_id)));
       return q;
     };
