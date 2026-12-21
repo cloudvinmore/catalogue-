@@ -101,6 +101,44 @@ export async function saveHeroBanner(view: unknown, slide: unknown): Promise<Act
   return { ok: true };
 }
 
+/**
+ * Swaps one image slide for its re-framed copy (the banner studio's Edit): same place in the order, the new file's size, the focal
+ * point back in the middle (the framing was just chosen in the studio). Images only: a video keeps its focal pin. The old file is
+ * deleted only after the new list is written; on any refusal the new upload is deleted instead, so nothing is left orphaned.
+ */
+export async function replaceHeroBannerSlide(view: unknown, oldPath: unknown, slide: unknown): Promise<ActionResult> {
+  const auth = await authorizePermission(MEDIA_ACCESS);
+  if (!auth.ok) return auth;
+  const v = viewSchema.safeParse(view);
+  if (!v.success) return { ok: false, error: 'Unknown banner.' };
+  const parsed = heroSlideSchema.safeParse(slide);
+  const supabase = await createClient();
+  if (!parsed.success || parsed.data.kind === 'video' || !validPathFor(v.data, parsed.data.path) || !validPathFor(v.data, oldPath) || parsed.data.path === oldPath) {
+    if (parsed.success && validPathFor(v.data, parsed.data.path) && parsed.data.kind !== 'video') await removeSlideFiles(supabase, [parsed.data]);
+    return { ok: false, error: 'That photo is not valid. Try again.' };
+  }
+  const meta: HeroSlideMeta = { ...parsed.data, fx: 50, fy: 50 };
+
+  const banners = await currentBanners(supabase);
+  const at = banners[v.data].findIndex((s) => s.path === oldPath);
+  if (at < 0 || banners[v.data][at].kind === 'video') {
+    await removeSlideFiles(supabase, [meta]);
+    return { ok: false, error: 'That slide is no longer there. Reload the page.' };
+  }
+  const old = banners[v.data][at];
+  const slides = banners[v.data].map((s, i) => (i === at ? meta : s));
+  const { error } = await writeBanners(supabase, { ...banners, [v.data]: slides });
+  if (error) {
+    await removeSlideFiles(supabase, [meta]);
+    return { ok: false, error: error.message };
+  }
+
+  await removeSlideFiles(supabase, [old]);
+  revalidatePath('/admin/products/banners');
+  revalidatePath('/');
+  return { ok: true };
+}
+
 /** Updates slide ordering for a single catalogue view without changing stored files. */
 export async function reorderHeroBanners(view: unknown, orderedPaths: unknown): Promise<ActionResult> {
   const auth = await authorizePermission(MEDIA_ACCESS);

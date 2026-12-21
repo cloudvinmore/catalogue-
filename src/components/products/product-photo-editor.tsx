@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Check, Crop, Crosshair, Eye, FlipHorizontal2, FlipVertical2, Loader2, RotateCcw, RotateCw, SlidersHorizontal, Sparkles, Undo2, X } from 'lucide-react';
+import { Check, Crop, Crosshair, Eye, FlipHorizontal2, FlipVertical2, Grid3x3, Loader2, RotateCcw, RotateCw, SlidersHorizontal, Sparkles, Undo2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -12,6 +12,7 @@ import {
   CONTRAST,
   FRAMES,
   INSET_MAX,
+  PRODUCT_ASPECTS,
   SATURATION,
   STRAIGHTEN_MAX,
   ZOOM_MAX,
@@ -22,6 +23,7 @@ import {
   defaultEdit,
   drawEdit,
   hasAdjustments,
+  isBannerAspect,
   mismatchNote,
   panEdit,
   reframeEdit,
@@ -36,7 +38,9 @@ import {
 } from '@/lib/images/photo-edit';
 
 /*
- * Product photo studio: frame a product photo to the catalogue tile (1:1, or 4:5) before it is stored.
+ * Photo studio: frame a product photo to the catalogue tile (1:1, or 4:5) before it is stored, or (with `aspects` = the banner
+ * frames) a Home banner to 16:9 or the desktop cinema stage. Guides (banners) draw thirds and what the desktop stage keeps; they
+ * are an overlay on the stage and never reach the exported file.
  * Fill crops edge to edge; Fit keeps the whole piece on a studio backdrop. Rotate, flip, straighten, brightness, contrast, saturation.
  * Drag (mouse or finger), pinch or scroll to zoom. A queue handles several files at once ("Photo 2 of 4").
  * The preview is the export: both draw through `drawEdit` (lib/images/photo-edit.ts), so there is no second set of maths.
@@ -51,6 +55,14 @@ const ZOOM_STEP = 0.1;
 export type ProductPhotoEditorProps = {
   /** The pictures to frame, in order. The parent mounts the editor when it has some and unmounts it on complete / cancel. */
   files: File[];
+  /** The frames offered, the first is the default. Products: square and 4:5 (the default); Home banners: `BANNER_ASPECTS`. */
+  aspects?: readonly Aspect[];
+  /** Dialog title. Default "Photo studio". */
+  title?: string;
+  /** The line under the title while `replacing`. Default: the product form's ("Replaces in the form · Save to keep it"). */
+  replaceNote?: string;
+  /** Show the Guides switch (thirds and the desktop crop band), on by default when given. Banners. */
+  guides?: boolean;
   /** Editing one saved photo: no Skip, no Use original, and the last button reads "Apply & replace". */
   replacing?: boolean;
   /** The finished files, in order. A skipped photo is left out; a bypassed one is the original File. */
@@ -58,7 +70,7 @@ export type ProductPhotoEditorProps = {
   onCancel: () => void;
 };
 
-export function ProductPhotoEditor({ files, replacing = false, onComplete, onCancel }: ProductPhotoEditorProps) {
+export function ProductPhotoEditor({ files, aspects = PRODUCT_ASPECTS, title = 'Photo studio', replaceNote = 'Replaces in the form · Save to keep it', guides = false, replacing = false, onComplete, onCancel }: ProductPhotoEditorProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [index, setIndex] = useState(0);
@@ -103,7 +115,23 @@ export function ProductPhotoEditor({ files, replacing = false, onComplete, onCan
       // A floating card on every screen (the dimmed, blurred form stays visible around it), larger from `lg`. The backdrop is the shared one.
       className="modal-dialog fixed inset-0 m-auto h-[calc(100dvh-1.25rem)] max-h-none w-[calc(100%-1.25rem)] max-w-none overflow-hidden rounded-panel border border-line bg-surface p-0 text-left text-ink shadow-modal lg:h-[min(50rem,calc(100dvh-3rem))] lg:w-[min(72rem,calc(100vw-3rem))] lg:rounded-gallery"
     >
-      <Studio key={`${index}:${file.name}:${file.size}:${file.lastModified}`} file={file} titleId={titleId} position={index + 1} total={files.length} replacing={replacing} onApply={advance} onBypass={() => advance(file)} onSkip={() => advance(null)} onCancel={onCancel} onBusyChange={reportBusy} />
+      <Studio
+        key={`${index}:${file.name}:${file.size}:${file.lastModified}`}
+        file={file}
+        titleId={titleId}
+        position={index + 1}
+        total={files.length}
+        replacing={replacing}
+        aspects={aspects}
+        title={title}
+        replaceNote={replaceNote}
+        guides={guides}
+        onApply={advance}
+        onBypass={() => advance(file)}
+        onSkip={() => advance(null)}
+        onCancel={onCancel}
+        onBusyChange={reportBusy}
+      />
     </dialog>
   );
 }
@@ -181,6 +209,10 @@ function Studio({
   position,
   total,
   replacing,
+  aspects,
+  title,
+  replaceNote,
+  guides,
   onApply,
   onBypass,
   onSkip,
@@ -192,6 +224,10 @@ function Studio({
   position: number;
   total: number;
   replacing: boolean;
+  aspects: readonly Aspect[];
+  title: string;
+  replaceNote: string;
+  guides: boolean;
   onApply: (edited: File) => void;
   onBypass: () => void;
   onSkip: () => void;
@@ -201,7 +237,8 @@ function Studio({
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const loaded = useRef<Loaded | null>(null);
-  const editRef = useRef<PhotoEdit>(defaultEdit('square'));
+  const editRef = useRef<PhotoEdit>(defaultEdit(aspects[0]));
+  const [showGuides, setShowGuides] = useState(guides);
   const pointers = useRef(new Map<number, Point>());
   const gesture = useRef<{ edit: PhotoEdit; pts: Point[] } | null>(null);
   const [load, setLoad] = useState<Load>({ status: 'loading' });
@@ -389,19 +426,19 @@ function Studio({
   const last = position === total;
   const multi = total > 1;
   const set = (patch: Partial<PhotoEdit>) => update((v, d) => clampEdit({ ...v, ...patch }, d));
-  const resetAll = () => commit(defaultEdit('square'));
-  const touched = ready && JSON.stringify(edit) !== JSON.stringify(defaultEdit('square'));
+  const resetAll = () => commit(defaultEdit(aspects[0]));
+  const touched = ready && JSON.stringify(edit) !== JSON.stringify(defaultEdit(aspects[0]));
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex items-center gap-2 border-b border-line px-4 py-2">
         <div className="min-w-0 flex-1">
           <h2 id={titleId} className="font-display text-lg leading-tight font-bold tracking-[-0.02em]">
-            Photo studio
+            {title}
           </h2>
           <p className="truncate text-xs text-muted tabular-nums" aria-live="polite">
             {multi ? `Photo ${position} of ${total} · ` : ''}
-            {replacing ? 'Replaces in the form · Save to keep it · ' : ''}
+            {replacing ? `${replaceNote} · ` : ''}
             {file.name}
           </p>
         </div>
@@ -426,6 +463,20 @@ function Studio({
           <Eye aria-hidden />
           <span className="sr-only sm:not-sr-only">Hold to compare</span>
         </Button>
+        {guides ? (
+          <Button
+            variant="ghost"
+            disabled={!ready}
+            aria-pressed={showGuides}
+            aria-label="Guides"
+            title="Guides: thirds and what the desktop stage keeps"
+            onClick={() => setShowGuides((v) => !v)}
+            className={cn('min-w-11 px-3 sm:px-4', showGuides && 'bg-tint text-ink')}
+          >
+            <Grid3x3 aria-hidden />
+            <span className="sr-only sm:not-sr-only">Guides</span>
+          </Button>
+        ) : null}
         <Button variant="ghost" disabled={!touched || busy} aria-label="Reset all changes" title="Reset all changes" onClick={resetAll} className="min-w-11 px-3 sm:px-4">
           <Undo2 aria-hidden />
           <span className="sr-only sm:not-sr-only">Reset all</span>
@@ -464,7 +515,8 @@ function Studio({
                   <Loader2 className="size-6 animate-spin" aria-label="Opening the photo" />
                 </span>
               )}
-              <Thirds show={dragging && !compare} />
+              <Thirds show={(dragging || showGuides) && !compare} />
+              {showGuides && !compare && ready ? <BannerGuides aspect={edit.aspect} /> : null}
               {compare ? <span className="pointer-events-none absolute top-2 left-2 rounded-tag bg-scrim/70 px-2 py-1 text-xs font-semibold text-on-scrim">Original</span> : null}
             </div>
           )}
@@ -491,7 +543,7 @@ function Studio({
 
           <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
             {tab === 'crop' ? (
-              <CropPanel edit={edit} edge={ready ? load.edge : BACKDROP_HEX.white} disabled={!ready} onReframe={(patch) => update((v, d) => reframeEdit(v, d, patch))} onBackdrop={(backdrop) => set({ backdrop })} onZoom={(z) => update((v, d) => zoomEdit(v, d, z))} onInset={(i) => set({ inset: i })} onCentre={() => update(centreEdit)} />
+              <CropPanel aspects={aspects} edit={edit} edge={ready ? load.edge : BACKDROP_HEX.white} disabled={!ready} onReframe={(patch) => update((v, d) => reframeEdit(v, d, patch))} onBackdrop={(backdrop) => set({ backdrop })} onZoom={(z) => update((v, d) => zoomEdit(v, d, z))} onInset={(i) => set({ inset: i })} onCentre={() => update(centreEdit)} />
             ) : tab === 'turn' ? (
               <TurnPanel edit={edit} disabled={!ready} onTurn={(by) => update((v, d) => turnEdit(v, d, by))} onFlip={(axis) => set(axis === 'h' ? { flipH: !editRef.current.flipH } : { flipV: !editRef.current.flipV })} onStraighten={(deg) => set({ straighten: deg })} />
             ) : (
@@ -536,6 +588,35 @@ function Thirds({ show }: { show: boolean }) {
       <path d={lines} fill="none" stroke="#000" strokeOpacity={0.25} strokeWidth={2} {...line} />
       <path d={lines} fill="none" stroke="#fff" strokeOpacity={0.6} strokeWidth={1} {...line} />
     </svg>
+  );
+}
+
+/** Shape of the desktop Home stage (the 1440 x 900 screen: 1344 x 594), the only size that crops a banner (below 1280px it is shown whole). */
+const DESKTOP_STAGE = 1344 / 594;
+
+/**
+ * Banner guides, over the stage only (never exported): on a 16:9 banner the band the desktop stage keeps when the focal point is in
+ * the middle (it can be moved afterwards with the pin); phones and tablets show the whole banner, with their dots, Explore and bar
+ * outside the picture. A cinema banner is the desktop stage's own shape, so nothing is cut there.
+ */
+function BannerGuides({ aspect }: { aspect: Aspect }) {
+  if (!isBannerAspect(aspect)) return null;
+  const f = FRAMES[aspect];
+  const keep = Math.min(1, f.w / f.h / DESKTOP_STAGE);
+  const cut = ((1 - keep) / 2) * 100;
+  return (
+    <span aria-hidden className="pointer-events-none absolute inset-0">
+      {cut > 0.5 ? (
+        <>
+          <span className="absolute inset-x-0 top-0 bg-scrim/45" style={{ height: `${cut}%` }} />
+          <span className="absolute inset-x-0 bottom-0 bg-scrim/45" style={{ height: `${cut}%` }} />
+          <span className="absolute inset-x-0 border-y border-dashed border-on-scrim/80" style={{ top: `${cut}%`, bottom: `${cut}%` }} />
+        </>
+      ) : null}
+      <span className="absolute top-2 left-2 rounded-tag bg-scrim/70 px-2 py-1 text-[11px] font-semibold text-on-scrim">
+        {cut > 0.5 ? 'Desktop shows the band' : 'Fills the desktop stage'}
+      </span>
+    </span>
   );
 }
 
@@ -600,7 +681,14 @@ function Slider({ label, value, min, max, step = 1, format, onChange, disabled }
 
 const pct = (v: number) => `${Math.round(v)}%`;
 
-function CropPanel({ edit, edge, disabled, onReframe, onBackdrop, onZoom, onInset, onCentre }: { edit: PhotoEdit; edge: string; disabled: boolean; onReframe: (patch: Partial<Pick<PhotoEdit, 'aspect' | 'mode'>>) => void; onBackdrop: (b: BackdropKind) => void; onZoom: (z: number) => void; onInset: (i: number) => void; onCentre: () => void }) {
+const ASPECT_OPTION: Record<Aspect, { label: string; hint: string }> = {
+  square: { label: '1:1 Square', hint: 'Recommended' },
+  portrait: { label: '4:5 Portrait', hint: 'Tall pieces' },
+  banner: { label: '16:9 Banner', hint: 'Recommended' },
+  cinema: { label: 'Cinema', hint: 'Desktop stage' },
+};
+
+function CropPanel({ aspects, edit, edge, disabled, onReframe, onBackdrop, onZoom, onInset, onCentre }: { aspects: readonly Aspect[]; edit: PhotoEdit; edge: string; disabled: boolean; onReframe: (patch: Partial<Pick<PhotoEdit, 'aspect' | 'mode'>>) => void; onBackdrop: (b: BackdropKind) => void; onZoom: (z: number) => void; onInset: (i: number) => void; onCentre: () => void }) {
   const chips: { id: BackdropKind; label: string; colour: string }[] = [
     { id: 'white', label: 'Pure white', colour: BACKDROP_HEX.white },
     { id: 'stone', label: 'Studio stone', colour: BACKDROP_HEX.stone },
@@ -613,10 +701,7 @@ function CropPanel({ edit, edge, disabled, onReframe, onBackdrop, onZoom, onInse
         value={edit.aspect}
         disabled={disabled}
         onChange={(aspect) => onReframe({ aspect })}
-        options={[
-          { id: 'square', label: '1:1 Square', hint: 'Recommended' },
-          { id: 'portrait', label: '4:5 Portrait', hint: 'Tall pieces' },
-        ]}
+        options={aspects.map((a) => ({ id: a, ...ASPECT_OPTION[a] }))}
       />
       <Segmented<FitMode>
         label="Fill or fit"

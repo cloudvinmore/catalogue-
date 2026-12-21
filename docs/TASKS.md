@@ -1207,3 +1207,11 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] `npm run typecheck`, `npm run lint`, `npm run build`.
 - [ ] Not verified: a signed-in look at both catalogues at 375 / 768 / 1280px (no session in the preview pane); the colour and in-stock filters and the price orders against Cloud data (PostgREST `cs` / `ilike` / ordering by `dp_price`, `mrp_price`, `price`); a dealer with Hide prices on and a `NO_PRICE` firm (no Price entries in Order).
 
+## Home banner studio, Phase 3 of the UX plan (2026-12-21, zero SQL, zero new deps)
+- [x] `photo-edit.ts`: `banner` (2400 x 1350) and `cinema` (2400 x 1061) frames, `BANNER_ASPECTS` / `PRODUCT_ASPECTS`; the banner note compares with the frame's own shape (products keep their rule). `scripts/check-photo-edit.ts`: 9,474 checks pass (corner test over all four frames, banner sizes, notes, export size, reframing).
+- [x] `ProductPhotoEditor` generic (`aspects`, `title`, `replaceNote`, `guides`); Guides overlay (thirds + desktop band), never exported. Product photo flows unchanged.
+- [x] Banner manager: photos open the studio before upload (videos go straight up); Edit re-frames a saved photo slide in place through the new `replaceHeroBannerSlide`; filmstrip with an Add tile; one action row; Slide speed row + dialog; one helper line.
+- [x] Banner preview: phone + desktop side by side from 768px, Tablet switch, "Shown whole" label, one shared focal point, Guides outlines.
+- [x] `npm run typecheck`, `npm run lint`, `npm run build`.
+- [ ] Not verified: a signed-in run on `/admin/products/banners` at 375 / 768 / 1280px (no session in the preview pane); Edit on a slide saved before this visit (needs Storage CORS on the signed link); a real phone photo (EXIF turn) through the banner studio; pinch on a real touch screen.
+

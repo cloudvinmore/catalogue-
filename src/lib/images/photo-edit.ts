@@ -1,5 +1,6 @@
 /*
- * The maths and the drawing behind the product photo studio (`components/products/product-photo-editor.tsx`).
+ * The maths and the drawing behind the photo studio (`components/products/product-photo-editor.tsx`): product photos and,
+ * since 2026-12-21, Home banners (the `banner` and `cinema` frames).
  * Pure functions plus one canvas drawer, no React, so the geometry can be checked on its own (`scripts/check-photo-edit.ts`).
  *
  * Model. The picture is shown the way the camera meant it (EXIF turn already applied: the browser decodes `naturalWidth` x
@@ -23,7 +24,8 @@ export const BRIGHTNESS = { min: 75, max: 130 } as const;
 export const CONTRAST = { min: 75, max: 135 } as const;
 export const SATURATION = { min: 60, max: 140 } as const;
 
-export type Aspect = 'square' | 'portrait';
+/** Product frames (`square`, `portrait`) and Home banner frames (`banner` 16:9, `cinema` = the 1440 x 900 desktop stage, 1344:594). */
+export type Aspect = 'square' | 'portrait' | 'banner' | 'cinema';
 export type FitMode = 'fill' | 'fit';
 export type BackdropKind = 'white' | 'stone' | 'edge';
 export type Quarter = 0 | 90 | 180 | 270;
@@ -33,7 +35,15 @@ export type Dims = { w: number; h: number };
 export const FRAMES: Record<Aspect, { w: number; h: number; label: string }> = {
   square: { w: 1200, h: 1200, label: '1:1' },
   portrait: { w: 1080, h: 1350, label: '4:5' },
+  // HERO_RECOMMENDED (2400 x 1350), and the desktop hero stage's own shape at the same width.
+  banner: { w: 2400, h: 1350, label: '16:9' },
+  cinema: { w: 2400, h: 1061, label: 'Cinema' },
 };
+
+/** The frames used for Home banners (the studio offers these instead of the product ones). */
+export const BANNER_ASPECTS = ['banner', 'cinema'] as const satisfies readonly Aspect[];
+export const PRODUCT_ASPECTS = ['square', 'portrait'] as const satisfies readonly Aspect[];
+export const isBannerAspect = (a: Aspect) => a === 'banner' || a === 'cinema';
 
 export const BACKDROP_HEX = { white: '#FFFFFF', stone: '#F4F1EB' } as const;
 
@@ -238,11 +248,15 @@ export function ratioLabel({ w, h }: Dims): string {
   return hit ? `${hit[0]}:${hit[1]}` : `${w}×${h}`;
 }
 
-/** The quiet note for a picture that is not close to square, or null. */
+/**
+ * The quiet note for a picture whose shape needs framing, or null. Product frames: a picture not close to square (the original
+ * rule). Banner frames: a picture not close to the banner frame's own shape.
+ */
 export function mismatchNote(dims: Dims, aspect: Aspect): string | null {
-  const r = dims.w / dims.h;
+  const f = FRAMES[aspect];
+  const r = isBannerAspect(aspect) ? dims.w / dims.h / (f.w / f.h) : dims.w / dims.h;
   if (r >= 0.85 && r <= 1.18) return null;
-  return `Original ${ratioLabel(dims)} → Framed to ${FRAMES[aspect].label} for catalogue`;
+  return `Original ${ratioLabel(dims)} → Framed to ${f.label} for ${isBannerAspect(aspect) ? 'Home banner' : 'catalogue'}`;
 }
 
 /** CSS `filter` text for the three sliders, in the order the pixel fallback uses; '' when nothing is changed. */

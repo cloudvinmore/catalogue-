@@ -60,7 +60,7 @@ const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
 // 1. Fill: every frame corner stays inside the picture, at every quarter, straighten, zoom and any pan the clamp allows.
 let fillCases = 0;
 for (const dims of SIZES) {
-  for (const aspect of ['square', 'portrait'] as const) {
+  for (const aspect of ['square', 'portrait', 'banner', 'cinema'] as const) {
     for (const quarter of QUARTERS) {
       for (const straighten of [-15, -7.5, -0.4, 0, 3, 15]) {
         for (let i = 0; i < 12; i++) {
@@ -83,7 +83,7 @@ for (const dims of SIZES) {
     }
   }
 }
-console.log(`Fill covers the frame in ${fillCases} random cases (4 quarters, +-15 deg, flips, both frames).`);
+console.log(`Fill covers the frame in ${fillCases} random cases (4 quarters, +-15 deg, flips, all four frames).`);
 
 // 2. Fill at zoom 1 straight-on: the picture's short side meets the frame exactly (no more enlarging than needed).
 {
@@ -218,6 +218,21 @@ console.log(`Fill covers the frame in ${fillCases} random cases (4 quarters, +-1
   assert.equal(mismatchNote({ w: 1000, h: 800 }, 'square')?.startsWith('Original 5:4'), true); // 1.25
   assert.equal(ratioLabel({ w: 1234, h: 987 }), '5:4');
   assert.equal(ratioLabel({ w: 1000, h: 333 }), '1000×333');
+  checks += 8;
+}
+
+// 7b. Home banner frames (2026-12-21): sizes, the note, export size and reframing.
+{
+  assert.deepEqual([FRAMES.banner.w, FRAMES.banner.h], [2400, 1350]);
+  near(FRAMES.cinema.w / FRAMES.cinema.h, 1344 / 594, 'cinema is the desktop stage shape', 2e-3);
+  assert.equal(mismatchNote({ w: 1920, h: 1080 }, 'banner'), null);
+  assert.equal(mismatchNote({ w: 1600, h: 900 }, 'cinema'), 'Original 16:9 → Framed to Cinema for Home banner');
+  assert.equal(mismatchNote({ w: 1000, h: 1000 }, 'banner'), 'Original 1:1 → Framed to 16:9 for Home banner');
+  assert.deepEqual(exportSize(clampEdit(defaultEdit('banner'), { w: 4000, h: 2250 }), { w: 4000, h: 2250 }), { w: 2400, h: 1350 });
+  assert.deepEqual(exportSize(clampEdit(defaultEdit('banner'), { w: 400, h: 225 }), { w: 400, h: 225 }), { w: 1200, h: 675 });
+  const dims = { w: 3000, h: 2000 };
+  const r = reframeEdit(panEdit(zoomEdit(defaultEdit('banner'), dims, 2), dims, 300, 0), dims, { aspect: 'cinema' });
+  ok(r.aspect === 'cinema' && r.zoom === 1 && r.ox === 0 && r.oy === 0, 'banner to cinema starts centred');
   checks += 8;
 }
 

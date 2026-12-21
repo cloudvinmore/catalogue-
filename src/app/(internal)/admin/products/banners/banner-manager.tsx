@@ -1,7 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Film, ImagePlus, Loader2, Trash2 } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import { ArrowLeft, ArrowRight, Crop, Film, ImagePlus, Loader2, Timer, Trash2 } from 'lucide-react';
+import { FloatingDialog } from '@/components/floating-dialog';
+import { Button } from '@/components/ui/button';
 import {
   BRAND_VIEW_LABEL,
   HERO_LIMITS,
@@ -18,7 +21,11 @@ import { compressToWebp } from '@/lib/images/compress';
 import { readVideo } from '@/lib/images/video-poster';
 import { getBrowserClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
-import { removeHeroBannerSlide, reorderHeroBanners, saveBannerDelay, saveHeroBanner, setBannerFocus } from './actions';
+import { BANNER_ASPECTS } from '@/lib/images/photo-edit';
+import { removeHeroBannerSlide, reorderHeroBanners, replaceHeroBannerSlide, saveBannerDelay, saveHeroBanner, setBannerFocus } from './actions';
+
+// The photo studio (zoom, pan, turn, straighten, Fill / Fit, light): loaded only when a photo is being framed.
+const PhotoStudio = dynamic(() => import('@/components/products/product-photo-editor').then((m) => m.ProductPhotoEditor), { ssr: false });
 
 const BUCKET = 'product-images';
 const TABS: { view: BrandView; label: string }[] = [
@@ -57,8 +64,10 @@ function shapeProblem(name: string, w: number, h: number): string | null {
 }
 
 /**
- * Home banner manager: one brand at a time, up to 6 slides each. Images are compressed to WebP in the browser, uploaded under
- * `banners/`, and recorded in `app_settings.hero_banners` through the actions beside this file.
+ * Home banner manager: one brand at a time, up to 6 slides each. A photo opens the banner studio first (16:9 or the desktop cinema
+ * frame; zoom, pan, turn, straighten, light; the export is what the studio shows), then is compressed to WebP in the browser,
+ * uploaded under `banners/`, and recorded in `app_settings.hero_banners` through the actions beside this file. A saved photo slide
+ * can be re-framed with Edit (a new file, same place in the order). Videos skip the studio and keep the focal pin only.
  */
 export function BannerManager({
   initialSlides,
@@ -78,6 +87,11 @@ export function BannerManager({
   const [selected, setSelected] = useState<Partial<Record<BrandView, string>>>({});
   const [dropping, setDropping] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  // The studio: new photos waiting to be framed (`videos` go up untouched after it), or one saved slide being re-framed.
+  const [studio, setStudio] = useState<{ files: File[]; videos: File[]; view: BrandView; replace?: string } | null>(null);
+  const [speedOpen, setSpeedOpen] = useState(false);
+  // The picture each slide was made from in this visit, so Edit starts from the original rather than the compressed copy.
+  const originals = useRef(new Map<string, File>());
 
   const slides = slidesByView[view];
   const full = slides.length >= MAX_HERO_SLIDES;
@@ -107,21 +121,112 @@ export function BannerManager({
     }
   }
 
-  async function uploadFiles(files: File[]) {
-    if (files.length === 0) return;
+  /** A pick or a drop: photos go to the studio first (videos wait and go up with them); a lone video goes straight up. */
+  function pickFiles(files: File[]) {
+    if (files.length === 0 || busy) return;
     setMessage(null);
     setConfirmingPath(null);
-
     const remaining = MAX_HERO_SLIDES - slides.length;
     if (remaining <= 0) {
       setMessage({ view, ok: false, text: `${MAX_HERO_SLIDES} slides is the limit. Delete one to add another.` });
       return;
     }
+    const batch = files.slice(0, remaining);
+    const photos = batch.filter((f) => f.type.startsWith('image/'));
+    const videos = batch.filter((f) => !f.type.startsWith('image/'));
+    if (input.current) input.current.value = '';
+    if (photos.length) setStudio({ files: photos, videos, view });
+    else void uploadFiles(videos, view);
+  }
+
+  /** Re-frame a saved photo slide: from the original picked in this visit, else the stored file. */
+  async function editSlide(slide: BannerSlideItem) {
+    if (busy || slide.kind === 'video') return;
+    setMessage(null);
+    setConfirmingPath(null);
+    const kept = originals.current.get(slide.path);
+    if (kept) {
+      setStudio({ files: [kept], videos: [], view, replace: slide.path });
+      return;
+    }
+    setBusy({ view, label: 'Opening photo…' });
+    try {
+      const res = await fetch(slide.url);
+      if (!res.ok) throw new Error('fetch');
+      const blob = await res.blob();
+      const name = slide.path.split('/').pop() ?? 'banner.webp';
+      setStudio({ files: [new File([blob], name, { type: blob.type || 'image/webp' })], videos: [], view, replace: slide.path });
+    } catch {
+      setMessage({ view, ok: false, text: 'This photo could not be opened for editing here. Upload it again to frame it.' });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  /** The studio's finished photos: a re-framed slide replaces its old file in place; new ones are uploaded with any waiting videos. */
+  function studioDone(done: File[]) {
+    const job = studio;
+    setStudio(null);
+    if (!job) return;
+    if (job.replace) {
+      if (done[0]) void replaceSlide(job.view, job.replace, done[0], job.files[0]);
+      return;
+    }
+    // Each framed file remembers the picture it came from (only when none was skipped, so the pairs are certain).
+    const sources = done.length === job.files.length ? new Map(done.map((f, i) => [f, job.files[i]])) : undefined;
+    void uploadFiles([...done, ...job.videos], job.view, sources);
+  }
+
+  /** Compresses, uploads and records one photo; returns its slide (the caller adds it to the list). */
+  async function uploadPhoto(at: BrandView, file: File, stem: string, prefix: string): Promise<BannerSlideItem> {
+    if (file.size > MAX_INPUT_BYTES) throw new Error(`"${file.name}" is over 25 MB. Export a smaller copy.`);
+    const original = await measure(file).catch(() => {
+      throw new Error(`"${file.name}" could not be read. Use a JPG, PNG or WebP.`);
+    });
+    const problem = shapeProblem(file.name, original.w, original.h);
+    if (problem) throw new Error(problem);
+
+    setBusy({ view: at, label: `${prefix}Preparing…` });
+    const blob = await compressToWebp(file, { maxDimension: HERO_RECOMMENDED.w, targetMB: 0.6 });
+    const size = await measure(blob);
+    const path = `${stem}.webp`;
+
+    setBusy({ view: at, label: `${prefix}Uploading…` });
+    const { error } = await getBrowserClient()
+      .storage.from(BUCKET)
+      .upload(path, blob, { contentType: 'image/webp', cacheControl: '31536000', upsert: false });
+    if (error) throw new Error(navigator.onLine ? 'The photo did not upload. Try again.' : 'The connection dropped. Reconnect and try again.');
+    return { path, w: size.w, h: size.h, fx: 50, fy: 50, url: URL.createObjectURL(blob) };
+  }
+
+  async function replaceSlide(at: BrandView, oldPath: string, framed: File, source: File) {
+    setMessage(null);
+    try {
+      const slide = await uploadPhoto(at, framed, `banners/${at.toLowerCase()}-${Date.now().toString(36)}`, '');
+      setBusy({ view: at, label: 'Saving…' });
+      const { url, ...meta } = slide;
+      const res = await replaceHeroBannerSlide(at, oldPath, meta).catch(() => ({ ok: false as const, error: 'No connection. Try again.' }));
+      if (!res.ok) throw new Error(res.error);
+      originals.current.delete(oldPath);
+      originals.current.set(slide.path, source);
+      setSlidesByView((prev) => ({ ...prev, [at]: prev[at].map((s) => (s.path === oldPath ? { ...meta, url } : s)) }));
+      setSelected((prev) => ({ ...prev, [at]: slide.path }));
+      setMessage({ view: at, ok: true, text: 'Slide updated. Home shows it now.' });
+    } catch (e) {
+      setMessage({ view: at, ok: false, text: e instanceof Error ? e.message : 'The slide could not be updated. Try again.' });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function uploadFiles(files: File[], at: BrandView, sources?: Map<File, File>) {
+    if (files.length === 0) return;
+    setMessage(null);
+    setConfirmingPath(null);
 
     const uploaded: BannerSlideItem[] = [];
     const baseStamp = Date.now();
-    const batch = files.slice(0, remaining);
-    const at = view;
+    const batch = files.slice(0, Math.max(0, MAX_HERO_SLIDES - slidesByView[at].length));
 
     try {
       for (let idx = 0; idx < batch.length; idx++) {
@@ -133,30 +238,13 @@ export function BannerManager({
           continue;
         }
         if (!file.type.startsWith('image/')) throw new Error(`"${file.name}" is not a photo or an MP4 / WebM video.`);
-        if (file.size > MAX_INPUT_BYTES) throw new Error(`"${file.name}" is over 25 MB. Export a smaller copy.`);
-        const original = await measure(file).catch(() => {
-          throw new Error(`"${file.name}" could not be read. Use a JPG, PNG or WebP.`);
-        });
-        const problem = shapeProblem(file.name, original.w, original.h);
-        if (problem) throw new Error(problem);
-
-        setBusy({ view: at, label: `${prefix}Preparing…` });
-        const blob = await compressToWebp(file, { maxDimension: HERO_RECOMMENDED.w, targetMB: 0.6 });
-        const size = await measure(blob);
-        const path = `${stem}.webp`;
-
-        setBusy({ view: at, label: `${prefix}Uploading…` });
-        const { error } = await getBrowserClient()
-          .storage.from(BUCKET)
-          .upload(path, blob, { contentType: 'image/webp', cacheControl: '31536000', upsert: false });
-        if (error) throw new Error(navigator.onLine ? 'The photo did not upload. Try again.' : 'The connection dropped. Reconnect and try again.');
-
+        const slide = await uploadPhoto(at, file, stem, prefix);
         setBusy({ view: at, label: `${prefix}Saving…` });
-        const meta: HeroSlideMeta = { path, w: size.w, h: size.h, fx: 50, fy: 50 };
-        const saved = await saveHeroBanner(at, meta);
+        const { url, ...meta } = slide;
+        const saved = await saveHeroBanner(at, meta as HeroSlideMeta);
         if (!saved.ok) throw new Error(saved.error);
-
-        uploaded.push({ ...meta, url: URL.createObjectURL(blob) });
+        originals.current.set(slide.path, sources?.get(file) ?? file);
+        uploaded.push({ ...meta, url });
       }
       if (uploaded.length > 0) setMessage({ view: at, ok: true, text: uploaded.length === 1 ? 'Added. Home shows it now.' : `${uploaded.length} slides added. Home shows them now.` });
     } catch (e) {
@@ -167,7 +255,6 @@ export function BannerManager({
         setSelected((prev) => ({ ...prev, [at]: uploaded[uploaded.length - 1].path }));
       }
       setBusy(null);
-      if (input.current) input.current.value = '';
     }
   }
 
@@ -253,204 +340,232 @@ export function BannerManager({
     return res;
   }
 
+  const speedLabel = DELAY_PRESETS.find((p) => p.ms === delayMs)?.label ?? `${(delayMs / 1000).toFixed(1)}s`;
+  const dropProps = {
+    onDragOver: (e: React.DragEvent) => {
+      if (busy || full) return;
+      e.preventDefault();
+      setDropping(true);
+    },
+    onDragLeave: () => setDropping(false),
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      setDropping(false);
+      if (!busy && !full) pickFiles(Array.from(e.dataTransfer.files));
+    },
+  };
+
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          role="tablist"
-          aria-label="Banner for"
-          onKeyDown={(e) => {
-            const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-            if (!step) return;
-            e.preventDefault();
-            const next = TABS[(TABS.findIndex((t) => t.view === view) + step + TABS.length) % TABS.length].view;
-            setView(next);
-            setConfirmingPath(null);
-            requestAnimationFrame(() => document.getElementById(`banner-tab-${next}`)?.focus());
-          }}
-          className="flex max-w-full gap-0.5 overflow-x-auto rounded-full border border-line bg-surface p-0.5"
-        >
-          {TABS.map((t) => (
-            <button
-              key={t.view}
-              type="button"
-              role="tab"
-              id={`banner-tab-${t.view}`}
-              aria-selected={view === t.view}
-              tabIndex={view === t.view ? 0 : -1}
-              aria-controls="banner-panel"
-              onClick={() => {
-                setView(t.view);
-                setConfirmingPath(null);
-              }}
-              translate="no"
-              className={cn(
-                'h-11 shrink-0 rounded-full px-4 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-                view === t.view ? 'bg-primary text-on-primary' : 'text-ink-2 hover:bg-tint hover:text-ink',
-              )}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span id="slide-speed" className="text-[13px] font-semibold text-ink">
-            Slide speed
-          </span>
-          <div role="radiogroup" aria-labelledby="slide-speed" className="inline-flex rounded-full border border-line bg-surface p-0.5">
-            {DELAY_PRESETS.map((p) => {
-              const active = delayMs === p.ms;
-              return (
-                <button
-                  key={p.ms}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  disabled={delayBusy}
-                  onClick={() => void selectDelay(p.ms)}
-                  className={cn(
-                    'h-11 rounded-full px-3.5 text-[13px] font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60',
-                    active ? 'bg-primary text-on-primary' : 'text-ink-2 hover:bg-tint hover:text-ink',
-                  )}
-                >
-                  {p.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      <section id="banner-panel" role="tabpanel" aria-labelledby={`banner-tab-${view}`} className="flex min-w-0 flex-col gap-5 rounded-card border border-line bg-surface p-4 sm:p-5">
-        {current ? <BannerPreview slide={current} name={view === 'BOTH' ? 'INDFURN' : label} index={selectedIndex} total={slides.length} onSave={saveFocus} /> : null}
-
-        {slides.length > 0 ? (
-          <ul aria-label={`${label} slides`} className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pt-1 pb-2">
-            {slides.map((slide, i) => {
-              const confirming = confirmingPath === slide.path;
-              const shown = i === selectedIndex;
-              return (
-                <li key={slide.path} className="flex w-[168px] shrink-0 snap-start flex-col gap-1.5">
-                  <button
-                    type="button"
-                    aria-pressed={shown}
-                    aria-label={`Edit slide ${i + 1}`}
-                    onClick={() => setSelected((prev) => ({ ...prev, [view]: slide.path }))}
-                    className={cn(
-                      'press relative aspect-[16/10] overflow-hidden rounded-card bg-tint outline-offset-2 focus-visible:outline-2 focus-visible:outline-primary',
-                      shown ? 'ring-2 ring-primary ring-offset-2 ring-offset-surface' : 'ring-1 ring-line hover:ring-line-strong',
-                    )}
-                  >
-                    {slide.kind === 'video' && !slide.posterUrl ? (
-                      <video src={slide.url} muted playsInline preload="metadata" aria-hidden className="size-full object-cover" style={{ objectPosition: `${slide.fx}% ${slide.fy}%` }} />
-                    ) : (
-                      <img
-                        src={slide.kind === 'video' ? slide.posterUrl! : slide.url}
-                        alt=""
-                        width={slide.w}
-                        height={slide.h}
-                        draggable={false}
-                        className="size-full object-cover"
-                        style={{ objectPosition: `${slide.fx}% ${slide.fy}%` }}
-                      />
-                    )}
-                    {slide.kind === 'video' ? (
-                      <span className="glass-scrim absolute top-1.5 left-1.5 grid size-7 place-items-center rounded-full text-on-scrim">
-                        <Film className="size-3.5" aria-hidden />
-                        <span className="sr-only">Video</span>
-                      </span>
-                    ) : null}
-                  </button>
-                  <div className="flex items-center justify-between">
-                    <div className="flex">
-                      <button
-                        type="button"
-                        aria-label={`Move slide ${i + 1} left`}
-                        disabled={!!busy || i === 0}
-                        onClick={() => void moveSlide(i, -1)}
-                        className="press-sm flex size-11 items-center justify-center rounded-full text-ink-2 hover:bg-tint hover:text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-35"
-                      >
-                        <ArrowLeft className="size-4" aria-hidden />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Move slide ${i + 1} right`}
-                        disabled={!!busy || i === slides.length - 1}
-                        onClick={() => void moveSlide(i, 1)}
-                        className="press-sm flex size-11 items-center justify-center rounded-full text-ink-2 hover:bg-tint hover:text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-35"
-                      >
-                        <ArrowRight className="size-4" aria-hidden />
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      aria-label={confirming ? `Confirm deleting slide ${i + 1}` : `Delete slide ${i + 1}`}
-                      disabled={!!busy}
-                      onClick={() => void removeSlide(slide.path)}
-                      className={cn(
-                        'press-sm inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-full px-2.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40',
-                        confirming ? 'bg-danger text-on-primary' : 'text-muted hover:bg-tint hover:text-danger',
-                      )}
-                    >
-                      <Trash2 className="size-4" aria-hidden />
-                      {confirming ? 'Delete' : null}
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        ) : null}
-
-        <div>
-          <input
-            ref={input}
-            type="file"
-            accept="image/*,video/mp4,video/webm"
-            multiple
-            className="sr-only"
-            tabIndex={-1}
-            aria-label={`${label} photos or videos`}
-            onChange={(e) => void uploadFiles(Array.from(e.target.files ?? []))}
-          />
+      <div
+        role="tablist"
+        aria-label="Banner for"
+        onKeyDown={(e) => {
+          const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+          if (!step) return;
+          e.preventDefault();
+          const next = TABS[(TABS.findIndex((t) => t.view === view) + step + TABS.length) % TABS.length].view;
+          setView(next);
+          setConfirmingPath(null);
+          requestAnimationFrame(() => document.getElementById(`banner-tab-${next}`)?.focus());
+        }}
+        className="flex max-w-full gap-0.5 self-start overflow-x-auto rounded-full border border-line bg-surface p-0.5"
+      >
+        {TABS.map((t) => (
           <button
+            key={t.view}
             type="button"
-            disabled={!!busy || full}
-            onClick={() => input.current?.click()}
-            onDragOver={(e) => {
-              if (busy || full) return;
-              e.preventDefault();
-              setDropping(true);
+            role="tab"
+            id={`banner-tab-${t.view}`}
+            aria-selected={view === t.view}
+            tabIndex={view === t.view ? 0 : -1}
+            aria-controls="banner-panel"
+            onClick={() => {
+              setView(t.view);
+              setConfirmingPath(null);
             }}
-            onDragLeave={() => setDropping(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDropping(false);
-              if (!busy && !full) void uploadFiles(Array.from(e.dataTransfer.files));
-            }}
+            translate="no"
             className={cn(
-              'press flex min-h-[88px] w-full flex-col items-center justify-center gap-0.5 rounded-panel border border-dashed px-4 py-4 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:pointer-events-none disabled:opacity-60',
-              dropping ? 'border-primary bg-tint' : 'border-line-strong bg-paper hover:bg-tint',
+              'h-11 shrink-0 rounded-full px-4 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+              view === t.view ? 'bg-primary text-on-primary' : 'text-ink-2 hover:bg-tint hover:text-ink',
             )}
           >
-            <span className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
-              {working ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <ImagePlus className="size-4" aria-hidden />}
-              {working ? busy.label : full ? `${MAX_HERO_SLIDES} slides is the limit` : 'Add photo or video'}
-            </span>
-            {!working && !full ? <span className="text-xs text-muted">Photos of any size work.</span> : null}
+            {t.label}
           </button>
-          <p className="mt-2 text-xs text-muted">Videos: a compressed MP4 of 5 MB or less saves data. A WebP photo uses about 50× less than a video.</p>
-          {slides.length === 0 && !working ? (
-            <p className="mt-2 text-xs text-muted">
-              {view === 'BOTH' ? 'With no slides here, Home alternates the VESLA and Wonderwud banners.' : 'With no slides, Home shows a lettered panel in this brand’s colours.'}
-            </p>
-          ) : null}
-          <p role={note && !note.ok ? 'alert' : 'status'} className={cn('text-xs font-medium', note ? 'mt-2' : '', note?.ok ? 'text-ok' : 'text-danger')}>
-            {note?.text}
+        ))}
+      </div>
+
+      <section id="banner-panel" role="tabpanel" aria-labelledby={`banner-tab-${view}`} className="flex min-w-0 flex-col gap-4 rounded-card border border-line bg-surface p-4 sm:p-5">
+        {current ? (
+          <BannerPreview key={current.path} slide={current} name={view === 'BOTH' ? 'INDFURN' : label} index={selectedIndex} total={slides.length} onSave={saveFocus} />
+        ) : (
+          <p className="rounded-panel bg-tint px-4 py-6 text-center text-sm text-ink-2">
+            {view === 'BOTH' ? 'No slides yet. Home alternates the VESLA and Wonderwud banners.' : 'No slides yet. Home shows a lettered panel in this brand’s colours.'}
           </p>
-        </div>
+        )}
+
+        {/* The chosen slide's actions, in one row: Edit (photos), move, delete. */}
+        {current ? (
+          <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
+            {current.kind === 'video' ? (
+              <p className="text-[13px] text-muted">Videos keep the focal pin.</p>
+            ) : (
+              <Button variant="outline" disabled={!!busy} onClick={() => void editSlide(current)}>
+                <Crop aria-hidden /> Edit photo
+              </Button>
+            )}
+            <div className="ml-auto flex items-center gap-1">
+              <button
+                type="button"
+                aria-label={`Move slide ${selectedIndex + 1} left`}
+                disabled={!!busy || selectedIndex === 0}
+                onClick={() => void moveSlide(selectedIndex, -1)}
+                className="press-sm flex size-11 items-center justify-center rounded-full text-ink-2 hover:bg-tint hover:text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-35"
+              >
+                <ArrowLeft className="size-4" aria-hidden />
+              </button>
+              <button
+                type="button"
+                aria-label={`Move slide ${selectedIndex + 1} right`}
+                disabled={!!busy || selectedIndex === slides.length - 1}
+                onClick={() => void moveSlide(selectedIndex, 1)}
+                className="press-sm flex size-11 items-center justify-center rounded-full text-ink-2 hover:bg-tint hover:text-ink focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-35"
+              >
+                <ArrowRight className="size-4" aria-hidden />
+              </button>
+              <button
+                type="button"
+                aria-label={confirmingPath === current.path ? `Confirm deleting slide ${selectedIndex + 1}` : `Delete slide ${selectedIndex + 1}`}
+                disabled={!!busy}
+                onClick={() => void removeSlide(current.path)}
+                className={cn(
+                  'press-sm inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-full px-3 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40',
+                  confirmingPath === current.path ? 'bg-danger text-on-primary' : 'text-muted hover:bg-tint hover:text-danger',
+                )}
+              >
+                <Trash2 className="size-4" aria-hidden />
+                {confirmingPath === current.path ? 'Delete' : null}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {/* Filmstrip: tap a slide to frame it; the last tile adds one (tap or drop). */}
+        <ul aria-label={`${label} slides`} className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pt-1 pb-2">
+          {slides.map((slide, i) => {
+            const shown = i === selectedIndex;
+            return (
+              <li key={slide.path} className="w-[148px] shrink-0 snap-start">
+                <button
+                  type="button"
+                  aria-pressed={shown}
+                  aria-label={`Slide ${i + 1}${slide.kind === 'video' ? ', video' : ''}`}
+                  onClick={() => {
+                    setSelected((prev) => ({ ...prev, [view]: slide.path }));
+                    setConfirmingPath(null);
+                  }}
+                  className={cn(
+                    'press relative block aspect-[16/10] w-full overflow-hidden rounded-card bg-tint outline-offset-2 focus-visible:outline-2 focus-visible:outline-primary',
+                    shown ? 'ring-2 ring-primary ring-offset-2 ring-offset-surface' : 'ring-1 ring-line hover:ring-line-strong',
+                  )}
+                >
+                  {slide.kind === 'video' && !slide.posterUrl ? (
+                    <video src={slide.url} muted playsInline preload="metadata" aria-hidden className="size-full object-cover" style={{ objectPosition: `${slide.fx}% ${slide.fy}%` }} />
+                  ) : (
+                    <img src={slide.kind === 'video' ? slide.posterUrl! : slide.url} alt="" width={slide.w} height={slide.h} draggable={false} className="size-full object-cover" style={{ objectPosition: `${slide.fx}% ${slide.fy}%` }} />
+                  )}
+                  {slide.kind === 'video' ? (
+                    <span className="glass-scrim absolute top-1.5 left-1.5 grid size-7 place-items-center rounded-full text-on-scrim">
+                      <Film className="size-3.5" aria-hidden />
+                    </span>
+                  ) : null}
+                </button>
+              </li>
+            );
+          })}
+          {full ? null : (
+            <li className="w-[148px] shrink-0 snap-start">
+              <button
+                type="button"
+                disabled={!!busy}
+                onClick={() => input.current?.click()}
+                {...dropProps}
+                className={cn(
+                  'press flex aspect-[16/10] w-full flex-col items-center justify-center gap-1 rounded-card border border-dashed px-2 text-center text-[13px] font-semibold text-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60',
+                  dropping ? 'border-primary bg-tint' : 'border-line-strong bg-paper hover:bg-tint',
+                )}
+              >
+                {working ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <ImagePlus className="size-4" aria-hidden />}
+                {working ? busy.label : 'Add photo or video'}
+              </button>
+            </li>
+          )}
+        </ul>
+        <input
+          ref={input}
+          type="file"
+          accept="image/*,video/mp4,video/webm"
+          multiple
+          className="sr-only"
+          tabIndex={-1}
+          aria-label={`${label} photos or videos`}
+          onChange={(e) => pickFiles(Array.from(e.target.files ?? []))}
+        />
+        <p className="text-xs text-muted">{full ? `${MAX_HERO_SLIDES} slides is the limit. Delete one to add another.` : 'Photos open in the studio first. Videos: MP4 or WebM, 5 MB or less loads fastest.'}</p>
+        <p role={note && !note.ok ? 'alert' : 'status'} className={cn('text-xs font-medium empty:hidden', note?.ok ? 'text-ok' : 'text-danger')}>
+          {note?.text}
+        </p>
       </section>
+
+      {/* Slide speed is one setting for every brand: a quiet row, the choice in a dialog. */}
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => setSpeedOpen(true)}
+        className="press flex min-h-14 items-center gap-3 rounded-card border border-line bg-surface px-4 text-left shadow-contact transition-colors hover:bg-tint/55 focus-visible:outline-2 focus-visible:outline-primary"
+      >
+        <Timer aria-hidden className="size-5 text-ink-2" strokeWidth={1.5} />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-medium text-ink">Slide speed</span>
+          <span className="block text-[13px] text-muted">Every brand changes slide every {speedLabel}</span>
+        </span>
+      </button>
+      <FloatingDialog open={speedOpen} onClose={() => setSpeedOpen(false)} title="Slide speed" size="sm" busy={delayBusy} focusSelector={null}>
+        <div role="radiogroup" aria-label="Seconds per slide" className="grid grid-cols-2 gap-2">
+          {DELAY_PRESETS.map((p) => {
+            const active = delayMs === p.ms;
+            return (
+              <button
+                key={p.ms}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                disabled={delayBusy}
+                onClick={() => void selectDelay(p.ms)}
+                className={cn(
+                  'press-sm h-12 rounded-field border text-sm font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60',
+                  active ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-ink-2 hover:bg-tint hover:text-ink',
+                )}
+              >
+                {p.label}
+              </button>
+            );
+          })}
+        </div>
+      </FloatingDialog>
+
+      {studio ? (
+        <PhotoStudio
+          files={studio.files}
+          aspects={BANNER_ASPECTS}
+          title="Banner studio"
+          replaceNote="Replaces this slide"
+          guides
+          replacing={!!studio.replace}
+          onComplete={studioDone}
+          onCancel={() => setStudio(null)}
+        />
+      ) : null}
     </div>
   );
 }
