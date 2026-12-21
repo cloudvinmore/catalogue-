@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode } from 'react';
 import Link from '@/components/app-link';
-import { ImageOff, Palette, Pencil } from 'lucide-react';
+import { Check, ImageOff, Palette, Pencil } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { DealerPriceFigure, type DealerPriceNote } from '@/components/dealer/dealer-price';
 import { AddToQuote, type QuoteTarget } from '@/components/add-to-quote';
@@ -104,6 +104,20 @@ export function ProductShowcase({
   const partialOos = activeOos && !allColoursOos && inStockCount > 0;
   const pillLabel = partialOos ? COLOUR_OUT_OF_STOCK : OUT_OF_STOCK;
 
+  // The colour header says plainly how many finishes exist and how many can be had now.
+  const colourTotal = product.variants.length;
+  const colourHeading = colourTotal === 1 ? 'Colour' : allColoursOos ? 'Colours' : 'Colours available';
+  const colourCount =
+    colourTotal === 1
+      ? allColoursOos
+        ? 'Out of stock'
+        : 'In stock'
+      : allColoursOos
+        ? 'All out of stock'
+        : inStockCount === colourTotal
+          ? `${colourTotal} in stock`
+          : `${inStockCount} of ${colourTotal} in stock`;
+
   function pick(i: number) {
     setIndex(i);
     const url = new URL(window.location.href);
@@ -160,29 +174,33 @@ export function ProductShowcase({
           {active?.price ? <PriceBlock key={active.id} price={active.price} gstRate={product.gst_rate} note={priceNote} staffRef={priceRef} /> : null}
 
           {product.variants.length > 0 ? (
-            <div className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-ink-2">
-                  <Palette className="size-4 text-muted" strokeWidth={1.75} aria-hidden />
-                  <span>{product.variants.length === 1 ? 'Colour' : 'Colours'}</span>
-                </span>
-                <span aria-hidden className="text-line-strong">·</span>
-                <span key={active?.id} className="fade-in font-semibold text-ink">
-                  {active?.color_name}
-                </span>
-                {product.variants.length > 1 && inStockCount > 0 && inStockCount < product.variants.length ? (
-                  <span className="tabular-nums">
-                    ({inStockCount}/{product.variants.length} in stock)
+            <div className="flex flex-col gap-3.5">
+              <div className="flex flex-col gap-1.5">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                  <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink">
+                    <Palette className="size-4 text-muted" strokeWidth={1.75} aria-hidden />
+                    {colourHeading}
                   </span>
-                ) : null}
-                {activeOos ? (
-                  <span className="inline-flex items-center gap-1 font-semibold text-danger">
-                    <span aria-hidden className="size-1.5 rounded-full bg-danger" />
-                    Out of stock
+                  <span
+                    className={cn(
+                      'inline-flex items-center rounded-full px-2.5 py-1 text-xs leading-none font-semibold tabular-nums',
+                      allColoursOos ? 'bg-danger/10 text-danger' : 'bg-tint text-ink-2 ring-1 ring-line',
+                    )}
+                  >
+                    {colourCount}
                   </span>
-                ) : null}
+                </div>
+                {/* What is on screen, said in words: name and live status of the picked colour. */}
+                <p aria-live="polite" className="text-sm text-muted">
+                  Selected:{' '}
+                  <span key={active?.id} className="fade-in inline-block font-semibold text-ink">
+                    {active?.color_name}
+                  </span>
+                  <span aria-hidden> · </span>
+                  <span className={cn('font-semibold', activeOos ? 'text-danger' : 'text-ok')}>{activeOos ? 'Out of stock' : 'In stock'}</span>
+                </p>
               </div>
-              <div role="radiogroup" aria-label="Colours" className="-m-1 flex flex-wrap gap-3 p-1">
+              <div role="radiogroup" aria-label="Colours" className="-m-1 flex flex-wrap gap-2 p-1">
                 {product.variants.map((v, i) => {
                   const vOut = allColoursOos || isVariantOos(v);
                   const selected = i === index;
@@ -193,52 +211,52 @@ export function ProductShowcase({
                       type="button"
                       role="radio"
                       aria-checked={selected}
-                      aria-label={vOut ? `${baseLabel}, out of stock` : baseLabel}
-                      title={vOut ? `${v.color_name} (Out of stock)` : v.color_name}
+                      aria-label={vOut ? `${baseLabel}, out of stock` : `${baseLabel}, in stock`}
                       onClick={() => pick(i)}
-                      className="press-sm group/swatch flex min-w-11 flex-col items-center gap-1.5 rounded-field focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+                      className={cn(
+                        'press-sm relative flex min-h-11 max-w-full items-center gap-2.5 rounded-full border bg-surface py-1.5 pr-4 pl-1.5 text-left transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary',
+                        selected ? 'border-transparent shadow-contact' : 'border-line hover:border-line-strong',
+                      )}
                     >
-                      <span className="relative flex size-11 items-center justify-center sm:size-12">
+                      {/* Real finish colour, hairline for pale ones. A strike marks an out-of-stock colour, which stays tappable. */}
+                      <span className="relative size-8 shrink-0">
                         <span
-                          className={cn(
-                            'relative size-full overflow-hidden rounded-full ring-1 ring-ink/20 transition-opacity duration-200',
-                            !selected && 'group-hover/swatch:ring-gold/60',
-                            vOut && (selected ? 'opacity-85' : 'opacity-65'),
-                          )}
+                          className={cn('relative block size-full overflow-hidden rounded-full ring-1 ring-ink/20 transition-opacity duration-200', vOut && 'opacity-60')}
                           style={{ background: v.color_hex ?? 'var(--tint)' }}
                         >
                           {vOut ? (
                             <span
                               aria-hidden
-                              className="pointer-events-none absolute inset-0 m-auto h-[2.5px] w-14 -rotate-45 rounded-full bg-[color-mix(in_srgb,var(--ink)_90%,transparent)] shadow-[0_0_0_1.5px_var(--paper)]"
+                              className="pointer-events-none absolute inset-0 m-auto h-[2px] w-11 -rotate-45 rounded-full bg-[color-mix(in_srgb,var(--ink)_90%,transparent)] shadow-[0_0_0_1.5px_var(--surface)]"
                             />
                           ) : null}
                         </span>
-                        {/* Circular swatch + 5px gap: the gold ring stays concentric as it glides between finishes. */}
                         {selected ? (
-                          <m.span
-                            layoutId={`swatch-ring-${product.id}`}
-                            transition={GLIDE}
-                            className="pointer-events-none absolute -inset-[5px] rounded-full border-2 border-gold"
-                            aria-hidden
-                          />
+                          <span aria-hidden className="fade-in absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full bg-primary text-on-primary ring-2 ring-surface">
+                            <Check className="size-2.5" strokeWidth={3} />
+                          </span>
                         ) : null}
                       </span>
-                      <span className="flex max-w-[4.75rem] flex-col items-center gap-0.5 text-center">
-                        <span
-                          className={cn(
-                            'w-full truncate text-[11px] leading-tight',
-                            vOut
-                              ? 'text-muted line-through decoration-muted/70'
-                              : selected
-                                ? 'font-semibold text-ink'
-                                : 'font-medium text-ink-2',
-                          )}
-                        >
+                      <span className="flex min-w-0 flex-col gap-0.5">
+                        <span className={cn('max-w-[10.5rem] truncate text-[13px] leading-tight', vOut ? 'font-medium text-muted' : selected ? 'font-semibold text-ink' : 'font-medium text-ink-2')}>
                           {v.color_name}
                         </span>
-                        {vOut ? <span className="text-[10px] leading-none font-medium whitespace-nowrap text-danger">Out of stock</span> : null}
+                        {vOut ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] leading-none font-semibold text-danger">
+                            <span aria-hidden className="size-1 rounded-full bg-danger" />
+                            Out of stock
+                          </span>
+                        ) : null}
                       </span>
+                      {/* The gold ring glides between colours (shared layoutId); reduced motion makes it jump. */}
+                      {selected ? (
+                        <m.span
+                          layoutId={`swatch-ring-${product.id}`}
+                          transition={GLIDE}
+                          className="pointer-events-none absolute -inset-px rounded-full border-2 border-gold"
+                          aria-hidden
+                        />
+                      ) : null}
                     </button>
                   );
                 })}

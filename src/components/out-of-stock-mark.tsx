@@ -5,16 +5,18 @@ import { cn } from '@/lib/utils';
 export { OutOfStockCenterBadge, OutOfStockTag };
 
 /**
- * Centered luxury showroom treatment for out-of-stock products and colour variants across staff and dealer apps.
- * Underlying photos remain 100% sharp and in full natural colour under an even translucent scrim veil, with the high-contrast
- * `OutOfStockCenterBadge` dead-center (`>= 11:1` contrast over white, mid-tone, and dark photography across Default, VESLA
- * and Wonderwud themes). Price-free and customer-free: safe for every role.
+ * Dark-blur showroom treatment for out-of-stock products and colour variants across the staff and dealer apps (2026-12-21).
+ * The whole photo sits behind a softly blurred, vignetted dark veil (`.oos-veil`: furniture still reads as a shape, the frame
+ * edge never bleeds light) with the high-contrast `OutOfStockCenterBadge` dead-center (`>= 7:1`, in practice about 16:1, over
+ * every photo in Default, VESLA and Wonderwud). Price-free and customer-free: safe for every role.
  */
 
 /**
- * Full-image architectural scrim + dead-center plaque for catalogue tiles (`size="compact"`), product detail galleries,
- * and the maximized lightbox (`size="default"`). Uses `pointer-events-none` at `z-10` so card links, pinch-zoom, pan, swipe,
- * and `z-20` corner badges/watermarks stay crisp and unobstructed.
+ * Full-frame veil + dead-center plaque for catalogue tiles (`size="compact"`, static: tiles repeat hundreds of times), product
+ * detail galleries and the maximized lightbox (`size="default"`, settles in once and breathes the status dot; reduced motion
+ * keeps it still). The wrapper is `pointer-events-none` at `z-10` and a size container (the compact plaque scales with it), so
+ * card links, pinch-zoom, pan, swipe and the `z-20` corner chrome (brand badge, heart, ref tag, forensic mark, gallery dots)
+ * stay crisp and unobstructed above the blur. Server-safe: CSS only, no client code.
  */
 export function OutOfStockCardOverlay({
   label = OUT_OF_STOCK,
@@ -31,8 +33,8 @@ export function OutOfStockCardOverlay({
     <span
       aria-hidden={decorative || undefined}
       className={cn(
-        'pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[color-mix(in_srgb,var(--scrim)_38%,transparent)]',
-        size === 'compact' ? 'p-2 sm:p-3' : 'p-3 sm:p-4',
+        'oos-veil pointer-events-none absolute inset-0 z-10 flex items-center justify-center @container',
+        size === 'compact' ? 'p-2 sm:p-3' : 'oos-settle p-3 sm:p-4',
         className,
       )}
     >

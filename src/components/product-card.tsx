@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ImageOff } from 'lucide-react';
+import { ColourAvailability } from '@/components/colour-availability';
 import { RefTag } from '@/components/dealer/ref-tag';
 import { OutOfStockCardOverlay } from '@/components/out-of-stock-mark';
 import { ShortlistToggle } from '@/components/shortlist';
@@ -33,8 +34,6 @@ export function ProductCard({
   /** False where the shortlist is closed to the viewer (the Team app). */
   shortlist?: boolean;
 }) {
-  const shown = card.swatches.slice(0, 5);
-  const extra = card.swatches.length - shown.length;
   const price = card.price;
   const soldOut = card.stockState === 'out_of_stock' || isOutOfStock(card.availability);
 
@@ -74,7 +73,7 @@ export function ProductCard({
                 <ImageOff className="size-6" strokeWidth={1.5} aria-label="No photo yet" />
               </span>
             )}
-            {/* Full-product out of stock: even editorial scrim + dead-center plaque while photo stays sharp and full colour. */}
+            {/* Full-product out of stock: dark blur veil over the whole photo + dead-center plaque; corner chrome stays crisp at z-20. */}
             {soldOut ? <OutOfStockCardOverlay size="compact" /> : null}
             {/* Everyone but the owner: keep watermark, BrandBadge, and RefTag crisp at z-20 above the veil. */}
             {card.ref ? <PhotoMark className="z-20" /> : null}
@@ -110,27 +109,7 @@ export function ProductCard({
           </span>
         ) : null}
 
-        {shown.length ? (
-          <span className="mt-0.5 flex min-w-0 items-center gap-2 text-[11px] text-muted">
-            <span className="flex shrink-0 items-center gap-1" aria-label={`${card.swatches.length} ${card.swatches.length === 1 ? 'colour' : 'colours'}`}>
-              {shown.map((s, i) => (
-                <span
-                  key={`${s.name}-${i}`}
-                  title={s.outOfStock ? `${s.name} (out of stock)` : s.name}
-                  className={cn(
-                    'relative size-3 overflow-hidden rounded-full ring-1',
-                    i === 0 ? 'ring-gold' : 'ring-ink/25',
-                    s.outOfStock && 'opacity-50',
-                  )}
-                  style={{ background: s.hex ?? 'var(--tint)' }}
-                >
-                  {s.outOfStock ? <span aria-hidden className="absolute inset-0 m-auto h-[1.5px] w-4 -rotate-45 bg-ink shadow-[0_0_0_1px_var(--paper)]" /> : null}
-                </span>
-              ))}
-              {extra > 0 ? <span className="ml-0.5 tabular-nums">+{extra}</span> : null}
-            </span>
-          </span>
-        ) : null}
+        <ColourAvailability swatches={card.swatches} soldOut={soldOut} markFirst />
       </Link>
     </div>
   );

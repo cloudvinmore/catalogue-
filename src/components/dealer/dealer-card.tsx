@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ImageOff } from 'lucide-react';
+import { ColourAvailability } from '@/components/colour-availability';
 import { DealerPriceLine } from '@/components/dealer/dealer-price';
 import { OutOfStockCardOverlay } from '@/components/out-of-stock-mark';
 import { BrandBadge } from '@/components/ui/badge';
@@ -23,8 +24,6 @@ export function DealerProductCard({
   /** Position in its batch: the tile rises into place, staggered. */
   rise?: number;
 }) {
-  const shown = card.swatches.slice(0, 5);
-  const extra = card.swatches.length - shown.length;
   const soldOut = card.stockState === 'out_of_stock' || isOutOfStock(card.availability);
   return (
     <Link
@@ -54,21 +53,7 @@ export function DealerProductCard({
             Ref · {card.ref}
           </span>
         )}
-        {shown.length ? (
-          <span role="img" className="mt-0.5 flex items-center gap-1" aria-label={`${card.swatches.length} ${card.swatches.length === 1 ? 'colour' : 'colours'}`}>
-            {shown.map((s, i) => (
-              <span
-                key={`${s.name}-${i}`}
-                title={s.outOfStock ? `${s.name} (out of stock)` : s.name}
-                className={cn('relative size-3 overflow-hidden rounded-full ring-1 ring-ink/25', s.outOfStock && 'opacity-50')}
-                style={{ background: s.hex ?? 'var(--tint)' }}
-              >
-                {s.outOfStock ? <span aria-hidden className="absolute inset-0 m-auto h-[1.5px] w-4 -rotate-45 bg-ink shadow-[0_0_0_1px_var(--paper)]" /> : null}
-              </span>
-            ))}
-            {extra > 0 ? <span className="ml-0.5 text-[11px] text-muted tabular-nums">+{extra}</span> : null}
-          </span>
-        ) : null}
+        <ColourAvailability swatches={card.swatches} soldOut={soldOut} />
       </span>
     </Link>
   );

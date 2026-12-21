@@ -1363,3 +1363,67 @@ html[data-nav='done'] .nav-progress {
     mask-image: url('/brands/wonderwud-white.png');
   }
 }
+
+/*
+  Out of stock (2026-12-21): the whole photo goes behind a dark, softly blurred veil and the label sits dead centre. The veil is a
+  backdrop blur with a radial scrim (a vignette, so the furniture still reads as a shape and the frame edge never bleeds light);
+  the plaque is a hairline obsidian pill set in the display face. Detail screens and the full-screen photos settle it in once
+  (opacity + a 4% scale on the plaque) and breathe a ring around the status dot; catalogue tiles stay static (they repeat
+  hundreds of times). Under reduced motion nothing animates. Corner chrome (brand badge, heart, ref, forensic mark) is z-20.
+*/
+.oos-veil {
+  background: radial-gradient(
+    ellipse at 50% 46%,
+    color-mix(in srgb, var(--scrim) 46%, transparent) 0%,
+    color-mix(in srgb, var(--scrim) 62%, transparent) 100%
+  );
+  -webkit-backdrop-filter: blur(9px) saturate(0.92);
+  backdrop-filter: blur(9px) saturate(0.92);
+}
+.oos-plaque {
+  background-color: color-mix(in srgb, var(--ink) 90%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--on-scrim) 14%, transparent),
+    0 6px 20px -6px color-mix(in srgb, var(--scrim) 70%, transparent);
+}
+.oos-dot {
+  position: relative;
+  background-color: color-mix(in srgb, var(--danger) 72%, var(--on-scrim));
+}
+.oos-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: inherit;
+  opacity: 0;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .oos-settle {
+    animation: fade-in 320ms var(--ease-arch) both;
+  }
+  .oos-settle .oos-plaque {
+    animation: oos-plaque-in 460ms var(--ease-arch) 80ms both;
+  }
+  .oos-settle .oos-dot::after {
+    animation: oos-dot-ring 3.2s var(--ease-arch) 700ms infinite;
+  }
+}
+@keyframes oos-plaque-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+@keyframes oos-dot-ring {
+  0% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  60%,
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
