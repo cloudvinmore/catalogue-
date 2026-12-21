@@ -127,7 +127,6 @@ export function manageNav(profile: NavProfile): NavItem[] {
     STAFF_MEDIA,
     DEALERS,
     { href: '/admin/devices', label: 'Devices', icon: 'devices', prefixes: ['/admin/devices'] },
-    { href: '/admin/settings', label: 'Settings', icon: 'settings', prefixes: ['/admin/settings'] },
   ];
 }
 

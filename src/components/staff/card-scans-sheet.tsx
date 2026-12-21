@@ -22,7 +22,7 @@ import {
 import { cn } from '@/lib/utils';
 import { loadCardScansAction } from './card-scan-actions';
 
-export const SCAN_FILTERS = ['All', 'Revoked alerts', 'Active', 'Button clicks'] as const;
+export const SCAN_FILTERS = ['All events', 'Revoked alerts', 'Active', 'Button clicks'] as const;
 export type ScanFilter = (typeof SCAN_FILTERS)[number];
 
 /** Renders IST timestamp cleanly on initial paint, then switches to live relative wording ("14 mins ago") after mount. */
@@ -139,16 +139,25 @@ export function CardScansSheet({
 
   useEffect(() => {
     if (!open) return;
+    // Answers that arrive after the sheet was closed or left are ignored.
+    let alive = true;
     void fetchScans(filter === 'Revoked alerts');
     if (filter === 'Revoked alerts') {
       // Also populate the full count pills in the background when opening directly to Revoked alerts.
       void loadScans({ onlyRevoked: false, limit: 120 }).then((res) => {
+        if (!alive) return;
         if (res.ok) {
           setScans(res.data.scans);
           if (res.data.summary && onSummaryChange) onSummaryChange(res.data.summary);
         }
       });
     }
+    return () => {
+      alive = false;
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- a counter, not a DOM node
+      reqTurn.current++; // a request still on its way no longer writes anything
+      setLoading(false);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -164,7 +173,7 @@ export function CardScansSheet({
   const counts = useMemo<Record<ScanFilter, number>>(() => {
     const revokedInAll = scans.filter((s) => s.card_status === 'INACTIVE').length;
     return {
-      All: scans.length,
+      'All events': scans.length,
       'Revoked alerts': revokedScans ? revokedScans.length : revokedInAll,
       Active: scans.filter((s) => s.card_status === 'ACTIVE').length,
       'Button clicks': scans.filter((s) => CARD_BUTTON_CLICK_EVENTS.includes(s.event_type)).length,
@@ -361,7 +370,7 @@ export function CardScansHeader({
 }) {
   const [liveSummary, setLiveSummary] = useState<CardScanSummary | null>(summary);
   const [open, setOpen] = useState(false);
-  const [filter, setFilter] = useState<ScanFilter>('All');
+  const [filter, setFilter] = useState<ScanFilter>('All events');
 
   useEffect(() => {
     setLiveSummary(summary);
@@ -383,7 +392,7 @@ export function CardScansHeader({
         </div>
         <div className="flex flex-wrap gap-2">
           {extraActions}
-          <Button variant="outline" onClick={() => openSheet('All')}>
+          <Button variant="outline" onClick={() => openSheet('All events')}>
             <ScanLine aria-hidden />
             <span>Card scans</span>
             {revokedCount > 0 ? <CountBadge n={revokedCount} /> : null}

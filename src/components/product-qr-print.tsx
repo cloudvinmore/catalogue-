@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Minus, Plus, Printer, QrCode } from 'lucide-react';
-import { Sheet } from '@/components/sheet';
+import { FloatingDialog } from '@/components/floating-dialog';
 import { Button } from '@/components/ui/button';
 import { ErrorNotice } from '@/components/ui/notice';
 import { QUICK_LABEL_FORMATS, clampLabelCount, productLabelSticker, type ProductLabel } from '@/lib/qr/product-labels';
@@ -40,7 +40,7 @@ export function ProductQrPrint({
   const [layout, setLayout] = useState<StickerLayout>(single ? 'T50x50' : 'A4_24');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const label = useBusyLabel(busy, 'Building QR sheet…', 'Download / print QR sheet');
+  const label = useBusyLabel(busy, 'Building QR sheet…', 'Download QR sheet');
 
   const countFor = (i: QrPrintItem) => counts[i.key] ?? (mode === 'qty' ? clampLabelCount(i.orderQty ?? 1) : 1);
   const setCount = (key: string, n: number) => setCounts((c) => ({ ...c, [key]: clampLabelCount(n) }));
@@ -86,11 +86,24 @@ export function ProductQrPrint({
         </Button>
       )}
 
-      <Sheet
+      <FloatingDialog
         open={open}
         onClose={() => setOpen(false)}
         title={single ? 'Print product QR' : 'Print product QR stickers'}
         note="Optional. Stickers open the product in the app and show no prices."
+        size="md"
+        busy={busy}
+        focusSelector={null}
+        footer={
+          <div className="flex flex-col gap-2">
+            <Button size="lg" onClick={() => void generate()} disabled={busy || !chosen.length}>
+              <Printer aria-hidden /> {label}
+            </Button>
+            <p className="text-center text-xs text-muted tabular-nums">
+              {total} {total === 1 ? 'label' : 'labels'} · {pages} {pages === 1 ? 'page' : 'pages'}. Print at 100% scale.
+            </p>
+          </div>
+        }
       >
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 text-sm font-semibold text-ink">Label format</legend>
@@ -180,16 +193,7 @@ export function ProductQrPrint({
         </ul>
 
         {error ? <ErrorNotice title="QR sheet not ready">{error}</ErrorNotice> : null}
-
-        <div className="flex flex-col gap-2">
-          <Button size="lg" onClick={() => void generate()} disabled={busy || !chosen.length}>
-            <Printer aria-hidden /> {label}
-          </Button>
-          <p className="text-center text-xs text-muted tabular-nums">
-            {total} {total === 1 ? 'label' : 'labels'} · {pages} {pages === 1 ? 'page' : 'pages'}. Print at 100% scale.
-          </p>
-        </div>
-      </Sheet>
+      </FloatingDialog>
     </>
   );
 }

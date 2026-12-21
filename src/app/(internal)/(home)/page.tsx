@@ -55,7 +55,7 @@ const manage: Action[] = [
   { href: '/admin/staff-media', label: 'Staff photos & IDs', icon: IdCard, cap: 'staffPhotos' },
   { href: '/admin/dealers', label: 'Dealers', icon: Store, cap: 'dealers' },
   { href: '/admin/devices', label: 'Devices', icon: Smartphone, cap: 'manageSettings' },
-  { href: '/admin/settings', label: 'Settings', icon: Settings, cap: 'manageSettings' },
+  { href: '/account#company', label: 'Settings', icon: Settings, cap: 'manageSettings' },
 ];
 
 /** The same rail, order and labels as the catalogue's switcher. */

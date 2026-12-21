@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ImageUp, Loader2, ScanSearch } from 'lucide-react';
 import { Pills } from '@/components/filter-pills';
+import { DialogActions, useFooterSlot } from '@/components/floating-dialog';
 import { Sheet } from '@/components/sheet';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
@@ -13,13 +15,14 @@ import { Alert } from '@/components/ui/card';
  */
 export function ScreenshotInspector() {
   const [open, setOpen] = useState(false);
+  const footer = useFooterSlot();
   return (
     <>
       <Button variant="outline" onClick={() => setOpen(true)}>
         <ScanSearch aria-hidden /> Inspect screenshot
       </Button>
-      <Sheet open={open} onClose={() => setOpen(false)} title="Inspect screenshot" note="Runs on this device. The picture is not uploaded or saved." focusField={false} className="max-h-[92dvh] lg:w-[min(52rem,92vw)]">
-        <Inspector />
+      <Sheet open={open} onClose={() => setOpen(false)} title="Inspect screenshot" note="Runs on this device. The picture is not uploaded or saved." focusField={false} footer={footer.slot} className="max-h-[92dvh] lg:w-[min(52rem,92vw)]">
+        <Inspector footerEl={footer.el} onClose={() => setOpen(false)} />
       </Sheet>
     </>
   );
@@ -111,7 +114,7 @@ function draw(canvas: HTMLCanvasElement, picture: Picture, mode: Mode, contrast:
   ctx.putImageData(image, 0, 0);
 }
 
-function Inspector() {
+function Inspector({ footerEl, onClose }: { footerEl: HTMLElement | null; onClose: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const latest = useRef(0); // only the newest file chosen is shown
   const [picture, setPicture] = useState<(Picture & { name: string; fine: Float32Array; wide: Float32Array }) | null>(null);
@@ -191,11 +194,21 @@ function Inspector() {
           <div className="max-h-[52dvh] overflow-auto overscroll-contain rounded-card border border-line bg-tint">
             <canvas ref={canvas} role="img" aria-label={`${mode} view of ${picture.name}`} className={actualSize ? 'max-w-none' : 'h-auto w-full'} />
           </div>
-          <Button variant="outline" size="sm" className="hit-44 self-start" aria-pressed={actualSize} onClick={() => setActualSize((v) => !v)}>
-            {actualSize ? 'Fit to width' : 'Actual size'}
-          </Button>
         </>
       ) : null}
+      {footerEl
+        ? createPortal(
+            <DialogActions>
+              {picture ? (
+                <Button variant="outline" aria-pressed={actualSize} onClick={() => setActualSize((v) => !v)}>
+                  {actualSize ? 'Fit to width' : 'Actual size'}
+                </Button>
+              ) : null}
+              <Button onClick={onClose}>Close</Button>
+            </DialogActions>,
+            footerEl,
+          )
+        : null}
     </div>
   );
 }

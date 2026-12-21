@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { PencilLine } from 'lucide-react';
-import { ConfirmButton } from '@/components/confirm-button';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { showFlash } from '@/components/flash';
 import { refreshPendingCounts } from '@/components/pending-count';
 import { Button } from '@/components/ui/button';
@@ -29,7 +29,9 @@ export function DecisionPanel(props: Props) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const [editing, setEditing] = useState(false);
-  const [asking, setAsking] = useState<'back' | 'reject' | null>(null);
+  // `asking` keeps its value while the dialog fades out, so the card does not change its words on the way out.
+  const [asking, setAsking] = useState<'back' | 'reject'>('back');
+  const [askOpen, setAskOpen] = useState(false);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const isProduct = props.kind === 'product';
@@ -131,7 +133,7 @@ export function DecisionPanel(props: Props) {
         </div>
       ) : null}
 
-      {error ? <Alert tone="error">{error}</Alert> : null}
+      {error && !askOpen ? <Alert tone="error">{error}</Alert> : null}
 
       <div className="flex flex-wrap gap-2">
         <Button size="lg" className="max-sm:w-full" disabled={busy} onClick={approve}>
@@ -142,38 +144,66 @@ export function DecisionPanel(props: Props) {
         </Button>
       </div>
 
-      {asking ? (
-        <div className="flex flex-col gap-3 border-t border-line pt-4">
-          <Field label={asking === 'back' ? 'What needs changing?' : 'Why is it rejected? (optional)'} htmlFor="decision-note" hint="The person who sent it sees this note.">
-            <Textarea id="decision-note" rows={3} maxLength={500} autoFocus placeholder={asking === 'back' ? 'Check DP price' : undefined} value={note} onChange={(e) => setNote(e.target.value)} />
-          </Field>
-          <div className="flex flex-wrap gap-2">
-            {asking === 'back' ? (
-              <Button disabled={busy} onClick={decline}>
-                Send Back for Changes
-              </Button>
-            ) : (
-              <ConfirmButton variant="outline" className="text-danger" busy={busy} confirmLabel="Tap again to reject" onConfirm={decline}>
-                Reject
-              </ConfirmButton>
-            )}
-            <Button variant="ghost" disabled={busy} onClick={() => setAsking(null)}>
-              Cancel
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-wrap gap-2 border-t border-line pt-3">
-          {isProduct ? (
-            <Button variant="outline" disabled={busy} onClick={() => setAsking('back')}>
-              Send Back for Changes
-            </Button>
-          ) : null}
-          <Button variant="ghost" className="text-danger" disabled={busy} onClick={() => setAsking('reject')}>
-            Reject
+      <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+        {isProduct ? (
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => {
+              setError(null);
+              setAsking('back');
+              setAskOpen(true);
+            }}
+          >
+            Send Back for Changes
           </Button>
-        </div>
-      )}
+        ) : null}
+        <Button
+          variant="ghost"
+          className="text-danger"
+          disabled={busy}
+          onClick={() => {
+            setError(null);
+            setAsking('reject');
+            setAskOpen(true);
+          }}
+        >
+          Reject
+        </Button>
+      </div>
+
+      <FloatingDialog
+        open={askOpen}
+        onClose={() => {
+          setAskOpen(false);
+          setError(null);
+        }}
+        title={asking === 'back' ? 'Send back for changes' : isProduct ? 'Reject this product' : 'Reject this change'}
+        note="The person who sent it sees your note."
+        size="sm"
+        busy={busy}
+        footer={
+          <div className="flex flex-col gap-2">
+            {error ? (
+              <p role="alert" className="text-sm text-danger">
+                {error}
+              </p>
+            ) : null}
+            <DialogActions>
+              <Button variant="ghost" disabled={busy} onClick={() => setAskOpen(false)}>
+                Cancel
+              </Button>
+              <Button variant={asking === 'back' ? 'default' : 'destructive'} disabled={busy} onClick={decline}>
+                {busy ? 'Sending…' : asking === 'back' ? 'Send back' : 'Reject'}
+              </Button>
+            </DialogActions>
+          </div>
+        }
+      >
+        <Field label={asking === 'back' ? 'What needs changing?' : 'Why is it rejected? (optional)'} htmlFor="decision-note">
+          <Textarea id="decision-note" rows={3} maxLength={500} placeholder={asking === 'back' ? 'Check DP price' : undefined} value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+      </FloatingDialog>
     </div>
   );
 }

@@ -16,7 +16,6 @@ const OWNER_LINKS = [
   { href: '/admin/staff-media', label: 'Staff photos & IDs', exact: false },
   { href: '/admin/dealers', label: 'Dealers', exact: false },
   { href: '/admin/devices', label: 'Devices', exact: false },
-  { href: '/admin/settings', label: 'Settings', exact: false },
 ];
 
 /** A catalogue editor or Graphics sees only the pages they may open (bulk import is reached from Products). */

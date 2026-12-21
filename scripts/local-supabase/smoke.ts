@@ -2205,8 +2205,10 @@ async function main() {
       const edAdmin = await (await call('/admin/products', { cookie: edCookie })).text();
       const adminTabs = /aria-label="Admin".*?<\/nav>/s.exec(edAdmin)?.[0] ?? '';
       check('admin tab strip for the editor: Products and QR stickers only', /href="\/admin\/products"/.test(adminTabs) && /href="\/admin\/qr-studio"/.test(adminTabs) && !/href="\/admin\/(employees|leads|claims|settings|products\/import)"/.test(adminTabs), adminTabs.slice(0, 300));
-      const ownerSettings = await (await call('/admin/settings', { cookie: adminCk })).text();
-      check('the owner still opens /admin/settings (with a link to Home banners) and /admin/products/banners', /Open Home banners/.test(ownerSettings) && (await call('/admin/products/banners', { cookie: adminCk })).status === 200);
+      // 2026-12-21: the settings moved into the owner's /account hub; /admin/settings only redirects the owner there
+      const ownerSettings = await (await call('/account', { cookie: adminCk })).text();
+      const oldSettings = await call('/admin/settings', { cookie: adminCk });
+      check('the owner opens /account (Company & rules with a Home banners row), /admin/settings redirects there and /admin/products/banners opens', /Company &amp; rules/.test(ownerSettings) && /Home banners/.test(ownerSettings) && oldSettings.status === 307 && (oldSettings.headers.get('location') ?? '').includes('/account') && (await call('/admin/products/banners', { cookie: adminCk })).status === 200);
 
       // server actions: the gate is the flag, checked inside each action
       const saveId = await actionIdOf(`/admin/products/${zzId}`, 'saveProduct', edCookie);
@@ -2219,13 +2221,13 @@ async function main() {
       const salesDirect = await postAction(`/admin/products/${zzId}`, saveId, [{ ...formInput, description: 'Hacked by sales' }], salesCookie);
       const savedNow = (await svc.from('products').select('description, specs').eq('id', zzId).single()).data;
       check('saveProduct server action: the catalogue editor saves (specs included); a sales person is turned away (307) and nothing changes', !!saveId && edSave?.ok === true && salesDirect.status === 307 && savedNow?.description === 'Saved by the catalogue editor' && savedNow?.specs?.finish === 'Moss fabric', { saveId, edSave, salesDirect: salesDirect.status, savedNow });
-      const settingsId = await actionIdOf('/admin/settings', 'saveSettings', adminCk);
+      const settingsId = await actionIdOf('/account', 'saveSettings', adminCk);
       const rateBefore = (await svc.from('app_settings').select('value').eq('key', 'default_advance_discount_rate').maybeSingle()).data?.value;
-      const edSettings = await postAction('/admin/settings', settingsId, [{ default_advance_discount_rate: 50 }], edCookie);
+      const edSettings = await postAction('/account', settingsId, [{ default_advance_discount_rate: 50 }], edCookie);
       const rateAfter = (await svc.from('app_settings').select('value').eq('key', 'default_advance_discount_rate').maybeSingle()).data?.value;
       const bannerId = await actionIdOf('/admin/products/banners', 'saveHeroBanner', edCookie);
       const whBanner = await postAction('/admin/products/banners', bannerId, ['BOTH', 'banners/both-zzzz1.webp'], iwCookie);
-      check('saveSettings is turned away for the catalogue editor and saveHeroBanner for the warehouse (307, settings unchanged)', !!settingsId && !!bannerId && edSettings.status === 307 && whBanner.status === 307 && JSON.stringify(rateBefore) === JSON.stringify(rateAfter), { edSettings: edSettings.status, whBanner: whBanner.status, rateBefore, rateAfter });
+      check('saveSettings is refused for the catalogue editor (by the action itself since /account is open to all; nothing changes) and saveHeroBanner for the warehouse (307)', !!settingsId && !!bannerId && (edSettings.status === 307 || edSettings.status === 200) && whBanner.status === 307 && JSON.stringify(rateBefore) === JSON.stringify(rateAfter), { edSettings: edSettings.status, whBanner: whBanner.status, rateBefore, rateAfter });
       // reviewClaim also ships with /claims/new, which the editor may open: here the refusal comes from the action's own owner check.
       const reviewId = await actionIdOf('/claims/new', 'reviewClaim', edCookie);
       const edReview = await runAction('/claims/new', reviewId, [{ id: crypto.randomUUID(), status: 'RESOLVED', resolution_note: '' }], edCookie);

@@ -1,11 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState, useTransition } from 'react';
+import { useCallback, useEffect, useId, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { CalendarPlus, IdCard, Loader2, MessageCircle } from 'lucide-react';
 import { endCustomerSessionWithFollowup, getActiveWhatsapp, getMyCardLink } from '@/app/(internal)/customers/actions';
 import { showFlash } from '@/components/flash';
-import { Sheet } from '@/components/sheet';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { useShortlist } from '@/components/shortlist';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
@@ -42,6 +42,7 @@ export function EndVisitSheet({
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const formId = useId();
 
   // Each time the sheet opens: the default date follows whether there is anything to follow up on.
   useEffect(() => {
@@ -77,10 +78,11 @@ export function EndVisitSheet({
   }
 
   return (
-    <Sheet
+    <FloatingDialog
       open={open}
       onClose={onClose}
-      focusField={false}
+      focusSelector={null}
+      busy={pending}
       title="Close session"
       note={
         count > 0
@@ -89,9 +91,23 @@ export function EndVisitSheet({
             ? `Optionally schedule a follow-up for ${customerName} before closing.`
             : 'Optionally schedule a follow-up reminder before closing this visit.'
       }
+      footer={
+        <div className="flex flex-col gap-2">
+          {error ? <Alert tone="error">{error}</Alert> : null}
+          <DialogActions className="sm:flex-col-reverse sm:[&>*]:w-full">
+            <Button type="button" variant="outline" onClick={endOnly} disabled={pending} className="hover:border-danger hover:text-danger">
+              Close without follow-up
+            </Button>
+            <Button type="submit" form={formId} disabled={pending}>
+              {pending ? <Loader2 className="animate-spin" aria-hidden /> : <CalendarPlus aria-hidden />}
+              Schedule follow-up &amp; close
+            </Button>
+          </DialogActions>
+        </div>
+      }
     >
       {open && count > 0 ? <SendLookbook productIds={productIds} customerName={customerName ?? null} /> : null}
-      <form onSubmit={endWithFollowup} className="flex flex-col gap-3.5">
+      <form id={formId} onSubmit={endWithFollowup} className="flex flex-col gap-3.5">
         <div>
           <p className="micro mb-2 text-muted">Follow-up date</p>
           <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Follow-up date">
@@ -150,20 +166,8 @@ export function EndVisitSheet({
           placeholder="Optional note (e.g. Call with fabric quote)"
           aria-label="Follow-up note"
         />
-
-        {error ? <Alert tone="error">{error}</Alert> : null}
-
-        <div className="flex flex-col gap-2 pt-1">
-          <Button type="submit" disabled={pending}>
-            {pending ? <Loader2 className="animate-spin" aria-hidden /> : <CalendarPlus aria-hidden />}
-            Schedule follow-up &amp; close
-          </Button>
-          <Button type="button" variant="outline" onClick={endOnly} disabled={pending} className="hover:border-danger hover:text-danger">
-            Close without follow-up
-          </Button>
-        </div>
       </form>
-    </Sheet>
+    </FloatingDialog>
   );
 }
 

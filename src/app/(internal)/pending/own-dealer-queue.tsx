@@ -1,10 +1,9 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useId, useState, useTransition } from 'react';
 import { CheckCheck, Loader2, Lock } from 'lucide-react';
-import { Sheet } from '@/components/sheet';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { Button } from '@/components/ui/button';
-import { Alert } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Checkbox } from '@/components/ui/form';
 import { DEALER_BRANDS, PRICE_POLICY_LABEL, brandNames, type OwnPendingDealer } from '@/lib/dealer/shared';
@@ -18,7 +17,7 @@ import { DealerNotice, firmApproved, type DealerMessage } from '../admin/dealers
  */
 export function OwnDealerQueue({ dealers }: { dealers: OwnPendingDealer[] }) {
   const [msg, setMsg] = useState<DealerMessage>(null);
-  const [approving, setApproving] = useState<OwnPendingDealer | null>(null);
+  const [approving, setApproving] = useState<{ dealer: OwnPendingDealer; open: boolean; n: number } | null>(null);
 
   return (
     <div className="flex flex-col gap-4">
@@ -48,7 +47,7 @@ export function OwnDealerQueue({ dealers }: { dealers: OwnPendingDealer[] }) {
                   {d.allowed_brands.length ? `, invited for ${brandNames(d.allowed_brands)}` : ''}
                 </p>
               </div>
-              <Button size="sm" className="hit-44" onClick={() => setApproving(d)}>
+              <Button size="sm" className="hit-44" onClick={() => setApproving((prev) => ({ dealer: d, open: true, n: (prev?.n ?? 0) + 1 }))}>
                 Approve
               </Button>
             </li>
@@ -60,63 +59,88 @@ export function OwnDealerQueue({ dealers }: { dealers: OwnPendingDealer[] }) {
         </EmptyState>
       )}
 
-      <Sheet open={!!approving} onClose={() => setApproving(null)} title="Approve dealer" note={approving ? `${approving.firm}, ${approving.dealer_code}` : undefined} focusField={false}>
-        {approving ? (
-          <OwnApproveForm
-            key={approving.id}
-            dealer={approving}
-            onDone={() => {
-              setMsg(firmApproved(approving));
-              setApproving(null);
-            }}
-          />
-        ) : null}
-      </Sheet>
+      {approving ? (
+        <OwnApproveDialog
+          key={approving.n}
+          open={approving.open}
+          dealer={approving.dealer}
+          onClose={() => setApproving({ ...approving, open: false })}
+          onDone={() => {
+            setMsg(firmApproved(approving.dealer));
+            setApproving({ ...approving, open: false });
+          }}
+        />
+      ) : null}
     </div>
   );
 }
 
-function OwnApproveForm({ dealer, onDone }: { dealer: OwnPendingDealer; onDone: () => void }) {
+function OwnApproveDialog({ open, dealer, onClose, onDone }: { open: boolean; dealer: OwnPendingDealer; onClose: () => void; onDone: () => void }) {
   const [brands, setBrands] = useState<Brand[]>(() => [...new Set<Brand>([...dealer.allowed_brands, 'GENERAL'])]);
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
+  const formId = useId();
 
   return (
-    <form
-      className="flex flex-col gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        setError(null);
-        start(async () => {
-          const res = await approveOwnDealer({ orgId: dealer.id, brands }).catch(() => ({ ok: false as const, error: 'No connection. Check the network and try again.' }));
-          if (res.ok) onDone();
-          else setError(res.error);
-        });
-      }}
+    <FloatingDialog
+      open={open}
+      onClose={onClose}
+      title="Approve dealer"
+      note={`${dealer.firm}, ${dealer.dealer_code}`}
+      size="sm"
+      busy={busy}
+      focusSelector={null}
+      footer={
+        <div className="flex flex-col gap-2">
+          {error ? (
+            <p role="alert" className="text-sm text-danger">
+              {error}
+            </p>
+          ) : null}
+          <DialogActions>
+            <Button variant="ghost" onClick={onClose} disabled={busy}>
+              Cancel
+            </Button>
+            <Button type="submit" form={formId} disabled={busy || !brands.length}>
+              {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Approve (MRP only)
+            </Button>
+          </DialogActions>
+        </div>
+      }
     >
-      <fieldset className="flex flex-col">
-        <legend className="mb-1 text-[13px] font-semibold text-ink-2">Brands this dealer may see</legend>
-        {DEALER_BRANDS.map((b) => (
-          <Checkbox
-            key={b.value}
-            className="min-h-11"
-            label={<span translate="no">{b.label}</span>}
-            checked={brands.includes(b.value)}
-            onChange={(e) => setBrands((list) => (e.target.checked ? [...list, b.value] : list.filter((v) => v !== b.value)))}
-          />
-        ))}
-      </fieldset>
-      <div className="flex flex-col gap-1.5">
-        <p className="text-[13px] font-semibold text-ink-2">Prices this firm sees</p>
-        <p className="flex min-h-11 items-center gap-2 self-start rounded-full border border-line bg-tint px-4 text-sm font-semibold text-ink">
-          <Lock className="size-4 shrink-0 text-muted" aria-hidden /> {PRICE_POLICY_LABEL.MRP} · Locked for salesperson
-        </p>
-        <p className="text-[13px] text-pretty text-muted">Managers or the owner can update this dealer&apos;s pricing later.</p>
-      </div>
-      {error ? <Alert tone="error">{error}</Alert> : null}
-      <Button type="submit" disabled={busy || !brands.length}>
-        {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Approve (MRP only)
-      </Button>
-    </form>
+      <form
+        id={formId}
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setError(null);
+          start(async () => {
+            const res = await approveOwnDealer({ orgId: dealer.id, brands }).catch(() => ({ ok: false as const, error: 'No connection. Check the network and try again.' }));
+            if (res.ok) onDone();
+            else setError(res.error);
+          });
+        }}
+      >
+        <fieldset className="flex flex-col">
+          <legend className="mb-1 text-[13px] font-semibold text-ink-2">Brands this dealer may see</legend>
+          {DEALER_BRANDS.map((b) => (
+            <Checkbox
+              key={b.value}
+              className="min-h-11"
+              label={<span translate="no">{b.label}</span>}
+              checked={brands.includes(b.value)}
+              onChange={(e) => setBrands((list) => (e.target.checked ? [...list, b.value] : list.filter((v) => v !== b.value)))}
+            />
+          ))}
+        </fieldset>
+        <div className="flex flex-col gap-1.5">
+          <p className="text-[13px] font-semibold text-ink-2">Prices this firm sees</p>
+          <p className="flex min-h-11 items-center gap-2 self-start rounded-full border border-line bg-tint px-4 text-sm font-semibold text-ink">
+            <Lock className="size-4 shrink-0 text-muted" aria-hidden /> {PRICE_POLICY_LABEL.MRP} · Locked for salesperson
+          </p>
+          <p className="text-[13px] text-pretty text-muted">Managers or the owner can update this dealer&apos;s pricing later.</p>
+        </div>
+      </form>
+    </FloatingDialog>
   );
 }

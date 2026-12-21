@@ -3,6 +3,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { ArrowLeft, ArrowRight, Crop, ImagePlus, Loader2, Star, X } from 'lucide-react';
+import { showFlash } from '@/components/flash';
 import { SLOW_NOTE, useSlowStatus } from '@/lib/use-slow-status';
 import { compressToWebp } from '@/lib/images/compress';
 import { getBrowserClient } from '@/lib/supabase/client';
@@ -152,7 +153,10 @@ export const VariantImages = memo(function VariantImages({
         setPreviews((p) => ({ ...p, [path]: objectUrl(blob) }));
         const now = latest.current.paths;
         // Same slot, same order: the main photo stays main. If it was removed while uploading, there is nothing to replace.
-        if (now.includes(replace)) latest.current.onChange(now.map((p) => (p === replace ? path : p)));
+        if (now.includes(replace)) {
+          latest.current.onChange(now.map((p) => (p === replace ? path : p)));
+          showFlash('Photo updated. Tap Save to keep it.');
+        }
       } catch {
         setError(navigator.onLine ? 'The edited photo was not accepted (max 1 MB after compression). The original is unchanged.' : 'Connection dropped while uploading. The original is unchanged.');
       } finally {

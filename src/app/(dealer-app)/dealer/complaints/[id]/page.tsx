@@ -11,13 +11,14 @@ import { StatusPill } from '@/components/complaints/status-pill';
 import { ProgressStepper } from '@/components/complaints/status-timeline';
 import { MarkRead } from '@/components/mark-read';
 import { PageBackLink } from '@/components/page-back-link';
-import { COMPLAINT_BUCKET, complaintStamp, DEALER_COMPLAINT_COLS, dealerStageText, dealerStatusText, decisionTerms, needsPickup, ticketLabel, type DealerComplaint } from '@/lib/complaints/shared';
+import { COMPLAINT_BUCKET, complaintStamp, DEALER_COMPLAINT_COLS, dealerStageText, dealerStatusText, decisionTerms, needsPickup, type DealerComplaint } from '@/lib/complaints/shared';
 import { dealerProductBriefs } from '@/lib/dealer/catalogue';
 import { requireDealerReady } from '@/lib/dealer/context';
 import { requireDealerComplaintsOpen } from '@/lib/dealer/features';
 import { dealerPickupTokens } from '@/lib/dealer/pickup-tokens';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { createClient } from '@/lib/supabase/server';
+import { TicketNo } from '@/components/complaints/ticket-no';
 
 export const metadata: Metadata = { title: 'Complaint' };
 export const dynamic = 'force-dynamic';
@@ -55,7 +56,7 @@ export default async function DealerComplaintPage({ params }: { params: Promise<
       <header className="reveal">
         <PageBackLink href="/dealer/complaints" label="Complaints" />
         <h1 className="page-title break-words lining-nums tabular-nums" translate="no">
-          {ticketLabel(c.token_no)}
+          <TicketNo no={c.token_no} />
         </h1>
         <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
           <StatusPill status={c.status}>{dealerStatusText(c.status, c)}</StatusPill>

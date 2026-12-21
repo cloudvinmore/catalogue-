@@ -10,7 +10,7 @@ import { brandDot } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { getSessionProfile } from '@/lib/auth/session';
 import { BRAND_DISPLAY, type BrandView } from '@/lib/catalogue-shared';
-import { needsPickup, type ComplaintDecision, type ComplaintStatus, ticketLabel } from '@/lib/complaints/shared';
+import { needsPickup, type ComplaintDecision, type ComplaintStatus } from '@/lib/complaints/shared';
 import { dealerBrandCounts, dealerCategories, listDealerCatalogue } from '@/lib/dealer/catalogue';
 import { dealerComplaintsOpen } from '@/lib/dealer/features';
 import { getDealerHero } from '@/lib/dealer/hero';
@@ -20,6 +20,7 @@ import { getDealerViewer } from '@/lib/dealer/viewer';
 import { whatsappLink } from '@/lib/money';
 import { createClient } from '@/lib/supabase/server';
 import { cn } from '@/lib/utils';
+import { TicketNo } from '@/components/complaints/ticket-no';
 
 /** What sits above the banner on a desktop screen (the firm's name), so the banner and its bar still end above the dock. */
 const HEADROOM = 100;
@@ -84,7 +85,7 @@ export default async function DealerHomePage() {
         <Link href={`/dealer/complaints/${chip.id}`} className="press -mt-2 flex min-h-11 items-center gap-2 self-start rounded-full border border-primary/40 bg-surface px-4 text-sm font-semibold md:-mt-4">
           <QrCode className="size-4 shrink-0 text-primary" aria-hidden />
           <span className="min-w-0 truncate">
-            <span translate="no" className="tabular-nums">{ticketLabel(chip.token_no)}</span> · Pickup QR ready
+            <TicketNo no={chip.token_no} className="tabular-nums" /> · Pickup QR ready
           </span>
         </Link>
       ) : null}

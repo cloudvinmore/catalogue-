@@ -1,8 +1,8 @@
 'use client';
 
-import { useRef, useState, useTransition } from 'react';
+import { useId, useRef, useState, useTransition } from 'react';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
-import { Sheet } from '@/components/sheet';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
@@ -20,6 +20,7 @@ export function PriceToggle({ hidden }: { hidden: boolean }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLInputElement>(null);
+  const formId = useId();
   const Icon = hiding ? Loader2 : hidden ? Eye : EyeOff;
 
   function close() {
@@ -70,8 +71,26 @@ export function PriceToggle({ hidden }: { hidden: boolean }) {
         <Icon className={hiding ? 'animate-spin' : undefined} aria-hidden />
         {hidden ? 'Show prices' : 'Hide prices'}
       </Button>
-      <Sheet open={open} onClose={close} title="Show prices" note="Type your account password to show prices on this phone.">
-        <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
+      <FloatingDialog
+        open={open}
+        onClose={close}
+        title="Show prices"
+        note="Type your account password to show prices on this phone."
+        size="sm"
+        busy={busy}
+        footer={
+          <DialogActions>
+            <Button variant="ghost" onClick={close} disabled={busy}>
+              Cancel
+            </Button>
+            <Button type="submit" form={formId} disabled={busy}>
+              {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Eye aria-hidden />}
+              Show prices
+            </Button>
+          </DialogActions>
+        }
+      >
+        <form id={formId} onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
           <Field label="Your password" error={error}>
             {/* autoComplete off: a saved password filled in for them would let anyone holding the phone through. */}
             <PasswordInput ref={field} name="reveal-password" autoComplete="off" data-1p-ignore data-lpignore="true" enterKeyHint="go" value={password} onChange={(e) => setPassword(e.target.value)} readOnly={busy} />
@@ -80,17 +99,8 @@ export function PriceToggle({ hidden }: { hidden: boolean }) {
           <p role="status" className="sr-only">
             {error}
           </p>
-          <div className="flex gap-2">
-            <Button variant="outline" className="flex-1" onClick={close} disabled={busy}>
-              Cancel
-            </Button>
-            <Button type="submit" className="flex-1" disabled={busy}>
-              {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Eye aria-hidden />}
-              Show prices
-            </Button>
-          </div>
         </form>
-      </Sheet>
+      </FloatingDialog>
     </>
   );
 }

@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ComplaintFlags } from '@/components/complaints/complaint-flags';
 import { complaintDate, ticketLabel, type ComplaintTicket } from '@/lib/complaints/shared';
 import { cn } from '@/lib/utils';
+import { TicketNo } from '@/components/complaints/ticket-no';
 
 /** The ticket cards on both complaint lists (dealer and staff). Staff cards carry the dealer's contact and three actions. */
 export function ComplaintList({ tickets, emptyTitle, emptyText, emptyAction }: { tickets: ComplaintTicket[]; emptyTitle: string; emptyText: string; emptyAction?: React.ReactNode }) {
@@ -59,11 +60,10 @@ function TicketBody({ ticket: t }: { ticket: ComplaintTicket }) {
   return (
     <>
       <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-        <span className="text-sm font-bold tracking-[-0.01em] tabular-nums" translate="no">
-          {ticketLabel(t.tokenNo)}
-        </span>
+        <TicketNo no={t.tokenNo} className="text-sm font-bold tracking-[-0.01em] tabular-nums" />
+        {/* On a phone the date sits beside the ticket number; from sm it moves to the right edge, after the status. */}
+        <span className="text-xs text-muted tabular-nums sm:order-last sm:ml-auto">{complaintDate(t.createdAt)}</span>
         <StatusPill status={t.status}>{t.statusText}</StatusPill>
-        <span className="ml-auto text-xs text-muted tabular-nums">{complaintDate(t.createdAt)}</span>
       </span>
       {/* Staff lists only: a dealer ticket is never built with these. */}
       {t.contact ? <ComplaintFlags priority={t.contact.priority} /> : null}

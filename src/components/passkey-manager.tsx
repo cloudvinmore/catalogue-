@@ -22,7 +22,7 @@ export function PasskeyManager({
   userId: string;
   items: PasskeyItem[];
   remove: (id: string) => Promise<{ ok: boolean; error?: string }>;
-  /** Inside the Security card on /account: the parent draws the border and the hairlines between its rows. */
+  /** Inside a settings dialog: no card borders of its own, one hairline between the two blocks. */
   embedded?: boolean;
 }) {
   const router = useRouter();
@@ -51,13 +51,13 @@ export function PasskeyManager({
 
   return (
     <div className={embedded ? 'divide-y divide-line' : 'flex flex-col gap-5'}>
-      <div className={embedded ? 'p-5' : 'rounded-card border border-line bg-surface p-5'}>
+      <div className={embedded ? 'pb-5' : 'rounded-card border border-line bg-surface p-5'}>
         <div className="flex items-start gap-3">
           <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-paper">
             <Fingerprint className="size-5" />
           </span>
           <div className="min-w-0">
-            {embedded ? <h3 className="font-semibold">Face ID / fingerprint on this device</h3> : <h2 className="font-semibold">Face ID / fingerprint on this device</h2>}
+            {embedded ? <h3 className="font-semibold">This device</h3> : <h2 className="font-semibold">Face ID / fingerprint on this device</h2>}
             <p className="text-sm text-muted">
               {here ? 'This device is set up.' : 'Unlock the app in one tap instead of typing your password. Your face or fingerprint never leaves this device.'}
             </p>
@@ -74,16 +74,16 @@ export function PasskeyManager({
 
       <div className={embedded ? undefined : 'rounded-card border border-line bg-surface'}>
         {embedded ? (
-          <h3 className="px-5 pt-5 pb-2 font-semibold">Your devices</h3>
+          <h3 className="pt-5 pb-2 font-semibold">Your devices</h3>
         ) : (
           <h2 className="border-b border-line px-5 py-3 font-semibold">Your devices</h2>
         )}
         {items.length === 0 ? (
-          <p className={embedded ? 'px-5 pb-5 text-sm text-muted' : 'px-5 py-4 text-sm text-muted'}>No devices yet. You always have your password.</p>
+          <p className={embedded ? 'text-sm text-muted' : 'px-5 py-4 text-sm text-muted'}>No devices yet. You always have your password.</p>
         ) : (
           <ul className="divide-y divide-line">
             {items.map((p) => (
-              <li key={p.id} className="flex items-center gap-3 px-5 py-3">
+              <li key={p.id} className={embedded ? 'flex items-center gap-3 py-3' : 'flex items-center gap-3 px-5 py-3'}>
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">{p.device_name ?? 'Unnamed device'}</p>
                   <p className="text-sm text-muted">

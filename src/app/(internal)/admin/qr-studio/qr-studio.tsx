@@ -165,7 +165,7 @@ export function QrStudio({ products, companyPhone = '' }: { products: StudioProd
   const pages = L.kind === 'sheet' ? Math.ceil(stickers.length / (L.cols * L.rows)) : stickers.length;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
+    <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
       <Card className="min-w-0">
         <CardHeader className="gap-3">
           <SearchField name="sticker-search" label="Search products by name, SKU, colour or category" placeholder="Name, SKU or category…" value={search} onChange={setSearch} />

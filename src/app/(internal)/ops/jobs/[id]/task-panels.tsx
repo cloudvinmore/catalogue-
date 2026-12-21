@@ -23,9 +23,22 @@ function Err({ text }: { text: string | null }) {
 export function AssignForm({ complaintId, drivers, driverName, vehicleNo }: { complaintId: string; drivers: DriverOption[]; driverName: string | null; vehicleNo: string | null }) {
   const router = useRouter();
   const known = drivers.find((d) => d.name === driverName);
-  const [driverId, setDriverId] = useState(known?.id ?? '');
-  const [name, setName] = useState(known ? '' : (driverName ?? ''));
-  const [vehicle, setVehicle] = useState(vehicleNo ?? '');
+  const stored = { driverId: known?.id ?? '', name: known ? '' : (driverName ?? ''), vehicle: vehicleNo ?? '' };
+  const [driverId, setDriverId] = useState(stored.driverId);
+  const [name, setName] = useState(stored.name);
+  const [vehicle, setVehicle] = useState(stored.vehicle);
+  // The page re-reads the job after a save. The form is not remounted (that would wipe "Saved."); it follows what is stored
+  // only while nothing has been typed over the previous values (adjusting state while rendering, no effect).
+  const [seen, setSeen] = useState(stored);
+  if (stored.driverId !== seen.driverId || stored.name !== seen.name || stored.vehicle !== seen.vehicle) {
+    const dirty = driverId !== seen.driverId || name !== seen.name || vehicle !== seen.vehicle;
+    setSeen(stored);
+    if (!dirty) {
+      setDriverId(stored.driverId);
+      setName(stored.name);
+      setVehicle(stored.vehicle);
+    }
+  }
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [pending, start] = useTransition();

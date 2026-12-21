@@ -112,7 +112,7 @@ export function GlobalSearch({ categories, present = false }: { categories: Cate
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -6, transition: { duration: 0.16 } }}
           transition={SETTLE}
-          className="fixed inset-x-0 top-14 z-40 border-b border-line bg-paper/95 backdrop-blur-md shadow-float lg:left-64"
+          className="fixed inset-x-0 top-14 z-40 border-b border-line bg-paper/95 backdrop-blur-md shadow-float"
         >
           <form
             role="search"

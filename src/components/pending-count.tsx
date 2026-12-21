@@ -112,20 +112,25 @@ export function usePendingTotal(): number {
  * The top bar's way to the queue for everyone who has one: an icon with its count on phones, a labelled pill from 640px.
  * `hideWhenEmpty` (a salesperson's own dealers) shows it only while something waits.
  */
-/** `stacked`: Complaints shares the bar, so on tablets (768 to 1023px) the label sits under the icon and the full pill waits for 1024px. */
-export function PendingButton({ hideWhenEmpty = false, stacked = false }: { hideWhenEmpty?: boolean; stacked?: boolean }) {
+/**
+ * `stacked`: Complaints shares the bar, so on tablets (768 to 1023px) the label sits under the icon and the full pill waits for 1024px.
+ * `dockHasIt`: the dock already has a Pending tab with the same count, so phones (below 640px) drop this duplicate.
+ */
+export function PendingButton({ hideWhenEmpty = false, stacked = false, dockHasIt = false }: { hideWhenEmpty?: boolean; stacked?: boolean; dockHasIt?: boolean }) {
   const total = usePendingTotal();
   const active = usePathname().startsWith('/pending');
   if (hideWhenEmpty && !total) return null;
   return (
     <Link
       data-pending
+      data-pending-dock={dockHasIt ? '' : undefined}
       href="/pending"
       aria-current={active ? 'page' : undefined}
       aria-label={total ? `Pending, ${total} waiting` : 'Pending'}
       title="Pending"
       className={cn(
         'press-sm relative flex size-11 shrink-0 items-center justify-center gap-1.5 rounded-full text-sm font-semibold transition-colors',
+        dockHasIt && 'max-sm:hidden',
         stacked
           ? 'md:max-lg:w-auto md:max-lg:min-w-11 md:max-lg:flex-col md:max-lg:gap-0.5 md:max-lg:px-1 lg:w-auto lg:border lg:px-3.5'
           : 'sm:w-auto sm:border sm:px-3.5',
@@ -137,7 +142,7 @@ export function PendingButton({ hideWhenEmpty = false, stacked = false }: { hide
       <Inbox className={cn('size-[18px]', active && 'text-primary')} strokeWidth={1.8} aria-hidden />
       <span className={cn('hidden', stacked ? 'text-[10px] leading-none font-medium md:inline lg:text-sm lg:leading-5 lg:font-semibold' : 'sm:inline')}>Pending</span>
       {total ? (
-        <span aria-hidden className={cn('absolute top-0.5 right-0 flex', stacked ? 'lg:static' : 'sm:static')}>
+        <span aria-hidden className={cn('absolute -top-0.5 -right-1 flex', stacked ? 'lg:static' : 'sm:static')}>
           <CountBadge n={total} className={cn('ring-2 ring-surface', stacked ? 'lg:ring-0' : 'sm:ring-0')} />
         </span>
       ) : null}

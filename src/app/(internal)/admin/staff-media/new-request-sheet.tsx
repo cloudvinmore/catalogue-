@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useId, useRef, useState, useTransition } from 'react';
+import { createPortal } from 'react-dom';
 import { Camera, Crop, Loader2 } from 'lucide-react';
-import { Sheet } from '@/components/sheet';
+import { DialogActions, FloatingDialog, useFooterSlot } from '@/components/floating-dialog';
 import { EntityPicker } from '@/components/staff/entity-picker';
 import { PortraitCropper, usePortraitCrop } from '@/components/staff/portrait-cropper';
 import { Button } from '@/components/ui/button';
@@ -26,10 +27,12 @@ export type ManagerOption = { id: string; full_name: string; department: string 
  * Pending page, sets the role's switches and the first password.
  */
 export function NewRequestSheet({ open, managers, onClose, onSent }: { open: boolean; managers: ManagerOption[]; onClose: () => void; onSent: () => void }) {
+  const [sending, setSending] = useState(false);
+  const { slot, el } = useFooterSlot();
   return (
-    <Sheet open={open} onClose={onClose} title="New staff request" note="Their manager approves it before the account exists." focusField={false} className="lg:w-[34rem]">
-      <RequestForm managers={managers} onSent={onSent} />
-    </Sheet>
+    <FloatingDialog open={open} onClose={onClose} title="New staff request" note="Their manager approves it before the account exists." size="lg" focusSelector={null} busy={sending} footer={slot}>
+      <RequestForm managers={managers} onSent={onSent} onClose={onClose} footerEl={el} onBusyChange={setSending} />
+    </FloatingDialog>
   );
 }
 
@@ -37,7 +40,8 @@ type Errors = Partial<Record<'full_name' | 'employee_code' | 'organisation' | 't
 
 const empty = { full_name: '', employee_code: '', designation: '', organisation: 'Indfurn', target_manager_id: '', target_role: 'sales_staff' as RequestRole, phone: '', show_phone_on_card: false };
 
-function RequestForm({ managers, onSent }: { managers: ManagerOption[]; onSent: () => void }) {
+function RequestForm({ managers, onSent, onClose, footerEl, onBusyChange }: { managers: ManagerOption[]; onSent: () => void; onClose: () => void; footerEl: HTMLElement | null; onBusyChange: (busy: boolean) => void }) {
+  const formId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState(empty);
   const [photo, setPhoto] = useState<File | null>(null); // the cropper's 600 x 750 result
@@ -47,6 +51,11 @@ function RequestForm({ managers, onSent }: { managers: ManagerOption[]; onSent: 
   const [error, setError] = useState<string | null>(null);
   const [sending, startSending] = useTransition();
   const set = (patch: Partial<typeof empty>) => setForm((f) => ({ ...f, ...patch }));
+
+  useEffect(() => {
+    onBusyChange(sending);
+    return () => onBusyChange(false);
+  }, [sending, onBusyChange]);
 
   useEffect(() => {
     if (!photo) return setPreview(null);
@@ -89,7 +98,7 @@ function RequestForm({ managers, onSent }: { managers: ManagerOption[]; onSent: 
 
   return (
     <>
-      <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+      <form id={formId} onSubmit={submit} noValidate className="flex flex-col gap-4">
         <div className="flex flex-col items-center gap-2">
           <Portrait name={form.full_name || '?'} src={preview} className="size-36" />
           <div className="flex flex-wrap justify-center gap-2">
@@ -172,13 +181,24 @@ function RequestForm({ managers, onSent }: { managers: ManagerOption[]; onSent: 
           <span>Show work phone on public ID card</span>
           <Switch checked={form.show_phone_on_card} aria-label="Show work phone on public ID card" disabled={sending} onCheckedChange={(on) => set({ show_phone_on_card: on })} />
         </div>
-
-        {error ? <Alert tone="error">{error}</Alert> : null}
-        <Button type="submit" disabled={sending}>
-          {sending ? <Loader2 className="animate-spin" aria-hidden /> : null} {sending ? 'Sending…' : 'Send to manager'}
-        </Button>
       </form>
       <PortraitCropper {...crop.cropperProps} />
+      {footerEl
+        ? createPortal(
+            <div className="flex flex-col gap-3">
+              {error ? <Alert tone="error">{error}</Alert> : null}
+              <DialogActions>
+                <Button variant="outline" disabled={sending} onClick={onClose}>
+                  Cancel
+                </Button>
+                <Button type="submit" form={formId} disabled={sending}>
+                  {sending ? <Loader2 className="animate-spin" aria-hidden /> : null} {sending ? 'Sending…' : 'Send to manager'}
+                </Button>
+              </DialogActions>
+            </div>,
+            footerEl,
+          )
+        : null}
     </>
   );
 }

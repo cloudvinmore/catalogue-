@@ -29,7 +29,7 @@ export function IssuedInvitePanel({ invite, kind = 'OWNER', from }: { invite: Is
       </section>
 
       <section aria-label="Invitation link" className="flex flex-col items-center gap-3 rounded-card border border-line p-4 text-center">
-        <p className="text-sm break-all text-ink-2 select-all">{link}</p>
+        <p className="text-[13px] [overflow-wrap:anywhere] text-ink-2 select-all">{link}</p>
         <CopyButton text={link} label="Copy link" />
       </section>
 

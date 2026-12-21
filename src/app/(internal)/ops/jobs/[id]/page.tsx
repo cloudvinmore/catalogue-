@@ -8,11 +8,12 @@ import { PageBackLink } from '@/components/page-back-link';
 import { buttonVariants } from '@/components/ui/button';
 import { PERMISSION_LABEL } from '@/lib/auth/permissions';
 import { requireRole } from '@/lib/auth/session';
-import { complaintStamp, DECISION_LABEL, decisionTerms, hasVoucher, PRIORITY_LABEL, telHref, ticketLabel } from '@/lib/complaints/shared';
+import { complaintStamp, DECISION_LABEL, decisionTerms, hasVoucher, PRIORITY_LABEL, telHref } from '@/lib/complaints/shared';
 import { taskTitle } from '@/lib/ops/task-text';
 import { getOpsTask, listDrivers } from '@/lib/ops/tasks';
 import { CreditNoteForm } from './credit-form';
 import { AssignForm, CompleteForm } from './task-panels';
+import { TicketNo } from '@/components/complaints/ticket-no';
 
 export const metadata: Metadata = { title: 'Job' };
 export const dynamic = 'force-dynamic';
@@ -58,7 +59,7 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
         <PageBackLink href={`/ops/jobs?duty=${slug}`} label={PERMISSION_LABEL[t.duty].label} />
         <h1 className="page-title text-balance">{creditDone ? 'Credit note recorded' : taskTitle(t.kind, t.duty)}</h1>
         <p className="mt-2 text-sm text-muted tabular-nums">
-          <span translate="no">{ticketLabel(t.token_no)}</span> · created {complaintStamp(t.created_at)}
+          <TicketNo no={t.token_no} /> · created {complaintStamp(t.created_at)}
         </p>
       </header>
 
@@ -108,7 +109,7 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
         {t.description ? <p className="mt-4 text-sm leading-relaxed break-words whitespace-pre-line">{t.description}</p> : null}
       </section>
 
-      {assigns ? <AssignForm key={`${t.driver_name}|${t.vehicle_no}`} complaintId={t.complaint_id} drivers={drivers} driverName={t.driver_name} vehicleNo={t.vehicle_no} /> : null}
+      {assigns ? <AssignForm complaintId={t.complaint_id} drivers={drivers} driverName={t.driver_name} vehicleNo={t.vehicle_no} /> : null}
 
       {owns && t.kind === 'PICKUP' ? (
         <div className={`${card} flex flex-col gap-3`}>

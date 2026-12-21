@@ -7,6 +7,7 @@ import { FormProvider, useFieldArray, useForm, useFormContext, useWatch } from '
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus, Trash2 } from 'lucide-react';
 import { DraftRestoredNote, useFormDraft } from '@/components/draft-keeper';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { showFlash } from '@/components/flash';
 import { refreshPendingCounts } from '@/components/pending-count';
 import { runSafeAction } from '@/lib/net-action';
@@ -122,6 +123,7 @@ function ProductEditor({
   const router = useRouter();
   const [saving, startSave] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [askDelete, setAskDelete] = useState(false);
   const [saved, setSaved] = useState<{ status: PublishStatus; active: boolean } | null>(null);
   const intent = useRef<ProductInput['publish_status']>(undefined);
   const again = useRef(false);
@@ -264,10 +266,14 @@ function ProductEditor({
   }
 
   function remove_() {
-    if (!initial?.id || !confirm('Delete this product, its colours and photos? This cannot be undone.')) return;
+    if (!initial?.id) return;
+    setServerError(null);
     startSave(async () => {
       const res = await runSafeAction(() => deleteProduct(initial.id!));
-      if (!res.ok) return setServerError(res.error);
+      if (!res.ok) {
+        setAskDelete(false);
+        return setServerError(res.error);
+      }
       refreshPendingCounts();
       router.push(backHref);
     });
@@ -337,9 +343,33 @@ function ProductEditor({
           )}
 
           {initial?.id && !approval ? (
-            <Button variant="ghost" className="self-start text-danger" disabled={saving} onClick={remove_}>
-              <Trash2 /> Delete product
-            </Button>
+            <>
+              <Button variant="ghost" className="self-start text-danger" disabled={saving} onClick={() => setAskDelete(true)}>
+                <Trash2 /> Delete product
+              </Button>
+              {/* A dialog inside this <form> adds no <form> of its own; its buttons are type="button". */}
+              <FloatingDialog
+                open={askDelete}
+                onClose={() => setAskDelete(false)}
+                title="Delete this product?"
+                note="Its colours and photos go too. This cannot be undone."
+                size="sm"
+                busy={saving}
+                focusSelector={null}
+                footer={
+                  <DialogActions>
+                    <Button variant="ghost" onClick={() => setAskDelete(false)} disabled={saving}>
+                      Cancel
+                    </Button>
+                    <Button variant="destructive" onClick={remove_} disabled={saving}>
+                      <Trash2 aria-hidden /> {saving ? 'Deleting…' : 'Delete product'}
+                    </Button>
+                  </DialogActions>
+                }
+              >
+                <p className="text-sm text-ink-2">{initial?.name ? `“${initial.name}” will be removed from every catalogue and list.` : 'The product will be removed from every catalogue and list.'}</p>
+              </FloatingDialog>
+            </>
           ) : null}
 
           <SaveBar

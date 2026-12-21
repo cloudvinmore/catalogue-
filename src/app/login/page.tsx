@@ -60,7 +60,13 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             Set up as showroom tablet
           </Link>
         )}
-        <p className="text-center text-xs text-muted">For INDFURN staff only. Dealers sign in at the dealer portal.</p>
+        <p className="text-center text-xs text-muted">
+          For INDFURN staff only. Dealers sign in at the{' '}
+          <Link href="/dealer/login" className="underline underline-offset-4 hover:text-ink">
+            dealer portal
+          </Link>
+          .
+        </p>
       </div>
     </main>
   );

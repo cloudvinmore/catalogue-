@@ -1,15 +1,14 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useId, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronRight, Loader2 } from 'lucide-react';
 import { showFlash } from '@/components/flash';
 import { refreshPendingCounts } from '@/components/pending-count';
 import { ledgerRow } from '@/components/ledger';
-import { Sheet } from '@/components/sheet';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { PermissionSwitches } from '@/components/staff/permission-switches';
 import { Button } from '@/components/ui/button';
-import { Alert } from '@/components/ui/card';
 import { Disclosure } from '@/components/ui/disclosure';
 import { Field, Select, Textarea } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
@@ -47,11 +46,13 @@ function startingFlags(role: string, department: string | null, holder?: Permiss
  */
 export function StaffRequests({ requests, holder }: { requests: PendingStaffRequest[]; holder?: PermissionSet }) {
   const router = useRouter();
-  const [open, setOpen] = useState<string | null>(null);
-  const request = requests.find((r) => r.id === open) ?? null;
+  // The request stays mounted while the dialog fades out; `n` gives each opening a fresh form.
+  const [open, setOpen] = useState<{ id: string; open: boolean; n: number } | null>(null);
+  const request = requests.find((r) => r.id === open?.id) ?? null;
+  const close = () => setOpen((prev) => (prev ? { ...prev, open: false } : prev));
 
   function done(message: string) {
-    setOpen(null);
+    close();
     showFlash(message);
     refreshPendingCounts();
     router.refresh();
@@ -62,7 +63,7 @@ export function StaffRequests({ requests, holder }: { requests: PendingStaffRequ
       <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
         {requests.map((r) => (
           <li key={r.id}>
-            <button type="button" onClick={() => setOpen(r.id)} aria-haspopup="dialog" className={`${ledgerRow} flex w-full items-center gap-3 text-left`}>
+            <button type="button" onClick={() => setOpen((prev) => ({ id: r.id, open: true, n: (prev?.n ?? 0) + 1 }))} aria-haspopup="dialog" className={`${ledgerRow} flex w-full items-center gap-3 text-left`}>
               <Portrait name={r.full_name} src={r.avatarUrl} className="size-12 text-base" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold">{r.full_name}</span>
@@ -80,14 +81,12 @@ export function StaffRequests({ requests, holder }: { requests: PendingStaffRequ
           </li>
         ))}
       </ul>
-      <Sheet open={!!request} onClose={() => setOpen(null)} title={request?.full_name ?? 'New staff'} note={request?.employee_code} focusField={false} className="lg:w-[34rem]">
-        {request ? <Review key={request.id} request={request} holder={holder} onDone={done} /> : null}
-      </Sheet>
+      {request && open ? <Review key={open.n} open={open.open} request={request} holder={holder} onClose={close} onDone={done} /> : null}
     </>
   );
 }
 
-function Review({ request: r, holder, onDone }: { request: PendingStaffRequest; holder?: PermissionSet; onDone: (message: string) => void }) {
+function Review({ open, request: r, holder, onClose, onDone }: { open: boolean; request: PendingStaffRequest; holder?: PermissionSet; onClose: () => void; onDone: (message: string) => void }) {
   const roles: readonly RequestRole[] = TEAM_ROLES.filter((x) => x !== 'marketing_staff' || canAddMarketing(r.department, holder));
   const first = roles.includes(r.target_role) ? r.target_role : roles[0];
   const [role, setRole] = useState<RequestRole>(first);
@@ -98,6 +97,7 @@ function Review({ request: r, holder, onDone }: { request: PendingStaffRequest; 
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
+  const formId = useId();
 
   const facts = [
     ['Designation', r.designation],
@@ -138,69 +138,101 @@ function Review({ request: r, holder, onDone }: { request: PendingStaffRequest; 
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col items-center gap-3">
-        <Portrait name={r.full_name} src={r.avatarUrl} className="size-40" />
-        <dl className="w-full divide-y divide-line text-sm">
-          {facts.map(([label, value]) => (
-            <div key={label} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 py-2">
-              <dt className="text-muted">{label}</dt>
-              <dd className="break-words">{value}</dd>
-            </div>
-          ))}
-        </dl>
+    <FloatingDialog
+      open={open}
+      onClose={onClose}
+      title={r.full_name}
+      note={r.employee_code}
+      size="lg"
+      busy={busy}
+      focusSelector={null}
+      footer={
+        <div className="flex flex-col gap-2">
+          {error && !rejecting ? (
+            <p role="alert" className="text-sm text-danger">
+              {error}
+            </p>
+          ) : null}
+          <DialogActions>
+            <Button variant="ghost" className="text-danger" onClick={() => setRejecting(true)} disabled={busy}>
+              Reject request
+            </Button>
+            <Button type="submit" form={formId} disabled={busy}>
+              {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Approve &amp; create
+            </Button>
+          </DialogActions>
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-col items-center gap-3">
+          <Portrait name={r.full_name} src={r.avatarUrl} className="size-40" />
+          <dl className="w-full divide-y divide-line text-sm">
+            {facts.map(([label, value]) => (
+              <div key={label} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 py-2">
+                <dt className="text-muted">{label}</dt>
+                <dd className="break-words">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+
+        <form id={formId} onSubmit={approve} noValidate className="flex flex-col gap-4 border-t border-line pt-4">
+          <Field label="Role">
+            <Select
+              value={role}
+              onChange={(e) => {
+                const next = e.target.value as RequestRole;
+                setRole(next);
+                setFlags(startingFlags(next, r.department, holder));
+              }}
+            >
+              {roles.map((x) => (
+                <option key={x} value={x}>
+                  {ROLE_LABEL[x]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Disclosure label="Customize permissions (defaults applied)">
+            <PermissionSwitches role={role} department={r.department} stored={flags} holder={holder} onChange={setFlags} />
+          </Disclosure>
+          <Field label="Initial password" error={passwordError} hint="8+ characters with a letter and a number. They change it at first sign-in.">
+            <PasswordInput autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          </Field>
+        </form>
       </div>
 
-      <form onSubmit={approve} noValidate className="flex flex-col gap-4 border-t border-line pt-4">
-        <Field label="Role">
-          <Select
-            value={role}
-            onChange={(e) => {
-              const next = e.target.value as RequestRole;
-              setRole(next);
-              setFlags(startingFlags(next, r.department, holder));
-            }}
-          >
-            {roles.map((x) => (
-              <option key={x} value={x}>
-                {ROLE_LABEL[x]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Disclosure label="Customize permissions (defaults applied)">
-          <PermissionSwitches role={role} department={r.department} stored={flags} holder={holder} onChange={setFlags} />
-        </Disclosure>
-        <Field label="Initial password" error={passwordError} hint="8+ characters with a letter and a number. They change it at first sign-in.">
-          <PasswordInput autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        </Field>
-        {error ? <Alert tone="error">{error}</Alert> : null}
-        <Button type="submit" size="lg" disabled={busy}>
-          {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Approve &amp; Create
-        </Button>
-      </form>
-
-      <div className="flex flex-col gap-3 border-t border-line pt-3">
-        {rejecting ? (
-          <>
-            <Field label="Why? (optional)" hint="Kept with the request.">
-              <Textarea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
-            </Field>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="destructive" onClick={reject} disabled={busy}>
-                Reject and remove photo
-              </Button>
+      <FloatingDialog
+        open={rejecting}
+        onClose={() => setRejecting(false)}
+        title="Reject this request?"
+        note="The photo is removed. The note is kept with the request."
+        size="sm"
+        busy={busy}
+        focusSelector="textarea"
+        footer={
+          <div className="flex flex-col gap-2">
+            {error ? (
+              <p role="alert" className="text-sm text-danger">
+                {error}
+              </p>
+            ) : null}
+            <DialogActions>
               <Button variant="ghost" onClick={() => setRejecting(false)} disabled={busy}>
                 Cancel
               </Button>
-            </div>
-          </>
-        ) : (
-          <Button variant="ghost" className="self-start text-danger" onClick={() => setRejecting(true)} disabled={busy}>
-            Reject request
-          </Button>
-        )}
-      </div>
-    </div>
+              <Button variant="destructive" onClick={reject} disabled={busy}>
+                {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Reject and remove photo
+              </Button>
+            </DialogActions>
+          </div>
+        }
+      >
+        <Field label="Why? (optional)" hint="Kept with the request.">
+          <Textarea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+      </FloatingDialog>
+    </FloatingDialog>
   );
 }

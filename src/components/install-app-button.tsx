@@ -16,7 +16,7 @@ declare global {
   }
 }
 
-type Mode = 'hidden' | 'prompt' | 'ios' | 'android-hint';
+export type InstallMode = 'hidden' | 'prompt' | 'ios' | 'android-hint';
 
 function isStandalone() {
   return window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
@@ -32,35 +32,13 @@ function isAndroid() {
 }
 
 /**
- * One-tap install for the app whose manifest the current page links (staff on /login and /account, owner on /owner/login):
- * - Chrome / Edge / Android: a pill that opens the browser's own install dialog.
- * - iOS: a pill that opens a two-step guide (Share, then Add to Home Screen).
- * Renders nothing when already running as an installed app, when the browser offers no install, and on the server.
- * `variant="card"` wraps the pill in a titled card (the /account page).
+ * What this browser can do about installing: 'prompt' (Chrome / Edge / Android: the native dialog), 'ios' (the Share > Add to Home
+ * Screen guide) or hidden (already installed, or no way to). Shared by the button and by the /account "Install app" row.
  */
-export function InstallAppButton({
-  label = 'Install App',
-  iosLabel = 'Add to Home Screen',
-  variant = 'pill',
-  title,
-  description,
-  caption,
-  className,
-}: {
-  label?: string;
-  iosLabel?: string;
-  variant?: 'pill' | 'card';
-  title?: string;
-  description?: string;
-  /** A line above the pill, drawn only while the pill itself is (pill variant). */
-  caption?: string;
-  className?: string;
-}) {
-  const [mode, setMode] = useState<Mode>('hidden');
+export function useInstallState() {
+  const [mode, setMode] = useState<InstallMode>('hidden');
   const [deferred, setDeferred] = useState<InstallPromptEvent | null>(null);
-  const [guideOpen, setGuideOpen] = useState(false);
   const [android, setAndroid] = useState(false);
-  const guideId = useId();
 
   useEffect(() => {
     if (isStandalone()) return;
@@ -93,9 +71,6 @@ export function InstallAppButton({
     };
   }, []);
 
-  // Without an install button there is nothing to explain: the Android line belongs to that button, the iPhone guide to its own.
-  if (mode === 'hidden' || mode === 'android-hint') return null;
-
   async function install() {
     if (!deferred) return;
     await deferred.prompt();
@@ -105,6 +80,41 @@ export function InstallAppButton({
     setDeferred(null);
     setMode(choice?.outcome === 'accepted' || !android ? 'hidden' : 'android-hint');
   }
+
+  return { mode, android, install };
+}
+
+/**
+ * One-tap install for the app whose manifest the current page links (staff on /login and /account, owner on /owner/login):
+ * - Chrome / Edge / Android: a pill that opens the browser's own install dialog.
+ * - iOS: a pill that opens a two-step guide (Share, then Add to Home Screen).
+ * Renders nothing when already running as an installed app, when the browser offers no install, and on the server.
+ * `variant="card"` wraps the pill in a titled card (the /account page).
+ */
+export function InstallAppButton({
+  label = 'Install App',
+  iosLabel = 'Add to Home Screen',
+  variant = 'pill',
+  title,
+  description,
+  caption,
+  className,
+}: {
+  label?: string;
+  iosLabel?: string;
+  variant?: 'pill' | 'card';
+  title?: string;
+  description?: string;
+  /** A line above the pill, drawn only while the pill itself is (pill variant). */
+  caption?: string;
+  className?: string;
+}) {
+  const { mode, android, install } = useInstallState();
+  const [guideOpen, setGuideOpen] = useState(false);
+  const guideId = useId();
+
+  // Without an install button there is nothing to explain: the Android line belongs to that button, the iPhone guide to its own.
+  if (mode === 'hidden' || mode === 'android-hint') return null;
 
   const pill = (
       <button

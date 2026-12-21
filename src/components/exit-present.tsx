@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Loader2, Lock } from 'lucide-react';
 import { exitPresentMode } from '@/app/(internal)/actions';
-import { Sheet } from '@/components/sheet';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
@@ -20,6 +20,7 @@ export function ExitPresent() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLInputElement>(null);
+  const formId = useId();
 
   function close() {
     setOpen(false);
@@ -60,8 +61,26 @@ export function ExitPresent() {
       <Button variant="outline" onClick={() => setOpen(true)}>
         <Lock strokeWidth={1.8} aria-hidden /> Exit
       </Button>
-      <Sheet open={open} onClose={close} title="Exit Present mode" note="Type your password to bring the staff screens back.">
-        <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
+      <FloatingDialog
+        open={open}
+        onClose={close}
+        title="Exit Present mode"
+        note="Type your password to bring the staff screens back."
+        size="sm"
+        busy={busy}
+        footer={
+          <DialogActions>
+            <Button variant="ghost" onClick={close} disabled={busy}>
+              Cancel
+            </Button>
+            <Button type="submit" form={formId} disabled={busy}>
+              {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Lock strokeWidth={1.8} aria-hidden />}
+              Exit Present mode
+            </Button>
+          </DialogActions>
+        }
+      >
+        <form id={formId} onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
           <Field label="Your password" error={error}>
             <PasswordInput ref={field} name="password" autoComplete="current-password" enterKeyHint="go" value={password} onChange={(e) => setPassword(e.target.value)} disabled={busy} />
           </Field>
@@ -69,17 +88,8 @@ export function ExitPresent() {
           <p role="status" className="sr-only">
             {error}
           </p>
-          <div className="flex gap-2">
-            <Button variant="outline" className="flex-1" onClick={close} disabled={busy}>
-              Cancel
-            </Button>
-            <Button type="submit" className="flex-1" disabled={busy}>
-              {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Lock strokeWidth={1.8} aria-hidden />}
-              Exit Present mode
-            </Button>
-          </div>
         </form>
-      </Sheet>
+      </FloatingDialog>
     </>
   );
 }

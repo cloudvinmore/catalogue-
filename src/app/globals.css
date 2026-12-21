@@ -211,6 +211,8 @@ html,
   --shadow-contact: 0 1px 1px color-mix(in srgb, var(--shadow-tint) 4%, transparent), 0 2px 6px -2px color-mix(in srgb, var(--shadow-tint) 7%, transparent);
   --shadow-lift: 0 1px 2px color-mix(in srgb, var(--shadow-tint) 6%, transparent), 0 4px 10px -4px color-mix(in srgb, var(--shadow-tint) 8%, transparent), 0 16px 32px -16px color-mix(in srgb, var(--shadow-tint) 16%, transparent);
   --shadow-float: inset 0 1px 0 var(--highlight), 0 1px 2px color-mix(in srgb, var(--shadow-tint) 7%, transparent), 0 8px 18px -8px color-mix(in srgb, var(--shadow-tint) 12%, transparent), 0 24px 48px -20px color-mix(in srgb, var(--shadow-tint) 24%, transparent);
+  /* Dialogs and drawers (FloatingDialog, Sheet, the product photo studio): the deepest resting surface, still palette-tinted. */
+  --shadow-modal: inset 0 1px 0 var(--highlight), 0 2px 4px color-mix(in srgb, var(--shadow-tint) 10%, transparent), 0 12px 28px -10px color-mix(in srgb, var(--shadow-tint) 22%, transparent), 0 32px 64px -24px color-mix(in srgb, var(--shadow-tint) 38%, transparent);
   --shadow-sheen: inset 0 1px 0 var(--highlight);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-arch: cubic-bezier(0.22, 1, 0.36, 1);
@@ -578,6 +580,16 @@ html,
   }
 }
 
+/* A sideways pill rail dims its right edge while more is hidden there. `useScrollFade` (lib/use-scroll-fade.ts) sets
+   data-fade-right only while the rail overflows AND is not scrolled to the end, so the last pill is crisp once it is in view.
+   Keep a little vertical padding on the rail (py-0.5) so focus rings are not clipped by the mask. */
+@utility scroll-fade-x {
+  &[data-fade-right] {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  }
+}
+
 @layer base {
   /* Cormorant's default figures are old-style; headings set in it use lining figures (prices stay in the sans, tabular). */
   .font-display {
@@ -903,7 +915,7 @@ html,
 
 /*
   Sheets (native <dialog>, src/components/sheet.tsx): open by sliding up 24px on phones and tablets or settling from 0.97 on
-  desktop, over 320ms, with the scrim fading in behind (its 6px blur never animates, only the scrim's opacity); close in 180ms. Pure CSS (@starting-style +
+  desktop, over 320ms, with the scrim (50%, 6px blur, the same as the floating dialog's) fading in behind (the blur never animates, only the scrim's opacity); close in 180ms. Pure CSS (@starting-style +
   allow-discrete): browsers without it just open and close at once.
 */
 @layer components {
@@ -927,21 +939,24 @@ html,
       transform: translateY(24px);
     }
   }
-  .sheet-dialog::backdrop {
+  .sheet-dialog::backdrop,
+  .modal-dialog::backdrop {
     opacity: 0;
-    background-color: color-mix(in srgb, var(--scrim) 45%, transparent);
+    background-color: color-mix(in srgb, var(--scrim) 50%, transparent);
     -webkit-backdrop-filter: blur(6px);
     backdrop-filter: blur(6px);
     transition:
-      opacity 280ms var(--ease-arch),
-      overlay 280ms allow-discrete,
-      display 280ms allow-discrete;
+      opacity 240ms var(--ease-arch),
+      overlay 240ms allow-discrete,
+      display 240ms allow-discrete;
   }
-  .sheet-dialog[open]::backdrop {
+  .sheet-dialog[open]::backdrop,
+  .modal-dialog[open]::backdrop {
     opacity: 1;
   }
   @starting-style {
-    .sheet-dialog[open]::backdrop {
+    .sheet-dialog[open]::backdrop,
+    .modal-dialog[open]::backdrop {
       opacity: 0;
     }
   }
@@ -959,8 +974,9 @@ html,
 
 /*
   Floating dialog (native <dialog>, src/components/floating-dialog.tsx): a compact card centred over the page at every size.
-  Opens in 220ms (fade, 0.96 to 1, 12px up) over a scrim that fades in (its 4px blur never animates, only the opacity); closes in
-  160ms. Pure CSS (@starting-style + allow-discrete). The page behind stops scrolling while one is open.
+  Opens in 220ms (fade, 0.96 to 1, 12px up) over a scrim that fades in (50% and a 6px blur, shared with .sheet-dialog above; the blur
+  never animates, only the opacity); closes in 160ms. Pure CSS (@starting-style + allow-discrete). The page behind stops
+  scrolling while one is open.
 */
 @layer components {
   .modal-dialog {
@@ -983,26 +999,14 @@ html,
       transform: translateY(12px) scale(0.96);
     }
   }
-  .modal-dialog::backdrop {
-    opacity: 0;
-    background-color: color-mix(in srgb, var(--scrim) 45%, transparent);
-    -webkit-backdrop-filter: blur(4px);
-    backdrop-filter: blur(4px);
-    transition:
-      opacity 220ms var(--ease-arch),
-      overlay 220ms allow-discrete,
-      display 220ms allow-discrete;
-  }
-  .modal-dialog[open]::backdrop {
-    opacity: 1;
-  }
-  @starting-style {
-    .modal-dialog[open]::backdrop {
-      opacity: 0;
-    }
-  }
 }
-html:has(.modal-dialog[open]) {
+/*
+  Scroll lock for both dialog kinds. A pure :has() rule, not a counter: with a dialog over a dialog (the portrait cropper over a
+  staff-media dialog) the page stays locked until the last one has closed, because a closing dialog loses [open] at once and
+  the one beneath still has it.
+*/
+html:has(.modal-dialog[open]),
+html:has(.sheet-dialog[open]) {
   overflow: hidden;
 }
 

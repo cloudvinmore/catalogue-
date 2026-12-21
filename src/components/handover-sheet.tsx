@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { handOverVisit, listHandoverTargets, type HandoverTarget } from '@/app/(internal)/customers/actions';
 import { showFlash } from '@/components/flash';
-import { Sheet } from '@/components/sheet';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { Button } from '@/components/ui/button';
 
 /** "Handover customer": pick a colleague, confirm, and the visit moves to their screen. `className` styles the trigger for its place. */
@@ -46,19 +46,36 @@ export function HandoverSheet({ customerName, className }: { customerName: strin
       <button type="button" aria-haspopup="dialog" onClick={show} className={className}>
         Handover<span className="hidden sm:inline">&nbsp;customer</span>
       </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title="Handover customer">
+      <FloatingDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Handover customer"
+        busy={pending && !!chosen}
+        focusSelector={null}
+        footer={
+          chosen ? (
+            <div className="flex flex-col gap-2">
+              {error ? (
+                <p role="alert" className="text-sm font-normal text-danger">
+                  {error}
+                </p>
+              ) : null}
+              <DialogActions>
+                <Button variant="ghost" onClick={() => setChosen(null)} disabled={pending}>
+                  Choose someone else
+                </Button>
+                <Button onClick={confirm} disabled={pending}>
+                  {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} Hand over
+                </Button>
+              </DialogActions>
+            </div>
+          ) : undefined
+        }
+      >
         {chosen ? (
-          <div className="flex flex-col gap-3">
-            <p className="text-sm font-normal text-ink">
-              Hand {customerName} to {chosen.full_name}? Your screen will end this visit.
-            </p>
-            <Button size="lg" onClick={confirm} disabled={pending}>
-              {pending ? <Loader2 className="animate-spin" /> : null} Handover customer
-            </Button>
-            <Button variant="ghost" onClick={() => setChosen(null)} disabled={pending}>
-              Choose someone else
-            </Button>
-          </div>
+          <p className="text-sm font-normal text-ink">
+            Hand {customerName} to {chosen.full_name}? Your screen will end this visit.
+          </p>
         ) : targets === null ? (
           error ? null : (
             <p className="flex items-center gap-2 text-sm font-normal text-muted">
@@ -82,12 +99,12 @@ export function HandoverSheet({ customerName, className }: { customerName: strin
             ))}
           </ul>
         )}
-        {error ? (
+        {error && !chosen ? (
           <p role="alert" className="text-sm font-normal text-danger">
             {error}
           </p>
         ) : null}
-      </Sheet>
+      </FloatingDialog>
     </>
   );
 }

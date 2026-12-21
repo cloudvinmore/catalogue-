@@ -14,9 +14,10 @@ import { canApproveDealers } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
 import { complaintProductThumbs, getComplaintInternal } from '@/lib/complaints/internal';
 import { listComplaintQueue } from '@/lib/complaints/queue';
-import { complaintStamp, DECISION_LABEL, decisionTerms, dutyName, hasVoucher, nowWith, openOwnerTasks, PRIORITY_LABEL, RECOMMENDATION_LABEL, staffStatusText, TASK_LABEL, ticketLabel } from '@/lib/complaints/shared';
+import { complaintStamp, DECISION_LABEL, decisionTerms, dutyName, hasVoucher, nowWith, openOwnerTasks, PRIORITY_LABEL, RECOMMENDATION_LABEL, staffStatusText, TASK_LABEL } from '@/lib/complaints/shared';
 import { InspectionSummary, InternalCard, OfficeSummary } from './internal-cards';
 import { AssessmentPanel, CloseButton, DecisionPanel } from './working-panels';
+import { TicketNo } from '@/components/complaints/ticket-no';
 
 export const metadata: Metadata = { title: 'Complaint' };
 export const dynamic = 'force-dynamic';
@@ -51,7 +52,7 @@ export default async function ComplaintPage({ params, searchParams }: { params: 
       <header className="reveal">
         <PageBackLink href="/complaints" label="Complaints" />
         <h1 className="page-title break-words lining-nums tabular-nums" translate="no">
-          {ticketLabel(c.token_no)}
+          <TicketNo no={c.token_no} />
         </h1>
         <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
           <StatusPill status={c.status}>{staffStatusText(c.status, c)}</StatusPill>

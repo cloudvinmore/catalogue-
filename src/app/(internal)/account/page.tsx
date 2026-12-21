@@ -1,18 +1,21 @@
 import type { Metadata } from 'next';
+import { KeyRound, LogOut } from 'lucide-react';
 import { requireSession } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 import { signOut } from '@/app/login/actions';
-import { DeviceAppCard } from '@/components/account/device-app-card';
-import { NotificationsCard } from '@/components/account/notifications-card';
+import { InstallRow } from '@/components/account/install-row';
+import { NotificationsRow } from '@/components/account/notifications-card';
+import { PasskeyRow } from '@/components/account/passkey-row';
 import { ShowCardButton } from '@/components/account/show-card-button';
-import { PasskeyManager, type PasskeyItem } from '@/components/passkey-manager';
+import type { PasskeyItem } from '@/components/passkey-manager';
 import { OwnPasswordForm } from '@/components/own-password-form';
-import { Button } from '@/components/ui/button';
-import { Card, CardHeader, CardTitle } from '@/components/ui/card';
+import { SettingsDialogRow } from '@/components/ui/settings-dialog';
+import { SettingsGroup, SettingsRow } from '@/components/ui/settings-list';
 import { sharesOwnCard } from '@/lib/auth/permissions';
 import { alertScope } from '@/lib/notifications/scope';
 import { ROLE_LABEL } from '@/lib/types';
 import { changeOwnPassword, removePasskey } from './actions';
+import { CompanyRules } from './company-rules';
 import { ProfileCard } from './profile-card';
 
 export const metadata: Metadata = { title: 'My account' };
@@ -32,12 +35,14 @@ export default async function AccountPage() {
   // Staff app only. Not for the owner: the staff app opens the staff door when signed out, which refuses the owner.
   // Not for INDFURN Team either: this page carries the Sales manifest, and their app installs from /ops/login.
   const canInstall = profile.role !== 'super_admin' && profile.role !== 'ops_staff';
+  // The owner's company and rules settings (app_settings, the dealer firms) are read ONLY below, inside CompanyRules, for this role.
+  const owner = profile.role === 'super_admin';
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <h1 className="page-title">My account</h1>
+          <h1 className="page-title">{owner ? 'Account & settings' : 'My account'}</h1>
           <p className="mt-1 text-sm text-pretty text-muted">
             {[role, department].filter(Boolean).join(', ')}
             {profile.employee_code ? (
@@ -52,51 +57,37 @@ export default async function AccountPage() {
         {sharesOwnCard(profile) ? <ShowCardButton fullName={profile.full_name} detail={department ? `${role}, ${department}` : role} avatarUrl={profile.avatarUrl} /> : null}
       </header>
 
-      <ProfileCard
-        me={{
-          id: profile.id,
-          name: profile.full_name,
-          detail: [profile.designation ?? ROLE_LABEL[profile.role], profile.employee_code].filter(Boolean).join(', '),
-          avatarUrl: profile.avatarUrl,
-          phone: own?.phone ?? '',
-          showPhone: own?.show_phone_on_card ?? false,
-          showEmergency: own?.show_emergency_on_card ?? false,
-          bloodGroup: own?.blood_group ?? null,
-          emergencyPhone: own?.emergency_phone ?? null,
-          hasCard: profile.role !== 'super_admin',
-          card: { designation: profile.designation, department: profile.department, organisation: own?.organisation ?? null, employee_code: profile.employee_code ?? '', doj: own?.doj ?? null },
-        }}
-      />
+      <SettingsGroup title="Account & security">
+        <ProfileCard
+          me={{
+            id: profile.id,
+            name: profile.full_name,
+            detail: [profile.designation ?? ROLE_LABEL[profile.role], profile.employee_code].filter(Boolean).join(', '),
+            avatarUrl: profile.avatarUrl,
+            phone: own?.phone ?? '',
+            showPhone: own?.show_phone_on_card ?? false,
+            showEmergency: own?.show_emergency_on_card ?? false,
+            bloodGroup: own?.blood_group ?? null,
+            emergencyPhone: own?.emergency_phone ?? null,
+            hasCard: profile.role !== 'super_admin',
+            card: { designation: profile.designation, department: profile.department, organisation: own?.organisation ?? null, employee_code: profile.employee_code ?? '', doj: own?.doj ?? null },
+          }}
+        />
+        <SettingsDialogRow icon={<KeyRound />} label="Password" value="Change login password" title="Change password" note="Face ID and fingerprint keep working after a change." size="md" focusSelector='input[name="current"]'>
+          <OwnPasswordForm inDialog username={profile.employee_code ?? ''} change={changeOwnPassword} note="Change your login password. Face ID and fingerprint keep working." />
+        </SettingsDialogRow>
+        <PasskeyRow userId={profile.id} items={(data ?? []) as PasskeyItem[]} remove={removePasskey} />
+        <NotificationsRow userId={profile.id} scope={alertScope(profile)} />
+        {canInstall ? <InstallRow appName="INDFURN Staff app" /> : null}
+      </SettingsGroup>
 
-      <NotificationsCard userId={profile.id} scope={alertScope(profile)} />
+      {owner ? <CompanyRules /> : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Security and sign-in</CardTitle>
-        </CardHeader>
-        <div className="divide-y divide-line">
-          <div className="p-5">
-            <OwnPasswordForm modal username={profile.employee_code ?? ''} change={changeOwnPassword} note="Change your login password. Face ID and fingerprint keep working." />
-          </div>
-          <PasskeyManager embedded userId={profile.id} items={(data ?? []) as PasskeyItem[]} remove={removePasskey} />
-        </div>
-      </Card>
-
-      <DeviceAppCard canInstall={canInstall} />
-
-      <Card className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h2 className="font-semibold">Sign out</h2>
-          <p className="mt-0.5 text-sm text-pretty text-muted">Ends your session on this device. You will need your password or Face ID to come back.</p>
-        </div>
-        <div className="sm:shrink-0">
-          <form action={signOut}>
-            <Button type="submit" variant="outline" className="w-full sm:w-auto">
-              Sign out
-            </Button>
-          </form>
-        </div>
-      </Card>
+      <form action={signOut}>
+        <SettingsGroup>
+          <SettingsRow submit icon={<LogOut />} label="Sign out" value="Ends your session on this device" tone="danger" />
+        </SettingsGroup>
+      </form>
     </div>
   );
 }

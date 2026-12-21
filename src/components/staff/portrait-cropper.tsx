@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Crosshair, Loader2, Minus, Plus, RotateCw } from 'lucide-react';
-import { Sheet } from '@/components/sheet';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -47,27 +47,55 @@ export type PortraitCropperProps = {
   onCancel: () => void;
 };
 
+/** What the footer needs from the body, which owns the loading and the export. */
+type CropState = { ready: boolean; busy: boolean; errored: boolean };
+const IDLE: CropState = { ready: false, busy: false, errored: false };
+type CropperHandle = { confirm: () => void };
+
 export function PortraitCropper({ file, initial, onConfirm, onCancel }: PortraitCropperProps) {
-  // The sheet keeps its content for the 180 ms it takes to leave, so keep showing the last file until it is gone.
+  // The dialog keeps its content for the 160 ms it takes to leave, so keep showing the last file until it is gone.
   const [shown, setShown] = useState(file);
   if (file && file !== shown) setShown(file);
+  const [state, setState] = useState<CropState>(IDLE);
+  const body = useRef<CropperHandle>(null);
+  const report = useCallback((next: CropState) => setState((prev) => (prev.ready === next.ready && prev.busy === next.busy && prev.errored === next.errored ? prev : next)), []);
   return (
-    <Sheet open={!!file} onClose={onCancel} title="Adjust photo" focusField={false} closeOnBackdrop={false} className="lg:w-[44rem]">
-      {shown ? <CropperBody key={`${shown.name}:${shown.size}:${shown.lastModified}`} file={shown} initial={initial} onConfirm={onConfirm} onCancel={onCancel} /> : null}
-    </Sheet>
+    <FloatingDialog
+      open={!!file}
+      onClose={onCancel}
+      title="Adjust photo"
+      size="studio"
+      focusSelector={null}
+      closeOnBackdrop={false}
+      busy={state.busy}
+      footer={
+        <DialogActions>
+          <Button variant="outline" disabled={state.busy} onClick={onCancel}>
+            Cancel
+          </Button>
+          {state.errored ? null : (
+            <Button disabled={!state.ready || state.busy} onClick={() => body.current?.confirm()}>
+              {state.busy ? <Loader2 className="animate-spin" aria-hidden /> : <Check aria-hidden />} {state.busy ? 'Cropping…' : 'Use this photo'}
+            </Button>
+          )}
+        </DialogActions>
+      }
+    >
+      {shown ? <CropperBody ref={body} key={`${shown.name}:${shown.size}:${shown.lastModified}`} file={shown} initial={initial} onConfirm={onConfirm} onState={report} /> : null}
+    </FloatingDialog>
   );
 }
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; url: string; dims: Dims };
 type Point = { x: number; y: number };
 
-function CropperBody({ file, initial, onConfirm, onCancel }: { file: File; initial?: PortraitFraming; onConfirm: PortraitCropperProps['onConfirm']; onCancel: () => void }) {
+function CropperBody({ ref, file, initial, onConfirm, onState }: { ref: React.Ref<CropperHandle>; file: File; initial?: PortraitFraming; onConfirm: PortraitCropperProps['onConfirm']; onState: (s: CropState) => void }) {
   const stage = useRef<HTMLDivElement>(null);
   const picture = useRef<{ img: HTMLImageElement; dims: Dims } | null>(null);
   const viewRef = useRef<CropView | null>(null); // the latest view, for handlers that fire faster than React renders
   const pointers = useRef(new Map<number, Point>());
   const gesture = useRef<{ view: CropView; pts: Point[] } | null>(null);
-  const [start] = useState(initial); // only where it opens: the sheet keeps this mounted while it leaves
+  const [start] = useState(initial); // only where it opens: the dialog keeps this mounted while it leaves
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [view, setView] = useState<CropView | null>(null);
   const [stageWidth, setStageWidth] = useState(0);
@@ -111,7 +139,7 @@ function CropperBody({ file, initial, onConfirm, onCancel }: { file: File; initi
     return () => observer.disconnect();
   }, [load.status]);
 
-  // Keyboard users land on the framing area, not on Close. A beat later: the sheet has opened its dialog by then.
+  // Keyboard users land on the framing area, not on Close. A beat later: the dialog has opened by then.
   useEffect(() => {
     if (load.status !== 'ready') return;
     const id = setTimeout(() => stage.current?.focus({ preventScroll: true }), 60);
@@ -131,7 +159,7 @@ function CropperBody({ file, initial, onConfirm, onCancel }: { file: File; initi
     [commit],
   );
 
-  // The wheel needs a non-passive listener to stop the sheet scrolling underneath.
+  // The wheel needs a non-passive listener to stop the dialog's body scrolling underneath.
   useEffect(() => {
     const el = stage.current;
     if (!el) return;
@@ -232,6 +260,15 @@ function CropperBody({ file, initial, onConfirm, onCancel }: { file: File; initi
 
   const ready = load.status === 'ready' && view;
   const dims = load.status === 'ready' ? load.dims : null;
+
+  // The footer (Cancel, Use this photo) lives in the dialog, outside this body: hand it the state it needs and the confirm action.
+  useImperativeHandle(ref, () => ({ confirm: () => void confirm() }));
+  const isReady = !!ready;
+  const errored = load.status === 'error';
+  useEffect(() => {
+    onState({ ready: isReady, busy, errored });
+  }, [onState, isReady, busy, errored]);
+  useEffect(() => () => onState(IDLE), [onState]);
   // Fewer than 300 picture pixels across the frame (more than 2 frame pixels per picture pixel): enlarged past its own detail.
   const soft = ready && dims ? scaleOf(view, dims) > 2 : false;
 
@@ -265,12 +302,12 @@ function CropperBody({ file, initial, onConfirm, onCancel }: { file: File; initi
               onPointerCancel={onPointerEnd}
               onLostPointerCapture={onPointerEnd}
               onKeyDown={onKeyDown}
-              className="relative aspect-[4/5] w-full max-w-[17.5rem] cursor-grab touch-none overflow-hidden rounded-card bg-tint select-none active:cursor-grabbing @xl:max-w-none"
+              className="relative aspect-[4/5] w-full max-w-[17.5rem] cursor-grab touch-none overflow-hidden rounded-card bg-scrim select-none active:cursor-grabbing @xl:max-w-none"
             >
               {load.status === 'ready' && imageStyle ? (
                 <img src={load.url} alt="" draggable={false} style={imageStyle} className="pointer-events-none absolute top-0 left-0 max-w-none origin-center select-none" />
               ) : (
-                <span className="absolute inset-0 flex items-center justify-center text-muted">
+                <span className="absolute inset-0 flex items-center justify-center text-on-scrim">
                   <Loader2 className="size-6 animate-spin" aria-label="Opening the photo" />
                 </span>
               )}
@@ -336,18 +373,6 @@ function CropperBody({ file, initial, onConfirm, onCancel }: { file: File; initi
           </div>
         </div>
       )}
-
-      {/* Pinned to the sheet's bottom edge; the negative margin takes back the sheet's own bottom padding so nothing sits under it. */}
-      <div className="sticky bottom-0 -mx-5 -mb-[calc(1.25rem+env(safe-area-inset-bottom))] flex gap-2 border-t border-line bg-surface px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-        <Button variant="outline" className="flex-1" disabled={busy} onClick={onCancel}>
-          Cancel
-        </Button>
-        {load.status === 'error' ? null : (
-          <Button className="flex-[2]" disabled={!ready || busy} onClick={confirm}>
-            {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Check aria-hidden />} {busy ? 'Cropping…' : 'Use this photo'}
-          </Button>
-        )}
-      </div>
     </div>
   );
 }

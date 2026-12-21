@@ -64,6 +64,10 @@ export function ProductPhotoEditor({ files, replacing = false, onComplete, onCan
   const [index, setIndex] = useState(0);
   const results = useRef<(File | null)[]>([]);
   const leaving = useRef(false);
+  const busy = useRef(false); // an export is running: Escape is refused (reported by the Studio)
+  const reportBusy = useCallback((b: boolean) => {
+    busy.current = b;
+  }, []);
 
   useEffect(() => {
     const el = dialog.current;
@@ -91,14 +95,15 @@ export function ProductPhotoEditor({ files, replacing = false, onComplete, onCan
       aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault(); // Escape: leave through our own path so the queue is dropped in one place
-        onCancel();
+        if (!busy.current) onCancel(); // ...and never in the middle of an export
       }}
       onClose={(e) => {
         if (e.target === e.currentTarget && !leaving.current) onCancel();
       }}
-      className="modal-dialog fixed inset-0 m-0 h-dvh max-h-none w-dvw max-w-none overflow-hidden bg-surface p-0 text-left text-ink backdrop:bg-scrim/60 lg:m-auto lg:h-[min(50rem,calc(100dvh-3rem))] lg:w-[min(72rem,calc(100vw-3rem))] lg:rounded-panel lg:border lg:border-line lg:shadow-float"
+      // A floating card on every screen (the dimmed, blurred form stays visible around it), larger from `lg`. The backdrop is the shared one.
+      className="modal-dialog fixed inset-0 m-auto h-[calc(100dvh-1.25rem)] max-h-none w-[calc(100%-1.25rem)] max-w-none overflow-hidden rounded-panel border border-line bg-surface p-0 text-left text-ink shadow-modal lg:h-[min(50rem,calc(100dvh-3rem))] lg:w-[min(72rem,calc(100vw-3rem))] lg:rounded-gallery"
     >
-      <Studio key={`${index}:${file.name}:${file.size}:${file.lastModified}`} file={file} titleId={titleId} position={index + 1} total={files.length} replacing={replacing} onApply={advance} onBypass={() => advance(file)} onSkip={() => advance(null)} onCancel={onCancel} />
+      <Studio key={`${index}:${file.name}:${file.size}:${file.lastModified}`} file={file} titleId={titleId} position={index + 1} total={files.length} replacing={replacing} onApply={advance} onBypass={() => advance(file)} onSkip={() => advance(null)} onCancel={onCancel} onBusyChange={reportBusy} />
     </dialog>
   );
 }
@@ -180,6 +185,7 @@ function Studio({
   onBypass,
   onSkip,
   onCancel,
+  onBusyChange,
 }: {
   file: File;
   titleId: string;
@@ -190,6 +196,7 @@ function Studio({
   onBypass: () => void;
   onSkip: () => void;
   onCancel: () => void;
+  onBusyChange: (busy: boolean) => void;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -206,6 +213,11 @@ function Studio({
   const [failed, setFailed] = useState<string | null>(null);
   const [size, setSize] = useState(0);
   const hintId = useId();
+
+  useEffect(() => {
+    onBusyChange(busy);
+    return () => onBusyChange(false);
+  }, [busy, onBusyChange]);
 
   useEffect(() => {
     let alive = true;
@@ -382,13 +394,14 @@ function Studio({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex items-center gap-2 border-b border-line px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] lg:pt-2">
+      <header className="flex items-center gap-2 border-b border-line px-4 py-2">
         <div className="min-w-0 flex-1">
           <h2 id={titleId} className="font-display text-lg leading-tight font-bold tracking-[-0.02em]">
             Photo studio
           </h2>
           <p className="truncate text-xs text-muted tabular-nums" aria-live="polite">
             {multi ? `Photo ${position} of ${total} · ` : ''}
+            {replacing ? 'Replaces in the form · Save to keep it · ' : ''}
             {file.name}
           </p>
         </div>
@@ -424,7 +437,7 @@ function Studio({
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* The stage: the one dark surface, so a white sofa on a white sheet still shows its edge. */}
-        <div className="relative flex min-h-[14rem] flex-1 items-center justify-center bg-scrim p-3 [container-type:size]">
+        <div className="relative flex min-h-[10rem] flex-1 items-center justify-center bg-scrim p-3 [container-type:size] sm:min-h-[14rem]">
           {load.status === 'error' ? (
             <div className="max-w-sm text-on-scrim">
               <Alert tone="error">That file is not a picture this browser can open for editing. Choose “Use original” to send it as it is, or pick a JPEG, PNG or WebP photo.</Alert>
@@ -457,7 +470,7 @@ function Studio({
           )}
         </div>
 
-        <div className="flex h-[38dvh] min-h-0 shrink-0 flex-col border-t border-line lg:h-auto lg:w-[22.5rem] lg:border-t-0 lg:border-l">
+        <div className="flex h-[35dvh] min-h-0 shrink-0 sm:h-[38dvh] flex-col border-t border-line lg:h-auto lg:w-[22.5rem] lg:border-t-0 lg:border-l">
           <div className="px-4 pt-3">
             <p id={hintId} className="sr-only">
               Drag to move the photo. Pinch or scroll to zoom. Arrow keys move it, plus and minus zoom, R turns it.

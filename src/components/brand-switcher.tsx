@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { m } from 'motion/react';
 import { GLIDE } from '@/components/motion/presets';
 import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
+import { useScrollFade } from '@/lib/use-scroll-fade';
 import { cn } from '@/lib/utils';
 
 export type BrandSwitcherItem = { view: string; label: string; href: string; dot?: string };
@@ -18,6 +19,7 @@ export function BrandSwitcher({ items, current }: { items: BrandSwitcherItem[]; 
   const box = useRef<HTMLDivElement>(null);
   const [picked, setPicked] = useState(current);
   useEffect(() => setPicked(current), [current]);
+  useScrollFade(box);
 
   useEffect(() => {
     const strip = box.current;
@@ -27,7 +29,7 @@ export function BrandSwitcher({ items, current }: { items: BrandSwitcherItem[]; 
   }, [current]);
 
   return (
-    <div ref={box} role="group" aria-label="Brand" translate="no" className="-mx-4 overflow-x-auto px-4 py-0.5 no-scrollbar md:mx-0 md:px-0">
+    <div ref={box} role="group" aria-label="Brand" translate="no" className="scroll-fade-x -mx-4 overflow-x-auto px-4 py-0.5 no-scrollbar md:mx-0 md:px-0">
       <div className="flex w-max items-center gap-0.5 rounded-full border border-line bg-surface p-1 shadow-contact">
         {items.map((v) => {
           const on = picked === v.view;

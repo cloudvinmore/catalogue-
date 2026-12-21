@@ -2,11 +2,11 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { IdCard } from 'lucide-react';
 import { Avatar } from '@/components/avatar';
 import { Credential, CredentialPortrait } from '@/components/staff/credential';
-import { Button } from '@/components/ui/button';
-import { Alert, Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/form';
+import { DialogFooterActions, SettingsDialogRow, useSettingsDialog } from '@/components/ui/settings-dialog';
 import { Switch } from '@/components/ui/switch';
 import { cn, type ActionResult } from '@/lib/utils';
 import { updateOwnCard } from './actions';
@@ -36,36 +36,47 @@ function ownEmergencyCopy(bloodGroup: string | null, emergencyPhone: string | nu
 }
 
 /**
- * Your ID card and phone. Staff see their pass exactly as an outsider who scans it does (the shared `Credential`: the holder, the
- * portrait, the facts, the flippable back side, and the barcode, with a compact slot instead of the lanyard; the Call / WhatsApp /
- * Save contact buttons exist on the public page only); `hasCard` is false for the owner, who has no public ID card: a plain portrait
- * row instead. The portrait is always read-only here: ID photos are managed by Graphics & Digital Marketing, never by the person themselves.
+ * "Profile & ID card" on /account: a settings row (the number's state in one line) that opens a dialog with your pass as anyone who
+ * scans it sees it (the shared `Credential`, flippable), your mobile number and the two card switches. `hasCard` is false for the
+ * owner, who has no public ID card: a plain portrait and the number only. The portrait is always read-only here: ID photos are
+ * managed by Graphics & Digital Marketing.
  */
 export function ProfileCard({ me }: { me: OwnProfile }) {
+  const shown = me.showPhone && Boolean(me.phone);
+  const value = me.hasCard ? `${me.phone ? (shown ? 'Number shown on card' : 'Number hidden') : 'No mobile number yet'}` : me.phone || 'No mobile number yet';
+  return (
+    <SettingsDialogRow icon={<IdCard />} label="Profile & ID card" value={value} title="Profile & ID card" size="md">
+      <ProfileBody me={me} />
+    </SettingsDialogRow>
+  );
+}
+
+function ProfileBody({ me }: { me: OwnProfile }) {
   const router = useRouter();
+  const { formId } = useSettingsDialog();
   const [pending, start] = useTransition();
   const [phone, setPhone] = useState(me.phone);
-  const [note, setNote] = useState<{ tone: 'error' | 'ok'; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   // The same test the public card applies: phone / emergency appear only while saved and switched on.
   const shown = me.showPhone && Boolean(me.phone);
   const emergencyShown = me.showEmergency && Boolean(me.bloodGroup || me.emergencyPhone);
 
   const run = (fn: () => Promise<ActionResult>, done: string) =>
     start(async () => {
-      setNote(null);
+      setMsg(null);
       try {
         const res = await fn();
-        setNote(res.ok ? { tone: 'ok', text: done } : { tone: 'error', text: res.error });
+        setMsg(res.ok ? { ok: true, text: done } : { ok: false, text: res.error });
       } catch {
-        setNote({ tone: 'error', text: 'That did not save. Check the connection and try again.' });
+        setMsg({ ok: false, text: 'That did not save. Check the connection and try again.' });
       }
       router.refresh();
     });
 
   return (
-    <Card className={cn('flex flex-col gap-5 p-5', me.hasCard && 'md:grid md:grid-cols-[20rem_minmax(0,1fr)] md:content-start md:items-start md:gap-x-8')}>
+    <div className="flex flex-col gap-5">
       {me.hasCard ? (
-        <figure className="flex flex-col gap-2.5 md:row-span-3">
+        <figure className="mx-auto flex w-full max-w-80 flex-col gap-2.5">
           <Credential
             heading="h2"
             hardware="slot"
@@ -86,64 +97,57 @@ export function ProfileCard({ me }: { me: OwnProfile }) {
               </>
             }
           />
-          <figcaption className="text-center text-xs text-pretty text-muted">This is what anyone who scans your ID card sees. Tap the pass to flip it.</figcaption>
+          <figcaption className="text-center text-xs text-pretty text-muted">What anyone who scans your ID card sees. Tap the pass to flip it. ID photos are managed by Graphics & Digital Marketing.</figcaption>
         </figure>
       ) : (
         <div className="flex items-center gap-4">
-          <Avatar name={me.name} src={me.avatarUrl} className="size-20 shrink-0 text-xl" />
+          <Avatar name={me.name} src={me.avatarUrl} className="size-16 shrink-0 text-lg" />
           <div className="flex min-w-0 flex-1 flex-col">
-            <h2 className="text-lg leading-snug font-semibold text-balance break-words text-ink">{me.name}</h2>
+            <p className="text-base leading-snug font-semibold text-balance break-words text-ink">{me.name}</p>
             <p className="text-sm text-pretty text-muted">{me.detail}</p>
           </div>
         </div>
       )}
 
-      <p className="text-xs text-pretty text-muted">ID photos are managed by the Graphics & Digital Marketing team.</p>
+      <form
+        id={formId}
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(() => updateOwnCard({ phone }), 'Mobile number saved');
+        }}
+      >
+        <label className="flex flex-col gap-1 text-sm font-medium text-ink">
+          Mobile number
+          <Input type="tel" name="phone" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        </label>
+      </form>
 
-      <div className="flex flex-col gap-1 border-t border-line pt-4">
-        <h3 className="text-sm font-semibold text-ink">Contact and privacy</h3>
-        <form
-          className="flex flex-wrap items-end gap-2 pt-2 pb-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            run(() => updateOwnCard({ phone }), 'Mobile number saved');
-          }}
-        >
-          <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium text-ink">
-            Mobile number
-            <Input type="tel" name="phone" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
-          </label>
-          <Button type="submit" variant="outline" disabled={pending || phone === me.phone}>
-            Save number
-          </Button>
-        </form>
-
-        {me.hasCard ? (
-          <div className="divide-y divide-line border-t border-line">
-            <div className="flex min-h-11 items-center justify-between gap-3 py-3 text-sm">
-              <span id="show-phone-label">
-                Show my number on my public ID card
-                <span className="block text-xs text-muted">{me.phone ? 'Anyone who scans the card can see it.' : 'Save a mobile number first.'}</span>
-              </span>
-              {/* switching on needs the number behind it; switching off always works (054 repeats it) */}
-              <Switch checked={me.showPhone} disabled={pending || (!me.showPhone && !me.phone)} aria-labelledby="show-phone-label" onCheckedChange={(on) => run(() => updateOwnCard({ show_phone_on_card: on }), 'Card updated')} />
-            </div>
-            <div className="flex min-h-11 items-center justify-between gap-3 py-3 text-sm">
-              <span id="show-emergency-label">
-                Show emergency info on card back
-                <span className="block text-xs text-muted">{ownEmergencyCopy(me.bloodGroup, me.emergencyPhone)}</span>
-              </span>
-              <Switch
-                checked={me.showEmergency}
-                disabled={pending || (!me.showEmergency && !(me.bloodGroup?.trim() || me.emergencyPhone?.trim()))}
-                aria-labelledby="show-emergency-label"
-                onCheckedChange={(on) => run(() => updateOwnCard({ show_emergency_on_card: on }), 'Card updated')}
-              />
-            </div>
+      {me.hasCard ? (
+        <div className="divide-y divide-line border-y border-line">
+          <div className="flex min-h-11 items-center justify-between gap-3 py-3 text-sm">
+            <span id="show-phone-label">
+              Show my number on my public ID card
+              <span className="block text-xs text-muted">{me.phone ? 'Anyone who scans the card can see it.' : 'Save a mobile number first.'}</span>
+            </span>
+            {/* switching on needs the number behind it; switching off always works (054 repeats it) */}
+            <Switch checked={me.showPhone} disabled={pending || (!me.showPhone && !me.phone)} aria-labelledby="show-phone-label" onCheckedChange={(on) => run(() => updateOwnCard({ show_phone_on_card: on }), 'Card updated')} />
           </div>
-        ) : null}
-      </div>
-      <div aria-live="polite">{note ? <Alert tone={note.tone}>{note.text}</Alert> : null}</div>
-    </Card>
+          <div className="flex min-h-11 items-center justify-between gap-3 py-3 text-sm">
+            <span id="show-emergency-label">
+              Show emergency info on card back
+              <span className="block text-xs text-muted">{ownEmergencyCopy(me.bloodGroup, me.emergencyPhone)}</span>
+            </span>
+            <Switch
+              checked={me.showEmergency}
+              disabled={pending || (!me.showEmergency && !(me.bloodGroup?.trim() || me.emergencyPhone?.trim()))}
+              aria-labelledby="show-emergency-label"
+              onCheckedChange={(on) => run(() => updateOwnCard({ show_emergency_on_card: on }), 'Card updated')}
+            />
+          </div>
+        </div>
+      ) : null}
+      <DialogFooterActions pending={pending} message={msg} cancelLabel="Close" submitLabel="Save number" submitDisabled={phone === me.phone} />
+    </div>
   );
 }

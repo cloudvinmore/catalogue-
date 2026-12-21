@@ -159,7 +159,7 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
         </section>
       )}
 
-      <PushOptIn userId={profile.id} note="Your phone tells you when a job comes in for you." />
+      {queues.length > 0 ? <PushOptIn userId={profile.id} note="Your phone tells you when a job comes in for you." /> : null}
 
       {/* Below the queues, in its own boundary: the queues never wait for the banner or the photos. Price-free for everyone. */}
       <Suspense fallback={null}>

@@ -7,7 +7,7 @@ const stamp = new Intl.DateTimeFormat('en-IN', { dateStyle: 'long', timeStyle: '
 export function AgreementRecord({ firm, partnerId, acceptedAt, from }: { firm: string; partnerId: string; acceptedAt: string | null; from: 'terms' | 'account' }) {
   const rows: [string, string][] = [
     ['Agreement version', LEGAL_VERSION],
-    ['Accepted', acceptedAt ? `${stamp.format(new Date(acceptedAt))} IST` : 'Date not recorded'],
+    ['Accepted', acceptedAt ? `${stamp.format(new Date(acceptedAt))}\u00A0IST` : 'Date not recorded'],
     ['Partner ID', partnerId],
     ['Firm name', firm],
   ];

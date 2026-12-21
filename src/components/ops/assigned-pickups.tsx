@@ -1,7 +1,8 @@
-import { MapPin, Phone, Truck } from 'lucide-react';
+import { MapPin, MessageCircle, Phone, Truck } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
-import { ticketLabel } from '@/lib/complaints/shared';
 import { listMyAssignedPickups } from '@/lib/ops/my-pickups';
+import { TicketNo } from '@/components/complaints/ticket-no';
+import { whatsappHref } from '@/lib/customer-shared';
 
 /** The pickups dispatch gave this person, above the QR scanner. With none it is one quiet line. */
 export async function AssignedPickups() {
@@ -23,7 +24,7 @@ export async function AssignedPickups() {
             <li key={p.task_id} className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 shadow-contact">
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-muted tabular-nums" translate="no">
-                  {ticketLabel(p.token_no)}
+                  <TicketNo no={p.token_no} />
                 </p>
                 <p className="mt-1 font-display text-[22px] leading-tight font-semibold break-words text-ink">{p.firm_name}</p>
                 {place ? (
@@ -50,9 +51,15 @@ export async function AssignedPickups() {
                 ) : null}
               </dl>
               {phone ? (
-                <a href={`tel:${phone}`} aria-label={`Call ${p.firm_name}`} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full' })}>
-                  <Phone aria-hidden /> Call
-                </a>
+                <div className="grid grid-cols-2 gap-2">
+                  <a href={`tel:${phone}`} aria-label={`Call ${p.firm_name}`} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full' })}>
+                    <Phone aria-hidden /> Call
+                  </a>
+                  {/* A plain chat with no message: nothing about the ticket is put in a link. */}
+                  <a href={whatsappHref(phone)} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${p.firm_name}`} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full' })}>
+                    <MessageCircle aria-hidden /> WhatsApp
+                  </a>
+                </div>
               ) : null}
             </li>
           );

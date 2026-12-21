@@ -31,7 +31,7 @@ const ERROR_COPY: Record<ErrorKind, { title: string; body: string }> = {
   },
   denied: {
     title: 'Camera permission is off',
-    body: 'Camera access lets you scan stickers and ID cards instantly. Turn it back on: tap the lock or settings icon next to the address, set Camera to Allow (on an installed app: phone Settings > the browser > Camera), then tap Retry camera.',
+    body: 'Camera access lets you scan {WHAT} instantly. Turn it back on: tap the lock or settings icon next to the address, set Camera to Allow (on an installed app: phone Settings > the browser > Camera), then tap Retry camera.',
   },
   'no-camera': {
     title: 'No camera found',
@@ -373,7 +373,9 @@ export function QrScanner({
     }
   }
 
-  const copy = ERROR_COPY[errorKind];
+  // Only the sign-in scanner reads ID cards; product screens scan product and box stickers.
+  const base = ERROR_COPY[errorKind];
+  const copy = { ...base, body: base.body.replace('{WHAT}', mode === 'id' ? 'stickers and ID cards' : 'product and box stickers') };
 
   return (
     <div className={className}>

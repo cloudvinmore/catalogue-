@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { Switch } from '@/components/ui/switch';
 import { AVAILABILITY_OPTIONS, OUT_OF_STOCK, isOutOfStock } from '@/lib/specs';
 import { setProductAvailability } from './actions';
@@ -69,32 +70,51 @@ export function AvailabilityCard({ productId, initial }: { productId: string; in
           />
         </div>
 
-        {out && asking ? (
-          <fieldset className="flex min-w-0 flex-col gap-3 border-t border-line pt-4" disabled={pending}>
-            <legend className="sr-only">Availability now</legend>
-            <p aria-hidden className="text-[13px] font-semibold text-ink-2">
-              Availability now
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {IN_STOCK.map((o) => (
-                <PillRadio key={o} name="availability-now" value={o} label={o} checked={choice === o} onChange={() => setChoice(o)} />
-              ))}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={() => save(choice)}>{pending ? 'Saving…' : 'Put back in stock'}</Button>
-              <Button variant="ghost" onClick={() => setAsking(false)}>
-                Cancel
-              </Button>
-            </div>
-          </fieldset>
-        ) : null}
-
-        {error ? (
+        {error && !asking ? (
           <p role="alert" className="text-sm text-danger">
             {error}
           </p>
         ) : null}
       </CardContent>
+
+      <FloatingDialog
+        open={asking}
+        onClose={() => setAsking(false)}
+        title="Put back in stock"
+        note="What is the availability now? The switch stays on Out of stock until you confirm."
+        size="sm"
+        busy={pending}
+        focusSelector={null}
+        footer={
+          <div className="flex flex-col gap-2">
+            {error ? (
+              <p role="alert" className="text-sm text-danger">
+                {error}
+              </p>
+            ) : null}
+            <DialogActions>
+              <Button variant="ghost" onClick={() => setAsking(false)} disabled={pending}>
+                Cancel
+              </Button>
+              <Button onClick={() => save(choice)} disabled={pending}>
+                {pending ? 'Saving…' : 'Put back in stock'}
+              </Button>
+            </DialogActions>
+          </div>
+        }
+      >
+        <fieldset className="flex min-w-0 flex-col gap-3" disabled={pending}>
+          <legend className="sr-only">Availability now</legend>
+          <p aria-hidden className="text-[13px] font-semibold text-ink-2">
+            Availability now
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {IN_STOCK.map((o) => (
+              <PillRadio key={o} name="availability-now" value={o} label={o} checked={choice === o} onChange={() => setChoice(o)} />
+            ))}
+          </div>
+        </fieldset>
+      </FloatingDialog>
     </Card>
   );
 }

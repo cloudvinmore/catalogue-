@@ -7,7 +7,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { requireRole } from '@/lib/auth/session';
 import type { OpsDuty } from '@/lib/auth/permissions';
 import { ComplaintFlags } from '@/components/complaints/complaint-flags';
-import { complaintAgo, complaintStamp, ticketLabel } from '@/lib/complaints/shared';
+import { complaintAgo, complaintStamp } from '@/lib/complaints/shared';
 import { istDay, istDayStart } from '@/lib/ist-date';
 import { queuesFor, type Queue } from '@/lib/ops/queues';
 import { listReturns } from '@/lib/ops/returns';
@@ -15,6 +15,7 @@ import { taskTitle } from '@/lib/ops/task-text';
 import { countDoneOpsTasks, listDoneOpsTasks, listOpsTasks, type OpsTask } from '@/lib/ops/tasks';
 import { BUCKET_LABEL, isOverdue, type PendingReturn, type TriagedReturn } from '@/lib/ops/triage';
 import { cn } from '@/lib/utils';
+import { TicketNo } from '@/components/complaints/ticket-no';
 
 export const metadata: Metadata = { title: 'Jobs' };
 export const dynamic = 'force-dynamic';
@@ -51,7 +52,7 @@ function taskRow(t: OpsTask): Row {
     who: [t.firm, t.item].filter(Boolean).join(' · '),
     meta: (
       <>
-        <span translate="no">{ticketLabel(t.token_no)}</span> · {complaintAgo(t.created_at)}
+        <TicketNo no={t.token_no} /> · {complaintAgo(t.created_at)}
         {t.kind === 'PICKUP' && !t.vehicle_no ? ' · No vehicle yet' : ''}
         {t.vehicle_no ? ` · ${t.vehicle_no}` : ''}
       </>
@@ -67,7 +68,7 @@ function doneTaskRow(t: OpsTask): Row {
     ...taskRow(t),
     meta: (
       <>
-        <span translate="no">{ticketLabel(t.token_no)}</span> · Done {t.done_at ? complaintStamp(t.done_at) : ''}
+        <TicketNo no={t.token_no} /> · Done {t.done_at ? complaintStamp(t.done_at) : ''}
         {t.done_by_name ? ` · ${t.done_by_name}` : ''}
       </>
     ),
@@ -85,7 +86,7 @@ function pendingRow(r: PendingReturn, now: number): Row {
     who: r.recommended_bucket ? `Recommended: ${BUCKET_LABEL[r.recommended_bucket].label}` : 'Not checked in yet',
     meta: (
       <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span translate="no">{ticketLabel(r.token_no)}</span>
+        <TicketNo no={r.token_no} />
         <DueBadge dueAt={r.due_at} now={now} />
       </span>
     ),
@@ -102,7 +103,7 @@ function historyRow(r: TriagedReturn): Row {
     who: BUCKET_LABEL[r.confirmed_bucket].label,
     meta: (
       <>
-        <span translate="no">{ticketLabel(r.token_no)}</span> · {complaintStamp(r.confirmed_at)}
+        <TicketNo no={r.token_no} /> · {complaintStamp(r.confirmed_at)}
       </>
     ),
     at: r.confirmed_at,

@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useId, useRef, useState, useTransition } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowRight, Camera, Crop, Loader2, Printer, Trash2 } from 'lucide-react';
-import { Sheet } from '@/components/sheet';
+import { DialogActions, FloatingDialog, useFooterSlot } from '@/components/floating-dialog';
 import { EntityPicker } from '@/components/staff/entity-picker';
 import { CardPreview, printIdCards, toCard } from '@/components/staff/id-card';
 import { PortraitCropper, usePortraitCrop } from '@/components/staff/portrait-cropper';
@@ -32,11 +33,17 @@ export function StaffMediaSheet({
   hasNext?: boolean;
   confirm?: boolean;
 }) {
-  const note = person ? [person.employee_code, person.manager_name ? `Reports to ${person.manager_name}` : null].filter(Boolean).join(' · ') : undefined;
+  // The dialog keeps its content for the 160 ms it takes to leave, so keep showing the last person until it is gone.
+  const [shown, setShown] = useState(person);
+  if (person && person !== shown) setShown(person);
+  const [saving, setSaving] = useState(false);
+  const { slot, el } = useFooterSlot();
+  const who = person ?? shown;
+  const note = who ? [who.employee_code, who.manager_name ? `Reports to ${who.manager_name}` : null].filter(Boolean).join(' · ') : undefined;
   return (
-    <Sheet open={!!person} onClose={onClose} title={person?.full_name ?? 'Staff'} note={note} focusField={false} className="lg:w-[34rem]">
-      {person ? <Editor key={person.id} person={person} onSaved={onSaved} onSavedAndNext={onSavedAndNext} hasNext={hasNext} confirm={confirm} /> : null}
-    </Sheet>
+    <FloatingDialog open={!!person} onClose={onClose} title={who?.full_name ?? 'Staff'} note={note} size="lg" focusSelector={null} busy={saving} footer={slot}>
+      {shown ? <Editor key={shown.id} person={shown} onClose={onClose} onSaved={onSaved} onSavedAndNext={onSavedAndNext} hasNext={hasNext} confirm={confirm} footerEl={el} onBusyChange={setSaving} /> : null}
+    </FloatingDialog>
   );
 }
 
@@ -47,17 +54,25 @@ type Errors = Partial<Record<'full_name' | 'designation' | 'phone', string>>;
 
 function Editor({
   person,
+  onClose,
   onSaved,
   onSavedAndNext,
   hasNext,
   confirm,
+  footerEl,
+  onBusyChange,
 }: {
   person: MediaStaff;
+  onClose: () => void;
   onSaved: () => void;
   onSavedAndNext?: () => void;
   hasNext: boolean;
   confirm: boolean;
+  /** The dialog's pinned footer: the buttons are drawn into it (they submit this form by id). */
+  footerEl: HTMLElement | null;
+  onBusyChange: (busy: boolean) => void;
 }) {
+  const formId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
   const nextAfterSave = useRef(false);
   const [form, setForm] = useState({
@@ -75,6 +90,11 @@ function Editor({
   const [error, setError] = useState<string | null>(null);
   const [saving, startSaving] = useTransition();
   const [printing, setPrinting] = useState(false);
+
+  useEffect(() => {
+    onBusyChange(saving);
+    return () => onBusyChange(false);
+  }, [saving, onBusyChange]);
 
   useEffect(() => {
     if (!photo) return setPreview(null);
@@ -140,7 +160,7 @@ function Editor({
 
   return (
     <div className="flex flex-col gap-5">
-      <form onSubmit={save} noValidate className="flex flex-col gap-4">
+      <form id={formId} onSubmit={save} noValidate className="flex flex-col gap-4">
         <div className="flex flex-col items-center gap-3">
           <Portrait name={form.full_name || person.full_name} src={src} className="size-40" />
           <div className="flex flex-wrap justify-center gap-2">
@@ -207,34 +227,6 @@ function Editor({
           <Switch checked={form.show_phone_on_card} aria-label="Show work phone on public ID card" disabled={saving} onCheckedChange={(on) => set({ show_phone_on_card: on })} />
         </div>
 
-        {error ? <Alert tone="error">{error}</Alert> : null}
-        {confirm ? (
-          <div className="flex flex-col gap-2 sm:flex-row">
-            {hasNext && onSavedAndNext ? (
-              <Button type="submit" data-next="1" className="flex-1" disabled={saving || !photo} onClick={() => { nextAfterSave.current = true; }}>
-                {saving ? <Loader2 className="animate-spin" aria-hidden /> : null}
-                {saving ? 'Saving…' : 'Confirm & Next'}
-                {!saving ? <ArrowRight className="size-4" aria-hidden /> : null}
-              </Button>
-            ) : null}
-            <Button
-              type="submit"
-              data-next="0"
-              variant={hasNext && onSavedAndNext ? 'outline' : 'default'}
-              className={hasNext && onSavedAndNext ? undefined : 'w-full'}
-              disabled={saving || !photo}
-              onClick={() => {
-                nextAfterSave.current = false;
-              }}
-            >
-              {saving ? <Loader2 className="animate-spin" aria-hidden /> : null} {saving ? 'Saving…' : 'Confirm & Save'}
-            </Button>
-          </div>
-        ) : (
-          <Button type="submit" disabled={saving || !dirty}>
-            {saving ? <Loader2 className="animate-spin" aria-hidden /> : null} {saving ? 'Saving…' : 'Save changes'}
-          </Button>
-        )}
       </form>
 
       <section aria-label="Staff ID card" className="flex flex-col gap-3 border-t border-line pt-4">
@@ -251,6 +243,55 @@ function Editor({
       </section>
 
       <PortraitCropper {...crop.cropperProps} />
+
+      {footerEl
+        ? createPortal(
+            <div className="flex flex-col gap-3">
+              {error ? <Alert tone="error">{error}</Alert> : null}
+              <DialogActions>
+                <Button variant="outline" disabled={saving} onClick={onClose}>
+                  Cancel
+                </Button>
+                {confirm ? (
+                  <>
+                    <Button
+                      type="submit"
+                      form={formId}
+                      data-next="0"
+                      variant={hasNext && onSavedAndNext ? 'outline' : 'default'}
+                      disabled={saving || !photo}
+                      onClick={() => {
+                        nextAfterSave.current = false;
+                      }}
+                    >
+                      {saving ? <Loader2 className="animate-spin" aria-hidden /> : null} {saving ? 'Saving…' : 'Confirm & Save'}
+                    </Button>
+                    {hasNext && onSavedAndNext ? (
+                      <Button
+                        type="submit"
+                        form={formId}
+                        data-next="1"
+                        disabled={saving || !photo}
+                        onClick={() => {
+                          nextAfterSave.current = true;
+                        }}
+                      >
+                        {saving ? <Loader2 className="animate-spin" aria-hidden /> : null}
+                        {saving ? 'Saving…' : 'Confirm & Next'}
+                        {!saving ? <ArrowRight className="size-4" aria-hidden /> : null}
+                      </Button>
+                    ) : null}
+                  </>
+                ) : (
+                  <Button type="submit" form={formId} disabled={saving || !dirty}>
+                    {saving ? <Loader2 className="animate-spin" aria-hidden /> : null} {saving ? 'Saving…' : 'Save changes'}
+                  </Button>
+                )}
+              </DialogActions>
+            </div>,
+            footerEl,
+          )
+        : null}
     </div>
   );
 }

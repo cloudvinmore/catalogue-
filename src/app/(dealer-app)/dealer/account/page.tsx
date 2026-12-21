@@ -1,24 +1,35 @@
 import type { Metadata } from 'next';
-import { Lock } from 'lucide-react';
+import { FileText, KeyRound, LogOut } from 'lucide-react';
+import { requireDealer } from '@/lib/auth/session';
 import { requireDealerReady } from '@/lib/dealer/context';
+import { dealerComplaintsOpen } from '@/lib/dealer/features';
+import { legalPath } from '@/lib/dealer/legal-documents';
 import { brandNames } from '@/lib/dealer/shared';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
 import { signMediaPaths } from '@/lib/storage-urls';
-import { AgreementRecord } from '@/components/dealer/agreement-record';
+import { InstallRow } from '@/components/account/install-row';
+import { NotificationsRow } from '@/components/account/notifications-card';
 import { PhotoField } from '@/components/dealer/photo-field';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { InstallAppButton } from '@/components/install-app-button';
 import { OwnPasswordForm } from '@/components/own-password-form';
+import { SettingsDialogRow } from '@/components/ui/settings-dialog';
+import { SettingsGroup, SettingsInfoRow, SettingsRow } from '@/components/ui/settings-list';
 import { monogram } from '@/lib/qr/monogram';
 import { changeDealerPassword, dealerSignOut } from '../actions';
 
 export const metadata: Metadata = { title: 'Account' };
 
+const accepted = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+
+/** What a dealer's phone tells them about (the complaint loop; the sentences match what `lib/notifications/complaints.ts` sends them). */
+const DEALER_ALERTS = ['INDFURN decides on one of your complaints', 'A pickup or service visit is arranged', 'A credit note is issued', 'Your pickup QR is ready'];
+
 export default async function DealerAccountPage() {
   const context = await requireDealerReady();
   if (!context) return null;
   const { me, org } = context;
+  const profile = await requireDealer();
+  const complaintsOpen = await dealerComplaintsOpen();
   const staff = me.role === 'dealer_staff';
   const photoPath = staff ? me.avatar_url : null;
   const logoPath = org.firm_logo_path;
@@ -26,42 +37,38 @@ export default async function DealerAccountPage() {
   const logo = logoPath ? urls[logoPath] : null;
   const where = [org.firm_address, org.firm_city].filter(Boolean).join(', ');
 
-  const firmRows: [string, string][] = [
-    ['Partner ID', org.dealer_code],
-    ['City and address', where || 'Not added yet'],
-    ['Brands', brandNames(org.allowed_brands) || 'None yet'],
-  ];
-  const rows: [string, string][] = [
-    ...(staff ? ([['Your login', me.code]] as [string, string][]) : []),
-    ['Name', me.full_name],
-    ['Mobile', me.mobile ?? 'Not recorded'],
-  ];
-
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
       <h1 className="page-title reveal">Account</h1>
 
       {/* Read only: INDFURN sets all of it. */}
-      <section aria-labelledby="firm-h" className="overflow-hidden rounded-panel border border-line bg-surface shadow-contact">
-        <div className="flex flex-col items-center gap-3 border-b border-line px-5 py-6 text-center">
-          <span className="grid h-28 w-full max-w-64 place-items-center overflow-hidden rounded-card border border-line bg-surface">
+      <SettingsGroup>
+        <div className="flex items-center gap-4 px-4 py-4">
+          <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-card border border-line bg-surface">
             {logo ? (
-              <img src={logo} alt={`${org.firm} logo`} draggable={false} className="size-full object-contain p-3" />
+              <img src={logo} alt={`${org.firm} logo`} draggable={false} className="size-full object-contain p-1.5" />
             ) : (
-              <span aria-hidden className="font-display text-4xl font-semibold text-muted">
+              <span aria-hidden className="font-display text-2xl font-semibold text-muted">
                 {monogram(org.firm)}
               </span>
             )}
           </span>
-          <h2 id="firm-h" className="font-display text-[28px] leading-tight font-semibold break-words">
-            {org.firm}
-          </h2>
+          <div className="min-w-0">
+            <h2 className="font-display text-[24px] leading-tight font-semibold break-words">{org.firm}</h2>
+            <p className="mt-0.5 text-[13px] text-muted">
+              Partner ID <span className="tabular-nums">{org.dealer_code}</span>
+            </p>
+          </div>
         </div>
-        <Rows rows={firmRows} className="px-5" />
-        <p className="flex items-center gap-2 border-t border-line bg-tint/60 px-5 py-3 text-xs text-muted">
-          <Lock className="size-3.5 shrink-0" aria-hidden /> Firm logo and details are managed by INDFURN.
-        </p>
-      </section>
+        {where ? <SettingsInfoRow label="Address" value={where} /> : null}
+        <SettingsInfoRow label="Brands" value={brandNames(org.allowed_brands) || 'None yet'} />
+        {staff ? <SettingsInfoRow label="Your login" value={me.code} /> : null}
+        <SettingsInfoRow label="Name" value={me.full_name} />
+        <SettingsInfoRow label="Mobile" value={me.mobile ?? 'Not recorded'} />
+      </SettingsGroup>
+      <p className="-mt-3 px-1 text-xs text-pretty text-muted">
+        Firm logo and details are managed by INDFURN. This phone is registered to your account; to move to a new phone, ask {staff ? 'your firm’s owner' : 'your INDFURN salesperson'}.
+      </p>
 
       {staff && me.photo_folder ? (
         <Card>
@@ -74,40 +81,20 @@ export default async function DealerAccountPage() {
         </Card>
       ) : null}
 
-      <Card>
-        <CardContent>
-          <Rows rows={rows} />
-        </CardContent>
-      </Card>
+      <SettingsGroup title="Security & app">
+        <SettingsDialogRow icon={<KeyRound />} label="Password" value="Change login password" title="Change password" note="Forgot it? Ask for a new phone code, which also sets a new password." size="md" focusSelector='input[name="current"]'>
+          <OwnPasswordForm inDialog username={me.code} change={changeDealerPassword} note="Forgot it? Ask for a new phone code, which also sets a new password." />
+        </SettingsDialogRow>
+        {complaintsOpen ? <NotificationsRow userId={profile.id} scope={DEALER_ALERTS} /> : null}
+        <SettingsRow icon={<FileText />} label="Agreement & terms" value={me.terms_accepted_at ? `Accepted ${accepted.format(new Date(me.terms_accepted_at))}` : 'Read, print or save as PDF'} href={legalPath('account')} prefetch={false} />
+        <InstallRow appName="INDFURN Partner app" />
+      </SettingsGroup>
 
-      <OwnPasswordForm username={me.code} change={changeDealerPassword} note="Forgot it? Ask for a new phone code, which also sets a new password." />
-
-      <AgreementRecord firm={org.firm} partnerId={me.code} acceptedAt={me.terms_accepted_at} from="account" />
-
-      <p className="text-sm text-pretty text-muted">
-        This phone is registered to your account. To move to a new phone, ask {staff ? 'your firm’s owner' : 'your INDFURN salesperson'}.
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <InstallAppButton />
-        <form action={dealerSignOut}>
-          <Button type="submit" variant="ghost">
-            Sign out
-          </Button>
-        </form>
-      </div>
+      <form action={dealerSignOut}>
+        <SettingsGroup>
+          <SettingsRow submit icon={<LogOut />} label="Sign out" tone="danger" />
+        </SettingsGroup>
+      </form>
     </div>
-  );
-}
-
-function Rows({ rows, className }: { rows: [string, string][]; className?: string }) {
-  return (
-    <dl className={`divide-y divide-line ${className ?? ''}`}>
-      {rows.map(([label, value]) => (
-        <div key={label} className="flex items-baseline justify-between gap-4 py-3 first:pt-3 last:pb-3">
-          <dt className="shrink-0 text-sm text-muted">{label}</dt>
-          <dd className="min-w-0 text-right text-sm font-semibold break-words tabular-nums">{value}</dd>
-        </div>
-      ))}
-    </dl>
   );
 }

@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { ConfirmButton } from '@/components/confirm-button';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { showFlash } from '@/components/flash';
 import { refreshPendingCounts } from '@/components/pending-count';
 import { Button } from '@/components/ui/button';
@@ -96,34 +97,45 @@ export function PricingReview({ productId, gstRate, hasPhoto }: { productId: str
             {marginWarning(mrp === '' ? undefined : Number(mrp), dp === '' ? undefined : Number(dp), Number(gst))}
           </p>
           {!hasPhoto ? <Alert>There is no photo yet. Saving the price sends this to Graphics, and it goes live when they add one.</Alert> : null}
-          {errors.form ? <Alert tone="error">{errors.form}</Alert> : null}
+          {errors.form && !returning ? <Alert tone="error">{errors.form}</Alert> : null}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" size="lg" disabled={busy}>
               {hasPhoto ? 'Verify & Publish' : 'Save price and send for photos'}
             </Button>
-            {!returning ? (
-              <Button variant="outline" size="lg" onClick={() => setReturning(true)} disabled={busy}>
-                Send Back
-              </Button>
-            ) : null}
+            <Button variant="outline" size="lg" onClick={() => setReturning(true)} disabled={busy}>
+              Send Back
+            </Button>
           </div>
         </form>
 
-        {returning ? (
-          <div className="flex flex-col gap-3 border-t border-line pt-4">
-            <Field label="What needs changing?" htmlFor="note" error={errors.note} hint="Graphics sees this note.">
-              <Textarea id="note" rows={3} maxLength={500} value={note} autoFocus onChange={(e) => setNote(e.target.value)} />
-            </Field>
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={sendBack} disabled={busy}>
-                Send back to Graphics
-              </Button>
-              <Button variant="ghost" onClick={() => setReturning(false)} disabled={busy}>
-                Cancel
-              </Button>
+        <FloatingDialog
+          open={returning}
+          onClose={() => {
+            setReturning(false);
+            setErrors((e) => ({ ...e, note: undefined, form: undefined }));
+          }}
+          title="Send back to Graphics"
+          note="Graphics sees your note and can resubmit."
+          size="sm"
+          busy={busy}
+          footer={
+            <div className="flex flex-col gap-2">
+              {errors.form ? <p role="alert" className="text-sm text-danger">{errors.form}</p> : null}
+              <DialogActions>
+                <Button variant="ghost" onClick={() => setReturning(false)} disabled={busy}>
+                  Cancel
+                </Button>
+                <Button onClick={sendBack} disabled={busy}>
+                  {busy ? 'Sending…' : 'Send back to Graphics'}
+                </Button>
+              </DialogActions>
             </div>
-          </div>
-        ) : null}
+          }
+        >
+          <Field label="What needs changing?" htmlFor="note" error={errors.note} hint="Graphics sees this note.">
+            <Textarea id="note" rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+          </Field>
+        </FloatingDialog>
 
         <div className="border-t border-line pt-3">
           <DeleteDraft productId={productId} />

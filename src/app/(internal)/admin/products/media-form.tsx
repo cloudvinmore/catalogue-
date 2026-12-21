@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useRef, useState, useTransition } from 'r
 import { useRouter } from 'next/navigation';
 import { FormProvider, useForm, useFormContext, useWatch } from 'react-hook-form';
 import { Plus } from 'lucide-react';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { showFlash } from '@/components/flash';
 import { refreshPendingCounts } from '@/components/pending-count';
 import { Button } from '@/components/ui/button';
@@ -306,59 +307,77 @@ const AddColour = memo(function AddColour({ productId, skuCode }: { productId: s
     });
   }
 
-  if (!open) {
-    return (
+  function close() {
+    if (adding) return;
+    setOpen(false);
+    setError(null);
+  }
+
+  return (
+    <>
       <Button variant="outline" className="self-start" onClick={() => setOpen(true)}>
         <Plus aria-hidden /> Add colour
       </Button>
-    );
-  }
-  return (
-    <div
-      className="flex flex-col gap-3 rounded-card bg-tint/50 p-3"
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
-          e.preventDefault();
-          add();
+      {/* This dialog sits inside the editor's <form> in the DOM: no <form> of its own, footer buttons are type="button", and Enter
+          in a box adds the colour instead of submitting "Save photos". */}
+      <FloatingDialog
+        open={open}
+        onClose={close}
+        title="Add colour"
+        note="The colour is saved straight away. Its photos come next."
+        size="sm"
+        busy={adding}
+        footer={
+          <DialogActions>
+            <Button variant="ghost" onClick={close} disabled={adding}>
+              Cancel
+            </Button>
+            <Button onClick={add} disabled={adding || !finalSku || !name.trim()}>
+              {adding ? 'Adding…' : 'Add this colour'}
+            </Button>
+          </DialogActions>
         }
-      }}
-    >
-      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-        <Field label="Colour name" htmlFor="new-colour-name">
-          <Input
-            id="new-colour-name"
-            maxLength={60}
-            autoFocus
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              const preset = presetByName(e.target.value);
-              if (preset) setHex(preset.hex);
+      >
+        <div
+          className="flex flex-col gap-3"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
+              e.preventDefault();
+              add();
+            }
+          }}
+        >
+          <div className="grid gap-3">
+            <Field label="Colour name" htmlFor="new-colour-name">
+              <Input
+                id="new-colour-name"
+                maxLength={60}
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  const preset = presetByName(e.target.value);
+                  if (preset) setHex(preset.hex);
+                }}
+              />
+            </Field>
+            <div className="grid grid-cols-[1fr_auto] items-end gap-3">
+              <Field label="Colour SKU" htmlFor="new-colour-sku">
+                <Input id="new-colour-sku" maxLength={50} value={sku} placeholder={suggested || `${skuCode}-WAL`} onChange={(e) => setSku(e.target.value)} className="uppercase" />
+              </Field>
+              <Field label="Swatch" htmlFor="new-colour-hex">
+                <input id="new-colour-hex" type="color" value={/^#[0-9A-Fa-f]{6}$/.test(hex) ? hex : '#cccccc'} onChange={(e) => setHex(e.target.value.toUpperCase())} className="size-11 cursor-pointer rounded-full border border-line bg-surface p-1" />
+              </Field>
+            </div>
+          </div>
+          <PresetRow
+            onPick={(p) => {
+              setHex(p.hex);
+              if (!name.trim() || presetByName(name)) setName(p.name);
             }}
           />
-        </Field>
-        <Field label="Colour SKU" htmlFor="new-colour-sku">
-          <Input id="new-colour-sku" maxLength={50} value={sku} placeholder={suggested || `${skuCode}-WAL`} onChange={(e) => setSku(e.target.value)} className="uppercase" />
-        </Field>
-        <Field label="Swatch" htmlFor="new-colour-hex">
-          <input id="new-colour-hex" type="color" value={/^#[0-9A-Fa-f]{6}$/.test(hex) ? hex : '#cccccc'} onChange={(e) => setHex(e.target.value.toUpperCase())} className="size-11 cursor-pointer rounded-full border border-line bg-surface p-1" />
-        </Field>
-      </div>
-      <PresetRow
-        onPick={(p) => {
-          setHex(p.hex);
-          if (!name.trim() || presetByName(name)) setName(p.name);
-        }}
-      />
-      {error ? <Alert tone="error">{error}</Alert> : null}
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={add} disabled={adding || !finalSku || !name.trim()}>
-          {adding ? 'Adding…' : 'Add this colour'}
-        </Button>
-        <Button variant="ghost" onClick={() => setOpen(false)} disabled={adding}>
-          Cancel
-        </Button>
-      </div>
-    </div>
+          {error ? <Alert tone="error">{error}</Alert> : null}
+        </div>
+      </FloatingDialog>
+    </>
   );
 });

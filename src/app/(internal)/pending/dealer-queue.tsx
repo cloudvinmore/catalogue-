@@ -6,14 +6,13 @@ import { refreshPendingCounts } from '@/components/pending-count';
 import Link from '@/components/app-link';
 import { CheckCheck } from 'lucide-react';
 import { ConfirmButton } from '@/components/confirm-button';
-import { Sheet } from '@/components/sheet';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import type { DealerRequests } from '@/lib/dealer/requests';
 import type { DealerRecord } from '@/lib/dealer/shared';
 import type { ActionResult } from '@/lib/utils';
 import { decideDealer, decideSeatRequest } from '../admin/dealers/actions';
-import { ApproveForm } from '../admin/dealers/dealers-view';
+import { ApproveDealerDialog } from '../admin/dealers/dealers-view';
 import { DealerNotice, PendingStaffList, firmApproved, useStaffDecision, type DealerMessage } from '../admin/dealers/staff-approval';
 
 const OFFLINE = { ok: false as const, error: 'No connection. Check the network and try again.' };
@@ -34,7 +33,8 @@ export function DealerQueue({ requests, isOwner }: { requests: DealerRequests; i
     refreshPendingCounts();
     router.refresh();
   };
-  const [approving, setApproving] = useState<DealerRecord | null>(null);
+  // The firm stays mounted while the dialog fades out; `n` gives each opening a fresh form.
+  const [approving, setApproving] = useState<{ dealer: DealerRecord; open: boolean; n: number } | null>(null);
   const [busy, start] = useTransition();
 
   const run = (action: () => Promise<ActionResult>, done: string, key?: string) =>
@@ -64,7 +64,7 @@ export function DealerQueue({ requests, isOwner }: { requests: DealerRequests; i
             <li key={`new-${d.id}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
               <Firm dealer={d}>New registration</Firm>
               <div className="flex gap-2">
-                <Button size="sm" className="hit-44" disabled={busy} onClick={() => setApproving(d)}>
+                <Button size="sm" className="hit-44" disabled={busy} onClick={() => setApproving((prev) => ({ dealer: d, open: true, n: (prev?.n ?? 0) + 1 }))}>
                   Approve
                 </Button>
                 <ConfirmButton size="sm" variant="outline" className="hit-44" disabled={busy} confirmLabel="Tap again to reject" onConfirm={() => run(() => decideDealer({ approve: false, orgId: d.id }), `${d.firm} was rejected.`, `new-${d.id}`)}>
@@ -99,21 +99,21 @@ export function DealerQueue({ requests, isOwner }: { requests: DealerRequests; i
         Manage all dealers
       </Link>
 
-      <Sheet open={!!approving} onClose={() => setApproving(null)} title="Approve dealer" note={approving ? `${approving.firm}, ${approving.dealer_code}` : undefined} focusField={false}>
-        {approving ? (
-          <ApproveForm
-            key={approving.id}
-            dealer={approving}
-            salespeople={salespeople}
-            isOwner={isOwner}
-            onDone={() => {
-              setMsg(firmApproved(approving));
-              setApproving(null);
-              settled(`new-${approving.id}`);
-            }}
-          />
-        ) : null}
-      </Sheet>
+      {approving ? (
+        <ApproveDealerDialog
+          key={approving.n}
+          open={approving.open}
+          dealer={approving.dealer}
+          salespeople={salespeople}
+          isOwner={isOwner}
+          onClose={() => setApproving({ ...approving, open: false })}
+          onDone={() => {
+            setMsg(firmApproved(approving.dealer));
+            setApproving({ ...approving, open: false });
+            settled(`new-${approving.dealer.id}`);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

@@ -1,8 +1,9 @@
 'use client';
 
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import { m } from 'motion/react';
 import { GLIDE } from '@/components/motion/presets';
+import { useScrollFade } from '@/lib/use-scroll-fade';
 import { cn } from '@/lib/utils';
 
 /**
@@ -12,8 +13,10 @@ import { cn } from '@/lib/utils';
  */
 export function Pills<T extends string>({ label, value, options, counts, onChange, wrap = false }: { label: string; value: T; options: readonly T[]; counts?: Record<string, number>; onChange: (v: T) => void; wrap?: boolean }) {
   const rowId = useId();
+  const rail = useRef<HTMLDivElement>(null);
+  useScrollFade(rail);
   return (
-    <div role="group" aria-label={label} className="-mx-4 overflow-x-auto px-4 py-0.5 [scrollbar-width:none] md:mx-0 md:px-0">
+    <div ref={rail} role="group" aria-label={label} className="scroll-fade-x -mx-4 overflow-x-auto px-4 py-0.5 [scrollbar-width:none] md:mx-0 md:px-0">
       <div className={cn('flex w-max gap-1.5', wrap && 'md:w-auto md:flex-wrap')}>
         {options.map((o) => {
           const on = value === o;

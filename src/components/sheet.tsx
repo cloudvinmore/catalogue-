@@ -5,10 +5,14 @@ import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /**
- * Bottom sheet on phones and tablets, centred card from 1024px. A native modal <dialog>: focus stays inside, Escape closes it
- * and focus returns to the control that opened it. The first text field is focused on open.
+ * Bottom sheet on phones and tablets, centred card from 1024px: the tall drawers (shortlist, scan log, screenshot inspector, QR
+ * and trace lookups). Short forms and confirmations use `FloatingDialog`. A native modal <dialog>: focus stays inside, Escape
+ * closes it and focus returns to the control that opened it. The first text field is focused on open.
+ * Three parts: a pinned header, a body that scrolls on its own and an optional pinned `footer` (a footer sits outside any <form>
+ * the body holds, so its submit button needs `form={formId}`).
  * Motion is CSS (`.sheet-dialog` in globals.css): slides up / settles in over 320ms, closes in 180ms. The content stays mounted
- * for those 180ms so the sheet leaves with its contents instead of emptying first.
+ * for those 180ms so the sheet leaves with its contents instead of emptying first. The page behind does not scroll while it is open.
+ * `busy` keeps it open (Escape, backdrop and the × are refused) while something is being saved.
  */
 export function Sheet({
   open,
@@ -16,6 +20,8 @@ export function Sheet({
   title,
   note,
   children,
+  footer,
+  busy = false,
   focusField = true,
   closeOnBackdrop = true,
   className,
@@ -25,9 +31,12 @@ export function Sheet({
   title: string;
   note?: string;
   children: React.ReactNode;
+  /** Pinned under the body (buttons). */
+  footer?: React.ReactNode;
+  busy?: boolean;
   /** false when typing is not the main job, so a phone does not open its keyboard over the sheet. */
   focusField?: boolean;
-  /** false for a sheet people drag inside (the photo cropper): a drag that ends on the backdrop must not throw the work away. Escape and Close still work. */
+  /** false for a sheet people drag inside: a drag that ends on the backdrop must not throw the work away. Escape and Close still work. */
   closeOnBackdrop?: boolean;
   className?: string;
 }) {
@@ -35,9 +44,15 @@ export function Sheet({
   const titleId = useId();
   const noteId = useId();
   const [leaving, setLeaving] = useState(false); // the 180ms close, while the content is still shown
+  const wasOpen = useRef(open);
 
   useEffect(() => {
-    if (open) return setLeaving(false);
+    if (open) {
+      wasOpen.current = true;
+      return setLeaving(false);
+    }
+    if (!wasOpen.current) return; // first mount while closed: nothing is leaving
+    wasOpen.current = false;
     setLeaving(true);
     const t = setTimeout(() => setLeaving(false), 200);
     return () => clearTimeout(t);
@@ -57,17 +72,27 @@ export function Sheet({
       ref={ref}
       aria-labelledby={titleId}
       aria-describedby={note ? noteId : undefined}
+      onCancel={(e) => {
+        // Escape: ours to answer (a save in flight cannot be dismissed). React bubbles `cancel` from a dialog opened inside this one: ignore it.
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault();
+        if (!busy) onClose();
+      }}
       onClose={(e) => {
-        if (e.target === e.currentTarget) onClose(); // not a sheet opened from inside this one (React bubbles `close`)
+        if (e.target === e.currentTarget && open) onClose(); // not a sheet opened from inside this one (React bubbles `close`)
       }}
       onClick={(e) => {
-        if (closeOnBackdrop && e.target === e.currentTarget) onClose(); // a tap on the backdrop
+        if (closeOnBackdrop && !busy && e.target === e.currentTarget) onClose(); // a tap on the backdrop
       }}
-      className={cn('sheet-dialog fixed inset-x-0 top-auto bottom-0 m-0 max-h-[85dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-panel border border-line bg-surface p-0 text-left text-ink shadow-float lg:inset-0 lg:m-auto lg:h-fit lg:w-[26rem] lg:rounded-panel', className)}
+      // `open:flex`, never plain `flex`: an author `display` would beat the browser's `dialog:not([open]) { display: none }`.
+      className={cn(
+        'sheet-dialog fixed inset-x-0 top-auto bottom-0 m-0 max-h-[85dvh] w-full max-w-none flex-col overflow-hidden rounded-t-gallery border border-line bg-surface p-0 text-left text-ink shadow-modal open:flex lg:inset-0 lg:m-auto lg:h-fit lg:w-[26rem] lg:rounded-gallery',
+        className,
+      )}
     >
       {open || leaving ? (
-        <div className="flex flex-col gap-4 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
-          <div className="flex items-start justify-between gap-3">
+        <>
+          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line/60 px-5 py-4">
             <div className="min-w-0">
               <h2 id={titleId} className="font-display text-xl font-bold tracking-[-0.02em]">
                 {title}
@@ -78,12 +103,28 @@ export function Sheet({
                 </p>
               ) : null}
             </div>
-            <button type="button" aria-label="Close" onClick={onClose} className="press-sm -mt-1 -mr-1 flex size-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-tint hover:text-ink">
+            <button
+              type="button"
+              aria-label="Close"
+              onClick={() => !busy && onClose()}
+              disabled={busy}
+              className="press-sm -mt-1 -mr-1 flex size-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-tint hover:text-ink disabled:opacity-45"
+            >
               <X className="size-4" aria-hidden />
             </button>
           </div>
-          {children}
-        </div>
+          <div
+            className={cn(
+              'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4',
+              !footer && 'pb-[calc(1.25rem+env(safe-area-inset-bottom))]',
+            )}
+          >
+            {children}
+          </div>
+          {footer ? (
+            <div className="shrink-0 border-t border-line bg-surface px-5 py-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))]">{footer}</div>
+          ) : null}
+        </>
       ) : null}
     </dialog>
   );

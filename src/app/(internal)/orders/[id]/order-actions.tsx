@@ -95,7 +95,11 @@ export function GstToggle({ orderId, gstType, editable, gstin }: { orderId: stri
         ))}
       </div>
       <p className="text-xs leading-relaxed text-muted tabular-nums">
-        {gstin ? `Chosen from the GSTIN (${gstin.slice(0, 2)}). Change it if the goods ship to another state.` : 'No GSTIN on file, so Kerala is assumed.'}
+        {gstin
+          ? `Chosen from the GSTIN (${gstin.slice(0, 2)}). Change it if the goods ship to another state.`
+          : gstType === 'INTER_STATE'
+            ? 'No GSTIN on file, switched to IGST by hand.'
+            : 'No GSTIN on file, so Kerala is assumed.'}
       </p>
       <ErrorLine error={error} op={failedOp} />
     </div>

@@ -1,15 +1,16 @@
 'use client';
 
-import { useState, useTransition } from 'react';
-import { Clock3, Loader2, UserPlus } from 'lucide-react';
+import { useEffect, useId, useState, useTransition } from 'react';
+import { Clock3, Loader2, UserPlus, UsersRound } from 'lucide-react';
 import { DealerAvatar } from '@/components/dealer/dealer-avatar';
 import { IssuedInvitePanel } from '@/components/dealer/issued-invite';
 import { PhotoField } from '@/components/dealer/photo-field';
-import { Sheet } from '@/components/sheet';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Alert, Card, CardContent } from '@/components/ui/card';
 import { ConfirmButton } from '@/components/confirm-button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Field, Input, Select } from '@/components/ui/form';
 import { MARKUP_LIMITS, MAX_SEATS, STAFF_PRICE_LABEL, type DealerTeam, type IssuedInvite, type PricePolicy } from '@/lib/dealer/shared';
 import type { ActionResult } from '@/lib/utils';
@@ -28,11 +29,15 @@ function stateOf(m: Member) {
 }
 
 export function TeamView({ team, firm, ownerName, photos, logo }: { team: DealerTeam; firm: string; ownerName: string; photos: Record<string, string>; logo: string | null }) {
-  const [inviting, setInviting] = useState(false);
-  /** A new code is shown once: it cannot be read again after the sheet closes. */
-  const [issued, setIssued] = useState<IssuedInvite | null>(null);
+  // Each opening of the invite dialog starts a fresh form (`n` is its key).
+  const [inviting, setInviting] = useState<{ open: boolean; n: number } | null>(null);
+  /** A new code is shown once: it cannot be read again after the dialog closes. It stays mounted while the dialog fades out. */
+  const [issued, setIssued] = useState<{ invite: IssuedInvite; open: boolean } | null>(null);
   const free = Math.max(0, team.max_sub_users - team.seats_used);
   const staff = team.staff.filter((m) => m.approval_status !== 'REJECTED');
+  const empty = staff.length === 0 && team.invites.length === 0;
+  const canAskSeats = team.seats_requested == null && team.max_sub_users < MAX_SEATS;
+  const openInvite = () => setInviting((prev) => ({ open: true, n: (prev?.n ?? 0) + 1 }));
 
   return (
     <>
@@ -40,15 +45,36 @@ export function TeamView({ team, firm, ownerName, photos, logo }: { team: Dealer
         <p className="text-sm text-muted tabular-nums">
           {team.max_sub_users === 0 ? 'Your firm has no team logins yet.' : `${team.seats_used} of ${team.max_sub_users} team logins used`}
         </p>
-        {free > 0 ? (
-          <Button type="button" onClick={() => setInviting(true)}>
+        {free > 0 && !empty ? (
+          <Button type="button" onClick={openInvite}>
             <UserPlus aria-hidden /> Invite person
           </Button>
         ) : null}
       </div>
 
+      {empty ? (
+        <EmptyState
+          icon={<UsersRound />}
+          title="No team logins yet"
+          actions={
+            free > 0 ? (
+              <Button type="button" onClick={openInvite}>
+                <UserPlus aria-hidden /> Invite person
+              </Button>
+            ) : canAskSeats ? (
+              <a href="#seats" className={buttonVariants({ variant: 'outline' })}>
+                Ask INDFURN for more team logins
+              </a>
+            ) : null
+          }
+        >
+          A team login can browse the catalogue, build the cart and raise complaints for your firm. Prices show only as INDFURN allows for that login.
+          {free > 0 ? '' : ' Your firm has no free team login right now.'}
+        </EmptyState>
+      ) : null}
+
       {staff.map((m) => (
-        <MemberCard key={m.id} member={m} photo={m.avatar_path ? (photos[m.avatar_path] ?? null) : null} logo={logo} options={team.options} onCode={(code) => setIssued({ ...code, mobile: m.mobile ?? '', firm })} />
+        <MemberCard key={m.id} member={m} photo={m.avatar_path ? (photos[m.avatar_path] ?? null) : null} logo={logo} options={team.options} onCode={(code) => setIssued({ invite: { ...code, mobile: m.mobile ?? '', firm }, open: true })} />
       ))}
 
       {team.invites.length ? (
@@ -71,47 +97,76 @@ export function TeamView({ team, firm, ownerName, photos, logo }: { team: Dealer
 
       <Seats team={team} />
 
-      <Sheet open={inviting} onClose={() => setInviting(false)} title="Invite person" note="They register on their own phone, then INDFURN verifies and activates the login.">
-        <InviteForm firm={firm} ownerName={ownerName} />
-      </Sheet>
-      <Sheet open={issued !== null} onClose={() => setIssued(null)} title="New phone code" note="Their old phone is signed out. This code is shown once." focusField={false}>
-        {issued ? <IssuedInvitePanel invite={issued} kind="REINSTALL" from={ownerName} /> : null}
-      </Sheet>
+      {inviting ? <InviteDialog key={inviting.n} open={inviting.open} firm={firm} ownerName={ownerName} onClose={() => setInviting({ ...inviting, open: false })} /> : null}
+      {issued ? (
+        <FloatingDialog open={issued.open} onClose={() => setIssued({ ...issued, open: false })} title="New phone code" note="Their old phone is signed out. This code is shown once." size="sm" focusSelector={null}>
+          <IssuedInvitePanel invite={issued.invite} kind="REINSTALL" from={ownerName} />
+        </FloatingDialog>
+      ) : null}
     </>
   );
 }
 
-function InviteForm({ firm, ownerName }: { firm: string; ownerName: string }) {
+function InviteDialog({ open, onClose, firm, ownerName }: { open: boolean; onClose: () => void; firm: string; ownerName: string }) {
   const [form, setForm] = useState({ name: '', mobile: '' });
   const [error, setError] = useState<string | null>(null);
   const [invite, setInvite] = useState<IssuedInvite | null>(null);
   const [busy, start] = useTransition();
+  const formId = useId();
 
-  if (invite) return <IssuedInvitePanel invite={invite} kind="STAFF" from={ownerName} />;
   return (
-    <form
-      className="flex flex-col gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        setError(null);
-        start(async () => {
-          const res = await inviteTeamMember(form).catch(() => OFFLINE);
-          if (res.ok) setInvite({ ...res.data, firm });
-          else setError(res.error);
-        });
-      }}
+    <FloatingDialog
+      open={open}
+      onClose={onClose}
+      title="Invite person"
+      note={invite ? 'Share the link and code separately.' : 'They register on their own phone, then INDFURN verifies and activates the login.'}
+      size="sm"
+      busy={busy}
+      footer={
+        invite ? undefined : (
+          <div className="flex flex-col gap-2">
+            {error ? (
+              <p role="alert" className="text-sm text-danger">
+                {error}
+              </p>
+            ) : null}
+            <DialogActions>
+              <Button variant="ghost" onClick={onClose} disabled={busy}>
+                Cancel
+              </Button>
+              <Button type="submit" form={formId} disabled={busy}>
+                {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Send invite
+              </Button>
+            </DialogActions>
+          </div>
+        )
+      }
     >
-      <Field label="Their name">
-        <Input name="name" required maxLength={100} autoComplete="off" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
-      </Field>
-      <Field label="Mobile number" hint="They type this number to register.">
-        <Input name="mobile" type="tel" inputMode="tel" required maxLength={20} autoComplete="off" value={form.mobile} onChange={(e) => setForm((f) => ({ ...f, mobile: e.target.value }))} />
-      </Field>
-      {error ? <Alert tone="error">{error}</Alert> : null}
-      <Button type="submit" disabled={busy}>
-        {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Create invite
-      </Button>
-    </form>
+      {invite ? (
+        <IssuedInvitePanel invite={invite} kind="STAFF" from={ownerName} />
+      ) : (
+        <form
+          id={formId}
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setError(null);
+            start(async () => {
+              const res = await inviteTeamMember(form).catch(() => OFFLINE);
+              if (res.ok) setInvite({ ...res.data, firm });
+              else setError(res.error);
+            });
+          }}
+        >
+          <Field label="Their name">
+            <Input name="name" required maxLength={100} autoComplete="off" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+          </Field>
+          <Field label="Mobile number" hint="They type this number to register.">
+            <Input name="mobile" type="tel" inputMode="tel" required maxLength={20} autoComplete="off" value={form.mobile} onChange={(e) => setForm((f) => ({ ...f, mobile: e.target.value }))} />
+          </Field>
+        </form>
+      )}
+    </FloatingDialog>
   );
 }
 
@@ -131,6 +186,13 @@ function useRun() {
 
 function MemberCard({ member: m, photo, logo, options, onCode }: { member: Member; photo: string | null; logo: string | null; options: PricePolicy[]; onCode: (code: { code: string; token: string; expiresAt: string }) => void }) {
   const { error, busy, run } = useRun();
+  // "Saved" lives here, not in PricingForm: that form is keyed on the stored values and remounts once a save lands.
+  const [priceSaved, setPriceSaved] = useState(false);
+  useEffect(() => {
+    if (!priceSaved) return;
+    const t = setTimeout(() => setPriceSaved(false), 2500);
+    return () => clearTimeout(t);
+  }, [priceSaved]);
   const pending = m.approval_status === 'PENDING';
   const heading = (
     <>
@@ -189,7 +251,7 @@ function MemberCard({ member: m, photo, logo, options, onCode }: { member: Membe
         ) : (
           <>
             {/* Keyed on the saved values, so the form follows what the database now holds. */}
-            {m.is_active ? <PricingForm key={`${m.policy}-${m.markup_pct ?? ''}`} member={m} options={options} /> : null}
+            {m.is_active ? <PricingForm key={`${m.policy}-${m.markup_pct ?? ''}`} member={m} options={options} saved={priceSaved} onSaved={() => setPriceSaved(true)} onEdit={() => setPriceSaved(false)} /> : null}
             <div className="flex flex-wrap gap-2">
               {m.is_active ? (
                 <>
@@ -215,7 +277,7 @@ function MemberCard({ member: m, photo, logo, options, onCode }: { member: Membe
   );
 }
 
-function PricingForm({ member: m, options }: { member: Member; options: PricePolicy[] }) {
+function PricingForm({ member: m, options, saved: justSaved, onSaved, onEdit }: { member: Member; options: PricePolicy[]; saved: boolean; onSaved: () => void; onEdit: () => void }) {
   const { error, busy, run } = useRun();
   const saved = { policy: m.policy, markup: m.markup_pct == null ? '' : String(m.markup_pct) };
   const [form, setForm] = useState(saved);
@@ -228,12 +290,15 @@ function PricingForm({ member: m, options }: { member: Member; options: PricePol
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        run(() => setTeamMemberPricing({ id: m.id, policy: form.policy, markup: form.policy === 'MARKUP' && form.markup ? Number(form.markup) : null }));
+        run(() => setTeamMemberPricing({ id: m.id, policy: form.policy, markup: form.policy === 'MARKUP' && form.markup ? Number(form.markup) : null }), onSaved);
       }}
     >
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Prices they see" className="min-w-52 flex-1">
-          <Select name="policy" value={form.policy} onChange={(e) => setForm((f) => ({ ...f, policy: e.target.value as PricePolicy }))}>
+          <Select name="policy" value={form.policy} onChange={(e) => {
+              onEdit();
+              setForm((f) => ({ ...f, policy: e.target.value as PricePolicy }));
+            }}>
             {choices.map((p) => (
               <option key={p} value={p} disabled={!options.includes(p)}>
                 {STAFF_PRICE_LABEL[p]}
@@ -243,7 +308,12 @@ function PricingForm({ member: m, options }: { member: Member; options: PricePol
         </Field>
         {form.policy === 'MARKUP' ? (
           <Field label="Markup %" className="w-28">
-            <Input name="markup" type="number" inputMode="decimal" required min={MARKUP_LIMITS.min} max={MARKUP_LIMITS.max} step="0.01" value={form.markup} onChange={(e) => setForm((f) => ({ ...f, markup: e.target.value }))} />
+            <Input name="markup" type="number" inputMode="decimal" required min={MARKUP_LIMITS.min} max={MARKUP_LIMITS.max} step="0.01" value={form.markup}
+              onChange={(e) => {
+                onEdit();
+                setForm((f) => ({ ...f, markup: e.target.value }));
+              }}
+            />
           </Field>
         ) : null}
         {changed ? (
@@ -251,6 +321,9 @@ function PricingForm({ member: m, options }: { member: Member; options: PricePol
             {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Save prices
           </Button>
         ) : null}
+        <span role="status" className="flex min-h-11 items-center text-sm font-medium text-ok empty:hidden">
+          {justSaved && !changed ? 'Saved' : ''}
+        </span>
       </div>
       {error ? <Alert tone="error">{error}</Alert> : null}
     </form>
@@ -265,7 +338,8 @@ function Seats({ team }: { team: DealerTeam }) {
   if (team.max_sub_users >= MAX_SEATS) return null;
   return (
     <form
-      className="flex flex-col gap-3 border-t border-line pt-5"
+      id="seats"
+      className="flex scroll-mt-20 flex-col gap-3 border-t border-line pt-5"
       onSubmit={(e) => {
         e.preventDefault();
         run(() => requestTeamSeats(seats));

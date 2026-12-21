@@ -129,9 +129,9 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
 
       <section aria-label="Visit dates" className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 rounded-panel border border-line bg-surface p-4 sm:p-5">
         <div className="min-w-0">
-          <p className="micro text-muted">{view === 'week' ? 'This week' : view === 'range' ? 'Showing' : 'Today'}</p>
+          <p className="micro text-muted">{view === 'week' ? 'This week' : view === 'range' ? 'Showing' : view === 'all' ? (q ? 'Search results' : 'Showing') : view === 'incomplete' ? 'Showing' : 'Today'}</p>
           <p className="mt-1 font-display text-[28px] leading-tight font-semibold text-ink lining-nums tabular-nums sm:text-[34px]">
-            {spanned ? formatDayRange(days.from, days.to) : formatDayLong(today)}
+            {view === 'all' ? (q ? 'Across all customers' : 'All customers') : view === 'incomplete' ? 'Incomplete profiles' : spanned ? formatDayRange(days.from, days.to) : formatDayLong(today)}
           </p>
           {spanned ? <p className="mt-1 text-[13px] text-muted tabular-nums">Today: {formatDay(today)}</p> : null}
         </div>

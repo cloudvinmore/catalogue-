@@ -44,7 +44,8 @@ export function LegalConsent({
 
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-y border-line bg-paper/60 px-5 py-3 text-[13px] sm:px-8">
           <p className="min-w-0 break-words text-muted">
-            Prepared for <span className="font-semibold text-ink">{firm}</span> ·{' '}
+            Prepared for <span className="font-semibold text-ink">{firm}</span>
+            {'\u00A0·\u00A0'}
             <span className="font-semibold whitespace-nowrap text-ink tabular-nums" translate="no">
               {partnerId}
             </span>

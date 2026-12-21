@@ -115,7 +115,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                     <p role="status" className="rounded-panel border border-accent/30 bg-accent/[0.08] p-3.5 text-sm leading-relaxed text-accent-strong">
                       The PDF has no company {missingCompany} yet.{' '}
                       {profile.role === 'super_admin' ? (
-                        <Link href="/admin/settings" className="font-semibold underline underline-offset-4">
+                        <Link href="/account#company" className="font-semibold underline underline-offset-4">
                           Add them in Settings
                         </Link>
                       ) : (

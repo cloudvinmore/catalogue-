@@ -1,14 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ChevronDown, KeyRound, Loader2, Printer, Search, Smartphone, UserPlus } from 'lucide-react';
-import { PageBackLink } from '@/components/page-back-link';
-import { Sheet } from '@/components/sheet';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { Button } from '@/components/ui/button';
-import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Alert } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Field, Input, Select } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
@@ -320,10 +319,7 @@ export function EmployeesView({ employees, retired, currentUserId, devices }: { 
                       <Button
                         variant="outline"
                         className="h-auto min-h-11 whitespace-normal"
-                        onClick={() => {
-                          setAdding({ mode: 'staff', manager: m });
-                          window.scrollTo({ top: 0 });
-                        }}
+                        onClick={() => setAdding({ mode: 'staff', manager: m })}
                       >
                         <UserPlus aria-hidden /> Add staff to {m.full_name.split(/\s+/)[0]}’s team
                       </Button>
@@ -438,16 +434,37 @@ function CreateEmployee({ adding, leaders, onDone }: { adding: Adding; leaders: 
   }, [department, role, isManager, leaders, setValue]);
 
   const title = isManager ? 'Add manager' : lead ? `Add staff to ${lead.full_name.split(/\s+/)[0]}’s team` : 'Add staff';
+  const formId = useId();
 
   return (
-    <Card>
-      <CardHeader>
-        <PageBackLink label="Employees" onClick={onDone} />
-        <CardTitle>{title}</CardTitle>
-      </CardHeader>
-      <CardContent>
+    <FloatingDialog
+      open
+      onClose={onDone}
+      title={title}
+      size="lg"
+      busy={pending}
+      focusSelector={null}
+      footer={
+        <div className="flex flex-col gap-2">
+          {error ? (
+            <p role="alert" className="text-sm text-danger">
+              {error}
+            </p>
+          ) : null}
+          <DialogActions>
+            <Button variant="ghost" onClick={onDone} disabled={pending}>
+              Cancel
+            </Button>
+            <Button type="submit" form={formId} disabled={pending}>
+              {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} Create account
+            </Button>
+          </DialogActions>
+        </div>
+      }
+    >
         <form
-          className="grid gap-4 sm:grid-cols-3"
+          id={formId}
+          className="grid gap-4 sm:grid-cols-2"
           onSubmit={handleSubmit((data) =>
             start(async () => {
               setError(null);
@@ -509,10 +526,10 @@ function CreateEmployee({ adding, leaders, onDone }: { adding: Adding; leaders: 
           <Field label="Initial password" error={err.password?.message} hint="8+ characters with a letter and a number">
             <PasswordInput autoComplete="new-password" {...register('password')} />
           </Field>
-          <p className="text-sm text-muted sm:col-span-3">{FIRST_SIGN_IN_NOTE}</p>
+          <p className="text-sm text-muted sm:col-span-2">{FIRST_SIGN_IN_NOTE}</p>
 
           <Disclosure label="ID card details (optional)" forceOpen={Boolean(err.designation || err.doj || err.blood_group || err.emergency_phone)}>
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Designation" error={err.designation?.message}>
                 <Input {...register('designation')} />
               </Field>
@@ -537,23 +554,8 @@ function CreateEmployee({ adding, leaders, onDone }: { adding: Adding; leaders: 
           <Disclosure label="Customize permissions (defaults applied)">
             <PermissionSwitches role={role} department={department} stored={flags} onChange={setFlags} />
           </Disclosure>
-
-          <div className="flex flex-wrap items-center gap-2 sm:col-span-3">
-            <Button type="submit" disabled={pending}>
-              {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} Create account
-            </Button>
-            <Button variant="ghost" onClick={onDone}>
-              Cancel
-            </Button>
-            {error ? (
-              <span role="alert" className="text-sm text-danger">
-                {error}
-              </span>
-            ) : null}
-          </div>
         </form>
-      </CardContent>
-    </Card>
+    </FloatingDialog>
   );
 }
 
@@ -806,37 +808,40 @@ function DeviceControls({
         />
       </div>
 
-      <Sheet
+      <FloatingDialog
         open={confirming}
         onClose={close}
-        focusField={false}
+        focusSelector={null}
+        size="sm"
         title="Reset device"
         note={
           isSelf
             ? 'This is your own account. While the lock is enforced you are signed out, and your next sign-in registers the device you use.'
             : `${e.full_name}’s next sign-in registers the device they use. While the lock is enforced, the old one is signed out.`
         }
+        footer={
+          <DialogActions>
+            <Button variant="ghost" onClick={close}>
+              Cancel
+            </Button>
+            <Button
+              disabled={pending}
+              onClick={() => {
+                const remove = passkeys;
+                close();
+                run(() => resetStaffDevice(e.id, remove), remove ? 'Device reset and Face ID / fingerprint removed.' : 'Device reset.');
+              }}
+            >
+              Reset device
+            </Button>
+          </DialogActions>
+        }
       >
         <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
           <input type="checkbox" checked={passkeys} onChange={(ev) => setPasskeys(ev.target.checked)} className="mt-0.5 size-[18px] accent-[var(--ink)]" />
           <span>Also remove Face ID / fingerprint sign-ins (for a lost phone)</span>
         </label>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            disabled={pending}
-            onClick={() => {
-              const remove = passkeys;
-              close();
-              run(() => resetStaffDevice(e.id, remove), remove ? 'Device reset and Face ID / fingerprint removed.' : 'Device reset.');
-            }}
-          >
-            Reset device
-          </Button>
-          <Button variant="ghost" onClick={close}>
-            Cancel
-          </Button>
-        </div>
-      </Sheet>
+      </FloatingDialog>
     </div>
   );
 }

@@ -10,7 +10,7 @@ import { CountBadge } from '@/components/count-badge';
 import { showFlash } from '@/components/flash';
 import { SETTLE } from '@/components/motion/presets';
 import { NavIcon } from '@/components/nav-links';
-import { Sheet } from '@/components/sheet';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { Button } from '@/components/ui/button';
 import { parseBrandView, type BrandView } from '@/lib/catalogue-shared';
 import { autoKioskOn, KIOSK_RETURN_KEY, setAutoKiosk } from '@/lib/kiosk-shared';
@@ -194,23 +194,28 @@ function PresentConfirm({ open, prices, pool, onClose }: { open: boolean; prices
   }
 
   return (
-    <Sheet
+    <FloatingDialog
       open={open}
       onClose={onClose}
       title={`Lock Present mode to ${PRESENT_POOL_LABEL[pool]}?`}
       note={`The screen shows only this catalogue ${prices === 'mrp' ? 'with MRP' : 'without prices'}. Leaving needs your password.`}
-      focusField={false}
+      size="sm"
+      busy={busy}
+      focusSelector={null}
+      footer={
+        <DialogActions>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button onClick={() => void start()} disabled={busy}>
+            {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Presentation aria-hidden />}
+            Start presenting
+          </Button>
+        </DialogActions>
+      }
     >
-      <div className="flex gap-2">
-        <Button variant="outline" className="flex-1" onClick={onClose} disabled={busy}>
-          Cancel
-        </Button>
-        <Button className="flex-1" onClick={() => void start()} disabled={busy}>
-          {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Presentation aria-hidden />}
-          Start presenting
-        </Button>
-      </div>
-    </Sheet>
+      <p className="text-sm text-ink-2">Hand the device to the customer once it has locked.</p>
+    </FloatingDialog>
   );
 }
 

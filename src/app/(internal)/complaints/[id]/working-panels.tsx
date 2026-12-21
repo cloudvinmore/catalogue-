@@ -5,9 +5,8 @@ import { useEffect, useState, useTransition } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { EyeOff } from 'lucide-react';
 import { EASE_ARCH } from '@/components/motion/presets';
-import { FloatingDialog } from '@/components/floating-dialog';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { PhotoPicker, type PickedPhoto } from '@/components/complaints/photo-picker';
-import { Sheet } from '@/components/sheet';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Field, Input, Textarea } from '@/components/ui/form';
 import type { ComplaintDetail } from '@/lib/complaints/internal';
@@ -358,12 +357,25 @@ export function DecisionPanel({ id, inspection }: { id: string; inspection: Comp
           {pending ? 'Saving…' : 'Review decision'}
         </Button>
       </div>
-      <Sheet
+      {/* Inside the decision <form> in the DOM: no <form> of its own, buttons are type="button". */}
+      <FloatingDialog
         open={asking}
         onClose={() => setAsking(false)}
         title={rejecting ? 'Do not approve this complaint?' : 'Approve this complaint?'}
         note="The dealer sees the result at once. It cannot be changed afterwards."
-        focusField={false}
+        size="sm"
+        busy={pending}
+        focusSelector={null}
+        footer={
+          <DialogActions>
+            <Button type="button" variant="ghost" onClick={() => setAsking(false)}>
+              Go back
+            </Button>
+            <Button type="button" variant={rejecting ? 'destructive' : 'default'} onClick={run}>
+              {rejecting ? 'Yes, do not approve' : 'Yes, approve'}
+            </Button>
+          </DialogActions>
+        }
       >
         {answer && answer !== 'REJECT' ? (
           <p className="text-sm">
@@ -371,16 +383,10 @@ export function DecisionPanel({ id, inspection }: { id: string; inspection: Comp
             {needsMode && serviceMode ? `, ${SERVICE_MODE_LABEL[serviceMode]}` : ''}
             {needsCharge && chargeMode ? `, ${CHARGE_MODE_LABEL[chargeMode]}` : ''}{paid && cost.ok && cost.value ? ` · ${formatINR(cost.value)}` : ''}. {AFTER_APPROVAL[answer as (typeof COMPLAINT_DECISIONS)[number]]}
           </p>
-        ) : null}
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" size="lg" onClick={run}>
-            {rejecting ? 'Yes, do not approve' : 'Yes, approve'}
-          </Button>
-          <Button type="button" size="lg" variant="outline" onClick={() => setAsking(false)}>
-            Go back
-          </Button>
-        </div>
-      </Sheet>
+        ) : (
+          <p className="text-sm text-ink-2">The complaint is closed to the dealer as not approved.</p>
+        )}
+      </FloatingDialog>
     </form>
   );
 }

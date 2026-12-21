@@ -1,13 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useId, useRef, useState, useTransition } from 'react';
+import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { ImageUp, Loader2, Store, Trash2 } from 'lucide-react';
 import { Pills } from '@/components/filter-pills';
 import { showFlash } from '@/components/flash';
 import { refreshPendingCounts } from '@/components/pending-count';
 import { SearchField } from '@/components/search-field';
-import { Sheet } from '@/components/sheet';
+import { DialogActions, FloatingDialog, useFooterSlot } from '@/components/floating-dialog';
 import { StatusDot } from '@/components/ledger';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
@@ -55,6 +56,12 @@ export function DealerLogos({ firms, queue = false }: { firms: DealerBrandingFir
   const shown = queue ? firms : found.filter((f) => matches(f, filter));
   const counts = Object.fromEntries(FILTERS.map((f) => [f, found.filter((d) => matches(d, f)).length]));
   const firm = firms.find((f) => f.id === editing) ?? null;
+  // The dialog keeps its content for the 160 ms it takes to leave, so keep showing the last firm until it is gone.
+  const [last, setLast] = useState(firm);
+  if (firm && firm !== last) setLast(firm);
+  const lingering = firm ?? last;
+  const [busy, setBusy] = useState(false);
+  const { slot, el } = useFooterSlot();
 
   return (
     <div className="flex flex-col gap-4">
@@ -116,32 +123,38 @@ export function DealerLogos({ firms, queue = false }: { firms: DealerBrandingFir
         </ul>
       )}
 
-      <Sheet
+      <FloatingDialog
         open={!!firm}
         onClose={() => setEditing(null)}
-        title={firm?.name ?? 'Dealer'}
-        note={firm ? [firm.dealer_code, brandNames(firm.allowed_brands), firm.status === 'SUSPENDED' ? 'Suspended' : null].filter(Boolean).join(' · ') : undefined}
-        focusField={false}
-        className="lg:w-[30rem]"
+        title={lingering?.name ?? 'Dealer'}
+        note={lingering ? [lingering.dealer_code, brandNames(lingering.allowed_brands), lingering.status === 'SUSPENDED' ? 'Suspended' : null].filter(Boolean).join(' · ') : undefined}
+        size="md"
+        focusSelector={null}
+        busy={busy}
+        footer={slot}
       >
-        {firm ? (
+        {lingering ? (
           <Editor
-            key={firm.id}
-            firm={firm}
+            key={lingering.id}
+            firm={lingering}
+            footerEl={el}
+            onClose={() => setEditing(null)}
+            onBusyChange={setBusy}
             onSaved={() => {
               setEditing(null);
-              showFlash(`Saved for ${firm.name}`);
+              showFlash(`Saved for ${lingering.name}`);
               refreshPendingCounts();
               router.refresh();
             }}
           />
         ) : null}
-      </Sheet>
+      </FloatingDialog>
     </div>
   );
 }
 
-function Editor({ firm, onSaved }: { firm: DealerBrandingFirm; onSaved: () => void }) {
+function Editor({ firm, footerEl, onClose, onBusyChange, onSaved }: { firm: DealerBrandingFirm; footerEl: HTMLElement | null; onClose: () => void; onBusyChange: (busy: boolean) => void; onSaved: () => void }) {
+  const formId = useId();
   const input = useRef<HTMLInputElement>(null);
   const [city, setCity] = useState(firm.city ?? '');
   const [address, setAddress] = useState(firm.address ?? '');
@@ -150,6 +163,11 @@ function Editor({ firm, onSaved }: { firm: DealerBrandingFirm; onSaved: () => vo
   const [preview, setPreview] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
+
+  useEffect(() => {
+    onBusyChange(busy);
+    return () => onBusyChange(false);
+  }, [busy, onBusyChange]);
 
   useEffect(() => {
     if (!logo) return setPreview(null);
@@ -181,7 +199,7 @@ function Editor({ firm, onSaved }: { firm: DealerBrandingFirm; onSaved: () => vo
   }
 
   return (
-    <form onSubmit={save} className="flex flex-col gap-4">
+    <form id={formId} onSubmit={save} className="flex flex-col gap-4">
       <Mark firm={firm.name} src={src} className="aspect-[3/2] w-full" />
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={busy} onClick={() => input.current?.click()}>
@@ -218,10 +236,22 @@ function Editor({ firm, onSaved }: { firm: DealerBrandingFirm; onSaved: () => vo
         <Textarea name="address" autoComplete="off" maxLength={300} rows={3} value={address} onChange={(e) => setAddress(e.target.value)} />
       </Field>
       <p className="text-xs text-pretty text-muted">The dealer sees the logo, city and address on their account. They cannot change them.</p>
-      {error ? <Alert tone="error">{error}</Alert> : null}
-      <Button type="submit" disabled={busy || !dirty}>
-        {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} {busy ? 'Saving…' : 'Save'}
-      </Button>
+      {footerEl
+        ? createPortal(
+            <div className="flex flex-col gap-3">
+              {error ? <Alert tone="error">{error}</Alert> : null}
+              <DialogActions>
+                <Button variant="outline" disabled={busy} onClick={onClose}>
+                  Cancel
+                </Button>
+                <Button type="submit" form={formId} disabled={busy || !dirty}>
+                  {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} {busy ? 'Saving…' : 'Save'}
+                </Button>
+              </DialogActions>
+            </div>,
+            footerEl,
+          )
+        : null}
     </form>
   );
 }

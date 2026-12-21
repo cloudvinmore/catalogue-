@@ -420,7 +420,7 @@ export function OnboardingForm({
         ) : null}
 
         {quick && !b2b ? null : (
-        <Field label="Business or firm name" hint="Skip this for a walk-in retail buyer" error={fieldErrors.business_name || undefined}>
+        <Field label="Business or firm name" hint={b2b ? 'Shown on quotations and the Dealer Portal' : 'Skip this for a walk-in retail buyer'} error={fieldErrors.business_name || undefined}>
           <Input
             value={business}
             onChange={(e) => {
@@ -457,7 +457,7 @@ export function OnboardingForm({
             onChange={(e) => {
               setMobile(e.target.value);
               fix('mobile_number');
-            }} onBlur={() => check('mobile_number', mobile)} inputMode="tel" autoComplete="off" placeholder="98470 12345" className="h-12 text-base tabular-nums" />
+            }} onBlur={() => check('mobile_number', mobile)} type="tel" inputMode="tel" autoComplete="off" placeholder="98470 12345" className="h-12 text-base tabular-nums" />
         </Field>
 
         {quick ? null : (
@@ -470,7 +470,7 @@ export function OnboardingForm({
                 onChange={(e) => {
                   setWhatsapp(e.target.value);
                   fix('whatsapp_number');
-                }} onBlur={() => check('whatsapp_number', whatsapp)} inputMode="tel" autoComplete="off" className="h-12 text-base tabular-nums" />
+                }} onBlur={() => check('whatsapp_number', whatsapp)} type="tel" inputMode="tel" autoComplete="off" className="h-12 text-base tabular-nums" />
             </Field>
           ) : null}
         </div>

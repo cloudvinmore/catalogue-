@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useId, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { FormProvider, useForm } from 'react-hook-form';
 import { PencilLine } from 'lucide-react';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { showFlash } from '@/components/flash';
 import { refreshPendingCounts } from '@/components/pending-count';
 import { Button } from '@/components/ui/button';
@@ -14,7 +15,6 @@ import { changedFields, type ProposedChanges } from '@/lib/product-changes';
 import type { ProductSubmission } from '@/lib/products';
 import { GST_RATES, productChangesSchema, specsFromJson } from '@/lib/validation/product';
 import { loadProductForRequest, requestProductUpdate } from './actions';
-import { ActionBar, CancelButton } from './action-bar';
 import { CoreFields, DetailFields, EntryPanel, EntrySection, TagsField, type Details } from './details-fields';
 import { PriceWarning } from './price-warning';
 
@@ -30,15 +30,18 @@ const noWheel = (e: React.WheelEvent<HTMLInputElement>) => e.currentTarget.blur(
  * gets no current prices (042): those boxes start blank, and blank asks for no change.
  */
 export function UpdateRequest({ productId, categorySuggestions, pending }: { productId: string; categorySuggestions: string[]; pending: OwnRequest | null }) {
+  // The dialog keeps the product it was opened with while it fades out; `opened` counts openings so each one starts a fresh form.
   const [product, setProduct] = useState<ProductSubmission | null>(null);
+  const [open, setOpen] = useState(false);
+  const [opened, setOpened] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [loading, startLoad] = useTransition();
 
-  if (product) {
-    return <RequestForm product={product} categorySuggestions={categorySuggestions} pending={pending} onClose={() => setProduct(null)} />;
-  }
   return (
     <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
+      {product ? (
+        <RequestForm key={opened} open={open} product={product} categorySuggestions={categorySuggestions} pending={pending} onClose={() => setOpen(false)} />
+      ) : null}
       <p className="text-sm text-ink-2">
         {pending
           ? 'Your change request is waiting for a Manager. Open it to change what you asked for.'
@@ -56,6 +59,8 @@ export function UpdateRequest({ productId, categorySuggestions, pending }: { pro
               const res = await loadProductForRequest(productId);
               if (!res.ok) return setError(res.error);
               setProduct(res.data.product);
+              setOpened((n) => n + 1);
+              setOpen(true);
             } catch {
               setError('That did not load. Check the connection and try again.');
             }
@@ -92,11 +97,13 @@ function startValues(p: ProductSubmission, pending: OwnRequest | null): Values {
 }
 
 function RequestForm({
+  open,
   product,
   categorySuggestions,
   pending,
   onClose,
 }: {
+  open: boolean;
   product: ProductSubmission;
   categorySuggestions: string[];
   pending: OwnRequest | null;
@@ -106,6 +113,7 @@ function RequestForm({
   const [sending, startSend] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [formEl, setFormEl] = useState<HTMLFormElement | null>(null);
+  const formId = useId();
   const form = useForm<Values>({ defaultValues: startValues(product, pending) });
   const { register, getValues, setError: setFieldError, clearErrors, formState } = form;
   const colours = product.variants.filter((v) => v.is_active);
@@ -147,73 +155,124 @@ function RequestForm({
   }
 
   return (
-    <FormProvider {...form}>
-      <form
-        ref={setFormEl}
-        onSubmit={(e) => {
-          e.preventDefault();
-          send();
-        }}
-        className="fast-entry flex flex-col gap-4"
-        noValidate
-      >
-        <EntryPanel>
-          <EntrySection title="New prices">
-            {hidden ? (
-              <p className="text-[13px] text-muted">Current prices are hidden. Leave a box blank to keep its price. To change a price, enter both MRP and DP.</p>
-            ) : null}
-            <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-3">
-              <Field label="MRP ₹ (incl. GST)" htmlFor="req-mrp" error={formState.errors.mrp_price?.message}>
-                <Input id="req-mrp" type="number" inputMode="decimal" step="0.01" min="0" onWheel={noWheel} className="px-3 tabular-nums" aria-invalid={!!formState.errors.mrp_price} {...register('mrp_price', { valueAsNumber: true })} />
-              </Field>
-              <Field label="DP ₹ (+ GST)" htmlFor="req-dp" error={formState.errors.dp_price?.message}>
-                <Input id="req-dp" type="number" inputMode="decimal" step="0.01" min="0" onWheel={noWheel} className="px-3 tabular-nums" aria-invalid={!!formState.errors.dp_price} {...register('dp_price', { valueAsNumber: true })} />
-              </Field>
-              <Field label="GST %" htmlFor="req-gst">
-                <Select id="req-gst" className="px-3 tabular-nums" {...register('gst_rate', { valueAsNumber: true })}>
-                  {hidden ? <option value="">No change</option> : null}
-                  {gstOptions.map((r) => (
-                    <option key={r} value={r}>
-                      {r}%
-                    </option>
+    <FloatingDialog
+      open={open}
+      onClose={onClose}
+      title="Request price / detail update"
+      note="Nothing changes on the live product until a Manager or the owner approves it."
+      size="lg"
+      busy={sending}
+      focusSelector={null}
+      footer={
+        <div className="flex flex-col gap-2">
+          {error ? (
+            <p role="alert" className="text-sm text-danger">
+              {error}
+            </p>
+          ) : null}
+          <DialogActions>
+            <Button variant="ghost" onClick={onClose} disabled={sending}>
+              Cancel
+            </Button>
+            <Button type="submit" form={formId} disabled={sending}>
+              {sending ? 'Sending…' : 'Send for Manager Approval'}
+            </Button>
+          </DialogActions>
+        </div>
+      }
+    >
+      <FormProvider {...form}>
+        <form
+          id={formId}
+          ref={setFormEl}
+          onSubmit={(e) => {
+            e.preventDefault();
+            send();
+          }}
+          className="fast-entry flex flex-col gap-4"
+          noValidate
+        >
+          <EntryPanel>
+            <EntrySection title="New prices">
+              {hidden ? (
+                <p className="text-[13px] text-muted">
+                  Current prices are hidden. Leave a box blank to keep its price. To change a price, enter both MRP and DP.
+                </p>
+              ) : null}
+              <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-3">
+                <Field label="MRP ₹ (incl. GST)" htmlFor="req-mrp" error={formState.errors.mrp_price?.message}>
+                  <Input
+                    id="req-mrp"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0"
+                    onWheel={noWheel}
+                    className="px-3 tabular-nums"
+                    aria-invalid={!!formState.errors.mrp_price}
+                    {...register('mrp_price', { valueAsNumber: true })}
+                  />
+                </Field>
+                <Field label="DP ₹ (+ GST)" htmlFor="req-dp" error={formState.errors.dp_price?.message}>
+                  <Input
+                    id="req-dp"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0"
+                    onWheel={noWheel}
+                    className="px-3 tabular-nums"
+                    aria-invalid={!!formState.errors.dp_price}
+                    {...register('dp_price', { valueAsNumber: true })}
+                  />
+                </Field>
+                <Field label="GST %" htmlFor="req-gst">
+                  <Select id="req-gst" className="px-3 tabular-nums" {...register('gst_rate', { valueAsNumber: true })}>
+                    {hidden ? <option value="">No change</option> : null}
+                    {gstOptions.map((r) => (
+                      <option key={r} value={r}>
+                        {r}%
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              </div>
+              <PriceWarning />
+              {colours.length ? (
+                <fieldset className="flex flex-col gap-2">
+                  <legend className="text-[13px] font-semibold text-ink-2">Price delta per colour (₹, added to DP and MRP)</legend>
+                  {colours.map((v) => (
+                    <label key={v.id} className="mt-2 flex items-center justify-between gap-3 text-sm">
+                      <span className="min-w-0 truncate">{v.color_name}</span>
+                      <Input
+                        type="number"
+                        inputMode="decimal"
+                        step="0.01"
+                        onWheel={noWheel}
+                        placeholder={hidden ? 'No change' : undefined}
+                        className="w-32 shrink-0 px-3 tabular-nums"
+                        {...register(`deltas.${v.id}`, { valueAsNumber: true })}
+                      />
+                    </label>
                   ))}
-                </Select>
+                </fieldset>
+              ) : null}
+            </EntrySection>
+
+            <EntrySection title="Product">
+              <CoreFields categorySuggestions={categorySuggestions} sku={false} />
+            </EntrySection>
+
+            <EntrySection title="Details and search tags">
+              <DetailFields />
+              <TagsField />
+              <Field label="Note for the Manager" htmlFor="req-note" hint="Optional, e.g. why the price changed.">
+                <Textarea id="req-note" rows={2} maxLength={500} {...register('note')} />
               </Field>
-            </div>
-            <PriceWarning />
-            {colours.length ? (
-              <fieldset className="flex flex-col gap-2">
-                <legend className="text-[13px] font-semibold text-ink-2">Price delta per colour (₹, added to DP and MRP)</legend>
-                {colours.map((v) => (
-                  <label key={v.id} className="mt-2 flex items-center justify-between gap-3 text-sm">
-                    <span className="min-w-0 truncate">{v.color_name}</span>
-                    <Input type="number" inputMode="decimal" step="0.01" onWheel={noWheel} placeholder={hidden ? 'No change' : undefined} className="w-32 shrink-0 px-3 tabular-nums" {...register(`deltas.${v.id}`, { valueAsNumber: true })} />
-                  </label>
-                ))}
-              </fieldset>
-            ) : null}
-          </EntrySection>
-
-          <EntrySection title="Product">
-            <CoreFields categorySuggestions={categorySuggestions} sku={false} />
-          </EntrySection>
-
-          <EntrySection title="Details and search tags">
-            <DetailFields />
-            <TagsField />
-            <Field label="Note for the Manager" htmlFor="req-note" hint="Optional, e.g. why the price changed.">
-              <Textarea id="req-note" rows={2} maxLength={500} {...register('note')} />
-            </Field>
-          </EntrySection>
-        </EntryPanel>
-
-        <ActionBar status={error ? <span className="text-danger">{error}</span> : null}>
-          <Button type="submit" disabled={sending}>
-            {sending ? 'Sending…' : 'Send for Manager Approval'}
-          </Button>
-          <CancelButton onClick={onClose} disabled={sending} />
-        </ActionBar>
-      </form>
-    </FormProvider>
+            </EntrySection>
+          </EntryPanel>
+        </form>
+      </FormProvider>
+    </FloatingDialog>
   );
 }

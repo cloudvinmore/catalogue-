@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { showFlash } from '@/components/flash';
-import { Sheet } from '@/components/sheet';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { Button } from '@/components/ui/button';
 import { clearShortlist } from '@/lib/shortlist-storage';
 import type { SessionBrand } from '@/lib/customer-shared';
@@ -35,17 +35,28 @@ export function QuickStartButton({ customerId, name, attendingName, next, brand 
         {pending && !confirming ? <Loader2 className="animate-spin" aria-hidden /> : 'Start'}
       </Button>
       {attendingName ? (
-        <Sheet open={confirming} onClose={() => setConfirming(false)} title="Start a new session?" focusField={false}>
+        <FloatingDialog
+          open={confirming}
+          onClose={() => setConfirming(false)}
+          title="Start a new session?"
+          size="sm"
+          busy={pending}
+          focusSelector={null}
+          footer={
+            <DialogActions>
+              <Button variant="ghost" onClick={() => setConfirming(false)} disabled={pending}>
+                Stay with {attendingName}
+              </Button>
+              <Button onClick={begin} disabled={pending}>
+                {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} Start with {name}
+              </Button>
+            </DialogActions>
+          }
+        >
           <p className="text-sm text-ink">
             This closes your session with {attendingName} without saving a follow-up or their shortlist. To keep those, close that session first.
           </p>
-          <Button size="lg" onClick={begin} disabled={pending}>
-            {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} Start with {name}
-          </Button>
-          <Button variant="ghost" onClick={() => setConfirming(false)} disabled={pending}>
-            Stay with {attendingName}
-          </Button>
-        </Sheet>
+        </FloatingDialog>
       ) : null}
     </>
   );

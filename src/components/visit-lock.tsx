@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Loader2, Lock } from 'lucide-react';
 import { endActiveVisit } from '@/app/(internal)/customers/actions';
 import { showFlash } from '@/components/flash';
-import { Sheet } from '@/components/sheet';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { visitLockLabel, visitLockNote, type VisitLock } from '@/lib/customer-shared';
@@ -63,23 +63,32 @@ export function EndActiveVisitButton({ lock, customerId, customerName }: { lock:
       >
         End active visit
       </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title="End active visit" focusField={false}>
-        <div className="flex flex-col gap-3">
-          <p className="text-sm text-ink">
-            {lock.own
-              ? `End your visit with ${customerName} that is open on your other device?`
-              : `End ${lock.handlerName}'s visit with ${customerName}? Their screen can no longer add to this customer.`}{' '}
-            Use this only if it was left open by mistake.
-          </p>
-          {error ? <Alert tone="error">{error}</Alert> : null}
-          <Button size="lg" variant="outline" onClick={confirm} disabled={pending} className="hover:border-danger hover:text-danger">
-            {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} End active visit
-          </Button>
-          <Button variant="ghost" onClick={() => setOpen(false)} disabled={pending}>
-            Keep it open
-          </Button>
-        </div>
-      </Sheet>
+      <FloatingDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title="End active visit"
+        size="sm"
+        busy={pending}
+        focusSelector={null}
+        footer={
+          <DialogActions>
+            <Button variant="ghost" onClick={() => setOpen(false)} disabled={pending}>
+              Keep it open
+            </Button>
+            <Button variant="destructive" onClick={confirm} disabled={pending}>
+              {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} End visit
+            </Button>
+          </DialogActions>
+        }
+      >
+        <p className="text-sm text-ink">
+          {lock.own
+            ? `End your visit with ${customerName} that is open on your other device?`
+            : `End ${lock.handlerName}'s visit with ${customerName}? Their screen can no longer add to this customer.`}{' '}
+          Use this only if it was left open by mistake.
+        </p>
+        {error ? <Alert tone="error">{error}</Alert> : null}
+      </FloatingDialog>
     </>
   );
 }

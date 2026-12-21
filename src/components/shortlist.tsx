@@ -256,6 +256,28 @@ export function ShortlistBar({ canQuote, customerName }: ShortlistRights) {
         onClose={() => list.review(false)}
         focusField={false}
         title={`Shortlist (${items.length})`}
+        footer={
+          <div className="flex flex-col gap-2">
+            {canQuote ? <MakeQuotation items={items} customerName={customerName} /> : null}
+            <div className="grid grid-cols-2 gap-2">
+              {comparing.length ? (
+                <Link href={compareHref(comparing)} onClick={() => list.review(false)} className={buttonVariants({ variant: 'outline' })}>
+                  <Scale aria-hidden /> Compare ({comparing.length})
+                </Link>
+              ) : (
+                <Button type="button" variant="outline" disabled>
+                  <Scale aria-hidden /> Compare
+                </Button>
+              )}
+              <Link href={lookbookHref(ids)} onClick={() => list.review(false)} className={buttonVariants({ variant: 'outline' })}>
+                <BookOpen aria-hidden /> Lookbook PDF
+              </Link>
+            </div>
+            <Button type="button" variant="ghost" onClick={list.clear} className="text-muted">
+              Clear shortlist
+            </Button>
+          </div>
+        }
         note={many ? `Tick up to ${MAX_COMPARE} to compare them side by side.` : undefined}
       >
         <ul className="divide-y divide-line overflow-hidden rounded-card border border-line">
@@ -291,26 +313,6 @@ export function ShortlistBar({ canQuote, customerName }: ShortlistRights) {
             );
           })}
         </ul>
-        <div className="flex flex-col gap-2">
-          {canQuote ? <MakeQuotation items={items} customerName={customerName} /> : null}
-          <div className="grid grid-cols-2 gap-2">
-            {comparing.length ? (
-              <Link href={compareHref(comparing)} onClick={() => list.review(false)} className={buttonVariants({ variant: 'outline' })}>
-                <Scale aria-hidden /> Compare ({comparing.length})
-              </Link>
-            ) : (
-              <Button type="button" variant="outline" disabled>
-                <Scale aria-hidden /> Compare
-              </Button>
-            )}
-            <Link href={lookbookHref(ids)} onClick={() => list.review(false)} className={buttonVariants({ variant: 'outline' })}>
-              <BookOpen aria-hidden /> Lookbook PDF
-            </Link>
-          </div>
-          <Button type="button" variant="ghost" onClick={list.clear} className="text-muted">
-            Clear shortlist
-          </Button>
-        </div>
       </Sheet>
     </>
   );

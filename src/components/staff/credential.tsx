@@ -254,7 +254,7 @@ export function Credential({
 
         <div className="mt-auto flex flex-col gap-2.5 border-t border-dotted border-ink/40 pt-3 text-center">
           <p className="text-[11px] leading-relaxed text-pretty text-ink-2">
-            This official pass is the property of <span translate="no">{entity.label}</span>. Status is verified live at scan time.
+            This official pass is the property of <span translate="no">{entity.label}</span>. Status is checked live at scan time.
           </p>
           {deskDigits ? (
             <a

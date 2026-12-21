@@ -1,12 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useId, useRef, useState, useTransition } from 'react';
+import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { ChevronRight, FileText, Loader2, UserPlus } from 'lucide-react';
 import { createCustomerAndStartVisit } from '@/app/(internal)/customers/actions';
 import { startQuoteFromShortlist } from '@/app/(internal)/orders/actions';
 import { SegmentBadge } from '@/components/customer-badges';
 import { showFlash } from '@/components/flash';
+import { DialogActions, useFooterSlot } from '@/components/floating-dialog';
 import { readCustomerQuery } from '@/components/phone-order-sheet';
 import { Sheet } from '@/components/sheet';
 import { VisitLockPill } from '@/components/visit-lock';
@@ -28,6 +30,9 @@ type Found = { id: string; name: string; business: string | null; mobile: string
 export function MakeQuotation({ items, customerName, compact = false }: { items: ShortlistItem[]; customerName: string | null; compact?: boolean }) {
   const router = useRouter();
   const [picking, setPicking] = useState(false);
+  // "Add customer" is a step of the same sheet: its buttons sit in the sheet's pinned footer.
+  const [adding, setAdding] = useState(false);
+  const footer = useFooterSlot();
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -74,20 +79,29 @@ export function MakeQuotation({ items, customerName, compact = false }: { items:
         <span className="truncate">{label}</span>
       </button>
       {!compact && error && !picking ? <Alert tone="error">{error}</Alert> : null}
-      <Sheet open={picking} onClose={() => setPicking(false)} title="Who is the quote for?" note={`${items.length} ${items.length === 1 ? 'piece' : 'pieces'}, one of each. Change quantities on the draft.`}>
-        <CustomerPick pending={pending} onPick={quote} error={error} />
+      <Sheet
+        open={picking}
+        onClose={() => {
+          setPicking(false);
+          setAdding(false);
+        }}
+        busy={pending}
+        title="Who is the quote for?"
+        note={`${items.length} ${items.length === 1 ? 'piece' : 'pieces'}, one of each. Change quantities on the draft.`}
+        footer={adding ? footer.slot : undefined}
+      >
+        <CustomerPick pending={pending} onPick={quote} error={error} adding={adding} setAdding={setAdding} footerEl={footer.el} />
       </Sheet>
     </>
   );
 }
 
 /** Search an existing customer (POST bodies only) or add one; either way ends in `onPick`. */
-function CustomerPick({ pending, onPick, error }: { pending: boolean; onPick: (customerId?: string, brand?: string) => void; error: string | null }) {
+function CustomerPick({ pending, onPick, error, adding, setAdding, footerEl }: { pending: boolean; onPick: (customerId?: string, brand?: string) => void; error: string | null; adding: boolean; setAdding: (adding: boolean) => void; footerEl: HTMLElement | null }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Found[]>([]);
   const [searched, setSearched] = useState('');
   const [searchError, setSearchError] = useState(false);
-  const [adding, setAdding] = useState(false);
   const sequence = useRef(0);
   const typed = readCustomerQuery(query);
   const key = `${typed.kind}|${typed.value}`;
@@ -122,7 +136,7 @@ function CustomerPick({ pending, onPick, error }: { pending: boolean; onPick: (c
     return () => clearTimeout(t);
   }, [key]);
 
-  if (adding) return <QuickAdd mobile={typed.kind === 'mobile' ? typed.value : ''} pending={pending} onPick={onPick} onBack={() => setAdding(false)} error={error} />;
+  if (adding) return <QuickAdd mobile={typed.kind === 'mobile' ? typed.value : ''} pending={pending} onPick={onPick} onBack={() => setAdding(false)} error={error} footerEl={footerEl} />;
 
   return (
     <div className="flex flex-col gap-3">
@@ -163,7 +177,7 @@ function CustomerPick({ pending, onPick, error }: { pending: boolean; onPick: (c
 }
 
 /** The four things a quote needs; the rest of the profile is completed later from Customers. */
-function QuickAdd({ mobile, pending, onPick, onBack, error }: { mobile: string; pending: boolean; onPick: (customerId?: string) => void; onBack: () => void; error: string | null }) {
+function QuickAdd({ mobile, pending, onPick, onBack, error, footerEl }: { mobile: string; pending: boolean; onPick: (customerId?: string) => void; onBack: () => void; error: string | null; footerEl: HTMLElement | null }) {
   const [name, setName] = useState('');
   const [number, setNumber] = useState(mobile);
   const [segment, setSegment] = useState<Segment>('RETAIL');
@@ -171,6 +185,7 @@ function QuickAdd({ mobile, pending, onPick, onBack, error }: { mobile: string; 
   const [problem, setProblem] = useState<{ message: string; existingId?: string } | null>(null);
   const [saving, start] = useTransition();
   const busy = saving || pending;
+  const formId = useId();
 
   function save(e: React.FormEvent) {
     e.preventDefault();
@@ -194,7 +209,7 @@ function QuickAdd({ mobile, pending, onPick, onBack, error }: { mobile: string; 
   }
 
   return (
-    <form onSubmit={save} className="flex flex-col gap-3">
+    <form id={formId} onSubmit={save} className="flex flex-col gap-3">
       <Field label="Name">
         <Input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={80} autoComplete="off" autoFocus />
       </Field>
@@ -227,13 +242,20 @@ function QuickAdd({ mobile, pending, onPick, onBack, error }: { mobile: string; 
           Make the quote for that customer
         </Button>
       ) : null}
-      <Button type="submit" disabled={busy}>
-        {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
-        Save and make quotation
-      </Button>
-      <Button type="button" variant="ghost" onClick={onBack} disabled={busy}>
-        Back to search
-      </Button>
+      {footerEl
+        ? createPortal(
+            <DialogActions>
+              <Button type="button" variant="ghost" onClick={onBack} disabled={busy}>
+                Back to search
+              </Button>
+              <Button type="submit" form={formId} disabled={busy}>
+                {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
+                Save and make quotation
+              </Button>
+            </DialogActions>,
+            footerEl,
+          )
+        : null}
     </form>
   );
 }

@@ -4,13 +4,28 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
+export type DialogSize = 'sm' | 'md' | 'lg' | 'studio';
+
+const SIZE_CLASS: Record<DialogSize, string> = {
+  sm: 'w-[calc(100%-2rem)] max-w-sm max-h-[calc(100dvh-2rem)]',
+  md: 'w-[calc(100%-2rem)] max-w-md max-h-[calc(100dvh-2rem)]',
+  lg: 'w-[calc(100%-2rem)] max-w-xl max-h-[calc(100dvh-2rem)]',
+  // A studio keeps a visible margin of the dimmed page even on a 375px phone.
+  studio: 'w-[calc(100%-1.25rem)] sm:w-[calc(100%-2rem)] max-w-3xl max-h-[calc(100dvh-1.25rem)] sm:max-h-[calc(100dvh-2rem)]',
+};
+
 /**
  * A compact card that floats centred over the page at every screen size (a native modal <dialog>, so focus stays inside, Escape
- * closes it and the browser returns focus to the control that opened it). Use it for a short form; `Sheet` stays for long content
- * and bottom sheets on phones. Motion is CSS (`.modal-dialog` in globals.css): 220ms pop-in (fade, 0.96 to 1, 12px up), the
- * backdrop fades with it, 160ms out; reduced motion keeps only the fades. The page behind does not scroll while it is open.
- * `busy` keeps it open (Escape, backdrop and the × are refused) while something is being saved. The content stays mounted for the
- * 160ms exit so the card leaves whole.
+ * closes it and the browser returns focus to the control that opened it). Use it for a short form or a confirmation; `Sheet` stays
+ * for the tall drawers. Motion is CSS (`.modal-dialog` in globals.css): 220ms pop-in (fade, 0.96 to 1, 12px up), the backdrop
+ * fades with it, 160ms out; reduced motion keeps only the fades. The page behind does not scroll while it is open.
+ *
+ * Three parts: a pinned header (title, note, ×), a body that scrolls on its own, and an optional pinned `footer` (use
+ * `DialogActions` for its buttons). A footer sits outside any <form> the body holds, so its submit button needs
+ * `form={formId}` (never an `onClick` that re-implements submit).
+ *
+ * `busy` keeps it open (Escape, backdrop and the × are refused) while something is being saved. The content stays mounted for
+ * the 160ms exit so the card leaves whole.
  */
 export function FloatingDialog({
   open,
@@ -18,8 +33,12 @@ export function FloatingDialog({
   title,
   note,
   children,
+  footer,
+  size = 'md',
   busy = false,
+  closeOnBackdrop = true,
   focusSelector = 'input',
+  bodyClassName,
   className,
 }: {
   open: boolean;
@@ -27,18 +46,33 @@ export function FloatingDialog({
   title: string;
   note?: string;
   children: React.ReactNode;
+  /** Pinned under the body (buttons). */
+  footer?: React.ReactNode;
+  /** sm 24rem, md 28rem (default), lg 36rem, studio 48rem. */
+  size?: DialogSize;
   busy?: boolean;
-  /** CSS selector of the control focused on open (the first input by default). */
-  focusSelector?: string;
+  /** false for a dialog people drag inside (the photo cropper): a drag that ends on the backdrop must not throw the work away. Escape and × still work unless `busy`. */
+  closeOnBackdrop?: boolean;
+  /** CSS selector of the control focused on open (the first input by default). null focuses nothing editable (no phone keyboard): the title takes focus instead. */
+  focusSelector?: string | null;
+  /** Extra classes for the scrolling body (a studio passes `p-0`). */
+  bodyClassName?: string;
   className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
   const noteId = useId();
   const [leaving, setLeaving] = useState(false);
+  const wasOpen = useRef(open);
 
   useEffect(() => {
-    if (open) return setLeaving(false);
+    if (open) {
+      wasOpen.current = true;
+      return setLeaving(false);
+    }
+    if (!wasOpen.current) return; // first mount while closed: nothing is leaving
+    wasOpen.current = false;
     setLeaving(true);
     const t = setTimeout(() => setLeaving(false), 200);
     return () => clearTimeout(t);
@@ -49,7 +83,9 @@ export function FloatingDialog({
     if (!dialog) return;
     if (open && !dialog.open) {
       dialog.showModal();
-      dialog.querySelector<HTMLElement>(focusSelector)?.focus({ preventScroll: true }); // showModal would otherwise pick the close button
+      // showModal would otherwise pick the close button
+      if (focusSelector === null) titleRef.current?.focus({ preventScroll: true });
+      else dialog.querySelector<HTMLElement>(focusSelector)?.focus({ preventScroll: true });
     } else if (!open && dialog.open) dialog.close();
   }, [open, focusSelector]);
 
@@ -59,7 +95,9 @@ export function FloatingDialog({
       aria-labelledby={titleId}
       aria-describedby={note ? noteId : undefined}
       onCancel={(e) => {
-        // Escape: ours to answer (a save in flight cannot be dismissed).
+        // Escape: ours to answer (a save in flight cannot be dismissed). React bubbles `cancel` from a dialog opened inside this one
+        // (the portrait cropper over a staff-media dialog): ignore it, so Escape closes only the top one.
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         if (!busy) onClose();
       }}
@@ -67,18 +105,20 @@ export function FloatingDialog({
         if (e.target === e.currentTarget && open) onClose(); // closed by the browser some other way
       }}
       onClick={(e) => {
-        if (!busy && e.target === e.currentTarget) onClose(); // a tap on the backdrop
+        if (closeOnBackdrop && !busy && e.target === e.currentTarget) onClose(); // a tap on the backdrop
       }}
+      // `open:flex`, never plain `flex`: an author `display` would beat the browser's `dialog:not([open]) { display: none }`.
       className={cn(
-        'modal-dialog fixed inset-0 m-auto h-fit max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto overscroll-contain rounded-gallery border border-line bg-surface p-0 text-left text-ink shadow-float',
+        'modal-dialog fixed inset-0 m-auto h-fit flex-col overflow-hidden rounded-gallery border border-line bg-surface p-0 text-left text-ink shadow-modal open:flex',
+        SIZE_CLASS[size],
         className,
       )}
     >
       {open || leaving ? (
-        <div className="flex flex-col gap-4 p-5 sm:p-6">
-          <div className="flex items-start justify-between gap-3">
+        <>
+          <div className="flex shrink-0 items-start justify-between gap-3 px-5 pt-5 pb-4 sm:px-6 sm:pt-6">
             <div className="min-w-0">
-              <h2 id={titleId} className="font-display text-2xl font-bold tracking-[-0.02em]">
+              <h2 ref={titleRef} id={titleId} tabIndex={-1} className="font-display text-2xl font-bold tracking-[-0.02em] outline-none">
                 {title}
               </h2>
               {note ? (
@@ -97,9 +137,36 @@ export function FloatingDialog({
               <X className="size-[18px]" aria-hidden />
             </button>
           </div>
-          {children}
-        </div>
+          <div
+            // A focused field scrolls into view inside the body: iOS does not shrink dvh for the keyboard.
+            onFocus={(e) => {
+              const t = e.target;
+              if (t instanceof HTMLElement && t.matches('input, textarea, select, [contenteditable="true"]')) t.scrollIntoView({ block: 'nearest' });
+            }}
+            className={cn('flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 pb-5 sm:px-6 sm:pb-6', bodyClassName)}
+          >
+            {children}
+          </div>
+          {footer ? (
+            <div className="shrink-0 border-t border-line bg-surface px-5 py-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:px-6">{footer}</div>
+          ) : null}
+        </>
       ) : null}
     </dialog>
   );
+}
+
+/**
+ * For a dialog whose form state lives in a child component (a per-person editor, say): pass `slot` as the dialog's `footer`, hand
+ * `el` to the child and render its buttons with `createPortal(buttons, el)`. The buttons stay in the child's React tree (same state,
+ * same handlers) while sitting in the dialog's pinned footer; a submit button then needs `form={formId}`.
+ */
+export function useFooterSlot() {
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  return { slot: <div ref={setEl} />, el };
+}
+
+/** The buttons of a `FloatingDialog` footer: primary on top on phones (full width), right-aligned from `sm`. List Cancel first, the main action last. */
+export function DialogActions({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <div className={cn('flex flex-col-reverse gap-2 sm:flex-row sm:justify-end [&>*]:max-sm:w-full', className)}>{children}</div>;
 }

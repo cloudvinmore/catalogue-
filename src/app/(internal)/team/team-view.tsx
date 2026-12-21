@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import Link from '@/components/app-link';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Camera, ChevronDown, Clock3, Crop, KeyRound, Loader2, Printer, Smartphone, Trash2, UserPlus, UsersRound } from 'lucide-react';
 import { PageBackLink } from '@/components/page-back-link';
-import { Sheet } from '@/components/sheet';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -95,8 +95,9 @@ export function TeamView({ team, devices, leaderId,leaderDepartment, leaderOrgan
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button onClick={() => setShowAdd((s) => !s)} variant={showAdd ? 'outline' : 'default'}>
-          <UserPlus /> {showAdd ? 'Close form' : 'Add team member'}
+        {/* With people on the team the form floats as a dialog, so the button only opens it; with none it is the page itself. */}
+        <Button onClick={() => (team.length ? setShowAdd(true) : setShowAdd((s) => !s))} variant={showAdd && !team.length ? 'outline' : 'default'}>
+          <UserPlus /> {showAdd && !team.length ? 'Close form' : 'Add team member'}
         </Button>
         <Button
           variant="outline"
@@ -124,7 +125,8 @@ export function TeamView({ team, devices, leaderId,leaderDepartment, leaderOrgan
           organisation={leaderOrganisation}
           holder={holder}
           asOwner={asOwner}
-          // With nobody on the team yet the form is the page itself, so there is no list to go back to.
+          // With nobody on the team yet the form is the page itself (no list to go back to); otherwise it floats as a dialog.
+          dialog={team.length > 0}
           onBack={team.length ? () => setShowAdd(false) : undefined}
           onDone={() => setShowAdd(false)}
         />
@@ -161,6 +163,7 @@ function AddMember({
   organisation,
   holder,
   asOwner,
+  dialog,
   onBack,
   onDone,
 }: {
@@ -169,10 +172,13 @@ function AddMember({
   organisation: string | null;
   holder?: PermissionSet;
   asOwner: boolean;
+  /** true: a floating dialog (a team already exists); false: the first-run form on the page. */
+  dialog: boolean;
   onBack?: () => void;
   onDone: () => void;
 }) {
   const router = useRouter();
+  const formId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -238,17 +244,12 @@ function AddMember({
     }
   }
 
-  return (
-    <Card>
-      <CardHeader>
-        {onBack ? <PageBackLink label="Team" onClick={onBack} /> : null}
-        <CardTitle>Add staff</CardTitle>
-        <p className="text-sm text-muted">
-          They join {department ?? 'your department'} and report to {asOwner ? 'this manager' : 'you'}. Share the starting password in person.
-        </p>
-      </CardHeader>
-      <CardContent>
+  const note = `They join ${department ?? 'your department'} and report to ${asOwner ? 'this manager' : 'you'}. Share the starting password in person.`;
+  const submitLabel = photoBlob ? 'Create & Assign Staff' : 'Assign Staff & Send Photo Request';
+
+  const form = (
         <form
+          id={formId}
           className="grid gap-4 sm:grid-cols-2"
           onSubmit={handleSubmit((data) =>
             start(async () => {
@@ -379,14 +380,61 @@ function AddMember({
           <Disclosure label="Customize permissions (defaults applied)">
             <PermissionSwitches role={role} department={department} stored={flags} holder={holder} onChange={setFlags} />
           </Disclosure>
-          <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-            <Button type="submit" disabled={pending || compressing}>
-              {pending ? <Loader2 className="animate-spin" /> : null}{' '}
-              {photoBlob ? 'Create & Assign Staff' : 'Assign Staff & Send Photo Request'}
-            </Button>
-            {error ? <span className="text-sm text-danger">{error}</span> : null}
-          </div>
+          {dialog ? null : (
+            <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+              <Button type="submit" disabled={pending || compressing}>
+                {pending ? <Loader2 className="animate-spin" /> : null} {submitLabel}
+              </Button>
+              {error ? <span className="text-sm text-danger">{error}</span> : null}
+            </div>
+          )}
         </form>
+  );
+
+  if (dialog) {
+    return (
+      <FloatingDialog
+        open
+        onClose={onDone}
+        title="Add staff"
+        note={note}
+        size="lg"
+        busy={pending}
+        focusSelector={null}
+        footer={
+          <div className="flex flex-col gap-2">
+            {error ? (
+              <p role="alert" className="text-sm text-danger">
+                {error}
+              </p>
+            ) : null}
+            <DialogActions>
+              <Button variant="ghost" onClick={onDone} disabled={pending}>
+                Cancel
+              </Button>
+              <Button type="submit" form={formId} disabled={pending || compressing}>
+                {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} {submitLabel}
+              </Button>
+            </DialogActions>
+          </div>
+        }
+      >
+        {form}
+        {/* Outside the <form>, as its own dialog opened over this one. */}
+        <PortraitCropper {...crop.cropperProps} />
+      </FloatingDialog>
+    );
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        {onBack ? <PageBackLink label="Team" onClick={onBack} /> : null}
+        <CardTitle>Add staff</CardTitle>
+        <p className="text-sm text-muted">{note}</p>
+      </CardHeader>
+      <CardContent>
+        {form}
         <PortraitCropper {...crop.cropperProps} />
       </CardContent>
     </Card>
@@ -412,33 +460,36 @@ function MemberDevice({ name, device, pending, onReset }: { name: string; device
         Reset device
       </Button>
 
-      <Sheet
+      <FloatingDialog
         open={confirming}
         onClose={close}
-        focusField={false}
+        focusSelector={null}
+        size="sm"
         title="Reset device"
         note={`${name} is signed out, and their next sign-in registers the phone or PC they use.`}
+        footer={
+          <DialogActions>
+            <Button variant="ghost" onClick={close}>
+              Cancel
+            </Button>
+            <Button
+              disabled={pending}
+              onClick={() => {
+                const remove = passkeys;
+                close();
+                onReset(remove);
+              }}
+            >
+              Reset device
+            </Button>
+          </DialogActions>
+        }
       >
         <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
           <input type="checkbox" checked={passkeys} onChange={(ev) => setPasskeys(ev.target.checked)} className="mt-0.5 size-[18px] accent-[var(--ink)]" />
           <span>Also remove Face ID / Fingerprint passkeys (for a lost phone)</span>
         </label>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            disabled={pending}
-            onClick={() => {
-              const remove = passkeys;
-              close();
-              onReset(remove);
-            }}
-          >
-            Reset device
-          </Button>
-          <Button variant="ghost" onClick={close}>
-            Cancel
-          </Button>
-        </div>
-      </Sheet>
+      </FloatingDialog>
     </div>
   );
 }

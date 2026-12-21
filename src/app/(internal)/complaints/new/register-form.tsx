@@ -130,7 +130,7 @@ export function RegisterForm({ firms }: { firms: FirmOption[] }) {
   const typed = term.trim();
 
   return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+    <form onSubmit={submit} noValidate className="flex flex-col gap-4 pb-24 lg:pb-12">
       <section className={card}>
         <Field label="Dealer">
           <Select value={orgId} onChange={(e) => setOrgId(e.target.value)} disabled={pending} name="dealer" required>

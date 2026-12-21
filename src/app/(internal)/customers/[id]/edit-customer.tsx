@@ -1,11 +1,11 @@
 'use client';
 
-import { useRef, useState, useTransition } from 'react';
+import { useId, useRef, useState, useTransition } from 'react';
 import Link from '@/components/app-link';
 import { useRouter } from 'next/navigation';
 import { Pencil } from 'lucide-react';
 import { showFlash } from '@/components/flash';
-import { Sheet } from '@/components/sheet';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
@@ -53,6 +53,7 @@ export function EditCustomer({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saving, start] = useTransition();
   const ref = useRef<HTMLFormElement>(null);
+  const formId = useId();
 
   const set = (key: keyof typeof form, value: string | boolean) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -100,8 +101,37 @@ export function EditCustomer({
       <Button type="button" variant="outline" onClick={show}>
         <Pencil className="size-4" aria-hidden /> Edit details
       </Button>
-      <Sheet open={open} onClose={() => setOpen(false)} title="Edit details" focusField={false}>
-        <form ref={ref} onSubmit={save} noValidate className="flex flex-col gap-4">
+      <FloatingDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Edit details"
+        size="md"
+        busy={saving}
+        focusSelector={null}
+        footer={
+          <div className="flex flex-col gap-2">
+            {error ? (
+              <Alert tone="error">
+                {error.text}{' '}
+                {error.existingId ? (
+                  <Link href={`/customers/${error.existingId}`} className="font-semibold underline underline-offset-4">
+                    Open their profile
+                  </Link>
+                ) : null}
+              </Alert>
+            ) : null}
+            <DialogActions>
+              <Button variant="ghost" onClick={() => setOpen(false)} disabled={saving}>
+                Cancel
+              </Button>
+              <Button type="submit" form={formId} disabled={saving}>
+                {saving ? 'Saving…' : 'Save details'}
+              </Button>
+            </DialogActions>
+          </div>
+        }
+      >
+        <form id={formId} ref={ref} onSubmit={save} noValidate className="flex flex-col gap-4">
           <Field label="Contact name" error={fieldErrors.full_name || undefined}>
             <Input {...input('full_name')} maxLength={100} />
           </Field>
@@ -138,21 +168,8 @@ export function EditCustomer({
               ))}
             </Select>
           </Field>
-          {error ? (
-            <Alert tone="error">
-              {error.text}{' '}
-              {error.existingId ? (
-                <Link href={`/customers/${error.existingId}`} className="font-semibold underline underline-offset-4">
-                  Open their profile
-                </Link>
-              ) : null}
-            </Alert>
-          ) : null}
-          <Button type="submit" size="lg" disabled={saving}>
-            {saving ? 'Saving…' : 'Save details'}
-          </Button>
         </form>
-      </Sheet>
+      </FloatingDialog>
     </>
   );
 }
