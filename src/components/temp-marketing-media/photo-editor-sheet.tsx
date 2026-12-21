@@ -6,6 +6,7 @@ import { discardUploads } from '@/app/(internal)/admin/products/actions';
 import { VariantImages } from '@/app/(internal)/admin/products/variant-images';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { showFlash } from '@/components/flash';
+import type { CompareVariant } from '@/components/products/product-photo-editor';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { ErrorNotice } from '@/components/ui/notice';
@@ -40,11 +41,58 @@ export function TempPhotoEditorSheet({
   const [pending, startSave] = useTransition();
   const uploadedRef = useRef<string[]>([]);
   const savedRef = useRef(false);
+  const sessionPreviewsRef = useRef<Record<string, string>>({});
+  const pendingHeroUrlsRef = useRef<Record<string, string>>({});
+  const imagesRef = useRef<Record<string, string[]>>({});
+  const productRef = useRef<TempMediaPhotoProduct | null>(null);
   const formId = useId();
+
+  useEffect(() => {
+    productRef.current = product;
+  }, [product]);
+  useEffect(() => {
+    imagesRef.current = images;
+  }, [images]);
+
+  const onPreviewUrl = useCallback((path: string, url: string) => {
+    sessionPreviewsRef.current[path] = url;
+  }, []);
+  const setVariantImages = useCallback((variantId: string, next: string[]) => {
+    imagesRef.current = { ...imagesRef.current, [variantId]: next };
+    setImages((cur) => ({ ...cur, [variantId]: next }));
+  }, []);
+  const getCompareVariants = useCallback((excludeId: string): CompareVariant[] => {
+    const prod = productRef.current;
+    if (!prod) return [];
+    const currentImages = imagesRef.current;
+    const siblings: Array<CompareVariant & { hero: boolean }> = [];
+    for (let i = 0; i < prod.variants.length; i++) {
+      const v = prod.variants[i];
+      if (v.id === excludeId) continue;
+      const firstPath = (currentImages[v.id] ?? v.images)?.[0];
+      const previewUrl =
+        (firstPath ? (sessionPreviewsRef.current[firstPath] ?? prod.signedUrls[firstPath]) : undefined) ??
+        pendingHeroUrlsRef.current[v.id];
+      if (!previewUrl) continue;
+      siblings.push({
+        id: v.id,
+        label: v.color_name?.trim() || v.variant_sku?.trim() || `Colour ${i + 1}`,
+        colorHex: v.color_hex || null,
+        previewUrl,
+        hero: !!v.is_hero,
+      });
+    }
+    siblings.sort((a, b) => Number(b.hero) - Number(a.hero));
+    return siblings.map(({ id, label, colorHex, previewUrl }) => ({ id, label, colorHex, previewUrl }));
+  }, []);
 
   useEffect(() => {
     if (!productId) {
       setProduct(null);
+      productRef.current = null;
+      imagesRef.current = {};
+      sessionPreviewsRef.current = {};
+      pendingHeroUrlsRef.current = {};
       setLoadError(null);
       setSaveError(null);
       setLoading(false);
@@ -56,6 +104,10 @@ export function TempPhotoEditorSheet({
     let alive = true;
     savedRef.current = false;
     uploadedRef.current = [];
+    sessionPreviewsRef.current = {};
+    pendingHeroUrlsRef.current = {};
+    imagesRef.current = {};
+    productRef.current = null;
     setProduct(null);
     setLoadError(null);
     setSaveError(null);
@@ -68,8 +120,11 @@ export function TempPhotoEditorSheet({
         setLoadError(res.error);
         return;
       }
+      const nextImages = Object.fromEntries(res.data.product.variants.map((v) => [v.id, v.images]));
+      productRef.current = res.data.product;
+      imagesRef.current = nextImages;
       setProduct(res.data.product);
-      setImages(Object.fromEntries(res.data.product.variants.map((v) => [v.id, v.images])));
+      setImages(nextImages);
     });
 
     return () => {
@@ -209,7 +264,7 @@ export function TempPhotoEditorSheet({
                   </div>
                   <VariantImages
                     paths={images[v.id] ?? []}
-                    onChange={(next) => setImages((cur) => ({ ...cur, [v.id]: next }))}
+                    onChange={(next) => setVariantImages(v.id, next)}
                     signedUrls={product.signedUrls}
                     skuCode={product.sku_code}
                     variantSku={v.variant_sku}
@@ -217,6 +272,12 @@ export function TempPhotoEditorSheet({
                     onUploaded={(path) => {
                       uploadedRef.current.push(path);
                     }}
+                    onPreviewUrl={onPreviewUrl}
+                    onPendingHeroUrl={(url) => {
+                      if (url) pendingHeroUrlsRef.current[v.id] = url;
+                      else delete pendingHeroUrlsRef.current[v.id];
+                    }}
+                    getCompareVariants={() => getCompareVariants(v.id)}
                   />
                 </section>
               );

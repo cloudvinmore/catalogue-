@@ -11,7 +11,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { getSessionProfile } from '@/lib/auth/session';
 import { BRAND_DISPLAY, type BrandView } from '@/lib/catalogue-shared';
 import { needsPickup, type ComplaintDecision, type ComplaintStatus } from '@/lib/complaints/shared';
-import { dealerBrandCounts, dealerCategories, listDealerCatalogue } from '@/lib/dealer/catalogue';
+import { dealerBrandCounts, dealerCategories, listDealerCatalogueInStock } from '@/lib/dealer/catalogue';
 import { dealerComplaintsOpen } from '@/lib/dealer/features';
 import { getDealerHero } from '@/lib/dealer/hero';
 import { dealerPickupTokens } from '@/lib/dealer/pickup-tokens';
@@ -44,9 +44,9 @@ export default async function DealerHomePage() {
   const isOwner = me.role === 'dealer_owner';
   const [supabase, complaintsOpen] = await Promise.all([createClient(), dealerComplaintsOpen()]);
 
-  const [hero, { cards }, categories, counts, complaints, pickupTokens, firmOwner, profile] = await Promise.all([
+  const [hero, cards, categories, counts, complaints, pickupTokens, firmOwner, profile] = await Promise.all([
     getDealerHero(viewer),
-    listDealerCatalogue(viewer, { limit: 10 }),
+    listDealerCatalogueInStock(viewer, { limit: 10 }),
     dealerCategories(),
     brands.length > 1 ? dealerBrandCounts(brands.map((b) => b.value)) : null,
     complaintsOpen ? supabase.from('dealer_complaints').select('id, token_no, status, decision', { count: 'exact' }).not('status', 'in', '(CLOSED,REJECTED)').order('created_at', { ascending: false }).limit(100) : null,

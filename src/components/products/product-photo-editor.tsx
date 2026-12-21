@@ -1,9 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Check, Crop, Crosshair, Eye, FlipHorizontal2, FlipVertical2, Grid3x3, Loader2, RotateCcw, RotateCw, SlidersHorizontal, Sparkles, Undo2, X } from 'lucide-react';
+import { Check, ChevronsLeftRight, Columns2, Crop, Crosshair, Eye, FlipHorizontal2, FlipVertical2, Grid3x3, Loader2, RotateCcw, RotateCw, SlidersHorizontal, Sparkles, Undo2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
+import { useScrollFade } from '@/lib/use-scroll-fade';
 import { cn } from '@/lib/utils';
 import {
   AUTO_ENHANCE,
@@ -51,6 +52,18 @@ const PREVIEW_MAX = 1000; // canvas pixels along the longer side of the preview
 const SOURCE_PREVIEW_MAX = 1600; // the picture is drawn from a copy no larger than this while editing
 const NUDGE = 12; // frame pixels per arrow key
 const ZOOM_STEP = 0.1;
+const SPLIT_MIN = 5;
+const SPLIT_MAX = 95;
+const SPLIT_STEP = 5;
+const EMPTY_COMPARE: CompareVariant[] = [];
+
+/** Another colour variant's hero preview photo used as a preview-only scale/framing reference (never exported). */
+export type CompareVariant = {
+  id: string;
+  label: string;
+  colorHex?: string | null;
+  previewUrl: string;
+};
 
 export type ProductPhotoEditorProps = {
   /** The pictures to frame, in order. The parent mounts the editor when it has some and unmounts it on complete / cancel. */
@@ -65,12 +78,18 @@ export type ProductPhotoEditorProps = {
   guides?: boolean;
   /** Editing one saved photo: no Skip, no Use original, and the last button reads "Apply & replace". */
   replacing?: boolean;
+  /**
+   * Sibling colour variants of the same product with a live preview URL (excludes the colour being edited).
+   * When non-empty, `Compare` toggles live colour size-match mode (Swipe curtain / Ghost overlay).
+   * When omitted or empty (single-colour products, Banner Studio), `Compare` keeps hold-to-compare original.
+   */
+  compareVariants?: CompareVariant[];
   /** The finished files, in order. A skipped photo is left out; a bypassed one is the original File. */
   onComplete: (files: File[]) => void;
   onCancel: () => void;
 };
 
-export function ProductPhotoEditor({ files, aspects = PRODUCT_ASPECTS, title = 'Photo studio', replaceNote = 'Replaces in the form · Save to keep it', guides = false, replacing = false, onComplete, onCancel }: ProductPhotoEditorProps) {
+export function ProductPhotoEditor({ files, aspects = PRODUCT_ASPECTS, title = 'Photo studio', replaceNote = 'Replaces in the form · Save to keep it', guides = false, replacing = false, compareVariants = EMPTY_COMPARE, onComplete, onCancel }: ProductPhotoEditorProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [index, setIndex] = useState(0);
@@ -126,6 +145,7 @@ export function ProductPhotoEditor({ files, aspects = PRODUCT_ASPECTS, title = '
         title={title}
         replaceNote={replaceNote}
         guides={guides}
+        compareVariants={compareVariants}
         onApply={advance}
         onBypass={() => advance(file)}
         onSkip={() => advance(null)}
@@ -141,6 +161,7 @@ type Loaded = { source: CanvasImageSource; full: CanvasImageSource; dims: Dims; 
 type Load = { status: 'loading' } | { status: 'error' } | ({ status: 'ready' } & Loaded);
 type Point = { x: number; y: number };
 type Tab = 'crop' | 'turn' | 'adjust';
+type CompareMode = 'swipe' | 'ghost';
 
 /** Opens the file upright (EXIF applied), keeps a copy of at most 1600 px for the live preview and samples the edge colour. */
 async function loadPicture(file: File): Promise<Loaded> {
@@ -213,6 +234,7 @@ function Studio({
   title,
   replaceNote,
   guides,
+  compareVariants,
   onApply,
   onBypass,
   onSkip,
@@ -228,6 +250,7 @@ function Studio({
   title: string;
   replaceNote: string;
   guides: boolean;
+  compareVariants: CompareVariant[];
   onApply: (edited: File) => void;
   onBypass: () => void;
   onSkip: () => void;
@@ -241,15 +264,27 @@ function Studio({
   const [showGuides, setShowGuides] = useState(guides);
   const pointers = useRef(new Map<number, Point>());
   const gesture = useRef<{ edit: PhotoEdit; pts: Point[] } | null>(null);
+  const dividerPointer = useRef<number | null>(null);
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [edit, setEdit] = useState<PhotoEdit>(editRef.current);
   const [tab, setTab] = useState<Tab>('crop');
   const [compare, setCompare] = useState(false);
+  const [matchOpen, setMatchOpen] = useState(false);
+  const [compareMode, setCompareMode] = useState<CompareMode>('swipe');
+  const [refId, setRefId] = useState<string>(() => compareVariants[0]?.id ?? '');
+  const [splitPct, setSplitPct] = useState(50);
+  const [failedRefUrl, setFailedRefUrl] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [size, setSize] = useState(0);
   const hintId = useId();
+
+  const hasMatchVariants = compareVariants.length > 0;
+  const activeRef = hasMatchVariants ? (compareVariants.find((v) => v.id === refId) ?? compareVariants[0]) : null;
+  const matchActive = hasMatchVariants && matchOpen && !!activeRef;
+  const compareOriginal = !hasMatchVariants && compare;
+  const refLoadFailed = !!activeRef && failedRefUrl === activeRef.previewUrl;
 
   useEffect(() => {
     onBusyChange(busy);
@@ -305,9 +340,9 @@ function Studio({
       cv.width = w;
       cv.height = h;
     }
-    const id = requestAnimationFrame(() => drawEdit(cv, l.source, l.dims, edit, l.edge, compare));
+    const id = requestAnimationFrame(() => drawEdit(cv, l.source, l.dims, edit, l.edge, compareOriginal));
     return () => cancelAnimationFrame(id);
-  }, [edit, compare, size, load.status]);
+  }, [edit, compareOriginal, size, load.status]);
 
   // Keyboard users land on the framing area. A beat later: the dialog has opened by then.
   useEffect(() => {
@@ -387,6 +422,57 @@ function Studio({
     if (pointers.current.delete(e.pointerId)) rebase();
   }
 
+  // Swipe divider captures its own pointerId and stops propagation so canvas pan / pinch-zoom never fight it.
+  function updateSplitFromClientX(clientX: number) {
+    const el = frame.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (!r.width) return;
+    const next = ((clientX - r.left) / r.width) * 100;
+    setSplitPct(Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, next)));
+  }
+  function onDividerPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.stopPropagation();
+    dividerPointer.current = e.pointerId;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Quick tap released before capture; moves while over the handle still update the split.
+    }
+    updateSplitFromClientX(e.clientX);
+  }
+  function onDividerPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (dividerPointer.current !== e.pointerId) return;
+    e.stopPropagation();
+    updateSplitFromClientX(e.clientX);
+  }
+  function onDividerPointerEnd(e: React.PointerEvent<HTMLDivElement>) {
+    if (dividerPointer.current !== e.pointerId) return;
+    e.stopPropagation();
+    dividerPointer.current = null;
+  }
+  function onDividerKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      e.stopPropagation();
+      setSplitPct((p) => Math.max(SPLIT_MIN, p - SPLIT_STEP));
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      e.stopPropagation();
+      setSplitPct((p) => Math.min(SPLIT_MAX, p + SPLIT_STEP));
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      e.stopPropagation();
+      setSplitPct(SPLIT_MIN);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      e.stopPropagation();
+      setSplitPct(SPLIT_MAX);
+    }
+  }
+
   function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const step = NUDGE * (e.shiftKey ? 5 : 1);
@@ -442,27 +528,42 @@ function Studio({
             {file.name}
           </p>
         </div>
-        <Button
-          variant="ghost"
-          disabled={!ready || busy}
-          aria-label="Hold to compare with the original"
-          title="Hold to compare with the original"
-          onPointerDown={(e) => {
-            e.currentTarget.setPointerCapture?.(e.pointerId);
-            setCompare(true);
-          }}
-          onPointerUp={() => setCompare(false)}
-          onPointerCancel={() => setCompare(false)}
-          onLostPointerCapture={() => setCompare(false)}
-          onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && setCompare(true)}
-          onKeyUp={() => setCompare(false)}
-          onBlur={() => setCompare(false)}
-          onContextMenu={(e) => e.preventDefault()}
-          className="min-w-11 touch-none px-3 select-none sm:px-4"
-        >
-          <Eye aria-hidden />
-          <span className="sr-only sm:not-sr-only">Hold to compare</span>
-        </Button>
+        {hasMatchVariants ? (
+          <Button
+            variant={matchOpen ? 'default' : 'ghost'}
+            disabled={!ready || busy}
+            aria-pressed={matchOpen}
+            aria-label={matchOpen ? 'Hide colour size comparison' : 'Compare size with another colour'}
+            title="Compare size with another colour"
+            onClick={() => setMatchOpen((v) => !v)}
+            className="min-w-11 px-3 sm:px-4"
+          >
+            <Columns2 aria-hidden />
+            <span className="sr-only sm:not-sr-only">Compare</span>
+          </Button>
+        ) : (
+          <Button
+            variant="ghost"
+            disabled={!ready || busy}
+            aria-label="Hold to compare with the original"
+            title="Hold to compare with the original"
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+              setCompare(true);
+            }}
+            onPointerUp={() => setCompare(false)}
+            onPointerCancel={() => setCompare(false)}
+            onLostPointerCapture={() => setCompare(false)}
+            onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && setCompare(true)}
+            onKeyUp={() => setCompare(false)}
+            onBlur={() => setCompare(false)}
+            onContextMenu={(e) => e.preventDefault()}
+            className="min-w-11 touch-none px-3 select-none sm:px-4"
+          >
+            <Eye aria-hidden />
+            <span className="sr-only sm:not-sr-only">Hold to compare</span>
+          </Button>
+        )}
         {guides ? (
           <Button
             variant="ghost"
@@ -487,39 +588,138 @@ function Studio({
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        {/* The stage: the one dark surface, so a white sofa on a white sheet still shows its edge. */}
-        <div className="relative flex min-h-[10rem] flex-1 items-center justify-center bg-scrim p-3 [container-type:size] sm:min-h-[14rem]">
-          {load.status === 'error' ? (
-            <div className="max-w-sm text-on-scrim">
-              <Alert tone="error">That file is not a picture this browser can open for editing. Choose “Use original” to send it as it is, or pick a JPEG, PNG or WebP photo.</Alert>
-            </div>
-          ) : (
-            <div
-              ref={frame}
-              tabIndex={ready ? 0 : -1}
-              role="group"
-              aria-label="Photo framing area"
-              aria-describedby={hintId}
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerEnd}
-              onPointerCancel={onPointerEnd}
-              onLostPointerCapture={onPointerEnd}
-              onKeyDown={onKeyDown}
-              style={{ aspectRatio: `${frameSize.w} / ${frameSize.h}`, width: `min(100cqw, 100cqh * ${frameSize.w / frameSize.h})` }}
-              className="relative cursor-grab touch-none overflow-hidden bg-[#1b1a18] outline-1 outline-offset-0 outline-white/30 select-none active:cursor-grabbing"
-            >
-              <canvas ref={canvas} className="absolute inset-0 size-full" aria-hidden />
-              {ready ? null : (
-                <span className="absolute inset-0 flex items-center justify-center text-on-scrim">
-                  <Loader2 className="size-6 animate-spin" aria-label="Opening the photo" />
-                </span>
-              )}
-              <Thirds show={(dragging || showGuides) && !compare} />
-              {showGuides && !compare && ready ? <BannerGuides aspect={edit.aspect} /> : null}
-              {compare ? <span className="pointer-events-none absolute top-2 left-2 rounded-tag bg-scrim/70 px-2 py-1 text-xs font-semibold text-on-scrim">Original</span> : null}
-            </div>
-          )}
+        <div className="flex min-h-0 flex-1 flex-col">
+          {matchActive && activeRef ? (
+            <CompareBar
+              variants={compareVariants}
+              activeId={activeRef.id}
+              activeLabel={activeRef.label}
+              activeHex={activeRef.colorHex}
+              mode={compareMode}
+              onSelect={(id) => {
+                setRefId(id);
+                setFailedRefUrl(null);
+              }}
+              onMode={setCompareMode}
+            />
+          ) : null}
+
+          {/* The stage: the one dark surface, so a white sofa on a white sheet still shows its edge. */}
+          <div className="relative flex min-h-[10rem] flex-1 items-center justify-center bg-scrim p-3 [container-type:size] sm:min-h-[14rem]">
+            {load.status === 'error' ? (
+              <div className="max-w-sm text-on-scrim">
+                <Alert tone="error">That file is not a picture this browser can open for editing. Choose “Use original” to send it as it is, or pick a JPEG, PNG or WebP photo.</Alert>
+              </div>
+            ) : (
+              <div
+                ref={frame}
+                tabIndex={ready ? 0 : -1}
+                role="group"
+                aria-label="Photo framing area"
+                aria-describedby={hintId}
+                onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
+                onPointerUp={onPointerEnd}
+                onPointerCancel={onPointerEnd}
+                onLostPointerCapture={onPointerEnd}
+                onKeyDown={onKeyDown}
+                style={{ aspectRatio: `${frameSize.w} / ${frameSize.h}`, width: `min(100cqw, 100cqh * ${frameSize.w / frameSize.h})` }}
+                className="relative cursor-grab touch-none overflow-hidden bg-scrim outline-1 outline-offset-0 outline-on-scrim/30 select-none active:cursor-grabbing"
+              >
+                <canvas ref={canvas} className="absolute inset-0 size-full" aria-hidden />
+                {ready ? null : (
+                  <span className="absolute inset-0 flex items-center justify-center text-on-scrim">
+                    <Loader2 className="size-6 animate-spin" aria-label="Opening the photo" />
+                  </span>
+                )}
+                {/* Preview-only sibling colour reference (never drawn onto the export canvas). */}
+                {matchActive && activeRef ? (
+                  <>
+                    {refLoadFailed ? (
+                      <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4">
+                        <span className="glass-scrim rounded-tag px-3 py-1.5 text-center text-xs font-semibold text-on-scrim">
+                          Reference photo could not load
+                        </span>
+                      </div>
+                    ) : (
+                      <div
+                        aria-hidden
+                        className="pointer-events-none absolute inset-0 overflow-hidden"
+                        style={
+                          compareMode === 'swipe'
+                            ? { clipPath: `inset(0 ${100 - splitPct}% 0 0)` }
+                            : { opacity: 0.45 }
+                        }
+                      >
+                        <img
+                          src={activeRef.previewUrl}
+                          alt=""
+                          crossOrigin="anonymous"
+                          draggable={false}
+                          onError={() => setFailedRefUrl(activeRef.previewUrl)}
+                          className={cn(
+                            'pointer-events-none size-full object-cover object-center select-none',
+                            compareMode === 'swipe' && 'bg-surface',
+                          )}
+                        />
+                      </div>
+                    )}
+                    {compareMode === 'swipe' && !refLoadFailed ? (
+                      <div
+                        role="slider"
+                        tabIndex={0}
+                        aria-label={`Comparison divider between ${activeRef.label} and current photo`}
+                        aria-valuemin={SPLIT_MIN}
+                        aria-valuemax={SPLIT_MAX}
+                        aria-valuenow={Math.round(splitPct)}
+                        aria-valuetext={`${Math.round(splitPct)}% reference visible`}
+                        style={{ left: `${splitPct}%` }}
+                        onPointerDown={onDividerPointerDown}
+                        onPointerMove={onDividerPointerMove}
+                        onPointerUp={onDividerPointerEnd}
+                        onPointerCancel={onDividerPointerEnd}
+                        onLostPointerCapture={onDividerPointerEnd}
+                        onKeyDown={onDividerKeyDown}
+                        className="group absolute inset-y-0 z-20 flex w-11 -translate-x-1/2 cursor-ew-resize touch-none items-center justify-center focus-visible:outline-none"
+                      >
+                        <span
+                          aria-hidden
+                          className="pointer-events-none h-full w-[1.5px] bg-on-scrim shadow-[0_0_0_1px_color-mix(in_srgb,var(--scrim)_45%,transparent)]"
+                        />
+                        <span
+                          aria-hidden
+                          className="glass-scrim pointer-events-none absolute top-1/2 left-1/2 flex size-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full text-on-scrim shadow-float transition-[scale,background-color] duration-150 ease-[var(--ease-arch)] group-focus-visible:ring-2 group-focus-visible:ring-primary group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-scrim group-active:scale-[0.97] motion-reduce:transition-none"
+                        >
+                          <ChevronsLeftRight className="size-4" strokeWidth={1.75} aria-hidden />
+                        </span>
+                      </div>
+                    ) : null}
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'glass-scrim pointer-events-none absolute top-2 left-2 z-10 max-w-[44%] truncate rounded-tag px-2 py-1 text-[11px] leading-none font-semibold text-on-scrim transition-opacity duration-150 motion-reduce:transition-none',
+                        compareMode === 'swipe' && !refLoadFailed && splitPct < 18 ? 'opacity-0' : 'opacity-100',
+                      )}
+                    >
+                      {activeRef.label}
+                    </span>
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'glass-scrim pointer-events-none absolute top-2 right-2 z-10 rounded-tag px-2 py-1 text-[11px] leading-none font-semibold text-on-scrim transition-opacity duration-150 motion-reduce:transition-none',
+                        compareMode === 'swipe' && !refLoadFailed && splitPct > 82 ? 'opacity-0' : 'opacity-100',
+                      )}
+                    >
+                      Editing
+                    </span>
+                  </>
+                ) : null}
+                <Thirds show={(dragging || showGuides) && !compareOriginal} />
+                {showGuides && !compareOriginal && ready ? <BannerGuides aspect={edit.aspect} /> : null}
+                {compareOriginal ? <span className="glass-scrim pointer-events-none absolute top-2 left-2 rounded-tag px-2 py-1 text-xs font-semibold text-on-scrim">Original</span> : null}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="flex h-[35dvh] min-h-0 shrink-0 sm:h-[38dvh] flex-col border-t border-line lg:h-auto lg:w-[22.5rem] lg:border-t-0 lg:border-l">
@@ -576,6 +776,101 @@ function Studio({
           </>
         )}
       </footer>
+    </div>
+  );
+}
+
+function CompareBar({
+  variants,
+  activeId,
+  activeLabel,
+  activeHex,
+  mode,
+  onSelect,
+  onMode,
+}: {
+  variants: CompareVariant[];
+  activeId: string;
+  activeLabel: string;
+  activeHex?: string | null;
+  mode: CompareMode;
+  onSelect: (id: string) => void;
+  onMode: (mode: CompareMode) => void;
+}) {
+  const railRef = useRef<HTMLDivElement>(null);
+  useScrollFade(railRef);
+  const multiple = variants.length >= 2;
+  const options: { id: CompareMode; label: string }[] = [
+    { id: 'swipe', label: 'Swipe' },
+    { id: 'ghost', label: 'Ghost' },
+  ];
+
+  return (
+    <div className="fade-in flex min-w-0 shrink-0 items-center gap-2 border-b border-line bg-surface px-3 py-1.5 motion-reduce:animate-none">
+      <div role="radiogroup" aria-label="Compare view" className="flex shrink-0 items-center gap-0.5 rounded-full bg-tint p-0.5">
+        {options.map((o) => {
+          const active = mode === o.id;
+          return (
+            <button
+              key={o.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => onMode(o.id)}
+              className={cn(
+                'press-sm flex min-h-11 items-center justify-center rounded-full px-3 text-[13px] font-semibold transition-[background-color,color,box-shadow] duration-150 ease-[var(--ease-arch)] motion-reduce:transition-none',
+                active ? 'bg-primary text-on-primary shadow-sm' : 'text-ink-2 hover:text-ink',
+              )}
+            >
+              {o.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <span aria-hidden className="h-6 w-px shrink-0 bg-line" />
+
+      {multiple ? (
+        <div
+          ref={railRef}
+          role="radiogroup"
+          aria-label="Reference colour"
+          className="scroll-fade-x no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5"
+        >
+          {variants.map((v) => {
+            const active = v.id === activeId;
+            return (
+              <button
+                key={v.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => onSelect(v.id)}
+                className={cn(
+                  'press-sm flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-3 text-[13px] font-semibold transition-[background-color,border-color,color] duration-150 ease-[var(--ease-arch)] motion-reduce:transition-none',
+                  active ? 'border-primary bg-tint text-ink ring-1 ring-primary' : 'border-line bg-surface text-ink-2 hover:bg-tint hover:text-ink',
+                )}
+              >
+                <span
+                  aria-hidden
+                  className="size-3.5 shrink-0 rounded-full border border-line-strong"
+                  style={{ background: v.colorHex || 'var(--tint)' }}
+                />
+                <span className="max-w-32 truncate">{v.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="flex min-w-0 flex-1 items-center gap-2 px-1">
+          <span
+            aria-hidden
+            className="size-3.5 shrink-0 rounded-full border border-line-strong"
+            style={{ background: activeHex || 'var(--tint)' }}
+          />
+          <span className="truncate text-[13px] font-medium text-ink-2">{activeLabel}</span>
+        </div>
+      )}
     </div>
   );
 }

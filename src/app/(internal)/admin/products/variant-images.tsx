@@ -9,6 +9,7 @@ import { compressToWebp } from '@/lib/images/compress';
 import { getBrowserClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 import { fetchImageBlob } from '@/lib/images/cors-fetch';
+import type { CompareVariant } from '@/components/products/product-photo-editor';
 
 // The studio loads the first time someone picks or edits a photo, not with the form.
 const ProductPhotoEditor = dynamic(() => import('@/components/products/product-photo-editor').then((m) => m.ProductPhotoEditor), { ssr: false });
@@ -45,6 +46,9 @@ export const VariantImages = memo(function VariantImages({
   variantSku,
   watermarkText,
   onUploaded,
+  onPreviewUrl,
+  onPendingHeroUrl,
+  getCompareVariants,
 }: {
   paths: string[];
   onChange: (next: string[]) => void;
@@ -53,18 +57,27 @@ export const VariantImages = memo(function VariantImages({
   variantSku: string;
   watermarkText: string | null;
   onUploaded: (path: string) => void;
+  /** Reports a session object URL for an uploaded path so sibling colours can preview it before saving. */
+  onPreviewUrl?: (path: string, url: string) => void;
+  /** Reports the first edited file's temporary object URL while this colour's very first upload is still in flight. */
+  onPendingHeroUrl?: (url: string | null) => void;
+  /** Snapshot of sibling colour variants with photos, resolved only when opening the photo studio. */
+  getCompareVariants?: () => CompareVariant[];
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   // Read after the uploads finish, which can be a while: the list and the setter may both have moved on.
-  const latest = useRef({ paths, onChange });
+  const latest = useRef({ paths, onChange, onPendingHeroUrl });
   useEffect(() => {
-    latest.current = { paths, onChange };
-  }, [paths, onChange]);
+    latest.current = { paths, onChange, onPendingHeroUrl };
+  }, [paths, onChange, onPendingHeroUrl]);
 
   const urls = useRef(new Set<string>());
   useEffect(() => {
     const made = urls.current;
-    return () => made.forEach((u) => URL.revokeObjectURL(u));
+    return () => {
+      latest.current.onPendingHeroUrl?.(null);
+      made.forEach((u) => URL.revokeObjectURL(u));
+    };
   }, []);
   const objectUrl = (blob: Blob) => {
     const url = URL.createObjectURL(blob);
@@ -84,7 +97,7 @@ export const VariantImages = memo(function VariantImages({
   const [dragTile, setDragTile] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** The studio is open on these files; `replace` = the saved photo being re-edited. */
-  const [editor, setEditor] = useState<{ files: File[]; replace?: string } | null>(null);
+  const [editor, setEditor] = useState<{ files: File[]; replace?: string; compareVariants: CompareVariant[] } | null>(null);
   const [opening, setOpening] = useState<string | null>(null); // a saved photo being fetched for the studio
   const [replacing, setReplacing] = useState<string | null>(null); // a saved photo whose edited copy is uploading
 
@@ -109,7 +122,7 @@ export const VariantImages = memo(function VariantImages({
       setError(`Only ${cap} more ${cap === 1 ? 'photo fits' : 'photos fit'} (limit ${MAX_PHOTOS} per colour). Opening the first ${cap}.`);
     }
     if (inputRef.current) inputRef.current.value = ''; // picking the same file again must still fire
-    setEditor({ files: chosen });
+    setEditor({ files: chosen, compareVariants: getCompareVariants?.() ?? [] });
   }
 
   /** A saved photo into the studio: fetch it (it is a signed link, or this session's own copy), then edit it as the only file. */
@@ -125,7 +138,7 @@ export const VariantImages = memo(function VariantImages({
         blob = await fetchImageBlob(src);
       }
       if (!blob.size) throw new Error('empty');
-      setEditor({ files: [new File([blob], `photo-${idx + 1}.webp`, { type: blob.type || 'image/webp' })], replace: path });
+      setEditor({ files: [new File([blob], `photo-${idx + 1}.webp`, { type: blob.type || 'image/webp' })], replace: path, compareVariants: getCompareVariants?.() ?? [] });
     } catch {
       setError(navigator.onLine ? 'This photo could not be opened for editing (the storage server did not allow the download). You can remove it and add it again.' : 'No connection. Try again when you are back online.');
     } finally {
@@ -150,7 +163,9 @@ export const VariantImages = memo(function VariantImages({
         if (upErr) throw upErr;
         onUploaded(path);
         sent.current.set(path, blob);
-        setPreviews((p) => ({ ...p, [path]: objectUrl(blob) }));
+        const url = objectUrl(blob);
+        onPreviewUrl?.(path, url);
+        setPreviews((p) => ({ ...p, [path]: url }));
         const now = latest.current.paths;
         // Same slot, same order: the main photo stays main. If it was removed while uploading, there is nothing to replace.
         if (now.includes(replace)) {
@@ -168,6 +183,8 @@ export const VariantImages = memo(function VariantImages({
     queue.forEach((q) => release(q.preview)); // tiles left over from a failed batch
     const batch: Upload[] = chosen.map((f) => ({ id: crypto.randomUUID(), name: f.name, preview: objectUrl(f), stage: 'queued' }));
     setQueue(batch);
+    const sharedPending = latest.current.paths.length === 0 && batch.length > 0;
+    if (sharedPending) latest.current.onPendingHeroUrl?.(batch[0].preview);
 
     const supabase = getBrowserClient();
     const results: (string | null)[] = new Array(chosen.length).fill(null);
@@ -191,6 +208,7 @@ export const VariantImages = memo(function VariantImages({
           onUploaded(path);
           sent.current.set(path, blob);
           const url = objectUrl(blob);
+          onPreviewUrl?.(path, url);
           setPreviews((p) => ({ ...p, [path]: url }));
           update(idx, { stage: 'done' });
         } catch {
@@ -203,6 +221,8 @@ export const VariantImages = memo(function VariantImages({
 
     const added = results.filter((p): p is string => Boolean(p));
     if (added.length) latest.current.onChange([...latest.current.paths, ...added]);
+    // Clear the pending preview before revoking queue blob URLs; uploaded paths now live in `onPreviewUrl`.
+    if (sharedPending) latest.current.onPendingHeroUrl?.(null);
     // The real tiles replace the finished ones; failures stay on screen.
     batch.forEach((item, i) => results[i] && release(item.preview));
     setQueue((prev) => prev.filter((q) => q.stage === 'error'));
@@ -336,7 +356,15 @@ export const VariantImages = memo(function VariantImages({
         <p className="text-xs text-muted">Add the product SKU and colour name to upload photos.</p>
       ) : null}
       {failed || error ? <p className="text-xs text-danger">{failed ? `${failed.name}: ${failed.error}` : error}</p> : null}
-      {editor ? <ProductPhotoEditor files={editor.files} replacing={!!editor.replace} onComplete={finishEditing} onCancel={() => setEditor(null)} /> : null}
+      {editor ? (
+        <ProductPhotoEditor
+          files={editor.files}
+          replacing={!!editor.replace}
+          compareVariants={editor.compareVariants}
+          onComplete={finishEditing}
+          onCancel={() => setEditor(null)}
+        />
+      ) : null}
     </div>
   );
 });

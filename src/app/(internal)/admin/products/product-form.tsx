@@ -10,6 +10,7 @@ import { DraftRestoredNote, useFormDraft } from '@/components/draft-keeper';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { showFlash } from '@/components/flash';
 import { refreshPendingCounts } from '@/components/pending-count';
+import type { CompareVariant } from '@/components/products/product-photo-editor';
 import { runSafeAction } from '@/lib/net-action';
 import { focusFirstInvalid } from '@/lib/form-focus';
 import { useBusyLabel } from '@/lib/use-slow-status';
@@ -129,6 +130,10 @@ function ProductEditor({
   const again = useRef(false);
   const [watermark, setWatermark] = useState(false);
   const uploadedThisSession = useRef<string[]>([]);
+  // Ref maps keep live session object URLs for sibling-colour comparison with zero form re-renders.
+  const sessionPreviews = useRef<Record<string, string>>({});
+  const pendingHeroUrls = useRef<Record<string, string>>({});
+  const variantKeysRef = useRef<string[]>([]);
   const formRef = useRef<HTMLFormElement>(null);
 
   // Nothing here subscribes to values or form state, so typing never re-renders this component. Errors appear on save and
@@ -141,6 +146,7 @@ function ProductEditor({
   });
   const { control, handleSubmit, setValue, getValues, watch } = form;
   const variants = useFieldArray({ control, name: 'variants', keyName: 'key' });
+  variantKeysRef.current = variants.fields.map((f) => f.key);
   const isNew = !initial?.id;
   const approval = mode === 'approval';
   const waiting = !!status && status !== 'PUBLISHED';
@@ -254,6 +260,41 @@ function ProductEditor({
   const onUploaded = useCallback((path: string) => {
     uploadedThisSession.current.push(path);
   }, []);
+  const onPreviewUrl = useCallback((path: string, url: string) => {
+    sessionPreviews.current[path] = url;
+  }, []);
+  const onPendingHeroUrl = useCallback((key: string, url: string | null) => {
+    if (url) pendingHeroUrls.current[key] = url;
+    else delete pendingHeroUrls.current[key];
+  }, []);
+  // Reads only colour name, SKU, swatch hex, images and hero flag (never prices or stock).
+  const getCompareVariants = useCallback(
+    (excludeKey: string): CompareVariant[] => {
+      const list = getValues('variants') ?? [];
+      const keys = variantKeysRef.current;
+      const siblings: Array<CompareVariant & { hero: boolean }> = [];
+      for (let i = 0; i < list.length; i++) {
+        const key = keys[i] ?? String(i);
+        if (key === excludeKey) continue;
+        const v = list[i];
+        const firstPath = v.images?.[0];
+        const previewUrl =
+          (firstPath ? (sessionPreviews.current[firstPath] ?? signedUrls[firstPath]) : undefined) ??
+          pendingHeroUrls.current[key];
+        if (!previewUrl) continue;
+        siblings.push({
+          id: key,
+          label: v.color_name?.trim() || v.variant_sku?.trim() || `Colour ${i + 1}`,
+          colorHex: v.color_hex || null,
+          previewUrl,
+          hero: !!v.is_hero,
+        });
+      }
+      siblings.sort((a, b) => Number(b.hero) - Number(a.hero));
+      return siblings.map(({ id, label, colorHex, previewUrl }) => ({ id, label, colorHex, previewUrl }));
+    },
+    [getValues, signedUrls],
+  );
 
   const requestSave = useCallback((publish: ProductInput['publish_status'], another: boolean) => {
     intent.current = publish;
@@ -312,6 +353,10 @@ function ProductEditor({
                     watermark={watermark}
                     onHero={setHero}
                     onUploaded={onUploaded}
+                    compareKey={field.key}
+                    onPreviewUrl={onPreviewUrl}
+                    onPendingHeroUrl={onPendingHeroUrl}
+                    getCompareVariants={getCompareVariants}
                     onRemove={variants.fields.length > 1 ? removeColour : undefined}
                     Extra={VariantExtra}
                   />

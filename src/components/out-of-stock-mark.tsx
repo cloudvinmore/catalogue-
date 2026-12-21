@@ -6,8 +6,8 @@ export { OutOfStockCenterBadge, OutOfStockTag };
 
 /**
  * Out-of-stock treatment (2026-12-21, minimalist pass).
- * - Catalogue tiles ONLY (whole product out of stock): a light 4.5px blur under a soft dark vignette, with a bare Cormorant
- *   Garamond mark between two hairlines. No pill, no dot.
+ * - Catalogue tiles ONLY (whole product out of stock): a subtle 1.75px blur under a light dark vignette (24%/38%), with the ivory
+ *   `.oos-placard` Cormorant Garamond mark centred over it so the furniture stays recognizable at a glance.
  * - Product page gallery: a light, blur-free scrim and the centred mark on a near-solid band (`OutOfStockGalleryOverlay`), plus the
  *   quiet line in the info header (`OutOfStockNotice`). The full-screen lightbox stays 100% sharp (status in its top bar only,
  *   `OutOfStockLabel`).

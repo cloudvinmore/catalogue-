@@ -3,9 +3,10 @@
 // One colour of a product: swatch, name, codes, photos, main-colour choice. Shared by all three product forms, so it holds NO
 // price field (the full form passes its own through `Extra`). Memoized: typing in a colour re-renders nothing at all.
 
-import { memo, useContext, useState } from 'react';
+import { memo, useCallback, useContext, useState } from 'react';
 import { Controller, useFormContext, useWatch } from 'react-hook-form';
 import { Palette, Trash2 } from 'lucide-react';
+import type { CompareVariant } from '@/components/products/product-photo-editor';
 import { Input } from '@/components/ui/form';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
 import { COLOR_PRESETS, presetByHex, presetByName, type ColorPreset } from '@/lib/color-presets';
@@ -67,16 +68,34 @@ function Photos({
   watermark,
   signedUrls,
   onUploaded,
+  compareKey,
+  onPreviewUrl,
+  onPendingHeroUrl,
+  getCompareVariants,
 }: {
   prefix: string;
   fixed?: { sku: string; variantSku: string };
   watermark: boolean;
   signedUrls: Record<string, string>;
   onUploaded: (path: string) => void;
+  compareKey?: string;
+  onPreviewUrl?: (path: string, url: string) => void;
+  onPendingHeroUrl?: (key: string, url: string | null) => void;
+  getCompareVariants?: (excludeKey: string) => CompareVariant[];
 }) {
   const { control } = useFormContext();
   const [sku, variantSku, brand] = useWatch({ control, name: ['sku_code', `${prefix}.variant_sku`, 'brand'] });
   const code = (fixed?.sku ?? String(sku ?? '')).trim().toUpperCase();
+  const handlePending = useCallback(
+    (url: string | null) => {
+      if (compareKey && onPendingHeroUrl) onPendingHeroUrl(compareKey, url);
+    },
+    [compareKey, onPendingHeroUrl],
+  );
+  const handleCompare = useCallback(
+    () => (compareKey && getCompareVariants ? getCompareVariants(compareKey) : []),
+    [compareKey, getCompareVariants],
+  );
   return (
     <Controller
       control={control}
@@ -90,6 +109,9 @@ function Photos({
           variantSku={(fixed?.variantSku ?? String(variantSku ?? '')).trim().toUpperCase()}
           watermarkText={watermark ? `${formatBrandLabel(brand as Brand)} · ${code}` : null}
           onUploaded={onUploaded}
+          onPreviewUrl={onPreviewUrl}
+          onPendingHeroUrl={compareKey && onPendingHeroUrl ? handlePending : undefined}
+          getCompareVariants={compareKey && getCompareVariants ? handleCompare : undefined}
         />
       )}
     />
@@ -105,6 +127,11 @@ export type ColourCardProps = {
   onHero: (prefix: string) => void;
   onUploaded: (path: string) => void;
   onRemove?: (index: number) => void;
+  /** Stable key identifying this colour variant for sibling photo-compare. */
+  compareKey?: string;
+  onPreviewUrl?: (path: string, url: string) => void;
+  onPendingHeroUrl?: (key: string, url: string | null) => void;
+  getCompareVariants?: (excludeKey: string) => CompareVariant[];
   /** A saved colour on the price-free editor: its codes cannot change. */
   fixed?: { sku: string; variantSku: string };
   hiddenColour?: boolean;
@@ -112,7 +139,7 @@ export type ColourCardProps = {
   Extra?: React.ComponentType<{ prefix: string }>;
 };
 
-export const ColourCard = memo(function ColourCard({ prefix, index, signedUrls, watermark, onHero, onUploaded, onRemove, fixed, hiddenColour, Extra }: ColourCardProps) {
+export const ColourCard = memo(function ColourCard({ prefix, index, signedUrls, watermark, onHero, onUploaded, onRemove, compareKey, onPreviewUrl, onPendingHeroUrl, getCompareVariants, fixed, hiddenColour, Extra }: ColourCardProps) {
   const { register, getValues, setValue } = useFormContext();
   const sku = useContext(AutoSkuContext);
   const [palette, setPalette] = useState(false);
@@ -197,7 +224,17 @@ export const ColourCard = memo(function ColourCard({ prefix, index, signedUrls, 
       ) : null}
       {error ? <p className="text-xs font-medium text-danger">{error}</p> : null}
       {hiddenColour ? <p className="text-xs font-medium text-muted">Hidden colour: staff do not see it.</p> : null}
-      <Photos prefix={prefix} fixed={fixed} watermark={watermark} signedUrls={signedUrls} onUploaded={onUploaded} />
+      <Photos
+        prefix={prefix}
+        fixed={fixed}
+        watermark={watermark}
+        signedUrls={signedUrls}
+        onUploaded={onUploaded}
+        compareKey={compareKey}
+        onPreviewUrl={onPreviewUrl}
+        onPendingHeroUrl={onPendingHeroUrl}
+        getCompareVariants={getCompareVariants}
+      />
       <div className="flex flex-wrap items-center gap-3">
         <HeroToggle prefix={prefix} onHero={onHero} />
         {Extra ? <Extra prefix={prefix} /> : null}

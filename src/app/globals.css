@@ -1390,20 +1390,18 @@ html[data-nav='done'] .nav-progress {
 }
 
 /*
-  Out of stock (2026-12-21): the whole photo goes behind a dark, softly blurred veil and the label sits dead centre. The veil is a
-  backdrop blur with a radial scrim (a vignette, so the furniture still reads as a shape and the frame edge never bleeds light);
-  the plaque is a hairline obsidian pill set in the display face. Detail screens and the full-screen photos settle it in once
-  (opacity + a 4% scale on the plaque) and breathe a ring around the status dot; catalogue tiles stay static (they repeat
-  hundreds of times). Under reduced motion nothing animates. Corner chrome (brand badge, heart, ref, forensic mark) is z-20.
+  Out of stock (2026-12-21, softened): the photo gets a light 1.75px frost and soft radial scrim (24% centre to 38% edge) so the
+  furniture shape, finish and details stay instantly recognizable behind the ivory-crimson placard. Detail galleries use
+  `.oos-veil-light` (no blur); catalogue tiles stay static. Under reduced motion nothing animates. Corner chrome stays crisp at z-20.
 */
 .oos-veil {
   background: radial-gradient(
     ellipse at 50% 46%,
-    color-mix(in srgb, var(--scrim) 36%, transparent) 0%,
-    color-mix(in srgb, var(--scrim) 52%, transparent) 100%
+    color-mix(in srgb, var(--scrim) 24%, transparent) 0%,
+    color-mix(in srgb, var(--scrim) 38%, transparent) 100%
   );
-  -webkit-backdrop-filter: blur(4.5px) saturate(0.94);
-  backdrop-filter: blur(4.5px) saturate(0.94);
+  -webkit-backdrop-filter: blur(1.75px) saturate(0.96);
+  backdrop-filter: blur(1.75px) saturate(0.96);
 }
 /* Out-of-stock placard (2026-12-21, high-contrast pass): a luminous ivory museum placard (--surface, so it follows each palette's
    own warm white) that separates unmistakably from the dark blurred veil on both pale and dark furniture photos. Crimson hairline

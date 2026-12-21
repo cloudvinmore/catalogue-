@@ -387,6 +387,27 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
 }
 
 /**
+ * Home-shelf read: excludes both `specs.availability = 'Out of stock'` (in SQL via `inStock: true`) and products where every
+ * active colour variant is marked out of stock (`stockState === 'out_of_stock'`). Partial-OOS products stay included (hero already
+ * prefers an in-stock colour). Over-fetches and loops so the shelf fills cleanly to `limit` without empty slots.
+ */
+export async function listCatalogueInStock(viewer: Viewer, opts: { view: BrandView; limit: number; sort?: CatalogueSort }): Promise<CatalogueCard[]> {
+  const picked: CatalogueCard[] = [];
+  const batchSize = Math.max(opts.limit + 4, 16);
+  let offset = 0;
+  for (let round = 0; round < 5 && picked.length < opts.limit; round++) {
+    const { cards, hasMore } = await listCatalogue(viewer, { view: opts.view, sort: opts.sort, inStock: true, limit: batchSize, offset });
+    for (const c of cards) {
+      if (c.stockState !== 'out_of_stock' && !isOutOfStock(c.availability)) picked.push(c);
+      if (picked.length >= opts.limit) break;
+    }
+    if (!hasMore) break;
+    offset += batchSize;
+  }
+  return picked;
+}
+
+/**
  * Side-by-side comparison payload for 1..3 products. Uses the exact same permission-aware relation projection as
  * `listCatalogue` and passes output through `guardPricePayload` (ZERO price keys for Warehouse / Production / Graphics;
  * MRP-only when `viewer.priceMode === 'mrp'`).

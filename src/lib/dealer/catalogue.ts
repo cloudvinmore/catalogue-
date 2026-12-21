@@ -245,6 +245,27 @@ export async function listDealerCatalogue(viewer: DealerViewer, query: DealerQue
   return { cards: guardPricePayload(cards, dealerPayloadAccess(viewer), 'dealer catalogue'), hasMore: found.rows.length > query.limit, total: found.total ?? offset + page.length };
 }
 
+/**
+ * Dealer Home shelf read: excludes both `specs.availability = 'Out of stock'` (in SQL via `inStock: true`) and products where every
+ * active colour variant is marked out of stock (`stockState === 'out_of_stock'`). Partial-OOS products stay included (hero already
+ * prefers an in-stock colour). Over-fetches and loops so the shelf fills cleanly to `limit` without empty slots.
+ */
+export async function listDealerCatalogueInStock(viewer: DealerViewer, opts: { limit: number; sort?: CatalogueSort }): Promise<DealerCard[]> {
+  const picked: DealerCard[] = [];
+  const batchSize = Math.max(opts.limit + 4, 16);
+  let offset = 0;
+  for (let round = 0; round < 5 && picked.length < opts.limit; round++) {
+    const { cards, hasMore } = await listDealerCatalogue(viewer, { sort: opts.sort, inStock: true, limit: batchSize, offset });
+    for (const c of cards) {
+      if (c.stockState !== 'out_of_stock' && !isOutOfStock(c.availability)) picked.push(c);
+      if (picked.length >= opts.limit) break;
+    }
+    if (!hasMore) break;
+    offset += batchSize;
+  }
+  return picked;
+}
+
 /** Categories of what this dealer can see (optionally one brand), most pieces first. */
 export async function dealerCategories(brand?: Brand | null): Promise<string[]> {
   let q = (await createClient()).from('dealer_products').select('categories').limit(1000);

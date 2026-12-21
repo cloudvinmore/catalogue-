@@ -7,7 +7,7 @@ import { canAccess, getHomeRouteForUser, getStartScreenForUser, isDigitalMarketi
 import { getPendingCounts } from '@/lib/pending';
 import { NO_PENDING } from '@/lib/pending-shared';
 import { buttonVariants } from '@/components/ui/button';
-import { brandSwitchAllowed, getBrandView, getCategoryChips, getHeroBannerSlides, getViewer, listCatalogue, type HeroSlide, type Viewer } from '@/lib/catalogue';
+import { brandSwitchAllowed, getBrandView, getCategoryChips, getHeroBannerSlides, getViewer, listCatalogueInStock, type HeroSlide, type Viewer } from '@/lib/catalogue';
 import { BRAND_SWITCH_ITEMS, BRAND_VIEW_LABEL, categoryHref, type BrandView } from '@/lib/catalogue-shared';
 import { BrandLockBadge } from '@/components/brand-lock-badge';
 import { BrandSwitcher } from '@/components/brand-switcher';
@@ -86,12 +86,12 @@ function greeting(): string {
 }
 
 /**
- * New stock for the Home strip. All brands, so a new piece is never hidden by the remembered brand; an open customer visit keeps
- * the catalogue chosen for it. Prices follow the viewer exactly as in the catalogue (listCatalogue).
+ * New in-stock products for the Home strip. All brands, so a new piece is never hidden by the remembered brand; an open customer
+ * visit keeps the catalogue chosen for it. Fully out-of-stock products are excluded (partial-OOS stay); prices follow the viewer.
  */
 async function latestStock(viewer: Viewer) {
   const view: BrandView = viewer.customer ? await getBrandView() : 'BOTH';
-  const { cards } = await listCatalogue(viewer, { view, limit: 8, sort: 'newest' });
+  const cards = await listCatalogueInStock(viewer, { view, limit: 8, sort: 'newest' });
   return { cards, view };
 }
 

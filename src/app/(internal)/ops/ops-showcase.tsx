@@ -1,5 +1,5 @@
 import { HomeHero } from '@/components/home-hero';
-import { getHeroBannerSlides, getViewer, listCatalogue } from '@/lib/catalogue';
+import { getHeroBannerSlides, getViewer, listCatalogueInStock } from '@/lib/catalogue';
 import { assertPriceFree } from '@/lib/price-guard';
 import { RecentStrip } from '../(home)/recent-strip';
 
@@ -12,7 +12,7 @@ export async function OpsShowcase() {
   const viewer = await getViewer();
   if (!viewer) return null;
   const free = { ...viewer, priced: false, priceMode: null };
-  const [hero, { cards }] = await Promise.all([getHeroBannerSlides('BOTH'), listCatalogue(free, { view: 'BOTH', limit: 8, sort: 'newest' })]);
+  const [hero, cards] = await Promise.all([getHeroBannerSlides('BOTH'), listCatalogueInStock(free, { view: 'BOTH', limit: 8, sort: 'newest' })]);
   assertPriceFree(cards, 'ops home');
   return (
     <>

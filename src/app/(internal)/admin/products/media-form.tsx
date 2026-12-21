@@ -7,6 +7,7 @@ import { Plus } from 'lucide-react';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { showFlash } from '@/components/flash';
 import { refreshPendingCounts } from '@/components/pending-count';
+import type { CompareVariant } from '@/components/products/product-photo-editor';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { Checkbox, Field, Input } from '@/components/ui/form';
@@ -71,6 +72,11 @@ export function MediaForm({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const uploaded = useRef<string[]>([]);
+  // Ref maps keep live session object URLs for sibling-colour comparison with zero form re-renders.
+  const sessionPreviews = useRef<Record<string, string>>({});
+  const pendingHeroUrls = useRef<Record<string, string>>({});
+  const variantsRef = useRef(variants);
+  variantsRef.current = variants;
   const formRef = useRef<HTMLFormElement>(null);
   const next = mode === 'confirm' ? nextStep(approval) : null;
 
@@ -160,6 +166,40 @@ export function MediaForm({
   const onUploaded = useCallback((path: string) => {
     uploaded.current.push(path);
   }, []);
+  const onPreviewUrl = useCallback((path: string, url: string) => {
+    sessionPreviews.current[path] = url;
+  }, []);
+  const onPendingHeroUrl = useCallback((id: string, url: string | null) => {
+    if (url) pendingHeroUrls.current[id] = url;
+    else delete pendingHeroUrls.current[id];
+  }, []);
+  const getCompareVariants = useCallback(
+    (excludeId: string): CompareVariant[] => {
+      const colours = getValues('colours') ?? {};
+      const list = variantsRef.current;
+      const siblings: Array<CompareVariant & { hero: boolean }> = [];
+      for (let i = 0; i < list.length; i++) {
+        const v = list[i];
+        if (v.id === excludeId) continue;
+        const c = colours[v.id];
+        const firstPath = (c?.images ?? v.images)?.[0];
+        const previewUrl =
+          (firstPath ? (sessionPreviews.current[firstPath] ?? signedUrls[firstPath]) : undefined) ??
+          pendingHeroUrls.current[v.id];
+        if (!previewUrl) continue;
+        siblings.push({
+          id: v.id,
+          label: (c?.color_name ?? v.color_name)?.trim() || v.variant_sku?.trim() || `Colour ${i + 1}`,
+          colorHex: (c?.color_hex ?? v.color_hex) || null,
+          previewUrl,
+          hero: !!(c?.is_hero ?? v.is_hero),
+        });
+      }
+      siblings.sort((a, b) => Number(b.hero) - Number(a.hero));
+      return siblings.map(({ id, label, colorHex, previewUrl }) => ({ id, label, colorHex, previewUrl }));
+    },
+    [getValues, signedUrls],
+  );
 
   return (
     <FormProvider {...form}>
@@ -183,7 +223,21 @@ export function MediaForm({
             {variants.length === 0 ? <Alert>This product has no colours yet. Add one below.</Alert> : null}
             <div className="divide-y divide-line empty:hidden">
               {variants.map((v, i) => (
-                <SavedColour key={v.id} id={v.id} index={i} sku={skuCode} variantSku={v.variant_sku} hidden={v.is_active === false} signedUrls={signedUrls} watermark={watermark} onHero={setHero} onUploaded={onUploaded} />
+                <SavedColour
+                  key={v.id}
+                  id={v.id}
+                  index={i}
+                  sku={skuCode}
+                  variantSku={v.variant_sku}
+                  hidden={v.is_active === false}
+                  signedUrls={signedUrls}
+                  watermark={watermark}
+                  onHero={setHero}
+                  onUploaded={onUploaded}
+                  onPreviewUrl={onPreviewUrl}
+                  onPendingHeroUrl={onPendingHeroUrl}
+                  getCompareVariants={getCompareVariants}
+                />
               ))}
             </div>
             <AddColour productId={productId} skuCode={skuCode} />
@@ -220,9 +274,12 @@ const SavedColour = memo(function SavedColour({
   watermark: boolean;
   onHero: (prefix: string) => void;
   onUploaded: (path: string) => void;
+  onPreviewUrl: (path: string, url: string) => void;
+  onPendingHeroUrl: (id: string, url: string | null) => void;
+  getCompareVariants: (excludeId: string) => CompareVariant[];
 }) {
   const [fixed] = useState(() => ({ sku, variantSku }));
-  return <ColourCard prefix={`colours.${id}`} fixed={fixed} hiddenColour={hidden} {...card} />;
+  return <ColourCard prefix={`colours.${id}`} compareKey={id} fixed={fixed} hiddenColour={hidden} {...card} />;
 });
 
 function SaveBar({
