@@ -13,16 +13,20 @@ import { Alert } from '@/components/ui/card';
  * Brings out the faint watermark of a leaked screenshot (a dealer's or a staff member's). Everything happens on a canvas in this browser: the file is
  * never sent or stored, and it is dropped when the sheet closes. Keep it that way (no fetch, no upload, no storage).
  */
-export function ScreenshotInspector() {
-  const [open, setOpen] = useState(false);
+export function ScreenshotInspector({ open: controlled, onClose }: { /** Opened from elsewhere (the Security tools menu): no button of its own. */ open?: boolean; onClose?: () => void } = {}) {
+  const [own, setOwn] = useState(false);
+  const open = controlled ?? own;
+  const close = () => (onClose ? onClose() : setOwn(false));
   const footer = useFooterSlot();
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
-        <ScanSearch aria-hidden /> Inspect screenshot
-      </Button>
-      <Sheet open={open} onClose={() => setOpen(false)} title="Inspect screenshot" note="Runs on this device. The picture is not uploaded or saved." focusField={false} footer={footer.slot} className="max-h-[92dvh] lg:w-[min(52rem,92vw)]">
-        <Inspector footerEl={footer.el} onClose={() => setOpen(false)} />
+      {controlled === undefined ? (
+        <Button variant="outline" onClick={() => setOwn(true)}>
+          <ScanSearch aria-hidden /> Inspect screenshot
+        </Button>
+      ) : null}
+      <Sheet open={open} onClose={close} title="Inspect screenshot" note="Runs on this device. The picture is not uploaded or saved." focusField={false} footer={footer.slot} className="max-h-[92dvh] lg:w-[min(52rem,92vw)]">
+        <Inspector footerEl={footer.el} onClose={close} />
       </Sheet>
     </>
   );

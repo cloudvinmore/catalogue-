@@ -25,16 +25,20 @@ export function SettingsGroup({ title, id, children, className }: { title?: stri
 const ROW =
   'flex min-h-14 w-full items-center gap-3.5 px-4 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary';
 
-function RowBody({ icon, label, value, badge, chevron, tone }: { icon?: React.ReactNode; label: string; value?: React.ReactNode; badge?: React.ReactNode; chevron: boolean; tone: 'default' | 'danger' }) {
+type Tone = 'default' | 'danger' | 'primary';
+const ICON_TONE: Record<Tone, string> = { default: 'bg-tint text-ink-2', danger: 'bg-danger/10 text-danger', primary: 'bg-primary/10 text-primary' };
+const LABEL_TONE: Record<Tone, string> = { default: 'text-ink', danger: 'text-danger', primary: 'text-primary' };
+
+function RowBody({ icon, label, value, badge, chevron, tone }: { icon?: React.ReactNode; label: string; value?: React.ReactNode; badge?: React.ReactNode; chevron: boolean; tone: Tone }) {
   return (
     <>
       {icon ? (
-        <span aria-hidden className={cn('flex size-9 shrink-0 items-center justify-center rounded-field [&_svg]:size-[18px] [&_svg]:stroke-[1.7]', tone === 'danger' ? 'bg-danger/10 text-danger' : 'bg-tint text-ink-2')}>
+        <span aria-hidden className={cn('flex size-9 shrink-0 items-center justify-center rounded-field [&_svg]:size-[18px] [&_svg]:stroke-[1.7]', ICON_TONE[tone])}>
           {icon}
         </span>
       ) : null}
       <span className="min-w-0 flex-1">
-        <span className={cn('block text-[15px] leading-snug font-semibold', tone === 'danger' ? 'text-danger' : 'text-ink')}>{label}</span>
+        <span className={cn('block text-[15px] leading-snug font-semibold', LABEL_TONE[tone])}>{label}</span>
         {value ? <span className="mt-0.5 block line-clamp-2 text-[13px] leading-snug text-muted">{value}</span> : null}
       </span>
       {badge}
@@ -50,7 +54,10 @@ type RowProps = {
   value?: React.ReactNode;
   /** A trailing pill (a count, "New"). */
   badge?: React.ReactNode;
-  tone?: 'default' | 'danger';
+  /** `primary` marks the one main action of a group (Approve dealer); `danger` a destructive one. */
+  tone?: Tone;
+  /** A button row that is waiting on something (a save in flight). */
+  disabled?: boolean;
   className?: string;
 } & (
   | { href: string; prefetch?: boolean; onClick?: undefined; submit?: undefined }
@@ -62,8 +69,16 @@ type RowProps = {
  * One row. With `href` it is a link, with `onClick` a button that opens something (marked as opening a dialog), with `submit` the
  * submit button of the form around it (Sign out). The chevron says "there is more behind this"; a submit row has none.
  */
-export function SettingsRow({ icon, label, value, badge, tone = 'default', className, ...rest }: RowProps & Pick<React.ComponentProps<'button'>, 'aria-haspopup' | 'aria-expanded'>) {
-  const cls = cn(ROW, 'press hover:bg-tint/55', className);
+export function SettingsRow({ icon, label, value, badge, tone = 'default', disabled, className, ...rest }: RowProps & Pick<React.ComponentProps<'button'>, 'aria-haspopup' | 'aria-expanded'>) {
+  const cls = cn(ROW, 'press hover:bg-tint/55 disabled:pointer-events-none disabled:opacity-55', className);
+  if (rest.href !== undefined && /^https?:\/\//.test(rest.href)) {
+    // Another site (WhatsApp): a plain anchor in a new tab, never the app router.
+    return (
+      <a href={rest.href} target="_blank" rel="noreferrer" className={cls}>
+        <RowBody icon={icon} label={label} value={value} badge={badge} chevron tone={tone} />
+      </a>
+    );
+  }
   if (rest.href !== undefined) {
     return (
       <Link href={rest.href} prefetch={rest.prefetch} className={cls}>
@@ -79,7 +94,7 @@ export function SettingsRow({ icon, label, value, badge, tone = 'default', class
     );
   }
   return (
-    <button type="button" onClick={rest.onClick} aria-haspopup={rest['aria-haspopup'] ?? 'dialog'} aria-expanded={rest['aria-expanded']} className={cls}>
+    <button type="button" disabled={disabled} onClick={rest.onClick} aria-haspopup={rest['aria-haspopup'] ?? 'dialog'} aria-expanded={rest['aria-expanded']} className={cls}>
       <RowBody icon={icon} label={label} value={value} badge={badge} chevron tone={tone} />
     </button>
   );

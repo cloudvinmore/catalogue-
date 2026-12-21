@@ -13,16 +13,20 @@ import { traceRefCode } from './actions';
  * Reads the "Ref · XXXXXX-YYYY" off a photo of a screen back to the login it was shown to and the product. The owner's search covers
  * dealer logins and every staff login (switched off or retired included); anyone else who opens it traces dealers only.
  */
-export function TraceRefCode({ owner = false }: { owner?: boolean }) {
-  const [open, setOpen] = useState(false);
+export function TraceRefCode({ owner = false, open: controlled, onClose }: { owner?: boolean; /** Opened from elsewhere (the Security tools menu): no button of its own. */ open?: boolean; onClose?: () => void }) {
+  const [own, setOwn] = useState(false);
+  const open = controlled ?? own;
+  const close = () => (onClose ? onClose() : setOwn(false));
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
-        <SearchCheck aria-hidden /> Trace ref code
-      </Button>
+      {controlled === undefined ? (
+        <Button variant="outline" onClick={() => setOwn(true)}>
+          <SearchCheck aria-hidden /> Trace ref code
+        </Button>
+      ) : null}
       <Sheet
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={close}
         title="Trace ref code"
         note={
           owner

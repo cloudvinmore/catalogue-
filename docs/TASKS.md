@@ -1109,3 +1109,12 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] `OwnPasswordForm inDialog`, `PasskeyManager embedded`, `NotificationsRow`, `InstallRow` (`useInstallState` extracted from `InstallAppButton`) are dialog content; `DeviceAppCard`, `NotificationsCard` and the staff `OwnPasswordForm modal` are gone.
 - [x] `/dealer/account`: firm header + info rows, Password / Notifications (while complaints are open) / Agreement & terms / Install rows, Sign out row.
 - [ ] Not verified in a browser: visual pass at 375 / 768 / 1280px as the owner, a manager, a salesperson, a Team login and a dealer (rows 56px, dialogs pin their footer, no horizontal overflow, `/account#company` lands on the group, a manager's page source holds no company or bank text).
+
+## /admin/dealers directory + Manage dialog (2026-12-21, UI only: no SQL, no new dependency, no server-action change)
+- [x] Header "Dealer accounts" with a count line, `Invite dealer` as the one primary button, `Security tools` menu (Trace ref code, Inspect screenshot; same sheets, now controlled through `open` / `onClose`).
+- [x] Toolbar: status pills with counts, search (firm, Partner ID, contact, mobile), `Unassigned N` chip while a live firm has no salesperson; "Needs your attention" card for waiting team logins and seat requests only when there are some; blocked sign-ins in a closed disclosure only when there are some.
+- [x] Rows: one grouped card, no six-button footer, no raw device text; Pending rows keep a one-tap Approve.
+- [x] `DealerManageDialog` (`size="lg"`): header with Call / WhatsApp, Access & assignment, Device & security, team and enquiries disclosures, Account status. Sub-dialogs stack over it; optimistic patches show in both.
+- [x] `SettingsRow`: `tone="primary"`, `disabled`, external href.
+- [x] `npm run typecheck` and `npm run lint` exit 0 (see the build line below).
+- [ ] Not verified in a browser: sign in as the owner on Cloud and check every status (Pending, Active, Suspended, Revoked), Approve / Reject / Prices / Salesperson / New phone / Reset device / Suspend / Resume / Revoke, seat requests, team approvals, Trace ref code, Inspect screenshot and Invite dealer at 375 / 768 / 1280px (no horizontal overflow, 44px targets, no device hash on a row).

@@ -6,8 +6,7 @@ import { createClient } from '@/lib/supabase/server';
 import { Alert } from '@/components/ui/card';
 import type { DealerEnquiryRow, DealerOverview } from '@/lib/dealer/shared';
 import { DealersView } from './dealers-view';
-import { ScreenshotInspector } from './screenshot-inspector';
-import { TraceRefCode } from './trace-ref';
+import { SecurityTools } from './security-tools';
 
 export const metadata: Metadata = { title: 'Dealers' };
 
@@ -47,33 +46,22 @@ export default async function DealersPage() {
     }
   }
 
-  const intro = (
-    <div className="min-w-0 flex-1 basis-64">
-      <h1 className="page-title">Dealers</h1>
-      <p className="mt-1.5 text-sm text-pretty text-muted">Each dealer signs in on one registered phone. Approve a registration to choose what they may see.</p>
-    </div>
-  );
-  const tools = (
-    <>
-      <TraceRefCode owner={profile.role === 'super_admin'} />
-      <ScreenshotInspector />
-    </>
-  );
+  const tools = <SecurityTools owner={profile.role === 'super_admin'} />;
 
   return (
     <div className="flex flex-col gap-4">
       {error ? (
         <>
           <div className="flex flex-wrap items-start justify-between gap-3">
-            {intro}
-            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap [&>button]:max-sm:w-full">{tools}</div>
+            <h1 className="page-title">Dealer accounts</h1>
+            {tools}
           </div>
-        <Alert tone="error">
-          Dealers could not be loaded. If this is the first time, run supabase/migrations/030_dealer_onboarding.sql and then 031_dealer_pricing_catalogue_team.sql in the Supabase SQL Editor, then reload.
-        </Alert>
+          <Alert tone="error">
+            Dealers could not be loaded. If this is the first time, run supabase/migrations/030_dealer_onboarding.sql and then 031_dealer_pricing_catalogue_team.sql in the Supabase SQL Editor, then reload.
+          </Alert>
         </>
       ) : (
-        <DealersView overview={data as DealerOverview} enquiries={enquiries} isOwner={profile.role === 'super_admin'} intro={intro} tools={tools} />
+        <DealersView overview={data as DealerOverview} enquiries={enquiries} isOwner={profile.role === 'super_admin'} tools={tools} />
       )}
     </div>
   );
