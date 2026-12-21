@@ -266,7 +266,7 @@ before any SQL/RLS change. New screens: frontend-design while building, then web
 
 ## Installable apps (PWA): Team, Partner and Admin manifests
 - An installed app has no address bar, so the owner could never type the unlisted `/owner/login` into the staff app. Separate manifests fix it:
-  **staff** `src/app/manifest.webmanifest/route.ts` -> `/manifest.webmanifest` (`id`/`start_url` `/`, `"INDFURN Staff"`, `theme_color` and `background_color` `#F4F1EB` (all four manifests use the canvas, so the phone's status and navigation bars blend in; see Look and feel), emerald `team-*` icons, linked by the root layout on every page) and
+  **staff** `src/app/manifest.webmanifest/route.ts` -> `/manifest.webmanifest` (`id`/`start_url` `/`, `"INDFURN Team"`, `theme_color` and `background_color` `#F4F1EB` (all four manifests use the canvas, so the phone's status and navigation bars blend in; see Look and feel), emerald `team-*` icons, linked by the root layout on every page) and
   **owner** `src/app/owner/manifest.webmanifest/route.ts` (`id` `/owner`, `start_url` `/owner/login`, `"INDFURN Admin"`, `theme_color` / `background_color` `#F4F1EB`, matte-black `admin-*` icons, `X-Robots-Tag: noindex`,
   `Cache-Control: private, no-store`), linked ONLY by `src/app/owner/login/layout.tsx`, which also swaps in the admin icons and the iOS title. The staff manifest,
   `/login` and every staff screen never name `/owner/*` or `admin-*` (smoke checks the HTML). Never on a paired shared tablet (see Single-device lock). A signed-in owner opening the owner app goes straight to Home (`/`), whose Admin console card opens `/admin/*`.
@@ -529,7 +529,7 @@ before any SQL/RLS change. New screens: frontend-design while building, then web
 - **My assigned pickups**: `ops_my_assigned_pickups()` (open PICKUP tasks assigned to the caller: ticket, firm, place, phone, item, vehicle; no code, no amount) is listed above the scanner on `/pickup` and on Team Home (`components/ops/assigned-pickups.tsx`).
 - **Dropped connections**: a client transition that awaits a server action or an upload wraps it in `runSafeAction` (`lib/net-action.ts`), or the throw reaches the error boundary and wipes what was typed. It never retries.
 - **Error pages**: `ErrorPanel`'s "Back to Home" is the home of the app being used; `/dealer`, the dealer door, `/owner/login` and `/ops` have their own `error.tsx`.
-- Installed app names: staff **INDFURN Staff**, Team **INDFURN Team** (manifest `id`s unchanged). The `/account` install card reads "Install INDFURN Staff app"; `STATIC_CACHE` is `indfurn-static-v6` (2026-12-21 name pass).
+- Installed app names: staff **INDFURN Team**, Team **INDFURN Team** (manifest `id`s unchanged; note both share `team-*` icons). The `/account` install card reads "Install INDFURN Team app"; `STATIC_CACHE` is `indfurn-static-v6` (2026-12-21 name pass).
 - SQL order: run 050 after 049, and again after re-running 033, 036, 046, 047 or 049. Run it on Cloud and deploy the matching code straight afterwards: older dealer screens select `pickup_token`.
 
 ## Sales own-only scope (Migration 048)

@@ -121,7 +121,7 @@ export function DevicesView({ mode, personalCount, tablets, events }: { mode: De
           )}
 
           <p className="text-sm text-pretty text-ink-2">
-            On the tablet, open <code className="font-semibold">/login</code> (not <code className="font-semibold">/owner/login</code>), install the INDFURN Staff app, then enter this code.
+            On the tablet, open <code className="font-semibold">/login</code> (not <code className="font-semibold">/owner/login</code>), install the INDFURN Team app, then enter this code.
           </p>
 
           <form

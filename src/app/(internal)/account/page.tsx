@@ -76,7 +76,7 @@ export default async function AccountPage() {
         </SettingsDialogRow>
         <PasskeyRow userId={profile.id} items={(data ?? []) as PasskeyItem[]} remove={removePasskey} />
         <NotificationsRow userId={profile.id} scope={alertScope(profile)} />
-        {canInstall ? <InstallRow appName="INDFURN Staff app" /> : null}
+        {canInstall ? <InstallRow appName="INDFURN Team app" /> : null}
       </SettingsGroup>
 
       {owner ? <CompanyRules /> : null}
