@@ -14,11 +14,13 @@ import { BrandSwitcher } from '@/components/brand-switcher';
 import { BrandThemeSync } from '@/components/brand-theme-sync';
 import { CatalogueChooser, type ChooserPreview } from '@/components/catalogue-chooser';
 import { CatalogueGrid } from '@/components/catalogue-grid';
+import { CatalogueFilterSheet } from '@/components/catalogue-filter-sheet';
 import { CategoryChipRow } from '@/components/category-chips';
 import { LetterJumpStrip } from '@/components/letter-jump-strip';
 import { PillLinks } from '@/components/pill-links';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
 import { buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
 
 export const metadata: Metadata = { title: 'Catalogue' };
@@ -149,25 +151,51 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
       ) : choosing ? (
         <CatalogueChooser current={view} previews={previews} />
       ) : (
-        <div className="flex flex-col gap-2">
+        <div className="hidden flex-col gap-2 md:flex">
           <BrandSwitcher current={listView} items={BRAND_SWITCH_ITEMS.map((v) => ({ view: v.view, label: BRAND_VIEW_LABEL[v.view], href: href({ brand: v.view, letter: undefined, show: undefined }), dot: v.dot }))} />
           <BrandNote view={listView} />
         </div>
       )}
 
+      {/* Phones: Filter button (brand, order) + removable pills for what is active, then the one-tap category chips. */}
+      {choosing ? null : (
+        <div className="flex flex-wrap items-center gap-2 md:hidden">
+          <CatalogueFilterSheet
+            brands={locked ? null : BRAND_SWITCH_ITEMS.map((v) => ({ view: v.view, label: BRAND_VIEW_LABEL[v.view] }))}
+            brand={listView}
+            sort={sort === 'name' ? 'name' : 'newest'}
+            q={q}
+            cat={cat}
+            activeCount={(!locked && listView !== 'BOTH' ? 1 : 0) + (sort === 'name' ? 1 : 0)}
+          />
+          {!locked && listView !== 'BOTH' ? (
+            <Link href={href({ brand: 'BOTH', letter: undefined, show: undefined })} className="hit-44 inline-flex h-11 items-center gap-1.5 rounded-full border border-line-strong bg-surface pr-3 pl-4 text-xs font-medium" translate="no">
+              {BRAND_VIEW_LABEL[listView]} <X className="size-3.5" strokeWidth={1.5} aria-label="Clear brand" />
+            </Link>
+          ) : null}
+          {sort === 'name' ? (
+            <Link href={href({ sort: 'newest', letter: undefined, show: undefined })} className="hit-44 inline-flex h-11 items-center gap-1.5 rounded-full border border-line-strong bg-surface pr-3 pl-4 text-xs font-medium">
+              A–Z <X className="size-3.5" strokeWidth={1.5} aria-label="Clear order" />
+            </Link>
+          ) : null}
+        </div>
+      )}
+
       {categories.length ? <CategoryChipRow categories={categories} active={cat} brand={split && sp.brand ? view : undefined} sort={sort === 'name' ? 'name' : undefined} /> : null}
 
-      <div className="flex flex-col gap-3">
-        <PillLinks
-          variant="segmented"
-          label="Order of products"
-          layoutId="catalogue-sort"
-          current={sort}
-          items={[
-            { key: 'newest', label: 'Recent', href: href({ sort: 'newest', letter: undefined, show: undefined }) },
-            { key: 'name', label: 'A–Z', href: href({ sort: 'name', show: undefined }) },
-          ]}
-        />
+      <div className={cn('flex flex-col gap-3', !showLetterStrip && 'max-md:hidden')}>
+        <div className="hidden md:block">
+          <PillLinks
+            variant="segmented"
+            label="Order of products"
+            layoutId="catalogue-sort"
+            current={sort}
+            items={[
+              { key: 'newest', label: 'Recent', href: href({ sort: 'newest', letter: undefined, show: undefined }) },
+              { key: 'name', label: 'A–Z', href: href({ sort: 'name', show: undefined }) },
+            ]}
+          />
+        </div>
         {showLetterStrip ? (
           <LetterJumpStrip
             layoutId="catalogue-letter"

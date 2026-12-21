@@ -19,6 +19,8 @@ type Props = {
   product: { id: string; sku_code: string; name: string; variants: { id: string; variant_sku: string; color_name: string; image: string | null }[] };
   initialSku: string | null;
   outOfStockVariantIds?: readonly string[];
+  /** The whole product is out of stock. */
+  soldOut?: boolean;
   sender: EnquirySender;
   salespersonPhone: string | null;
   /** A team login's enquiry goes to its own firm's owner. */
@@ -29,7 +31,7 @@ type Props = {
 const ADDED_MS = 900;
 
 /** Product page actions: Add to cart (then its quantity, in place), Enquire on WhatsApp, Share photo, Call salesperson. Price-free. */
-export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [], sender, salespersonPhone, toOwner }: Props) {
+export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [], soldOut = false, sender, salespersonPhone, toOwner }: Props) {
   const params = useSearchParams();
   const sku = (params.get('color') ?? initialSku ?? '').toUpperCase();
   const oosSet = new Set(outOfStockVariantIds.map((id) => id.trim().toLowerCase()));
@@ -38,6 +40,8 @@ export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [],
     product.variants.find((v) => !oosSet.has(v.id.toLowerCase())) ??
     product.variants[0] ??
     null;
+  // Out of stock (whole product or this colour): viewing stays open, cart and enquiries are closed.
+  const blocked = soldOut || (variant ? oosSet.has(variant.id.toLowerCase()) : false);
   const lines = useCartLines();
   const key = lineKey({ productId: product.id, variantId: variant?.id ?? null });
   const inCart = lines.find((l) => lineKey(l) === key) ?? null;
@@ -72,9 +76,10 @@ export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [],
     loadPhotos: async () => (image ? [await photoFile(image, variant?.variant_sku ?? product.sku_code)] : []),
     toFiles: (files) => files,
   });
-  const canSharePhoto = photo.supported && image !== null;
+  const canSharePhoto = !blocked && photo.supported && image !== null;
 
   const add = () => {
+    if (blocked) return;
     setError(null);
     if (!addToEnquiry(line())) {
       setError('Your cart is full (20 products). Send it first.');
@@ -85,6 +90,7 @@ export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [],
     timer.current = window.setTimeout(() => setAdded(null), ADDED_MS);
   };
   const send = () => {
+    if (blocked) return;
     setError(null);
     start(async () => {
       const sent = await runSafeAction(() => logAndOpenWhatsApp([line()], sender));
@@ -94,7 +100,7 @@ export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [],
 
   return (
     <div className="flex w-full flex-col gap-3">
-      <div className="min-h-12">
+      {blocked ? null : <div className="min-h-12">
         {inCart && !flashing ? (
           <div className="fade-in flex flex-wrap items-center gap-2">
             <QtyStepper qty={inCart.qty} name={product.name} onChange={(n) => setCartQty(key, n)} onRemove={() => removeCartLine(key)} plusRef={plus} />
@@ -106,15 +112,17 @@ export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [],
             {flashing ? 'Added' : 'Add to cart'}
           </Button>
         )}
-      </div>
+      </div>}
       <p role="status" className="sr-only">
         {flashing ? 'Added to cart' : ''}
       </p>
 
       <div className="flex flex-wrap gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
-        <Button size="lg" variant="outline" onClick={send} disabled={pending} className="basis-full sm:basis-auto">
-          <MessageCircle aria-hidden /> {pending ? 'Sending…' : 'Enquire on WhatsApp'}
-        </Button>
+        {blocked ? null : (
+          <Button size="lg" variant="outline" onClick={send} disabled={pending} className="basis-full sm:basis-auto">
+            <MessageCircle aria-hidden /> {pending ? 'Sending…' : 'Enquire on WhatsApp'}
+          </Button>
+        )}
         {canSharePhoto ? (
           <Button size="lg" variant="outline" onClick={() => void photo.share()} disabled={photo.busy} className="px-3 sm:px-7">
             <Share2 aria-hidden /> {photo.busy ? 'Preparing…' : photo.needsTap ? 'Share now' : 'Share photo'}

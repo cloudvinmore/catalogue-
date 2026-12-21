@@ -376,3 +376,15 @@ Used by `/admin/products` in A to Z mode with 15 or more rows (short filtered li
 - **Stepper**: one track behind the dots (rail `line-strong`, `primary` fill growing to the last reached stage); the current dot breathes (`breathe` keyframes, off under reduced motion). Below 420px only the current stage is named ("Step 3 of 5").
 - **Urgent strip and queue pill**: `danger/8` tint with `danger` border, ink text, `danger` only on the icon; the queue pill is `bg-danger text-on-primary`, 11px. High priority rows get a 4px `danger` left edge.
 - **Dealer top-bar Complaints icon**: 44px round, `CountBadge`, a breathing `primary` ring while something waits; sits beside the avatar (checked 375px).
+
+
+## Out of stock, swatches and mobile filters (2026-12-21, minimalist pass)
+- Blur (4.5px, 36%/52% scrim) lives on catalogue tiles only. Detail photo and lightbox stay sharp; status is a quiet display-face line, never over the furniture. No pill, no red dot, no pulse anywhere.
+- Out-of-stock mark: Cormorant Garamond bold tracked capitals between two hairlines.
+- Colour picker: pure 44px circles, one header line with the active name once; selected = lift + concentric ring + soft shadow; out of stock = fine crimson ring, true fill, never struck.
+- Settings rows: 1.5-stroke line icons, no filled tiles, hairline separators.
+- Mobile catalogue: Filter button (count) + removable pills, category chips stay one tap; Apply / Reset in a bottom sheet.
+
+
+## BrandBadge (2026-12-21)
+Dot-free, compact pill in the brand's own muted tint: fill = `--brand-*` 12% into `--surface`, hairline = brand 32%, label = brand 72% into `--ink` (VESLA terracotta, Wonderwud forest, General stone), `backdrop-blur-sm`, `z-20` on tiles. The catalogue brand switcher has no dot either.

@@ -45,8 +45,8 @@ export function ProductCard({
       )}
     >
       <div className="@container relative">
-        {/* Out-of-stock products restock within 2-6 days: shortlist stays enabled for advance quotes. */}
-        {!shortlist ? null : (
+        {/* Out of stock: viewing stays open, shortlisting does not. */}
+        {!shortlist || soldOut ? null : (
           <ShortlistToggle
             variant="card"
             item={{ id: card.id, sku_code: card.sku_code, name: card.name, brand: card.brand, heroUrl: card.heroUrl }}
@@ -73,7 +73,7 @@ export function ProductCard({
                 <ImageOff className="size-6" strokeWidth={1.5} aria-label="No photo yet" />
               </span>
             )}
-            {/* Full-product out of stock: dark blur veil over the whole photo + dead-center plaque; corner chrome stays crisp at z-20. */}
+            {/* Full-product out of stock: light blur veil + hairline mark (tiles only); corner chrome stays crisp at z-20. */}
             {soldOut ? <OutOfStockCardOverlay size="compact" /> : null}
             {/* Everyone but the owner: keep watermark, BrandBadge, and RefTag crisp at z-20 above the veil. */}
             {card.ref ? <PhotoMark className="z-20" /> : null}

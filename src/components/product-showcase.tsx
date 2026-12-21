@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode } from 'react';
 import Link from '@/components/app-link';
-import { Check, ImageOff, Palette, Pencil } from 'lucide-react';
+import { ImageOff, Palette, Pencil } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { DealerPriceFigure, type DealerPriceNote } from '@/components/dealer/dealer-price';
 import { AddToQuote, type QuoteTarget } from '@/components/add-to-quote';
@@ -10,8 +10,9 @@ import { EASE_ARCH, GLIDE } from '@/components/motion/presets';
 import {
   COLOUR_OUT_OF_STOCK_NOTE,
   COLOUR_OUT_OF_STOCK_NOTE_PRESENT,
+  COLOUR_OUT_OF_STOCK_TITLE,
+  COLOUR_OUT_OF_STOCK_TITLE_PRESENT,
   OUT_OF_STOCK_NOTE,
-  OutOfStockCardOverlay,
   OutOfStockNotice,
 } from '@/components/out-of-stock-mark';
 import { ProductLightbox } from '@/components/product-lightbox';
@@ -104,19 +105,7 @@ export function ProductShowcase({
   const partialOos = activeOos && !allColoursOos && inStockCount > 0;
   const pillLabel = partialOos ? COLOUR_OUT_OF_STOCK : OUT_OF_STOCK;
 
-  // The colour header says plainly how many finishes exist and how many can be had now.
   const colourTotal = product.variants.length;
-  const colourHeading = colourTotal === 1 ? 'Colour' : allColoursOos ? 'Colours' : 'Colours available';
-  const colourCount =
-    colourTotal === 1
-      ? allColoursOos
-        ? 'Out of stock'
-        : 'In stock'
-      : allColoursOos
-        ? 'All out of stock'
-        : inStockCount === colourTotal
-          ? `${colourTotal} in stock`
-          : `${inStockCount} of ${colourTotal} in stock`;
 
   function pick(i: number) {
     setIndex(i);
@@ -164,7 +153,7 @@ export function ProductShowcase({
               <OutOfStockNotice note={presenting ? null : (outOfStockNote ?? OUT_OF_STOCK_NOTE)} className="mt-1 self-start" />
             ) : partialOos ? (
               <OutOfStockNotice
-                title="This colour is currently out of stock"
+                title={presenting ? COLOUR_OUT_OF_STOCK_TITLE_PRESENT : COLOUR_OUT_OF_STOCK_TITLE}
                 note={presenting ? COLOUR_OUT_OF_STOCK_NOTE_PRESENT : (colourOutOfStockNote ?? COLOUR_OUT_OF_STOCK_NOTE)}
                 className="mt-1 self-start"
               />
@@ -174,105 +163,49 @@ export function ProductShowcase({
           {active?.price ? <PriceBlock key={active.id} price={active.price} gstRate={product.gst_rate} note={priceNote} staffRef={priceRef} /> : null}
 
           {product.variants.length > 0 ? (
-            <div className="flex flex-col gap-3.5">
-              <div className="flex flex-col gap-1.5">
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-                  <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink">
-                    <Palette className="size-4 text-muted" strokeWidth={1.75} aria-hidden />
-                    {colourHeading}
-                  </span>
-                  <span
-                    className={cn(
-                      'inline-flex items-center rounded-full px-2.5 py-1 text-xs leading-none font-semibold tabular-nums',
-                      allColoursOos ? 'bg-danger/10 text-danger' : 'bg-tint text-ink-2 ring-1 ring-line',
-                    )}
-                  >
-                    {colourCount}
-                  </span>
-                </div>
-                {/* What is on screen, said in words: name and live status of the picked colour. */}
-                <p aria-live="polite" className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
-                  <span aria-hidden className="size-3.5 shrink-0 rounded-full ring-1 ring-ink/20" style={{ background: active?.color_hex ?? 'var(--tint)' }} />
-                  Selected:{' '}
-                  <span key={active?.id} className="fade-in inline-block font-semibold text-ink">
+            <div className="flex flex-col gap-3">
+              {/* One header line: the active colour's name once, and the quiet availability on the right. */}
+              <div className="flex items-center justify-between gap-3">
+                <p aria-live="polite" className="flex min-w-0 items-center gap-2 text-sm text-muted">
+                  <Palette className="size-4 shrink-0" strokeWidth={1.5} aria-hidden />
+                  <span className="shrink-0">Colour</span>
+                  <span key={active?.id} className="fade-in min-w-0 truncate font-semibold text-ink">
                     {active?.color_name}
                   </span>
-                  <span aria-hidden> · </span>
-                  <span className={cn('font-semibold', activeOos ? 'text-danger' : 'text-ok')}>{activeOos ? 'Out of stock' : 'In stock'}</span>
+                </p>
+                <p className={cn('shrink-0 text-xs font-medium tabular-nums', activeOos ? 'text-danger' : 'text-muted')}>
+                  {activeOos ? 'Out of stock' : colourTotal > 1 ? `${inStockCount} of ${colourTotal} available` : null}
                 </p>
               </div>
-              <div role="radiogroup" aria-label="Colours" className="-m-1 grid grid-cols-2 gap-2 p-1 sm:grid-cols-3 md:grid-cols-2 xl:grid-cols-3">
+              {/* Pure circles: the true colour, always. The selected one is lifted and framed; an out-of-stock one carries a fine crimson ring. */}
+              <div role="radiogroup" aria-label="Colours" className="-m-1 flex flex-wrap gap-x-1 gap-y-1 p-1">
                 {product.variants.map((v, i) => {
                   const vOut = allColoursOos || isVariantOos(v);
                   const selected = i === index;
                   const baseLabel = presenting ? v.color_name : `${v.color_name} (${v.variant_sku})`;
-                  const thumb = v.images[0] ?? null;
                   return (
                     <button
                       key={v.id}
                       type="button"
                       role="radio"
                       aria-checked={selected}
-                      aria-label={vOut ? `${baseLabel}, out of stock` : `${baseLabel}, in stock`}
+                      aria-label={vOut ? `${baseLabel}, out of stock` : baseLabel}
+                      title={v.color_name}
                       onClick={() => pick(i)}
-                      className={cn(
-                        'press-sm relative flex min-h-14 min-w-0 items-center gap-2.5 rounded-card border bg-surface p-2 text-left transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-                        selected ? 'border-transparent bg-paper shadow-lift' : 'border-line hover:border-line-strong',
-                      )}
+                      className="press-sm flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
-                      {/* The colour itself: that finish's own photo with a true-colour dot, else a generous swatch. Never struck or dimmed. */}
-                      <span className="relative size-10 shrink-0">
-                        {thumb ? (
-                          <>
-                            <img
-                              src={thumb}
-                              alt=""
-                              loading="lazy"
-                              draggable={!protectPhotos}
-                              className="size-full rounded-field bg-tint object-cover object-[50%_82%] ring-1 ring-ink/10"
-                            />
-                            <span
-                              aria-hidden
-                              className="absolute -right-1 -bottom-1 size-4 rounded-full ring-2 ring-surface"
-                              style={{ background: v.color_hex ?? 'var(--tint)' }}
-                            />
-                          </>
-                        ) : (
-                          <span
-                            aria-hidden
-                            className="block size-full rounded-full ring-1 ring-ink/15"
-                            style={{ background: v.color_hex ?? 'var(--tint)' }}
-                          />
+                      <span
+                        aria-hidden
+                        className={cn(
+                          'block size-8 rounded-full transition-[box-shadow,scale] duration-300 ease-[var(--ease-arch)] motion-reduce:transition-none',
+                          selected
+                            ? 'scale-[1.06] shadow-[0_0_0_3px_var(--paper),0_0_0_4.5px_var(--ink),0_6px_14px_-2px_color-mix(in_srgb,var(--ink)_35%,transparent)]'
+                            : vOut
+                              ? 'shadow-[0_0_0_2px_var(--paper),0_0_0_3px_color-mix(in_srgb,var(--danger)_70%,transparent)]'
+                              : 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ink)_15%,transparent)]',
                         )}
-                      </span>
-                      <span className="flex min-w-0 flex-1 flex-col gap-1">
-                        <span className={cn('text-[13px] leading-tight break-words', selected ? 'font-semibold text-ink' : 'font-medium text-ink-2')}>
-                          {v.color_name}
-                        </span>
-                        <span
-                          className={cn(
-                            'inline-flex items-center gap-1 text-[11px] leading-none font-semibold',
-                            vOut ? 'text-danger' : 'text-ok',
-                          )}
-                        >
-                          <span aria-hidden className={cn('size-1.5 rounded-full', vOut ? 'bg-danger' : 'bg-ok')} />
-                          {vOut ? 'Out of stock' : 'In stock'}
-                        </span>
-                      </span>
-                      {selected ? (
-                        <span aria-hidden className="fade-in flex size-5 shrink-0 items-center justify-center self-start rounded-full bg-primary text-on-primary">
-                          <Check className="size-3" strokeWidth={3} />
-                        </span>
-                      ) : null}
-                      {/* The gold ring glides between colours (shared layoutId); reduced motion makes it jump. */}
-                      {selected ? (
-                        <m.span
-                          layoutId={`swatch-ring-${product.id}`}
-                          transition={GLIDE}
-                          className="pointer-events-none absolute -inset-px rounded-card border-2 border-gold"
-                          aria-hidden
-                        />
-                      ) : null}
+                        style={{ background: v.color_hex ?? 'var(--tint)' }}
+                      />
                     </button>
                   );
                 })}
@@ -291,19 +224,21 @@ export function ProductShowcase({
               actions
             ) : (
               <>
-                {/* Advance orders stay open (2-6 day restock): shortlist and quote remain available even when OOS. */}
-                <ShortlistToggle
-                  variant="button"
-                  item={{
-                    id: product.id,
-                    sku_code: product.sku_code,
-                    name: product.name,
-                    brand: product.brand,
-                    heroUrl: (product.variants.find((v) => v.is_hero && v.images.length) ?? product.variants.find((v) => v.images.length))?.images[0] ?? null,
-                    variantId: active?.id,
-                  }}
-                />
-                {quote && active ? <AddToQuote key={active.id} target={quote} variantId={active.id} /> : null}
+                {/* Out of stock (product or this colour): viewing only. No shortlist, no quote. */}
+                {activeOos ? null : (
+                  <ShortlistToggle
+                    variant="button"
+                    item={{
+                      id: product.id,
+                      sku_code: product.sku_code,
+                      name: product.name,
+                      brand: product.brand,
+                      heroUrl: (product.variants.find((v) => v.is_hero && v.images.length) ?? product.variants.find((v) => v.images.length))?.images[0] ?? null,
+                      variantId: active?.id,
+                    }}
+                  />
+                )}
+                {quote && active && !activeOos ? <AddToQuote key={active.id} target={quote} variantId={active.id} /> : null}
                 {mode === 'admin' ? (
                   <Link href={`/admin/products/${product.id}`} className={buttonVariants({ variant: 'ghost', size: 'lg' })}>
                     <Pencil /> Edit product
@@ -398,7 +333,6 @@ function Gallery({
         <span className="flex flex-col items-center gap-2">
           <ImageOff className="size-8" strokeWidth={1.5} /> No photo for this colour yet
         </span>
-        {outOfStock ? <OutOfStockCardOverlay label={outOfStockLabel} size="default" decorative className="rounded-gallery" /> : null}
         {photoTag ? <span className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center">{photoTag}</span> : null}
       </div>
     );
@@ -452,8 +386,7 @@ function Gallery({
             </button>
           ))}
         </div>
-        {/* Outside the scrolling track, so the veil, centered plaque, and forensic marks stay put while photos swipe under them. */}
-        {outOfStock ? <OutOfStockCardOverlay label={outOfStockLabel} size="default" decorative className="rounded-gallery" /> : null}
+        {/* The photo stays 100% sharp; the forensic mark sits outside the scrolling track so it stays put while photos swipe. */}
         {photoMark ? <PhotoMark className="z-20 rounded-gallery" /> : null}
         {photoTag || images.length > 1 ? (
           <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2">

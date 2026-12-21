@@ -45,13 +45,12 @@ export function MakeQuotation({ items, customerName, compact = false }: { items:
         if (compact && !picking) showFlash(res.error);
         return;
       }
-      const { added, already, skipped, outOfStock, redirect } = res.data;
+      const { added, already, skipped, redirect } = res.data;
       showFlash(
         [
           added ? `Added ${added} to the quote.` : '',
           already ? `${already} already on it.` : '',
-          outOfStock ? `${outOfStock} out of stock (advance order).` : '',
-          skipped ? `${skipped} could not be ordered today.` : '',
+          skipped ? `${skipped} could not be ordered today (out of stock or no longer listed).` : '',
         ]
           .filter(Boolean)
           .join(' '),

@@ -52,8 +52,8 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
   const showcase = guardPricePayload(showcaseProps, payloadAccess(viewer), 'showcase');
   const oosIds = detail.outOfStockVariantIds ?? [];
   const soldOut = stockSummary({ availability: detail.specs.availability, out_of_stock_variants: oosIds }, detail.variants.map((v) => v.id)) === 'out_of_stock';
-  // Advance orders stay open (2-6 day restock): always resolve quoteTargetFor so staff can quote OOS items/colours.
-  const quote = await quoteTargetFor(viewer, detail.id);
+  // Out of stock items cannot be quoted: the showcase also hides the quote button for the whole product or the chosen colour.
+  const quote = soldOut ? undefined : await quoteTargetFor(viewer, detail.id);
   // Everyone but the owner (Present mode included): `ref` is set by the catalogue read for exactly those logins.
   const ref = detail.ref ?? '';
   const marked = ref !== '';

@@ -129,10 +129,9 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
           {line.name} is no longer in the catalogue. Remove it to create the quotation.
         </Alert>
       ) : line.outOfStock ? (
-        <p className="mb-3.5 inline-flex items-center gap-2 rounded-field border border-line bg-tint/75 px-3 py-2 text-xs text-pretty text-ink-2">
-          <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-danger ring-2 ring-danger/20" />
-          <span>Currently out of stock · Advance order for upcoming stock</span>
-        </p>
+        <Alert tone="error" className="mb-3.5">
+          {line.name} is out of stock. Remove it to create the quotation.
+        </Alert>
       ) : null}
       <div className="flex gap-3.5">
         <Thumb url={line.imageUrl} name={line.name} />

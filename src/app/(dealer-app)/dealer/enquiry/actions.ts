@@ -33,6 +33,9 @@ export type EnquirySent = {
 /** Said when a cart still holds a product or colour no longer in this login's catalogue (same wording whether filtered or discontinued). */
 const UNAVAILABLE_IN_CART = 'Some items in your cart are no longer available. Remove them to send your enquiry.';
 
+/** Said when a cart line went out of stock after it was added. */
+const OUT_OF_STOCK_IN_CART = 'Some items in your cart are out of stock. Remove them to send your enquiry.';
+
 /**
  * Logs the enquiry (the database checks every line against this firm's own catalogue and picks the recipient), then hands
  * back the number and the validated lines for the WhatsApp text. A client sends ids and quantities only.
@@ -45,7 +48,7 @@ export async function sendDealerEnquiry(input: z.input<typeof Items>): Promise<A
   if (!rateLimit(`dealer-enquiry:${auth.profile.id}`, 20, 60_000).ok) return { ok: false, error: 'Too many enquiries. Wait a minute.' };
 
   // Verify catalogue scope/availability against the dealer views on this login's session (fail closed).
-  // Out-of-stock active products and colours are allowed as advance enquiries (2-6 day restock) and flagged for the WhatsApp text.
+  // Unavailable and out-of-stock lines (product or colour) are refused: viewing is open, enquiring is not.
   let outOfStock = new Set<number>();
   try {
     const [unavailable, oos] = await Promise.all([
@@ -53,6 +56,7 @@ export async function sendDealerEnquiry(input: z.input<typeof Items>): Promise<A
       dealerOutOfStockLines(parsed.data.map((l) => ({ productId: l.productId, variantId: l.variantId }))),
     ]);
     if (unavailable.size > 0) return { ok: false, error: UNAVAILABLE_IN_CART };
+    if (oos.size > 0) return { ok: false, error: OUT_OF_STOCK_IN_CART };
     outOfStock = oos;
   } catch (e) {
     console.error('[dealer enquiry] availability check', e instanceof Error ? e.message : e);

@@ -152,16 +152,16 @@ export function EnquiryList({ sender, isOwner }: Props) {
 
   const models = new Set(lines.map((l) => l.productId)).size;
   const pieces = cartPieces(lines);
-  // Only unavailable (discontinued / out-of-scope) items block sending. Out-of-stock active items stay enabled for advance enquiries.
+  // Unavailable (discontinued / out-of-scope) and out-of-stock items both block sending: remove them first.
   const unavailable = lines.filter((l) => details[lineKey(l)]?.unavailable);
   const soldOut = lines.filter((l) => !details[lineKey(l)]?.unavailable && details[lineKey(l)]?.outOfStock);
-  const blocked = unavailable.length > 0;
+  const blocked = unavailable.length > 0 || soldOut.length > 0;
   const bannerText =
     unavailable.length === 1
       ? '1 item in your cart is no longer available. Remove it to send your enquiry.'
       : `${unavailable.length} items in your cart are no longer available. Remove them to send your enquiry.`;
   const removeBannerLabel = `Remove unavailable ${unavailable.length === 1 ? 'item' : 'items'}`;
-  const blockedStatus = unavailable.length === 1 ? 'Remove the unavailable item to send your cart' : 'Remove the unavailable items to send your cart';
+  const blockedStatus = 'Remove the unavailable or out-of-stock items to send your cart';
 
   return (
     <div className="flex flex-col gap-4">
@@ -216,7 +216,7 @@ export function EnquiryList({ sender, isOwner }: Props) {
       ) : (
         <>
           {/* Products or colours no longer in this catalogue: block send until removed. */}
-          {blocked ? (
+          {unavailable.length > 0 ? (
             <div role="alert" className="fade-in flex flex-wrap items-center gap-3 rounded-card border border-line bg-tint/70 px-4 py-3 text-ink-2">
               <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-muted" />
               <p className="min-w-0 flex-1 basis-56 text-sm font-medium text-pretty">{bannerText}</p>
@@ -226,12 +226,15 @@ export function EnquiryList({ sender, isOwner }: Props) {
             </div>
           ) : null}
 
-          {/* Out-of-stock active items stay enabled for advance enquiries (2-6 day restock). */}
           {soldOut.length > 0 ? (
-            <p role="status" className="fade-in flex items-center gap-2.5 rounded-card border border-line bg-tint/70 px-4 py-3 text-sm text-pretty text-ink-2">
-              <span aria-hidden className="size-2 shrink-0 rounded-full bg-danger ring-2 ring-danger/20" />
-              <span>Includes out-of-stock items for upcoming stock</span>
-            </p>
+            <div role="alert" className="fade-in flex flex-wrap items-center gap-3 rounded-card border border-line bg-tint/70 px-4 py-3 text-ink-2">
+              <p className="min-w-0 flex-1 basis-56 text-sm font-medium text-pretty">
+                {soldOut.length === 1 ? '1 item in your cart is out of stock.' : `${soldOut.length} items in your cart are out of stock.`} Remove {soldOut.length === 1 ? 'it' : 'them'} to send your enquiry.
+              </p>
+              <Button variant="outline" onClick={() => soldOut.forEach((l) => removeCartLine(lineKey(l)))}>
+                <Trash2 aria-hidden /> Remove out of stock
+              </Button>
+            </div>
           ) : null}
 
           <ul className="flex flex-col gap-3">
@@ -305,9 +308,7 @@ export function EnquiryList({ sender, isOwner }: Props) {
                 ? blockedStatus
                 : photo.needsTap
                   ? `Ready. Tap Share now, then pick your ${isOwner ? 'salesperson’s' : 'owner’s'} chat.`
-                  : soldOut.length > 0
-                    ? 'Includes out-of-stock items for upcoming stock · Opens WhatsApp ready to send'
-                    : 'Price-free list · Opens WhatsApp ready to send'}
+                  : 'Price-free list · Opens WhatsApp ready to send'}
             </p>
           </div>
         </>

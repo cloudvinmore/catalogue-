@@ -736,7 +736,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
                 ) : null}
               </span>
 
-              {/* Line 3: Colour swatches (dimmed + diagonal slash when that colour is OOS) */}
+              {/* Line 3: Colour swatches (always the true colour, no strike; OOS is said in words) */}
               <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
                 {variants.length > 0 ? (
                   showNamedSwatches ? (

@@ -26,23 +26,24 @@ const ROW =
   'flex min-h-14 w-full items-center gap-3.5 px-4 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary';
 
 type Tone = 'default' | 'danger' | 'primary';
-const ICON_TONE: Record<Tone, string> = { default: 'bg-tint text-ink-2', danger: 'bg-danger/10 text-danger', primary: 'bg-primary/10 text-primary' };
+// Quiet line icons, no filled tile: the label carries the row, the icon only helps the eye find it.
+const ICON_TONE: Record<Tone, string> = { default: 'text-ink-2', danger: 'text-danger', primary: 'text-primary' };
 const LABEL_TONE: Record<Tone, string> = { default: 'text-ink', danger: 'text-danger', primary: 'text-primary' };
 
 function RowBody({ icon, label, value, badge, chevron, tone }: { icon?: React.ReactNode; label: string; value?: React.ReactNode; badge?: React.ReactNode; chevron: boolean; tone: Tone }) {
   return (
     <>
       {icon ? (
-        <span aria-hidden className={cn('flex size-9 shrink-0 items-center justify-center rounded-field [&_svg]:size-[18px] [&_svg]:stroke-[1.7]', ICON_TONE[tone])}>
+        <span aria-hidden className={cn('flex size-6 shrink-0 items-center justify-center [&_svg]:size-5 [&_svg]:stroke-[1.5]', ICON_TONE[tone])}>
           {icon}
         </span>
       ) : null}
       <span className="min-w-0 flex-1">
-        <span className={cn('block text-[15px] leading-snug font-semibold', LABEL_TONE[tone])}>{label}</span>
+        <span className={cn('block text-[15px] leading-snug font-medium', LABEL_TONE[tone])}>{label}</span>
         {value ? <span className="mt-0.5 block line-clamp-2 text-[13px] leading-snug text-muted">{value}</span> : null}
       </span>
       {badge}
-      {chevron ? <ChevronRight className="size-4 shrink-0 text-muted" strokeWidth={1.8} aria-hidden /> : null}
+      {chevron ? <ChevronRight className="size-4 shrink-0 text-muted/80" strokeWidth={1.5} aria-hidden /> : null}
     </>
   );
 }
@@ -105,11 +106,11 @@ export function SettingsInfoRow({ icon, label, value }: { icon?: React.ReactNode
   return (
     <div className="flex min-h-14 items-center gap-3.5 px-4 py-3">
       {icon ? (
-        <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-field bg-tint text-ink-2 [&_svg]:size-[18px] [&_svg]:stroke-[1.7]">
+        <span aria-hidden className="flex size-6 shrink-0 items-center justify-center text-ink-2 [&_svg]:size-5 [&_svg]:stroke-[1.5]">
           {icon}
         </span>
       ) : null}
-      <span className="shrink-0 text-[15px] font-semibold text-ink">{label}</span>
+      <span className="shrink-0 text-[15px] font-medium text-ink">{label}</span>
       <span className="min-w-0 flex-1 text-right text-[14px] break-words text-muted tabular-nums">{value}</span>
     </div>
   );

@@ -75,13 +75,8 @@ export function AvailabilityCard({
               {multiColour ? 'Stock & colour availability' : OUT_OF_STOCK}
             </h2>
             <p id="out-of-stock-note" className="mt-1 text-sm text-pretty text-muted">
-              {out
-                ? 'Stays visible in the catalogue with a centered Out of stock label; staff and dealers can still take advance orders/enquiries for upcoming stock.'
-                : partial
-                  ? `${outCount} of ${variants.length} colours are out of stock. Stays visible in the catalogue with a centered Out of stock label; staff and dealers can still take advance orders/enquiries for upcoming stock.`
-                  : value
-                    ? `Now ${value}. Stays visible in the catalogue with a centered Out of stock label; staff and dealers can still take advance orders/enquiries for upcoming stock.`
-                    : 'Stays visible in the catalogue with a centered Out of stock label; staff and dealers can still take advance orders/enquiries for upcoming stock.'}
+              {partial ? `${outCount} of ${variants.length} colours are out of stock. ` : value && !out ? `Now ${value}. ` : ''}
+              Stays visible in the catalogue so staff can still show the product, but shortlisting, quotes, cart, and enquiries are blocked until back in stock.
             </p>
             {multiColour ? (
               <div className="mt-3 flex flex-wrap gap-1.5">

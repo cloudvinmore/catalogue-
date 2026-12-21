@@ -153,7 +153,7 @@ export function DraftActions({ orderId, hasItems, isB2B, blockedLines = 0, outOf
   const { run, busy, error, failedOp } = useOp(orderId);
   const [remind, setRemind] = useState(false);
   const saving = useHasPendingSaves();
-  const held = saving || blockedLines > 0;
+  const held = saving || blockedLines > 0 || outOfStockLines > 0;
   return (
     <div className="flex flex-col gap-3.5">
       <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5 sm:p-6" aria-labelledby="quote-title">
@@ -183,7 +183,7 @@ export function DraftActions({ orderId, hasItems, isB2B, blockedLines = 0, outOf
         {blockedLines > 0 ? (
           <p className="text-sm text-danger">Remove the unavailable {blockedLines === 1 ? 'item' : 'items'} above first.</p>
         ) : outOfStockLines > 0 ? (
-          <p className="text-sm text-ink-2">Includes out-of-stock {outOfStockLines === 1 ? 'item' : 'items'} for upcoming stock.</p>
+          <p className="text-sm text-danger">Remove the out-of-stock {outOfStockLines === 1 ? 'item' : 'items'} above first.</p>
         ) : saving ? (
           <p className="text-sm text-muted" role="status">
             Saving your changes…
