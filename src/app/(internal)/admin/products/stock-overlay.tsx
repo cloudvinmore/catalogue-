@@ -1,7 +1,7 @@
 'use client';
 
-// TEMP_STOCK_UX_AB: the "Overlay" half of the Overlay | Inline stock A/B on /admin/products. Delete this file, the
-// `stockMode` state / switcher and the `overlayId` bits in products-manager-view.tsx when Inline is chosen (see docs/TASKS.md).
+// The stock sheet of /admin/products: a multi-colour product's row switch opens it (full managers only). Chosen over the inline
+// accordion on 2026-12-21; the A/B switcher is gone.
 
 import { ImageOff } from 'lucide-react';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';

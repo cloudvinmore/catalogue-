@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { PageBackLink } from '@/components/page-back-link';
 import Link from '@/components/app-link';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select } from '@/components/ui/form';
@@ -19,6 +20,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   return (
     <div className="flex flex-col gap-5">
       <div>
+        <PageBackLink href="/admin" label="Admin" />
         <h1 className="page-title">Expo leads</h1>
         <p className="mt-1.5 text-pretty text-muted">Every visitor saved at the expo. Filter, then export the rows you see.</p>
       </div>

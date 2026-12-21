@@ -372,7 +372,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <h2 id="console-h" className="font-display text-lg font-bold tracking-[-0.02em] text-ink">
               Admin console
             </h2>
-            <Link href="/admin/employees" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-ink-2 underline-offset-4 hover:text-ink hover:underline">
+            <Link href="/admin" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-ink-2 underline-offset-4 hover:text-ink hover:underline">
               Open <ArrowRight className="size-3.5" aria-hidden />
             </Link>
           </div>

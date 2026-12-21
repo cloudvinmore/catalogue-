@@ -1,0 +1,185 @@
+'use client';
+
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import Link from '@/components/app-link';
+import { Check, MoreHorizontal } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+
+/** One entry of a menu: a link (`href`) or something that happens on this page (`onSelect`). */
+export type ActionMenuItem = {
+  key: string;
+  label: string;
+  /** Drawn instead of `label` (a brand wordmark); `label` stays the accessible name. */
+  content?: React.ReactNode;
+  icon?: React.ReactNode;
+  /** A trailing count (`CountBadge`). */
+  badge?: React.ReactNode;
+  /** Single-choice menus (an order, a brand): the item is a `menuitemradio` and the chosen one carries a check. */
+  selected?: boolean;
+} & ({ href: string; onSelect?: never } | { onSelect: () => void; href?: never });
+
+const ITEM =
+  'press-sm flex min-h-11 w-full items-center gap-3 rounded-field px-3 text-left text-sm font-semibold text-ink transition-colors hover:bg-tint focus-visible:bg-tint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-ink-2';
+const MENU_W = 256;
+const GAP = 8;
+
+/**
+ * A small menu under a button. By default the `⋯` overflow of a page header (the page keeps one primary action beside its title and
+ * everything secondary sits here); with `trigger` any pill (the catalogue's order and brand menus). The menu is drawn in a portal
+ * with a fixed position under the trigger, so a scrolling row never clips it; it takes focus, moves with the arrow keys, Home and End,
+ * and closes on Escape (focus returns to the trigger), a tap outside, a pick, a scroll of the page or a resize.
+ * Lists only what the caller passes: the page decides what this person may open.
+ */
+export function ActionMenu({
+  items,
+  label = 'More actions',
+  className,
+  trigger,
+}: {
+  items: ActionMenuItem[];
+  /** The menu's accessible name (and the `⋯` button's). */
+  label?: string;
+  className?: string;
+  /** A pill trigger instead of `⋯`: its content and classes (it is still a 44px-tall button). */
+  trigger?: { content: React.ReactNode; className?: string };
+}) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const r = triggerRef.current?.getBoundingClientRect();
+    if (!r) return;
+    const width = Math.min(MENU_W, window.innerWidth - 2 * GAP);
+    // Right-aligned to a `⋯` (it sits at a header's end), left-aligned to a pill; always kept on screen.
+    const wanted = trigger ? r.left : r.right - width;
+    setPos({ top: r.bottom + GAP, left: Math.max(GAP, Math.min(wanted, window.innerWidth - width - GAP)) });
+  }, [open, trigger]);
+
+  useEffect(() => {
+    if (!open || !pos) return;
+    const selected = menu.current?.querySelector<HTMLElement>('[aria-checked="true"]');
+    (selected ?? menu.current?.querySelector<HTMLElement>('[role^="menuitem"]'))?.focus({ preventScroll: true });
+    const away = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!triggerRef.current?.contains(t) && !menu.current?.contains(t)) setOpen(false);
+    };
+    const shut = () => setOpen(false);
+    document.addEventListener('pointerdown', away);
+    window.addEventListener('resize', shut);
+    window.addEventListener('scroll', shut, { passive: true });
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      window.removeEventListener('resize', shut);
+      window.removeEventListener('scroll', shut);
+    };
+  }, [open, pos]);
+
+  if (!items.length) return null;
+  const radio = items.some((i) => i.selected !== undefined);
+
+  const close = (refocus: boolean) => {
+    setOpen(false);
+    if (refocus) triggerRef.current?.focus();
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      close(true);
+      return;
+    }
+    if (e.key === 'Tab') {
+      close(true);
+      return;
+    }
+    const entries = Array.from(menu.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []);
+    if (!entries.length) return;
+    const at = entries.indexOf(document.activeElement as HTMLElement);
+    const next = e.key === 'ArrowDown' ? (at + 1) % entries.length : e.key === 'ArrowUp' ? (at - 1 + entries.length) % entries.length : e.key === 'Home' ? 0 : e.key === 'End' ? entries.length - 1 : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    entries[next].focus();
+  };
+
+  const triggerProps = {
+    ref: triggerRef,
+    'aria-haspopup': 'menu' as const,
+    'aria-expanded': open,
+    'aria-controls': open ? menuId : undefined,
+    onClick: () => setOpen((v) => !v),
+    onKeyDown: (e: React.KeyboardEvent<HTMLButtonElement>) => {
+      if (e.key === 'ArrowDown' && !open) {
+        e.preventDefault();
+        setOpen(true);
+      }
+    },
+  };
+
+  return (
+    <div className={cn('relative shrink-0', className)}>
+      {trigger ? (
+        <button type="button" aria-label={label} className={trigger.className} {...triggerProps}>
+          {trigger.content}
+        </button>
+      ) : (
+        <Button variant="outline" size="icon" aria-label={label} {...triggerProps}>
+          <MoreHorizontal aria-hidden />
+        </Button>
+      )}
+      {open && pos
+        ? createPortal(
+            <div
+              ref={menu}
+              id={menuId}
+              role="menu"
+              aria-label={label}
+              onKeyDown={onKeyDown}
+              style={{ top: pos.top, left: pos.left, width: Math.min(MENU_W, window.innerWidth - 2 * GAP) }}
+              className="fade-in fixed z-[70] max-h-[min(70dvh,28rem)] overflow-y-auto rounded-card border border-line bg-surface p-1.5 shadow-float"
+            >
+              {items.map((it) => {
+                const body = (
+                  <>
+                    {it.icon}
+                    <span className="min-w-0 flex-1 truncate">{it.content ?? it.label}</span>
+                    {it.badge}
+                    {radio ? <Check aria-hidden className={cn('ml-auto !text-primary', !it.selected && 'invisible')} /> : null}
+                  </>
+                );
+                const role = radio ? 'menuitemradio' : 'menuitem';
+                const checked = radio ? Boolean(it.selected) : undefined;
+                return it.href !== undefined ? (
+                  <Link key={it.key} href={it.href} role={role} aria-checked={checked} aria-label={it.content ? it.label : undefined} tabIndex={-1} className={ITEM} onClick={() => setOpen(false)}>
+                    {body}
+                  </Link>
+                ) : (
+                  <button
+                    key={it.key}
+                    type="button"
+                    role={role}
+                    aria-checked={checked}
+                    aria-label={it.content ? it.label : undefined}
+                    tabIndex={-1}
+                    className={ITEM}
+                    onClick={() => {
+                      setOpen(false);
+                      it.onSelect();
+                    }}
+                  >
+                    {body}
+                  </button>
+                );
+              })}
+            </div>,
+            document.body,
+          )
+        : null}
+    </div>
+  );
+}

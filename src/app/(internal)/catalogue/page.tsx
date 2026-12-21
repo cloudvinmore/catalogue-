@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
 import Link from '@/components/app-link';
 import { redirect } from 'next/navigation';
-import { BookOpen, PackageOpen, ScanLine, SearchX, X } from 'lucide-react';
+import { BookOpen, PackageOpen, ScanLine, SearchX } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
-import { getCatalogueLetters, getCatalogueListing, getCategoryChips, getHeroBannerUrl, getViewer, listCatalogue, lockedBrandView, type Viewer } from '@/lib/catalogue';
+import { getCatalogueColours, getCatalogueLetters, getCatalogueListing, getCategoryChips, getHeroBannerUrl, getViewer, listCatalogue, lockedBrandView, staffSortAccess, type Viewer } from '@/lib/catalogue';
 import { canAccess } from '@/lib/auth/permissions';
 import { canOpen } from '@/lib/nav';
-import { BRAND_SWITCH_ITEMS, BRAND_VIEW_LABEL, CATALOGUE_ALPHA, brandsForView, themeForView, type BrandView, type CatalogueLetter } from '@/lib/catalogue-shared';
+import { BRAND_SWITCH_ITEMS, BRAND_VIEW_LABEL, CATALOGUE_ALPHA, brandsForView, sortChoices, themeForView, type BrandView, type CatalogueLetter } from '@/lib/catalogue-shared';
 import { RecentlyViewed } from '@/components/recently-viewed';
 import { CATALOGUE_MAX_FIRST, CATALOGUE_PAGE, firstBatchSize } from '@/lib/load-more';
 import { BrandLockBadge } from '@/components/brand-lock-badge';
@@ -14,10 +14,9 @@ import { BrandSwitcher } from '@/components/brand-switcher';
 import { BrandThemeSync } from '@/components/brand-theme-sync';
 import { CatalogueChooser, type ChooserPreview } from '@/components/catalogue-chooser';
 import { CatalogueGrid } from '@/components/catalogue-grid';
-import { CatalogueFilterSheet } from '@/components/catalogue-filter-sheet';
+import { CatalogueToolbar } from '@/components/catalogue-toolbar';
 import { CategoryChipRow } from '@/components/category-chips';
 import { LetterJumpStrip } from '@/components/letter-jump-strip';
-import { PillLinks } from '@/components/pill-links';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -26,7 +25,7 @@ import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
 export const metadata: Metadata = { title: 'Catalogue' };
 export const dynamic = 'force-dynamic';
 
-type Search = { brand?: string; q?: string; cat?: string; show?: string; sort?: string; letter?: string };
+type Search = { brand?: string; q?: string; cat?: string; show?: string; sort?: string; letter?: string; colour?: string; stock?: string };
 
 const CHOOSER_VIEWS = ['WESTLA', 'WONDERWOOD', 'GENERAL'] as const satisfies readonly BrandView[];
 
@@ -46,24 +45,6 @@ async function chooserPreviews(viewer: Viewer): Promise<Record<(typeof CHOOSER_V
   return Object.fromEntries(entries) as Record<(typeof CHOOSER_VIEWS)[number], ChooserPreview>;
 }
 
-/** The collection's own caption (VESLA and Wonderwud). Nothing for the other pools: a brand shows only its own products. */
-function BrandNote({ view }: { view: BrandView }) {
-  if (view !== 'WESTLA' && view !== 'WONDERWOOD') return null;
-  return (
-    <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-      {view === 'WESTLA' ? (
-        <span translate="no" className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.12em] text-primary uppercase">
-          <span className="size-1.5 rounded-full bg-primary" aria-hidden /> Vividly Modern
-        </span>
-      ) : (
-        <span translate="no" className="inline-flex items-center gap-1.5 rounded-full border border-gold/25 bg-gold-soft px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.12em] text-gold-ink uppercase">
-          <span className="size-1.5 rounded-full bg-gold" aria-hidden /> Natural character
-        </span>
-      )}
-    </div>
-  );
-}
-
 export default async function CataloguePage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
   const viewer = await getViewer();
@@ -74,30 +55,41 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
   // and a ?brand= in the address is dropped (a redirect), so the URL never claims another brand than the one on screen.
   if (lockedBrandView(viewer) && sp.brand) {
     const keep = new URLSearchParams();
-    for (const [k, v] of Object.entries({ q: sp.q, cat: sp.cat, show: sp.show, sort: sp.sort, letter: sp.letter })) if (v) keep.set(k, v);
+    for (const [k, v] of Object.entries({ q: sp.q, cat: sp.cat, show: sp.show, sort: sp.sort, letter: sp.letter, colour: sp.colour, stock: sp.stock })) if (v) keep.set(k, v);
     const rest = keep.toString();
     redirect(rest ? `/catalogue?${rest}` : '/catalogue');
   }
   // Which pool this address lists, and under what name "Show more" appends to it (the same rule the server action uses).
-  const { view, listView, locked, choosing, q, category: cat, sort, letter, scope } = await getCatalogueListing(viewer, { brand: sp.brand, q: sp.q, category: sp.cat, sort: sp.sort, letter: sp.letter });
+  const { view, listView, locked, choosing, q, category: cat, sort, letter, colour, inStock, scope } = await getCatalogueListing(viewer, {
+    brand: sp.brand,
+    q: sp.q,
+    category: sp.cat,
+    sort: sp.sort,
+    letter: sp.letter,
+    colour: sp.colour,
+    stock: sp.stock,
+  });
   const presenting = viewer.present !== null;
   const split = !locked;
-  const [{ cards, hasMore, total }, categories, previews, availableLetters] = await Promise.all([
+  const [{ cards, hasMore, total }, categories, previews, availableLetters, colours] = await Promise.all([
     // `?show=` is what an earlier "Show more" reached: a reload (or a Back the router could not serve itself) draws that far.
-    listCatalogue(viewer, { view: listView, q, category: cat, limit: firstBatchSize(sp.show, CATALOGUE_PAGE, CATALOGUE_MAX_FIRST), sort, letter, withTotal: true }),
+    listCatalogue(viewer, { view: listView, q, category: cat, limit: firstBatchSize(sp.show, CATALOGUE_PAGE, CATALOGUE_MAX_FIRST), sort, letter, colour, inStock, withTotal: true }),
     getCategoryChips(listView),
     choosing ? chooserPreviews(viewer) : null,
-    sort === 'name' ? getCatalogueLetters(viewer, { view: listView, q, category: cat }) : ([] as CatalogueLetter[]),
+    sort === 'name' ? getCatalogueLetters(viewer, { view: listView, q, category: cat, colour, inStock }) : ([] as CatalogueLetter[]),
+    // Colour names and swatches only (price-free views), for the Colour filter of this pool and category.
+    getCatalogueColours(viewer, { view: listView, category: cat }),
   ]);
   const showPriceToggle = Boolean(!presenting && viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
   const showVisitHint = Boolean(!presenting && !viewer.customer && canOpen(viewer.profile, '/customers/new'));
   const heading = locked ? (listView === 'BOTH' ? 'All products' : BRAND_VIEW_LABEL[listView]) : choosing ? 'Catalogue' : BRAND_VIEW_LABEL[listView];
   const customerName = viewer.customer ? viewer.customer.business_name || viewer.customer.full_name : null;
 
+  // The address as it stands (New arrivals is the default order, so it is left out), for every link that changes one filter.
+  const current = { brand: locked ? undefined : (listView as string), q, cat, sort: sort === 'newest' ? undefined : sort, letter, colour, stock: inStock ? 'in' : undefined };
   const href = (patch: Partial<Search>) => {
     const next = new URLSearchParams();
-    const merged = { brand: locked ? undefined : (listView as string), q, cat, sort: sort === 'name' ? sort : undefined, letter, ...patch };
-    for (const [k, v] of Object.entries(merged)) if (v) next.set(k, String(v));
+    for (const [k, v] of Object.entries({ ...current, ...patch })) if (v) next.set(k, String(v));
     return `/catalogue?${next.toString()}`;
   };
   const letterSet = new Set(availableLetters);
@@ -144,58 +136,36 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
       </div>
 
       {locked ? (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          {customerName && !presenting ? <BrandLockBadge brand={locked} customerName={customerName} /> : null}
-          <BrandNote view={listView} />
-        </div>
+        customerName && !presenting ? <BrandLockBadge brand={locked} customerName={customerName} /> : null
       ) : choosing ? (
         <CatalogueChooser current={view} previews={previews} />
       ) : (
-        <div className="hidden flex-col gap-2 md:flex">
-          <BrandSwitcher current={listView} items={BRAND_SWITCH_ITEMS.map((v) => ({ view: v.view, label: BRAND_VIEW_LABEL[v.view], href: href({ brand: v.view, letter: undefined, show: undefined }), dot: v.dot }))} />
-          <BrandNote view={listView} />
-        </div>
-      )}
-
-      {/* Phones: Filter button (brand, order) + removable pills for what is active, then the one-tap category chips. */}
-      {choosing ? null : (
-        <div className="flex flex-wrap items-center gap-2 md:hidden">
-          <CatalogueFilterSheet
-            brands={locked ? null : BRAND_SWITCH_ITEMS.map((v) => ({ view: v.view, label: BRAND_VIEW_LABEL[v.view] }))}
-            brand={listView}
-            sort={sort === 'name' ? 'name' : 'newest'}
-            q={q}
-            cat={cat}
-            activeCount={(!locked && listView !== 'BOTH' ? 1 : 0) + (sort === 'name' ? 1 : 0)}
-          />
-          {!locked && listView !== 'BOTH' ? (
-            <Link href={href({ brand: 'BOTH', letter: undefined, show: undefined })} className="hit-44 inline-flex h-11 items-center gap-1.5 rounded-full border border-line-strong bg-surface pr-3 pl-4 text-xs font-medium" translate="no">
-              {BRAND_VIEW_LABEL[listView]} <X className="size-3.5" strokeWidth={1.5} aria-label="Clear brand" />
-            </Link>
-          ) : null}
-          {sort === 'name' ? (
-            <Link href={href({ sort: 'newest', letter: undefined, show: undefined })} className="hit-44 inline-flex h-11 items-center gap-1.5 rounded-full border border-line-strong bg-surface pr-3 pl-4 text-xs font-medium">
-              A–Z <X className="size-3.5" strokeWidth={1.5} aria-label="Clear order" />
-            </Link>
-          ) : null}
-        </div>
-      )}
-
-      {categories.length ? <CategoryChipRow categories={categories} active={cat} brand={split && sp.brand ? view : undefined} sort={sort === 'name' ? 'name' : undefined} /> : null}
-
-      <div className={cn('flex flex-col gap-3', !showLetterStrip && 'max-md:hidden')}>
         <div className="hidden md:block">
-          <PillLinks
-            variant="segmented"
-            label="Order of products"
-            layoutId="catalogue-sort"
-            current={sort}
-            items={[
-              { key: 'newest', label: 'Recent', href: href({ sort: 'newest', letter: undefined, show: undefined }) },
-              { key: 'name', label: 'A–Z', href: href({ sort: 'name', show: undefined }) },
-            ]}
-          />
+          <BrandSwitcher current={listView} items={BRAND_SWITCH_ITEMS.map((v) => ({ view: v.view, label: BRAND_VIEW_LABEL[v.view], href: href({ brand: v.view, letter: undefined, colour: undefined, show: undefined }), dot: v.dot }))} />
         </div>
+      )}
+
+      <div className="flex flex-col gap-3">
+        {categories.length ? (
+          <CategoryChipRow
+            active={cat}
+            items={[{ key: '', label: 'All', href: href({ cat: undefined, letter: undefined }) }, ...categories.map((c) => ({ key: c.category, label: c.category, href: href({ cat: c.category, letter: undefined }) }))]}
+          />
+        ) : null}
+        {/* The ledger line: brand (phones), order, colour, In stock and the search on screen. */}
+        <CatalogueToolbar
+          basePath="/catalogue"
+          query={current}
+          resetKey="show"
+          sort={sort}
+          sorts={sortChoices(staffSortAccess(viewer))}
+          colours={colours}
+          colour={colour}
+          inStock={inStock}
+          brands={locked ? null : BRAND_SWITCH_ITEMS.map((v) => ({ value: v.view, view: v.view, label: BRAND_VIEW_LABEL[v.view] }))}
+          brandValue={listView}
+          showSearch
+        />
         {showLetterStrip ? (
           <LetterJumpStrip
             layoutId="catalogue-letter"
@@ -208,23 +178,8 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
         ) : null}
       </div>
 
-      {q || cat ? (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          {q ? (
-            <Link href={href({ q: undefined, show: undefined })} className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface py-1.5 pr-2.5 pl-3.5 text-xs font-medium transition-colors hover:border-ink">
-              “{q}” <X className="size-3.5" aria-label="Clear search" />
-            </Link>
-          ) : null}
-          {cat ? (
-            <Link href={href({ cat: undefined, show: undefined })} className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface py-1.5 pr-2.5 pl-3.5 text-xs font-medium transition-colors hover:border-ink">
-              {cat} <X className="size-3.5" aria-label="Clear category" />
-            </Link>
-          ) : null}
-        </div>
-      ) : null}
-
       {/* Not on a screen facing a customer, and not in the way of a search, category or letter jump. */}
-      {presenting || q || cat || letter ? null : (
+      {presenting || q || cat || letter || colour || inStock ? null : (
         <RecentlyViewed userId={viewer.profile.id} scope="staff" brands={brandsForView(listView)} photos={Object.fromEntries(cards.flatMap((c) => (c.heroUrl ? [[c.id, c.heroUrl]] : [])))} />
       )}
 
@@ -272,6 +227,18 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
           >
             The category has no active products in the brands shown here.
           </EmptyState>
+        ) : colour || inStock ? (
+          <EmptyState
+            icon={<SearchX />}
+            title={colour ? `Nothing in ${colour}${inStock ? ' in stock' : ''} here.` : 'Nothing in stock here.'}
+            actions={
+              <Link href={href({ colour: undefined, stock: undefined, letter: undefined })} className={buttonVariants()}>
+                Clear colour and stock
+              </Link>
+            }
+          >
+            Try another colour, or show every product.
+          </EmptyState>
         ) : letter ? (
           <EmptyState
             icon={<SearchX />}
@@ -306,7 +273,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
           cards={cards}
           total={total}
           hasMore={hasMore}
-          params={{ brandParam: sp.brand?.slice(0, 40), q, category: cat, sort: sp.sort ? sort : undefined, letter }}
+          params={{ brandParam: sp.brand?.slice(0, 40), q, category: cat, sort: sp.sort ? sort : undefined, letter, colour, stock: inStock ? 'in' : undefined }}
           showBrand={listView === 'BOTH'}
         />
       )}

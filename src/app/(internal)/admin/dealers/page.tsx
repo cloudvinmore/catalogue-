@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { PageBackLink } from '@/components/page-back-link';
 import { redirect } from 'next/navigation';
 import { requireSession } from '@/lib/auth/session';
 import { canApproveDealers } from '@/lib/auth/permissions';
@@ -50,6 +51,8 @@ export default async function DealersPage() {
 
   return (
     <div className="flex flex-col gap-4">
+      {/* A manager reaches Dealers from the Manage menu (a top-level page for them); the owner from the /admin hub. */}
+      {profile.role === 'super_admin' ? <div className="-mb-3"><PageBackLink href="/admin" label="Admin" /></div> : null}
       {error ? (
         <>
           <div className="flex flex-wrap items-start justify-between gap-3">

@@ -7,7 +7,20 @@ import { CURRENCY_TEXT_RE, dedupeUuids, sanitizeSpecs } from '@/lib/lookbook';
 import type { LookbookProduct } from '@/lib/lookbook-shared';
 import { alternateSearch, searchFilter } from '@/lib/search-normalize';
 import { INTERNAL_SPEC_KEYS, isOutOfStock, isVariantOutOfStock, outOfStockVariantIds, stockSummary, type StockSummary } from '@/lib/specs';
-import { collectStartingLetters, parseBrand, parseCatalogueLetter, type CatalogueLetter, type CatalogueSort } from '@/lib/catalogue-shared';
+import {
+  collectStartingLetters,
+  isPriceSort,
+  parseBrand,
+  parseCatalogueLetter,
+  parseCatalogueSort,
+  parseColourParam,
+  parseStockParam,
+  type CatalogueLetter,
+  type CatalogueSort,
+  type ColourOption,
+  type SortAccess,
+} from '@/lib/catalogue-shared';
+import { NO_PRODUCT, OUT_OF_STOCK_SPECS, colourProductIds, listColourOptions } from '@/lib/catalogue-filters';
 import { cachedPool, closestIds, type FuzzyCandidate } from '@/lib/fuzzy-match';
 import type { DisplayPrice, SearchHit, Swatch } from '@/lib/catalogue-shared';
 import type { Brand } from '@/lib/types';
@@ -104,36 +117,50 @@ async function variantMatches(supabase: Awaited<ReturnType<typeof createClient>>
 }
 
 /** `offset` / `withTotal`: "Show more" reads only the next batch, and how many there are in all. */
-export type DealerQuery = { brand?: Brand | null; q?: string; category?: string; sort?: CatalogueSort; letter?: CatalogueLetter; limit: number; offset?: number; withTotal?: boolean };
+export type DealerQuery = { brand?: Brand | null; q?: string; category?: string; sort?: CatalogueSort; letter?: CatalogueLetter; colour?: string; inStock?: boolean; limit: number; offset?: number; withTotal?: boolean };
 
 /**
  * What `/dealer/catalogue` lists for its address, for the page and for "Show more". A brand outside the firm's list is dropped.
  * `scope` names the login, whether prices are on, the firm's brands and the filters: loaded batches are kept only while it stays.
  */
-export function dealerListing(viewer: DealerViewer, params: { brand?: string; q?: string; category?: string; sort?: string; letter?: string }) {
+export function dealerListing(viewer: DealerViewer, params: { brand?: string; q?: string; category?: string; sort?: string; letter?: string; colour?: string; stock?: string }) {
   const { me } = viewer.context;
   // `?brand=vesla` (the address word) or an older `?brand=WESTLA`: both name the same brand
   const wanted = parseBrand(params.brand);
   const brand = viewer.visibleBrands.find((b) => b === wanted) ?? null;
   const q = (typeof params.q === 'string' ? params.q : '').slice(0, 60).trim();
   const category = (typeof params.category === 'string' ? params.category : '').slice(0, 60);
-  const sort: CatalogueSort = params.sort === 'name' ? 'name' : 'newest';
+  // Price orders only while this login is shown prices: never a NO_PRICE firm or login, never with Hide prices on.
+  const sort = parseCatalogueSort(params.sort, dealerSortAccess(viewer));
   const letter = sort === 'name' ? parseCatalogueLetter(params.letter) : undefined;
+  const colour = parseColourParam(params.colour);
+  const inStock = parseStockParam(params.stock);
   const scope = createHash('sha256')
-    .update(JSON.stringify(['ref', me.code, viewer.showPrices, viewer.visibleBrands, viewer.catalogueStamp, brand, q, category, sort, letter ?? '']))
+    .update(JSON.stringify(['ref', me.code, viewer.showPrices, viewer.visibleBrands, viewer.catalogueStamp, brand, q, category, sort, letter ?? '', colour?.toLowerCase() ?? '', inStock]))
     .digest('base64url')
     .slice(0, 22);
-  return { brand, q, category, sort, letter, scope };
+  return { brand, q, category, sort, letter, colour, inStock, scope };
+}
+
+/** What a dealer screen may order by: no Recently updated (staff only); price orders only while prices are shown. */
+export const dealerSortAccess = (viewer: DealerViewer): SortAccess => ({ priced: viewer.showPrices, updated: false });
+
+/** The colours on offer in this dealer's catalogue (one brand or all their brands, optionally one category). No price column. */
+export async function dealerColours(viewer: DealerViewer, opts: { brand?: Brand | null; category?: string }): Promise<ColourOption[]> {
+  return listColourOptions(await createClient(), { products: 'dealer_products', variants: 'dealer_variants' }, { brands: opts.brand ? [opts.brand] : viewer.visibleBrands, category: opts.category });
 }
 
 /** Distinct starting letters (`dealer_products` names only, zero prices, Migration 055 rules automatic). */
-export async function dealerLetters(opts: { brand?: Brand | null; q?: string; category?: string }): Promise<CatalogueLetter[]> {
+export async function dealerLetters(opts: { brand?: Brand | null; q?: string; category?: string; colour?: string; inStock?: boolean }): Promise<CatalogueLetter[]> {
   const supabase = await createClient();
+  const colourIds = opts.colour ? await colourProductIds(supabase, 'dealer_variants', opts.colour) : null;
   const run = async (term: string) => {
     const matches = term ? await variantMatches(supabase, term) : [];
     let q = supabase.from('dealer_products').select('name');
     if (opts.brand) q = q.eq('brand', opts.brand);
     if (opts.category) q = q.contains('categories', [opts.category]);
+    if (colourIds) q = q.in('id', colourIds.length ? colourIds : [NO_PRODUCT]);
+    if (opts.inStock) q = q.not('specs', 'cs', OUT_OF_STOCK_SPECS);
     if (term) q = q.or(searchFilter(term, matches.map((m) => m.product_id)));
     const { data, error } = await q.limit(2000);
     if (error) throw new Error(error.message);
@@ -146,10 +173,13 @@ export async function dealerLetters(opts: { brand?: Brand | null; q?: string; ca
   return collectStartingLetters(rows);
 }
 
-/** Defaults to newest first; 'name' sorts A–Z. Brands outside the firm's list are absent from the view, so `brand` can only narrow. */
+/** Defaults to new arrivals (`created_at`); 'name' sorts A–Z; price orders only while prices are shown. Brands outside the firm's list are absent from the view, so `brand` can only narrow. */
 export async function listDealerCatalogue(viewer: DealerViewer, query: DealerQuery): Promise<{ cards: DealerCard[]; hasMore: boolean; total: number }> {
   const supabase = await createClient();
   const offset = query.offset ?? 0;
+  // Never ordered by price unless this request shows prices (a caller passing a price order otherwise gets New arrivals).
+  const sort: CatalogueSort = query.sort && isPriceSort(query.sort) && !viewer.showPrices ? 'newest' : query.sort === 'updated' ? 'newest' : (query.sort ?? 'newest');
+  const colourIds = query.colour ? await colourProductIds(supabase, 'dealer_variants', query.colour) : null;
   const run = async (term: string) => {
     const matches = term ? await variantMatches(supabase, term) : [];
     // The rows and the count are narrowed by the same filters.
@@ -158,12 +188,15 @@ export async function listDealerCatalogue(viewer: DealerViewer, query: DealerQue
       if (query.brand) q = q.eq('brand', query.brand);
       if (query.category) q = q.contains('categories', [query.category]);
       if (query.letter) q = query.letter === '#' ? q.not('name', 'imatch', '^[a-z]') : q.ilike('name', `${query.letter}%`);
+      if (colourIds) q = q.in('id', colourIds.length ? colourIds : [NO_PRODUCT]);
+      if (query.inStock) q = q.not('specs', 'cs', OUT_OF_STOCK_SPECS);
       if (term) q = q.or(searchFilter(term, matches.map((m) => m.product_id)));
       return q;
     };
     // One row more than asked says whether there is more.
     let slice = matching(columns(viewer, LIST_COLS));
-    if (query.sort !== 'name') slice = slice.order('updated_at', { ascending: false }).order('created_at', { ascending: false });
+    if (sort === 'newest') slice = slice.order('created_at', { ascending: false });
+    else if (isPriceSort(sort)) slice = slice.order('price', { ascending: sort === 'price-asc', nullsFirst: false });
     slice = slice.order('name').order('id').range(offset, offset + query.limit);
     const [{ data, error }, counted] = await Promise.all([slice, query.withTotal ? matching('id', { count: 'exact', head: true }) : null]);
     if (error || counted?.error) throw new Error((error ?? counted!.error)!.message);

@@ -300,7 +300,48 @@ export type CatalogueCard = {
   ref?: string;
 };
 
-export type CatalogueSort = 'newest' | 'name';
+/**
+ * Catalogue orders. `newest` = new arrivals (`created_at`, so a stock switch or an edit never moves a product to the top);
+ * `updated` = recently changed (staff only); `name` = A to Z (with the letter strip); the two price orders only for a viewer whose
+ * screen already shows a price (`parseCatalogueSort`), so a price-free screen can never be ordered by a price it does not see.
+ */
+export const CATALOGUE_SORTS = ['newest', 'updated', 'name', 'price-asc', 'price-desc'] as const;
+export type CatalogueSort = (typeof CATALOGUE_SORTS)[number];
+export const SORT_LABEL: Record<CatalogueSort, string> = {
+  newest: 'New arrivals',
+  updated: 'Recently updated',
+  name: 'A–Z',
+  'price-asc': 'Price, low to high',
+  'price-desc': 'Price, high to low',
+};
+export const isPriceSort = (s: CatalogueSort) => s === 'price-asc' || s === 'price-desc';
+
+/** What this screen may order by. `priced`: a price is on screen for this request; `updated`: the staff catalogue. */
+export type SortAccess = { priced: boolean; updated: boolean };
+
+/** The order an address asks for, cut to what this viewer may use (anything else is New arrivals). */
+export function parseCatalogueSort(raw: unknown, access: SortAccess): CatalogueSort {
+  if (raw === 'name') return 'name';
+  if (raw === 'updated') return access.updated ? 'updated' : 'newest';
+  if (raw === 'price-asc' || raw === 'price-desc') return access.priced ? raw : 'newest';
+  return 'newest';
+}
+
+/** The orders offered on this screen, in menu order. */
+export const sortChoices = (access: SortAccess): CatalogueSort[] => CATALOGUE_SORTS.filter((s) => (s === 'updated' ? access.updated : isPriceSort(s) ? access.priced : true));
+
+/** One colour of the Colour filter: the name as most products spell it, its swatch and how many products in scope carry it. */
+export type ColourOption = { name: string; hex: string | null; products: number };
+
+/** `?colour=`: a colour name, trimmed and at most 40 characters; nothing else is read from it. */
+export function parseColourParam(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const v = raw.replace(/\s+/g, ' ').trim().slice(0, 40);
+  return v || undefined;
+}
+
+/** `?stock=in`: leave out products whose every colour is out of stock. */
+export const parseStockParam = (raw: unknown): boolean => raw === 'in';
 
 export const CATALOGUE_ALPHA = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'] as const;
 export const CATALOGUE_LETTERS = [...CATALOGUE_ALPHA, '#'] as const;

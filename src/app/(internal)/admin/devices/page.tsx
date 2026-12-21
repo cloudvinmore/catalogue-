@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { PageBackLink } from '@/components/page-back-link';
 import { requireRole } from '@/lib/auth/session';
 import { getDeviceOverview, listDeviceBlocks } from '@/lib/device/owner-reads';
 import { deviceSummary } from '@/lib/device/ua';
@@ -36,6 +37,7 @@ export default async function DevicesPage() {
   return (
     <div className="flex flex-col gap-4">
       <div>
+        <PageBackLink href="/admin" label="Admin" />
         <h1 className="page-title">Devices</h1>
         <p className="mt-1.5 text-sm text-pretty text-muted">Each person signs in on one phone or tablet of their own, and on the shared showroom tablets you approve here.</p>
         <p className="mt-1 text-sm text-pretty text-muted">{IOS_INSTALL_NOTE}</p>

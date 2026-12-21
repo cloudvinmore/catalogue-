@@ -27,22 +27,29 @@ import {
   PRICE_MODE_COOKIE,
   brandsForView,
   collectStartingLetters,
+  isPriceSort,
   normalizeHeroBanners,
   parseBrandView,
   parseCatalogueLetter,
+  parseCatalogueSort,
+  parseColourParam,
+  parseStockParam,
   recencyLabel,
   type BrandView,
   type CatalogueCard,
   type CatalogueLetter,
   type CatalogueSort,
   type CategoryChip,
+  type ColourOption,
   type CompareProduct,
   type DetailVariant,
   type Price,
   type PriceMode,
   type ProductDetail,
   type SearchHit,
+  type SortAccess,
 } from '@/lib/catalogue-shared';
+import { NO_PRODUCT, OUT_OF_STOCK_SPECS, colourProductIds, listColourOptions } from '@/lib/catalogue-filters';
 import type { Brand, SessionProfile } from '@/lib/types';
 
 /*
@@ -151,23 +158,36 @@ export async function getBrandView(param?: string): Promise<BrandView> {
  * the person, their price access, the pool, the visit, Present mode and the filters. The grid keeps its loaded batches only
  * while it stays the same.
  */
-export async function getCatalogueListing(viewer: Viewer, params: { brand?: string; q?: string; category?: string; sort?: string; letter?: string }) {
+export async function getCatalogueListing(viewer: Viewer, params: { brand?: string; q?: string; category?: string; sort?: string; letter?: string; colour?: string; stock?: string }) {
   const view = await brandViewFor(viewer, params.brand);
   const locked = lockedBrandView(viewer);
   const q = params.q?.trim().slice(0, 60) || undefined;
   const category = params.category?.trim().slice(0, 60) || undefined;
-  const sort: CatalogueSort = params.sort === 'name' ? 'name' : 'newest';
+  // Price orders only while this request carries a price (payloadAccess); a price-free screen asking for one gets New arrivals.
+  const sort = parseCatalogueSort(params.sort, staffSortAccess(viewer));
   const letter = sort === 'name' ? parseCatalogueLetter(params.letter) : undefined;
+  const colour = parseColourParam(params.colour);
+  const inStock = parseStockParam(params.stock);
+  const filtered = Boolean(params.sort || letter || colour || inStock);
   // Quick-reference mode: nobody is being presented to and no catalogue was picked or searched yet, so ask which one to browse.
-  const choosing = !locked && !params.brand && !params.sort && !q && !category && !letter;
-  // A search, the list under the chooser or "View all" must not hide new stock behind a remembered brand: all brands
+  const choosing = !locked && !params.brand && !filtered && !q && !category;
+  // A search, a filter, the list under the chooser or "View all" must not hide new stock behind a remembered brand: all brands
   // unless one is in the address. Never while locked: the locked catalogue is the only one there.
-  const listView: BrandView = !locked && !params.brand && (q || choosing || params.sort || letter) ? 'BOTH' : view;
+  const listView: BrandView = !locked && !params.brand && (q || choosing || filtered) ? 'BOTH' : view;
   const scope = createHash('sha256')
-    .update(JSON.stringify(['availability', viewer.profile.id, payloadAccess(viewer), listView, locked, viewer.customer?.visitId ?? null, viewer.present !== null, q ?? '', category ?? '', sort, letter ?? '']))
+    .update(JSON.stringify(['availability', viewer.profile.id, payloadAccess(viewer), listView, locked, viewer.customer?.visitId ?? null, viewer.present !== null, q ?? '', category ?? '', sort, letter ?? '', colour?.toLowerCase() ?? '', inStock]))
     .digest('base64url')
     .slice(0, 22);
-  return { view, listView, locked, choosing, q, category, sort, letter, scope };
+  return { view, listView, locked, choosing, q, category, sort, letter, colour, inStock, scope };
+}
+
+/** What the staff catalogue may order by: price orders only while a price is on this screen; Recently updated always. */
+export const staffSortAccess = (viewer: Viewer): SortAccess => ({ priced: payloadAccess(viewer) !== 'none', updated: true });
+
+/** The colours on offer in this pool and category (price-free views, the visit / Present lock applied). */
+export async function getCatalogueColours(viewer: Viewer, opts: { view: BrandView; category?: string }): Promise<ColourOption[]> {
+  const view = lockedBrandView(viewer) ?? opts.view;
+  return listColourOptions(await createClient(), { products: 'products_public', variants: 'product_variants_public' }, { brands: brandsForView(view), category: opts.category });
 }
 
 const CARD_COLS = 'id, sku_code, name, brand, sub_brand, created_at, updated_at, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants';
@@ -217,13 +237,16 @@ export const getCategoryChips = cache(async (askedView?: BrandView): Promise<Cat
 });
 
 /** Distinct starting letters (price-free `products_public` names only) for the active brand/category/search scope. */
-export async function getCatalogueLetters(viewer: Viewer, opts: { view: BrandView; q?: string; category?: string }): Promise<CatalogueLetter[]> {
+export async function getCatalogueLetters(viewer: Viewer, opts: { view: BrandView; q?: string; category?: string; colour?: string; inStock?: boolean }): Promise<CatalogueLetter[]> {
   const supabase = await createClient();
   const view = lockedBrandView(viewer) ?? opts.view;
+  const colourIds = opts.colour ? await colourProductIds(supabase, 'product_variants_public', opts.colour) : null;
   const run = async (term: string) => {
     const matches = term ? await variantMatches(supabase, term) : [];
     let q = supabase.from('products_public').select('name').in('brand', brandsForView(view));
     if (opts.category) q = q.contains('categories', [opts.category]);
+    if (colourIds) q = q.in('id', colourIds.length ? colourIds : [NO_PRODUCT]);
+    if (opts.inStock) q = q.not('specs', 'cs', OUT_OF_STOCK_SPECS);
     if (term) q = q.or(searchFilter(term, matches.map((m) => m.product_id)));
     const { data, error } = await q.limit(2000);
     if (error) throw new Error(error.message);
@@ -245,6 +268,10 @@ export type CatalogueQuery = {
   sort?: CatalogueSort;
   /** Validated single uppercase A–Z letter (or '#' for digits/symbols), honoured for server-side prefix filtering. */
   letter?: CatalogueLetter;
+  /** Only products with a colour of this name (any case). */
+  colour?: string;
+  /** Leave out products whose every colour is out of stock. */
+  inStock?: boolean;
   /** Rows to skip: "Show more" reads only the next batch. */
   offset?: number;
   /** Count every match too. Without it `total` is only what was read up to here. */
@@ -259,6 +286,11 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
   // An open visit or Present mode: the locked catalogue, even if a caller asked for another one.
   const view = lockedBrandView(viewer) ?? query.view;
 
+  // A price order needs a price on this screen; anything else (a caller passing one for a price-free viewer) is New arrivals.
+  const sort: CatalogueSort = query.sort && isPriceSort(query.sort) && payloadAccess(viewer) === 'none' ? 'newest' : (query.sort ?? 'newest');
+  // Colour ids are read once (price-free variants view), not per spelling retry.
+  const colourIds = query.colour ? await colourProductIds(supabase, 'product_variants_public', query.colour) : null;
+
   const run = async (term: string) => {
     const matches = term ? await variantMatches(supabase, term) : [];
     // The rows and the count are narrowed by the same filters.
@@ -269,11 +301,15 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
       if (source === 'products') q = q.eq('publish_status', 'PUBLISHED');
       if (query.category) q = q.contains('categories', [query.category]);
       if (query.letter) q = query.letter === '#' ? q.not('name', 'imatch', '^[a-z]') : q.ilike('name', `${query.letter}%`);
+      if (colourIds) q = q.in('id', colourIds.length ? colourIds : [NO_PRODUCT]);
+      if (query.inStock) q = q.not('specs', 'cs', OUT_OF_STOCK_SPECS);
       if (term) q = q.or(searchFilter(term, matches.map((m) => m.product_id)));
       return q;
     };
     let slice = matching(cols);
-    if (query.sort !== 'name') slice = slice.order('updated_at', { ascending: false }).order('created_at', { ascending: false });
+    if (sort === 'newest') slice = slice.order('created_at', { ascending: false });
+    else if (sort === 'updated') slice = slice.order('updated_at', { ascending: false }).order('created_at', { ascending: false });
+    else if (isPriceSort(sort)) slice = slice.order(viewer.priceMode === 'dealer' ? 'dp_price' : 'mrp_price', { ascending: sort === 'price-asc', nullsFirst: false });
     // A bulk import shares one timestamp: the id keeps batches stable. One row more than asked says whether there is more.
     slice = slice.order('name').order('id').range(offset, offset + query.limit);
     const [{ data, error }, counted] = await Promise.all([slice, query.withTotal ? matching('id', { count: 'exact', head: true }) : null]);

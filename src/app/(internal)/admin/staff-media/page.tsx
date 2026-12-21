@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { PageBackLink } from '@/components/page-back-link';
 import { PillLinks } from '@/components/pill-links';
 import { Alert } from '@/components/ui/card';
 import { canSubmitStaffRequests } from '@/lib/auth/permissions';
@@ -18,6 +19,8 @@ export default async function StaffMediaPage({ searchParams }: { searchParams: P
   const [profile, { tab }] = await Promise.all([requireStaffPhotos(), searchParams]);
   const firms = await listDealerBranding();
   const logos = tab === 'logos';
+  // The owner reaches this from the /admin hub; for media people it is a dock tab or a menu page, so it has no parent.
+  const back = profile.role === 'super_admin' ? <div className="-mb-3"><PageBackLink href="/admin" label="Admin" /></div> : null;
   const tabs = (
     <PillLinks
       variant="segmented"
@@ -33,6 +36,7 @@ export default async function StaffMediaPage({ searchParams }: { searchParams: P
   if (logos) {
     return (
       <div className="flex flex-col gap-5 pb-24 lg:pb-10">
+        {back}
         {tabs}
         <h1 className="page-title">Dealer logos</h1>
         {firms ? <DealerLogos firms={await withLogoUrls(firms)} /> : <Alert tone="error">The dealer firms could not be loaded. Try again.</Alert>}
@@ -53,6 +57,7 @@ export default async function StaffMediaPage({ searchParams }: { searchParams: P
 
   return (
     <div className="flex flex-col gap-5">
+      {back}
       {tabs}
       <StaffMediaView staff={staff} managers={(managers ?? []) as ManagerOption[]} canRequest={canRequest} />
     </div>

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { PageBackLink } from '@/components/page-back-link';
 import { createClient } from '@/lib/supabase/server';
 import { MEDIA_ACCESS } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
@@ -11,7 +12,7 @@ export const metadata: Metadata = { title: 'QR stickers' };
 
 /** Owner, catalogue editors and media people (stickers and tent cards carry no price). */
 export default async function QrStudioPage() {
-  await requirePermission(MEDIA_ACCESS);
+  const profile = await requirePermission(MEDIA_ACCESS);
   const supabase = await createClient();
   // Price-free views: the studio never needs prices.
   const [{ data: products }, variants, { data: company }] = await Promise.all([
@@ -43,6 +44,7 @@ export default async function QrStudioPage() {
   return (
     <div className="flex flex-col gap-4">
       <div>
+        {profile.role === 'super_admin' ? <PageBackLink href="/admin" label="Admin" /> : null}
         <h1 className="page-title">QR stickers</h1>
         <p className="mt-1.5 text-pretty text-sm text-muted">
           Stickers open the product inside the app for signed-in staff. Tent cards open WhatsApp for visitors, or the staff product page.

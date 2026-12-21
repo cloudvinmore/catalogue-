@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { PageBackLink } from '@/components/page-back-link';
 import Link from '@/components/app-link';
 import { ScrollText, Trophy } from 'lucide-react';
 import { LedgerPanel, groupByMonth, ledgerRow } from '@/components/ledger';
@@ -40,7 +41,10 @@ export default async function ScoreboardPage({ searchParams }: { searchParams: P
 
   return (
     <div className="flex flex-col gap-5 pb-24 lg:pb-10">
-      <h1 className="page-title">Scoreboard &amp; Audit</h1>
+      <div>
+        <PageBackLink href="/admin" label="Admin" />
+        <h1 className="page-title">Scoreboard &amp; Audit</h1>
+      </div>
       <PillLinks
         variant="segmented"
         label="Scoreboard views"

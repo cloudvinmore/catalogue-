@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState, useTransition } from 'reac
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ChevronDown, KeyRound, Loader2, Printer, Search, Smartphone, UserPlus } from 'lucide-react';
+import { ChevronDown, KeyRound, Loader2, Printer, ScanSearch, Search, SearchCheck, Smartphone, UserPlus } from 'lucide-react';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
@@ -28,6 +28,11 @@ import { monogram } from '@/lib/qr/monogram';
 import { INTERNAL_ROLES, ROLE_LABEL, type EmployeeRow, type InternalRole } from '@/lib/types';
 import { buildStickerPdf, downloadBlob, type StickerLayout } from '@/lib/qr/stickers';
 import { cn, upperCaseInput } from '@/lib/utils';
+import { PageBackLink } from '@/components/page-back-link';
+import { CardScansHeader } from '@/components/staff/card-scans-sheet';
+import type { CardScanSummary } from '@/lib/staff-card-scans-shared';
+import { ScreenshotInspector } from '../dealers/screenshot-inspector';
+import { TraceRefCode } from '../dealers/trace-ref';
 import { RetiredStaff, type RetiredPerson } from './retired-staff';
 import { createEmployee, resetEmployeePassword, resetStaffDevice, setEmployeeActive, renewEmployeeCard, setEmployeeCard, setEmployeePermissions, setStaffDeviceLock, updateEmployee } from './actions';
 
@@ -70,8 +75,22 @@ type Adding = { mode: 'manager' } | { mode: 'staff'; manager?: EmployeeRow };
 /** A person's registered device (null summary = none yet) and whether the single-device lock applies to them. */
 export type StaffDevice = { summary: string | null; locked: boolean };
 
-export function EmployeesView({ employees, retired, currentUserId, devices }: { employees: EmployeeRow[]; retired: RetiredPerson[]; currentUserId: string; devices: Record<string, StaffDevice> | null }) {
+export function EmployeesView({
+  employees,
+  retired,
+  currentUserId,
+  devices,
+  scanSummary,
+}: {
+  employees: EmployeeRow[];
+  retired: RetiredPerson[];
+  currentUserId: string;
+  devices: Record<string, StaffDevice> | null;
+  scanSummary: CardScanSummary | null;
+}) {
   const [adding, setAdding] = useState<Adding | null>(null);
+  // The two anti-leak tools, opened from the header's ⋯ menu.
+  const [tool, setTool] = useState<'trace' | 'inspect' | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [layout, setLayout] = useState<StickerLayout>('A4_24');
   const [printing, setPrinting] = useState(false);
@@ -176,14 +195,27 @@ export function EmployeesView({ employees, retired, currentUserId, devices }: { 
 
   return (
     <div className="flex flex-col gap-4">
+      <CardScansHeader
+        title="Staff"
+        subtitle="Managers, their teams and what each person can use. Staff sign in with their ID card or staff ID and their own password."
+        summary={scanSummary}
+        scopeLabel="Live scans, contact taps, and revoked ID alerts across all staff."
+        back={<PageBackLink href="/admin" label="Admin" />}
+        primary={
+          <Button onClick={() => setAdding({ mode: 'staff' })} className="max-sm:px-4">
+            <UserPlus aria-hidden /> Add staff
+          </Button>
+        }
+        menu={[
+          { key: 'manager', label: 'Add manager', icon: <UserPlus aria-hidden />, onSelect: () => setAdding({ mode: 'manager' }) },
+          { key: 'trace', label: 'Trace ref code', icon: <SearchCheck aria-hidden />, onSelect: () => setTool('trace') },
+          { key: 'inspect', label: 'Inspect screenshot', icon: <ScanSearch aria-hidden />, onSelect: () => setTool('inspect') },
+        ]}
+      />
+      <TraceRefCode owner open={tool === 'trace'} onClose={() => setTool(null)} />
+      <ScreenshotInspector open={tool === 'inspect'} onClose={() => setTool(null)} />
       <div className="flex flex-wrap items-center gap-2">
-        <Button onClick={() => setAdding({ mode: 'manager' })}>
-          <UserPlus aria-hidden /> Add manager
-        </Button>
-        <Button variant="outline" onClick={() => setAdding({ mode: 'staff' })}>
-          <UserPlus aria-hidden /> Add staff
-        </Button>
-        <div role="group" aria-label="View" className="ml-auto inline-flex max-w-full overflow-x-auto rounded-full border border-line bg-tint p-1">
+        <div role="group" aria-label="View" className="inline-flex max-w-full overflow-x-auto rounded-full border border-line bg-tint p-1">
           {VIEWS.map((v) => (
             <button
               key={v}

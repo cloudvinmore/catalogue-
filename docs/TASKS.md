@@ -1173,7 +1173,7 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 ## Single-colour 1-tap + Overlay | Inline stock A/B + clean colour display (2026-12-21, UI only, zero SQL, zero new deps)
 - [x] `/admin/products`: one-colour products show only the Stock switch; multi-colour products follow a TEMP `Overlay | Inline` switcher (full managers only, default Overlay, saved in `localStorage`). New `stock-overlay.tsx`.
 - [x] No slash / strike / dimming on any colour swatch (`colour-availability.tsx`, `product-showcase.tsx`, `products-manager-view.tsx`, `availability-card.tsx`, `stock-variant-dialog.tsx`). Tiles show dots + `N colours` only; the product page picker shows photo/swatch + full name + In stock / Out of stock per colour.
-- [ ] **Awaiting decision:** keep Overlay or Inline. To drop Overlay: delete `stock-overlay.tsx`, the `stockMode` / `overlayId` / `overlayOpen` state, the switcher group and the `<StockOverlay>` mount in `products-manager-view.tsx`, and make `control` `'inline'` for multi-colour rows. To drop Inline: delete the `Expand` panel, `expandedIds`, `toggleExpanded`, the chevron in `RowStockControl`, and make `control` `'overlay'`. Search `TEMP_STOCK_UX_AB`.
+- [x] **Decided 2026-12-21: Overlay kept**, Inline and the switcher removed (see Admin declutter below). Was: **Awaiting decision:** keep Overlay or Inline. To drop Overlay: delete `stock-overlay.tsx`, the `stockMode` / `overlayId` / `overlayOpen` state, the switcher group and the `<StockOverlay>` mount in `products-manager-view.tsx`, and make `control` `'inline'` for multi-colour rows. To drop Inline: delete the `Expand` panel, `expandedIds`, `toggleExpanded`, the chevron in `RowStockControl`, and make `control` `'overlay'`. Search `TEMP_STOCK_UX_AB`.
 - [x] 2026-12-21 High-contrast ivory OOS placard (`.oos-placard`, crimson rules, crimson-ink Cormorant) and the Hide / Retrieve to In stock / Delete lifecycle in `/admin/products` and `/admin/products/[id]` (no SQL, no deps): hide = `is_active=false`, retrieve clears stock marks, delete is permanent behind a name + SKU confirmation; no delete on in-stock rows.
 - [ ] Not checked in a live browser (375 / 768 / 1280px, three themes).
 
@@ -1188,3 +1188,22 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] 2026-12-21 `BrandMark` shading: four-layer halo plus a seamless radial corner feather (`.brand-mark-feather`, `-scrim` variant for whole-product out-of-stock tiles). Still fill-free.
 - [x] 2026-12-21 `.oos-placard`: thick full-perimeter deep-crimson shadow (`--danger` deepened with `--ink`), balanced on all four sides.
 - [ ] Not checked in a live browser (375 / 768 / 1280px, Default / VESLA / Wonderwud): fonts, feather strength and placard shadow need an eye.
+
+## Admin declutter, Phase 1 of the UX plan (2026-12-21, UI only, zero SQL, zero new deps)
+- [x] Owner `/admin` hub (`admin/page.tsx` + `loading.tsx`): grouped rows from `ADMIN_HUB` in `nav.ts`, filtered through `canOpen`, live figures from head counts (no price); the dock's Admin tab and Home's Admin console "Open" link go there.
+- [x] `admin/layout.tsx`: the `AdminNav` tab strip (`admin-nav.tsx`, deleted) and the duplicate Pending banner are gone; the layout is the gate only.
+- [x] Owner `manageNav` is empty (the hub lists every owner page); other roles' Manage menus unchanged; `TEMP_MARKETING_MEDIA` nav for Digital Marketing untouched.
+- [x] `‹ Admin` back links (owner only where others can open the page): Products, Staff, Staff photos & IDs, Dealers, Devices, QR stickers, Scoreboard, Expo leads.
+- [x] New `ActionMenu` (`components/ui/action-menu.tsx`). Products header: one row = title + count, Add, `⋯` (Bulk, Home banners, QR stickers; inline from 1280px). Staff header: Add staff + `⋯` (Add manager, Trace ref code, Inspect screenshot, Card scans) via new `CardScansHeader` props.
+- [x] `TEMP_STOCK_UX_AB` ended: Overlay kept; the inline accordion, `expandedIds`, the chevron and the Overlay | Inline switcher are removed.
+- [x] `npm run typecheck`, `npm run lint`, `npm run build`.
+- [ ] Not verified: a signed-in look at `/admin`, `/admin/products` and `/admin/employees` at 375 / 768 / 1280px (the preview pane had no session, and the Cloud owner password is not one to type in from here); the `⋯` menu with a keyboard and a screen reader; a non-owner editor (no back link, Manage menu still lists their pages).
+
+## Catalogue browsing, Phase 2 of the UX plan (2026-12-21, UI + queries, zero SQL, zero new deps)
+- [x] Top-bar VESLA / Wonderwud dots: already removed in the working copy before this phase (`top-bar-mark.tsx`); `BrandNote` ("● Vividly Modern" pill) removed from `/catalogue`.
+- [x] New arrivals (`created_at`) is the default order on both catalogues, so a stock switch no longer reshuffles the list; Recently updated (staff), A–Z with the letter strip, Price low / high only while a price is on screen (server re-checks; `NO_PRICE`, Hide prices, price-free roles never).
+- [x] Colour filter (swatch dialog, counts) and In stock toggle on both catalogues; in the scope hashes, the load-more schemas and the letter strips. New `src/lib/catalogue-filters.ts` (price-free views only).
+- [x] Shared `CatalogueToolbar` (ledger line), single-row `CategoryChipRow`, dealer `CatalogueSearch` (instant), `ActionMenu` portal + radio items. Deleted `catalogue-filter-sheet.tsx`, the removable-pill rows and the sort `PillLinks`.
+- [x] `npm run typecheck`, `npm run lint`, `npm run build`.
+- [ ] Not verified: a signed-in look at both catalogues at 375 / 768 / 1280px (no session in the preview pane); the colour and in-stock filters and the price orders against Cloud data (PostgREST `cs` / `ilike` / ordering by `dp_price`, `mrp_price`, `price`); a dealer with Hide prices on and a `NO_PRICE` firm (no Price entries in Order).
+

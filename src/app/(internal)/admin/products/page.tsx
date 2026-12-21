@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import Link from '@/components/app-link';
-import { FileUp, PackageOpen, Plus } from 'lucide-react';
+import { FileUp, ImageIcon, PackageOpen, Plus, QrCode } from 'lucide-react';
+import { PageBackLink } from '@/components/page-back-link';
+import { ActionMenu } from '@/components/ui/action-menu';
 import { EmptyState } from '@/components/ui/empty-state';
 import { requirePermission } from '@/lib/auth/session';
 import { MEDIA_ACCESS, canAccess } from '@/lib/auth/permissions';
@@ -22,51 +24,46 @@ export default async function ProductsPage() {
   const profile = await requirePermission(MEDIA_ACCESS);
   const full = canAccess(profile, 'manage_products');
   const rows = await loadProductRows(full);
-  const showQrInline = navPlacement(profile, '/admin/qr-studio') === null;
-  const showBannersInline = navPlacement(profile, '/admin/products/banners') !== 'bar';
+  const owner = profile.role === 'super_admin';
+  // Secondary tools: the bulk sheet always; Home banners and QR stickers unless the dock already has them (Graphics).
+  const secondary = [
+    { key: 'bulk', href: '/admin/products/import', label: full ? 'Bulk import / update' : 'Bulk submit', icon: <FileUp aria-hidden /> },
+    ...(navPlacement(profile, '/admin/products/banners') !== 'bar' ? [{ key: 'banners', href: '/admin/products/banners', label: 'Home banners', icon: <ImageIcon aria-hidden /> }] : []),
+    ...(navPlacement(profile, '/admin/qr-studio') !== 'bar' ? [{ key: 'qr', href: '/admin/qr-studio', label: 'QR stickers', icon: <QrCode aria-hidden /> }] : []),
+  ];
 
   return (
     <div className="flex flex-col gap-3 sm:gap-4">
-      {/* Compact single-row header on mobile so 3–4 product rows fit in the first phone viewport. */}
-      <header className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <h1 className="font-display text-[28px] leading-none font-bold tracking-[-0.02em] text-ink sm:text-4xl">Products</h1>
-          <span
-            aria-label={`${rows.length} total ${rows.length === 1 ? 'product' : 'products'}`}
-            className="inline-flex h-6 shrink-0 items-center rounded-full border border-line bg-tint px-2 text-xs font-semibold text-ink-2 tabular-nums"
-          >
-            {rows.length}
-          </span>
-        </div>
+      {/* One row on a phone: title and count, the one primary action, and ⋯ for the rest. From 1280px the rest is shown inline. */}
+      <div>
+        {owner ? <PageBackLink href="/admin" label="Admin" /> : null}
+        <header className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <h1 className="font-display text-[28px] leading-none font-bold tracking-[-0.02em] text-ink sm:text-4xl">Products</h1>
+            <span
+              aria-label={`${rows.length} total ${rows.length === 1 ? 'product' : 'products'}`}
+              className="inline-flex h-6 shrink-0 items-center rounded-full border border-line bg-tint px-2 text-xs font-semibold text-ink-2 tabular-nums"
+            >
+              {rows.length}
+            </span>
+          </div>
 
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          {/* Desktop-only direct links when they are not in the dock. */}
-          {showBannersInline ? (
-            <Link href="/admin/products/banners" className={cn(buttonVariants({ variant: 'outline' }), 'hidden xl:inline-flex')}>
-              Home banners
+          <div className="flex shrink-0 items-center gap-2">
+            {secondary.map((a) => (
+              <Link key={a.key} href={a.href} className={cn(buttonVariants({ variant: 'outline' }), 'hidden xl:inline-flex')}>
+                {a.icon}
+                {a.label}
+              </Link>
+            ))}
+            <Link href="/admin/products/new" className={cn(buttonVariants(), 'px-3.5 sm:px-5')}>
+              <Plus aria-hidden className="size-4" />
+              <span className="sm:hidden">Add</span>
+              <span className="max-sm:hidden">{full ? 'Add product' : 'Submit new product'}</span>
             </Link>
-          ) : null}
-          {showQrInline ? (
-            <Link href="/admin/qr-studio" className={cn(buttonVariants({ variant: 'outline' }), 'hidden lg:inline-flex')}>
-              QR stickers
-            </Link>
-          ) : null}
-          <Link
-            href="/admin/products/import"
-            aria-label={full ? 'Bulk upload' : 'Bulk submit'}
-            className={cn(buttonVariants({ variant: 'outline' }), 'px-3 sm:px-4')}
-          >
-            <FileUp aria-hidden className="size-4" />
-            <span className="sm:hidden">Bulk</span>
-            <span className="max-sm:hidden">{full ? 'Bulk upload' : 'Bulk submit'}</span>
-          </Link>
-          <Link href="/admin/products/new" className={cn(buttonVariants(), 'px-3.5 sm:px-5')}>
-            <Plus aria-hidden className="size-4" />
-            <span className="sm:hidden">Add</span>
-            <span className="max-sm:hidden">{full ? 'Add product' : 'Submit new product'}</span>
-          </Link>
-        </div>
-      </header>
+            <ActionMenu items={secondary} label="More product tools" className="xl:hidden" />
+          </div>
+        </header>
+      </div>
 
       {rows.length === 0 ? (
         <EmptyState

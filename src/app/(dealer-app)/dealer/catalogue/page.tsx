@@ -1,54 +1,65 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Search, SearchX } from 'lucide-react';
+import { SearchX } from 'lucide-react';
 import { DealerGrid } from '@/components/dealer/dealer-grid';
 import { PriceToggle } from '@/components/dealer/price-toggle';
 import { DealerWatermark } from '@/components/dealer/watermark';
 import { LetterJumpStrip } from '@/components/letter-jump-strip';
-import { PillLinks } from '@/components/pill-links';
+import { BrandSwitcher } from '@/components/brand-switcher';
+import { CatalogueSearch } from '@/components/catalogue-search';
+import { CatalogueToolbar } from '@/components/catalogue-toolbar';
+import { CategoryChipRow } from '@/components/category-chips';
 import { RecentlyViewed } from '@/components/recently-viewed';
 import { getSessionProfile } from '@/lib/auth/session';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Input } from '@/components/ui/form';
-import { dealerCategories, dealerLetters, dealerListing, listDealerCatalogue } from '@/lib/dealer/catalogue';
+import { dealerCategories, dealerColours, dealerLetters, dealerListing, dealerSortAccess, listDealerCatalogue } from '@/lib/dealer/catalogue';
 import { dealerVisibleIds } from './actions';
 import { DEALER_BRANDS } from '@/lib/dealer/shared';
 import { getDealerViewer } from '@/lib/dealer/viewer';
 import { DEALER_MAX_FIRST, DEALER_PAGE, firstBatchSize } from '@/lib/load-more';
-import { cn } from '@/lib/utils';
-import { CATALOGUE_ALPHA, brandSlug, type CatalogueLetter } from '@/lib/catalogue-shared';
+import { CATALOGUE_ALPHA, brandSlug, sortChoices, type CatalogueLetter } from '@/lib/catalogue-shared';
 import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
 
 export const metadata: Metadata = { title: 'Catalogue' };
 
-type Params = { brand?: string; q?: string; cat?: string; sort?: string; letter?: string; n?: string };
+type Params = { brand?: string; q?: string; cat?: string; sort?: string; letter?: string; n?: string; colour?: string; stock?: string };
 
 export default async function DealerCataloguePage({ searchParams }: { searchParams: Promise<Params> }) {
   const [params, viewer] = await Promise.all([searchParams, getDealerViewer()]);
   if (!viewer) return null;
   const brands = DEALER_BRANDS.filter((b) => viewer.visibleBrands.includes(b.value));
-  const { brand, q, category: cat, sort, letter, scope } = dealerListing(viewer, { brand: params.brand, q: params.q, category: params.cat, sort: params.sort, letter: params.letter });
+  const { brand, q, category: cat, sort, letter, colour, inStock, scope } = dealerListing(viewer, {
+    brand: params.brand,
+    q: params.q,
+    category: params.cat,
+    sort: params.sort,
+    letter: params.letter,
+    colour: params.colour,
+    stock: params.stock,
+  });
   // `?n=` is what an earlier "Show more" reached: a reload draws that far.
   const limit = firstBatchSize(params.n, DEALER_PAGE, DEALER_MAX_FIRST);
 
-  const [{ cards, hasMore, total }, categories, profile, availableLetters] = await Promise.all([
-    listDealerCatalogue(viewer, { brand, q, category: cat || undefined, sort, letter, limit, withTotal: true }),
+  const [{ cards, hasMore, total }, categories, profile, availableLetters, colours] = await Promise.all([
+    listDealerCatalogue(viewer, { brand, q, category: cat || undefined, sort, letter, colour, inStock, limit, withTotal: true }),
     dealerCategories(brand),
     getSessionProfile(),
-    sort === 'name' ? dealerLetters({ brand, q, category: cat || undefined }) : ([] as CatalogueLetter[]),
+    sort === 'name' ? dealerLetters({ brand, q, category: cat || undefined, colour, inStock }) : ([] as CatalogueLetter[]),
+    // Colour names and swatches from the dealer views (no price column), for the Colour filter.
+    dealerColours(viewer, { brand, category: cat || undefined }),
   ]);
 
+  // The address as it stands (New arrivals is the default order, so it is left out), for every link that changes one filter.
+  const current = { brand: brand ? brandSlug(brand) : '', q, cat, sort: sort === 'newest' ? '' : sort, letter: letter ?? '', colour: colour ?? '', stock: inStock ? 'in' : '' };
   const href = (next: Params) => {
-    const merged = { brand: brand ? brandSlug(brand) : '', q, cat, sort: sort === 'name' ? 'name' : '', letter: letter ?? '', ...next };
+    const merged = { ...current, ...next };
     const query = new URLSearchParams(Object.entries(merged).filter((e): e is [string, string] => !!e[1])).toString();
     return query ? `/dealer/catalogue?${query}` : '/dealer/catalogue';
   };
   const letterSet = new Set(availableLetters);
   const stripLetters: CatalogueLetter[] = letterSet.has('#') || letter === '#' ? [...CATALOGUE_ALPHA, '#'] : [...CATALOGUE_ALPHA];
   const showLetterStrip = sort === 'name' && (availableLetters.length > 0 || Boolean(letter));
-  const pill = (on: boolean) =>
-    cn('press-sm inline-flex min-h-11 shrink-0 items-center rounded-full px-4 text-sm font-medium whitespace-nowrap', on ? 'bg-primary text-on-primary' : 'border border-line bg-surface text-ink hover:border-line-strong');
 
   return (
     <div className="flex flex-col gap-5">
@@ -72,50 +83,46 @@ export default async function DealerCataloguePage({ searchParams }: { searchPara
         </h1>
         {viewer.hasPrices ? <PriceToggle hidden={viewer.hidden} /> : null}
       </header>
+      <p className="-mt-3 text-xs text-muted tabular-nums">
+        {total} {total === 1 ? 'piece' : 'pieces'}
+      </p>
 
-      <form action="/dealer/catalogue" role="search" className="flex gap-2">
-        {brand ? <input type="hidden" name="brand" value={brandSlug(brand)} /> : null}
-        {sort === 'name' ? <input type="hidden" name="sort" value="name" /> : null}
-        <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" aria-hidden />
-          <Input key={q} type="search" name="q" defaultValue={q} maxLength={60} placeholder="Name, code or colour…" aria-label="Search products" autoComplete="off" className="pl-10" />
-        </div>
-        <Button type="submit">Search</Button>
-      </form>
+      <CatalogueSearch
+        basePath="/dealer/catalogue"
+        q={q || undefined}
+        keep={{ brand: current.brand, cat: current.cat, sort: current.sort, colour: current.colour, stock: current.stock }}
+        placeholder="Name, code or colour…"
+        label="Search products"
+      />
 
       {brands.length > 1 ? (
-        <nav aria-label="Brand" className="-m-1 flex gap-2 overflow-x-auto p-1 no-scrollbar">
-          <Link href={href({ brand: '', cat: '', letter: '', n: '' })} aria-current={brand ? undefined : 'true'} className={pill(!brand)}>
-            All
-          </Link>
-          {brands.map((b) => (
-            <Link key={b.value} href={href({ brand: brandSlug(b.value), cat: '', letter: '', n: '' })} aria-current={brand === b.value ? 'true' : undefined} aria-label={b.label} className={pill(brand === b.value)} translate="no">
-              {hasWordmark(b.value) ? <BrandWordmark brand={b.value} height={b.value === 'WESTLA' ? '11px' : '13px'} decorative /> : b.label}
-            </Link>
-          ))}
-        </nav>
-      ) : null}
-
-      {categories.length ? (
-        <nav aria-label="Category" className="-m-1 flex gap-2 overflow-x-auto p-1 no-scrollbar">
-          {categories.map((c) => (
-            <Link key={c} href={href({ cat: cat === c ? '' : c, letter: '', n: '' })} aria-current={cat === c ? 'true' : undefined} className={pill(cat === c)}>
-              {c}
-            </Link>
-          ))}
-        </nav>
+        <div className="hidden md:block">
+          <BrandSwitcher
+            current={brand ?? 'ALL'}
+            items={[{ view: 'ALL', label: 'All', href: href({ brand: '', cat: '', colour: '', letter: '', n: '' }) }, ...brands.map((b) => ({ view: b.value, label: b.label, href: href({ brand: brandSlug(b.value), cat: '', colour: '', letter: '', n: '' }) }))]}
+          />
+        </div>
       ) : null}
 
       <div className="flex flex-col gap-3">
-        <PillLinks
-          variant="segmented"
-          label="Order of products"
-          layoutId="dealer-catalogue-sort"
-          current={sort}
-          items={[
-            { key: 'newest', label: 'Recent', href: href({ sort: '', letter: '', n: '' }) },
-            { key: 'name', label: 'A–Z', href: href({ sort: 'name', n: '' }) },
-          ]}
+        {categories.length ? (
+          <CategoryChipRow
+            layoutId="dealer-category-pill"
+            active={cat || undefined}
+            items={[{ key: '', label: 'All', href: href({ cat: '', letter: '', n: '' }) }, ...categories.map((c) => ({ key: c, label: c, href: href({ cat: c, letter: '', n: '' }) }))]}
+          />
+        ) : null}
+        <CatalogueToolbar
+          basePath="/dealer/catalogue"
+          query={current}
+          resetKey="n"
+          sort={sort}
+          sorts={sortChoices(dealerSortAccess(viewer))}
+          colours={colours}
+          colour={colour}
+          inStock={inStock}
+          brands={brands.length > 1 ? [{ value: '', view: 'ALL', label: 'All brands' }, ...brands.map((b) => ({ value: brandSlug(b.value), view: b.value, label: b.label }))] : null}
+          brandValue={current.brand}
         />
         {showLetterStrip ? (
           <LetterJumpStrip
@@ -129,7 +136,7 @@ export default async function DealerCataloguePage({ searchParams }: { searchPara
         ) : null}
       </div>
 
-      {profile && !q && !cat && !letter ? (
+      {profile && !q && !cat && !letter && !colour && !inStock ? (
         <RecentlyViewed
           userId={profile.id}
           scope="dealer"
@@ -147,26 +154,26 @@ export default async function DealerCataloguePage({ searchParams }: { searchPara
           cards={cards}
           total={total}
           hasMore={hasMore}
-          params={{ brand: brand ?? undefined, q: q || undefined, category: cat || undefined, sort: sort === 'name' ? 'name' : undefined, letter }}
+          params={{ brand: brand ?? undefined, q: q || undefined, category: cat || undefined, sort: sort === 'newest' ? undefined : sort, letter, colour, stock: inStock ? 'in' : undefined }}
           showBrand={!brand && brands.length > 1}
         />
       ) : (
         <EmptyState
           icon={<SearchX />}
-          title={q ? `No products match “${q}”` : letter ? `No products starting with “${letter}”` : 'No products here yet'}
+          title={q ? `No products match “${q}”` : colour || inStock ? `Nothing${colour ? ` in ${colour}` : ''}${inStock ? ' in stock' : ''} here` : letter ? `No products starting with “${letter}”` : 'No products here yet'}
           actions={
             letter && !q ? (
               <Link href={href({ letter: '', n: '' })} className={buttonVariants({ variant: 'outline' })}>
                 Show all letters
               </Link>
-            ) : q || cat || brand ? (
+            ) : q || cat || brand || colour || inStock ? (
               <Link href="/dealer/catalogue" className={buttonVariants({ variant: 'outline' })}>
                 Show all products
               </Link>
             ) : null
           }
         >
-          {q || cat || letter ? 'Try another filter, or clear the selection.' : 'Your salesperson can tell you when designs are open to your firm.'}
+          {q || cat || letter || colour || inStock ? 'Try another filter, or clear the selection.' : 'Your salesperson can tell you when designs are open to your firm.'}
         </EmptyState>
       )}
     </div>

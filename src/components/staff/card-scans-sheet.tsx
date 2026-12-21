@@ -7,6 +7,7 @@ import { Sheet } from '@/components/sheet';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
+import { ActionMenu, type ActionMenuItem } from '@/components/ui/action-menu';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SkeletonRows } from '@/components/ui/skeleton';
 import { runSafeAction } from '@/lib/net-action';
@@ -352,6 +353,8 @@ export function CardScansSheet({
 /**
  * Coordinates the page header `Card scans` button, the `RevokedScanAlert` banner, and the shared `CardScansSheet` drawer
  * for both `/admin/employees` (Owner) and `/team` (Managers).
+ * With `menu` (the owner's Staff page) the header is the one-row admin header instead: `back`, the title, the page's one
+ * `primary` action and a `⋯` menu holding `menu` plus "Card scans" (with the revoked count); `extraActions` is then unused.
  */
 export function CardScansHeader({
   title,
@@ -360,6 +363,9 @@ export function CardScansHeader({
   scopeLabel,
   extraActions,
   loadScans,
+  back,
+  primary,
+  menu,
 }: {
   title: string;
   subtitle: string;
@@ -367,6 +373,9 @@ export function CardScansHeader({
   scopeLabel: string;
   extraActions?: React.ReactNode;
   loadScans?: typeof loadCardScansAction;
+  back?: React.ReactNode;
+  primary?: React.ReactNode;
+  menu?: ActionMenuItem[];
 }) {
   const [liveSummary, setLiveSummary] = useState<CardScanSummary | null>(summary);
   const [open, setOpen] = useState(false);
@@ -385,20 +394,46 @@ export function CardScansHeader({
 
   return (
     <>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1 basis-56">
-          <h1 className="page-title">{title}</h1>
-          <p className="mt-1.5 text-pretty text-sm text-muted">{subtitle}</p>
+      {menu ? (
+        <div>
+          {back}
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="page-title min-w-0">{title}</h1>
+            <div className="flex shrink-0 items-center gap-2">
+              {primary}
+              <ActionMenu
+                label={`More ${title.toLowerCase()} tools`}
+                items={[
+                  ...menu,
+                  {
+                    key: 'card-scans',
+                    label: 'Card scans',
+                    icon: <ScanLine aria-hidden />,
+                    badge: revokedCount > 0 ? <CountBadge n={revokedCount} /> : undefined,
+                    onSelect: () => openSheet('All events'),
+                  },
+                ]}
+              />
+            </div>
+          </div>
+          <p className="mt-1.5 max-w-2xl text-pretty text-sm text-muted">{subtitle}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {extraActions}
-          <Button variant="outline" onClick={() => openSheet('All events')}>
-            <ScanLine aria-hidden />
-            <span>Card scans</span>
-            {revokedCount > 0 ? <CountBadge n={revokedCount} /> : null}
-          </Button>
+      ) : (
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 basis-56">
+            <h1 className="page-title">{title}</h1>
+            <p className="mt-1.5 text-pretty text-sm text-muted">{subtitle}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {extraActions}
+            <Button variant="outline" onClick={() => openSheet('All events')}>
+              <ScanLine aria-hidden />
+              <span>Card scans</span>
+              {revokedCount > 0 ? <CountBadge n={revokedCount} /> : null}
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
 
       <RevokedScanAlert summary={liveSummary} onViewRevoked={() => openSheet('Revoked alerts')} />
 

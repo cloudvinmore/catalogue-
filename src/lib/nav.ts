@@ -65,7 +65,8 @@ export function primaryNav(profile: NavProfile): NavItem[] {
   const items: NavItem[] = pending ? [HOME, PENDING] : [HOME];
   if (can(profile, 'catalogue')) items.push(CATALOGUE);
   if (profile.role === 'super_admin') {
-    items.push(ORDERS, { href: '/admin/products', label: 'Admin', icon: 'admin', prefixes: ['/admin'] });
+    // The Admin tab opens the /admin hub, which lists every owner page in groups (no tab strip inside admin).
+    items.push(ORDERS, { href: '/admin', label: 'Admin', icon: 'admin', prefixes: ['/admin'] });
     return items;
   }
   // The rest of the tabs, most-used first. Without a Pending tab, Scan keeps its place next to Catalogue. Products comes after
@@ -101,35 +102,59 @@ export function sideExtraNav(profile: NavProfile): NavItem[] {
 }
 
 /**
- * Management pages, listed in the top bar's "Manage" menu (every screen size). The owner gets all of them; a catalogue editor only
- * Products (with bulk import and Home banners inside), QR stickers and Staff photos; a manager who handles customers also
- * Dealers. Graphics need no menu: their pages are dock tabs. Never an owner page.
+ * Management pages, listed in the top bar's "Manage" menu (every screen size). A catalogue editor gets Products, QR stickers and
+ * Staff photos; a manager who handles customers also Dealers. Graphics need no menu: their pages are dock tabs (plus the temporary
+ * media tracker). The owner gets none here: the dock's Admin tab opens the /admin hub, which lists every owner page
+ * (`ADMIN_HUB` below), so the menu would only repeat it. Never an owner page for anyone else.
  */
 export function manageNav(profile: NavProfile): NavItem[] {
-  if (profile.role !== 'super_admin') {
-    if (isGraphics(profile)) return tempMarketingMediaNav(profile); // TEMP_MARKETING_MEDIA
-    const items: NavItem[] = [];
-    if (can(profile, 'manageMedia')) {
-      items.push({ href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products'] });
-      if (can(profile, 'qrStudio')) items.push({ href: '/admin/qr-studio', label: 'QR stickers', icon: 'qr', prefixes: ['/admin/qr-studio'] });
-      if (can(profile, 'staffPhotos')) items.push(STAFF_MEDIA);
-    }
-    // A manager who handles customers approves dealers, with or without media rights.
-    if (can(profile, 'dealers')) items.push(DEALERS);
-    return items;
+  if (profile.role === 'super_admin') return [];
+  if (isGraphics(profile)) return tempMarketingMediaNav(profile); // TEMP_MARKETING_MEDIA
+  const items: NavItem[] = [];
+  if (can(profile, 'manageMedia')) {
+    items.push({ href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products'] });
+    if (can(profile, 'qrStudio')) items.push({ href: '/admin/qr-studio', label: 'QR stickers', icon: 'qr', prefixes: ['/admin/qr-studio'] });
+    if (can(profile, 'staffPhotos')) items.push(STAFF_MEDIA);
   }
-  return [
-    { href: '/admin/scoreboard', label: 'Scoreboard & Audit', icon: 'scoreboard', prefixes: ['/admin/scoreboard'] },
-    { href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products'], exclude: ['/admin/products/import'] },
-    { href: '/admin/products/import', label: 'Bulk import / update', icon: 'import', prefixes: ['/admin/products/import'] },
-    { href: '/admin/leads', label: 'Expo leads', icon: 'leads', prefixes: ['/admin/leads'] },
-    { href: '/admin/qr-studio', label: 'QR stickers', icon: 'qr', prefixes: ['/admin/qr-studio'] },
-    { href: '/admin/employees', label: 'Staff', icon: 'staff', prefixes: ['/admin/employees'] },
-    STAFF_MEDIA,
-    DEALERS,
-    { href: '/admin/devices', label: 'Devices', icon: 'devices', prefixes: ['/admin/devices'] },
-  ];
+  // A manager who handles customers approves dealers, with or without media rights.
+  if (can(profile, 'dealers')) items.push(DEALERS);
+  return items;
 }
+
+/** One row of the owner's /admin hub. `note` is the row's one line of what it is for, shown when there is no live figure. */
+export type AdminHubItem = { href: string; label: string; icon: IconKey; note: string };
+
+/**
+ * The owner's /admin hub, in groups. The hub page is owner-only (middleware, `requireRole`), and each row is still filtered through
+ * `canOpen`, so a row can never point at a page the person would be refused.
+ */
+export const ADMIN_HUB: { title: string; items: AdminHubItem[] }[] = [
+  {
+    title: 'Catalogue',
+    items: [
+      { href: '/admin/products', label: 'Products', icon: 'products', note: 'Edit products, photos, prices and stock' },
+      { href: '/admin/products/import', label: 'Bulk import / update', icon: 'import', note: 'Add or change many products from Excel' },
+      { href: '/admin/products/banners', label: 'Home banners', icon: 'banners', note: 'The photos at the top of Home' },
+      { href: '/admin/qr-studio', label: 'QR stickers', icon: 'qr', note: 'Product stickers and tent cards' },
+    ],
+  },
+  {
+    title: 'People',
+    items: [
+      { href: '/admin/employees', label: 'Staff', icon: 'staff', note: 'Teams, switches, passwords and ID cards' },
+      { href: '/admin/staff-media', label: 'Staff photos & IDs', icon: 'idcard', note: 'Portraits, card details and dealer logos' },
+      { href: '/admin/dealers', label: 'Dealers', icon: 'dealers', note: 'Invite, approve and manage partner firms' },
+      { href: '/admin/devices', label: 'Devices', icon: 'devices', note: 'Device lock and shared showroom tablets' },
+    ],
+  },
+  {
+    title: 'Sales',
+    items: [
+      { href: '/admin/scoreboard', label: 'Scoreboard & audit', icon: 'scoreboard', note: 'Expo day results and the B2B price log' },
+      { href: '/admin/leads', label: 'Expo leads', icon: 'leads', note: 'Visitors saved at the expo, with export' },
+    ],
+  },
+];
 
 /**
  * Where a destination already sits in the shell: 'bar' = the dock (every viewport), 'side' = only the top bar's More / Manage

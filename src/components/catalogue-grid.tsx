@@ -8,7 +8,7 @@ import type { CatalogueCard, CatalogueLetter, CatalogueSort } from '@/lib/catalo
 import { CATALOGUE_PAGE } from '@/lib/load-more';
 
 /** The address's own filters, sent back as they are. Brand, price access and lock are decided again on the server. */
-export type CatalogueParams = { brandParam?: string; q?: string; category?: string; sort?: CatalogueSort; letter?: CatalogueLetter };
+export type CatalogueParams = { brandParam?: string; q?: string; category?: string; sort?: CatalogueSort; letter?: CatalogueLetter; colour?: string; stock?: 'in' };
 
 /** The staff catalogue grid. Give it `key={scope}`: another filter, brand or viewer starts again at batch 1. */
 export function CatalogueGrid({ scope, cards, total, hasMore, params, showBrand }: { scope: string; cards: CatalogueCard[]; total: number; hasMore: boolean; params: CatalogueParams; showBrand: boolean }) {

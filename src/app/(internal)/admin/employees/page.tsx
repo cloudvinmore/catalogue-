@@ -5,10 +5,7 @@ import { requireRole } from '@/lib/auth/session';
 import { getDeviceOverview } from '@/lib/device/owner-reads';
 import { deviceSummary } from '@/lib/device/ua';
 import { getCardScanSummary } from '@/lib/staff-card-scans';
-import { CardScansHeader } from '@/components/staff/card-scans-sheet';
 import { INTERNAL_ROLES, RETIRED_ROLES, type EmployeeRow } from '@/lib/types';
-import { ScreenshotInspector } from '../dealers/screenshot-inspector';
-import { TraceRefCode } from '../dealers/trace-ref';
 import { EmployeesView, type StaffDevice } from './employees-view';
 import type { RetiredPerson } from './retired-staff';
 
@@ -50,19 +47,7 @@ export default async function EmployeesPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <CardScansHeader
-        title="Staff"
-        subtitle="Managers, their teams and what each person can use. Staff sign in with their ID card or staff ID and their own password."
-        summary={scanSummary}
-        scopeLabel="Live scans, contact taps, and revoked ID alerts across all staff."
-        extraActions={
-          <>
-            <TraceRefCode owner />
-            <ScreenshotInspector />
-          </>
-        }
-      />
-      <EmployeesView employees={employees} retired={retired} currentUserId={me.id} devices={devices} />
+      <EmployeesView employees={employees} retired={retired} currentUserId={me.id} devices={devices} scanSummary={scanSummary} />
     </div>
   );
 }
