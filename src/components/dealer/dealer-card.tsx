@@ -3,7 +3,7 @@ import { ImageOff } from 'lucide-react';
 import { ColourAvailability } from '@/components/colour-availability';
 import { DealerPriceLine } from '@/components/dealer/dealer-price';
 import { OutOfStockCardOverlay } from '@/components/out-of-stock-mark';
-import { BrandBadge } from '@/components/ui/badge';
+import { BrandMark } from '@/components/ui/badge';
 import type { DealerCard } from '@/lib/dealer/catalogue';
 import { isOutOfStock } from '@/lib/specs';
 import { cn } from '@/lib/utils';
@@ -41,7 +41,7 @@ export function DealerProductCard({
           </span>
         )}
         {soldOut ? <OutOfStockCardOverlay size="compact" /> : null}
-        {showBrand ? <BrandBadge brand={card.brand} className="absolute top-2.5 left-2.5 z-20" /> : null}
+        {showBrand ? <BrandMark brand={card.brand} className="absolute top-3 left-3 z-20" /> : null}
       </span>
       <span className="flex flex-col gap-1.5 px-0.5 pt-3">
         <span className="line-clamp-2 text-[15px] leading-[1.3] font-semibold tracking-[-0.01em] break-words text-ink group-hover:text-primary">{card.name}</span>

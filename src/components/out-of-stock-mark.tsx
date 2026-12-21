@@ -8,8 +8,9 @@ export { OutOfStockCenterBadge, OutOfStockTag };
  * Out-of-stock treatment (2026-12-21, minimalist pass).
  * - Catalogue tiles ONLY (whole product out of stock): a light 4.5px blur under a soft dark vignette, with a bare Cormorant
  *   Garamond mark between two hairlines. No pill, no dot.
- * - Product page, gallery and full-screen photos stay 100% sharp: the status is a quiet typographic line in the info header
- *   (`OutOfStockNotice`) and in the lightbox top bar (`OutOfStockLabel`), never over the furniture.
+ * - Product page gallery: a light, blur-free scrim and the centred mark on a near-solid band (`OutOfStockGalleryOverlay`), plus the
+ *   quiet line in the info header (`OutOfStockNotice`). The full-screen lightbox stays 100% sharp (status in its top bar only,
+ *   `OutOfStockLabel`).
  * Price-free and customer-free: safe for every role.
  */
 
@@ -35,6 +36,19 @@ export function OutOfStockCardOverlay({
       )}
     >
       <OutOfStockCenterBadge label={label} size={size} />
+    </span>
+  );
+}
+
+/**
+ * Product page gallery: a very light scrim (no blur) and the centred mark on a near-solid band, so the furniture stays clear while
+ * the words keep 7:1 or better. `pointer-events-none` (the photo still opens the full-screen view), `z-10` under the corner
+ * chrome, dots and forensic mark (`z-20`). The full-screen lightbox never gets this: its photo is 100% sharp.
+ */
+export function OutOfStockGalleryOverlay({ label = OUT_OF_STOCK, className }: { label?: string; className?: string }) {
+  return (
+    <span aria-hidden className={cn('oos-veil-light oos-settle pointer-events-none absolute inset-0 z-10 flex items-center justify-center overflow-hidden @container', className)}>
+      <OutOfStockCenterBadge label={label} size="gallery" />
     </span>
   );
 }

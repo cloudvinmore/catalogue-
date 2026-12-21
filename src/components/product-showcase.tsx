@@ -13,6 +13,7 @@ import {
   COLOUR_OUT_OF_STOCK_TITLE,
   COLOUR_OUT_OF_STOCK_TITLE_PRESENT,
   OUT_OF_STOCK_NOTE,
+  OutOfStockGalleryOverlay,
   OutOfStockNotice,
 } from '@/components/out-of-stock-mark';
 import { ProductLightbox } from '@/components/product-lightbox';
@@ -177,8 +178,8 @@ export function ProductShowcase({
                   {activeOos ? 'Out of stock' : colourTotal > 1 ? `${inStockCount} of ${colourTotal} available` : null}
                 </p>
               </div>
-              {/* Pure circles: the true colour, always. The selected one is lifted and framed; an out-of-stock one carries a fine crimson ring. */}
-              <div role="radiogroup" aria-label="Colours" className="-m-1 flex flex-wrap gap-x-1 gap-y-1 p-1">
+              {/* Pure circles: the true colour, always. The selected one is lifted and framed; an out-of-stock one wears a glowing --danger ring (`.oos-swatch-ring`), selected or not. */}
+              <div role="radiogroup" aria-label="Colours" className="-m-1 flex flex-wrap gap-x-1.5 gap-y-1 p-1">
                 {product.variants.map((v, i) => {
                   const vOut = allColoursOos || isVariantOos(v);
                   const selected = i === index;
@@ -192,17 +193,27 @@ export function ProductShowcase({
                       aria-label={vOut ? `${baseLabel}, out of stock` : baseLabel}
                       title={v.color_name}
                       onClick={() => pick(i)}
-                      className="press-sm flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      className="press-sm relative flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
+                      {/* Out of stock: crisp --danger ring + breathing halo around the circle; selected adds the ink frame outside it. */}
+                      {vOut ? (
+                        <span
+                          aria-hidden
+                          className={cn(
+                            'oos-swatch-ring transition-[box-shadow] duration-300 ease-[var(--ease-arch)] motion-reduce:transition-none',
+                            selected && 'shadow-[0_0_0_2px_var(--paper),0_0_0_3.5px_var(--ink)]',
+                          )}
+                        />
+                      ) : null}
                       <span
                         aria-hidden
                         className={cn(
                           'block size-8 rounded-full transition-[box-shadow,scale] duration-300 ease-[var(--ease-arch)] motion-reduce:transition-none',
                           selected
-                            ? 'scale-[1.06] shadow-[0_0_0_3px_var(--paper),0_0_0_4.5px_var(--ink),0_6px_14px_-2px_color-mix(in_srgb,var(--ink)_35%,transparent)]'
-                            : vOut
-                              ? 'shadow-[0_0_0_2px_var(--paper),0_0_0_3px_color-mix(in_srgb,var(--danger)_70%,transparent)]'
-                              : 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ink)_15%,transparent)]',
+                            ? vOut
+                              ? 'scale-[1.06] shadow-[0_6px_14px_-2px_color-mix(in_srgb,var(--ink)_35%,transparent)]'
+                              : 'scale-[1.06] shadow-[0_0_0_3px_var(--paper),0_0_0_4.5px_var(--ink),0_6px_14px_-2px_color-mix(in_srgb,var(--ink)_35%,transparent)]'
+                            : 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ink)_15%,transparent)]',
                         )}
                         style={{ background: v.color_hex ?? 'var(--tint)' }}
                       />
@@ -333,6 +344,7 @@ function Gallery({
         <span className="flex flex-col items-center gap-2">
           <ImageOff className="size-8" strokeWidth={1.5} /> No photo for this colour yet
         </span>
+        {outOfStock ? <OutOfStockGalleryOverlay label={outOfStockLabel} /> : null}
         {photoTag ? <span className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center">{photoTag}</span> : null}
       </div>
     );
@@ -386,7 +398,9 @@ function Gallery({
             </button>
           ))}
         </div>
-        {/* The photo stays 100% sharp; the forensic mark sits outside the scrolling track so it stays put while photos swipe. */}
+        {/* Out of stock: light blur-free scrim + centred mark (z-10, no pointer events: the photo still opens full screen). */}
+        {outOfStock ? <OutOfStockGalleryOverlay label={outOfStockLabel} className="rounded-gallery" /> : null}
+        {/* The forensic mark sits outside the scrolling track so it stays put while photos swipe. */}
         {photoMark ? <PhotoMark className="z-20 rounded-gallery" /> : null}
         {photoTag || images.length > 1 ? (
           <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2">

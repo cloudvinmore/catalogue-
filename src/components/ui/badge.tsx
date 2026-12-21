@@ -31,6 +31,24 @@ const BRAND_TINT: Record<Brand, string> = {
 };
 
 /**
+ * Brand mark over a catalogue tile photo (2026-12-21): the official wordmark from `public/brands/vesla-white.png` /
+ * `wonderwud-white.png` drawn directly on the photo, with NO fill, border, blur or dot. Legibility on pale and dark photos
+ * comes only from a soft scrim-tinted drop shadow (`.brand-mark-photo`, globals.css). General has no artwork: plain text with
+ * the same shadow. Place it `absolute top-2.5 left-2.5 z-20`. Other surfaces (compare, pending, QR) keep `BrandBadge`.
+ */
+export function BrandMark({ brand, className }: { brand: Brand; className?: string }) {
+  return (
+    <span translate="no" className={cn('pointer-events-none inline-flex items-center text-on-scrim', className)}>
+      {hasWordmark(brand) ? (
+        <BrandWordmark brand={brand} height={brand === 'WESTLA' ? '12px' : '14px'} className="brand-mark-photo" />
+      ) : (
+        <span className="brand-mark-photo-text text-[13px] leading-none font-semibold tracking-[0.02em]">{formatBrandLabel(brand)}</span>
+      )}
+    </span>
+  );
+}
+
+/**
  * Brand tag: a compact, dot-free pill in the brand's own muted tint (VESLA terracotta, Wonderwud forest, General stone) with a
  * hairline and a light blur so it reads over white, mid-tone and dark photos. The label is the official wordmark (which takes the
  * text colour) or the display name.

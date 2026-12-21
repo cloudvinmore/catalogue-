@@ -1385,6 +1385,65 @@ html[data-nav='done'] .nav-progress {
   background-color: color-mix(in srgb, var(--scrim) 38%, transparent);
   text-shadow: 0 1px 10px color-mix(in srgb, var(--scrim) 70%, transparent);
 }
+/* Product page gallery (2026-12-21): no blur, only a very light scrim so the furniture stays recognisable; the mark carries its
+   own near-solid band (`oos-band`, about 9:1 white on it even over a white photo), square-cornered, between two hairlines. */
+.oos-veil-light {
+  background: radial-gradient(
+    ellipse at 50% 46%,
+    color-mix(in srgb, var(--scrim) 12%, transparent) 0%,
+    color-mix(in srgb, var(--scrim) 24%, transparent) 100%
+  );
+}
+.oos-band {
+  background-color: color-mix(in srgb, var(--scrim) 74%, transparent);
+}
+
+/* Brand mark drawn straight on a tile photo: no fill, only a soft scrim-tinted shadow so it holds on pale and dark photos. */
+.brand-mark-photo {
+  filter: drop-shadow(0 1px 1.5px color-mix(in srgb, var(--scrim) 60%, transparent))
+    drop-shadow(0 0 7px color-mix(in srgb, var(--scrim) 38%, transparent));
+}
+.brand-mark-photo-text {
+  text-shadow:
+    0 1px 1.5px color-mix(in srgb, var(--scrim) 60%, transparent),
+    0 0 7px color-mix(in srgb, var(--scrim) 38%, transparent);
+}
+
+/* Out-of-stock colour swatch ring (2026-12-21): a crisp --danger ring set off the colour circle (the true fill stays visible),
+   with a soft halo that breathes (opacity + scale only). Reduced motion keeps the static glow. */
+.oos-swatch-ring {
+  position: absolute;
+  inset: 4px;
+  border-radius: 9999px;
+  border: 2px solid var(--danger);
+  pointer-events: none;
+}
+.oos-swatch-ring::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 9999px;
+  box-shadow:
+    0 0 9px 1px color-mix(in srgb, var(--danger) 70%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--danger) 35%, transparent);
+  opacity: 0.85;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .oos-swatch-ring::after {
+    animation: oos-ring-breathe 2.2s ease-in-out infinite alternate;
+  }
+}
+@keyframes oos-ring-breathe {
+  from {
+    opacity: 0.4;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .oos-settle {
     animation: fade-in 320ms var(--ease-arch) both;

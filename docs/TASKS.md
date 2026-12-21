@@ -1179,3 +1179,5 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 
 - [x] 2026-12-21 Minimalist OOS pass: sharp detail/lightbox photos, hairline mark, all roles blocked from shortlist/quote/cart/enquiry for OOS, pure circular swatches, quiet settings icons, mobile Filter sheet (no SQL).
 - [x] 2026-12-21 Dot-free, brand-tinted BrandBadge on product tiles; brand switcher dot removed (no SQL).
+- [x] 2026-12-21 Glowing OOS swatches + logo-only tile brand mark + centred OOS mark on the detail gallery (no SQL, no deps): out-of-stock colour circles wear a crisp `--danger` ring with a breathing halo (`.oos-swatch-ring`, static under reduced motion), selected keeps its ink frame outside it; tiles draw `public/brands/vesla-white.png` / `wonderwud-white.png` directly (`BrandMark`, no fill, border or dot; General = plain text); `ProductShowcase` gallery shows `OutOfStockGalleryOverlay` (light blur-free scrim + band) while the lightbox stays 100% sharp.
+- [ ] Not checked in a live browser (375 / 768 / 1280px, Default / VESLA / Wonderwud).

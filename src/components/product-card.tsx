@@ -5,7 +5,7 @@ import { RefTag } from '@/components/dealer/ref-tag';
 import { OutOfStockCardOverlay } from '@/components/out-of-stock-mark';
 import { ShortlistToggle } from '@/components/shortlist';
 import { PhotoMark } from '@/components/staff/photo-mark';
-import { BrandBadge } from '@/components/ui/badge';
+import { BrandMark } from '@/components/ui/badge';
 import type { CatalogueCard } from '@/lib/catalogue-shared';
 import { formatINR } from '@/lib/money';
 import { isOutOfStock } from '@/lib/specs';
@@ -77,7 +77,7 @@ export function ProductCard({
             {soldOut ? <OutOfStockCardOverlay size="compact" /> : null}
             {/* Everyone but the owner: keep watermark, BrandBadge, and RefTag crisp at z-20 above the veil. */}
             {card.ref ? <PhotoMark className="z-20" /> : null}
-            {showBrand ? <BrandBadge brand={card.brand} className="absolute top-2.5 left-2.5 z-20" /> : null}
+            {showBrand ? <BrandMark brand={card.brand} className="absolute top-3 left-3 z-20" /> : null}
             {!soldOut && showRecency && card.recency ? (
               <span className="glass absolute bottom-2.5 left-2.5 z-20 rounded-tag px-2 py-0.5 text-[11px] font-semibold text-ink">{card.recency}</span>
             ) : null}

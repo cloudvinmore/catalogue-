@@ -44,18 +44,22 @@ export function OutOfStockCenterBadge({
 }: {
   label?: string;
   /** `compact` keeps `OUT OF STOCK` breathing cleanly inside 2-up 375px phone cards. */
-  size?: 'compact' | 'default';
+  size?: 'compact' | 'default' | 'gallery';
   className?: string;
 }) {
   const compact = size === 'compact';
+  const gallery = size === 'gallery';
   return (
-    // Bare tracked capitals between two hairlines: no pill, no dot.
+    // Bare tracked capitals between two hairlines: no pill, no dot. `gallery` (product page photo) sits on a near-solid band.
     <span
       className={cn(
-        'oos-plaque font-display inline-flex max-w-full items-center justify-center border-y border-on-scrim/40 leading-none font-bold whitespace-nowrap text-on-scrim uppercase',
+        'font-display inline-flex max-w-full items-center justify-center border-y border-on-scrim/40 leading-none font-bold whitespace-nowrap text-on-scrim uppercase',
+        gallery ? 'oos-band' : 'oos-plaque',
         compact
           ? 'px-[clamp(0.25rem,3cqw,0.625rem)] py-[clamp(0.3125rem,3cqw,0.5rem)] text-[length:clamp(11px,7.4cqw,14px)] tracking-[0.14em]'
-          : 'px-3 py-2.5 text-[15px] tracking-[0.2em] sm:px-4 sm:text-[17px]',
+          : gallery
+            ? 'px-[clamp(0.75rem,4cqw,1.25rem)] py-[clamp(0.5rem,3cqw,0.75rem)] text-[length:clamp(13px,4.4cqw,18px)] tracking-[0.18em]'
+            : 'px-3 py-2.5 text-[15px] tracking-[0.2em] sm:px-4 sm:text-[17px]',
         className,
       )}
     >
