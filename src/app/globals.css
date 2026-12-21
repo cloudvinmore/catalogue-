@@ -999,6 +999,17 @@ html,
       transform: translateY(12px) scale(0.96);
     }
   }
+  /* Edge-to-edge full-screen dialog on phones: rises like a sheet with no scale, floats centred from sm up. */
+  @media (width < 40rem) {
+    .modal-dialog[data-full]:not([open]) {
+      transform: translateY(24px);
+    }
+    @starting-style {
+      .modal-dialog[data-full][open] {
+        transform: translateY(24px);
+      }
+    }
+  }
 }
 /*
   Scroll lock for both dialog kinds. A pure :has() rule, not a counter: with a dialog over a dialog (the portrait cropper over a

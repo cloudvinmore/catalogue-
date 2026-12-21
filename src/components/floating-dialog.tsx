@@ -4,21 +4,23 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-export type DialogSize = 'sm' | 'md' | 'lg' | 'studio';
+export type DialogSize = 'sm' | 'md' | 'lg' | 'xl' | 'studio';
 
 const SIZE_CLASS: Record<DialogSize, string> = {
   sm: 'w-[calc(100%-2rem)] max-w-sm max-h-[calc(100dvh-2rem)]',
   md: 'w-[calc(100%-2rem)] max-w-md max-h-[calc(100dvh-2rem)]',
   lg: 'w-[calc(100%-2rem)] max-w-xl max-h-[calc(100dvh-2rem)]',
+  xl: 'w-[calc(100%-2rem)] max-w-4xl max-h-[calc(100dvh-2rem)]',
   // A studio keeps a visible margin of the dimmed page even on a 375px phone.
   studio: 'w-[calc(100%-1.25rem)] sm:w-[calc(100%-2rem)] max-w-3xl max-h-[calc(100dvh-1.25rem)] sm:max-h-[calc(100dvh-2rem)]',
 };
 
 /**
- * A compact card that floats centred over the page at every screen size (a native modal <dialog>, so focus stays inside, Escape
- * closes it and the browser returns focus to the control that opened it). Use it for a short form or a confirmation; `Sheet` stays
- * for the tall drawers. Motion is CSS (`.modal-dialog` in globals.css): 220ms pop-in (fade, 0.96 to 1, 12px up), the backdrop
- * fades with it, 160ms out; reduced motion keeps only the fades. The page behind does not scroll while it is open.
+ * A compact card that floats centred over the page at every screen size (or fills phones edge-to-edge below 640px with
+ * `mobileFullScreen`), as a native modal <dialog>, so focus stays inside, Escape closes it and the browser returns focus to the
+ * control that opened it. Use it for a short form, a rich picker or a confirmation; `Sheet` stays for the tall drawers. Motion is
+ * CSS (`.modal-dialog` in globals.css): 220ms pop-in (fade, 0.96 to 1, 12px up; 24px sheet rise on phones when `mobileFullScreen`),
+ * the backdrop fades with it, 160ms out; reduced motion keeps only the fades. The page behind does not scroll while it is open.
  *
  * Three parts: a pinned header (title, note, ×), a body that scrolls on its own, and an optional pinned `footer` (use
  * `DialogActions` for its buttons). A footer sits outside any <form> the body holds, so its submit button needs
@@ -35,6 +37,7 @@ export function FloatingDialog({
   children,
   footer,
   size = 'md',
+  mobileFullScreen = false,
   busy = false,
   closeOnBackdrop = true,
   focusSelector = 'input',
@@ -48,8 +51,10 @@ export function FloatingDialog({
   children: React.ReactNode;
   /** Pinned under the body (buttons). */
   footer?: React.ReactNode;
-  /** sm 24rem, md 28rem (default), lg 36rem, studio 48rem. */
+  /** sm 24rem, md 28rem (default), lg 36rem, xl 56rem, studio 48rem. */
   size?: DialogSize;
+  /** Edge-to-edge full screen below 640px with safe-area padding and a sheet rise; floats centred with `shadow-modal` from `sm` up. */
+  mobileFullScreen?: boolean;
   busy?: boolean;
   /** false for a dialog people drag inside (the photo cropper): a drag that ends on the backdrop must not throw the work away. Escape and × still work unless `busy`. */
   closeOnBackdrop?: boolean;
@@ -92,6 +97,7 @@ export function FloatingDialog({
   return (
     <dialog
       ref={ref}
+      data-full={mobileFullScreen ? '' : undefined}
       aria-labelledby={titleId}
       aria-describedby={note ? noteId : undefined}
       onCancel={(e) => {
@@ -111,12 +117,13 @@ export function FloatingDialog({
       className={cn(
         'modal-dialog fixed inset-0 m-auto h-fit flex-col overflow-hidden rounded-gallery border border-line bg-surface p-0 text-left text-ink shadow-modal open:flex',
         SIZE_CLASS[size],
+        mobileFullScreen && 'max-sm:inset-0 max-sm:m-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-screen max-sm:max-w-none max-sm:rounded-none max-sm:border-0',
         className,
       )}
     >
       {open || leaving ? (
         <>
-          <div className="flex shrink-0 items-start justify-between gap-3 px-5 pt-5 pb-4 sm:px-6 sm:pt-6">
+          <div className={cn('flex shrink-0 items-start justify-between gap-3 px-5 pt-5 pb-4 sm:px-6 sm:pt-6', mobileFullScreen && 'max-sm:pt-[calc(1.25rem+env(safe-area-inset-top))]')}>
             <div className="min-w-0">
               <h2 ref={titleRef} id={titleId} tabIndex={-1} className="font-display text-2xl font-bold tracking-[-0.02em] outline-none">
                 {title}

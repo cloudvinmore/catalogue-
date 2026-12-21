@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { brandDot } from '@/components/ui/badge';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
@@ -25,14 +25,47 @@ export function RecordRecentView({ userId, scope, id, sku, name, brand }: { user
 
 /**
  * The last products this person opened, as one row above a catalogue grid. `brands` is what that screen may show right now (the
- * visit's lock, the brand on screen, a dealer's assigned brands): anything else stored is not rendered. Photos come from the cards
- * the page has already loaded (`photos`, by product id), so the strip asks the server for nothing; without one a tile is the
- * brand's name.
+ * visit's lock, the brand on screen, a dealer's visible brands): anything else stored is not rendered. When `verify` is given
+ * (dealer scope), nothing renders until the server confirms which stored ids are still in this login's catalogue, so a hidden
+ * product never flashes on screen. Photos come from the cards the page has already loaded (`photos`, by product id).
  */
-export function RecentlyViewed({ userId, scope, brands, photos, refs }: { userId: string; scope: RecentScope; brands: readonly Brand[]; photos: Record<string, string>; refs?: Record<string, string> }) {
+export function RecentlyViewed({
+  userId,
+  scope,
+  brands,
+  photos,
+  refs,
+  verify,
+}: {
+  userId: string;
+  scope: RecentScope;
+  brands: readonly Brand[];
+  photos: Record<string, string>;
+  refs?: Record<string, string>;
+  verify?: (ids: string[]) => Promise<string[]>;
+}) {
   // Nothing on the server and during hydration: the list exists only in the browser.
   const raw = useSyncExternalStore(subscribe, readRecentlyViewedRaw, () => null);
-  const items = useMemo(() => parseRecentlyViewed(raw, userId, scope), [raw, userId, scope]).filter((i) => brands.includes(i.brand));
+  const candidates = useMemo(() => parseRecentlyViewed(raw, userId, scope).filter((i) => brands.includes(i.brand)), [raw, userId, scope, brands]);
+  const candidateKey = useMemo(() => candidates.map((i) => i.id).sort().join(','), [candidates]);
+  const [verified, setVerified] = useState<{ key: string; ids: Set<string> } | null>(null);
+
+  useEffect(() => {
+    if (!verify || !candidateKey) return;
+    let cancelled = false;
+    verify(candidateKey.split(','))
+      .then((allowed) => {
+        if (!cancelled) setVerified({ key: candidateKey, ids: new Set(allowed) });
+      })
+      .catch(() => {
+        if (!cancelled) setVerified({ key: candidateKey, ids: new Set() });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [verify, candidateKey]);
+
+  const items = verify ? (verified?.key === candidateKey ? candidates.filter((i) => verified.ids.has(i.id)) : []) : candidates;
   if (!items.length) return null;
   return (
     <section aria-labelledby="recently-viewed" className="fade-in flex min-w-0 flex-col gap-2.5">

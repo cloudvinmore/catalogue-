@@ -13,6 +13,7 @@ import { ShortlistToggle } from '@/components/shortlist';
 import { PhotoMark } from '@/components/staff/photo-mark';
 import { formatBrandLabel, type DetailVariant, type DisplayPrice, type Price, type ProductDetail } from '@/lib/catalogue-shared';
 import { formatINR, gstBasisLabel } from '@/lib/money';
+import { COLOUR_OUT_OF_STOCK, OUT_OF_STOCK } from '@/lib/specs';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -27,8 +28,10 @@ type Props = {
   quote?: QuoteTarget;
   /** Present mode: product and colour codes stay off the screen. */
   presenting?: boolean;
-  /** `specs.availability` is "Out of stock": sharp photos, a badge on them (and full screen) and a notice under the title. No shortlist, no Add to quote; a screen that passes its own `actions` leaves them out itself. */
+  /** Whole product is out of stock (`specs.availability = 'Out of stock'` or every active colour out of stock). */
   outOfStock?: boolean;
+  /** Individual variant UUIDs marked out of stock (`specs.out_of_stock_variants`). */
+  outOfStockVariantIds?: readonly string[];
   /** The second half of that notice, where the default (staff: no shortlist or quotation) is wrong: the dealer portal says "enquiry". `null` leaves only "Currently out of stock". */
   outOfStockNote?: string | null;
   /** Replaces the shortlist, quote and edit row (the dealer portal has none of them). */
@@ -55,11 +58,39 @@ type Props = {
  * new photos crossfade in over 300ms while settling from 101.5% to 100%, and the finish name and price swap with a soft fade.
  * Under reduced motion the ring jumps and the photos only crossfade (MotionConfig reducedMotion="user").
  */
-export function ProductShowcase({ product, initialSku, mode, quote, presenting = false, outOfStock = false, outOfStockNote, actions, overlay, photoTag, protectPhotos = false, priceNote, photoMark = false, priceRef }: Props) {
-  const startIndex = Math.max(0, product.variants.findIndex((v) => v.variant_sku === initialSku));
+export function ProductShowcase({
+  product,
+  initialSku,
+  mode,
+  quote,
+  presenting = false,
+  outOfStock = false,
+  outOfStockVariantIds = [],
+  outOfStockNote,
+  actions,
+  overlay,
+  photoTag,
+  protectPhotos = false,
+  priceNote,
+  photoMark = false,
+  priceRef,
+}: Props) {
+  const oosSet = new Set(outOfStockVariantIds.map((id) => id.trim().toLowerCase()));
+  const isVariantOos = (v: ShowcaseVariant | undefined) => Boolean(v && oosSet.has(v.id.toLowerCase()));
+  const allColoursOos = outOfStock || (product.variants.length > 0 && product.variants.every((v) => oosSet.has(v.id.toLowerCase())));
+
+  // Respect explicit ?color= / initialSku even if OOS; otherwise default to the first in-stock colour.
+  const matchedInitial = initialSku ? product.variants.findIndex((v) => v.variant_sku === initialSku) : -1;
+  const firstInStock = product.variants.findIndex((v) => !oosSet.has(v.id.toLowerCase()));
+  const startIndex = matchedInitial >= 0 ? matchedInitial : firstInStock >= 0 ? firstInStock : 0;
+
   const [index, setIndex] = useState(startIndex);
   const active: ShowcaseVariant | undefined = product.variants[index];
   const sku = active?.variant_sku ?? product.sku_code;
+  const activeOos = allColoursOos || isVariantOos(active);
+  const hasOtherInStock = product.variants.some((v) => !oosSet.has(v.id.toLowerCase()));
+  const partialOos = activeOos && !allColoursOos && hasOtherInStock;
+  const pillLabel = partialOos ? COLOUR_OUT_OF_STOCK : OUT_OF_STOCK;
 
   function pick(i: number) {
     setIndex(i);
@@ -80,7 +111,18 @@ export function ProductShowcase({ product, initialSku, mode, quote, presenting =
               animate={{ opacity: 1, scale: 1, x: 0, transition: { type: 'spring', stiffness: 260, damping: 30, mass: 0.8, opacity: { duration: 0.3, ease: EASE_ARCH } } }}
               exit={{ opacity: 0, transition: { duration: 0.2, ease: EASE_ARCH } }}
             >
-              <Gallery key={active?.id ?? 'none'} ringId={`thumb-ring-${active?.id ?? 'none'}`} images={active?.images ?? []} alt={`${product.name}${active ? ` in ${active.color_name}` : ''}`} overlay={overlay} photoTag={photoTag} protectPhotos={protectPhotos} photoMark={photoMark} outOfStock={outOfStock} />
+              <Gallery
+                key={active?.id ?? 'none'}
+                ringId={`thumb-ring-${active?.id ?? 'none'}`}
+                images={active?.images ?? []}
+                alt={`${product.name}${active ? ` in ${active.color_name}` : ''}`}
+                overlay={overlay}
+                photoTag={photoTag}
+                protectPhotos={protectPhotos}
+                photoMark={photoMark}
+                outOfStock={activeOos}
+                outOfStockLabel={pillLabel}
+              />
             </m.div>
           </AnimatePresence>
         </div>
@@ -91,8 +133,16 @@ export function ProductShowcase({ product, initialSku, mode, quote, presenting =
               {presenting ? formatBrandLabel(product.brand) : `${formatBrandLabel(product.brand)} · ${sku}`}
             </p>
             <h1 className="font-display text-3xl leading-[1.02] font-bold tracking-[-0.03em] text-ink sm:text-4xl">{product.name}</h1>
-            {/* Facing a customer only the status shows: no staff wording about shortlists or quotations. */}
-            {outOfStock ? <OutOfStockNotice note={presenting ? null : (outOfStockNote ?? OUT_OF_STOCK_NOTE)} className="mt-1 self-start" /> : null}
+            {/* Facing a customer only the calm status shows: no staff wording about shortlists or quotations. */}
+            {allColoursOos ? (
+              <OutOfStockNotice note={presenting ? null : (outOfStockNote ?? OUT_OF_STOCK_NOTE)} className="mt-1 self-start" />
+            ) : partialOos ? (
+              <OutOfStockNotice
+                title="This colour is out of stock"
+                note={presenting ? 'Other colours are available.' : 'Other colours are available · Select another colour to order.'}
+                className="mt-1 self-start"
+              />
+            ) : null}
           </div>
 
           {active?.price ? <PriceBlock key={active.id} price={active.price} gstRate={product.gst_rate} note={priceNote} staffRef={priceRef} /> : null}
@@ -104,24 +154,46 @@ export function ProductShowcase({ product, initialSku, mode, quote, presenting =
                 <span key={active?.id} className="fade-in font-semibold text-ink">
                   {active?.color_name}
                 </span>
+                {activeOos && !allColoursOos ? <span className="ml-1.5 font-medium text-gold-ink">· Out of stock</span> : null}
               </p>
-              <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-3 p-1 -m-1">
-                {product.variants.map((v, i) => (
-                  <button
-                    key={v.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={i === index}
-                    aria-label={presenting ? v.color_name : `${v.color_name} (${v.variant_sku})`}
-                    title={v.color_name}
-                    onClick={() => pick(i)}
-                    className={cn('press-sm relative size-12 rounded-card ring-1 ring-ink/15 transition-shadow duration-200', i !== index && 'hover:ring-gold/50')}
-                    style={{ background: v.color_hex ?? 'var(--tint)' }}
-                  >
-                    {/* card radius + 5px gap: the ring stays concentric as it glides between finishes. */}
-                    {i === index ? <m.span layoutId={`swatch-ring-${product.id}`} transition={GLIDE} className="pointer-events-none absolute -inset-[5px] rounded-[calc(var(--radius-card)+5px)] border-2 border-gold" aria-hidden /> : null}
-                  </button>
-                ))}
+              <div role="radiogroup" aria-label="Colour" className="-m-1 flex flex-wrap gap-3 p-1">
+                {product.variants.map((v, i) => {
+                  const vOut = allColoursOos || isVariantOos(v);
+                  const baseLabel = presenting ? v.color_name : `${v.color_name} (${v.variant_sku})`;
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={i === index}
+                      aria-label={vOut ? `${baseLabel}, out of stock` : baseLabel}
+                      title={vOut ? `${v.color_name} (Out of stock)` : v.color_name}
+                      onClick={() => pick(i)}
+                      className={cn(
+                        'press-sm relative size-12 overflow-hidden rounded-card ring-1 ring-ink/15 transition-shadow duration-200',
+                        i !== index && 'hover:ring-gold/50',
+                        vOut && (i === index ? 'opacity-80' : 'opacity-55'),
+                      )}
+                      style={{ background: v.color_hex ?? 'var(--tint)' }}
+                    >
+                      {vOut ? (
+                        <span
+                          aria-hidden
+                          className="pointer-events-none absolute inset-0 m-auto h-[2px] w-16 -rotate-45 bg-ink/85 shadow-[0_0_0_1px_var(--paper)]"
+                        />
+                      ) : null}
+                      {/* card radius + 5px gap: the ring stays concentric as it glides between finishes. */}
+                      {i === index ? (
+                        <m.span
+                          layoutId={`swatch-ring-${product.id}`}
+                          transition={GLIDE}
+                          className="pointer-events-none absolute -inset-[5px] rounded-[calc(var(--radius-card)+5px)] border-2 border-gold"
+                          aria-hidden
+                        />
+                      ) : null}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           ) : null}
@@ -134,11 +206,11 @@ export function ProductShowcase({ product, initialSku, mode, quote, presenting =
 
           <div className="flex flex-wrap gap-2.5 pt-1 empty:hidden">
             {actions !== undefined ? (
-              actions
+              activeOos ? null : actions
             ) : (
               <>
-                {/* Out of stock: nothing to shortlist or quote. Only the editors' Edit product link stays, so availability can be changed from here. */}
-                {outOfStock ? null : (
+                {/* Out of stock (whole product or selected colour): nothing to shortlist or quote. Only Edit product stays for editors. */}
+                {activeOos ? null : (
                   <ShortlistToggle
                     variant="button"
                     item={{
@@ -151,7 +223,7 @@ export function ProductShowcase({ product, initialSku, mode, quote, presenting =
                     }}
                   />
                 )}
-                {!outOfStock && quote && active ? <AddToQuote key={active.id} target={quote} variantId={active.id} /> : null}
+                {!activeOos && quote && active ? <AddToQuote key={active.id} target={quote} variantId={active.id} /> : null}
                 {mode === 'admin' ? (
                   <Link href={`/admin/products/${product.id}`} className={buttonVariants({ variant: 'ghost', size: 'lg' })}>
                     <Pencil /> Edit product
@@ -213,7 +285,28 @@ function PriceBlock({ price, gstRate, note, staffRef }: { price: Price | Display
  * Swipeable multi-angle gallery: scroll-snap track, dots, and thumbnails. Whole photo is always visible; with a mouse, hovering
  * zooms to 160% around the pointer. A tap or click opens the same colour's photos full screen (`ProductLightbox`).
  */
-function Gallery({ images, alt, ringId, overlay, photoTag, protectPhotos, photoMark, outOfStock }: { images: string[]; alt: string; /** One per colour, so the ring never glides across two galleries mid-crossfade. */ ringId: string; overlay?: ReactNode; photoTag?: ReactNode; protectPhotos: boolean; photoMark: boolean; outOfStock: boolean }) {
+function Gallery({
+  images,
+  alt,
+  ringId,
+  overlay,
+  photoTag,
+  protectPhotos,
+  photoMark,
+  outOfStock,
+  outOfStockLabel = OUT_OF_STOCK,
+}: {
+  images: string[];
+  alt: string;
+  /** One per colour, so the ring never glides across two galleries mid-crossfade. */
+  ringId: string;
+  overlay?: ReactNode;
+  photoTag?: ReactNode;
+  protectPhotos: boolean;
+  photoMark: boolean;
+  outOfStock: boolean;
+  outOfStockLabel?: string;
+}) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(0);
   const [open, setOpen] = useState<number | null>(null);
@@ -224,7 +317,7 @@ function Gallery({ images, alt, ringId, overlay, photoTag, protectPhotos, photoM
         <span className="flex flex-col items-center gap-2">
           <ImageOff className="size-8" strokeWidth={1.5} /> No photo for this colour yet
         </span>
-        {outOfStock ? <OutOfStockPill decorative className="pointer-events-none absolute top-4 left-4" /> : null}
+        {outOfStock ? <OutOfStockPill label={outOfStockLabel} decorative className="pointer-events-none absolute top-4 left-4" /> : null}
         {photoTag ? <span className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center">{photoTag}</span> : null}
       </div>
     );
@@ -275,8 +368,8 @@ function Gallery({ images, alt, ringId, overlay, photoTag, protectPhotos, photoM
                 decoding="async"
                 className={cn(
                   'size-full origin-[var(--zx,50%)_var(--zy,50%)] object-contain transition-transform duration-500 ease-[var(--ease-arch)] motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover/slide:scale-[1.6]',
-                  // Sharp always, so finish and upholstery can be inspected; only a little colour goes, and it comes back under a mouse loupe.
-                  outOfStock && 'saturate-[0.7] transition-[transform,filter] [@media(hover:hover)_and_(pointer:fine)]:group-hover/slide:saturate-100',
+                  // Sharp always, with subtle editorial desaturation; full colour returns under a mouse loupe.
+                  outOfStock && 'opacity-90 saturate-[0.3] transition-[transform,filter,opacity] [@media(hover:hover)_and_(pointer:fine)]:group-hover/slide:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-hover/slide:saturate-100',
                 )}
               />
             </button>
@@ -284,7 +377,7 @@ function Gallery({ images, alt, ringId, overlay, photoTag, protectPhotos, photoM
         </div>
         {/* Outside the scrolling track, so the mark stays put while the photos swipe under it. */}
         {photoMark ? <PhotoMark className="rounded-gallery" /> : null}
-        {outOfStock ? <OutOfStockPill decorative className="pointer-events-none absolute top-4 left-4" /> : null}
+        {outOfStock ? <OutOfStockPill label={outOfStockLabel} decorative className="pointer-events-none absolute top-4 left-4" /> : null}
         {photoTag || images.length > 1 ? (
           <div className="pointer-events-none absolute inset-x-0 bottom-4 flex flex-col items-center gap-2">
             {photoTag}
@@ -322,6 +415,7 @@ function Gallery({ images, alt, ringId, overlay, photoTag, protectPhotos, photoM
           alt={alt}
           start={open}
           outOfStock={outOfStock}
+          outOfStockLabel={outOfStockLabel}
           overlay={overlay}
           onClose={(i) => {
             setOpen(null);

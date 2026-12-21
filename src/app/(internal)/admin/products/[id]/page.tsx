@@ -7,6 +7,7 @@ import { requirePermission } from '@/lib/auth/session';
 import { MEDIA_ACCESS, canAccess } from '@/lib/auth/permissions';
 import { getAdminProduct, getProductForMedia, listCategories, signImagePaths } from '@/lib/products';
 import { PUBLISH_LABEL } from '@/lib/publish';
+import { outOfStockVariantIds } from '@/lib/specs';
 import { specsFromJson, type ProductInput } from '@/lib/validation/product';
 import { createClient } from '@/lib/supabase/server';
 import { AvailabilityCard } from '../availability-card';
@@ -102,7 +103,21 @@ export default async function EditProductPage({
         }))}
         justCreated={created === '1'}
       />
-      <AvailabilityCard productId={product.id} initial={initial.specs?.availability ?? ''} />
+      <AvailabilityCard
+        productId={product.id}
+        productName={product.name}
+        initial={initial.specs?.availability ?? ''}
+        initialOutOfStockVariantIds={outOfStockVariantIds(product.specs)}
+        variants={product.product_variants
+          .filter((v) => v.is_active)
+          .map((v) => ({
+            id: v.id,
+            variant_sku: v.variant_sku,
+            color_name: v.color_name,
+            color_hex: v.color_hex,
+            thumbUrl: v.images[0] ? (signedUrls[v.images[0]] ?? null) : null,
+          }))}
+      />
       <ProductForm initial={initial} categorySuggestions={categories} signedUrls={signedUrls} status={product.publish_status} backHref={backHref} />
     </div>
   );

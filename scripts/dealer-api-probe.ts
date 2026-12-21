@@ -5,8 +5,8 @@
  *
  *   $env:DEALER_CODE = 'DL1001'; $env:DEALER_PASSWORD = '…'; npm run dealer:probe
  *
- * Use an ACTIVE, activated test dealer. Read-only: it selects, lists and calls two read functions, then signs out. It never
- * uses the service role key. Exit code 1 when anything is readable or a relation is missing (is 031 applied?).
+ * Use an ACTIVE, activated test dealer. Read-only: it selects, lists and calls read/gated functions, then signs out. It never
+ * uses the service role key. Exit code 1 when anything is readable or a relation is missing (is 031 / 055 applied?).
  * "0 rows" proves nothing on a table that is empty, so run it once products and dealers exist.
  */
 import { config } from 'dotenv';
@@ -82,9 +82,23 @@ async function main() {
     const context = await client.rpc('my_dealer_context');
     report(!context.error && context.data === null, 'my_dealer_context()', context.error ? context.error.message : context.data === null ? 'null' : 'returned data');
 
-    for (const fn of ['admin_list_dealers', 'dealer_list_team']) {
-      const { error } = await client.rpc(fn);
-      report(!!error && refused(error), `${fn}()`, error ? (error.code ?? error.message) : 'returned data');
+    const shape = await client.rpc('my_dealer_catalogue_shape');
+    const shapeKeys = shape.data && typeof shape.data === 'object' && !Array.isArray(shape.data) ? Object.keys(shape.data).sort().join(',') : '';
+    report(
+      !shape.error && (shape.data === null || shapeKeys === 'brands,stamp'),
+      'my_dealer_catalogue_shape()',
+      shape.error ? shape.error.message : shape.data === null ? 'null' : `keys: ${shapeKeys}`,
+    );
+
+    const gatedCalls: { name: string; args?: Record<string, unknown> }[] = [
+      { name: 'admin_list_dealers' },
+      { name: 'dealer_list_team' },
+      { name: 'admin_dealer_catalogue_index' },
+      { name: 'admin_set_dealer_catalogue_access', args: { p_org: '00000000-0000-0000-0000-000000000000', p_access: { brands: ['GENERAL'] } } },
+    ];
+    for (const { name, args } of gatedCalls) {
+      const { error } = await client.rpc(name, args);
+      report(!!error && refused(error), `${name}()`, error ? (error.code ?? error.message) : 'returned data');
     }
 
     for (const folder of ['', 'products']) {

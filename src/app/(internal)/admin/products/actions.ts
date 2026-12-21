@@ -26,7 +26,7 @@ import {
   updateRequestSchema,
 } from '@/lib/validation/product';
 import type { PublishStatus } from '@/lib/publish';
-import { AVAILABILITY_OPTIONS, structuredFieldFor } from '@/lib/specs';
+import { AVAILABILITY_OPTIONS, OUT_OF_STOCK, OUT_OF_STOCK_VARIANTS_KEY, isOutOfStock, outOfStockVariantIds, structuredFieldFor } from '@/lib/specs';
 import type { ActionResult } from '@/lib/utils';
 
 /*
@@ -84,10 +84,12 @@ export async function saveProduct(input: unknown): Promise<ActionResult<{ id: st
 
   const supabase = await createClient();
   let current: PublishStatus | null = null;
+  let prevSpecs: Record<string, unknown> | null = null;
   if (product.id) {
-    const { data: row } = await supabase.from('products').select('publish_status').eq('id', product.id).maybeSingle();
+    const { data: row } = await supabase.from('products').select('publish_status, specs').eq('id', product.id).maybeSingle();
     if (!row) return { ok: false, error: 'Product not found.' };
     current = row.publish_status as PublishStatus;
+    prevSpecs = (row.specs as Record<string, unknown> | null) ?? null;
   }
   const hasPhoto = product.variants.some((v) => v.is_active && v.images.length);
   let status = product.publish_status;
@@ -97,9 +99,19 @@ export async function saveProduct(input: unknown): Promise<ActionResult<{ id: st
   // Publishing a waiting product turns it on: its stored switch is off only because it was waiting.
   const is_active = current && current !== 'PUBLISHED' && status === 'PUBLISHED' ? true : product.is_active;
 
+  // Preserve per-colour out-of-stock variant IDs across full ProductForm saves, dropping deleted or deactivated variants.
+  // If availability was moved off "Out of stock" directly in the form, clear the stale list so all colours become orderable.
+  const activeIds = new Set(product.variants.filter((v) => v.is_active && v.id).map((v) => v.id!.toLowerCase()));
+  const clearedFromOos = isOutOfStock(prevSpecs?.availability) && !isOutOfStock(product.specs.availability);
+  const keptOos = clearedFromOos ? [] : outOfStockVariantIds(prevSpecs).filter((vid) => activeIds.has(vid));
+  const rpcProduct = toRpcProduct({ ...product, is_active, publish_status: status });
+  const finalSpecs: Record<string, unknown> = keptOos.length
+    ? { ...rpcProduct.specs, [OUT_OF_STOCK_VARIANTS_KEY]: keptOos }
+    : rpcProduct.specs;
+
   const before = product.id ? await existingImages(supabase, [product.id]) : [];
   const { data, error } = await supabase.rpc('admin_upsert_products', {
-    p_products: [toRpcProduct({ ...product, is_active, publish_status: status })],
+    p_products: [{ ...rpcProduct, specs: finalSpecs }],
     p_prune_variants: true,
   });
   if (error) return { ok: false, error: friendlyDbError(error.message) };
@@ -116,8 +128,27 @@ export async function saveProduct(input: unknown): Promise<ActionResult<{ id: st
 }
 
 const availabilitySchema = z.object({ id: z.string().uuid(), availability: z.enum(AVAILABILITY_OPTIONS) });
+const IN_STOCK_AVAILABILITIES = AVAILABILITY_OPTIONS.filter((o) => !isOutOfStock(o));
+const stockStateSchema = z.object({
+  id: z.string().uuid(),
+  availability: z.enum(AVAILABILITY_OPTIONS).optional(),
+  outOfStockVariantIds: z.array(z.string().uuid()).max(200),
+});
 
-/** The "Out of stock" switch on the product's edit page: only `specs.availability` changes, with the caller's session. */
+/** Strip any stored availability (incl. legacy/custom clashes) and internal `out_of_stock_variants` key before writing back. */
+function baseSpecsWithoutStock(specs: Record<string, unknown> | null | undefined): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(specs ?? {}).filter(([key]) => key !== OUT_OF_STOCK_VARIANTS_KEY && structuredFieldFor(key)?.key !== 'availability'),
+  );
+}
+
+/** Previous stored in-stock choice (if it matches one of the allowed options), else `'Ready stock'`. */
+function previousInStockChoice(specs: Record<string, unknown> | null | undefined): (typeof AVAILABILITY_OPTIONS)[number] {
+  const raw = typeof specs?.availability === 'string' ? specs.availability.trim().toLowerCase() : '';
+  return IN_STOCK_AVAILABILITIES.find((o) => o.toLowerCase() === raw) ?? 'Ready stock';
+}
+
+/** The "Out of stock" switch for single-colour or whole-product updates: updates `specs.availability` and clears per-colour overrides. */
 export async function setProductAvailability(input: unknown): Promise<ActionResult> {
   const auth = await authorizePermission('manage_products');
   if (!auth.ok) return auth;
@@ -128,11 +159,10 @@ export async function setProductAvailability(input: unknown): Promise<ActionResu
   const supabase = await createClient();
   const { data: row, error: readError } = await supabase.from('products').select('specs').eq('id', id).maybeSingle();
   if (readError || !row) return { ok: false, error: 'Product not found.' };
-  // An availability typed as a custom detail before the field existed would otherwise stay beside the new value.
-  const kept = Object.entries((row.specs ?? {}) as Record<string, unknown>).filter(([key]) => structuredFieldFor(key)?.key !== 'availability');
+  const kept = baseSpecsWithoutStock((row.specs ?? {}) as Record<string, unknown>);
   const { data: saved, error } = await supabase
     .from('products')
-    .update({ specs: { ...Object.fromEntries(kept), availability } })
+    .update({ specs: { ...kept, availability } })
     .eq('id', id)
     .select('id')
     .maybeSingle();
@@ -140,6 +170,73 @@ export async function setProductAvailability(input: unknown): Promise<ActionResu
 
   refresh(id);
   return { ok: true };
+}
+
+/**
+ * Per-colour stock manager (zero SQL: stored in `products.specs.out_of_stock_variants`).
+ * - All active variants OOS → sets `specs.availability = 'Out of stock'` and stores all active IDs.
+ * - Some active variants OOS → stores those IDs and restores `specs.availability` to an in-stock value if it was `'Out of stock'`.
+ * - Zero active variants OOS (and restoring in stock) → deletes `specs.out_of_stock_variants` and sets the chosen in-stock value.
+ */
+export async function setProductStockState(
+  input: unknown,
+): Promise<ActionResult<{ availability: (typeof AVAILABILITY_OPTIONS)[number]; outOfStockVariantIds: string[] }>> {
+  const auth = await authorizePermission('manage_products');
+  if (!auth.ok) return auth;
+  const parsed = stockStateSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: 'Check the selected colours and availability.' };
+  const { id, availability } = parsed.data;
+
+  const supabase = await createClient();
+  const [{ data: row, error: readError }, { data: variants, error: variantsError }] = await Promise.all([
+    supabase.from('products').select('specs').eq('id', id).maybeSingle(),
+    supabase.from('product_variants').select('id').eq('product_id', id).eq('is_active', true),
+  ]);
+  if (readError || !row) return { ok: false, error: 'Product not found.' };
+  if (variantsError) return { ok: false, error: 'Could not verify product colours. Try again.' };
+
+  const activeIds = ((variants ?? []) as { id: string }[]).map((v) => v.id.toLowerCase());
+  const activeSet = new Set(activeIds);
+  const requestedOos = [...new Set(parsed.data.outOfStockVariantIds.map((vid) => vid.toLowerCase()))];
+  if (requestedOos.some((vid) => !activeSet.has(vid))) {
+    return { ok: false, error: 'One or more selected colours are not active on this product. Reload and try again.' };
+  }
+
+  const prevSpecs = (row.specs ?? {}) as Record<string, unknown>;
+  const kept = baseSpecsWithoutStock(prevSpecs);
+  const prevInStock = previousInStockChoice(prevSpecs);
+  const passedInStock = availability && !isOutOfStock(availability) ? availability : null;
+
+  const allActiveOut = activeIds.length > 0 && requestedOos.length === activeIds.length;
+  const requestedWholeOut = isOutOfStock(availability) && requestedOos.length === 0;
+
+  let nextAvailability: (typeof AVAILABILITY_OPTIONS)[number];
+  let nextOosIds: string[];
+  if (allActiveOut || requestedWholeOut) {
+    nextAvailability = OUT_OF_STOCK;
+    nextOosIds = activeIds;
+  } else if (requestedOos.length > 0) {
+    nextAvailability = passedInStock ?? (isOutOfStock(prevSpecs.availability) ? 'Ready stock' : prevInStock);
+    nextOosIds = requestedOos;
+  } else {
+    nextAvailability = passedInStock ?? prevInStock;
+    nextOosIds = [];
+  }
+
+  const nextSpecs: Record<string, unknown> = nextOosIds.length
+    ? { ...kept, availability: nextAvailability, [OUT_OF_STOCK_VARIANTS_KEY]: nextOosIds }
+    : { ...kept, availability: nextAvailability };
+
+  const { data: saved, error } = await supabase
+    .from('products')
+    .update({ specs: nextSpecs })
+    .eq('id', id)
+    .select('id')
+    .maybeSingle();
+  if (error || !saved) return { ok: false, error: 'The stock status was not saved. Try again.' };
+
+  refresh(id);
+  return { ok: true, data: { availability: nextAvailability, outOfStockVariantIds: nextOosIds } };
 }
 
 export async function deleteProduct(id: string): Promise<ActionResult> {
@@ -189,7 +286,13 @@ export async function saveProductMedia(input: unknown): Promise<ActionResult> {
   const { id, name, brand, categories, tags, description, specs, variants } = parsed.data;
 
   const supabase = await createClient();
-  const details = { name, brand, categories, description, specs: specsToJson(specs), ...(tags ? { tags } : {}) };
+  const existing = await getProductForMedia(id).catch(() => null);
+  const activeIds = new Set((existing?.variants ?? []).filter((v) => v.is_active !== false).map((v) => v.id.toLowerCase()));
+  const clearedFromOos = isOutOfStock(existing?.specs?.availability) && !isOutOfStock(specs.availability);
+  const keptOos = clearedFromOos ? [] : outOfStockVariantIds(existing?.specs).filter((vid) => activeIds.has(vid));
+  const flatSpecs = specsToJson(specs);
+  const mergedSpecs: Record<string, unknown> = keptOos.length ? { ...flatSpecs, [OUT_OF_STOCK_VARIANTS_KEY]: keptOos } : flatSpecs;
+  const details = { name, brand, categories, description, specs: mergedSpecs, ...(tags ? { tags } : {}) };
   const { error } = await supabase.rpc('update_product_details', { p_product_id: id, p_details: details });
   if (error) return { ok: false, error: rpcMessage(error, 'The details were not saved.') };
   const colours = await saveColours(supabase, variants);

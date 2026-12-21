@@ -1,66 +1,67 @@
-import { Ban } from 'lucide-react';
+import { OutOfStockTag } from '@/components/ui/out-of-stock-tag';
 import { OUT_OF_STOCK } from '@/lib/specs';
 import { cn } from '@/lib/utils';
 
-/**
- * How an out-of-stock product shows itself, on the staff and the dealer app alike (`isOutOfStock` in `lib/specs.ts` decides).
- * The photo stays 100% sharp (a blurred photo reads as a slow network, not as a status); what changes is a deep crimson glass
- * badge, the `danger` token deepened with `scrim` (colour-mix, so it follows the tokens), with `on-scrim` text. `danger` is the
- * same in every palette (Gallery Alabaster, VESLA, Wonderwud), and the badge is 92% opaque, so `on-scrim` holds AA contrast
- * (6.2:1 and up) over a white, mid-tone or black photo alike. A product that is out of stock cannot be shortlisted, quoted, put
- * in a cart or enquired about, so the badge and the notice below say "unavailable", never "you can still ...".
- * No price, no customer detail: safe for every role.
- */
-
-/** Deep crimson glass. Shared by the tile badge, the gallery badge and the full-screen photos' badge. */
-const BADGE = 'inline-flex items-center gap-1.5 rounded-full border border-on-scrim/25 bg-[color-mix(in_srgb,color-mix(in_srgb,var(--danger)_84%,var(--scrim))_92%,transparent)] px-3 py-1.5 font-semibold tracking-[0.02em] whitespace-nowrap text-on-scrim shadow-float backdrop-blur-md';
+export { OutOfStockTag };
 
 /**
- * Catalogue tiles (staff `ProductCard`, dealer `DealerProductCard`): a faint veil over the whole square photo and the badge dead
- * centre. The corners (brand badge, reference tag, forensic mark) are all outside its centre, so nothing collides; an out-of-stock
- * staff tile has no shortlist heart. Put it inside the photo frame (`relative`, `overflow-hidden`); it never takes a touch, so the
- * tile's link still gets the tap.
+ * How an out-of-stock product or colour shows itself, on the staff and dealer apps alike (`isOutOfStock` / `stockSummary` in `lib/specs.ts`).
+ * The photo stays 100% sharp (never blurred): a whisper-soft editorial desaturation (`saturate-[0.3] opacity-90` on photos)
+ * paired with the architectural matte obsidian `OutOfStockTag` (`bg-ink/85 text-paper ring-on-scrim/15` + calm gold dot).
+ * No crimson stamp, no `Ban` icon. Contrast holds >= 7:1 across Default, VESLA and Wonderwud.
+ * Price-free and customer-free: safe for every role.
  */
-export function OutOfStockCardOverlay({ className }: { className?: string }) {
+
+/**
+ * Catalogue tiles (staff `ProductCard`, dealer `DealerProductCard`): positioned quietly at the bottom-left so it never sits
+ * over the centre of the furniture or collides with `BrandBadge` (top-left), `ShortlistToggle` (top-right), or `RefTag` (bottom-right).
+ * Never takes a touch, so the tile's link still gets the tap.
+ */
+export function OutOfStockCardOverlay({ label = OUT_OF_STOCK, className }: { label?: string; className?: string }) {
   return (
-    <span className={cn('pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-scrim/15 p-3', className)}>
-      <span className={cn(BADGE, 'text-[11px] sm:text-xs')}>
-        <Ban aria-hidden className="size-3.5 shrink-0" strokeWidth={2.25} />
-        {OUT_OF_STOCK}
-      </span>
+    <span className={cn('pointer-events-none absolute inset-0 z-10 flex items-end justify-start bg-scrim/[0.04] p-2.5', className)}>
+      <OutOfStockTag label={label} blurred />
     </span>
   );
 }
 
 /**
- * Product page: the badge over the gallery photo (top left) and at the top of the full-screen photos. `decorative` hides it from
- * screen readers where `OutOfStockNotice` already says the same thing on the page.
+ * Product page: the micro-pill over the gallery photo (top left) and at the top bar of the full-screen lightbox. `decorative`
+ * hides it from screen readers where `OutOfStockNotice` already states the status on the page.
  */
-export function OutOfStockPill({ className, decorative = false }: { className?: string; decorative?: boolean }) {
+export function OutOfStockPill({ label = OUT_OF_STOCK, className, decorative = false }: { label?: string; className?: string; decorative?: boolean }) {
   return (
-    <span aria-hidden={decorative || undefined} className={cn(BADGE, 'text-xs', className)}>
-      <Ban aria-hidden className="size-3.5 shrink-0" strokeWidth={2.25} />
-      {OUT_OF_STOCK}
+    <span aria-hidden={decorative || undefined} className={className}>
+      <OutOfStockTag label={label} blurred />
     </span>
   );
 }
 
-/** The second half of the notice, per audience. Staff cannot shortlist or quote it; a dealer cannot enquire about it. */
-export const OUT_OF_STOCK_NOTE = 'Unavailable for shortlist or quotation';
-export const OUT_OF_STOCK_NOTE_DEALER = 'Unavailable for enquiry right now';
+/** Calm reference-only line under the product page heading (staff and dealer). */
+export const OUT_OF_STOCK_NOTE = 'Available for reference only.';
+export const OUT_OF_STOCK_NOTE_DEALER = 'Available for reference only.';
 
 /**
- * Product page: a soft crimson-tinted callout next to the title and price, so the status stays clear while reading prices and the
- * specification, with the photos left sharp. The page offers no shortlist, quote, cart or enquiry action while it shows.
+ * Product page: a calm gallery-grade hairline callout next to the title, keeping the editorial tone quiet while photos stay sharp.
+ * Used for both full-product OOS and partial-colour OOS.
  */
-export function OutOfStockNotice({ note = OUT_OF_STOCK_NOTE, className }: { note?: string | null; className?: string }) {
+export function OutOfStockNotice({
+  title = 'Currently out of stock',
+  note = OUT_OF_STOCK_NOTE,
+  className,
+}: {
+  title?: string;
+  note?: string | null;
+  className?: string;
+}) {
   return (
-    <p className={cn('inline-flex items-start gap-2 rounded-field border border-danger/30 bg-danger/[0.07] px-3 py-2 text-xs leading-snug font-medium text-ink', className)}>
-      <Ban aria-hidden className="mt-px size-3.5 shrink-0 text-danger" strokeWidth={2.25} />
+    <p className={cn('inline-flex items-center gap-2.5 rounded-field border border-line bg-tint/70 px-4 py-3 text-sm leading-snug text-ink-2', className)}>
+      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-gold" />
       <span>
-        <span className="font-semibold">Currently out of stock</span>
+        <span className="font-medium text-ink">{title}</span>
         {note ? <> · {note}</> : null}
       </span>
     </p>
   );
 }
+

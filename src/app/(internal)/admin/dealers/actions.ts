@@ -6,6 +6,8 @@ import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { authorize, authorizePermission } from '@/lib/auth/session';
 import { canApproveDealers, canInviteDealers, canSelfApproveDealers, mustPickDealerSalesperson } from '@/lib/auth/permissions';
+import { loadCatalogueAccessIndex } from '@/lib/dealer/access-index';
+import { catalogueAccessInput, type CatalogueIndex } from '@/lib/dealer/catalogue-access';
 import { getCustomerDealerState } from '@/lib/dealer/customer-link';
 import { hashInviteCode, hashInviteToken, mintInviteCode, mintInviteToken } from '@/lib/dealer/invites';
 import { DEALER_BRANDS, DEALER_STATUS_LABEL, MARKUP_LIMITS, MAX_SEATS, PRICE_POLICIES, suggestedDealerBrands, type DealerOverview, type OwnPendingDealer, type TracedAccount } from '@/lib/dealer/shared';
@@ -25,9 +27,9 @@ const brand = z.enum(DEALER_BRANDS.map((b) => b.value) as [Brand, ...Brand[]]);
 
 type Issued = { code: string; token: string; expiresAt: string };
 
-/** Messages raised by the 030 / 031 functions are written for people; anything else stays in the server log. */
+/** Messages raised by the 030 / 031 / 055 functions are written for people; anything else stays in the server log. */
 function dbError(error: { code?: string; message: string }): string {
-  if (error.code === 'PGRST202') return 'This is not set up in the database yet. Run the latest dealer migrations (030, 031, then 038) in the Supabase SQL Editor.';
+  if (error.code === 'PGRST202') return 'This is not set up in the database yet. Run the latest dealer migrations (030, 031, 038, then 055) in the Supabase SQL Editor.';
   if (['42501', '22023', 'P0001', '23505'].includes(error.code ?? '')) return `${error.message}.`;
   console.error('[dealers]', error.message);
   return FAILED;
@@ -146,6 +148,8 @@ const Decision = z.discriminatedUnion('approve', [
     seats: z.number().int().min(0, 'Team seats are 0 to 20').max(MAX_SEATS, 'Team seats are 0 to 20'),
     /** Left out when the price option is not this person's to change (a manager, and the firm already has dealer price). */
     pricing: pricing.optional(),
+    /** Left out when catalogue access stays at defaults or unchanged. */
+    access: catalogueAccessInput.optional(),
   }),
   z.object({ approve: z.literal(false), orgId: z.uuid() }),
 ]);
@@ -160,6 +164,11 @@ export async function decideDealer(input: z.input<typeof Decision>): Promise<Act
   if (d.approve && d.pricing) {
     const set = await write('admin_set_dealer_pricing', pricingArgs(d.orgId, d.pricing));
     if (!set.ok) return set;
+  }
+  // Catalogue access next (before approval): a refused rule stops the approval.
+  if (d.approve && d.access) {
+    const setAccess = await write('admin_set_dealer_catalogue_access', { p_org: d.orgId, p_access: d.access });
+    if (!setAccess.ok) return setAccess;
   }
   const result = await write(
     'admin_decide_dealer',
@@ -234,6 +243,26 @@ export async function setDealerPricing(orgId: string, input: z.input<typeof pric
   if (!id.success) return { ok: false, error: FAILED };
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   return write('admin_set_dealer_pricing', pricingArgs(id.data, parsed.data));
+}
+
+/** Catalogue access picker index (055). Stripped by both SQL and `guardPricePayload` to the caller's price access. */
+export async function loadCatalogueIndex(): Promise<ActionResult<CatalogueIndex>> {
+  const auth = await approver();
+  if (!auth.ok) return auth;
+  const loaded = await loadCatalogueAccessIndex(auth.profile);
+  if (!loaded.ok) return { ok: false, error: dbError(loaded.error) };
+  return { ok: true, data: loaded.data };
+}
+
+/** Owner, or a manager with customers: update a dealer firm's brands, categories, price limit, models and colours (055). */
+export async function setDealerCatalogueAccess(orgId: string, input: z.input<typeof catalogueAccessInput>): Promise<ActionResult> {
+  const auth = await approver();
+  if (!auth.ok) return auth;
+  const id = z.uuid().safeParse(orgId);
+  const parsed = catalogueAccessInput.safeParse(input);
+  if (!id.success) return { ok: false, error: FAILED };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  return write('admin_set_dealer_catalogue_access', { p_org: id.data, p_access: parsed.data });
 }
 
 export async function decideSeatRequest(orgId: string, approve: boolean): Promise<ActionResult> {

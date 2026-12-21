@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
 import { FileText, KeyRound, LogOut } from 'lucide-react';
 import { requireDealer } from '@/lib/auth/session';
-import { requireDealerReady } from '@/lib/dealer/context';
 import { dealerComplaintsOpen } from '@/lib/dealer/features';
 import { legalPath } from '@/lib/dealer/legal-documents';
 import { brandNames } from '@/lib/dealer/shared';
+import { getDealerViewer } from '@/lib/dealer/viewer';
 import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
 import { signMediaPaths } from '@/lib/storage-urls';
 import { InstallRow } from '@/components/account/install-row';
@@ -25,9 +25,9 @@ const accepted = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'shor
 const DEALER_ALERTS = ['INDFURN decides on one of your complaints', 'A pickup or service visit is arranged', 'A credit note is issued', 'Your pickup QR is ready'];
 
 export default async function DealerAccountPage() {
-  const context = await requireDealerReady();
-  if (!context) return null;
-  const { me, org } = context;
+  const viewer = await getDealerViewer();
+  if (!viewer) return null;
+  const { me, org } = viewer.context;
   const profile = await requireDealer();
   const complaintsOpen = await dealerComplaintsOpen();
   const staff = me.role === 'dealer_staff';
@@ -61,7 +61,7 @@ export default async function DealerAccountPage() {
           </div>
         </div>
         {where ? <SettingsInfoRow label="Address" value={where} /> : null}
-        <SettingsInfoRow label="Brands" value={brandNames(org.allowed_brands) || 'None yet'} />
+        <SettingsInfoRow label="Brands" value={brandNames(viewer.visibleBrands) || 'None yet'} />
         {staff ? <SettingsInfoRow label="Your login" value={me.code} /> : null}
         <SettingsInfoRow label="Name" value={me.full_name} />
         <SettingsInfoRow label="Mobile" value={me.mobile ?? 'Not recorded'} />

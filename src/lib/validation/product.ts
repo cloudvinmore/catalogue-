@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { BRANDS } from '@/lib/types';
-import { AVAILABILITY_OPTIONS, LEGACY_SPEC_KEYS, SPEC_FIELDS, SPEC_KEYS, specLabel, specPriceProblem, structuredFieldFor, type SpecKey } from '@/lib/specs';
+import { AVAILABILITY_OPTIONS, INTERNAL_SPEC_KEYS, LEGACY_SPEC_KEYS, SPEC_FIELDS, SPEC_KEYS, specLabel, specPriceProblem, structuredFieldFor, type SpecKey } from '@/lib/specs';
 
 export const SKU_PATTERN = /^[A-Z0-9][A-Z0-9._-]*$/;
 export const GST_RATES = [0, 5, 12, 18, 28] as const;
@@ -235,7 +235,9 @@ export function specsToJson(specs: ProductData['specs']): Record<string, string>
  */
 export function specsFromJson(json: Record<string, unknown> | null | undefined): ProductData['specs'] {
   const specs: ProductData['specs'] = emptySpecs();
-  const entries = Object.entries(json ?? {}).map(([key, raw]) => [key, raw == null ? '' : String(raw).trim()] as const);
+  const entries = Object.entries(json ?? {})
+    .filter(([key]) => !INTERNAL_SPEC_KEYS.has(key))
+    .map(([key, raw]) => [key, raw == null ? '' : String(raw).trim()] as const);
   const fill = (field: SpecKey, value: string) => {
     if (specs[field]) return false;
     if (field !== 'availability') specs[field] = value;

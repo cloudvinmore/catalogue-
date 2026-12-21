@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 type Props = {
   product: { id: string; sku_code: string; name: string; variants: { id: string; variant_sku: string; color_name: string; image: string | null }[] };
   initialSku: string | null;
+  outOfStockVariantIds?: readonly string[];
   sender: EnquirySender;
   salespersonPhone: string | null;
   /** A team login's enquiry goes to its own firm's owner. */
@@ -28,10 +29,15 @@ type Props = {
 const ADDED_MS = 900;
 
 /** Product page actions: Add to cart (then its quantity, in place), Enquire on WhatsApp, Share photo, Call salesperson. Price-free. */
-export function EnquiryActions({ product, initialSku, sender, salespersonPhone, toOwner }: Props) {
+export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [], sender, salespersonPhone, toOwner }: Props) {
   const params = useSearchParams();
   const sku = (params.get('color') ?? initialSku ?? '').toUpperCase();
-  const variant = product.variants.find((v) => v.variant_sku === sku) ?? product.variants[0] ?? null;
+  const oosSet = new Set(outOfStockVariantIds.map((id) => id.trim().toLowerCase()));
+  const variant =
+    product.variants.find((v) => v.variant_sku === sku) ??
+    product.variants.find((v) => !oosSet.has(v.id.toLowerCase())) ??
+    product.variants[0] ??
+    null;
   const lines = useCartLines();
   const key = lineKey({ productId: product.id, variantId: variant?.id ?? null });
   const inCart = lines.find((l) => lineKey(l) === key) ?? null;

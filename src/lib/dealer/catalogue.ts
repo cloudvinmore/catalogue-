@@ -6,7 +6,7 @@ import { sanitizeSearch } from '@/lib/products';
 import { CURRENCY_TEXT_RE, dedupeUuids, sanitizeSpecs } from '@/lib/lookbook';
 import type { LookbookProduct } from '@/lib/lookbook-shared';
 import { alternateSearch, searchFilter } from '@/lib/search-normalize';
-import { isOutOfStock } from '@/lib/specs';
+import { INTERNAL_SPEC_KEYS, isOutOfStock, isVariantOutOfStock, outOfStockVariantIds, stockSummary, type StockSummary } from '@/lib/specs';
 import { parseBrand } from '@/lib/catalogue-shared';
 import { cachedPool, closestIds, type FuzzyCandidate } from '@/lib/fuzzy-match';
 import type { DisplayPrice, SearchHit, Swatch } from '@/lib/catalogue-shared';
@@ -30,8 +30,10 @@ export type DealerCard = {
   swatches: Swatch[];
   /** This login's catalogue reference for the product (`trace-code.ts`), priced or not. */
   ref: string;
-  /** `specs.availability`, only when the product records one. "Out of stock" mutes the photo and shows a centred badge (`OutOfStockCardOverlay`). */
+  /** `specs.availability`, only when the product records one. "Out of stock" mutes the photo and shows a quiet micro-pill (`OutOfStockCardOverlay`). */
   availability?: string;
+  /** Per-colour stock state across active variants (omitted when `'in_stock'`). */
+  stockState?: StockSummary;
   price?: DisplayPrice;
 };
 
@@ -56,11 +58,13 @@ export type DealerProduct = {
   specs: Record<string, string>;
   manufacturer_info: string | null;
   pieces_per_set: number;
+  /** Active variant UUIDs individually marked out of stock (`specs.out_of_stock_variants`), omitted when empty. */
+  outOfStockVariantIds?: string[];
   variants: DealerVariant[];
 };
 
 const CARD_COLS = 'id, sku_code, name, brand';
-const LIST_COLS = `${CARD_COLS}, availability:specs->>availability`;
+const LIST_COLS = `${CARD_COLS}, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants`;
 const DETAIL_COLS = 'id, sku_code, name, brand, sub_brand, categories, description, specs, manufacturer_info, pieces_per_set';
 const VARIANT_COLS = 'id, product_id, variant_sku, color_name, color_hex, images, is_hero';
 const PRICE_COLS = 'price, price_label, gst_included';
@@ -84,7 +88,15 @@ async function variantsOf(supabase: Awaited<ReturnType<typeof createClient>>, id
   return byProduct;
 }
 
-const heroPath = (variants: VariantRow[] = []) => (variants.find((v) => v.is_hero && v.images.length) ?? variants.find((v) => v.images.length))?.images[0] ?? null;
+const heroPath = (variants: VariantRow[] = [], oosSet?: ReadonlySet<string>) => {
+  const inStock = oosSet && oosSet.size ? variants.filter((v) => !oosSet.has(v.id.toLowerCase())) : variants;
+  return (
+    inStock.find((v) => v.is_hero && v.images.length) ??
+    inStock.find((v) => v.images.length) ??
+    variants.find((v) => v.is_hero && v.images.length) ??
+    variants.find((v) => v.images.length)
+  )?.images[0] ?? null;
+};
 
 async function variantMatches(supabase: Awaited<ReturnType<typeof createClient>>, term: string) {
   const { data } = await supabase.from('dealer_variants').select('product_id, variant_sku').or(`variant_sku.ilike.%${term}%,color_name.ilike.%${term}%`).limit(60);
@@ -99,14 +111,14 @@ export type DealerQuery = { brand?: Brand | null; q?: string; category?: string;
  * `scope` names the login, whether prices are on, the firm's brands and the filters: loaded batches are kept only while it stays.
  */
 export function dealerListing(viewer: DealerViewer, params: { brand?: string; q?: string; category?: string }) {
-  const { me, org } = viewer.context;
+  const { me } = viewer.context;
   // `?brand=vesla` (the address word) or an older `?brand=WESTLA`: both name the same brand
   const wanted = parseBrand(params.brand);
-  const brand = org.allowed_brands.find((b) => b === wanted) ?? null;
+  const brand = viewer.visibleBrands.find((b) => b === wanted) ?? null;
   const q = (typeof params.q === 'string' ? params.q : '').slice(0, 60).trim();
   const category = (typeof params.category === 'string' ? params.category : '').slice(0, 60);
   const scope = createHash('sha256')
-    .update(JSON.stringify(['ref', me.code, viewer.showPrices, org.allowed_brands, brand, q, category]))
+    .update(JSON.stringify(['ref', me.code, viewer.showPrices, viewer.visibleBrands, viewer.catalogueStamp, brand, q, category]))
     .digest('base64url')
     .slice(0, 22);
   return { brand, q, category, scope };
@@ -139,20 +151,35 @@ export async function listDealerCatalogue(viewer: DealerViewer, query: DealerQue
 
   const page = found.rows.slice(0, query.limit);
   const variants = await variantsOf(supabase, page.map((r) => r.id));
-  const urls = await signDealerImages(page.map((r) => heroPath(variants.get(r.id))).filter((p): p is string => !!p));
+  const heroPaths = new Map<string, string | null>();
+  for (const r of page) {
+    const oosSet = new Set(outOfStockVariantIds({ out_of_stock_variants: r.out_of_stock_variants }));
+    heroPaths.set(r.id, heroPath(variants.get(r.id), oosSet));
+  }
+  const urls = await signDealerImages([...heroPaths.values()].filter((p): p is string => !!p));
 
   const cards = page.map((r) => {
-    const hero = heroPath(variants.get(r.id));
+    const vs = variants.get(r.id) ?? [];
+    const rawSpecs = { availability: r.availability, out_of_stock_variants: r.out_of_stock_variants };
+    const wholeOut = isOutOfStock(r.availability);
+    const oosSet = new Set(outOfStockVariantIds(rawSpecs));
+    const summary = stockSummary(rawSpecs, vs.map((v) => v.id));
+    const hero = heroPaths.get(r.id) ?? null;
     const card: DealerCard = {
       id: r.id,
       sku_code: r.sku_code as string,
       name: r.name as string,
       brand: r.brand as Brand,
       heroUrl: hero ? (urls[hero] ?? null) : null,
-      swatches: (variants.get(r.id) ?? []).map((v) => ({ name: v.color_name, hex: v.color_hex })),
+      swatches: vs.map((v) => ({
+        name: v.color_name,
+        hex: v.color_hex,
+        ...(wholeOut || oosSet.has(v.id.toLowerCase()) ? { outOfStock: true } : {}),
+      })),
       ref: dealerProductRef(viewer.context.me.code, r.id),
     };
     if (typeof r.availability === 'string' && r.availability) card.availability = r.availability;
+    if (summary !== 'in_stock') card.stockState = summary;
     const price = viewer.showPrices ? toPrice(r) : null;
     if (price) card.price = price;
     return card;
@@ -195,6 +222,8 @@ export async function getDealerProduct(viewer: DealerViewer, productId: string):
   const variants = (variantRows ?? []) as unknown as VariantRow[];
   const urls = await signDealerImages(variants.flatMap((v) => v.images));
 
+  const rawSpecs = (r.specs as Record<string, unknown>) ?? {};
+  const oosIds = outOfStockVariantIds(rawSpecs);
   const product: DealerProduct = {
     id: r.id,
     sku_code: r.sku_code as string,
@@ -203,9 +232,15 @@ export async function getDealerProduct(viewer: DealerViewer, productId: string):
     sub_brand: (r.sub_brand as string | null) ?? null,
     categories: (r.categories as string[]) ?? [],
     description: (r.description as string | null) ?? null,
-    specs: Object.fromEntries(Object.entries((r.specs as Record<string, unknown>) ?? {}).map(([k, v]) => [k, String(v ?? '')]).filter(([, v]) => v)),
+    specs: Object.fromEntries(
+      Object.entries(rawSpecs)
+        .filter(([k]) => !INTERNAL_SPEC_KEYS.has(k))
+        .map(([k, v]) => [k, String(v ?? '')])
+        .filter(([, v]) => v),
+    ),
     manufacturer_info: (r.manufacturer_info as string | null) ?? null,
     pieces_per_set: Number(r.pieces_per_set ?? 1),
+    ...(oosIds.length ? { outOfStockVariantIds: oosIds } : {}),
     variants: variants.map((v) => {
       const out: DealerVariant = {
         id: v.id,
@@ -257,32 +292,96 @@ export async function dealerProductBriefs(ids: string[]): Promise<Map<string, De
   return out;
 }
 
-/** `outOfStock`: the product is now "Out of stock" (`specs.availability`), so the cart row is flagged and the enquiry cannot be sent with it. */
-export type DealerLineDetail = { brand: Brand; colourHex: string | null; thumbUrl: string | null; outOfStock: boolean };
+/**
+ * `outOfStock`: the product is now "Out of stock" (`specs.availability`), so the cart row is flagged and the enquiry cannot be sent with it.
+ * `unavailable`: the product or chosen colour is no longer in this login's catalogue (same wording whether filtered or discontinued).
+ */
+export type DealerLineDetail = { brand: Brand | null; colourHex: string | null; thumbUrl: string | null; outOfStock: boolean; unavailable: boolean };
 
 /**
- * What a cart row shows beside the saved name: brand, finish dot and photo, in the order asked. Null where this login can no
- * longer see the product. Read from the dealer views with no price column.
+ * What a cart row shows beside the saved name: brand, finish dot, photo and availability flags, in the order asked.
+ * Lines whose product or chosen colour is missing from the dealer views return `{ unavailable: true }` with no product details.
  */
-export async function dealerLineDetails(lines: { productId: string; variantId: string | null }[]): Promise<(DealerLineDetail | null)[]> {
+export async function dealerLineDetails(lines: { productId: string; variantId: string | null }[]): Promise<DealerLineDetail[]> {
   const ids = [...new Set(lines.map((l) => l.productId))];
   if (!ids.length) return [];
   const supabase = await createClient();
-  const [{ data, error }, variants] = await Promise.all([supabase.from('dealer_products').select('id, brand, availability:specs->>availability').in('id', ids), variantsOf(supabase, ids)]);
+  const [{ data, error }, variants] = await Promise.all([
+    supabase.from('dealer_products').select('id, brand, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants').in('id', ids),
+    variantsOf(supabase, ids),
+  ]);
   if (error) throw new Error(error.message);
-  const rows = (data ?? []) as { id: string; brand: Brand; availability: string | null }[];
-  const brands = new Map(rows.map((r) => [r.id, r.brand]));
-  const soldOut = new Set(rows.filter((r) => isOutOfStock(r.availability)).map((r) => r.id));
+  const rows = (data ?? []) as { id: string; brand: Brand; availability: string | null; out_of_stock_variants: unknown }[];
+  const byId = new Map(rows.map((r) => [r.id, r]));
   const found = lines.map((l) => {
+    const row = byId.get(l.productId);
+    const brand = row?.brand ?? null;
     const all = variants.get(l.productId);
-    const variant = all?.find((v) => v.id === l.variantId) ?? null;
-    return { brand: brands.get(l.productId) ?? null, colourHex: variant?.color_hex ?? null, path: variant?.images[0] ?? heroPath(all), outOfStock: soldOut.has(l.productId) };
+    const variant = l.variantId ? (all?.find((v) => v.id === l.variantId) ?? null) : null;
+    const unavailable = !brand || (l.variantId !== null && !variant);
+    if (unavailable || !row) return { brand: null, colourHex: null, path: null as string | null, outOfStock: false, unavailable: true };
+    const specs = { availability: row.availability, out_of_stock_variants: row.out_of_stock_variants };
+    const outOfStock = l.variantId
+      ? isVariantOutOfStock(specs, l.variantId)
+      : stockSummary(specs, (all ?? []).map((v) => v.id)) === 'out_of_stock';
+    return { brand, colourHex: variant?.color_hex ?? null, path: variant?.images[0] ?? heroPath(all), outOfStock, unavailable: false };
   });
   const urls = await signDealerImages(found.map((f) => f.path).filter((p): p is string => !!p));
   return assertPriceFree(
-    found.map((f) => (f.brand ? { brand: f.brand, colourHex: f.colourHex, thumbUrl: f.path ? (urls[f.path] ?? null) : null, outOfStock: f.outOfStock } : null)),
+    found.map((f): DealerLineDetail => ({ brand: f.brand, colourHex: f.colourHex, thumbUrl: f.path ? (urls[f.path] ?? null) : null, outOfStock: f.outOfStock, unavailable: f.unavailable })),
     'dealer cart',
   );
+}
+
+/**
+ * Which cart lines (by index) are no longer in this login's catalogue (product missing, or a chosen colour missing or mismatched).
+ * Read from the dealer views with this login's session (no price column). Throws when the read fails so callers fail closed.
+ */
+export async function dealerUnavailableLines(lines: { productId: string; variantId: string | null }[]): Promise<Set<number>> {
+  const out = new Set<number>();
+  if (!lines.length) return out;
+  const ids = [...new Set(lines.map((l) => l.productId))];
+  const variantIds = [...new Set(lines.map((l) => l.variantId).filter((v): v is string => v !== null))];
+  const supabase = await createClient();
+  const [{ data: products, error: productError }, variantsRes] = await Promise.all([
+    supabase.from('dealer_products').select('id').in('id', ids),
+    variantIds.length ? supabase.from('dealer_variants').select('id, product_id').in('id', variantIds) : Promise.resolve({ data: [] as { id: string; product_id: string }[], error: null }),
+  ]);
+  if (productError || variantsRes.error) throw new Error((productError ?? variantsRes.error)!.message);
+  const visibleProducts = new Set(((products ?? []) as { id: string }[]).map((r) => r.id));
+  const visibleVariants = new Set(((variantsRes.data ?? []) as { id: string; product_id: string }[]).map((r) => `${r.product_id}:${r.id}`));
+  lines.forEach((l, i) => {
+    if (!visibleProducts.has(l.productId)) out.add(i);
+    else if (l.variantId !== null && !visibleVariants.has(`${l.productId}:${l.variantId}`)) out.add(i);
+  });
+  return out;
+}
+
+/**
+ * Which cart lines (by index) are out of stock right now — either the whole product is marked "Out of stock" OR the specific
+ * colour variant is listed in `specs.out_of_stock_variants`. Throws on read failure so callers fail closed.
+ */
+export async function dealerOutOfStockLines(lines: { productId: string; variantId: string | null }[]): Promise<Set<number>> {
+  const out = new Set<number>();
+  if (!lines.length) return out;
+  const ids = [...new Set(lines.map((l) => l.productId))];
+  const needsAllVariants = lines.some((l) => l.variantId === null);
+  const supabase = await createClient();
+  const [{ data, error }, variants] = await Promise.all([
+    supabase.from('dealer_products').select('id, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants').in('id', ids),
+    needsAllVariants ? variantsOf(supabase, ids) : Promise.resolve(new Map<string, VariantRow[]>()),
+  ]);
+  if (error) throw new Error(error.message);
+  const byId = new Map(((data ?? []) as { id: string; availability: string | null; out_of_stock_variants: unknown }[]).map((r) => [r.id, r]));
+  lines.forEach((l, i) => {
+    const row = byId.get(l.productId);
+    if (!row) return;
+    const specs = { availability: row.availability, out_of_stock_variants: row.out_of_stock_variants };
+    if (l.variantId ? isVariantOutOfStock(specs, l.variantId) : stockSummary(specs, (variants.get(l.productId) ?? []).map((v) => v.id)) === 'out_of_stock') {
+      out.add(i);
+    }
+  });
+  return out;
 }
 
 /**

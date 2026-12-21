@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { dealerListing, listDealerCatalogue, type DealerCard } from '@/lib/dealer/catalogue';
 import { authorizeDealerViewer } from '@/lib/dealer/viewer';
 import { DEALER_PAGE, type NextBatch } from '@/lib/load-more';
+import { rateLimit } from '@/lib/rate-limit';
+import { createClient } from '@/lib/supabase/server';
 
 // Filters and a position only: whether prices are shown, and which, is decided on the server and in the dealer views.
 const input = z.object({
@@ -25,4 +27,19 @@ export async function loadMoreDealerProducts(raw: z.input<typeof input>): Promis
   const { brand, q, category, scope } = dealerListing(auth.viewer, params);
   const { cards, hasMore, total } = await listDealerCatalogue(auth.viewer, { brand, q, category: category || undefined, limit, offset, withTotal: true });
   return { ok: true, scope, items: cards, hasMore, total };
+}
+
+const visibleInput = z.array(z.uuid()).max(12);
+
+/** Which of these recently viewed product ids are still visible in this dealer's catalogue (price-free, fails closed). */
+export async function dealerVisibleIds(raw: z.input<typeof visibleInput>): Promise<string[]> {
+  const auth = await authorizeDealerViewer();
+  if (!auth.ok) return [];
+  const parsed = visibleInput.safeParse(raw);
+  if (!parsed.success || !parsed.data.length) return [];
+  if (!rateLimit(`dealer-recent:${auth.profileId}`, 60, 60_000).ok) return [];
+  const ids = [...new Set(parsed.data)];
+  const { data, error } = await (await createClient()).from('dealer_products').select('id').in('id', ids);
+  if (error) return [];
+  return ((data ?? []) as { id: string }[]).map((r) => r.id);
 }

@@ -25,7 +25,7 @@ export function DealerProductCard({
 }) {
   const shown = card.swatches.slice(0, 5);
   const extra = card.swatches.length - shown.length;
-  const soldOut = isOutOfStock(card.availability);
+  const soldOut = card.stockState === 'out_of_stock' || isOutOfStock(card.availability);
   return (
     <Link
       href={`/dealer/products/${card.id}`}
@@ -35,7 +35,7 @@ export function DealerProductCard({
     >
       <span className="relative block aspect-square overflow-hidden rounded-panel bg-tint shadow-contact after:pointer-events-none after:absolute after:inset-0 after:rounded-panel after:ring-1 after:ring-black/10 after:ring-inset">
         {card.heroUrl ? (
-          <img src={card.heroUrl} alt="" draggable={false} loading={eager ? 'eager' : 'lazy'} decoding="async" className={cn('size-full object-cover object-[50%_82%]', soldOut && 'opacity-80 grayscale-[55%]')} />
+          <img src={card.heroUrl} alt="" draggable={false} loading={eager ? 'eager' : 'lazy'} decoding="async" className={cn('size-full object-cover object-[50%_82%]', soldOut && 'opacity-90 saturate-[0.3]')} />
         ) : (
           <span className="flex size-full items-center justify-center text-muted">
             <ImageOff className="size-6" strokeWidth={1.5} aria-label="No photo yet" />
@@ -57,7 +57,14 @@ export function DealerProductCard({
         {shown.length ? (
           <span role="img" className="mt-0.5 flex items-center gap-1" aria-label={`${card.swatches.length} ${card.swatches.length === 1 ? 'colour' : 'colours'}`}>
             {shown.map((s, i) => (
-              <span key={`${s.name}-${i}`} className="size-3 rounded-full ring-1 ring-ink/25" style={{ background: s.hex ?? 'var(--tint)' }} />
+              <span
+                key={`${s.name}-${i}`}
+                title={s.outOfStock ? `${s.name} (out of stock)` : s.name}
+                className={cn('relative size-3 overflow-hidden rounded-full ring-1 ring-ink/25', s.outOfStock && 'opacity-50')}
+                style={{ background: s.hex ?? 'var(--tint)' }}
+              >
+                {s.outOfStock ? <span aria-hidden className="absolute inset-0 m-auto h-[1.5px] w-4 -rotate-45 bg-ink shadow-[0_0_0_1px_var(--paper)]" /> : null}
+              </span>
             ))}
             {extra > 0 ? <span className="ml-0.5 text-[11px] text-muted tabular-nums">+{extra}</span> : null}
           </span>

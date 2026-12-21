@@ -18,6 +18,7 @@ export type ProductListFilters = {
   q?: string | null;
   brand?: string | null;
   category?: string | null;
+  color?: string | null;
   status?: string | null;
   /** `'recent'` is the only stored value; A to Z is the default and never written. */
   sort?: string | null;
@@ -31,6 +32,8 @@ export function buildProductsFilterSearch(filters: ProductListFilters): string {
   const storedBrand = parseBrand(filters.brand);
   if (storedBrand) next.set('brand', storedBrand);
   if (filters.category) next.set('category', filters.category);
+  const color = filters.color?.trim();
+  if (color) next.set('color', color);
   const status = filters.status?.trim();
   if (status && status !== 'all' && ALLOWED_STATUSES.has(status)) next.set('status', status);
   if (filters.sort?.trim() === 'recent') next.set('sort', 'recent');
@@ -68,6 +71,7 @@ export function parseAdminProductsReturn(raw: unknown): string | null {
       q: url.searchParams.get('q'),
       brand: url.searchParams.get('brand'),
       category: url.searchParams.get('category'),
+      color: url.searchParams.get('color'),
       status: url.searchParams.get('status'),
       sort: url.searchParams.get('sort'),
     });

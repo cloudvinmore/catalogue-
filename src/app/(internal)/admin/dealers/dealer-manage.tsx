@@ -5,11 +5,11 @@ import {
   Ban,
   CheckCircle2,
   MessageCircle,
-  Palette,
   PauseCircle,
   Phone,
   PlayCircle,
   RotateCcw,
+  SlidersHorizontal,
   Smartphone,
   SmartphoneNfc,
   UserRoundCheck,
@@ -22,13 +22,14 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Disclosure } from '@/components/ui/disclosure';
 import { SettingsGroup, SettingsInfoRow, SettingsRow } from '@/components/ui/settings-list';
+import { accessFromRecord, accessSummary } from '@/lib/dealer/catalogue-access';
 import { DEALER_STATUS_LABEL, type DealerEnquiryRow, type DealerRecord, type DealerStaff, type DealerStatus } from '@/lib/dealer/shared';
 import { approvalMessage } from '@/lib/dealer/messages';
 import { whatsappLink } from '@/lib/money';
 import { getQrBaseUrl } from '@/lib/qr/base-url';
 import { cn } from '@/lib/utils';
 import { DealerNotice, type DealerMessage } from './staff-approval';
-import { STATUS_DOT, brandLabels, day, deviceState, priceSummary, seatsUsed, when } from './dealer-format';
+import { STATUS_DOT, day, deviceState, priceSummary, seatsUsed, when } from './dealer-format';
 
 export function StatusPill({ status }: { status: DealerStatus }) {
   return (
@@ -42,6 +43,7 @@ export function StatusPill({ status }: { status: DealerStatus }) {
 /** Everything the Manage dialog can ask the screen to do. The screen owns the sub-dialogs, so they stack over this one. */
 export type ManageActions = {
   prices: () => void;
+  catalogue: () => void;
   salesperson: () => void;
   approve: () => void;
   reject: () => void;
@@ -87,7 +89,6 @@ export function DealerManageDialog({
   const live = d.status === 'ACTIVE' || d.status === 'SUSPENDED';
   const device = d.owner?.device ?? null;
   const person = d.salesperson_id ? salespeopleNames[d.salesperson_id] : undefined;
-  const brands = brandLabels(d);
   const state = deviceState(d);
   const canReinstall = !!d.owner && d.status !== 'SUSPENDED' && d.status !== 'REVOKED';
   const canReset = !!d.owner && !!device && d.status !== 'REVOKED';
@@ -151,17 +152,8 @@ export function DealerManageDialog({
             onClick={actions.salesperson}
             disabled={busy}
           />
-          <SettingsInfoRow
-            icon={<Palette />}
-            label="Brands & seats"
-            value={
-              <>
-                <span translate="no">{brands.length ? brands.join(', ') : 'No brands'}</span>
-                <br />
-                {seatsUsed(d)} of {d.max_sub_users} team logins used
-              </>
-            }
-          />
+          <SettingsRow icon={<SlidersHorizontal />} label="Catalogue access" value={accessSummary(accessFromRecord(d))} onClick={actions.catalogue} disabled={busy} />
+          <SettingsInfoRow icon={<Users />} label="Team logins" value={`${seatsUsed(d)} of ${d.max_sub_users} used`} />
           {d.status === 'ACTIVE' && d.mobile ? (
             <SettingsRow
               icon={<MessageCircle />}

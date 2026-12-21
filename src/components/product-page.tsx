@@ -15,7 +15,7 @@ import { isMrpOnlySegment } from '@/lib/customer-shared';
 import { draftLinesFor } from '@/lib/orders';
 import { guardPricePayload } from '@/lib/price-guard';
 import { canAccess } from '@/lib/auth/permissions';
-import { isOutOfStock } from '@/lib/specs';
+import { stockSummary } from '@/lib/specs';
 import { ProductSpecsSection } from '@/components/product-specs-section';
 
 /**
@@ -48,8 +48,8 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
   };
   // Last check at the client boundary: price-free viewers get no price key at all, MRP-only viewers no DP key.
   const showcase = guardPricePayload(showcaseProps, payloadAccess(viewer), 'showcase');
-  // An out-of-stock product is for reference only: no quote target, so no Add to quote (and no draft read) on this page.
-  const soldOut = isOutOfStock(detail.specs.availability);
+  const oosIds = detail.outOfStockVariantIds ?? [];
+  const soldOut = stockSummary({ availability: detail.specs.availability, out_of_stock_variants: oosIds }, detail.variants.map((v) => v.id)) === 'out_of_stock';
   const quote = soldOut ? undefined : await quoteTargetFor(viewer, detail.id);
   // Everyone but the owner (Present mode included): `ref` is set by the catalogue read for exactly those logins.
   const ref = detail.ref ?? '';
@@ -80,6 +80,7 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
         initialSku={initialSku}
         mode={mode}
         outOfStock={soldOut}
+        {...(oosIds.length ? { outOfStockVariantIds: oosIds } : {})}
         {...(quote ? { quote } : {})}
         {...(presenting ? { presenting } : {})}
         {...(marked

@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { formatBrandLabel, parseBrand } from '@/lib/catalogue-shared';
 import { formatRupees, marginIsNegative } from '@/lib/money';
 import type { ProposedChanges } from '@/lib/product-changes';
-import { AVAILABILITY_OPTIONS, SPEC_FIELDS, specLabel, specPriceProblem } from '@/lib/specs';
+import { AVAILABILITY_OPTIONS, OUT_OF_STOCK_VARIANTS_KEY, SPEC_FIELDS, isOutOfStock, outOfStockVariantIds, specLabel, specPriceProblem } from '@/lib/specs';
 import { BRANDS, type Brand } from '@/lib/types';
 import { GST_RATES, specsFromJson, specsToJson } from '@/lib/validation/product';
 
@@ -717,6 +717,11 @@ function planUpdate(sheet: SheetProduct, ex: ExistingProduct, taken: Taken, base
   if (!changes.length) return { item: { ...base, name: next.name, kind: 'unchanged', changes, notes }, write: null };
   if (marginIsNegative(next.dp, next.mrp, next.gst) && (f.dp_price !== undefined || f.mrp_price !== undefined || f.gst_rate !== undefined)) notes.push('Check margin: DP + GST is above MRP.');
 
+  const prevOos = outOfStockVariantIds(ex.specs);
+  const clearedFromOos = isOutOfStock(before.availability) && f.specs?.availability !== undefined && !isOutOfStock(f.specs.availability);
+  const nextSpecs: Record<string, unknown> = specsChanged
+    ? { ...merged, ...(prevOos.length && !clearedFromOos ? { [OUT_OF_STOCK_VARIANTS_KEY]: prevOos } : {}) }
+    : (ex.specs ?? {});
   const product: UpsertProduct = {
     id: ex.id,
     sku_code: ex.sku_code,
@@ -726,7 +731,7 @@ function planUpdate(sheet: SheetProduct, ex: ExistingProduct, taken: Taken, base
     categories: next.categories,
     tags: next.tags,
     description: next.description,
-    specs: specsChanged ? merged : (ex.specs ?? {}),
+    specs: nextSpecs,
     manufacturer_info: next.manufacturer_info,
     dp_price: next.dp,
     mrp_price: next.mrp,

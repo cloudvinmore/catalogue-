@@ -1,5 +1,6 @@
 // Shared (client + server) catalogue constants and payload types. No server imports here.
 import type { Brand } from '@/lib/types';
+import type { StockSummary } from '@/lib/specs';
 
 /** Brand views. Each single view (WESTLA, WONDERWOOD, GENERAL) shows only its own brand; BOTH is all three (see `brandsForView`). */
 export const BRAND_VIEWS = ['WESTLA', 'WONDERWOOD', 'BOTH', 'GENERAL'] as const;
@@ -278,7 +279,7 @@ export type DisplayPrice = { amount: number; label: 'MRP' | 'SRP' | 'DP' | 'Pric
 /** Present only for sales/admin. `dp` present only in 'dealer' mode. */
 export type Price = { mrp: number; dp?: number };
 
-export type Swatch = { name: string; hex: string | null };
+export type Swatch = { name: string; hex: string | null; outOfStock?: boolean };
 
 export type CatalogueCard = {
   id: string;
@@ -289,8 +290,10 @@ export type CatalogueCard = {
   heroUrl: string | null;
   swatches: Swatch[];
   price?: Price;
-  /** `specs.availability`, only when the product records one. "Out of stock" mutes the photo and shows a centred badge (`OutOfStockCardOverlay`). */
+  /** `specs.availability`, only when the product records one. "Out of stock" mutes the photo and shows a quiet micro-pill (`OutOfStockCardOverlay`). */
   availability?: string;
+  /** Per-colour stock state across active variants (omitted when `'in_stock'`). */
+  stockState?: StockSummary;
   /** "Added today", "Updated 2h ago": only for products changed in the last 7 days. */
   recency?: string;
   /** Anti-leak reference for this person and this product (`Ref · XXXXXX-YYYY`): every internal login except the owner, never the owner. */
@@ -371,6 +374,8 @@ export type ProductDetail = {
   gst_rate?: number;
   /** Anti-leak reference for this person and this product, present for every internal login except the owner. */
   ref?: string;
+  /** Active variant UUIDs individually marked out of stock (`specs.out_of_stock_variants`), omitted when empty. */
+  outOfStockVariantIds?: string[];
   variants: DetailVariant[];
 };
 

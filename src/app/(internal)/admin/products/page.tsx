@@ -6,6 +6,7 @@ import { requirePermission } from '@/lib/auth/session';
 import { MEDIA_ACCESS, canAccess } from '@/lib/auth/permissions';
 import { navPlacement } from '@/lib/nav';
 import { buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { loadProductRows } from './product-list-rows';
 import { ProductsManagerView } from './products-manager-view';
 
@@ -20,37 +21,52 @@ export const dynamic = 'force-dynamic';
 export default async function ProductsPage() {
   const profile = await requirePermission(MEDIA_ACCESS);
   const full = canAccess(profile, 'manage_products');
-  // The owner reaches the bulk sheet from the admin tabs (phones, tablets) and the sidebar (desktop); everyone else only from here.
-  const showImport = profile.role !== 'super_admin';
   const rows = await loadProductRows(full);
+  const showQrInline = navPlacement(profile, '/admin/qr-studio') === null;
+  const showBannersInline = navPlacement(profile, '/admin/products/banners') !== 'bar';
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="page-title">Products</h1>
-        <div className="flex flex-wrap gap-2">
-          {/* Graphics have Banners as a dock tab: no second way to it here. */}
-          {navPlacement(profile, '/admin/products/banners') === 'bar' ? null : (
-            <Link href="/admin/products/banners" className={buttonVariants({ variant: 'outline' })}>
+    <div className="flex flex-col gap-3 sm:gap-4">
+      {/* Compact single-row header on mobile so 3–4 product rows fit in the first phone viewport. */}
+      <header className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <h1 className="font-display text-[28px] leading-none font-bold tracking-[-0.02em] text-ink sm:text-4xl">Products</h1>
+          <span
+            aria-label={`${rows.length} total ${rows.length === 1 ? 'product' : 'products'}`}
+            className="inline-flex h-6 shrink-0 items-center rounded-full border border-line bg-tint px-2 text-xs font-semibold text-ink-2 tabular-nums"
+          >
+            {rows.length}
+          </span>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {/* Desktop-only direct links when they are not in the dock. */}
+          {showBannersInline ? (
+            <Link href="/admin/products/banners" className={cn(buttonVariants({ variant: 'outline' }), 'hidden xl:inline-flex')}>
               Home banners
             </Link>
-          )}
-          {/* Graphics have no menu link to the studio; everyone else reaches it from the top bar. */}
-          {navPlacement(profile, '/admin/qr-studio') === null ? (
-            <Link href="/admin/qr-studio" className={buttonVariants({ variant: 'outline' })}>
+          ) : null}
+          {showQrInline ? (
+            <Link href="/admin/qr-studio" className={cn(buttonVariants({ variant: 'outline' }), 'hidden lg:inline-flex')}>
               QR stickers
             </Link>
           ) : null}
-          {showImport ? (
-            <Link href="/admin/products/import" className={buttonVariants({ variant: 'outline' })}>
-              {full ? 'Bulk import / update' : 'Bulk submit'}
-            </Link>
-          ) : null}
-          <Link href="/admin/products/new" className={buttonVariants()}>
-            <Plus aria-hidden /> {full ? 'Add product' : 'Submit new product'}
+          <Link
+            href="/admin/products/import"
+            aria-label={full ? 'Bulk upload' : 'Bulk submit'}
+            className={cn(buttonVariants({ variant: 'outline' }), 'px-3 sm:px-4')}
+          >
+            <FileUp aria-hidden className="size-4" />
+            <span className="sm:hidden">Bulk</span>
+            <span className="max-sm:hidden">{full ? 'Bulk upload' : 'Bulk submit'}</span>
+          </Link>
+          <Link href="/admin/products/new" className={cn(buttonVariants(), 'px-3.5 sm:px-5')}>
+            <Plus aria-hidden className="size-4" />
+            <span className="sm:hidden">Add</span>
+            <span className="max-sm:hidden">{full ? 'Add product' : 'Submit new product'}</span>
           </Link>
         </div>
-      </div>
+      </header>
 
       {rows.length === 0 ? (
         <EmptyState
@@ -86,3 +102,4 @@ export default async function ProductsPage() {
     </div>
   );
 }
+

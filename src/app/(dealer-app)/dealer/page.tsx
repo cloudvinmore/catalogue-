@@ -40,7 +40,7 @@ export default async function DealerHomePage() {
   const viewer = await getDealerViewer();
   if (!viewer) return null; // the layout says why
   const { me, org, salesperson } = viewer.context;
-  const brands = DEALER_BRANDS.filter((b) => org.allowed_brands.includes(b.value));
+  const brands = DEALER_BRANDS.filter((b) => viewer.visibleBrands.includes(b.value));
   const isOwner = me.role === 'dealer_owner';
   const [supabase, complaintsOpen] = await Promise.all([createClient(), dealerComplaintsOpen()]);
 
@@ -57,6 +57,7 @@ export default async function DealerHomePage() {
   ]);
   const chip = complaintsOpen ? pickupChip((complaints?.data ?? []) as OpenComplaint[], pickupTokens) : null;
 
+  const portalBrands = brands.length > 1 ? brands.filter((b) => (counts?.[b.value] ?? 0) > 0) : [];
   const view: BrandView = brands.length === 1 ? brands[0].value : 'BOTH';
   const twoBrands = brands.length === 2 ? brandLine(brands.map((b) => b.label)) : undefined;
   const ownerName = (firmOwner?.data as { full_name: string | null } | null | undefined)?.full_name ?? null;
@@ -94,11 +95,11 @@ export default async function DealerHomePage() {
 
       <HomeHero view={view} title={twoBrands} slides={hero.slides} delayMs={hero.delayMs} headroom={HEADROOM} headingAs="h2" ctaHref="/dealer/catalogue" ctaLabel="Explore catalogue" />
 
-      {brands.length > 1 || categories.length ? (
+      {portalBrands.length > 1 || categories.length ? (
         <div className="flex flex-col gap-3">
-          {brands.length > 1 ? (
-            <nav aria-label="Your brands" className={cn('grid grid-cols-2 gap-3', brands.length === 3 && 'sm:grid-cols-3')}>
-              {brands.map((b) => (
+          {portalBrands.length > 1 ? (
+            <nav aria-label="Your brands" className={cn('grid grid-cols-2 gap-3', portalBrands.length === 3 && 'sm:grid-cols-3')}>
+              {portalBrands.map((b) => (
                 <Link
                   key={b.value}
                   href={`/dealer/catalogue?brand=${b.value}`}

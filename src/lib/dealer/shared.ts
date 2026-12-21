@@ -1,6 +1,7 @@
 // Dealer portal constants and types shared by server and browser (no server imports).
 import { BRAND_DISPLAY } from '@/lib/catalogue-shared';
 import { BRANDS, type Brand } from '@/lib/types';
+import type { CatalogueAccess } from './catalogue-access';
 
 /**
  * The version of the legal documents (./legal-documents). Bump it when their wording changes: every dealer is then asked
@@ -153,6 +154,8 @@ export type DealerRecord = {
   max_sub_users: number;
   seats_requested: number | null;
   pricing: { policy: PricePolicy; markup_pct: number | null } | null;
+  /** Per-dealer catalogue filters (055). Absent on older database versions before 055. */
+  catalogue_access?: CatalogueAccess;
   staff: DealerStaff[];
   created_at: string;
   approved_at: string | null;

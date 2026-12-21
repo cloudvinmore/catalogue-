@@ -32,12 +32,15 @@ export function ProductLightbox({
   onClose,
   overlay,
   outOfStock = false,
+  outOfStockLabel,
 }: {
   images: string[];
   alt: string;
   start: number;
-  /** The product is out of stock: its badge sits in the top bar, between the counter and the controls. */
+  /** The product or selected colour is out of stock: its badge sits in the top bar, between the counter and the controls. */
   outOfStock?: boolean;
+  /** Override pill label when only the selected colour is out of stock. */
+  outOfStockLabel?: string;
   /** The photo that was on screen, so the gallery underneath can follow. */
   onClose: (index: number) => void;
   /** Drawn over the photos, inside the dialog (the dealer watermark). Never takes a touch. */
@@ -205,7 +208,7 @@ export function ProductLightbox({
           <p aria-live="polite" className="pl-2 text-sm font-semibold tabular-nums">
             {index + 1} / {images.length}
           </p>
-          {outOfStock ? <OutOfStockPill /> : null}
+          {outOfStock ? <OutOfStockPill label={outOfStockLabel} /> : null}
           <div className="flex items-center gap-1">
             <button type="button" aria-label={zoomed ? 'Zoom out' : 'Zoom in'} onClick={() => toggleZoom({ x: 0, y: 0 })} className={control}>
               {zoomed ? <ZoomOut className="size-5" aria-hidden /> : <ZoomIn className="size-5" aria-hidden />}

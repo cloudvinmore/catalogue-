@@ -3,10 +3,59 @@
 // internal role, price-free ones included, so they must never carry a price: `specPriceProblem` refuses anything that looks like one.
 
 export const OUT_OF_STOCK = 'Out of stock';
+export const COLOUR_OUT_OF_STOCK = 'Colour out of stock';
 export const AVAILABILITY_OPTIONS = ['Ready stock', 'Made to order', 'Limited stock', OUT_OF_STOCK] as const;
+
+/** Internal JSONB key inside `products.specs` holding variant UUIDs that are individually out of stock (zero SQL migration). */
+export const OUT_OF_STOCK_VARIANTS_KEY = 'out_of_stock_variants';
+/** Keys stored inside `products.specs` for app state only: never rendered in spec tables, PDFs, QR labels, or custom detail forms. */
+export const INTERNAL_SPEC_KEYS: ReadonlySet<string> = new Set([OUT_OF_STOCK_VARIANTS_KEY]);
+
+const SPEC_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type StockSummary = 'in_stock' | 'partial' | 'out_of_stock';
 
 /** True for a stored `specs.availability` of "Out of stock". Cards, product pages, the kiosk and the enquiry text all ask here. */
 export const isOutOfStock = (availability: unknown): boolean => typeof availability === 'string' && availability.trim().toLowerCase() === 'out of stock';
+
+/** Normalized, deduplicated array of valid variant UUIDs marked out of stock inside `specs.out_of_stock_variants`. */
+export function outOfStockVariantIds(specs: Record<string, unknown> | null | undefined): string[] {
+  const raw = specs?.[OUT_OF_STOCK_VARIANTS_KEY];
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== 'string') continue;
+    const clean = entry.trim().toLowerCase();
+    if (!SPEC_UUID_RE.test(clean) || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+  }
+  return out;
+}
+
+/** True when the whole product is out of stock OR the specific colour variant UUID is listed in `specs.out_of_stock_variants`. */
+export function isVariantOutOfStock(specs: Record<string, unknown> | null | undefined, variantId: string | null | undefined): boolean {
+  if (isOutOfStock(specs?.availability)) return true;
+  if (!variantId) return false;
+  return outOfStockVariantIds(specs).includes(variantId.trim().toLowerCase());
+}
+
+/**
+ * Overall stock state across a product's active variants:
+ * - `'out_of_stock'` if `specs.availability` is "Out of stock" OR every active variant is in `out_of_stock_variants`
+ * - `'partial'` if some (not all) active variants are in `out_of_stock_variants`
+ * - `'in_stock'` otherwise.
+ */
+export function stockSummary(specs: Record<string, unknown> | null | undefined, activeVariantIds: readonly string[]): StockSummary {
+  if (isOutOfStock(specs?.availability)) return 'out_of_stock';
+  const oos = new Set(outOfStockVariantIds(specs));
+  if (oos.size === 0 || activeVariantIds.length === 0) return 'in_stock';
+  const active = activeVariantIds.map((id) => id.trim().toLowerCase());
+  const outCount = active.filter((id) => oos.has(id)).length;
+  if (outCount === 0) return 'in_stock';
+  return outCount === active.length ? 'out_of_stock' : 'partial';
+}
 
 export const SPEC_FIELDS = [
   { key: 'availability', label: 'Availability', placeholder: '', max: 40 },
@@ -66,14 +115,14 @@ export function specRows(specs: Record<string, unknown> | null | undefined): Spe
   const used = new Set<string>();
   for (const f of SPEC_FIELDS) {
     // An older key, or a custom detail typed with this field's name, stands in for an empty field.
-    const legacy = Object.keys(s).find((k) => k !== f.key && structuredFieldFor(k)?.key === f.key && text(s[k]));
+    const legacy = Object.keys(s).find((k) => !INTERNAL_SPEC_KEYS.has(k) && k !== f.key && structuredFieldFor(k)?.key === f.key && text(s[k]));
     const value = text(s[f.key]) || (legacy ? text(s[legacy]) : '') || (SPEC_DEFAULTS[f.key] ?? '');
     used.add(f.key);
     if (legacy && !text(s[f.key])) used.add(legacy);
     if (value) rows.push({ key: f.key, label: f.label, value });
   }
   const custom = Object.keys(s)
-    .filter((k) => !used.has(k) && text(s[k]))
+    .filter((k) => !INTERNAL_SPEC_KEYS.has(k) && !used.has(k) && text(s[k]))
     .map((k) => ({ key: k, label: specLabel(k), value: text(s[k]) }))
     .sort((a, b) => a.label.localeCompare(b.label, 'en', { sensitivity: 'base' }));
   return [...rows, ...custom];
@@ -81,15 +130,15 @@ export function specRows(specs: Record<string, unknown> | null | undefined): Spe
 
 /**
  * True once a product records anything beyond its availability: a description, manufacturer text, or ANY other spec (the
- * structured fields, an older key like `material`, or a custom detail). `SPEC_DEFAULTS` never count: they are shown, not stored, so
- * a product with no details must not look as if it had some. While this is false, screens show `SpecsUpdatingCard` instead of a
- * table of dimensions, materials and packing; the moment real details are saved, it turns true by itself.
+ * structured fields, an older key like `material`, or a custom detail). `SPEC_DEFAULTS` and internal state keys (`out_of_stock_variants`)
+ * never count: they are not buyer-facing details. While this is false, screens show `SpecsUpdatingCard` instead of a table of
+ * dimensions, materials and packing; the moment real details are saved, it turns true by itself.
  */
 export function hasDetailedSpecs(specs: Record<string, unknown> | null | undefined, description?: unknown, manufacturerInfo?: unknown): boolean {
   const filled = (v: unknown) => v != null && String(v).trim() !== '';
   if (filled(description) || filled(manufacturerInfo)) return true;
-  // A custom detail typed as "Availability" is still the availability field, not a detail.
-  return Object.entries(specs ?? {}).some(([key, value]) => structuredFieldFor(key)?.key !== 'availability' && filled(value));
+  // A custom detail typed as "Availability" is still the availability field, not a detail; internal keys are never details.
+  return Object.entries(specs ?? {}).some(([key, value]) => !INTERNAL_SPEC_KEYS.has(key) && structuredFieldFor(key)?.key !== 'availability' && filled(value));
 }
 
 /**

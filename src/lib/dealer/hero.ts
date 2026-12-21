@@ -17,7 +17,7 @@ export async function getDealerHero(viewer: DealerViewer): Promise<{ slides: Her
     const { data, error } = await createAdminClient().from('app_settings').select('value').eq('key', HERO_BANNERS_KEY).maybeSingle();
     if (error) throw new Error(error.message);
     const banners = normalizeHeroBanners(data?.value);
-    const picked = dealerHeroPick(banners, viewer.context.org.allowed_brands);
+    const picked = dealerHeroPick(banners, viewer.visibleBrands);
     const [images, videos] = await Promise.all([
       signDealerImages(picked.flatMap((s) => (s.kind === 'video' ? (s.posterPath ? [s.posterPath] : []) : [s.path]))),
       signDealerVideos(picked.filter((s) => s.kind === 'video').map((s) => s.path)),

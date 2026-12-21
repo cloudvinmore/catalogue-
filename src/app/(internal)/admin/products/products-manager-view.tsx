@@ -4,12 +4,11 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { flushSync } from 'react-dom';
 import Link from '@/components/app-link';
 import { useSearchParams } from 'next/navigation';
-import { ImageOff, SearchX } from 'lucide-react';
+import { ImageOff, SearchX, SlidersHorizontal, X } from 'lucide-react';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { showFlash } from '@/components/flash';
-import { Pills } from '@/components/filter-pills';
 import { StatusDot } from '@/components/ledger';
 import { SearchField } from '@/components/search-field';
-import { Badge, BrandBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Select } from '@/components/ui/form';
@@ -19,19 +18,23 @@ import { formatINR } from '@/lib/money';
 import { runSafeAction } from '@/lib/net-action';
 import { PUBLISH_DOT, PUBLISH_LABEL } from '@/lib/publish';
 import { matchesWords, searchWords } from '@/lib/search-normalize';
-import { AVAILABILITY_OPTIONS, OUT_OF_STOCK, isOutOfStock } from '@/lib/specs';
+import { AVAILABILITY_OPTIONS, OUT_OF_STOCK, isOutOfStock, stockSummary, type StockSummary } from '@/lib/specs';
 import { BRANDS } from '@/lib/types';
+import { useScrollFade } from '@/lib/use-scroll-fade';
 import { cn } from '@/lib/utils';
 import { setProductAvailability } from './actions';
 import type { ProductListRow } from './product-list-rows';
 import { ADMIN_PRODUCTS_PATH, buildProductsFilterSearch, withAdminProductsReturn } from './return-href';
+import { StockVariantDialog } from './stock-variant-dialog';
 
 const PAGE = 40;
-/** The A to Z rail and letter headings only appear with more than this many products (nothing to jump over in a short list). */
-const RAIL_MIN = 8;
+/** Show the slim A–Z rail only once a filtered A–Z list has 15+ items (short lists like Out of stock get 100% width). */
+const RAIL_MIN = 15;
 const LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'] as const;
 
 type Sort = 'az' | 'recent';
+
+type StockOverride = { availability: string | null; outOfStockVariantIds: string[] };
 
 /** The heading a product sits under: its first letter A to Z (accents dropped), else `#`. */
 function letterOf(name: string): string {
@@ -42,7 +45,29 @@ function letterOf(name: string): string {
 const byName = (a: ProductListRow, b: ProductListRow) =>
   a.name.localeCompare(b.name, 'en', { numeric: true, sensitivity: 'base' }) || a.sku_code.localeCompare(b.sku_code);
 
-/** Right-edge A to Z rail: tap a letter or drag along it. Letters with no product are dimmed and ignored. */
+const colourKey = (name: string) => name.trim().toLowerCase();
+
+function rowStockSummary(p: ProductListRow): StockSummary {
+  if (p.publish_status !== 'PUBLISHED') return 'in_stock';
+  const activeIds = (p.variants ?? []).map((v) => v.id);
+  return stockSummary({ availability: p.availability, out_of_stock_variants: p.outOfStockVariantIds }, activeIds);
+}
+
+function rowOosSet(p: ProductListRow): Set<string> {
+  return new Set(p.outOfStockVariantIds.map((id) => id.toLowerCase()));
+}
+
+/** True when `p` has a colour matching `targetKey`; when `outOnly` is true, that matching colour must itself be out of stock. */
+function rowMatchesColour(p: ProductListRow, targetKey: string, outOnly: boolean): boolean {
+  const variants = p.variants ?? [];
+  if (!variants.length) return false;
+  if (!outOnly) return variants.some((v) => colourKey(v.color_name) === targetKey);
+  const fullOut = isOutOfStock(p.availability);
+  const oos = rowOosSet(p);
+  return variants.some((v) => colourKey(v.color_name) === targetKey && (fullOut || oos.has(v.id.toLowerCase())));
+}
+
+/** Slim right-edge A to Z rail: tap a letter or drag along it. Letters with no product are dimmed and ignored. */
 function LetterRail({ available, active, onPick }: { available: ReadonlySet<string>; active: string | null; onPick: (letter: string) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -64,8 +89,8 @@ function LetterRail({ available, active, onPick }: { available: ReadonlySet<stri
   const at = shownLetter ? LETTERS.indexOf(shownLetter as (typeof LETTERS)[number]) : -1;
 
   return (
-    <div aria-label="Jump to letter" role="group" className="absolute inset-y-0 right-0 w-7">
-      <div className="sticky top-[4.5rem] h-[min(36rem,calc(100dvh-11rem))]">
+    <div aria-label="Jump to letter" role="group" className="absolute inset-y-0 right-0 w-6">
+      <div className="sticky top-[4.5rem] h-[min(34rem,calc(100dvh-11.5rem))]">
         <div
           ref={ref}
           className="flex h-full touch-none flex-col justify-between rounded-full py-1 select-none"
@@ -97,8 +122,8 @@ function LetterRail({ available, active, onPick }: { available: ReadonlySet<stri
                 }
               }}
               className={cn(
-                'flex w-full flex-1 items-center justify-center text-[11px] leading-none',
-                available.has(l) ? 'font-semibold text-ink' : 'pointer-events-none text-muted/35',
+                'flex w-full flex-1 items-center justify-center text-[10px] leading-none',
+                available.has(l) ? 'font-semibold text-ink-2' : 'pointer-events-none text-muted/30',
                 l === active && 'text-primary',
               )}
             >
@@ -109,7 +134,7 @@ function LetterRail({ available, active, onPick }: { available: ReadonlySet<stri
         {dragging && at >= 0 ? (
           <span
             aria-hidden
-            className="pointer-events-none absolute right-9 flex size-12 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-xl font-semibold text-on-primary shadow-float"
+            className="pointer-events-none absolute right-8 flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-lg font-semibold text-on-primary shadow-float"
             style={{ top: `${((at + 0.5) / LETTERS.length) * 100}%` }}
           >
             {dragging}
@@ -121,45 +146,22 @@ function LetterRail({ available, active, onPick }: { available: ReadonlySet<stri
 }
 
 const BRAND_OPTIONS = ['All', ...BRANDS.map(formatBrandLabel)];
-
-/** What "In stock" means for a product with nothing remembered: the availability choices without "Out of stock". */
 const IN_STOCK = AVAILABILITY_OPTIONS.filter((o) => !isOutOfStock(o));
 const BACK_IN_STOCK: string = IN_STOCK[0];
 
 const STATUSES = [
   { slug: 'all', label: 'All', test: () => true },
-  { slug: 'published', label: 'Published', test: (p: ProductListRow) => p.publish_status === 'PUBLISHED' && p.is_active },
-  // Counts the live (optimistic) availability, so a switch tapped in the list moves the number at once.
-  { slug: 'out-of-stock', label: OUT_OF_STOCK, test: (p: ProductListRow) => p.publish_status === 'PUBLISHED' && isOutOfStock(p.availability) },
+  // Includes BOTH full-product OOS and partial-colour OOS so managers see every stock issue in one tap.
+  { slug: 'out-of-stock', label: OUT_OF_STOCK, test: (p: ProductListRow) => p.publish_status === 'PUBLISHED' && rowStockSummary(p) !== 'in_stock' },
+  { slug: 'pending-pricing', label: 'Needs pricing', test: (p: ProductListRow) => p.publish_status === 'PENDING_PRICING' },
+  { slug: 'awaiting-approval', label: 'Pending', test: (p: ProductListRow) => p.publish_status === 'PENDING_APPROVAL' },
   { slug: 'pending-photos', label: 'Pending photos', test: (p: ProductListRow) => p.publish_status === 'PENDING_MEDIA' },
-  { slug: 'awaiting-approval', label: 'Awaiting approval', test: (p: ProductListRow) => p.publish_status === 'PENDING_APPROVAL' },
   { slug: 'changes-requested', label: 'Changes requested', test: (p: ProductListRow) => p.publish_status === 'CHANGES_REQUESTED' },
-  { slug: 'pending-pricing', label: 'Pending pricing', test: (p: ProductListRow) => p.publish_status === 'PENDING_PRICING' },
   { slug: 'rejected', label: 'Rejected', test: (p: ProductListRow) => p.publish_status === 'REJECTED' },
   { slug: 'missing-photos', label: 'Missing photos', test: (p: ProductListRow) => p.colours === 0 || p.uncovered > 0 },
-  // Waiting products are saved switched off; "Inactive" means a live one that somebody hid.
-  { slug: 'inactive', label: 'Inactive', test: (p: ProductListRow) => p.publish_status === 'PUBLISHED' && !p.is_active },
+  { slug: 'inactive', label: 'Hidden', test: (p: ProductListRow) => p.publish_status === 'PUBLISHED' && !p.is_active },
 ] as const;
-type Status = (typeof STATUSES)[number];
-type StatusSlug = Status['slug'];
-
-/** One width for every stock cell (the longest label, "Out of stock", fits), so prices stay in a column whatever the row says. */
-const STOCK_CELL = 'w-[5.25rem]';
-
-/**
- * In stock / Out of stock at the end of a live row. ON = in stock, like Active on the staff list. The switch's invisible tap
- * area is widened to 58 x 50px (the shared one is 46 x 43), which also takes in the top of the label under it.
- */
-function StockSwitch({ name, out, saving, onChange }: { name: string; out: boolean; saving: boolean; onChange: (inStock: boolean) => void }) {
-  return (
-    <div className={cn('flex shrink-0 flex-col items-center justify-center gap-1 py-2 pr-2', STOCK_CELL)}>
-      <Switch checked={!out} disabled={saving} aria-label={`${name} is in stock`} onCheckedChange={onChange} className="after:-inset-x-1.5 after:-inset-y-3" />
-      <span aria-hidden className={cn('text-xs leading-none font-semibold whitespace-nowrap', out ? 'text-danger' : 'text-muted')}>
-        {out ? OUT_OF_STOCK : 'In stock'}
-      </span>
-    </div>
-  );
-}
+type StatusSlug = (typeof STATUSES)[number]['slug'];
 
 function without<T>(record: Record<string, T>, id: string): Record<string, T> {
   const rest = { ...record };
@@ -167,28 +169,121 @@ function without<T>(record: Record<string, T>, id: string): Record<string, T> {
   return rest;
 }
 
+/** Compact colour swatch dot with optional diagonal slash for out-of-stock colours. */
+function SwatchDot({ hex, out, size = 'sm' }: { hex: string | null; out: boolean; size?: 'xs' | 'sm' }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'relative inline-block shrink-0 overflow-hidden rounded-full ring-1 ring-ink/20',
+        size === 'xs' ? 'size-2.5' : 'size-3',
+        out && 'opacity-55',
+      )}
+      style={{ background: hex ?? 'var(--tint)' }}
+    >
+      {out ? <span className="absolute inset-0 m-auto h-[1.5px] w-4 -rotate-45 bg-ink" /> : null}
+    </span>
+  );
+}
+
 /**
- * The product list with its search and filters. Everything happens on the rows already loaded, so there is no reload; the
- * filters are mirrored into the address so that coming back from a product keeps them. `full` = manage_products, which is
- * also who gets the In stock / Out of stock switch at the end of each live row (a media-only list has neither the switch nor
- * any stock value: its rows carry `availability: null`).
+ * Single-colour / 0-colour direct toggle (sibling outside `<Link>`).
+ */
+function DirectStockSwitch({ name, out, saving, onChange }: { name: string; out: boolean; saving: boolean; onChange: (inStock: boolean) => void }) {
+  return (
+    <div className="flex w-[4.5rem] shrink-0 flex-col items-center justify-center gap-0.5 py-2 pr-2.5">
+      <Switch
+        checked={!out}
+        disabled={saving}
+        aria-label={`${name} is in stock`}
+        onCheckedChange={onChange}
+        className="after:-inset-x-1.5 after:-inset-y-3"
+      />
+      <span aria-hidden className={cn('text-[10px] leading-none font-semibold whitespace-nowrap', out ? 'text-danger' : 'text-muted')}>
+        {out ? 'Out' : 'In stock'}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Multi-colour stock trigger pill (opens `StockVariantDialog`). Sibling outside `<Link>` with `>= 44px` hit target.
+ */
+function MultiStockTrigger({
+  name,
+  summary,
+  outCount,
+  total,
+  onClick,
+}: {
+  name: string;
+  summary: StockSummary;
+  outCount: number;
+  total: number;
+  onClick: () => void;
+}) {
+  const label = summary === 'out_of_stock' ? 'Out' : summary === 'partial' ? `${outCount}/${total} out` : 'In stock';
+  const ariaLabel =
+    summary === 'out_of_stock'
+      ? `Manage stock for ${name}, all ${total} colours out of stock`
+      : summary === 'partial'
+        ? `Manage stock for ${name}, ${outCount} of ${total} colours out of stock`
+        : `Manage stock for ${name}, all ${total} colours in stock`;
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={ariaLabel}
+      aria-haspopup="dialog"
+      className={cn(
+        'press-sm mr-2.5 inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11px] leading-none font-semibold whitespace-nowrap tabular-nums transition-colors',
+        summary === 'out_of_stock'
+          ? 'bg-ink/85 text-paper ring-1 ring-on-scrim/15 hover:bg-ink'
+          : summary === 'partial'
+            ? 'border border-gold/60 bg-gold-soft/80 text-gold-ink hover:bg-gold-soft'
+            : 'border border-line bg-surface text-ink-2 hover:border-line-strong hover:bg-tint/60',
+      )}
+    >
+      {summary === 'out_of_stock' ? (
+        <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-gold" />
+      ) : null}
+      <span>{label}</span>
+      <SlidersHorizontal aria-hidden className="size-3 shrink-0 opacity-75" />
+    </button>
+  );
+}
+
+/**
+ * Redesigned `/admin/products` manager view:
+ * - Row 1: Search + `Filters` dialog button on `< lg` (inline Brand, Category, Colour & Sort on `lg:` so nothing wraps!)
+ * - Row 2: Single scrollable quick-status rail (`All`, `Out of stock`, and active secondary tabs only)
+ * - Dedicated Colour Filter Strip (visible whenever `Out of stock` is selected, or inside `Filters` for any view!)
+ * - Compact scannable colour-aware cards (3–4 fit on a 375×812 screen!) with subtle OOS tints & sibling stock controls.
  */
 export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRow[]; full: boolean }) {
-  // Stock switches show what was tapped at once. `stock` holds those values until the page's own rows are read again.
-  const [stock, setStock] = useState<Record<string, string | null>>({});
+  const [overrides, setOverrides] = useState<Record<string, StockOverride>>({});
   const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
   const [failed, setFailed] = useState<Record<string, string>>({});
+  const [stockDialogId, setStockDialogId] = useState<string | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const inFlight = useRef(new Set<string>());
-  /** The in-stock choice a product had before it was switched to Out of stock, so switching back puts it right again. */
   const wasInStock = useRef(new Map<string, string>());
 
   const [seen, setSeen] = useState(saved);
   if (seen !== saved) {
-    // A save revalidates the page and its rows arrive again: drop what they now answer for, keep what is still being saved.
     setSeen(saved);
-    setStock((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => saving.has(id))));
+    setOverrides((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => saving.has(id))));
   }
-  const rows = useMemo(() => saved.map((p) => (p.id in stock ? { ...p, availability: stock[p.id] } : p)), [saved, stock]);
+
+  const rows = useMemo(
+    () =>
+      saved.map((p) => {
+        const o = overrides[p.id];
+        return o ? { ...p, availability: o.availability, outOfStockVariantIds: o.outOfStockVariantIds } : p;
+      }),
+    [saved, overrides],
+  );
 
   const params = useSearchParams();
   const paramsKey = params.toString();
@@ -199,15 +294,19 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
     return asked ? formatBrandLabel(asked) : 'All';
   });
   const [category, setCategory] = useState(() => params.get('category') ?? '');
+  const [color, setColor] = useState(() => params.get('color') ?? '');
   const [status, setStatus] = useState<StatusSlug>(() => STATUSES.find((s) => s.slug === params.get('status'))?.slug ?? 'all');
   const [sort, setSort] = useState<Sort>(() => (params.get('sort') === 'recent' ? 'recent' : 'az'));
   const [limit, setLimit] = useState(PAGE);
   const [activeLetter, setActiveLetter] = useState<string | null>(null);
   const clearLetter = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const statusRailRef = useRef<HTMLDivElement>(null);
+  const colorRailRef = useRef<HTMLDivElement>(null);
+  useScrollFade(statusRailRef);
+  useScrollFade(colorRailRef);
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastParamsRef = useRef(normalizedParams);
-  /** History searches written by this component, so their async `useSearchParams` echo never clobbers newer typing. */
   const pendingUrlWrites = useRef<string[]>([]);
   const prevQRef = useRef(q);
 
@@ -224,11 +323,14 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
 
   const categories = useMemo(() => [...new Set(rows.flatMap((p) => p.categories))].sort((a, b) => a.localeCompare(b)), [rows]);
   const inCategory = categories.includes(category) ? category : '';
-  // Computed synchronously from React state so row links carry the active filters even inside the typing debounce window.
-  const filterSearch = useMemo(() => buildProductsFilterSearch({ q, brand, category: inCategory, status, sort }), [q, brand, inCategory, status, sort]);
+  const colorNorm = colourKey(color);
+
+  const filterSearch = useMemo(
+    () => buildProductsFilterSearch({ q, brand, category: inCategory, color: colorNorm ? color : '', status, sort }),
+    [q, brand, inCategory, color, colorNorm, status, sort],
+  );
   const returnHref = filterSearch ? `${ADMIN_PRODUCTS_PATH}${filterSearch}` : ADMIN_PRODUCTS_PATH;
 
-  // Keep filter state in sync with external URL navigations (soft Back/Forward, dock tab tap to bare /admin/products).
   useEffect(() => {
     if (normalizedParams === lastParamsRef.current) return;
     lastParamsRef.current = normalizedParams;
@@ -247,12 +349,12 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
     setQ(nextQ);
     setBrand(asked ? formatBrandLabel(asked) : 'All');
     setCategory(params.get('category') ?? '');
+    setColor(params.get('color') ?? '');
     setStatus(STATUSES.find((s) => s.slug === params.get('status'))?.slug ?? 'all');
     setSort(params.get('sort') === 'recent' ? 'recent' : 'az');
     setLimit(PAGE);
   }, [normalizedParams, params]);
 
-  // Mirror filters into the address bar: immediate for dropdown/pill changes, debounced for typing (Safari refuses rapid writes).
   useEffect(() => {
     if (filterSearch === window.location.search) {
       prevQRef.current = q;
@@ -280,31 +382,66 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
     };
   }, [filterSearch, q, syncUrl]);
 
-  // Typing stays ahead of the list.
   const deferredQ = useDeferredValue(q);
-  const { shown, brandCounts, statusCounts } = useMemo(() => {
+  const oosView = status === 'out-of-stock';
+
+  const { shown, statusCounts, colourOptions, activeColourTotal } = useMemo(() => {
     const words = searchWords(deferredQ);
     const stored = parseBrand(brand);
     const current = STATUSES.find((s) => s.slug === status) ?? STATUSES[0];
-    const found = rows.filter((p) => matchesWords(p.key, words) && (!inCategory || p.categories.includes(inCategory)));
-    // Each pill row counts what tapping it would show.
-    const ofStatus = found.filter(current.test);
-    const ofBrand = found.filter((p) => !stored || p.brand === stored);
-    return {
-      shown: ofBrand.filter(current.test),
-      brandCounts: Object.fromEntries(BRAND_OPTIONS.map((b) => [b, ofStatus.filter((p) => b === 'All' || formatBrandLabel(p.brand) === b).length])),
-      statusCounts: Object.fromEntries(STATUSES.map((s) => [s.label, ofBrand.filter(s.test).length])),
-    };
-  }, [rows, deferredQ, brand, inCategory, status]);
 
-  // Order: the page reads products newest first, so Recent keeps that order. A to Z sorts by name. Rejected products never lead
-  // the whole list: they follow the rest under their own heading (the Rejected pill shows them alone, at the top).
+    const base = rows.filter(
+      (p) => matchesWords(p.key, words) && (!inCategory || p.categories.includes(inCategory)) && (!stored || p.brand === stored),
+    );
+    const afterStatus = base.filter(current.test);
+
+    // Build colour chip options from the current filtered set:
+    // - On `Out of stock`, list only colours that are ACTUALLY out of stock (full OOS product colours + partial OOS variant colours).
+    // - On any other status, list all colours present so managers can filter any view by colour via `Filters`.
+    const cMap = new Map<string, { name: string; hex: string | null; count: number }>();
+    if (full) {
+      for (const p of afterStatus) {
+        const variants = p.variants ?? [];
+        const fullOut = isOutOfStock(p.availability);
+        const oos = rowOosSet(p);
+        const seenInProduct = new Set<string>();
+        for (const v of variants) {
+          if (oosView && !fullOut && !oos.has(v.id.toLowerCase())) continue;
+          const k = colourKey(v.color_name);
+          if (!k || seenInProduct.has(k)) continue;
+          seenInProduct.add(k);
+          const prev = cMap.get(k);
+          if (prev) {
+            prev.count += 1;
+            if (!prev.hex && v.color_hex) prev.hex = v.color_hex;
+          } else {
+            cMap.set(k, { name: v.color_name.trim(), hex: v.color_hex, count: 1 });
+          }
+        }
+      }
+    }
+    const opts = [...cMap.entries()]
+      .map(([key, v]) => ({ key, ...v }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
+
+    const matchesActiveColour = (p: ProductListRow) => !colorNorm || !full || rowMatchesColour(p, colorNorm, oosView);
+    const baseWithColour = base.filter(matchesActiveColour);
+
+    return {
+      shown: afterStatus.filter(matchesActiveColour),
+      statusCounts: Object.fromEntries(STATUSES.map((s) => [s.slug, baseWithColour.filter(s.test).length])) as Record<StatusSlug, number>,
+      colourOptions: opts,
+      activeColourTotal: afterStatus.length,
+    };
+  }, [rows, deferredQ, brand, inCategory, status, colorNorm, full, oosView]);
+
   const { main, tail } = useMemo(() => {
     const ordered = sort === 'az' ? [...shown].sort(byName) : shown;
     if (status === 'rejected') return { main: ordered, tail: [] as ProductListRow[] };
     return { main: ordered.filter((p) => p.publish_status !== 'REJECTED'), tail: ordered.filter((p) => p.publish_status === 'REJECTED') };
   }, [shown, sort, status]);
-  const railOn = sort === 'az' && main.length > RAIL_MIN;
+
+  const railOn = sort === 'az' && main.length >= RAIL_MIN;
   const firstOfLetter = useMemo(() => {
     const first = new Map<string, number>();
     main.forEach((p, i) => {
@@ -316,6 +453,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
   const availableLetters = useMemo(() => new Set(firstOfLetter.keys()), [firstOfLetter]);
   const visibleMain = main.slice(0, limit);
   const visibleTail = tail.slice(0, Math.max(0, limit - main.length));
+
   const groups = useMemo(() => {
     if (!railOn) return [{ letter: null as string | null, items: visibleMain }];
     const out: { letter: string | null; items: ProductListRow[] }[] = [];
@@ -328,7 +466,6 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
     return out;
   }, [railOn, visibleMain]);
 
-  /** Opens that letter's section (raising the page size first when it sits beyond what is on screen) and scrolls to it. */
   function jumpToLetter(letter: string) {
     const idx = firstOfLetter.get(letter);
     if (idx === undefined) return;
@@ -339,15 +476,23 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
     clearLetter.current = setTimeout(() => setActiveLetter(null), 1500);
   }
 
-  // A pill stays while it has products at all, or is part of this person's job.
-  const relevant: StatusSlug[] = full ? ['all', 'published', 'out-of-stock', 'awaiting-approval', 'pending-photos'] : ['all', 'published', 'awaiting-approval', 'pending-photos', 'missing-photos'];
-  const statusOptions = STATUSES.filter((s) => s.slug === status || relevant.includes(s.slug) || rows.some(s.test)).map((s) => s.label);
-  const statusLabel = (STATUSES.find((s) => s.slug === status) ?? STATUSES[0]).label;
+  // Hide 0-count secondary status tabs cleanly unless active.
+  const statusItems = STATUSES.filter((s) => {
+    if (s.slug === 'all') return true;
+    if (s.slug === 'out-of-stock') return full;
+    if (s.slug === status) return true;
+    return statusCounts[s.slug] > 0;
+  });
 
-  const filtered = !!q.trim() || brand !== 'All' || !!inCategory || status !== 'all';
+  const activeFilterCount = (brand !== 'All' ? 1 : 0) + (inCategory ? 1 : 0) + (colorNorm ? 1 : 0);
+  const filtered = !!q.trim() || activeFilterCount > 0 || status !== 'all';
   const showGaps = status === 'missing-photos' || status === 'pending-photos';
 
-  /** Any change of search or filter starts again from the first page. */
+  const stockDialogProduct = useMemo(
+    () => (stockDialogId ? (rows.find((r) => r.id === stockDialogId) ?? null) : null),
+    [rows, stockDialogId],
+  );
+
   function apply<T>(set: (value: T) => void, value: T) {
     set(value);
     setLimit(PAGE);
@@ -358,24 +503,22 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
     setQ('');
     setBrand('All');
     setCategory('');
+    setColor('');
     setStatus('all');
+    setSort('az');
     setLimit(PAGE);
     syncUrl('');
   }
 
-  /**
-   * One tap on a row's stock switch. The row changes at once; a refusal or a dropped connection puts it back and says why on the
-   * row. Other rows stay usable meanwhile (one save per product at a time).
-   */
+  /** One tap on a single-colour row's stock switch. */
   async function setInStock(p: ProductListRow, inStock: boolean) {
     if (inFlight.current.has(p.id)) return;
-    const before = p.availability;
+    const before: StockOverride = { availability: p.availability, outOfStockVariantIds: p.outOfStockVariantIds };
     let next: string;
     if (inStock) {
       next = wasInStock.current.get(p.id) ?? BACK_IN_STOCK;
     } else {
-      // A value outside the four choices (an old free-text one) is not remembered: it would be refused when saved again.
-      const kept = IN_STOCK.find((o) => o.toLowerCase() === (before ?? '').trim().toLowerCase());
+      const kept = IN_STOCK.find((o) => o.toLowerCase() === (before.availability ?? '').trim().toLowerCase());
       if (kept) wasInStock.current.set(p.id, kept);
       else wasInStock.current.delete(p.id);
       next = OUT_OF_STOCK;
@@ -384,7 +527,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
     inFlight.current.add(p.id);
     setSaving(new Set(inFlight.current));
     setFailed((prev) => without(prev, p.id));
-    setStock((prev) => ({ ...prev, [p.id]: next }));
+    setOverrides((prev) => ({ ...prev, [p.id]: { availability: next, outOfStockVariantIds: [] } }));
 
     const res = await runSafeAction(() => setProductAvailability({ id: p.id, availability: next }));
 
@@ -394,124 +537,359 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
       if (inStock) wasInStock.current.delete(p.id);
       showFlash(inStock ? `${p.name} back in stock (${next})` : `${p.name} marked out of stock`);
     } else {
-      setStock((prev) => ({ ...prev, [p.id]: before }));
+      setOverrides((prev) => ({ ...prev, [p.id]: before }));
       setFailed((prev) => ({ ...prev, [p.id]: res.error }));
     }
   }
 
   function renderRow(p: ProductListRow) {
-      const waiting = p.publish_status !== 'PUBLISHED';
-      const out = isOutOfStock(p.availability);
-      const problem = failed[p.id];
-      return (
-        <li key={p.id}>
-          {/* The link and the stock switch are siblings, so a tap on the switch can never open the product. */}
-          <div className="flex items-center hover:bg-paper">
-            <Link
-              href={withAdminProductsReturn(waiting ? `/pending/products/${p.id}` : `/admin/products/${p.id}`, returnHref)}
-              onClick={() => syncUrl(filterSearch)}
-              className="flex min-w-0 flex-1 items-center gap-3 p-3 focus-visible:-outline-offset-2"
-            >
-              <span className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-field bg-paper">
-                {p.hero ? <img src={p.hero} alt="" loading="lazy" className="size-full object-cover" /> : <ImageOff className="size-5 text-muted" aria-label="No photo" />}
+    const waiting = p.publish_status !== 'PUBLISHED';
+    const variants = p.variants ?? [];
+    const summary = full ? rowStockSummary(p) : 'in_stock';
+    const fullOut = summary === 'out_of_stock';
+    const partialOut = summary === 'partial';
+    const oos = rowOosSet(p);
+    const outCount = fullOut ? variants.length : variants.filter((v) => oos.has(v.id.toLowerCase())).length;
+    const problem = failed[p.id];
+    const multiColour = full && variants.length > 1;
+    const showNamedSwatches = variants.length > 0 && variants.length <= 2;
+
+    return (
+      <li
+        key={p.id}
+        className={cn(
+          'transition-colors',
+          fullOut
+            ? 'border-l-2 border-l-danger/60 bg-tint/65'
+            : partialOut
+              ? 'border-l-2 border-l-gold bg-gold-soft/35'
+              : 'bg-surface',
+        )}
+      >
+        {/* Sibling link + stock control so tapping a switch/pill never opens the product editor. */}
+        <div className="flex items-center">
+          <Link
+            href={withAdminProductsReturn(waiting ? `/pending/products/${p.id}` : `/admin/products/${p.id}`, returnHref)}
+            onClick={() => syncUrl(filterSearch)}
+            className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pr-2 pl-3 hover:bg-paper/45 focus-visible:-outline-offset-2"
+          >
+            <span className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-field bg-tint ring-1 ring-ink/8">
+              {p.hero ? (
+                <img
+                  src={p.hero}
+                  alt=""
+                  loading="lazy"
+                  className={cn('size-full object-cover object-[50%_82%]', fullOut && 'opacity-90 saturate-[0.3]')}
+                />
+              ) : (
+                <ImageOff className="size-5 text-muted" aria-label="No photo" />
+              )}
+            </span>
+
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              {/* Line 1: Name + status ONLY when NOT Published */}
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="line-clamp-1 text-[14px] leading-snug font-semibold text-ink">{p.name}</span>
+                {waiting ? (
+                  <StatusDot dot={PUBLISH_DOT[p.publish_status]} className="shrink-0">
+                    {PUBLISH_LABEL[p.publish_status]}
+                  </StatusDot>
+                ) : !p.is_active ? (
+                  <span className="shrink-0 rounded-full bg-danger/10 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-danger">
+                    Hidden
+                  </span>
+                ) : null}
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex flex-wrap items-center gap-2">
-                  <span className="truncate font-semibold">{p.name}</span>
-                  <BrandBadge brand={p.brand} subBrand={p.sub_brand} />
-                  {waiting ? (
-                    <StatusDot dot={PUBLISH_DOT[p.publish_status]}>{PUBLISH_LABEL[p.publish_status]}</StatusDot>
-                  ) : !p.is_active ? (
-                    <span className="text-xs text-danger">Hidden</span>
-                  ) : null}
-                  {out ? <Badge className="border-danger/40 text-danger">{OUT_OF_STOCK}</Badge> : null}
+
+              {/* Line 2: SKU · Brand + MRP/DP on the same clean baseline (full priced users only) */}
+              <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs tabular-nums">
+                <span className="truncate text-muted">
+                  {p.sku_code} · {formatBrandLabel(p.brand)}
                 </span>
-                <span className="block text-sm break-words text-muted">
-                  {p.sku_code} · {p.categories.join(', ')}
-                </span>
-                <span className="mt-1 flex flex-wrap items-center gap-1">
-                  {p.swatches?.slice(0, 8).map((v) => (
-                    <span key={v.id} title={v.color_name} className="size-3.5 rounded-full border border-line" style={{ background: v.color_hex ?? 'var(--tint)' }} />
-                  ))}
-                  <span className={cn('text-xs text-muted', p.swatches?.length && 'ml-1')}>
+                {p.prices ? (
+                  <span className="inline-flex shrink-0 items-baseline gap-x-1.5 whitespace-nowrap">
+                    <span className="font-semibold text-ink">DP {formatINR(p.prices.dp, { whole: true })}</span>
+                    <span className="text-muted">MRP {formatINR(p.prices.mrp, { whole: true })}</span>
+                  </span>
+                ) : null}
+              </span>
+
+              {/* Line 3: Colour swatches (dimmed + diagonal slash when that colour is OOS) */}
+              <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                {variants.length > 0 ? (
+                  showNamedSwatches ? (
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                      {variants.map((v) => {
+                        const vOut = fullOut || oos.has(v.id.toLowerCase());
+                        return (
+                          <span
+                            key={v.id}
+                            title={vOut ? `${v.color_name} (${OUT_OF_STOCK})` : v.color_name}
+                            className={cn(
+                              'inline-flex min-w-0 items-center gap-1 text-[11px] leading-tight',
+                              vOut ? 'text-muted line-through' : 'text-ink-2',
+                            )}
+                          >
+                            <SwatchDot hex={v.color_hex} out={vOut} size="xs" />
+                            <span className="max-w-[5.5rem] truncate">{v.color_name}</span>
+                          </span>
+                        );
+                      })}
+                    </span>
+                  ) : (
+                    <span className="flex min-w-0 items-center gap-1">
+                      {variants.slice(0, 4).map((v) => {
+                        const vOut = fullOut || oos.has(v.id.toLowerCase());
+                        return (
+                          <span key={v.id} title={vOut ? `${v.color_name} (${OUT_OF_STOCK})` : v.color_name} className="inline-flex">
+                            <SwatchDot hex={v.color_hex} out={vOut} size="sm" />
+                          </span>
+                        );
+                      })}
+                      {variants.length > 4 ? <span className="text-[11px] text-muted tabular-nums">+{variants.length - 4}</span> : null}
+                      {showGaps && p.uncovered ? (
+                        <span className="ml-1 truncate text-[11px] text-muted">· {p.uncovered} no photo</span>
+                      ) : partialOut ? (
+                        <span className="ml-1 truncate text-[11px] font-medium text-gold-ink">
+                          · {variants.filter((v) => oos.has(v.id.toLowerCase())).map((v) => v.color_name).join(', ')} out
+                        </span>
+                      ) : null}
+                    </span>
+                  )
+                ) : (
+                  <span className="truncate text-[11px] text-muted">
                     {p.colours} {p.colours === 1 ? 'colour' : 'colours'}
                     {showGaps && p.uncovered ? ` · ${p.uncovered} without photos` : ''}
                   </span>
-                </span>
+                )}
               </span>
-              {p.prices ? (
-                <span className="hidden shrink-0 text-right text-sm tabular-nums sm:block">
-                  <span className="block">DP {formatINR(p.prices.dp, { whole: true })}</span>
-                  <span className="block text-muted">MRP {formatINR(p.prices.mrp, { whole: true })}</span>
-                </span>
-              ) : null}
-            </Link>
-            {full && !waiting ? (
-              <StockSwitch name={p.name} out={out} saving={saving.has(p.id)} onChange={(inStock) => void setInStock(p, inStock)} />
-            ) : full ? (
-              // Keeps the price column in line with the rows that have a switch (prices show from `sm`).
-              <span aria-hidden className={cn('hidden shrink-0 sm:block', STOCK_CELL)} />
-            ) : null}
-          </div>
-          {problem ? (
-            <p role="alert" className="px-3 pb-3 text-sm text-danger">
-              {p.name} was not changed. {problem}
-            </p>
+            </span>
+          </Link>
+
+          {full && !waiting ? (
+            multiColour ? (
+              <MultiStockTrigger
+                name={p.name}
+                summary={summary}
+                outCount={outCount}
+                total={variants.length}
+                onClick={() => setStockDialogId(p.id)}
+              />
+            ) : (
+              <DirectStockSwitch
+                name={p.name}
+                out={fullOut}
+                saving={saving.has(p.id)}
+                onChange={(inStock) => void setInStock(p, inStock)}
+              />
+            )
           ) : null}
-        </li>
-      );
+        </div>
+
+        {problem ? (
+          <p role="alert" className="px-3 pb-2.5 text-xs text-danger">
+            {p.name} was not changed. {problem}
+          </p>
+        ) : null}
+      </li>
+    );
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className="flex min-w-0 flex-col gap-2.5">
+      {/* 2-Tier Smart Toolbar */}
       <div className="flex flex-col gap-2">
-        <div className="flex flex-col gap-2 sm:flex-row">
+        {/* Row 1: Search + Filters button (< lg) OR inline Brand / Category / Colour / Sort (lg+) */}
+        <div className="flex items-center gap-2">
           <SearchField
             name="product-search"
-            label="Search products by name, SKU, colour or category"
-            placeholder="Name, SKU, colour or category…"
-            className="sm:max-w-md sm:flex-1"
+            label="Search products by name, SKU or colour"
+            placeholder="Name, SKU, colour…"
+            className="min-w-0 flex-1"
             value={q}
             onChange={(v) => apply(setQ, v)}
           />
-          <Select aria-label="Category" className="sm:w-60" value={inCategory} onChange={(e) => apply(setCategory, e.target.value)}>
-            <option value="">All categories</option>
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </Select>
+
+          {/* Mobile & tablet compact Filters trigger */}
+          <button
+            type="button"
+            onClick={() => setFiltersOpen(true)}
+            aria-label={activeFilterCount > 0 ? `Filters (${activeFilterCount} active)` : 'Filters'}
+            aria-haspopup="dialog"
+            className={cn(
+              'press-sm relative inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold whitespace-nowrap transition-colors lg:hidden',
+              activeFilterCount > 0
+                ? 'border-primary bg-primary text-on-primary shadow-sm'
+                : 'border-field bg-surface text-ink hover:bg-tint',
+            )}
+          >
+            <SlidersHorizontal aria-hidden className="size-4" />
+            <span>Filters</span>
+            {activeFilterCount > 0 ? (
+              <span className="inline-flex size-4.5 items-center justify-center rounded-full bg-on-primary text-[11px] leading-none font-bold text-primary tabular-nums">
+                {activeFilterCount}
+              </span>
+            ) : null}
+          </button>
+
+          {/* Desktop inline selects — single row, zero wrap */}
+          <div className="hidden shrink-0 items-center gap-2 lg:flex">
+            <Select aria-label="Brand" className="w-36" value={brand} onChange={(e) => apply(setBrand, e.target.value)}>
+              {BRAND_OPTIONS.map((b) => (
+                <option key={b} value={b}>
+                  {b === 'All' ? 'All brands' : b}
+                </option>
+              ))}
+            </Select>
+            <Select aria-label="Category" className="w-44" value={inCategory} onChange={(e) => apply(setCategory, e.target.value)}>
+              <option value="">All categories</option>
+              {categories.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </Select>
+            {full && colourOptions.length > 0 ? (
+              <Select aria-label="Colour" className="w-36" value={colorNorm ? (colourOptions.find((o) => o.key === colorNorm)?.name ?? color) : ''} onChange={(e) => apply(setColor, e.target.value)}>
+                <option value="">All colours</option>
+                {colourOptions.map((c) => (
+                  <option key={c.key} value={c.name}>
+                    {c.name} ({c.count})
+                  </option>
+                ))}
+              </Select>
+            ) : null}
+            <div role="group" aria-label="Sort products" className="inline-flex h-11 shrink-0 items-center rounded-full border border-line bg-surface p-0.5">
+              {([['az', 'A–Z'], ['recent', 'Recent']] as const).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={sort === value}
+                  onClick={() => apply(setSort, value)}
+                  className={cn(
+                    'hit-44 h-9.5 rounded-full px-3 text-xs font-semibold whitespace-nowrap transition-colors',
+                    sort === value ? 'bg-primary text-on-primary' : 'text-ink-2 hover:bg-tint',
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
-        <Pills label="Brand" value={brand} options={BRAND_OPTIONS} counts={brandCounts} onChange={(v) => apply(setBrand, v)} />
-        <Pills
-          label="Status"
-          value={statusLabel}
-          options={statusOptions}
-          counts={statusCounts}
-          onChange={(label) => apply(setStatus, STATUSES.find((s) => s.label === label)?.slug ?? 'all')}
-        />
+
+        {/* Row 2: Single scrollable quick-status rail */}
+        <div
+          ref={statusRailRef}
+          role="group"
+          aria-label="Status"
+          className="scroll-fade-x -mx-4 overflow-x-auto px-4 py-0.5 [scrollbar-width:none] md:mx-0 md:px-0"
+        >
+          <div className="flex w-max items-center gap-1.5">
+            {statusItems.map((s) => {
+              const on = status === s.slug;
+              const count = statusCounts[s.slug];
+              return (
+                <button
+                  key={s.slug}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    apply(setStatus, s.slug);
+                    if (s.slug !== status && colorNorm) setColor('');
+                  }}
+                  className={cn(
+                    'press-sm hit-44 inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold whitespace-nowrap transition-colors',
+                    on
+                      ? 'border-transparent bg-primary text-on-primary shadow-sm'
+                      : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
+                  )}
+                >
+                  <span>{s.label}</span>
+                  <span className={cn('tabular-nums', on ? 'text-on-primary/75' : 'text-muted')}>{count}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Dedicated Colour Filter Strip (always shown on Out of stock; shown as active pill when filtering by colour elsewhere) */}
+        {full && oosView && colourOptions.length > 0 ? (
+          <div
+            ref={colorRailRef}
+            role="group"
+            aria-label="Filter out-of-stock products by colour"
+            className="scroll-fade-x -mx-4 overflow-x-auto px-4 py-0.5 [scrollbar-width:none] md:mx-0 md:px-0"
+          >
+            <div className="flex w-max items-center gap-1.5">
+              <button
+                type="button"
+                aria-pressed={!colorNorm}
+                onClick={() => apply(setColor, '')}
+                className={cn(
+                  'press-sm hit-44 inline-flex h-8.5 items-center gap-1.5 rounded-full border px-3 text-xs font-medium whitespace-nowrap transition-colors',
+                  !colorNorm
+                    ? 'border-primary/40 bg-gold-soft/75 font-semibold text-ink'
+                    : 'border-line bg-surface text-ink-2 hover:border-line-strong',
+                )}
+              >
+                <span>All colours</span>
+                <span className="text-muted tabular-nums">{activeColourTotal}</span>
+              </button>
+              {colourOptions.map((c) => {
+                const on = colorNorm === c.key;
+                return (
+                  <button
+                    key={c.key}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => apply(setColor, on ? '' : c.name)}
+                    className={cn(
+                      'press-sm hit-44 inline-flex h-8.5 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap transition-colors',
+                      on
+                        ? 'border-primary bg-primary font-semibold text-on-primary shadow-sm'
+                        : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
+                    )}
+                  >
+                    <span
+                      aria-hidden
+                      className={cn('size-2.5 shrink-0 rounded-full ring-1', on ? 'ring-on-primary/50' : 'ring-ink/25')}
+                      style={{ background: c.hex ?? 'var(--tint)' }}
+                    />
+                    <span>{c.name}</span>
+                    <span className={cn('tabular-nums', on ? 'text-on-primary/75' : 'text-muted')}>{c.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : !oosView && colorNorm ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => apply(setColor, '')}
+              className="press-sm hit-44 inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-tint px-3 text-xs font-semibold text-ink"
+            >
+              <span>Colour: {color}</span>
+              <X aria-hidden className="size-3.5 text-muted" />
+            </button>
+          </div>
+        ) : null}
       </div>
 
-      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4">
-        <p role="status" className="text-sm text-muted tabular-nums">
-          Showing {shown.length} of {rows.length} {rows.length === 1 ? 'product' : 'products'}
+      {/* Compact meta row */}
+      <div className="flex min-h-7 items-center justify-between gap-3 text-xs text-muted">
+        <p role="status" className="tabular-nums">
+          {filtered
+            ? `Showing ${shown.length} of ${rows.length}`
+            : `${rows.length} ${rows.length === 1 ? 'product' : 'products'}${sort === 'recent' ? ' · Recent first' : ''}`}
         </p>
-        <div role="group" aria-label="Sort products" className="inline-flex rounded-full border border-line bg-surface p-0.5">
-          {([['az', 'A–Z'], ['recent', 'Recent']] as const).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={sort === value}
-              onClick={() => apply(setSort, value as Sort)}
-              className={cn('hit-44 rounded-full px-3.5 text-sm font-semibold', sort === value ? 'bg-primary text-on-primary' : 'text-ink-2 hover:bg-paper')}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
         {filtered ? (
-          <button type="button" onClick={reset} className="hit-44 text-sm font-semibold text-primary underline underline-offset-4 hover:text-primary-hover">
+          <button
+            type="button"
+            onClick={reset}
+            className="hit-44 text-xs font-semibold text-primary underline underline-offset-4 hover:text-primary-hover"
+          >
             Reset filters
           </button>
         ) : null}
@@ -523,16 +901,18 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
           title="No products match"
           actions={<Button onClick={reset}>Clear search &amp; filters</Button>}
         >
-          Search by name, SKU, colour or category.
+          Try clearing filters or searching by name, SKU or colour.
         </EmptyState>
       ) : (
         <div className="relative">
           <div className={cn(railOn && 'pr-7')}>
-            <div className="overflow-clip rounded-card border border-line bg-surface">
+            <div className="overflow-clip rounded-card border border-line bg-surface shadow-contact">
               {groups.map((g) => (
                 <section key={g.letter ?? 'all'} id={g.letter ? `az-${g.letter === '#' ? 'other' : g.letter}` : undefined} className="-scroll-mt-6">
                   {g.letter ? (
-                    <h2 className="sticky top-14 z-10 border-y border-line bg-paper/95 px-3 py-1 text-xs font-bold tracking-wider text-muted backdrop-blur-sm first:border-t-0">{g.letter}</h2>
+                    <h2 className="sticky top-14 z-10 border-y border-line bg-paper/95 px-3 py-1 text-[11px] font-bold tracking-wider text-muted backdrop-blur-sm first:border-t-0">
+                      {g.letter}
+                    </h2>
                   ) : null}
                   <ul className="divide-y divide-line">{g.items.map(renderRow)}</ul>
                 </section>
@@ -540,7 +920,9 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
               {visibleTail.length ? (
                 <section className="-scroll-mt-6">
                   {main.length ? (
-                    <h2 className="border-y border-line bg-paper px-3 py-2 text-xs font-bold tracking-wider text-muted">Rejected · {tail.length}</h2>
+                    <h2 className="border-y border-line bg-paper px-3 py-1.5 text-[11px] font-bold tracking-wider text-muted">
+                      Rejected · {tail.length}
+                    </h2>
                   ) : null}
                   <ul className="divide-y divide-line">{visibleTail.map(renderRow)}</ul>
                 </section>
@@ -552,7 +934,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
       )}
 
       {shown.length > limit ? (
-        <div className="flex flex-col items-center gap-2">
+        <div className="flex flex-col items-center gap-2 pt-1">
           <Button variant="outline" onClick={() => setLimit((n) => n + PAGE)}>
             Load {Math.min(PAGE, shown.length - limit)} more
           </Button>
@@ -560,6 +942,141 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
             {limit} of {shown.length} on screen
           </p>
         </div>
+      ) : null}
+
+      {/* Mobile / Tablet Filters Dialog */}
+      <FloatingDialog
+        open={filtersOpen}
+        onClose={() => setFiltersOpen(false)}
+        title="Filter products"
+        size="md"
+        focusSelector={null}
+        footer={
+          <DialogActions>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setBrand('All');
+                setCategory('');
+                setColor('');
+                setSort('az');
+                setLimit(PAGE);
+              }}
+            >
+              Reset
+            </Button>
+            <Button onClick={() => setFiltersOpen(false)}>Show {shown.length}</Button>
+          </DialogActions>
+        }
+      >
+        <fieldset className="flex flex-col gap-2">
+          <legend className="text-[13px] font-semibold text-ink-2">Brand</legend>
+          <div className="flex flex-wrap gap-1.5">
+            {BRAND_OPTIONS.map((b) => {
+              const on = brand === b;
+              return (
+                <button
+                  key={b}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => apply(setBrand, b)}
+                  className={cn(
+                    'press-sm hit-44 h-10 rounded-full border px-3.5 text-sm font-medium transition-colors',
+                    on ? 'border-transparent bg-primary text-on-primary shadow-sm' : 'border-line bg-surface text-ink hover:border-line-strong',
+                  )}
+                >
+                  {b === 'All' ? 'All brands' : b}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="filter-category" className="text-[13px] font-semibold text-ink-2">
+            Category
+          </label>
+          <Select id="filter-category" value={inCategory} onChange={(e) => apply(setCategory, e.target.value)}>
+            <option value="">All categories</option>
+            {categories.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </Select>
+        </div>
+
+        {full && colourOptions.length > 0 ? (
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="filter-colour" className="text-[13px] font-semibold text-ink-2">
+              {oosView ? 'Out-of-stock colour' : 'Colour'}
+            </label>
+            <Select
+              id="filter-colour"
+              value={colorNorm ? (colourOptions.find((o) => o.key === colorNorm)?.name ?? color) : ''}
+              onChange={(e) => apply(setColor, e.target.value)}
+            >
+              <option value="">All colours</option>
+              {colourOptions.map((c) => (
+                <option key={c.key} value={c.name}>
+                  {c.name} ({c.count})
+                </option>
+              ))}
+            </Select>
+          </div>
+        ) : null}
+
+        <fieldset className="flex flex-col gap-2">
+          <legend className="text-[13px] font-semibold text-ink-2">Sort order</legend>
+          <div role="radiogroup" aria-label="Sort order" className="grid grid-cols-2 gap-1.5 rounded-field border border-line bg-tint/60 p-1">
+            {([['az', 'A–Z'], ['recent', 'Recent first']] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={sort === value}
+                onClick={() => apply(setSort, value)}
+                className={cn(
+                  'press-sm min-h-11 rounded-[calc(var(--radius-field)-3px)] text-sm font-semibold transition-colors',
+                  sort === value ? 'bg-primary text-on-primary shadow-sm' : 'text-ink-2 hover:bg-surface/80',
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      </FloatingDialog>
+
+      {/* Per-colour Stock Manager Overlay (multi-colour products) */}
+      {stockDialogProduct && stockDialogProduct.variants ? (
+        <StockVariantDialog
+          open
+          onClose={() => setStockDialogId(null)}
+          productId={stockDialogProduct.id}
+          productName={stockDialogProduct.name}
+          availability={stockDialogProduct.availability}
+          outOfStockVariantIds={stockDialogProduct.outOfStockVariantIds}
+          variants={stockDialogProduct.variants}
+          onSaved={(next) => {
+            setOverrides((prev) => ({
+              ...prev,
+              [stockDialogProduct.id]: {
+                availability: next.availability,
+                outOfStockVariantIds: next.outOfStockVariantIds,
+              },
+            }));
+            const total = stockDialogProduct.variants?.length ?? 0;
+            const outCount = next.outOfStockVariantIds.length;
+            showFlash(
+              isOutOfStock(next.availability)
+                ? `${stockDialogProduct.name} marked out of stock`
+                : outCount > 0
+                  ? `${stockDialogProduct.name} · ${outCount} of ${total} colours out of stock`
+                  : `${stockDialogProduct.name} · all colours in stock (${next.availability})`,
+            );
+          }}
+        />
       ) : null}
     </div>
   );

@@ -5,8 +5,9 @@ import { authorizeDealer } from '@/lib/auth/session';
 import type { PriceAccess } from '@/lib/price-guard';
 import { getDealerContext, requireDealerReady } from './context';
 import { pricesHidden } from './hide-prices';
-import { DEALER_TERMS_VERSION, type DealerContext } from './shared';
+import { DEALER_BRANDS, DEALER_TERMS_VERSION, type DealerContext } from './shared';
 import { dealerTraceCode } from './trace-code';
+import type { Brand } from '@/lib/types';
 
 /**
  * The ONE place that decides whether a dealer request carries prices. It knows only "this login has a price" and "the
@@ -20,6 +21,13 @@ export type DealerViewer = {
   /** Select price columns and draw the watermark. */
   showPrices: boolean;
   /**
+   * Brands with at least one visible product for this firm (055), in DEALER_BRANDS order.
+   * Falls back to `allowed_brands` if the shape RPC errors or migration 055 is not applied yet.
+   */
+  visibleBrands: Brand[];
+  /** Opaque salted per-firm stamp for the catalogue "Show more" scope hash (`''` on error / pre-055). */
+  catalogueStamp: string;
+  /**
    * The login part of this login's catalogue reference (`trace-code.ts`), priced or not. A product screen prints it with the
    * product's four characters (`dealerProductRef`). It says nothing about prices: ask `showPrices` for that.
    */
@@ -27,15 +35,23 @@ export type DealerViewer = {
 };
 
 async function build(context: DealerContext): Promise<DealerViewer> {
-  const [{ data, error }, hidden] = await Promise.all([
+  const supabase = await createClient();
+  const [{ data, error }, { data: shape, error: shapeError }, hidden] = await Promise.all([
     // The label only, never a price: enough to know whether there is one.
-    (await createClient()).from('dealer_products').select('price_label').not('price_label', 'is', null).limit(1),
+    supabase.from('dealer_products').select('price_label').not('price_label', 'is', null).limit(1),
+    supabase.rpc('my_dealer_catalogue_shape'),
     pricesHidden(),
   ]);
   if (error) console.error('[dealer] price check', error.message);
+  if (shapeError && shapeError.code !== 'PGRST202') console.error('[dealer] catalogue shape', shapeError.message);
+  const allowed = DEALER_BRANDS.map((b) => b.value).filter((b) => context.org.allowed_brands.includes(b));
+  const shapeObj = !shapeError && shape && typeof shape === 'object' ? (shape as { stamp?: unknown; brands?: unknown }) : null;
+  const shapeBrands = Array.isArray(shapeObj?.brands) ? shapeObj.brands.filter((b): b is string => typeof b === 'string') : null;
+  const visibleBrands = shapeBrands ? allowed.filter((b) => shapeBrands.includes(b)) : allowed;
+  const catalogueStamp = typeof shapeObj?.stamp === 'string' ? shapeObj.stamp : '';
   const hasPrices = Boolean(data?.length);
   const showPrices = hasPrices && !hidden;
-  return { context, hasPrices, hidden, showPrices, traceRef: dealerTraceCode(context.me.code) };
+  return { context, hasPrices, hidden, showPrices, visibleBrands, catalogueStamp, traceRef: dealerTraceCode(context.me.code) };
 }
 
 /** Pages. Null when the firm's access is not available (the layout says so). */

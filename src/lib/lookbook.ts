@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { assertPriceFree } from '@/lib/price-guard';
 import { signImagePaths } from '@/lib/products';
 import { LOOKBOOK_MAX_PRODUCTS, type LookbookCustomerPrefill, type LookbookProduct } from '@/lib/lookbook-shared';
+import { INTERNAL_SPEC_KEYS } from '@/lib/specs';
 import type { Brand } from '@/lib/types';
 
 type RawRow = Record<string, unknown>;
@@ -26,6 +27,7 @@ export function sanitizeSpecs(raw: unknown): Record<string, string> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (INTERNAL_SPEC_KEYS.has(k)) continue;
     const text = String(v ?? '').trim();
     if (!text) continue;
     if (/(^|_)(price|prices|mrp|dp|cost|rate|rates|discount)(_|$)/i.test(k)) continue;

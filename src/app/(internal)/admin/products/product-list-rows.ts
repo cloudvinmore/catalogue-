@@ -2,9 +2,18 @@ import 'server-only';
 import { getProductForMedia, heroImagePath, listAdminProducts, listProductsForMedia, listPublicVariants, signImagePaths } from '@/lib/products';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
 import { searchKey } from '@/lib/search-normalize';
-import { specRows } from '@/lib/specs';
+import { outOfStockVariantIds, specRows } from '@/lib/specs';
 import type { PublishStatus } from '@/lib/publish';
 import type { Brand, VariantRow } from '@/lib/types';
+
+/** Lightweight colour variant row for `/admin/products` swatches and `StockVariantDialog` (full `manage_products` list only). */
+export type ProductListVariant = {
+  id: string;
+  variant_sku: string;
+  color_name: string;
+  color_hex: string | null;
+  thumbUrl: string | null;
+};
 
 /** One row of /admin/products, ready to filter in the browser. */
 export type ProductListRow = {
@@ -18,8 +27,10 @@ export type ProductListRow = {
   is_active: boolean;
   /** Signed address of the first photo. */
   hero: string | null;
-  /** Swatches of the colours on sale (full list only). */
-  swatches: { id: string; color_name: string; color_hex: string | null }[] | null;
+  /** Active colour variants with thumbnails (full list only; null for media-only users). */
+  variants: ProductListVariant[] | null;
+  /** Variant UUIDs individually marked out of stock (`specs.out_of_stock_variants`); always `[]` for media-only users. */
+  outOfStockVariantIds: string[];
   colours: number;
   /** Colours on sale without a single photo. */
   uncovered: number;
@@ -34,7 +45,8 @@ export type ProductListRow = {
   prices?: { dp: number; mrp: number };
 };
 
-type Draft = Omit<ProductListRow, 'hero'> & { heroPath: string | null };
+type DraftVariant = Omit<ProductListVariant, 'thumbUrl'> & { thumbPath: string | null };
+type Draft = Omit<ProductListRow, 'hero' | 'variants'> & { heroPath: string | null; variantDrafts: DraftVariant[] | null };
 type Colour = Pick<VariantRow, 'variant_sku' | 'color_name' | 'images'>;
 
 const keyOf = (p: { name: string; sku_code: string; categories: string[] }, colours: Colour[]) =>
@@ -49,7 +61,9 @@ function availabilityOf(specs: Record<string, unknown> | null): string | null {
 async function pricedRows(): Promise<Draft[]> {
   const list = await listAdminProducts();
   return list.map((p) => {
-    const on = p.product_variants.filter((v) => v.is_active);
+    const on = p.product_variants
+      .filter((v) => v.is_active)
+      .sort((a, b) => Number(b.is_hero) - Number(a.is_hero) || a.variant_sku.localeCompare(b.variant_sku));
     const mrp = Number(p.mrp_price);
     return {
       id: p.id,
@@ -61,7 +75,14 @@ async function pricedRows(): Promise<Draft[]> {
       publish_status: p.publish_status,
       is_active: p.is_active,
       heroPath: heroImagePath(p.product_variants),
-      swatches: on.map((v) => ({ id: v.id, color_name: v.color_name, color_hex: v.color_hex })),
+      variantDrafts: on.map((v) => ({
+        id: v.id,
+        variant_sku: v.variant_sku,
+        color_name: v.color_name,
+        color_hex: v.color_hex,
+        thumbPath: v.images[0] ?? null,
+      })),
+      outOfStockVariantIds: outOfStockVariantIds(p.specs),
       colours: on.length,
       uncovered: on.filter((v) => !v.images.length).length,
       availability: availabilityOf(p.specs),
@@ -105,7 +126,8 @@ async function mediaRows(): Promise<Draft[]> {
       publish_status: p.publish_status,
       is_active: p.is_active,
       heroPath: p.hero_path,
-      swatches: null,
+      variantDrafts: null,
+      outOfStockVariantIds: [],
       colours: p.colours,
       uncovered: on.filter((v) => !v.images.length).length,
       availability: null,
@@ -117,11 +139,19 @@ async function mediaRows(): Promise<Draft[]> {
 /** `full` = manage_products (which always comes with dealer price). Anyone else gets the price-free reads. */
 export async function loadProductRows(full: boolean): Promise<ProductListRow[]> {
   const drafts = full ? await pricedRows() : await mediaRows();
-  const urls = await signImagePaths(drafts.flatMap((d) => (d.heroPath ? [d.heroPath] : [])));
-  return drafts.map(({ heroPath, ...row }) => ({
+  const paths = drafts.flatMap((d) => [
+    ...(d.heroPath ? [d.heroPath] : []),
+    ...(d.variantDrafts ? d.variantDrafts.flatMap((v) => (v.thumbPath ? [v.thumbPath] : [])) : []),
+  ]);
+  const urls = await signImagePaths(paths);
+  return drafts.map(({ heroPath, variantDrafts, ...row }) => ({
     ...row,
     // The printed brand name is searchable too ("vesla sofa").
     key: `${row.key} ${formatBrandLabel(row.brand).toLowerCase()}`,
     hero: heroPath ? (urls[heroPath] ?? null) : null,
+    variants: variantDrafts
+      ? variantDrafts.map(({ thumbPath, ...v }) => ({ ...v, thumbUrl: thumbPath ? (urls[thumbPath] ?? null) : null }))
+      : null,
   }));
 }
+

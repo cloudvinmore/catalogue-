@@ -13,7 +13,7 @@ import type { DealerProduct } from '@/lib/dealer/catalogue';
 import { dealerComplaintsOpen } from '@/lib/dealer/features';
 import { dealerProductRef } from '@/lib/dealer/trace-code';
 import type { DealerViewer } from '@/lib/dealer/viewer';
-import { isOutOfStock } from '@/lib/specs';
+import { stockSummary } from '@/lib/specs';
 
 /** Shared body of /dealer/products/[id] and /dealer/p/[sku]. `product` is already projected for this login. */
 export async function DealerProductView({ viewer, product, initialSku }: { viewer: DealerViewer; product: DealerProduct; initialSku: string | null }) {
@@ -22,7 +22,13 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
   // This login's reference for this product: on the photo, on the full-screen photos and, when there is one, beside the price.
   const ref = dealerProductRef(me.code, product.id);
   // Out of stock: reference only. No cart, quantity, WhatsApp enquiry or photo share (the server refuses the enquiry too).
-  const soldOut = isOutOfStock(product.specs.availability);
+  const oosIds = product.outOfStockVariantIds ?? [];
+  const oosSet = new Set(oosIds.map((id) => id.toLowerCase()));
+  const soldOut = stockSummary({ availability: product.specs.availability, out_of_stock_variants: oosIds }, product.variants.map((v) => v.id)) === 'out_of_stock';
+  const defaultSku =
+    initialSku && product.variants.some((v) => v.variant_sku === initialSku)
+      ? initialSku
+      : (product.variants.find((v) => !oosSet.has(v.id.toLowerCase()))?.variant_sku ?? initialSku);
   const [complaintsOpen, profile] = await Promise.all([dealerComplaintsOpen(), getSessionProfile()]);
 
   return (
@@ -47,6 +53,7 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
         initialSku={initialSku}
         mode="sales"
         outOfStock={soldOut}
+        {...(oosIds.length ? { outOfStockVariantIds: oosIds } : {})}
         outOfStockNote={OUT_OF_STOCK_NOTE_DEALER}
         protectPhotos
         priceNote={viewer.showPrices ? { traceRef: ref, firm: org.firm } : undefined}
@@ -64,7 +71,8 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
           soldOut ? null : (
             <EnquiryActions
               product={{ id: product.id, sku_code: product.sku_code, name: product.name, variants: product.variants.map((v) => ({ id: v.id, variant_sku: v.variant_sku, color_name: v.color_name, image: v.images[0] ?? null })) }}
-              initialSku={initialSku}
+              initialSku={defaultSku}
+              outOfStockVariantIds={oosIds}
               sender={{ firm: org.firm, name: me.full_name, code: me.code }}
               salespersonPhone={phone}
               toOwner={me.role !== 'dealer_owner'}

@@ -2,7 +2,7 @@
 
 import { z } from 'zod';
 import { authorizeDealer } from '@/lib/auth/session';
-import { dealerLineDetails, dealerLinePhotos, dealerOutOfStockIds, type DealerLineDetail } from '@/lib/dealer/catalogue';
+import { dealerLineDetails, dealerLinePhotos, dealerOutOfStockLines, dealerUnavailableLines, type DealerLineDetail } from '@/lib/dealer/catalogue';
 import { MAX_ENQUIRY_LINES, MAX_ENQUIRY_QTY } from '@/lib/dealer/enquiry-storage';
 import { SHARE_MAX_PHOTOS } from '@/lib/dealer/share-files';
 import { authorizeDealerViewer } from '@/lib/dealer/viewer';
@@ -30,8 +30,11 @@ export type EnquirySent = {
   items: { name: string; sku: string; colour: string | null; qty: number }[];
 };
 
-/** Said when a cart still holds a product that has gone out of stock since it was added. */
+/** Said when a cart still holds a product or colour that has gone out of stock since it was added. */
 const OUT_OF_STOCK_IN_CART = 'Some items in your cart are now out of stock. Remove them to send your enquiry.';
+const OUT_OF_STOCK_COLOUR_IN_CART = 'This colour is out of stock. Remove it from your cart to send your enquiry.';
+/** Said when a cart still holds a product or colour no longer in this login's catalogue (same wording whether filtered or discontinued). */
+const UNAVAILABLE_IN_CART = 'Some items in your cart are no longer available. Remove them to send your enquiry.';
 
 /**
  * Logs the enquiry (the database checks every line against this firm's own catalogue and picks the recipient), then hands
@@ -44,12 +47,19 @@ export async function sendDealerEnquiry(input: z.input<typeof Items>): Promise<A
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   if (!rateLimit(`dealer-enquiry:${auth.profile.id}`, 20, 60_000).ok) return { ok: false, error: 'Too many enquiries. Wait a minute.' };
 
-  // An out-of-stock product cannot be enquired about (the product page offers no cart, and a cart saved before it went out of stock
-  // is refused here). Read from the dealer view on this login's session; if the read fails the enquiry is not sent either.
+  // Check catalogue availability and stock against the dealer views on this login's session; if either read fails, fail closed.
   try {
-    if ((await dealerOutOfStockIds(parsed.data.map((l) => l.productId))).size > 0) return { ok: false, error: OUT_OF_STOCK_IN_CART };
+    const [unavailable, outOfStock] = await Promise.all([
+      dealerUnavailableLines(parsed.data.map((l) => ({ productId: l.productId, variantId: l.variantId }))),
+      dealerOutOfStockLines(parsed.data.map((l) => ({ productId: l.productId, variantId: l.variantId }))),
+    ]);
+    if (unavailable.size > 0) return { ok: false, error: UNAVAILABLE_IN_CART };
+    if (outOfStock.size > 0) {
+      const hasVariant = [...outOfStock].some((i) => parsed.data[i]?.variantId !== null);
+      return { ok: false, error: outOfStock.size === 1 && hasVariant ? OUT_OF_STOCK_COLOUR_IN_CART : OUT_OF_STOCK_IN_CART };
+    }
   } catch (e) {
-    console.error('[dealer enquiry] stock check', e instanceof Error ? e.message : e);
+    console.error('[dealer enquiry] availability check', e instanceof Error ? e.message : e);
     return { ok: false, error: 'Could not send that. Try again.' };
   }
 
@@ -87,8 +97,8 @@ const CartLines = z
   .min(1)
   .max(MAX_ENQUIRY_LINES);
 
-/** Brand, finish dot and photo for the cart's rows. Price-free: ids in, nothing but what a row shows comes back. */
-export async function dealerCartDetails(input: z.input<typeof CartLines>): Promise<ActionResult<{ lines: (DealerLineDetail | null)[] }>> {
+/** Brand, finish dot, photo and availability flags for the cart's rows. Price-free: ids in, nothing but what a row shows comes back. */
+export async function dealerCartDetails(input: z.input<typeof CartLines>): Promise<ActionResult<{ lines: DealerLineDetail[] }>> {
   const auth = await authorizeDealerViewer();
   if (!auth.ok) return { ok: false, error: auth.error };
   const parsed = CartLines.safeParse(input);

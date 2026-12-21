@@ -3,22 +3,41 @@
 import { useId, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { refreshPendingCounts } from '@/components/pending-count';
-import { ChevronRight, Loader2, Plus, Search, Store } from 'lucide-react';
+import { ChevronRight, Loader2, Plus, Search, SlidersHorizontal, Store } from 'lucide-react';
+import { m } from 'motion/react';
+import { AccessImpactBar, BrandPills, DealerCatalogueAccessPicker, useCatalogueIndex } from '@/components/dealer/catalogue-access-picker';
 import { Disclosure } from '@/components/ui/disclosure';
 import { InviteSheet } from '@/components/dealer/invite-sheet';
 import { IssuedInvitePanel } from '@/components/dealer/issued-invite';
 import { Pills } from '@/components/filter-pills';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
+import { GLIDE } from '@/components/motion/presets';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Checkbox, Field, Input, Select } from '@/components/ui/form';
+import { Field, Input, Select } from '@/components/ui/form';
+import { SettingsGroup, SettingsRow } from '@/components/ui/settings-list';
+import { SkeletonChips, SkeletonRows } from '@/components/ui/skeleton';
 import {
-  DEALER_BRANDS,
+  accessChips,
+  accessFromRecord,
+  accessTag,
+  isDefaultAccess,
+  isLockedPrice,
+  priceVisible,
+  sameAccess,
+  toRpcPayload,
+  visibleSet,
+  type AccessDraft,
+  type CatalogueAccess,
+} from '@/lib/dealer/catalogue-access';
+import {
   DEALER_STATUSES,
   DEALER_STATUS_LABEL,
   MARKUP_LIMITS,
   PRICE_POLICIES,
   PRICE_POLICY_LABEL,
+  brandNames,
   type DealerBlock,
   type DealerEnquiryRow,
   type DealerOverview,
@@ -31,6 +50,7 @@ import type { Brand } from '@/lib/types';
 import { cn, type ActionResult } from '@/lib/utils';
 import { DealerNotice, PendingStaffList, firmApproved, useStaffDecision, type DealerMessage } from './staff-approval';
 import { createReinstallCode, decideDealer, decideSeatRequest, resetDealerDevice, setDealerPersonActive, setDealerPricing, setDealerSalesperson, setDealerStatus } from './actions';
+import { CatalogueAccessDialog } from './catalogue-access-dialog';
 import { DealerManageDialog, StatusPill } from './dealer-manage';
 import { OFFLINE, brandLabels, day, deviceState, needsSalesperson, priceSummary, seatsUsed, when } from './dealer-format';
 
@@ -99,6 +119,7 @@ export function DealersView({ overview, isOwner, enquiries, tools }: { overview:
   const managing = useTarget<string>();
   const approving = useTarget<DealerRecord>();
   const pricingFor = useTarget<DealerRecord>();
+  const catalogueFor = useTarget<DealerRecord>();
   const assigning = useTarget<DealerRecord>();
   const reinstall = useTarget<IssuedInvite>();
   const confirming = useTarget<Ask>();
@@ -272,6 +293,7 @@ export function DealersView({ overview, isOwner, enquiries, tools }: { overview:
             const person = d.salesperson_id ? salespersonNames[d.salesperson_id] : undefined;
             const brands = brandLabels(d);
             const state = deviceState(d);
+            const customTag = live ? accessTag(d) : null;
             return (
               <li key={d.id} className="relative flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-tint/55 sm:px-5">
                 {/* The whole row opens Manage; the Approve button sits above it. */}
@@ -304,6 +326,12 @@ export function DealersView({ overview, isOwner, enquiries, tools }: { overview:
                         </p>
                         <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                           <span>{priceSummary(d)}</span>
+                          {customTag ? (
+                            <>
+                              <span aria-hidden>·</span>
+                              <Badge className="px-2 py-0 text-[11px] leading-[18px]">{customTag}</Badge>
+                            </>
+                          ) : null}
                           <span aria-hidden>·</span>
                           <span className="tabular-nums">
                             {seatsUsed(d)}/{d.max_sub_users} seats
@@ -371,6 +399,7 @@ export function DealersView({ overview, isOwner, enquiries, tools }: { overview:
           busy={busy || team.busy}
           actions={{
             prices: () => pricingFor.show(managed),
+            catalogue: () => catalogueFor.show(managed),
             salesperson: () => assigning.show(managed),
             approve: () => approving.show(managed),
             reject: () => ask(rejectAsk(managed)),
@@ -433,7 +462,14 @@ export function DealersView({ overview, isOwner, enquiries, tools }: { overview:
           onDone={(v) => {
             const d = approving.item!;
             setMsg(firmApproved(d));
-            patch(d.id, { status: 'ACTIVE', allowed_brands: v.brands, salesperson_id: v.salespersonId, max_sub_users: v.seats, ...(v.pricing ? { pricing: v.pricing } : {}) });
+            patch(d.id, {
+              status: 'ACTIVE',
+              allowed_brands: v.brands,
+              salesperson_id: v.salespersonId,
+              max_sub_users: v.seats,
+              ...(v.pricing ? { pricing: v.pricing } : {}),
+              ...(v.catalogue_access ? { catalogue_access: v.catalogue_access } : {}),
+            });
             approving.hide();
             managing.hide(); // the welcome message and Partner ID show on the page
             settled();
@@ -452,6 +488,21 @@ export function DealersView({ overview, isOwner, enquiries, tools }: { overview:
             setMsg({ tone: 'ok', text: `Prices saved for ${d.firm}.` });
             patch(d.id, { pricing });
             pricingFor.hide();
+            settled();
+          }}
+        />
+      ) : null}
+      {catalogueFor.item ? (
+        <CatalogueAccessDialog
+          key={catalogueFor.n}
+          open={catalogueFor.open}
+          dealer={catalogueFor.item}
+          onClose={catalogueFor.hide}
+          onDone={(next) => {
+            const d = catalogueFor.item!;
+            setMsg({ tone: 'ok', text: `Catalogue access saved for ${d.firm}.` });
+            patch(d.id, next);
+            catalogueFor.hide();
             settled();
           }}
         />
@@ -656,9 +707,16 @@ function PricingDialog({ open, dealer, isOwner, onClose, onDone }: { open: boole
   );
 }
 
-export type ApprovedValues = { brands: Brand[]; salespersonId: string; seats: number; /** null when the price option was left as it was. */ pricing: DealerRecord['pricing'] | null };
+export type ApprovedValues = {
+  brands: Brand[];
+  salespersonId: string;
+  seats: number;
+  /** null when the price option was left as it was. */
+  pricing: DealerRecord['pricing'] | null;
+  catalogue_access?: CatalogueAccess;
+};
 
-/** The approval dialog, also used by /pending's Dealers tab. */
+/** The approval dialog, also used by /pending's Dealers tab. Setup stays fast and one-tap by default; Catalogue customises access rules (055). */
 export function ApproveDealerDialog({
   open,
   dealer,
@@ -674,13 +732,52 @@ export function ApproveDealerDialog({
   onClose: () => void;
   onDone: (values: ApprovedValues) => void;
 }) {
+  const [stored] = useState<AccessDraft>(() =>
+    accessFromRecord({
+      allowed_brands: [...new Set<Brand>([...dealer.allowed_brands, 'GENERAL'])],
+      catalogue_access: dealer.catalogue_access,
+    }),
+  );
+  const [draft, setDraft] = useState<AccessDraft>(stored);
   const [price, setPrice] = useState(() => priceForm(dealer));
-  const [brands, setBrands] = useState<Brand[]>(() => [...new Set<Brand>([...dealer.allowed_brands, 'GENERAL'])]);
   const [salespersonId, setSalesperson] = useState(salespeople.some((p) => p.id === dealer.salesperson_id) ? dealer.salesperson_id! : '');
   const [seats, setSeats] = useState('2');
+  const [tab, setTab] = useState<'setup' | 'catalogue'>('setup');
+  const [priceError, setPriceError] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
   const formId = useId();
+  const tabUid = useId();
+  const { index, loading: indexLoading, error: indexError, reload: reloadIndex } = useCatalogueIndex({ enabled: open });
+
+  const visCount = index ? visibleSet(index, draft).products.size : null;
+  const zeroVisible = visCount === 0;
+  const isDefault = isDefaultAccess(draft);
+  const lockedLimit = index ? isLockedPrice(draft.price) || (draft.price !== null && !priceVisible(draft.price, index.can)) : isLockedPrice(draft.price);
+
+  const catalogueRowValue = (() => {
+    if (!index || visCount === null) return 'All models in the chosen brands';
+    if (isDefault) return `All ${visCount} models`;
+    const filterChips = accessChips(draft).slice(draft.brands.length);
+    const countLabel = lockedLimit ? `Up to ${visCount} of ${index.products.length} models` : `${visCount} of ${index.products.length} models`;
+    return filterChips.length ? `${countLabel} · ${filterChips.join(' · ')}` : countLabel;
+  })();
+
+  const resetFilters = () => {
+    if (!index) return;
+    setDraft((current) => {
+      const locked = isLockedPrice(current.price) || (current.price !== null && !priceVisible(current.price, index.can));
+      return {
+        brands: current.brands,
+        categories: null,
+        mode: 'EXCLUDE',
+        hidden_product_ids: [],
+        allowed_product_ids: [],
+        hidden_variant_ids: [],
+        price: locked ? current.price : null,
+      };
+    });
+  };
 
   return (
     <FloatingDialog
@@ -688,60 +785,165 @@ export function ApproveDealerDialog({
       onClose={onClose}
       title="Approve dealer"
       note={`${dealer.firm}, ${dealer.dealer_code}. Choose what they may see, then approve.`}
-      size="md"
+      size="xl"
+      mobileFullScreen
       busy={busy}
       focusSelector={null}
       footer={
-        <DialogFooter error={error}>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button type="submit" form={formId} disabled={busy}>
-            {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Approve dealer
-          </Button>
-        </DialogFooter>
+        <div className="flex flex-col gap-2.5">
+          {index && !isDefault ? <AccessImpactBar index={index} draft={draft} onReset={resetFilters} /> : null}
+          <DialogFooter error={error}>
+            <Button variant="ghost" onClick={onClose} disabled={busy}>
+              Cancel
+            </Button>
+            <Button type="submit" form={formId} disabled={busy || zeroVisible || priceError}>
+              {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Approve dealer
+            </Button>
+          </DialogFooter>
+        </div>
       }
     >
+      <div className="sticky top-0 z-10 -mx-5 border-b border-line bg-surface px-5 pb-3 sm:-mx-6 sm:px-6">
+        <div role="tablist" aria-label="Approval setup sections" className="grid grid-cols-2 gap-1 rounded-field border border-line bg-tint/60 p-1 sm:inline-grid sm:w-auto sm:min-w-72">
+          {(
+            [
+              { id: 'setup', label: 'Setup' },
+              { id: 'catalogue', label: 'Catalogue' },
+            ] as const
+          ).map((t) => {
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                id={`${tabUid}-tab-${t.id}`}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                aria-controls={`${tabUid}-panel-${t.id}`}
+                onClick={() => setTab(t.id)}
+                className={cn(
+                  'press-sm relative min-h-11 rounded-tag px-4 text-sm font-semibold transition-colors',
+                  active ? 'text-on-primary' : 'text-ink-2 hover:bg-surface/60 hover:text-ink',
+                )}
+              >
+                {active ? <m.span layoutId={`${tabUid}-tab-pill`} transition={GLIDE} aria-hidden className="absolute inset-0 rounded-tag bg-primary" /> : null}
+                <span className="relative z-10">{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       <form
         id={formId}
-        className="flex flex-col gap-4"
+        noValidate
+        className="flex flex-col gap-5"
         onSubmit={(e) => {
           e.preventDefault();
           setError(null);
+          if (!salespersonId) {
+            setTab('setup');
+            return setError('Choose the assigned salesperson');
+          }
+          if (draft.brands.length === 0) {
+            setTab('setup');
+            return setError('Choose at least one brand');
+          }
+          if (priceError) {
+            setTab('catalogue');
+            return setError('Fix the price limit before approving');
+          }
+          if (zeroVisible) {
+            setTab('catalogue');
+            return setError('No model would be visible. Widen the filter.');
+          }
           start(async () => {
             const keepPrice = price.policy === 'DP' && !isOwner;
+            const sendAccess = (!isDefault || (dealer.catalogue_access ? !isDefaultAccess(dealer.catalogue_access) : false)) && !sameAccess(draft, stored);
             const res = await decideDealer({
               approve: true,
               orgId: dealer.id,
-              brands,
+              brands: draft.brands,
               salespersonId,
               seats: Number(seats),
               ...(keepPrice ? {} : { pricing: priceInput(price) }),
+              ...(sendAccess ? { access: toRpcPayload(draft, stored) } : {}),
             }).catch(() => OFFLINE);
             if (res.ok) {
               const input = priceInput(price);
-              onDone({ brands, salespersonId, seats: Number(seats), pricing: keepPrice ? null : { policy: input.policy, markup_pct: input.markup } });
-            } else setError(res.error);
+              onDone({
+                brands: draft.brands,
+                salespersonId,
+                seats: Number(seats),
+                pricing: keepPrice ? null : { policy: input.policy, markup_pct: input.markup },
+                ...(sendAccess
+                  ? {
+                      catalogue_access: {
+                        categories: draft.categories,
+                        mode: draft.mode,
+                        hidden_product_ids: draft.hidden_product_ids,
+                        allowed_product_ids: draft.allowed_product_ids,
+                        hidden_variant_ids: draft.hidden_variant_ids,
+                        price: draft.price,
+                        updated_at: new Date().toISOString(),
+                      },
+                    }
+                  : {}),
+              });
+            } else {
+              setError(res.error);
+            }
           });
         }}
       >
-        <fieldset className="flex flex-col">
-          <legend className="mb-1 text-[13px] font-semibold text-ink-2">Brands this dealer may see</legend>
-          {DEALER_BRANDS.map((b) => (
-            <Checkbox
-              key={b.value}
-              className="min-h-11"
-              label={<span translate="no">{b.label}</span>}
-              checked={brands.includes(b.value)}
-              onChange={(e) => setBrands((list) => (e.target.checked ? [...list, b.value] : list.filter((v) => v !== b.value)))}
+        <div id={`${tabUid}-panel-setup`} role="tabpanel" aria-labelledby={`${tabUid}-tab-setup`} hidden={tab !== 'setup'} className={cn('flex flex-col gap-4', tab === 'setup' && 'max-w-xl')}>
+          <div className="flex flex-col gap-2">
+            <span className="text-[13px] font-semibold text-ink-2">Brands this dealer may see</span>
+            <BrandPills index={index} draft={draft} onChange={setDraft} />
+          </div>
+          <SalespersonField value={salespersonId} onChange={setSalesperson} salespeople={salespeople} />
+          <PriceFields value={price} onChange={setPrice} isOwner={isOwner} />
+          <Field label="Team logins allowed" hint="0 to 20.">
+            <Input name="seats" type="number" inputMode="numeric" min={0} max={20} required value={seats} onChange={(e) => setSeats(e.target.value)} />
+          </Field>
+          <SettingsGroup>
+            <SettingsRow
+              icon={<SlidersHorizontal />}
+              label="Catalogue access"
+              value={catalogueRowValue}
+              badge={<Badge className="shrink-0">Customise</Badge>}
+              onClick={() => setTab('catalogue')}
+              aria-haspopup="false"
+              disabled={busy}
             />
-          ))}
-        </fieldset>
-        <SalespersonField value={salespersonId} onChange={setSalesperson} salespeople={salespeople} />
-        <PriceFields value={price} onChange={setPrice} isOwner={isOwner} />
-        <Field label="Team logins allowed" hint="0 to 20.">
-          <Input name="seats" type="number" inputMode="numeric" min={0} max={20} required value={seats} onChange={(e) => setSeats(e.target.value)} />
-        </Field>
+          </SettingsGroup>
+        </div>
+
+        <div id={`${tabUid}-panel-catalogue`} role="tabpanel" aria-labelledby={`${tabUid}-tab-catalogue`} hidden={tab !== 'catalogue'} className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-field border border-line bg-tint/50 px-3.5 py-2">
+            <p className="text-sm text-ink-2">
+              Brands: <span className="font-semibold text-ink" translate="no">{brandNames(draft.brands) || 'None'}</span>
+            </p>
+            <button type="button" onClick={() => setTab('setup')} className="inline-flex min-h-11 items-center text-[13px] font-semibold text-primary hover:underline">
+              Change in Setup
+            </button>
+          </div>
+          {indexError ? (
+            <div role="alert" className="flex flex-col items-start gap-3 rounded-card border border-line bg-tint/60 p-4">
+              <p className="text-sm text-ink-2">{indexError}</p>
+              <Button variant="outline" size="sm" className="hit-44" onClick={reloadIndex}>
+                Try again
+              </Button>
+            </div>
+          ) : !index || indexLoading ? (
+            <div className="flex flex-col gap-4">
+              <SkeletonChips count={4} />
+              <SkeletonRows count={5} thumb label="Loading catalogue models" />
+            </div>
+          ) : (
+            <DealerCatalogueAccessPicker index={index} draft={draft} onChange={setDraft} showBrands={false} onPriceErrorChange={setPriceError} />
+          )}
+        </div>
       </form>
     </FloatingDialog>
   );

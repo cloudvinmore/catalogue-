@@ -36,7 +36,7 @@ export function ProductCard({
   const shown = card.swatches.slice(0, 5);
   const extra = card.swatches.length - shown.length;
   const price = card.price;
-  const soldOut = isOutOfStock(card.availability);
+  const soldOut = card.stockState === 'out_of_stock' || isOutOfStock(card.availability);
 
   return (
     <div
@@ -69,8 +69,8 @@ export function ProductCard({
                 decoding="async"
                 className={cn(
                   'size-full object-cover object-[50%_82%] transition-transform duration-500 ease-[var(--ease-out)] group-hover:scale-[1.06] motion-reduce:transition-none motion-reduce:group-hover:scale-100',
-                  // Sharp but quieter: a blurred photo reads as a slow network, so nothing here blurs.
-                  soldOut && 'opacity-80 grayscale-[55%]',
+                  // Sharp but subtly desaturated: never blurred, so the furniture silhouette stays refined.
+                  soldOut && 'opacity-90 saturate-[0.3]',
                 )}
               />
             ) : (
@@ -78,7 +78,7 @@ export function ProductCard({
                 <ImageOff className="size-6" strokeWidth={1.5} aria-label="No photo yet" />
               </span>
             )}
-            {/* Out of stock: a faint veil and the crimson badge dead centre, clear of every corner mark. Before the forensic mark, which then sits on top of it. */}
+            {/* Out of stock: subtle veil and quiet matte obsidian micro-pill at bottom-left, clear of every corner mark and furniture centre. */}
             {soldOut ? <OutOfStockCardOverlay /> : null}
             {/* Everyone but the owner: the forensic mark over the photo, and where the tile is wide enough, the reference at the bottom right. */}
             {card.ref ? <PhotoMark className={soldOut ? 'z-10' : undefined} /> : null}
@@ -120,10 +120,16 @@ export function ProductCard({
               {shown.map((s, i) => (
                 <span
                   key={`${s.name}-${i}`}
-                  title={s.name}
-                  className={`size-3 rounded-full ring-1 ${i === 0 ? 'ring-gold' : 'ring-ink/25'}`}
+                  title={s.outOfStock ? `${s.name} (out of stock)` : s.name}
+                  className={cn(
+                    'relative size-3 overflow-hidden rounded-full ring-1',
+                    i === 0 ? 'ring-gold' : 'ring-ink/25',
+                    s.outOfStock && 'opacity-50',
+                  )}
                   style={{ background: s.hex ?? 'var(--tint)' }}
-                />
+                >
+                  {s.outOfStock ? <span aria-hidden className="absolute inset-0 m-auto h-[1.5px] w-4 -rotate-45 bg-ink shadow-[0_0_0_1px_var(--paper)]" /> : null}
+                </span>
               ))}
               {extra > 0 ? <span className="ml-0.5 tabular-nums">+{extra}</span> : null}
             </span>

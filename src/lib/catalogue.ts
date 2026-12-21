@@ -1,5 +1,5 @@
 import 'server-only';
-import { hasDetailedSpecs } from '@/lib/specs';
+import { INTERNAL_SPEC_KEYS, hasDetailedSpecs, isOutOfStock, outOfStockVariantIds, stockSummary } from '@/lib/specs';
 import { createHash } from 'node:crypto';
 import { cache } from 'react';
 import { cookies } from 'next/headers';
@@ -166,7 +166,7 @@ export async function getCatalogueListing(viewer: Viewer, params: { brand?: stri
   return { view, listView, locked, choosing, q, category, sort, scope };
 }
 
-const CARD_COLS = 'id, sku_code, name, brand, sub_brand, created_at, updated_at, availability:specs->>availability';
+const CARD_COLS = 'id, sku_code, name, brand, sub_brand, created_at, updated_at, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants';
 const DETAIL_COLS = 'id, sku_code, name, brand, sub_brand, categories, description, specs, manufacturer_info, pieces_per_set, is_active';
 
 /** What this viewer's product payloads may carry right now (dealer mode only when view_dp allowed it in getViewer). */
@@ -264,22 +264,38 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
   // Swatches + hero photo always come from the price-free variants view.
   const ids = page.map((r) => r.id);
   const { data: variantRows } = ids.length
-    ? await supabase.from('product_variants_public').select('product_id, color_name, color_hex, images, is_hero').in('product_id', ids).order('is_hero', { ascending: false })
+    ? await supabase.from('product_variants_public').select('id, product_id, color_name, color_hex, images, is_hero').in('product_id', ids).order('is_hero', { ascending: false })
     : { data: [] };
-  const byProduct = new Map<string, { color_name: string; color_hex: string | null; images: string[]; is_hero: boolean }[]>();
-  for (const v of variantRows ?? []) {
+  const byProduct = new Map<string, { id: string; color_name: string; color_hex: string | null; images: string[]; is_hero: boolean }[]>();
+  for (const v of (variantRows ?? []) as { id: string; product_id: string; color_name: string; color_hex: string | null; images: string[]; is_hero: boolean }[]) {
     const list = byProduct.get(v.product_id) ?? [];
     list.push(v);
     byProduct.set(v.product_id, list);
   }
-  const heroPath = (id: string) => {
+  const heroPath = (id: string, oosSet: ReadonlySet<string>) => {
     const vs = byProduct.get(id) ?? [];
-    return (vs.find((v) => v.is_hero && v.images.length) ?? vs.find((v) => v.images.length))?.images[0] ?? null;
+    const inStock = vs.filter((v) => !oosSet.has(v.id.toLowerCase()));
+    return (
+      inStock.find((v) => v.is_hero && v.images.length) ??
+      inStock.find((v) => v.images.length) ??
+      vs.find((v) => v.is_hero && v.images.length) ??
+      vs.find((v) => v.images.length)
+    )?.images[0] ?? null;
   };
-  const urls = await signImagePaths(ids.map(heroPath).filter((p): p is string => !!p));
+  const heroPaths = new Map<string, string | null>();
+  for (const r of page) {
+    const oosSet = new Set(outOfStockVariantIds({ out_of_stock_variants: r.out_of_stock_variants }));
+    heroPaths.set(r.id, heroPath(r.id, oosSet));
+  }
+  const urls = await signImagePaths([...heroPaths.values()].filter((p): p is string => !!p));
 
   const cards: CatalogueCard[] = page.map((r) => {
-    const hero = heroPath(r.id);
+    const vs = byProduct.get(r.id) ?? [];
+    const rawSpecs = { availability: r.availability, out_of_stock_variants: r.out_of_stock_variants };
+    const wholeOut = isOutOfStock(r.availability);
+    const oosSet = new Set(outOfStockVariantIds(rawSpecs));
+    const summary = stockSummary(rawSpecs, vs.map((v) => v.id));
+    const hero = heroPaths.get(r.id) ?? null;
     const card: CatalogueCard = {
       id: r.id,
       sku_code: r.sku_code as string,
@@ -287,10 +303,15 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
       brand: r.brand as Brand,
       sub_brand: (r.sub_brand as string | null) ?? null,
       heroUrl: hero ? urls[hero] ?? null : null,
-      swatches: (byProduct.get(r.id) ?? []).map((v) => ({ name: v.color_name, hex: v.color_hex })),
+      swatches: vs.map((v) => ({
+        name: v.color_name,
+        hex: v.color_hex,
+        ...(wholeOut || oosSet.has(v.id.toLowerCase()) ? { outOfStock: true } : {}),
+      })),
     };
     if (viewer.priced && viewer.priceMode) card.price = toPrice(r, viewer.priceMode);
     if (typeof r.availability === 'string' && r.availability) card.availability = r.availability;
+    if (summary !== 'in_stock') card.stockState = summary;
     const recency = recencyLabel(r.created_at as string, r.updated_at as string);
     if (recency) card.recency = recency;
     // Everyone but the owner: Home's new arrivals, the grid and "Show more" all come through here.
@@ -360,7 +381,12 @@ export async function getCompareProducts(viewer: Viewer, rawIds: string[]): Prom
       pieces_per_set: Number(r.pieces_per_set ?? 1),
       heroUrl: hero ? (urls[hero] ?? null) : null,
       swatches: (variantsByProduct.get(r.id) ?? []).map((v) => ({ name: v.color_name, hex: v.color_hex })),
-      specs: Object.fromEntries(Object.entries((r.specs as Record<string, unknown>) ?? {}).map(([k, v]) => [k, String(v ?? '')]).filter(([, v]) => v)),
+      specs: Object.fromEntries(
+        Object.entries((r.specs as Record<string, unknown>) ?? {})
+          .filter(([k]) => !INTERNAL_SPEC_KEYS.has(k))
+          .map(([k, v]) => [k, String(v ?? '')])
+          .filter(([, v]) => v),
+      ),
       // the texts themselves stay here: the compare screen only needs to know whether there are real details (QA P1-11)
       detailed: hasDetailedSpecs(r.specs as Record<string, unknown> | null, r.description, r.manufacturer_info),
     };
@@ -421,6 +447,8 @@ export async function getProductDetail(viewer: Viewer, productId: string): Promi
   );
   const urls = await signImagePaths(variants.flatMap((v) => v.images));
 
+  const rawSpecs = (r.specs as Record<string, unknown>) ?? {};
+  const oosIds = outOfStockVariantIds(rawSpecs);
   const detail: ProductDetail = {
     id: r.id as string,
     sku_code: r.sku_code as string,
@@ -429,10 +457,16 @@ export async function getProductDetail(viewer: Viewer, productId: string): Promi
     sub_brand: (r.sub_brand as string | null) ?? null,
     categories: (r.categories as string[]) ?? [],
     description: (r.description as string | null) ?? null,
-    specs: Object.fromEntries(Object.entries((r.specs as Record<string, unknown>) ?? {}).map(([k, v]) => [k, String(v ?? '')]).filter(([, v]) => v)),
+    specs: Object.fromEntries(
+      Object.entries(rawSpecs)
+        .filter(([k]) => !INTERNAL_SPEC_KEYS.has(k))
+        .map(([k, v]) => [k, String(v ?? '')])
+        .filter(([, v]) => v),
+    ),
     manufacturer_info: (r.manufacturer_info as string | null) ?? null,
     pieces_per_set: Number(r.pieces_per_set ?? 1),
     is_active: Boolean(r.is_active),
+    ...(oosIds.length ? { outOfStockVariantIds: oosIds } : {}),
     variants: variants.map((v) => {
       const out: DetailVariant = {
         id: v.id as string,

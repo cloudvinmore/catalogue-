@@ -3017,3 +3017,91 @@ end $$;
 revoke all on function public.staff_card_scan_summary() from public, anon;
 grant execute on function public.staff_card_scan_summary() to authenticated;
 -- <<< 054:access
+
+-- >>> 055:access
+-- ---------------------------------------------------------------------
+-- 7. Dealer catalogue views: exact 043 column lists (18 / 11) in the same order + dealer_orgs access rules
+-- ---------------------------------------------------------------------
+create or replace view public.dealer_products with (security_invoker = false, security_barrier = true) as
+  select p.id, p.sku_code, p.name, p.brand, p.sub_brand, p.categories, p.description,
+         p.specs, p.manufacturer_info, p.pieces_per_set, p.tags, p.is_active,
+         p.created_at, p.updated_at, p.search_text,
+         (case r.policy
+           when 'SRP'    then p.mrp_price
+           when 'MRP'    then p.mrp_price
+           when 'DP'     then p.dp_price
+           when 'MARKUP' then round(p.dp_price * r.factor, 2)
+         end)::numeric(12,2) as price,
+         case r.policy when 'SRP' then 'SRP' when 'MRP' then 'MRP' when 'DP' then 'DP' when 'MARKUP' then 'Price' end as price_label,
+         case r.policy when 'SRP' then true when 'MRP' then true when 'DP' then false when 'MARKUP' then false end as gst_included
+    from app.dealer_price_rule() r
+    join public.dealer_orgs o on o.id = r.org_id
+    join public.products p on p.brand = any(r.brands)
+    left join public.dealer_catalogue_rules c on c.dealer_org_id = r.org_id and c.product_id = p.id
+   where p.is_active and p.publish_status::text = 'PUBLISHED' and coalesce(c.is_visible, true)
+     and app.dealer_product_in_scope(p.id, p.categories, p.mrp_price, p.dp_price,
+           o.allowed_categories, o.product_filter_mode, o.hidden_product_ids, o.allowed_product_ids,
+           o.min_price, o.max_price, o.price_filter_basis)
+     and (not exists (select 1 from public.product_variants v0 where v0.product_id = p.id and v0.is_active)
+          or exists (select 1 from public.product_variants v1 where v1.product_id = p.id and v1.is_active
+                       and app.dealer_variant_in_scope(v1.id, v1.price_delta, p.mrp_price, p.dp_price,
+                             o.hidden_variant_ids, o.min_price, o.max_price, o.price_filter_basis)));
+
+create or replace view public.dealer_variants with (security_invoker = false, security_barrier = true) as
+  select v.id, v.product_id, v.variant_sku, v.color_name, v.color_hex, v.images, v.is_hero, v.is_active,
+         (case r.policy
+           when 'SRP'    then p.mrp_price + v.price_delta
+           when 'MRP'    then p.mrp_price + v.price_delta
+           when 'DP'     then p.dp_price + v.price_delta
+           when 'MARKUP' then round((p.dp_price + v.price_delta) * r.factor, 2)
+         end)::numeric(12,2) as price,
+         case r.policy when 'SRP' then 'SRP' when 'MRP' then 'MRP' when 'DP' then 'DP' when 'MARKUP' then 'Price' end as price_label,
+         case r.policy when 'SRP' then true when 'MRP' then true when 'DP' then false when 'MARKUP' then false end as gst_included
+    from app.dealer_price_rule() r
+    join public.dealer_orgs o on o.id = r.org_id
+    join public.products p on p.brand = any(r.brands)
+    join public.product_variants v on v.product_id = p.id
+    left join public.dealer_catalogue_rules c on c.dealer_org_id = r.org_id and c.product_id = p.id
+   where v.is_active and p.is_active and p.publish_status::text = 'PUBLISHED' and coalesce(c.is_visible, true)
+     and app.dealer_product_in_scope(p.id, p.categories, p.mrp_price, p.dp_price,
+           o.allowed_categories, o.product_filter_mode, o.hidden_product_ids, o.allowed_product_ids,
+           o.min_price, o.max_price, o.price_filter_basis)
+     and app.dealer_variant_in_scope(v.id, v.price_delta, p.mrp_price, p.dp_price,
+           o.hidden_variant_ids, o.min_price, o.max_price, o.price_filter_basis);
+
+revoke all on public.dealer_products, public.dealer_variants from public, anon, authenticated;
+grant select on public.dealer_products, public.dealer_variants to authenticated;
+
+-- The only new dealer-callable RPC. Placed after dealer_products so fresh 001 -> 002 installs validate the view cleanly.
+create or replace function public.my_dealer_catalogue_shape() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'stamp', left(md5(o.id::text || ':' || coalesce(o.catalogue_access_updated_at::text, '') || ':' || array_to_string(o.allowed_brands, ',')), 12),
+    'brands', coalesce((select jsonb_agg(distinct d.brand order by d.brand) from public.dealer_products d), '[]'::jsonb))
+    from public.dealer_orgs o
+   where o.id = app.dealer_org_id() and app.session_ok() and app.role()::text in ('dealer_owner','dealer_staff')
+$$;
+
+-- ---------------------------------------------------------------------
+-- 8. Function privileges
+-- ---------------------------------------------------------------------
+-- Pure predicates stay executable for the view's caller (no table access).
+revoke all on function app.catalogue_price_ok(numeric, numeric, numeric) from public, anon;
+grant execute on function app.catalogue_price_ok(numeric, numeric, numeric) to authenticated, service_role;
+revoke all on function app.dealer_product_in_scope(uuid, text[], numeric, numeric, text[], text, uuid[], uuid[], numeric, numeric, text) from public, anon;
+grant execute on function app.dealer_product_in_scope(uuid, text[], numeric, numeric, text[], text, uuid[], uuid[], numeric, numeric, text) to authenticated, service_role;
+revoke all on function app.dealer_variant_in_scope(uuid, numeric, numeric, numeric, uuid[], numeric, numeric, text) from public, anon;
+grant execute on function app.dealer_variant_in_scope(uuid, numeric, numeric, numeric, uuid[], numeric, numeric, text) to authenticated, service_role;
+-- Count reads prices (never callable by signed-in users: a direct call would be a DP oracle).
+revoke all on function app.catalogue_access_count(public.brand_pool[], text[], text, uuid[], uuid[], uuid[], numeric, numeric, text) from public, anon, authenticated;
+revoke all on function app.dealer_complaint_product_name() from public, anon, authenticated;
+
+revoke all on function public.admin_set_dealer_catalogue_access(uuid, jsonb) from public, anon;
+grant execute on function public.admin_set_dealer_catalogue_access(uuid, jsonb) to authenticated;
+revoke all on function public.admin_dealer_catalogue_index() from public, anon;
+grant execute on function public.admin_dealer_catalogue_index() to authenticated;
+revoke all on function public.admin_list_dealers() from public, anon;
+grant execute on function public.admin_list_dealers() to authenticated;
+revoke all on function public.my_dealer_catalogue_shape() from public, anon;
+grant execute on function public.my_dealer_catalogue_shape() to authenticated;
+-- <<< 055:access

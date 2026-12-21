@@ -10,6 +10,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/form';
 import { dealerCategories, dealerListing, listDealerCatalogue } from '@/lib/dealer/catalogue';
+import { dealerVisibleIds } from './actions';
 import { DEALER_BRANDS } from '@/lib/dealer/shared';
 import { getDealerViewer } from '@/lib/dealer/viewer';
 import { DEALER_MAX_FIRST, DEALER_PAGE, firstBatchSize } from '@/lib/load-more';
@@ -24,7 +25,7 @@ type Params = { brand?: string; q?: string; cat?: string; n?: string };
 export default async function DealerCataloguePage({ searchParams }: { searchParams: Promise<Params> }) {
   const [params, viewer] = await Promise.all([searchParams, getDealerViewer()]);
   if (!viewer) return null;
-  const brands = DEALER_BRANDS.filter((b) => viewer.context.org.allowed_brands.includes(b.value));
+  const brands = DEALER_BRANDS.filter((b) => viewer.visibleBrands.includes(b.value));
   const { brand, q, category: cat, scope } = dealerListing(viewer, { brand: params.brand, q: params.q, category: params.cat });
   // `?n=` is what an earlier "Show more" reached: a reload draws that far.
   const limit = firstBatchSize(params.n, DEALER_PAGE, DEALER_MAX_FIRST);
@@ -100,6 +101,7 @@ export default async function DealerCataloguePage({ searchParams }: { searchPara
           brands={brands.map((b) => b.value).filter((b) => !brand || b === brand)}
           photos={Object.fromEntries(cards.flatMap((c) => (c.heroUrl ? [[c.id, c.heroUrl]] : [])))}
           refs={Object.fromEntries(cards.map((c) => [c.id, c.ref]))}
+          verify={dealerVisibleIds}
         />
       ) : null}
 
