@@ -46,7 +46,14 @@ export function BrandSwitcher({ items, current }: { items: BrandSwitcherItem[]; 
             >
               {on ? <m.span layoutId="brand-switcher-pill" transition={GLIDE} className="absolute inset-0 -z-10 rounded-full bg-primary shadow-sm" aria-hidden /> : null}
               {/* the official wordmark takes the pill's text colour: ink at rest, white under the gliding fill */}
-              {hasWordmark(v.view) ? <BrandWordmark brand={v.view} height={v.view === 'WESTLA' ? '11px' : '13px'} /> : v.label}
+              {hasWordmark(v.view) ? (
+                <BrandWordmark brand={v.view} height={v.view === 'WESTLA' ? '11px' : '13px'} />
+              ) : v.view === 'GENERAL' ? (
+                // General: its own display face. All brands: the Cormorant title face of "Catalogue". Sized up, both faces run small at 13px.
+                <span className="face-general text-[15px] leading-none font-bold md:text-base">{v.label}</span>
+              ) : (
+                <span className="font-display text-base leading-none font-semibold md:text-[17px]">{v.label}</span>
+              )}
             </Link>
           );
         })}

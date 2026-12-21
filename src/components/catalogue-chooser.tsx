@@ -125,7 +125,7 @@ export function CatalogueChooser({
                     {p.logo && hasWordmark(p.view) ? (
                       <BrandWordmark brand={p.view} className={cn('max-w-full self-start text-on-scrim drop-shadow-md', p.logo.size)} />
                     ) : (
-                      <span className="font-display text-[clamp(1.5rem,7.4vw,2rem)] leading-[0.95] font-semibold tracking-[-0.01em] text-on-scrim sm:text-[48px] lg:text-[64px]">{brand.name}</span>
+                      <span className="face-general text-[clamp(1.5rem,7.4vw,2rem)] leading-[0.95] font-bold tracking-[-0.01em] text-on-scrim sm:text-[48px] lg:text-[64px]">{brand.name}</span>
                     )}
                     {brand.tagline ? <span className="max-w-xs text-xs text-pretty text-on-scrim/85 sm:text-[15px]">{brand.tagline}</span> : null}
                   </span>

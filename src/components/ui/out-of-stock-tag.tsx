@@ -20,7 +20,7 @@ export function OutOfStockTag({
   return (
     <span
       className={cn(
-        'font-display inline-flex items-center border-y border-ink/30 py-0.5 text-[11px] leading-none font-bold tracking-[0.16em] whitespace-nowrap text-ink uppercase',
+        'face-editorial inline-flex items-center border-y border-ink/30 py-0.5 text-[11px] leading-none font-bold tracking-[0.16em] whitespace-nowrap text-ink uppercase',
         blurred && 'backdrop-blur-md',
         className,
       )}
@@ -31,9 +31,9 @@ export function OutOfStockTag({
 }
 
 /**
- * Dead-center placard inside the full-frame out-of-stock veil (`OutOfStockCardOverlay`). Set in the display face (Cormorant
- * Garamond, bold, tracked capitals) on an ivory `--surface` placard (`.oos-placard`) with crimson `--danger` rules above and below;
- * the lettering is `--danger` mixed into `--ink` (about 11:1 on the placard) in every palette, and the placard stands clear of the dark veil. `compact` (catalogue tiles) scales its type with the tile's width
+ * Dead-center placard inside the full-frame out-of-stock veil (`OutOfStockCardOverlay`). Set in Cormorant Garamond (`face-editorial`,
+ * pinned: it never follows the VESLA / Wonderwud display faces), bold, tracked capitals on an ivory `--surface` placard (`.oos-placard`) with crimson `--danger` rules above and below;
+ * the lettering is `--danger` mixed into `--ink` (about 11:1 on the placard) in every palette, and the placard stands clear of the dark veil. A thick deep-crimson shadow (`.oos-placard`, globals.css) wraps all four sides. `compact` (catalogue tiles) scales its type with the tile's width
  * (`cqw` of the overlay, which is a size container), so `OUT OF STOCK` never wraps or meets a corner on a 2-up 375px phone.
  * No dot, no pill. The placard settles in only inside an `.oos-settle` parent, and never under reduced motion.
  */
@@ -53,7 +53,7 @@ export function OutOfStockCenterBadge({
     // Ivory museum placard: crimson rules above and below, deep crimson-ink Cormorant capitals. No pill, no dot.
     <span
       className={cn(
-        'oos-placard font-display inline-flex max-w-full items-center justify-center leading-none font-bold whitespace-nowrap uppercase',
+        'oos-placard face-editorial inline-flex max-w-full items-center justify-center leading-none font-bold whitespace-nowrap uppercase',
         compact
           ? 'px-[clamp(0.25rem,3cqw,0.625rem)] py-[clamp(0.3125rem,3cqw,0.5rem)] text-[length:clamp(11px,7.4cqw,14px)] tracking-[0.12em]'
           : gallery

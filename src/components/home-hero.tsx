@@ -73,7 +73,7 @@ export function HomeHero({ view, slides, delayMs = 4500, headroom = 0, ...text }
               translate="no"
               className={cn(
                 'leading-[0.95] break-words',
-                wordmark ? 'font-wordmark text-[34px] md:text-[54px] xl:text-[72px]' : 'font-display font-semibold',
+                wordmark ? 'font-wordmark text-[34px] md:text-[54px] xl:text-[72px]' : view === 'GENERAL' ? 'face-general font-bold' : 'font-display font-semibold',
                 !wordmark && (text.title ? 'text-[34px] md:text-[56px] xl:text-[72px]' : 'text-[52px] md:text-[76px] xl:text-[104px]'),
               )}
             >

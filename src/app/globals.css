@@ -74,6 +74,11 @@
   --danger: #9b3a33;
   --shadow-tint: #2a2118;
   --highlight: rgb(255 255 255 / 0.85);
+  /* Display faces (2026-12-21). Default / All brands / Home greetings = Cormorant Garamond, the "Catalogue" title face. Restated here so a
+     default scope nested in a branded page (the catalogue chooser cards) resets to it. General's own face is `.face-general` below. */
+  --font-display: var(--font-cormorant), 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --font-editorial: var(--font-cormorant), 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --font-brand-general: var(--font-bodoni), 'Bodoni 72', Didot, 'Times New Roman', serif;
 }
 
 /* VESLA, Terracotta and Porcelain (light) */
@@ -98,6 +103,8 @@
   /* Warm umber shadows and a porcelain glaze edge. */
   --shadow-tint: #3a1d13;
   --highlight: rgb(255 251 247 / 0.8);
+  /* VESLA, Vividly Modern: Jost, a geometric architectural sans (500 titles, 700 headings). */
+  --font-display: var(--font-jost), 'Century Gothic', 'Avenir Next', ui-sans-serif, system-ui, sans-serif;
 }
 
 /* Wonderwud, Linen, Deep Forest and Brushed Brass (light) */
@@ -122,6 +129,19 @@
   /* Forest umber shadows and a linen edge. */
   --shadow-tint: #13241b;
   --highlight: rgb(255 253 245 / 0.8);
+  /* Wonderwud, natural character: Fraunces, a soft warm serif with a hand-cut feel (500 titles, 700 headings). */
+  --font-display: var(--font-fraunces), Georgia, 'Times New Roman', serif;
+}
+
+/* Fixed faces that never follow a brand theme. `.face-editorial` = Cormorant Garamond (the out-of-stock placard keeps it in every palette);
+   `.face-general` = General's own display face (Bodoni Moda): its catalogue title, switcher label, chooser portal, hero panel and tile mark.
+   Unlayered on purpose, so they win over the `font-display` utility wherever both are present. Weight stays with the utility. */
+.face-editorial {
+  font-family: var(--font-editorial);
+}
+.face-general {
+  font-family: var(--font-brand-general);
+  font-variant-numeric: lining-nums;
 }
 
 /* Smooth palette change when the brand pool switches. Time is cut to ~0 by the reduced-motion rule below. */
@@ -165,6 +185,12 @@ html,
   --ease-out: var(--ease-arch);
 }
 
+/* Not `inline`: the `font-display` utility must read `var(--font-display)` at the element, so a brand theme can swap the display face
+   (`[data-brand-theme='vesla']` = Jost, `'wonderwud'` = Fraunces, below). Everything else keeps Cormorant Garamond. */
+@theme {
+  --font-display: var(--font-cormorant), 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+}
+
 @theme inline {
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
@@ -204,7 +230,6 @@ html,
   --radius-panel: 20px;
   --radius-gallery: 28px;
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-cormorant), 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
   /* Palette-matched depth, mixed from --shadow-tint (never --ink): contact for resting surfaces, lift for raised cards,
      float for menus, sheets, the dock and the toast (float also carries the specular top edge). */
   --shadow-sm: 0 1px 1px color-mix(in srgb, var(--shadow-tint) 5%, transparent), 0 2px 6px -2px color-mix(in srgb, var(--shadow-tint) 9%, transparent);
@@ -1390,10 +1415,15 @@ html[data-nav='done'] .nav-progress {
   border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
   border-block: 2px solid var(--danger);
   border-radius: calc(var(--radius-tag) - 4px);
+  /* Full-perimeter deep-crimson shadow (2026-12-21): --danger deepened with --ink, wrapped evenly round all four sides. A 1px crimson
+     line hugs the edge, a 3px-spread glow and a wider soft bloom (both zero-offset, so left = right = top = bottom) carry the colour, and a
+     low, tight drop grounds it on the veil. The reach is about 22px, inside the margin a compact placard keeps on a 2-up 375px tile. */
   box-shadow:
     inset 0 1px 0 var(--highlight),
-    0 1px 2px color-mix(in srgb, var(--shadow-tint) 40%, transparent),
-    0 10px 26px -8px color-mix(in srgb, var(--shadow-tint) 55%, transparent);
+    0 0 0 1px color-mix(in srgb, var(--danger) 70%, var(--ink)),
+    0 0 8px 3px color-mix(in srgb, var(--danger) 68%, var(--ink)),
+    0 0 18px 4px color-mix(in srgb, var(--danger) 52%, var(--ink)),
+    0 5px 14px 0 color-mix(in srgb, var(--danger) 42%, var(--ink));
 }
 /* Product page gallery (2026-12-21): no blur, only a very light scrim so the furniture stays recognisable; the placard
    (`oos-placard`) carries its own ivory surface. */
@@ -1406,22 +1436,61 @@ html[data-nav='done'] .nav-progress {
 }
 
 
-/* Brand mark on a whole-product out-of-stock tile (dark veil): on-scrim colour with a soft scrim-tinted shadow. */
-.brand-mark-photo {
-  filter: drop-shadow(0 1px 1.5px color-mix(in srgb, var(--scrim) 60%, transparent))
-    drop-shadow(0 0 7px color-mix(in srgb, var(--scrim) 38%, transparent));
+/* Tile brand mark shading (2026-12-21, richer pass). The mark itself stays fill-free (no box, border, pill or blur). Two seamless layers sit
+   behind it so VESLA, Wonderwud and General hold up over white, grey, warm wood, colourful and dark photos:
+   1. a multi-layer halo on the glyphs (`drop-shadow` / `text-shadow`, tight to wide) in the palette's own --surface (ink marks) or --scrim
+      (on-scrim marks, whole-product out-of-stock tiles);
+   2. `.brand-mark-feather::before`, a whisper-soft radial feather behind the top-left corner that fades to nothing before its edge, so
+      there is no visible shape. It is part of the (absolute, z-20) mark's own stacking context, never over the heart, ref tag or forensic mark
+      (all pointer-events none, and the feather ends well short of the right-hand controls). */
+.brand-mark-feather::before {
+  content: '';
+  position: absolute;
+  inset: -12px -18px -12px -14px;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at 42% 50%,
+    color-mix(in srgb, var(--surface) 64%, transparent) 0%,
+    color-mix(in srgb, var(--surface) 34%, transparent) 46%,
+    transparent 76%
+  );
 }
-/* Default tile mark: deep --ink with a faint --surface halo, so a dark piece in the corner still separates without a box. */
+.brand-mark-feather-scrim::before {
+  background: radial-gradient(
+    ellipse at 42% 50%,
+    color-mix(in srgb, var(--scrim) 58%, transparent) 0%,
+    color-mix(in srgb, var(--scrim) 30%, transparent) 46%,
+    transparent 76%
+  );
+}
+/* Mark on a whole-product out-of-stock tile (dark veil): on-scrim colour, four dark layers. */
+.brand-mark-photo {
+  filter: drop-shadow(0 0 1px color-mix(in srgb, var(--scrim) 85%, transparent))
+    drop-shadow(0 1px 3px color-mix(in srgb, var(--scrim) 70%, transparent))
+    drop-shadow(0 2px 9px color-mix(in srgb, var(--scrim) 55%, transparent))
+    drop-shadow(0 0 18px color-mix(in srgb, var(--scrim) 40%, transparent));
+}
+/* Default tile mark: deep --ink under four light layers of --surface. */
 .brand-mark-ink {
-  filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--surface) 75%, transparent));
+  filter: drop-shadow(0 0 1px color-mix(in srgb, var(--surface) 95%, transparent))
+    drop-shadow(0 1px 3px color-mix(in srgb, var(--surface) 85%, transparent))
+    drop-shadow(0 1px 9px color-mix(in srgb, var(--surface) 70%, transparent))
+    drop-shadow(0 0 18px color-mix(in srgb, var(--surface) 55%, transparent));
 }
 .brand-mark-ink-text {
-  text-shadow: 0 1px 2px color-mix(in srgb, var(--surface) 75%, transparent);
+  text-shadow:
+    0 0 1px color-mix(in srgb, var(--surface) 95%, transparent),
+    0 1px 3px color-mix(in srgb, var(--surface) 85%, transparent),
+    0 1px 9px color-mix(in srgb, var(--surface) 70%, transparent),
+    0 0 18px color-mix(in srgb, var(--surface) 55%, transparent);
 }
 .brand-mark-photo-text {
   text-shadow:
-    0 1px 1.5px color-mix(in srgb, var(--scrim) 60%, transparent),
-    0 0 7px color-mix(in srgb, var(--scrim) 38%, transparent);
+    0 0 1px color-mix(in srgb, var(--scrim) 85%, transparent),
+    0 1px 3px color-mix(in srgb, var(--scrim) 70%, transparent),
+    0 2px 9px color-mix(in srgb, var(--scrim) 55%, transparent),
+    0 0 18px color-mix(in srgb, var(--scrim) 40%, transparent);
 }
 
 /* Out-of-stock colour swatch ring (2026-12-21, steady pass): a tight deep-crimson ring (--danger deepened with --ink) hugging the

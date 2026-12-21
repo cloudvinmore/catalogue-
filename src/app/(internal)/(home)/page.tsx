@@ -238,7 +238,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <div className="flex min-w-0 items-center gap-3">
           <Avatar name={profile.full_name} src={profile.avatarUrl} className="size-11" />
           <div className="min-w-0">
-            <h1 className="text-base font-semibold text-ink sm:text-lg">
+            <h1 className="font-display text-2xl leading-tight font-medium tracking-[-0.01em] text-balance text-ink sm:text-[28px]">
               {greeting()}, {first}
             </h1>
             <p className="text-xs text-muted">{roleSubtitle}</p>
@@ -323,7 +323,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <div className="flex min-w-0 items-center gap-3">
           <Avatar name={profile.full_name} src={profile.avatarUrl} className="size-11" />
           <div className="min-w-0">
-            <p className="text-base font-semibold text-ink sm:text-lg">
+            <p className="font-display text-2xl leading-tight font-medium tracking-[-0.01em] text-balance text-ink sm:text-[28px]">
               {greeting()}, {first}
             </p>
             <p className="text-xs text-muted">{roleSubtitle}</p>

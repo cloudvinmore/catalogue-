@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
-import { Cinzel, Cormorant_Garamond, Plus_Jakarta_Sans } from 'next/font/google';
+import { Bodoni_Moda, Cinzel, Cormorant_Garamond, Fraunces, Jost, Plus_Jakarta_Sans } from 'next/font/google';
 import { MotionProvider } from '@/components/motion/motion-provider';
 import { ServiceWorkerRegister } from '@/components/service-worker-register';
 import './globals.css';
@@ -11,6 +11,16 @@ const sans = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-jakarta',
 const serif = Cormorant_Garamond({ subsets: ['latin'], weight: ['500', '600', '700'], variable: '--font-cormorant', display: 'swap' });
 /** The INDFURN wordmark and nothing else (`.font-wordmark` in globals.css). Roman inscriptional capitals, self-hosted. */
 const wordmark = Cinzel({ subsets: ['latin'], weight: ['600', '700'], variable: '--font-wordmark', display: 'swap' });
+/**
+ * Brand display faces (2026-12-21), two weights each (500 titles, 700 bold headings), Latin only, bound to semantic variables in globals.css:
+ * VESLA (Vividly Modern) = Jost, a geometric architectural sans, set as `--font-display` inside `[data-brand-theme='vesla']`;
+ * Wonderwud (natural character) = Fraunces, a soft warm serif, set the same way inside `[data-brand-theme='wonderwud']`;
+ * General = Bodoni Moda, a sculptural high-contrast serif, used through `.face-general` (General has no theme of its own).
+ * All brands, Home greetings and every other screen keep Cormorant Garamond (`--font-display`).
+ */
+const faceVesla = Jost({ subsets: ['latin'], weight: ['500', '700'], variable: '--font-jost', display: 'swap', preload: false });
+const faceWonderwud = Fraunces({ subsets: ['latin'], weight: ['500', '700'], variable: '--font-fraunces', display: 'swap', preload: false });
+const faceGeneral = Bodoni_Moda({ subsets: ['latin'], weight: ['500', '700'], variable: '--font-bodoni', display: 'swap', preload: false });
 
 /**
  * Staff app identity: manifest (src/app/manifest.webmanifest/route.ts), icons and the iOS home-screen title. /owner/login replaces all four with the
@@ -53,7 +63,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const publicCard = await isPublicCard();
   const nonce = (await headers()).get('x-nonce') ?? undefined; // set by the middleware's Content-Security-Policy
   return (
-    <html lang="en-IN" className={`${sans.variable} ${serif.variable} ${wordmark.variable}`} suppressHydrationWarning>
+    <html lang="en-IN" className={`${sans.variable} ${serif.variable} ${wordmark.variable} ${faceVesla.variable} ${faceWonderwud.variable} ${faceGeneral.variable}`} suppressHydrationWarning>
       <head>
         {publicCard ? null : <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: INSTALL_INIT }} />}
       </head>

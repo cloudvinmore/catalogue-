@@ -71,7 +71,7 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
       <div className="flex min-w-0 items-center gap-3">
         <Avatar name={profile.full_name} src={profile.avatarUrl} className="size-11" />
         <div className="min-w-0">
-          <h1 className="text-base font-semibold text-balance text-ink sm:text-lg">
+          <h1 className="font-display text-2xl leading-tight font-medium tracking-[-0.01em] text-balance text-ink sm:text-[28px]">
             {greeting()}, {profile.full_name.split(/\s+/)[0]}
           </h1>
           <p className="text-xs text-muted">{profile.designation ?? (opsFunctions(profile.role, profile.department, profile.permissions)[0] === 'Driver' ? 'Driver' : 'INDFURN Team')}</p>

@@ -32,17 +32,22 @@ const BRAND_TINT: Record<Brand, string> = {
 
 /**
  * Brand mark over a catalogue tile photo (2026-12-21): the official wordmark drawn directly on the photo in deep `--ink`
- * (most photos are pale), with NO fill, border, blur or dot, only a faint light halo (`.brand-mark-ink`, globals.css) so a dark
- * corner still separates. On a whole-product out-of-stock tile (dark blur veil) pass `onScrim`: `--on-scrim` with the dark shadow.
- * General has no artwork: plain text, same rule. Place it `absolute top-3 left-3 z-20`. Other surfaces keep `BrandBadge`.
+ * (most photos are pale), with NO fill, border, blur or dot, only a soft light halo (`.brand-mark-ink`, globals.css). On a whole-product out-of-stock tile (dark blur veil) pass `onScrim`: `--on-scrim` with the dark shadow.
+ * General has no artwork: text in its own display face (`face-general`), same rule. Shading (2026-12-21): four-layer halo on the glyphs
+ * plus a seamless radial feather behind the corner (`.brand-mark-feather`, globals.css), so it holds over white, grey, wood, colourful and
+ * dark photos alike. Place it `absolute top-3 left-3 z-20`. Other surfaces keep `BrandBadge`.
  */
 export function BrandMark({ brand, className, onScrim = false }: { brand: Brand; className?: string; onScrim?: boolean }) {
   return (
-    <span translate="no" className={cn('pointer-events-none inline-flex items-center', onScrim ? 'text-on-scrim' : 'text-ink', className)}>
+    <span
+      translate="no"
+      className={cn('brand-mark-feather pointer-events-none inline-flex items-center', onScrim ? 'brand-mark-feather-scrim text-on-scrim' : 'text-ink', className)}
+    >
       {hasWordmark(brand) ? (
         <BrandWordmark brand={brand} height={brand === 'WESTLA' ? '12px' : '14px'} className={onScrim ? 'brand-mark-photo' : 'brand-mark-ink'} />
       ) : (
-        <span className={cn(onScrim ? 'brand-mark-photo-text' : 'brand-mark-ink-text', 'text-[13px] leading-none font-semibold tracking-[0.02em]')}>{formatBrandLabel(brand)}</span>
+        // General has no artwork: its own display face (Bodoni Moda, `face-general`), same halo and feather as the wordmarks.
+        <span className={cn(onScrim ? 'brand-mark-photo-text' : 'brand-mark-ink-text', 'face-general text-[15px] leading-none font-bold tracking-[0.03em]')}>{formatBrandLabel(brand)}</span>
       )}
     </span>
   );

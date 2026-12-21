@@ -61,6 +61,11 @@ export default async function DealerCataloguePage({ searchParams }: { searchPara
               <BrandWordmark brand={brand} decorative className={brand === 'WESTLA' ? 'py-1.5 [--wm-h:28px] md:py-2 md:[--wm-h:40px]' : 'py-1 [--wm-h:34px] md:[--wm-h:48px]'} />
               <span className="sr-only">{DEALER_BRANDS.find((b) => b.value === brand)?.label} catalogue</span>
             </>
+          ) : brand === 'GENERAL' ? (
+            <>
+              <span className="face-general">General</span>
+              <span className="sr-only"> catalogue</span>
+            </>
           ) : (
             'Catalogue'
           )}

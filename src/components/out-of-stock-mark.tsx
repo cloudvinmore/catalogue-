@@ -66,7 +66,7 @@ export function OutOfStockLabel({
   return (
     <span
       className={cn(
-        'font-display inline-flex items-center text-[13px] leading-none font-bold tracking-[0.18em] whitespace-nowrap uppercase',
+        'face-editorial inline-flex items-center text-[13px] leading-none font-bold tracking-[0.18em] whitespace-nowrap uppercase',
         tone === 'scrim' ? 'text-on-scrim' : 'text-ink',
         className,
       )}
@@ -103,7 +103,7 @@ export function OutOfStockNotice({
       role="status"
       className={cn('fade-in border-y border-line py-2.5 text-sm leading-snug text-pretty text-ink-2', className)}
     >
-      <span className="font-display text-[15px] font-bold tracking-[0.04em] text-ink">{title}</span>
+      <span className="face-editorial text-[15px] font-bold tracking-[0.04em] text-ink">{title}</span>
       {note ? <> · {note}</> : null}
     </p>
   );

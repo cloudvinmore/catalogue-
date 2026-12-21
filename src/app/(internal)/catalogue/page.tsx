@@ -110,7 +110,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           {/* One brand on screen: its official wordmark is the title (the heading still reads "VESLA" / "Wonderwud" to screen readers). */}
-          <h1 translate="no" className="page-title">
+          <h1 translate="no" className={cn('page-title', heading === BRAND_VIEW_LABEL.GENERAL && listView === 'GENERAL' && 'face-general')}>
             {heading === BRAND_VIEW_LABEL[listView] && hasWordmark(listView) ? (
               <BrandWordmark brand={listView} className={listView === 'WESTLA' ? 'py-1.5 [--wm-h:28px] md:py-2 md:[--wm-h:40px]' : 'py-1 [--wm-h:34px] md:[--wm-h:48px]'} />
             ) : (
