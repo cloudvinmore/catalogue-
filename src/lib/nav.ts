@@ -1,6 +1,7 @@
 import { can } from '@/lib/auth/roles';
 import { OPS_DUTIES, MEDIA_ACCESS, canAccess, isPickupOnly, canApproveDealers, canManageStaffPhotos, canManageTeam, isDigitalMarketing, isGraphics, isOpsStaff, isShowroomClosed, ownDealersOnly, pendingTabs, type Permission } from '@/lib/auth/permissions';
 import type { SessionProfile } from '@/lib/types';
+import { tempMarketingMediaNav } from '@/lib/temp-marketing-media/access'; // TEMP_MARKETING_MEDIA
 
 export type IconKey = 'home' | 'catalogue' | 'scan' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders' | 'idcard' | 'pending' | 'banners' | 'scoreboard' | 'devices' | 'dealers' | 'complaints' | 'jobs' | 'account';
 
@@ -106,7 +107,7 @@ export function sideExtraNav(profile: NavProfile): NavItem[] {
  */
 export function manageNav(profile: NavProfile): NavItem[] {
   if (profile.role !== 'super_admin') {
-    if (isGraphics(profile)) return [];
+    if (isGraphics(profile)) return tempMarketingMediaNav(profile); // TEMP_MARKETING_MEDIA
     const items: NavItem[] = [];
     if (can(profile, 'manageMedia')) {
       items.push({ href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products'] });

@@ -96,7 +96,13 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           {order.status === 'DRAFT' ? (
             <>
               <EditableLines orderId={order.id} items={order.items} gstInclusive={order.totals.gstInclusive} />
-              <DraftActions orderId={order.id} hasItems={order.items.length > 0} isB2B={b2b} blockedLines={order.items.filter((l) => l.outOfStock).length} />
+              <DraftActions
+                orderId={order.id}
+                hasItems={order.items.length > 0}
+                isB2B={b2b}
+                blockedLines={order.items.filter((l) => l.unavailable).length}
+                outOfStockLines={order.items.filter((l) => !l.unavailable && l.outOfStock).length}
+              />
             </>
           ) : (
             <>

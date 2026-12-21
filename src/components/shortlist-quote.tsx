@@ -50,7 +50,7 @@ export function MakeQuotation({ items, customerName, compact = false }: { items:
         [
           added ? `Added ${added} to the quote.` : '',
           already ? `${already} already on it.` : '',
-          outOfStock ? `${outOfStock} out of stock, left out.` : '',
+          outOfStock ? `${outOfStock} out of stock (advance order).` : '',
           skipped ? `${skipped} could not be ordered today.` : '',
         ]
           .filter(Boolean)

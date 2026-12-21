@@ -52,8 +52,10 @@ export type OrderLine = {
   netUnit: number;
   gstRate: number;
   lineTotal: number;
-  /** Draft lines only: the product is now out of stock or no longer in the catalogue (cannot be quoted). */
+  /** Draft lines only: the product or chosen colour is currently out of stock (advance orders remain allowed). */
   outOfStock?: boolean;
+  /** Draft lines only: the product or colour is inactive, unpublished, or removed from the catalogue (cannot be quoted). */
+  unavailable?: boolean;
 };
 
 export type OrderCustomer = {

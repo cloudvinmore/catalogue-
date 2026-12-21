@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { EnquiryActions } from '@/components/dealer/enquiry-actions';
-import { OUT_OF_STOCK_NOTE_DEALER } from '@/components/out-of-stock-mark';
+import { COLOUR_OUT_OF_STOCK_NOTE_DEALER, OUT_OF_STOCK_NOTE_DEALER } from '@/components/out-of-stock-mark';
 import { DealerWatermark } from '@/components/dealer/watermark';
 import { PageBackLink } from '@/components/page-back-link';
 import { PriceToggle } from '@/components/dealer/price-toggle';
@@ -21,7 +21,7 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
   const phone = salesperson?.phone ?? null;
   // This login's reference for this product: on the photo, on the full-screen photos and, when there is one, beside the price.
   const ref = dealerProductRef(me.code, product.id);
-  // Out of stock: reference only. No cart, quantity, WhatsApp enquiry or photo share (the server refuses the enquiry too).
+  // Out of stock items restock in 2-6 days: enquiries, cart, WhatsApp, and photo sharing stay open.
   const oosIds = product.outOfStockVariantIds ?? [];
   const oosSet = new Set(oosIds.map((id) => id.toLowerCase()));
   const soldOut = stockSummary({ availability: product.specs.availability, out_of_stock_variants: oosIds }, product.variants.map((v) => v.id)) === 'out_of_stock';
@@ -55,6 +55,7 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
         outOfStock={soldOut}
         {...(oosIds.length ? { outOfStockVariantIds: oosIds } : {})}
         outOfStockNote={OUT_OF_STOCK_NOTE_DEALER}
+        colourOutOfStockNote={COLOUR_OUT_OF_STOCK_NOTE_DEALER}
         protectPhotos
         priceNote={viewer.showPrices ? { traceRef: ref, firm: org.firm } : undefined}
         photoTag={<RefTag code={ref} />}
@@ -68,16 +69,14 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
           </>
         }
         actions={
-          soldOut ? null : (
-            <EnquiryActions
-              product={{ id: product.id, sku_code: product.sku_code, name: product.name, variants: product.variants.map((v) => ({ id: v.id, variant_sku: v.variant_sku, color_name: v.color_name, image: v.images[0] ?? null })) }}
-              initialSku={defaultSku}
-              outOfStockVariantIds={oosIds}
-              sender={{ firm: org.firm, name: me.full_name, code: me.code }}
-              salespersonPhone={phone}
-              toOwner={me.role !== 'dealer_owner'}
-            />
-          )
+          <EnquiryActions
+            product={{ id: product.id, sku_code: product.sku_code, name: product.name, variants: product.variants.map((v) => ({ id: v.id, variant_sku: v.variant_sku, color_name: v.color_name, image: v.images[0] ?? null })) }}
+            initialSku={defaultSku}
+            outOfStockVariantIds={oosIds}
+            sender={{ firm: org.firm, name: me.full_name, code: me.code }}
+            salespersonPhone={phone}
+            toOwner={me.role !== 'dealer_owner'}
+          />
         }
       />
 

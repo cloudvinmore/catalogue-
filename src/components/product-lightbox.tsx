@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X, ZoomIn, ZoomOut } from 'lucide-react';
-import { OutOfStockPill } from '@/components/out-of-stock-mark';
+import { OutOfStockCardOverlay } from '@/components/out-of-stock-mark';
 import { cn } from '@/lib/utils';
 
 const TAP_ZOOM = 2.5;
@@ -208,7 +208,6 @@ export function ProductLightbox({
           <p aria-live="polite" className="pl-2 text-sm font-semibold tabular-nums">
             {index + 1} / {images.length}
           </p>
-          {outOfStock ? <OutOfStockPill label={outOfStockLabel} /> : null}
           <div className="flex items-center gap-1">
             <button type="button" aria-label={zoomed ? 'Zoom out' : 'Zoom in'} onClick={() => toggleZoom({ x: 0, y: 0 })} className={control}>
               {zoomed ? <ZoomOut className="size-5" aria-hidden /> : <ZoomIn className="size-5" aria-hidden />}
@@ -219,41 +218,45 @@ export function ProductLightbox({
           </div>
         </div>
 
-        <div
-          ref={track}
-          tabIndex={-1}
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            const i = clamp(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)), 0, images.length - 1);
-            if (i === indexRef.current) return;
-            apply(REST);
-            indexRef.current = i;
-            setIndex(i);
-          }}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={(e) => endPointer(e, false)}
-          onPointerCancel={(e) => endPointer(e, true)}
-          className={cn(
-            'flex min-h-0 flex-1 overscroll-contain select-none no-scrollbar focus:outline-none',
-            zoomed ? 'cursor-grab touch-none overflow-hidden' : 'snap-x snap-mandatory touch-pan-x overflow-x-auto overflow-y-hidden',
-          )}
-        >
-          {images.map((src, i) => (
-            <div key={src} className="size-full shrink-0 snap-center snap-always overflow-hidden">
-              <img
-                ref={(el) => {
-                  photos.current[i] = el;
-                }}
-                src={src}
-                alt={`${alt}, photo ${i + 1} of ${images.length}`}
-                loading={Math.abs(i - start) <= 1 ? 'eager' : 'lazy'}
-                decoding="async"
-                draggable={false}
-                className="size-full object-contain will-change-transform"
-              />
-            </div>
-          ))}
+        <div className="relative min-h-0 flex-1">
+          <div
+            ref={track}
+            tabIndex={-1}
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              const i = clamp(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)), 0, images.length - 1);
+              if (i === indexRef.current) return;
+              apply(REST);
+              indexRef.current = i;
+              setIndex(i);
+            }}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={(e) => endPointer(e, false)}
+            onPointerCancel={(e) => endPointer(e, true)}
+            className={cn(
+              'flex size-full overscroll-contain select-none no-scrollbar focus:outline-none',
+              zoomed ? 'cursor-grab touch-none overflow-hidden' : 'snap-x snap-mandatory touch-pan-x overflow-x-auto overflow-y-hidden',
+            )}
+          >
+            {images.map((src, i) => (
+              <div key={src} className="size-full shrink-0 snap-center snap-always overflow-hidden">
+                <img
+                  ref={(el) => {
+                    photos.current[i] = el;
+                  }}
+                  src={src}
+                  alt={`${alt}, photo ${i + 1} of ${images.length}`}
+                  loading={Math.abs(i - start) <= 1 ? 'eager' : 'lazy'}
+                  decoding="async"
+                  draggable={false}
+                  className="size-full object-contain will-change-transform"
+                />
+              </div>
+            ))}
+          </div>
+          {/* Dead-center veil + plaque over the photo stage only; pointer-events-none preserves pinch-zoom, pan, and swipe. */}
+          {outOfStock ? <OutOfStockCardOverlay label={outOfStockLabel} size="default" decorative /> : null}
         </div>
 
         {images.length > 1 ? (
@@ -278,7 +281,7 @@ export function ProductLightbox({
           </div>
         ) : null}
       </div>
-      {overlay ? <div className="pointer-events-none absolute inset-0 z-10">{overlay}</div> : null}
+      {overlay ? <div className="pointer-events-none absolute inset-0 z-20">{overlay}</div> : null}
     </dialog>
   );
 }

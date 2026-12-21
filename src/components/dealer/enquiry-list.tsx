@@ -152,35 +152,16 @@ export function EnquiryList({ sender, isOwner }: Props) {
 
   const models = new Set(lines.map((l) => l.productId)).size;
   const pieces = cartPieces(lines);
-  // Products or colours no longer available or now out of stock stay visible (flagged, with Remove) until removed.
+  // Only unavailable (discontinued / out-of-scope) items block sending. Out-of-stock active items stay enabled for advance enquiries.
   const unavailable = lines.filter((l) => details[lineKey(l)]?.unavailable);
   const soldOut = lines.filter((l) => !details[lineKey(l)]?.unavailable && details[lineKey(l)]?.outOfStock);
-  const flagged = lines.filter((l) => details[lineKey(l)]?.unavailable || details[lineKey(l)]?.outOfStock);
-  const blocked = flagged.length > 0;
+  const blocked = unavailable.length > 0;
   const bannerText =
-    unavailable.length > 0 && soldOut.length > 0
-      ? 'Remove items that are no longer available or are out of stock to send your enquiry.'
-      : unavailable.length > 0
-        ? unavailable.length === 1
-          ? '1 item in your cart is no longer available. Remove it to send your enquiry.'
-          : `${unavailable.length} items in your cart are no longer available. Remove them to send your enquiry.`
-        : soldOut.length === 1
-          ? '1 item in your cart is now out of stock. Remove it to send your enquiry.'
-          : `${soldOut.length} items in your cart are now out of stock. Remove them to send your enquiry.`;
-  const removeBannerLabel =
-    unavailable.length > 0 && soldOut.length > 0
-      ? `Remove flagged ${flagged.length === 1 ? 'item' : 'items'}`
-      : unavailable.length > 0
-        ? `Remove unavailable ${unavailable.length === 1 ? 'item' : 'items'}`
-        : `Remove out-of-stock ${soldOut.length === 1 ? 'item' : 'items'}`;
-  const blockedStatus =
-    unavailable.length > 0 && soldOut.length > 0
-      ? 'Remove the flagged items to send your cart'
-      : unavailable.length > 0
-        ? unavailable.length === 1
-          ? 'Remove the unavailable item to send your cart'
-          : 'Remove the unavailable items to send your cart'
-        : 'Remove the out-of-stock items to send your cart';
+    unavailable.length === 1
+      ? '1 item in your cart is no longer available. Remove it to send your enquiry.'
+      : `${unavailable.length} items in your cart are no longer available. Remove them to send your enquiry.`;
+  const removeBannerLabel = `Remove unavailable ${unavailable.length === 1 ? 'item' : 'items'}`;
+  const blockedStatus = unavailable.length === 1 ? 'Remove the unavailable item to send your cart' : 'Remove the unavailable items to send your cart';
 
   return (
     <div className="flex flex-col gap-4">
@@ -234,24 +215,32 @@ export function EnquiryList({ sender, isOwner }: Props) {
         </EmptyState>
       ) : (
         <>
-          {/* Products or colours no longer available or out of stock: say so once above the rows, with one tap to clear them. */}
+          {/* Products or colours no longer in this catalogue: block send until removed. */}
           {blocked ? (
             <div role="alert" className="fade-in flex flex-wrap items-center gap-3 rounded-card border border-line bg-tint/70 px-4 py-3 text-ink-2">
-              <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', soldOut.length > 0 ? 'bg-gold' : 'bg-muted')} />
+              <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-muted" />
               <p className="min-w-0 flex-1 basis-56 text-sm font-medium text-pretty">{bannerText}</p>
-              <Button variant="outline" onClick={() => flagged.forEach((l) => removeCartLine(lineKey(l)))}>
+              <Button variant="outline" onClick={() => unavailable.forEach((l) => removeCartLine(lineKey(l)))}>
                 <Trash2 aria-hidden /> {removeBannerLabel}
               </Button>
             </div>
+          ) : null}
+
+          {/* Out-of-stock active items stay enabled for advance enquiries (2-6 day restock). */}
+          {soldOut.length > 0 ? (
+            <p role="status" className="fade-in flex items-center gap-2.5 rounded-card border border-line bg-tint/70 px-4 py-3 text-sm text-pretty text-ink-2">
+              <span aria-hidden className="size-2 shrink-0 rounded-full bg-danger ring-2 ring-danger/20" />
+              <span>Includes out-of-stock items for upcoming stock</span>
+            </p>
           ) : null}
 
           <ul className="flex flex-col gap-3">
             <AnimatePresence initial={false}>
               {lines.map((l) => {
                 const detail = details[lineKey(l)];
-                const rowBlocked = Boolean(detail?.unavailable || detail?.outOfStock);
+                const rowUnavailable = Boolean(detail?.unavailable);
                 return (
-                  <m.li key={lineKey(l)} layout="position" exit={{ opacity: 0, x: -16 }} transition={SETTLE} className={cn('flex gap-3 rounded-card border bg-surface p-3 shadow-contact', rowBlocked ? 'border-line-strong' : 'border-line')}>
+                  <m.li key={lineKey(l)} layout="position" exit={{ opacity: 0, x: -16 }} transition={SETTLE} className={cn('flex gap-3 rounded-card border bg-surface p-3 shadow-contact', rowUnavailable ? 'border-line-strong' : 'border-line')}>
                     <CartRow line={l} detail={detail} />
                   </m.li>
                 );
@@ -312,7 +301,13 @@ export function EnquiryList({ sender, isOwner }: Props) {
               ) : null}
             </div>
             <p role="status" className="text-center text-xs text-pretty text-muted">
-              {blocked ? blockedStatus : photo.needsTap ? `Ready. Tap Share now, then pick your ${isOwner ? 'salesperson’s' : 'owner’s'} chat.` : 'Price-free list · Opens WhatsApp ready to send'}
+              {blocked
+                ? blockedStatus
+                : photo.needsTap
+                  ? `Ready. Tap Share now, then pick your ${isOwner ? 'salesperson’s' : 'owner’s'} chat.`
+                  : soldOut.length > 0
+                    ? 'Includes out-of-stock items for upcoming stock · Opens WhatsApp ready to send'
+                    : 'Price-free list · Opens WhatsApp ready to send'}
             </p>
           </div>
         </>
@@ -328,7 +323,6 @@ function CartRow({ line: l, detail }: { line: EnquiryLine; detail: DealerLineDet
   const key = lineKey(l);
   const unavailable = detail?.unavailable === true;
   const soldOut = !unavailable && detail?.outOfStock === true;
-  const rowBlocked = unavailable || soldOut;
   const colourQuery = l.variantId ? `?color=${encodeURIComponent(l.sku)}` : '';
   const body = (
     <>
@@ -346,7 +340,7 @@ function CartRow({ line: l, detail }: { line: EnquiryLine; detail: DealerLineDet
     </>
   );
   const thumb = detail?.thumbUrl ? (
-    <img src={detail.thumbUrl} alt="" width={80} height={80} loading="lazy" className={cn('fade-in size-full object-cover object-[50%_82%] outline-1 -outline-offset-1 outline-black/10', soldOut && 'opacity-90 saturate-[0.35]')} />
+    <img src={detail.thumbUrl} alt="" width={80} height={80} loading="lazy" className="fade-in size-full object-cover object-[50%_82%] outline-1 -outline-offset-1 outline-black/10" />
   ) : (
     <ImageOff className="size-5" strokeWidth={1.5} aria-hidden />
   );
@@ -375,23 +369,20 @@ function CartRow({ line: l, detail }: { line: EnquiryLine; detail: DealerLineDet
             <X className="size-4" aria-hidden />
           </button>
         </div>
-        {rowBlocked ? (
-          // No quantity to change: the line can only be removed.
+        {unavailable ? (
+          // No quantity to change: the unavailable line can only be removed.
           <div className="flex flex-wrap items-center justify-between gap-2">
-            {unavailable ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-tint px-2.5 py-1 text-[10px] leading-none font-semibold tracking-[0.14em] text-ink-2 uppercase">
-                <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-muted" />
-                No longer available
-              </span>
-            ) : (
-              <OutOfStockTag />
-            )}
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-tint px-2.5 py-1 text-[10px] leading-none font-semibold tracking-[0.14em] text-ink-2 uppercase">
+              <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-muted" />
+              No longer available
+            </span>
             <Button variant="outline" onClick={() => removeCartLine(key)} aria-label={`Remove ${l.name} from your cart`}>
               <Trash2 aria-hidden /> Remove
             </Button>
           </div>
         ) : (
-          <div className="flex justify-end">
+          <div className={cn('flex flex-wrap items-center gap-2', soldOut ? 'justify-between' : 'justify-end')}>
+            {soldOut ? <OutOfStockTag /> : null}
             <QtyStepper qty={l.qty} name={l.name} onChange={(n) => setCartQty(key, n)} />
           </div>
         )}

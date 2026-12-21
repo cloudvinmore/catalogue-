@@ -34,7 +34,7 @@ import {
 } from '@/lib/orders-shared';
 import type { AddItemInput, OrderOp } from '@/lib/validation/order';
 import { addItemSchema } from '@/lib/validation/order';
-import { isOutOfStock, isVariantOutOfStock } from '@/lib/specs';
+import { isVariantOutOfStock } from '@/lib/specs';
 import type { SessionProfile } from '@/lib/types';
 
 /*
@@ -52,10 +52,8 @@ export class OrderError extends Error {
   }
 }
 
-/** Said when a quote line is refused because the product's `specs.availability` is "Out of stock". */
-export const OUT_OF_STOCK_QUOTE = 'This product is out of stock and cannot be added to a quote.';
-/** Said when a quote line is refused because the chosen colour is listed in `specs.out_of_stock_variants`. */
-export const OUT_OF_STOCK_COLOUR_QUOTE = 'This colour is out of stock and cannot be added to a quote.';
+/** Said when a line references an inactive, unpublished, or deleted product/colour. */
+export const UNAVAILABLE_QUOTE = 'This product or colour is no longer in the catalogue.';
 
 type Sb = Awaited<ReturnType<typeof createClient>>;
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -214,20 +212,38 @@ function assertWithinCap(cap: number | null, next: Discount, previous?: Discount
 }
 
 /**
- * Which of these draft/quote lines cannot be quoted now: product out of stock, switched off, unpublished or gone, OR its chosen
- * colour variant marked out of stock in `specs.out_of_stock_variants`. Reads the price-free view, so it works for MRP-only staff too.
+ * Checks draft/quote lines against the price-free views:
+ * - `unavailable`: product or chosen colour is missing, inactive, unpublished, or gone (still blocked from quotes).
+ * - `outOfStock`: active product/colour currently marked out of stock (allowed for 2-6 day advance orders, flagged for staff).
  */
-async function unorderableLineIds(supabase: Sb, lines: { id?: string; productId: string | null; variantId: string | null }[]): Promise<Set<number>> {
-  const blocked = new Set<number>();
+async function lineAvailabilityStates(
+  supabase: Sb,
+  lines: { id?: string; productId: string | null; variantId: string | null }[],
+): Promise<{ unavailable: Set<number>; outOfStock: Set<number> }> {
+  const unavailable = new Set<number>();
+  const outOfStock = new Set<number>();
   const productIds = [...new Set(lines.map((l) => l.productId).filter((p): p is string => Boolean(p)))];
+  const variantIds = [...new Set(lines.map((l) => l.variantId).filter((v): v is string => Boolean(v)))];
   const byId = new Map<string, { isActive: boolean; availability: string | null; out_of_stock_variants: unknown }>();
-  for (let i = 0; i < productIds.length; i += 100) {
-    const { data, error } = await supabase
-      .from('products_public')
-      .select('id, is_active, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants')
-      .in('id', productIds.slice(i, i + 100));
-    if (error) throw dbFail(error);
-    for (const r of (data ?? []) as Row[]) {
+  const activeVariants = new Set<string>();
+  const productChunks: string[][] = [];
+  for (let i = 0; i < productIds.length; i += 100) productChunks.push(productIds.slice(i, i + 100));
+  const variantChunks: string[][] = [];
+  for (let i = 0; i < variantIds.length; i += 100) variantChunks.push(variantIds.slice(i, i + 100));
+  const [prodResults, varResults] = await Promise.all([
+    Promise.all(
+      productChunks.map((chunk) =>
+        supabase
+          .from('products_public')
+          .select('id, is_active, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants')
+          .in('id', chunk),
+      ),
+    ),
+    Promise.all(variantChunks.map((chunk) => supabase.from('product_variants_public').select('id, product_id').in('id', chunk))),
+  ]);
+  for (const res of prodResults) {
+    if (res.error) throw dbFail(res.error);
+    for (const r of (res.data ?? []) as Row[]) {
       byId.set(r.id as string, {
         isActive: r.is_active === true,
         availability: (r.availability as string | null) ?? null,
@@ -235,15 +251,25 @@ async function unorderableLineIds(supabase: Sb, lines: { id?: string; productId:
       });
     }
   }
+  for (const res of varResults) {
+    if (res.error) throw dbFail(res.error);
+    for (const r of (res.data ?? []) as { id: string; product_id: string }[]) {
+      activeVariants.add(`${r.product_id}:${r.id}`);
+    }
+  }
   lines.forEach((l, i) => {
     if (!l.productId) {
-      blocked.add(i);
+      unavailable.add(i);
       return;
     }
     const prod = byId.get(l.productId);
-    if (!prod || !prod.isActive || isVariantOutOfStock(prod, l.variantId)) blocked.add(i);
+    if (!prod || !prod.isActive || (l.variantId !== null && !activeVariants.has(`${l.productId}:${l.variantId}`))) {
+      unavailable.add(i);
+      return;
+    }
+    if (isVariantOutOfStock(prod, l.variantId)) outOfStock.add(i);
   });
-  return blocked;
+  return { unavailable, outOfStock };
 }
 
 const storedDiscount = (r: Row): Discount => ({ base: num(r.base_unit_price), type: (r.discount_type as DiscountType | null) ?? null, value: num(r.discount_value) });
@@ -274,11 +300,7 @@ export async function addItemToDraft(viewer: Viewer, raw: AddItemInput): Promise
   if (!product || !variant) throw new OrderError('That product or colour is not available.', 404);
   const p = product as unknown as Row;
   const v = variant as unknown as Row;
-  // An out-of-stock product or colour is for reference only (`specs.availability` / `specs.out_of_stock_variants`).
-  if (isOutOfStock(p.availability)) throw new OrderError(OUT_OF_STOCK_QUOTE, 409);
-  if (isVariantOutOfStock({ availability: p.availability, out_of_stock_variants: p.out_of_stock_variants }, input.variant_id)) {
-    throw new OrderError(OUT_OF_STOCK_COLOUR_QUOTE, 409);
-  }
+  // Active out-of-stock products and colours remain orderable for advance quotes (2-6 day restock).
 
   const base = round2((tier === 'DP' ? num(p.dp_price) : num(p.mrp_price)) + num(v.price_delta));
   if (!(base >= 0)) throw new OrderError('This product has no price yet.', 409);
@@ -443,7 +465,7 @@ export async function repriceDraftOrder(profile: SessionProfile, orderId: string
   if (!rates) throw new OrderError('Could not read the latest prices. Try again.', 500);
 
   const cap = await discountLimit(profile);
-  const blocked = await unorderableLineIds(supabase, rows.map((r) => ({ productId: r.productId, variantId: r.variantId })));
+  const { unavailable: blocked } = await lineAvailabilityStates(supabase, rows.map((r) => ({ productId: r.productId, variantId: r.variantId })));
   let updated = 0;
   let unavailable = 0;
   for (let i = 0; i < rows.length; i++) {
@@ -549,11 +571,15 @@ export async function loadOrder(id: string): Promise<OrderView | null> {
       lineTotal: num(i.line_total),
     };
   });
-  // (054) a draft says which lines can no longer be quoted (including individual OOS colours), so the screen can offer Remove before Create quotation
+  // Flag unavailable (removed/inactive) lines and out-of-stock advance-order lines separately.
   if (status === 'DRAFT' && lines.length) {
-    const blocked = await unorderableLineIds(supabase, lines.map((l) => ({ productId: l.productId, variantId: l.variantId }))).catch(() => new Set<number>());
+    const states = await lineAvailabilityStates(supabase, lines.map((l) => ({ productId: l.productId, variantId: l.variantId }))).catch(() => ({
+      unavailable: new Set<number>(),
+      outOfStock: new Set<number>(),
+    }));
     lines.forEach((l, i) => {
-      if (blocked.has(i)) l.outOfStock = true;
+      if (states.unavailable.has(i)) l.unavailable = true;
+      else if (states.outOfStock.has(i)) l.outOfStock = true;
     });
   }
 
@@ -715,9 +741,9 @@ export async function runOrderOp(profile: SessionProfile, orderId: string, op: O
       if (!steps.canEdit) throw new OrderError('Items can only be changed while the order is a draft.', 409);
       const { data: item } = await supabase.from('order_items').select('id, product_id, variant_id, requested_qty, base_unit_price, discount_type, discount_value, gst_rate').eq('id', op.item_id).eq('order_id', orderId).maybeSingle();
       if (!item) throw new OrderError('Item not found.', 404);
-      // an out-of-stock product or colour line may come down or go, never up
-      if (op.qty > Number(item.requested_qty) && (await unorderableLineIds(supabase, [{ productId: (item.product_id as string | null) ?? null, variantId: (item.variant_id as string | null) ?? null }])).size) {
-        throw new OrderError(OUT_OF_STOCK_COLOUR_QUOTE, 409);
+      // Inactive/removed lines cannot grow; active out-of-stock items stay adjustable for advance orders.
+      if (op.qty > Number(item.requested_qty) && (await lineAvailabilityStates(supabase, [{ productId: (item.product_id as string | null) ?? null, variantId: (item.variant_id as string | null) ?? null }])).unavailable.size) {
+        throw new OrderError(UNAVAILABLE_QUOTE, 409);
       }
       const type = (op.discount_type ?? null) as DiscountType | null;
       const dErr = discountError(num(item.base_unit_price), type, op.discount_value);
@@ -759,11 +785,11 @@ export async function runOrderOp(profile: SessionProfile, orderId: string, op: O
       const { data: lines, error: linesError } = await supabase.from('order_items').select('product_id, variant_id, name_snapshot, color_snapshot').eq('order_id', orderId);
       if (linesError) throw dbFail(linesError);
       const lineRows = (lines ?? []) as Row[];
-      const blocked = await unorderableLineIds(supabase, lineRows.map((l) => ({ productId: (l.product_id as string | null) ?? null, variantId: (l.variant_id as string | null) ?? null })));
+      const { unavailable: blocked } = await lineAvailabilityStates(supabase, lineRows.map((l) => ({ productId: (l.product_id as string | null) ?? null, variantId: (l.variant_id as string | null) ?? null })));
       const stuck = lineRows.filter((_, i) => blocked.has(i));
       if (stuck.length) {
         const names = stuck.map((l) => (l.color_snapshot ? `${l.name_snapshot as string} (${l.color_snapshot as string})` : (l.name_snapshot as string))).join(', ');
-        throw new OrderError(`${names} ${stuck.length === 1 ? 'is' : 'are'} out of stock or no longer in the catalogue. Remove ${stuck.length === 1 ? 'it' : 'them'} before creating the quotation.`, 409);
+        throw new OrderError(`${names} ${stuck.length === 1 ? 'is' : 'are'} no longer in the catalogue. Remove ${stuck.length === 1 ? 'it' : 'them'} before creating the quotation.`, 409);
       }
       await recalcOrder(supabase, orderId);
       const { data, error } = await supabase.rpc('finalize_quotation', { p_order: orderId });
@@ -783,11 +809,15 @@ export async function runOrderOp(profile: SessionProfile, orderId: string, op: O
       if (error) throw dbFail(error);
       const newId = data as unknown as string;
       await recalcOrder(supabase, newId);
-      // The revision keeps every line (so it can be edited); an out-of-stock one must be removed before it is quoted again.
+      // Keep every line on the revision; flag removed/inactive items vs out-of-stock advance-order items.
       const { data: copied } = await supabase.from('order_items').select('product_id, variant_id').eq('order_id', newId);
-      const blocked = await unorderableLineIds(supabase, ((copied ?? []) as Row[]).map((l) => ({ productId: (l.product_id as string | null) ?? null, variantId: (l.variant_id as string | null) ?? null })));
-      const stuck = blocked.size;
-      return stuck ? { id: newId, message: `${stuck} item${stuck === 1 ? ' is' : 's are'} now out of stock. Remove ${stuck === 1 ? 'it' : 'them'} before quoting.` } : { id: newId };
+      const states = await lineAvailabilityStates(supabase, ((copied ?? []) as Row[]).map((l) => ({ productId: (l.product_id as string | null) ?? null, variantId: (l.variant_id as string | null) ?? null })));
+      if (states.unavailable.size) {
+        return { id: newId, message: `${states.unavailable.size} item${states.unavailable.size === 1 ? ' is' : 's are'} no longer in the catalogue. Remove ${states.unavailable.size === 1 ? 'it' : 'them'} before quoting.` };
+      }
+      return states.outOfStock.size
+        ? { id: newId, message: `${states.outOfStock.size} item${states.outOfStock.size === 1 ? ' is' : 's are'} currently out of stock (advance order for upcoming stock).` }
+        : { id: newId };
     }
     case 'cancel': {
       if (!steps.canCancel) throw new OrderError('This order can no longer be cancelled.', 409);

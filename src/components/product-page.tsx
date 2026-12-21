@@ -15,6 +15,8 @@ import { isMrpOnlySegment } from '@/lib/customer-shared';
 import { draftLinesFor } from '@/lib/orders';
 import { guardPricePayload } from '@/lib/price-guard';
 import { canAccess } from '@/lib/auth/permissions';
+import { canUseTempMarketingMedia } from '@/lib/temp-marketing-media/access'; // TEMP_MARKETING_MEDIA
+import { TempPhotoEditButton } from '@/components/temp-marketing-media/product-photo-edit-button'; // TEMP_MARKETING_MEDIA
 import { stockSummary } from '@/lib/specs';
 import { ProductSpecsSection } from '@/components/product-specs-section';
 
@@ -50,13 +52,15 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
   const showcase = guardPricePayload(showcaseProps, payloadAccess(viewer), 'showcase');
   const oosIds = detail.outOfStockVariantIds ?? [];
   const soldOut = stockSummary({ availability: detail.specs.availability, out_of_stock_variants: oosIds }, detail.variants.map((v) => v.id)) === 'out_of_stock';
-  const quote = soldOut ? undefined : await quoteTargetFor(viewer, detail.id);
+  // Advance orders stay open (2-6 day restock): always resolve quoteTargetFor so staff can quote OOS items/colours.
+  const quote = await quoteTargetFor(viewer, detail.id);
   // Everyone but the owner (Present mode included): `ref` is set by the catalogue read for exactly those logins.
   const ref = detail.ref ?? '';
   const marked = ref !== '';
   // Presenting to a customer: the diagonal watermark steps aside (here, in the full-screen photos); the reference stays.
   const marks = markPolicy(viewer.profile.role, { presenting });
   const showPriceToggle = Boolean(!presenting && viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
+  const tempMediaButton = !presenting && canUseTempMarketingMedia(viewer.profile) ? <TempPhotoEditButton productId={detail.id} productName={detail.name} /> : undefined; // TEMP_MARKETING_MEDIA
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-8">
@@ -75,6 +79,7 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
 
       {viewer.customer ? <InterestTracker productId={detail.id} visitId={viewer.customer.visitId} /> : null}
       {presenting || !detail.is_active ? null : <RecordRecentView userId={viewer.profile.id} scope="staff" id={detail.id} sku={detail.sku_code} name={detail.name} brand={detail.brand} />}
+      {/* TEMP_MARKETING_MEDIA: guarded extraAction button passed only for Digital Marketing */}
       <ProductShowcase
         product={showcase}
         initialSku={initialSku}
@@ -83,6 +88,7 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
         {...(oosIds.length ? { outOfStockVariantIds: oosIds } : {})}
         {...(quote ? { quote } : {})}
         {...(presenting ? { presenting } : {})}
+        {...(tempMediaButton ? { extraAction: tempMediaButton } : {})}
         {...(marked
           ? {
               protectPhotos: true,

@@ -9,11 +9,11 @@ import { getViewer } from '@/lib/catalogue';
 import { activateVisit } from '@/lib/customer-session';
 import { closeVisit, startVisit } from '@/lib/visit-lock';
 import { SESSION_BRANDS, type HealthStatus, type Segment, type SessionBrand } from '@/lib/customer-shared';
-import { addItemToDraft, findOpenDraft, ORDER_GROUPS, OrderError, OUT_OF_STOCK_COLOUR_QUOTE, OUT_OF_STOCK_QUOTE, repriceDraftOrder } from '@/lib/orders';
+import { addItemToDraft, findOpenDraft, ORDER_GROUPS, OrderError, repriceDraftOrder } from '@/lib/orders';
 import { saveSearch } from '@/lib/search-cookie';
 import { createClient } from '@/lib/supabase/server';
 import { MAX_SHORTLIST } from '@/lib/shortlist-storage';
-import { isOutOfStock, isVariantOutOfStock } from '@/lib/specs';
+import { isVariantOutOfStock } from '@/lib/specs';
 import type { ActionResult } from '@/lib/utils';
 
 const uuid = z.string().uuid();
@@ -71,7 +71,7 @@ export async function repeatOrderToDraft(orderId: string): Promise<ActionResult<
   const liveColours = new Set(((liveVariants ?? []) as { id: string }[]).map((v) => v.id));
   const repeatable = lines.filter((l) => {
     const p = productSpecs.get(l.product_id!);
-    return p && liveColours.has(l.variant_id!) && !isVariantOutOfStock(p, l.variant_id);
+    return Boolean(p && liveColours.has(l.variant_id!));
   });
   if (!repeatable.length) return { ok: false, error: 'None of those products can be ordered today.' };
 
@@ -171,30 +171,22 @@ export async function startQuoteFromShortlist(input: unknown): Promise<ActionRes
   const resolveItem = (item: { productId: string; variantId?: string }) => {
     const prod = stockById.get(item.productId);
     if (!prod || !prod.is_active) return { state: 'gone' as const };
-    if (isOutOfStock(prod.availability)) return { state: 'product_oos' as const };
     const live = variants.filter((v) => v.product_id === item.productId);
     if (!live.length) return { state: 'gone' as const };
     if (item.variantId) {
       const chosen = live.find((v) => v.id === item.variantId);
       if (chosen) {
-        if (isVariantOutOfStock(prod, chosen.id)) return { state: 'colour_oos' as const };
-        return { state: 'ok' as const, variantId: chosen.id, picked: true };
+        return { state: 'ok' as const, variantId: chosen.id, picked: true, oos: isVariantOutOfStock(prod, chosen.id) };
       }
     }
-    const firstInStock = live.find((v) => !isVariantOutOfStock(prod, v.id));
-    if (!firstInStock) return { state: 'colour_oos' as const };
-    return { state: 'ok' as const, variantId: firstInStock.id, picked: false };
+    const chosen = live.find((v) => !isVariantOutOfStock(prod, v.id)) ?? live[0];
+    return { state: 'ok' as const, variantId: chosen.id, picked: false, oos: isVariantOutOfStock(prod, chosen.id) };
   };
   const resolved = items.map(resolveItem);
   const quotableCount = resolved.filter((r) => r.state === 'ok').length;
-  // Nothing left to quote: refuse before a visit is started for the chosen customer.
+  // Nothing live left to quote: refuse before a visit is started for the chosen customer.
   if (!quotableCount) {
-    const errorMsg = resolved.some((r) => r.state === 'product_oos')
-      ? OUT_OF_STOCK_QUOTE
-      : resolved.some((r) => r.state === 'colour_oos')
-        ? OUT_OF_STOCK_COLOUR_QUOTE
-        : 'None of those products can be ordered today.';
-    return { ok: false, error: errorMsg };
+    return { ok: false, error: 'None of those products can be ordered today.' };
   }
 
   let customer = viewer.customer;
@@ -238,10 +230,6 @@ export async function startQuoteFromShortlist(input: unknown): Promise<ActionRes
   for (let idx = 0; idx < items.length; idx++) {
     const item = items[idx];
     const r0 = resolved[idx];
-    if (r0.state === 'product_oos' || r0.state === 'colour_oos') {
-      outOfStock++;
-      continue;
-    }
     if (r0.state === 'gone') {
       skipped++;
       continue;
@@ -255,6 +243,7 @@ export async function startQuoteFromShortlist(input: unknown): Promise<ActionRes
       const r = await addItemToDraft(asCustomer, { product_id: item.productId, variant_id: r0.variantId, qty: 1, discount_type: null, discount_value: 0 });
       draftId = r.orderId;
       added++;
+      if (r0.oos) outOfStock++;
     } catch (e) {
       if (!(e instanceof OrderError) || e.status >= 500) throw e;
       reason ??= e.message; // discontinued, no price yet, no DP rights

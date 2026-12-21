@@ -1,18 +1,21 @@
 import 'server-only';
 import { getProductForMedia, heroImagePath, listAdminProducts, listProductsForMedia, listPublicVariants, signImagePaths } from '@/lib/products';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
+import { round2 } from '@/lib/money';
 import { searchKey } from '@/lib/search-normalize';
 import { outOfStockVariantIds, specRows } from '@/lib/specs';
 import type { PublishStatus } from '@/lib/publish';
 import type { Brand, VariantRow } from '@/lib/types';
 
-/** Lightweight colour variant row for `/admin/products` swatches and `StockVariantDialog` (full `manage_products` list only). */
+/** Lightweight colour variant row for `/admin/products` inline stock drawer (full `manage_products` list only). */
 export type ProductListVariant = {
   id: string;
   variant_sku: string;
   color_name: string;
   color_hex: string | null;
   thumbUrl: string | null;
+  /** Precomputed variant DP & MRP (`base + price_delta`), ONLY populated on priced `full` rows with `mrp > 0`. */
+  prices?: { dp: number; mrp: number };
 };
 
 /** One row of /admin/products, ready to filter in the browser. */
@@ -64,6 +67,7 @@ async function pricedRows(): Promise<Draft[]> {
     const on = p.product_variants
       .filter((v) => v.is_active)
       .sort((a, b) => Number(b.is_hero) - Number(a.is_hero) || a.variant_sku.localeCompare(b.variant_sku));
+    const dp = Number(p.dp_price);
     const mrp = Number(p.mrp_price);
     return {
       id: p.id,
@@ -75,20 +79,24 @@ async function pricedRows(): Promise<Draft[]> {
       publish_status: p.publish_status,
       is_active: p.is_active,
       heroPath: heroImagePath(p.product_variants),
-      variantDrafts: on.map((v) => ({
-        id: v.id,
-        variant_sku: v.variant_sku,
-        color_name: v.color_name,
-        color_hex: v.color_hex,
-        thumbPath: v.images[0] ?? null,
-      })),
+      variantDrafts: on.map((v) => {
+        const delta = Number(v.price_delta ?? 0);
+        return {
+          id: v.id,
+          variant_sku: v.variant_sku,
+          color_name: v.color_name,
+          color_hex: v.color_hex,
+          thumbPath: v.images[0] ?? null,
+          ...(mrp > 0 ? { prices: { dp: round2(dp + delta), mrp: round2(mrp + delta) } } : {}),
+        };
+      }),
       outOfStockVariantIds: outOfStockVariantIds(p.specs),
       colours: on.length,
       uncovered: on.filter((v) => !v.images.length).length,
       availability: availabilityOf(p.specs),
       key: keyOf(p, p.product_variants),
       // A product waiting for pricing has no price yet.
-      ...(mrp > 0 ? { prices: { dp: Number(p.dp_price), mrp } } : {}),
+      ...(mrp > 0 ? { prices: { dp, mrp } } : {}),
     };
   });
 }

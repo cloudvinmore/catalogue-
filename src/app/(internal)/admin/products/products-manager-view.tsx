@@ -4,10 +4,11 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { flushSync } from 'react-dom';
 import Link from '@/components/app-link';
 import { useSearchParams } from 'next/navigation';
-import { ImageOff, SearchX, SlidersHorizontal, X } from 'lucide-react';
+import { ChevronDown, ImageOff, SearchX, SlidersHorizontal, X } from 'lucide-react';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { showFlash } from '@/components/flash';
 import { StatusDot } from '@/components/ledger';
+import { Expand } from '@/components/motion/expand';
 import { SearchField } from '@/components/search-field';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -22,10 +23,9 @@ import { AVAILABILITY_OPTIONS, OUT_OF_STOCK, isOutOfStock, stockSummary, type St
 import { BRANDS } from '@/lib/types';
 import { useScrollFade } from '@/lib/use-scroll-fade';
 import { cn } from '@/lib/utils';
-import { setProductAvailability } from './actions';
+import { setProductStockState } from './actions';
 import type { ProductListRow } from './product-list-rows';
 import { ADMIN_PRODUCTS_PATH, buildProductsFilterSearch, withAdminProductsReturn } from './return-href';
-import { StockVariantDialog } from './stock-variant-dialog';
 
 const PAGE = 40;
 /** Show the slim A–Z rail only once a filtered A–Z list has 15+ items (short lists like Out of stock get 100% width). */
@@ -146,8 +146,8 @@ function LetterRail({ available, active, onPick }: { available: ReadonlySet<stri
 }
 
 const BRAND_OPTIONS = ['All', ...BRANDS.map(formatBrandLabel)];
-const IN_STOCK = AVAILABILITY_OPTIONS.filter((o) => !isOutOfStock(o));
-const BACK_IN_STOCK: string = IN_STOCK[0];
+const IN_STOCK = AVAILABILITY_OPTIONS.filter((o) => !isOutOfStock(o)) as Exclude<(typeof AVAILABILITY_OPTIONS)[number], typeof OUT_OF_STOCK>[];
+const BACK_IN_STOCK = IN_STOCK[0];
 
 const STATUSES = [
   { slug: 'all', label: 'All', test: () => true },
@@ -187,70 +187,79 @@ function SwatchDot({ hex, out, size = 'sm' }: { hex: string | null; out: boolean
 }
 
 /**
- * Single-colour / 0-colour direct toggle (sibling outside `<Link>`).
+ * Two-part right-side stock control on every published row (sibling outside `<Link>` so taps never navigate away):
+ * - Top: 1-tap whole-product `Switch` (`In stock` / `Out` / `1/3 out`)
+ * - Bottom (when variants exist): small rotating `ChevronDown` arrow to expand the inline colour & price panel.
+ * Hit areas are vertically separated so the switch and arrow never overlap.
  */
-function DirectStockSwitch({ name, out, saving, onChange }: { name: string; out: boolean; saving: boolean; onChange: (inStock: boolean) => void }) {
-  return (
-    <div className="flex w-[4.5rem] shrink-0 flex-col items-center justify-center gap-0.5 py-2 pr-2.5">
-      <Switch
-        checked={!out}
-        disabled={saving}
-        aria-label={`${name} is in stock`}
-        onCheckedChange={onChange}
-        className="after:-inset-x-1.5 after:-inset-y-3"
-      />
-      <span aria-hidden className={cn('text-[10px] leading-none font-semibold whitespace-nowrap', out ? 'text-danger' : 'text-muted')}>
-        {out ? 'Out' : 'In stock'}
-      </span>
-    </div>
-  );
-}
-
-/**
- * Multi-colour stock trigger pill (opens `StockVariantDialog`). Sibling outside `<Link>` with `>= 44px` hit target.
- */
-function MultiStockTrigger({
+function RowStockControl({
   name,
   summary,
   outCount,
   total,
-  onClick,
+  hasVariants,
+  expanded,
+  saving,
+  panelId,
+  onToggleWhole,
+  onToggleExpand,
 }: {
   name: string;
   summary: StockSummary;
   outCount: number;
   total: number;
-  onClick: () => void;
+  hasVariants: boolean;
+  expanded: boolean;
+  saving: boolean;
+  panelId: string;
+  onToggleWhole: (inStock: boolean) => void;
+  onToggleExpand: () => void;
 }) {
-  const label = summary === 'out_of_stock' ? 'Out' : summary === 'partial' ? `${outCount}/${total} out` : 'In stock';
-  const ariaLabel =
-    summary === 'out_of_stock'
-      ? `Manage stock for ${name}, all ${total} colours out of stock`
-      : summary === 'partial'
-        ? `Manage stock for ${name}, ${outCount} of ${total} colours out of stock`
-        : `Manage stock for ${name}, all ${total} colours in stock`;
+  const fullOut = summary === 'out_of_stock';
+  const partialOut = summary === 'partial';
+  const statusLabel = fullOut ? 'Out' : partialOut ? `${outCount}/${total} out` : 'In stock';
 
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={ariaLabel}
-      aria-haspopup="dialog"
-      className={cn(
-        'press-sm mr-2.5 inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11px] leading-none font-semibold whitespace-nowrap tabular-nums transition-colors',
-        summary === 'out_of_stock'
-          ? 'bg-ink/85 text-paper ring-1 ring-on-scrim/15 hover:bg-ink'
-          : summary === 'partial'
-            ? 'border border-gold/60 bg-gold-soft/80 text-gold-ink hover:bg-gold-soft'
-            : 'border border-line bg-surface text-ink-2 hover:border-line-strong hover:bg-tint/60',
-      )}
-    >
-      {summary === 'out_of_stock' ? (
-        <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-gold" />
+    <div className="flex w-[4.75rem] shrink-0 flex-col items-center justify-center py-2 pr-2.5 pl-1">
+      <div className="flex h-8 items-center justify-center">
+        <Switch
+          checked={!fullOut}
+          disabled={saving}
+          aria-label={
+            partialOut
+              ? `${name}, ${outCount} of ${total} colours out of stock. Switch off to mark all out of stock`
+              : `${name} is in stock`
+          }
+          onCheckedChange={onToggleWhole}
+          className="after:-inset-x-1.5 after:-top-1.5 after:-bottom-0.5"
+        />
+      </div>
+      <span
+        aria-hidden
+        className={cn(
+          'mt-0.5 text-[10px] leading-none font-semibold whitespace-nowrap tabular-nums',
+          fullOut ? 'text-danger' : partialOut ? 'text-gold-ink' : 'text-muted',
+        )}
+      >
+        {statusLabel}
+      </span>
+      {hasVariants ? (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={panelId}
+          aria-label={expanded ? `Hide colours and prices for ${name}` : `Show colours and prices for ${name}`}
+          onClick={onToggleExpand}
+          className="press-sm relative mt-0.5 flex h-8 w-12 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-tint hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary after:absolute after:-inset-x-1 after:top-0 after:-bottom-2 after:content-['']"
+        >
+          <ChevronDown
+            aria-hidden
+            strokeWidth={2}
+            className={cn('size-4 transition-transform duration-200 ease-[var(--ease-arch)] motion-reduce:transition-none', expanded && 'rotate-180')}
+          />
+        </button>
       ) : null}
-      <span>{label}</span>
-      <SlidersHorizontal aria-hidden className="size-3 shrink-0 opacity-75" />
-    </button>
+    </div>
   );
 }
 
@@ -265,10 +274,10 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
   const [overrides, setOverrides] = useState<Record<string, StockOverride>>({});
   const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
   const [failed, setFailed] = useState<Record<string, string>>({});
-  const [stockDialogId, setStockDialogId] = useState<string | null>(null);
+  const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(new Set());
   const [filtersOpen, setFiltersOpen] = useState(false);
   const inFlight = useRef(new Set<string>());
-  const wasInStock = useRef(new Map<string, string>());
+  const wasInStock = useRef(new Map<string, Exclude<(typeof AVAILABILITY_OPTIONS)[number], typeof OUT_OF_STOCK>>());
 
   const [seen, setSeen] = useState(saved);
   if (seen !== saved) {
@@ -488,10 +497,14 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
   const filtered = !!q.trim() || activeFilterCount > 0 || status !== 'all';
   const showGaps = status === 'missing-photos' || status === 'pending-photos';
 
-  const stockDialogProduct = useMemo(
-    () => (stockDialogId ? (rows.find((r) => r.id === stockDialogId) ?? null) : null),
-    [rows, stockDialogId],
-  );
+  function toggleExpanded(id: string) {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   function apply<T>(set: (value: T) => void, value: T) {
     set(value);
@@ -510,36 +523,119 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
     syncUrl('');
   }
 
-  /** One tap on a single-colour row's stock switch. */
-  async function setInStock(p: ProductListRow, inStock: boolean) {
+  const inStockOptionOf = (availability: string | null) =>
+    IN_STOCK.find((o) => o.toLowerCase() === (availability ?? '').trim().toLowerCase()) ?? BACK_IN_STOCK;
+
+  /** Commit an optimistic whole-product or per-colour stock update via `setProductStockState` with rollback on error. */
+  async function commitStock(
+    p: ProductListRow,
+    next: StockOverride,
+    payload: { availability: (typeof AVAILABILITY_OPTIONS)[number]; outOfStockVariantIds: string[] },
+    toast: string,
+  ) {
     if (inFlight.current.has(p.id)) return;
     const before: StockOverride = { availability: p.availability, outOfStockVariantIds: p.outOfStockVariantIds };
-    let next: string;
-    if (inStock) {
-      next = wasInStock.current.get(p.id) ?? BACK_IN_STOCK;
-    } else {
-      const kept = IN_STOCK.find((o) => o.toLowerCase() === (before.availability ?? '').trim().toLowerCase());
-      if (kept) wasInStock.current.set(p.id, kept);
-      else wasInStock.current.delete(p.id);
-      next = OUT_OF_STOCK;
-    }
 
     inFlight.current.add(p.id);
     setSaving(new Set(inFlight.current));
     setFailed((prev) => without(prev, p.id));
-    setOverrides((prev) => ({ ...prev, [p.id]: { availability: next, outOfStockVariantIds: [] } }));
+    setOverrides((prev) => ({ ...prev, [p.id]: next }));
 
-    const res = await runSafeAction(() => setProductAvailability({ id: p.id, availability: next }));
+    const res = await runSafeAction(() => setProductStockState({ id: p.id, ...payload }));
 
     inFlight.current.delete(p.id);
     setSaving(new Set(inFlight.current));
     if (res.ok) {
-      if (inStock) wasInStock.current.delete(p.id);
-      showFlash(inStock ? `${p.name} back in stock (${next})` : `${p.name} marked out of stock`);
+      setOverrides((prev) => ({
+        ...prev,
+        [p.id]: { availability: res.data.availability, outOfStockVariantIds: res.data.outOfStockVariantIds },
+      }));
+      if (res.data.outOfStockVariantIds.length === 0 && !isOutOfStock(res.data.availability)) {
+        wasInStock.current.delete(p.id);
+      }
+      showFlash(toast);
     } else {
       setOverrides((prev) => ({ ...prev, [p.id]: before }));
       setFailed((prev) => ({ ...prev, [p.id]: res.error }));
     }
+  }
+
+  /** One tap on the main stock switch: toggles the ENTIRE product between In stock and Out of stock. */
+  function setWholeStock(p: ProductListRow, inStock: boolean) {
+    const variants = p.variants ?? [];
+    if (inStock) {
+      const nextAvailability = wasInStock.current.get(p.id) ?? BACK_IN_STOCK;
+      void commitStock(
+        p,
+        { availability: nextAvailability, outOfStockVariantIds: [] },
+        { availability: nextAvailability, outOfStockVariantIds: [] },
+        `${p.name} back in stock (${nextAvailability})`,
+      );
+    } else {
+      const kept = IN_STOCK.find((o) => o.toLowerCase() === (p.availability ?? '').trim().toLowerCase());
+      if (kept) wasInStock.current.set(p.id, kept);
+      else wasInStock.current.delete(p.id);
+      const allIds = variants.map((v) => v.id);
+      void commitStock(
+        p,
+        { availability: OUT_OF_STOCK, outOfStockVariantIds: allIds },
+        { availability: OUT_OF_STOCK, outOfStockVariantIds: allIds },
+        `${p.name} marked out of stock`,
+      );
+    }
+  }
+
+  /** One tap on a single colour switch inside the inline expanded drawer. */
+  function setVariantInStock(p: ProductListRow, variantId: string, inStock: boolean) {
+    const variants = p.variants ?? [];
+    const targetKey = variantId.toLowerCase();
+    const currentOut = isOutOfStock(p.availability)
+      ? new Set(variants.map((v) => v.id.toLowerCase()))
+      : rowOosSet(p);
+    if (inStock) currentOut.delete(targetKey);
+    else currentOut.add(targetKey);
+
+    const nextOosIds = variants.filter((v) => currentOut.has(v.id.toLowerCase())).map((v) => v.id);
+    const allOut = variants.length > 0 && nextOosIds.length === variants.length;
+    const colourName = variants.find((v) => v.id === variantId)?.color_name ?? 'Colour';
+
+    if (allOut) {
+      const kept = IN_STOCK.find((o) => o.toLowerCase() === (p.availability ?? '').trim().toLowerCase());
+      if (kept) wasInStock.current.set(p.id, kept);
+      void commitStock(
+        p,
+        { availability: OUT_OF_STOCK, outOfStockVariantIds: nextOosIds },
+        { availability: OUT_OF_STOCK, outOfStockVariantIds: nextOosIds },
+        `${p.name} marked out of stock`,
+      );
+      return;
+    }
+
+    const nextAvailability = isOutOfStock(p.availability)
+      ? (wasInStock.current.get(p.id) ?? BACK_IN_STOCK)
+      : inStockOptionOf(p.availability);
+    const toast =
+      nextOosIds.length === 0
+        ? `${p.name} · all colours in stock (${nextAvailability})`
+        : `${p.name} · ${colourName} ${inStock ? 'in stock' : 'out of stock'} (${nextOosIds.length}/${variants.length} out)`;
+    void commitStock(
+      p,
+      { availability: nextAvailability, outOfStockVariantIds: nextOosIds },
+      { availability: nextAvailability, outOfStockVariantIds: nextOosIds },
+      toast,
+    );
+  }
+
+  /** Change the in-stock availability label (`Ready stock` / `Limited stock` / `Made to order`) while preserving partial OOS colours. */
+  function setInStockStatus(p: ProductListRow, nextStatus: Exclude<(typeof AVAILABILITY_OPTIONS)[number], typeof OUT_OF_STOCK>) {
+    if (inFlight.current.has(p.id)) return;
+    wasInStock.current.set(p.id, nextStatus);
+    void commitStock(
+      p,
+      { availability: nextStatus, outOfStockVariantIds: p.outOfStockVariantIds },
+      { availability: nextStatus, outOfStockVariantIds: p.outOfStockVariantIds },
+      `${p.name} set to ${nextStatus}`,
+    );
   }
 
   function renderRow(p: ProductListRow) {
@@ -551,8 +647,11 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
     const oos = rowOosSet(p);
     const outCount = fullOut ? variants.length : variants.filter((v) => oos.has(v.id.toLowerCase())).length;
     const problem = failed[p.id];
-    const multiColour = full && variants.length > 1;
+    const isSaving = saving.has(p.id);
+    const expanded = full && !waiting && variants.length > 0 && expandedIds.has(p.id);
+    const panelId = `stock-panel-${p.id}`;
     const showNamedSwatches = variants.length > 0 && variants.length <= 2;
+    const currentInStockStatus = inStockOptionOf(p.availability);
 
     return (
       <li
@@ -566,7 +665,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
               : 'bg-surface',
         )}
       >
-        {/* Sibling link + stock control so tapping a switch/pill never opens the product editor. */}
+        {/* Sibling link + 2-part stock control so tapping the switch or arrow never opens the product editor. */}
         <div className="flex items-center">
           <Link
             href={withAdminProductsReturn(waiting ? `/pending/products/${p.id}` : `/admin/products/${p.id}`, returnHref)}
@@ -579,7 +678,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
                   src={p.hero}
                   alt=""
                   loading="lazy"
-                  className={cn('size-full object-cover object-[50%_82%]', fullOut && 'opacity-90 saturate-[0.3]')}
+                  className="size-full object-cover object-[50%_82%]"
                 />
               ) : (
                 <ImageOff className="size-5 text-muted" aria-label="No photo" />
@@ -667,24 +766,116 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
           </Link>
 
           {full && !waiting ? (
-            multiColour ? (
-              <MultiStockTrigger
-                name={p.name}
-                summary={summary}
-                outCount={outCount}
-                total={variants.length}
-                onClick={() => setStockDialogId(p.id)}
-              />
-            ) : (
-              <DirectStockSwitch
-                name={p.name}
-                out={fullOut}
-                saving={saving.has(p.id)}
-                onChange={(inStock) => void setInStock(p, inStock)}
-              />
-            )
+            <RowStockControl
+              name={p.name}
+              summary={summary}
+              outCount={outCount}
+              total={variants.length}
+              hasVariants={variants.length >= 1}
+              expanded={expanded}
+              saving={isSaving}
+              panelId={panelId}
+              onToggleWhole={(inStock) => setWholeStock(p, inStock)}
+              onToggleExpand={() => toggleExpanded(p.id)}
+            />
           ) : null}
         </div>
+
+        {/* Inline expandable panel: colour variants, exact DP/MRP prices (full managers only), and 1-tap per-colour switches. */}
+        {full && !waiting && variants.length >= 1 ? (
+          <Expand open={expanded}>
+            <div id={panelId} className="border-t border-line bg-paper/70">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 px-3 py-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold text-ink-2 tabular-nums">
+                    {variants.length} {variants.length === 1 ? 'colour' : 'colours'}
+                  </span>
+                  {partialOut ? (
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => setWholeStock(p, true)}
+                      className="press-sm hit-44 inline-flex h-8 items-center rounded-full px-2.5 text-xs font-semibold text-primary transition-colors hover:bg-tint disabled:opacity-50"
+                    >
+                      Mark all in stock
+                    </button>
+                  ) : null}
+                </div>
+                {!fullOut ? (
+                  <Select
+                    aria-label={`Availability status for ${p.name}`}
+                    value={currentInStockStatus}
+                    disabled={isSaving}
+                    onChange={(e) => setInStockStatus(p, e.target.value as Exclude<(typeof AVAILABILITY_OPTIONS)[number], typeof OUT_OF_STOCK>)}
+                    className="h-11 w-auto min-w-[9.5rem] rounded-full px-3 text-xs font-semibold"
+                  >
+                    {IN_STOCK.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </Select>
+                ) : null}
+              </div>
+
+              <ul className="divide-y divide-line/70">
+                {variants.map((v) => {
+                  const vOut = fullOut || oos.has(v.id.toLowerCase());
+                  return (
+                    <li
+                      key={v.id}
+                      className={cn('flex min-h-14 items-center gap-2.5 py-2.5 pl-3 transition-colors', vOut && 'bg-tint/55')}
+                    >
+                      <span
+                        aria-hidden
+                        className={cn('relative size-4 shrink-0 overflow-hidden rounded-full ring-1 ring-ink/15', vOut && 'opacity-60')}
+                        style={{ background: v.color_hex ?? 'var(--tint)' }}
+                      >
+                        {vOut ? (
+                          <span className="absolute inset-0 m-auto h-[1.5px] w-5 -rotate-45 bg-[color-mix(in_srgb,var(--ink)_90%,transparent)] shadow-[0_0_0_1px_var(--paper)]" />
+                        ) : null}
+                      </span>
+
+                      {v.thumbUrl ? (
+                        <span className="size-9 shrink-0 overflow-hidden rounded-field bg-tint ring-1 ring-black/10">
+                          <img src={v.thumbUrl} alt="" loading="lazy" className="size-full object-cover object-[50%_82%]" />
+                        </span>
+                      ) : null}
+
+                      <div className="min-w-0 flex-1 sm:flex sm:items-center sm:justify-between sm:gap-4">
+                        <div className="min-w-0">
+                          <p className="flex items-center gap-1.5">
+                            <span className={cn('truncate text-[13px] leading-snug font-semibold', vOut ? 'text-muted line-through decoration-muted/65' : 'text-ink')}>
+                              {v.color_name}
+                            </span>
+                            {vOut ? <span className="shrink-0 text-[10px] leading-none font-semibold whitespace-nowrap text-danger">Out</span> : null}
+                          </p>
+                          <p className="truncate font-mono text-[11px] text-muted tabular-nums">{v.variant_sku}</p>
+                        </div>
+
+                        {v.prices ? (
+                          <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs whitespace-nowrap tabular-nums sm:mt-0 sm:shrink-0">
+                            <span className="font-semibold text-ink">DP {formatINR(v.prices.dp, { whole: true })}</span>
+                            <span className="text-muted">MRP {formatINR(v.prices.mrp, { whole: true })}</span>
+                          </p>
+                        ) : null}
+                      </div>
+
+                      <div className="flex w-[4.75rem] shrink-0 items-center justify-center pr-2.5 pl-1">
+                        <Switch
+                          checked={!vOut}
+                          disabled={isSaving}
+                          aria-label={`${p.name}, ${v.color_name} is in stock`}
+                          onCheckedChange={(inStock) => setVariantInStock(p, v.id, inStock)}
+                        />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </Expand>
+        ) : null}
 
         {problem ? (
           <p role="alert" className="px-3 pb-2.5 text-xs text-danger">
@@ -1047,37 +1238,6 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
           </div>
         </fieldset>
       </FloatingDialog>
-
-      {/* Per-colour Stock Manager Overlay (multi-colour products) */}
-      {stockDialogProduct && stockDialogProduct.variants ? (
-        <StockVariantDialog
-          open
-          onClose={() => setStockDialogId(null)}
-          productId={stockDialogProduct.id}
-          productName={stockDialogProduct.name}
-          availability={stockDialogProduct.availability}
-          outOfStockVariantIds={stockDialogProduct.outOfStockVariantIds}
-          variants={stockDialogProduct.variants}
-          onSaved={(next) => {
-            setOverrides((prev) => ({
-              ...prev,
-              [stockDialogProduct.id]: {
-                availability: next.availability,
-                outOfStockVariantIds: next.outOfStockVariantIds,
-              },
-            }));
-            const total = stockDialogProduct.variants?.length ?? 0;
-            const outCount = next.outOfStockVariantIds.length;
-            showFlash(
-              isOutOfStock(next.availability)
-                ? `${stockDialogProduct.name} marked out of stock`
-                : outCount > 0
-                  ? `${stockDialogProduct.name} · ${outCount} of ${total} colours out of stock`
-                  : `${stockDialogProduct.name} · all colours in stock (${next.availability})`,
-            );
-          }}
-        />
-      ) : null}
     </div>
   );
 }

@@ -46,8 +46,8 @@ export function ProductCard({
       )}
     >
       <div className="@container relative">
-        {/* Out of stock: a product can be looked at but not shortlisted (the server refuses it in a quote too). */}
-        {soldOut || !shortlist ? null : (
+        {/* Out-of-stock products restock within 2-6 days: shortlist stays enabled for advance quotes. */}
+        {!shortlist ? null : (
           <ShortlistToggle
             variant="card"
             item={{ id: card.id, sku_code: card.sku_code, name: card.name, brand: card.brand, heroUrl: card.heroUrl }}
@@ -67,27 +67,23 @@ export function ProductCard({
                 alt={card.name}
                 loading={eager ? 'eager' : 'lazy'}
                 decoding="async"
-                className={cn(
-                  'size-full object-cover object-[50%_82%] transition-transform duration-500 ease-[var(--ease-out)] group-hover:scale-[1.06] motion-reduce:transition-none motion-reduce:group-hover:scale-100',
-                  // Sharp but subtly desaturated: never blurred, so the furniture silhouette stays refined.
-                  soldOut && 'opacity-90 saturate-[0.3]',
-                )}
+                className="size-full object-cover object-[50%_82%] transition-transform duration-500 ease-[var(--ease-out)] group-hover:scale-[1.06] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
               />
             ) : (
               <span className="flex size-full items-center justify-center text-muted">
                 <ImageOff className="size-6" strokeWidth={1.5} aria-label="No photo yet" />
               </span>
             )}
-            {/* Out of stock: subtle veil and quiet matte obsidian micro-pill at bottom-left, clear of every corner mark and furniture centre. */}
-            {soldOut ? <OutOfStockCardOverlay /> : null}
-            {/* Everyone but the owner: the forensic mark over the photo, and where the tile is wide enough, the reference at the bottom right. */}
-            {card.ref ? <PhotoMark className={soldOut ? 'z-10' : undefined} /> : null}
-            {showBrand ? <BrandBadge brand={card.brand} className="absolute top-2.5 left-2.5 z-10" /> : null}
+            {/* Full-product out of stock: even editorial scrim + dead-center plaque while photo stays sharp and full colour. */}
+            {soldOut ? <OutOfStockCardOverlay size="compact" /> : null}
+            {/* Everyone but the owner: keep watermark, BrandBadge, and RefTag crisp at z-20 above the veil. */}
+            {card.ref ? <PhotoMark className="z-20" /> : null}
+            {showBrand ? <BrandBadge brand={card.brand} className="absolute top-2.5 left-2.5 z-20" /> : null}
             {!soldOut && showRecency && card.recency ? (
-              <span className="glass absolute bottom-2.5 left-2.5 z-10 rounded-tag px-2 py-0.5 text-[11px] font-semibold text-ink">{card.recency}</span>
+              <span className="glass absolute bottom-2.5 left-2.5 z-20 rounded-tag px-2 py-0.5 text-[11px] font-semibold text-ink">{card.recency}</span>
             ) : null}
             {/* Hidden on narrow tiles (two-up phones), where it would meet the badge at the bottom left: the line under the name carries it there. */}
-            {card.ref ? <RefTag code={card.ref} className="absolute right-2.5 bottom-2.5 z-10 hidden @min-[16rem]:block" /> : null}
+            {card.ref ? <RefTag code={card.ref} className="absolute right-2.5 bottom-2.5 z-20 hidden @min-[16rem]:block" /> : null}
           </span>
         </Link>
       </div>

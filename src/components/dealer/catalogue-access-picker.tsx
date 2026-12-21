@@ -797,7 +797,7 @@ function ModelRow({
       <div className="flex items-start gap-3 px-3.5 py-3">
         <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-field bg-tint text-muted">
           {p.heroUrl ? (
-            <img src={p.heroUrl} alt="" width={40} height={40} loading="lazy" decoding="async" className={cn('size-full object-cover object-[50%_82%]', soldOut && 'opacity-90 saturate-[0.35]')} />
+            <img src={p.heroUrl} alt="" width={40} height={40} loading="lazy" decoding="async" className="size-full object-cover object-[50%_82%]" />
           ) : (
             <ImageOff className="size-4" aria-hidden />
           )}

@@ -123,11 +123,16 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
   }
 
   return (
-    <div className={cn('rounded-card border bg-surface p-4 sm:p-5', line.outOfStock ? 'border-danger/40' : 'border-line')}>
-      {line.outOfStock ? (
+    <div className={cn('rounded-card border bg-surface p-4 sm:p-5', line.unavailable ? 'border-danger/40' : 'border-line')}>
+      {line.unavailable ? (
         <Alert tone="error" className="mb-3.5">
-          {line.name} is out of stock or no longer in the catalogue. Remove it to create the quotation.
+          {line.name} is no longer in the catalogue. Remove it to create the quotation.
         </Alert>
+      ) : line.outOfStock ? (
+        <p className="mb-3.5 inline-flex items-center gap-2 rounded-field border border-line bg-tint/75 px-3 py-2 text-xs text-pretty text-ink-2">
+          <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-danger ring-2 ring-danger/20" />
+          <span>Currently out of stock · Advance order for upcoming stock</span>
+        </p>
       ) : null}
       <div className="flex gap-3.5">
         <Thumb url={line.imageUrl} name={line.name} />
@@ -172,7 +177,7 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
             }}
             className="w-12 bg-transparent text-center font-semibold tabular-nums"
           />
-          <button type="button" aria-label="One more" disabled={line.outOfStock} onClick={() => setQty((q) => Math.min(9999, q + 1))} className="press flex size-11 items-center justify-center rounded-full hover:bg-ink/5 disabled:opacity-35">
+          <button type="button" aria-label="One more" disabled={line.unavailable} onClick={() => setQty((q) => Math.min(9999, q + 1))} className="press flex size-11 items-center justify-center rounded-full hover:bg-ink/5 disabled:opacity-35">
             <Plus className="size-4" />
           </button>
         </div>

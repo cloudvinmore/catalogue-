@@ -35,14 +35,14 @@ export function DealerProductCard({
     >
       <span className="relative block aspect-square overflow-hidden rounded-panel bg-tint shadow-contact after:pointer-events-none after:absolute after:inset-0 after:rounded-panel after:ring-1 after:ring-black/10 after:ring-inset">
         {card.heroUrl ? (
-          <img src={card.heroUrl} alt="" draggable={false} loading={eager ? 'eager' : 'lazy'} decoding="async" className={cn('size-full object-cover object-[50%_82%]', soldOut && 'opacity-90 saturate-[0.3]')} />
+          <img src={card.heroUrl} alt="" draggable={false} loading={eager ? 'eager' : 'lazy'} decoding="async" className="size-full object-cover object-[50%_82%]" />
         ) : (
           <span className="flex size-full items-center justify-center text-muted">
             <ImageOff className="size-6" strokeWidth={1.5} aria-label="No photo yet" />
           </span>
         )}
-        {soldOut ? <OutOfStockCardOverlay /> : null}
-        {showBrand ? <BrandBadge brand={card.brand} className="absolute top-2.5 left-2.5 z-10" /> : null}
+        {soldOut ? <OutOfStockCardOverlay size="compact" /> : null}
+        {showBrand ? <BrandBadge brand={card.brand} className="absolute top-2.5 left-2.5 z-20" /> : null}
       </span>
       <span className="flex flex-col gap-1.5 px-0.5 pt-3">
         <span className="line-clamp-2 text-[15px] leading-[1.3] font-semibold tracking-[-0.01em] break-words text-ink group-hover:text-primary">{card.name}</span>

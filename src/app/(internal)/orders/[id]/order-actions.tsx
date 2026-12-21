@@ -149,7 +149,7 @@ export function NotesField({ orderId, notes }: { orderId: string; notes: string 
 
 /* ---------------------------------------------------------------- draft */
 
-export function DraftActions({ orderId, hasItems, isB2B, blockedLines = 0 }: { orderId: string; hasItems: boolean; isB2B: boolean; blockedLines?: number }) {
+export function DraftActions({ orderId, hasItems, isB2B, blockedLines = 0, outOfStockLines = 0 }: { orderId: string; hasItems: boolean; isB2B: boolean; blockedLines?: number; outOfStockLines?: number }) {
   const { run, busy, error, failedOp } = useOp(orderId);
   const [remind, setRemind] = useState(false);
   const saving = useHasPendingSaves();
@@ -181,7 +181,9 @@ export function DraftActions({ orderId, hasItems, isB2B, blockedLines = 0 }: { o
           </Button>
         )}
         {blockedLines > 0 ? (
-          <p className="text-sm text-danger">Remove the out-of-stock {blockedLines === 1 ? 'item' : 'items'} above first.</p>
+          <p className="text-sm text-danger">Remove the unavailable {blockedLines === 1 ? 'item' : 'items'} above first.</p>
+        ) : outOfStockLines > 0 ? (
+          <p className="text-sm text-ink-2">Includes out-of-stock {outOfStockLines === 1 ? 'item' : 'items'} for upcoming stock.</p>
         ) : saving ? (
           <p className="text-sm text-muted" role="status">
             Saving your changes…

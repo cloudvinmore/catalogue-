@@ -14,7 +14,7 @@ export function buildEnquiryText(input: {
   items: EnquiryTextItem[];
 }): string {
   const first = input.recipientName?.trim().split(/\s+/)[0];
-  const lines = input.items.map((it, i) => `${i + 1}. ${it.name}${it.colour ? ` · ${it.colour}` : ''} · ${it.sku} · Qty ${it.qty}${it.outOfStock ? ' (out of stock)' : ''} · ${productQrUrl(it.sku)}`);
+  const lines = input.items.map((it, i) => `${i + 1}. ${it.name}${it.colour ? ` · ${it.colour}` : ''} · ${it.sku} · Qty ${it.qty}${it.outOfStock ? ' (Out of stock)' : ''} · ${productQrUrl(it.sku)}`);
   const ask = input.target === 'SALESPERSON' ? 'Please confirm availability and the next steps.' : 'Please review and place this with INDFURN.';
   return [
     `${first ? `Hello ${first},` : 'Hello,'} this is ${input.senderName} from ${input.firm} (${input.senderCode}).`,

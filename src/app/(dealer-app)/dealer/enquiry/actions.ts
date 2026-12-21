@@ -27,12 +27,9 @@ export type EnquirySent = {
   target: 'SALESPERSON' | 'DEALER_OWNER';
   name: string | null;
   phone: string;
-  items: { name: string; sku: string; colour: string | null; qty: number }[];
+  items: { name: string; sku: string; colour: string | null; qty: number; outOfStock?: true }[];
 };
 
-/** Said when a cart still holds a product or colour that has gone out of stock since it was added. */
-const OUT_OF_STOCK_IN_CART = 'Some items in your cart are now out of stock. Remove them to send your enquiry.';
-const OUT_OF_STOCK_COLOUR_IN_CART = 'This colour is out of stock. Remove it from your cart to send your enquiry.';
 /** Said when a cart still holds a product or colour no longer in this login's catalogue (same wording whether filtered or discontinued). */
 const UNAVAILABLE_IN_CART = 'Some items in your cart are no longer available. Remove them to send your enquiry.';
 
@@ -47,17 +44,16 @@ export async function sendDealerEnquiry(input: z.input<typeof Items>): Promise<A
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   if (!rateLimit(`dealer-enquiry:${auth.profile.id}`, 20, 60_000).ok) return { ok: false, error: 'Too many enquiries. Wait a minute.' };
 
-  // Check catalogue availability and stock against the dealer views on this login's session; if either read fails, fail closed.
+  // Verify catalogue scope/availability against the dealer views on this login's session (fail closed).
+  // Out-of-stock active products and colours are allowed as advance enquiries (2-6 day restock) and flagged for the WhatsApp text.
+  let outOfStock = new Set<number>();
   try {
-    const [unavailable, outOfStock] = await Promise.all([
+    const [unavailable, oos] = await Promise.all([
       dealerUnavailableLines(parsed.data.map((l) => ({ productId: l.productId, variantId: l.variantId }))),
       dealerOutOfStockLines(parsed.data.map((l) => ({ productId: l.productId, variantId: l.variantId }))),
     ]);
     if (unavailable.size > 0) return { ok: false, error: UNAVAILABLE_IN_CART };
-    if (outOfStock.size > 0) {
-      const hasVariant = [...outOfStock].some((i) => parsed.data[i]?.variantId !== null);
-      return { ok: false, error: outOfStock.size === 1 && hasVariant ? OUT_OF_STOCK_COLOUR_IN_CART : OUT_OF_STOCK_IN_CART };
-    }
+    outOfStock = oos;
   } catch (e) {
     console.error('[dealer enquiry] availability check', e instanceof Error ? e.message : e);
     return { ok: false, error: 'Could not send that. Try again.' };
@@ -72,8 +68,20 @@ export async function sendDealerEnquiry(input: z.input<typeof Items>): Promise<A
     console.error('[dealer enquiry]', error.message);
     return { ok: false, error: 'Could not send that. Try again.' };
   }
-  const r = data as { id: string; target: EnquirySent['target']; name: string | null; phone: string; items: { product_id: string; name: string; sku: string; colour: string | null; qty: number }[] };
-  const items = r.items.map((i) => ({ name: i.name, sku: i.sku, colour: i.colour, qty: i.qty }));
+  const r = data as {
+    id: string;
+    target: EnquirySent['target'];
+    name: string | null;
+    phone: string;
+    items: { product_id: string; variant_id?: string | null; name: string; sku: string; colour: string | null; qty: number }[];
+  };
+  const oosKeys = new Set([...outOfStock].map((idx) => `${parsed.data[idx].productId}:${parsed.data[idx].variantId ?? ''}`));
+  const items: EnquirySent['items'] = r.items.map((i, idx) => {
+    const req = parsed.data[idx];
+    const matched = req && req.productId === i.product_id && (req.variantId ?? null) === (i.variant_id ?? null);
+    const isOos = matched ? outOfStock.has(idx) : oosKeys.has(`${i.product_id}:${i.variant_id ?? ''}`);
+    return { name: i.name, sku: i.sku, colour: i.colour, qty: i.qty, ...(isOos ? { outOfStock: true as const } : {}) };
+  });
   return { ok: true, data: { id: r.id, target: r.target, name: r.name, phone: r.phone, items } };
 }
 
