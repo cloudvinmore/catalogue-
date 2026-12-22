@@ -207,7 +207,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
               </>
             }
           >
-            <p>Check the spelling, or try a SKU, colour or category.</p>
+            <p>Check the spelling, or try a code, colour or category.</p>
             {categories.length ? (
               <div className="mt-4 flex flex-wrap justify-center gap-2" aria-label="Popular categories">
                 {categories

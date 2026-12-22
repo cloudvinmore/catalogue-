@@ -168,7 +168,7 @@ export function QrStudio({ products, companyPhone = '' }: { products: StudioProd
     <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
       <Card className="min-w-0">
         <CardHeader className="gap-3">
-          <SearchField name="sticker-search" label="Search products by name, SKU, colour or category" placeholder="Name, SKU or category…" value={search} onChange={setSearch} />
+          <SearchField name="sticker-search" label="Search products by name, code, colour or category" placeholder="Name, code or category…" value={search} onChange={setSearch} />
           <Pills label="Brand" value={brand} options={BRAND_OPTIONS} counts={brandCounts} onChange={setBrand} />
           <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <div className="flex flex-wrap items-center gap-x-3 text-sm">
@@ -298,8 +298,8 @@ export function QrStudio({ products, companyPhone = '' }: { products: StudioProd
             <>
             <Field label="One sticker per">
               <Select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
-                <option value="variant">Colour (colour SKU)</option>
-                <option value="product">Product (product SKU)</option>
+                <option value="variant">Colour (colour code)</option>
+                <option value="product">Product (product code)</option>
               </Select>
             </Field>
             <Field label="Label format">

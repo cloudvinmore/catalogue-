@@ -204,8 +204,8 @@ export function TempMediaTrackerView({
             setQuery(v);
             setLimit(PAGE_SIZE);
           }}
-          label="Search products by name, SKU, brand, or category"
-          placeholder="Search name, SKU, brand, or category"
+          label="Search products by name, code, brand, or category"
+          placeholder="Search name, code, brand, or category"
           name="media-tracker-search"
         />
         <Pills

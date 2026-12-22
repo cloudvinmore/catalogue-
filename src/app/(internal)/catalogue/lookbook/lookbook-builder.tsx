@@ -287,7 +287,7 @@ export function LookbookBuilder({
             <h2 id="picker-h" className="font-display text-xl font-bold tracking-[-0.02em] text-ink">
               1. Pick products
             </h2>
-            <p className="text-xs text-muted">Search by name, SKU, or finish (max {LOOKBOOK_MAX_PRODUCTS} pieces)</p>
+            <p className="text-xs text-muted">Search by name, code or finish (max {LOOKBOOK_MAX_PRODUCTS} pieces)</p>
           </div>
           <span className="rounded-full border border-line bg-tint px-3 py-1 text-xs font-semibold text-ink tabular-nums">
             {selected.length} / {LOOKBOOK_MAX_PRODUCTS}
@@ -300,7 +300,7 @@ export function LookbookBuilder({
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search chair, table, SKU…"
+            placeholder="Search chair, table, code…"
             aria-label="Search products to add"
             className="h-12 rounded-full pr-10 pl-11"
           />

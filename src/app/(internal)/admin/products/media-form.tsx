@@ -219,7 +219,7 @@ export function MediaForm({
             </EntrySection>
           ) : null}
 
-          <EntrySection title="Colours and photos" aside={<Checkbox label="Stamp brand and SKU on new photos" checked={watermark} onChange={(e) => setWatermark(e.target.checked)} />}>
+          <EntrySection title="Colours and photos" aside={<Checkbox label="Stamp brand and code on new photos" checked={watermark} onChange={(e) => setWatermark(e.target.checked)} />}>
             {variants.length === 0 ? <Alert>This product has no colours yet. Add one below.</Alert> : null}
             <div className="divide-y divide-line empty:hidden">
               {variants.map((v, i) => (
@@ -418,7 +418,7 @@ const AddColour = memo(function AddColour({ productId, skuCode }: { productId: s
               />
             </Field>
             <div className="grid grid-cols-[1fr_auto] items-end gap-3">
-              <Field label="Colour SKU" htmlFor="new-colour-sku">
+              <Field label="Colour code" htmlFor="new-colour-sku">
                 <Input id="new-colour-sku" maxLength={50} value={sku} placeholder={suggested || `${skuCode}-WAL`} onChange={(e) => setSku(e.target.value)} className="uppercase" />
               </Field>
               <Field label="Swatch" htmlFor="new-colour-hex">

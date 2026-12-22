@@ -341,7 +341,7 @@ function ProductEditor({
               </CoreFields>
             </EntrySection>
 
-            <EntrySection title="Colours and photos" aside={<Checkbox label="Stamp brand and SKU on new photos" checked={watermark} onChange={(e) => setWatermark(e.target.checked)} />}>
+            <EntrySection title="Colours and photos" aside={<Checkbox label="Stamp brand and code on new photos" checked={watermark} onChange={(e) => setWatermark(e.target.checked)} />}>
               <VariantsError />
               <div className="divide-y divide-line">
                 {variants.fields.map((field, i) => (

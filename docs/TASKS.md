@@ -1286,3 +1286,11 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Checked on a temporary signed-out fixture with made-up data (removed afterwards): showcase, dealer actions and menu, add-to-cart stepper, lightbox, tiles and strip at 375 / 768 / 1280px across Default, VESLA and Wonderwud; no sideways scroll.
 - [ ] Not verified on a signed-in Cloud session (any role, staff or dealer): Similar products with real data (brand lock, Present without prices, a dealer with a 055 rule, price-free logins' page data), watermarks and refs over real photos, Share photo from the menu on a phone.
 
+## Minimalist plan, Batch 4: words, specs, logo (2026-12-22, zero SQL, zero new deps)
+- [x] "SKU" reads "Code" in visible text and PDF captions; identifiers, sheet headings, URLs and QR contents unchanged. The price switch reads B2C / B2B.
+- [x] New specs `seat_height`, `box_dimensions`, `assembly`, `care`; "Product dimensions" and "Product weight". Form, bulk sheet, product pages, compare, kiosk and lookbook; empty ones never show.
+- [x] Lookbook PDF draws the VESLA / Wonderwud wordmarks. Its card now prints up to eight specs, and a long product name wraps instead of running off the page.
+- [x] Permanent rule: never add "Expected dispatch" or any delivery-time promise.
+- [x] Checked: spec, import and bulk round trips by a temporary script; sample lookbook PDFs; product specs, price switch, form fields and compare on a temporary signed-out fixture at 375, 768 and 1280px (all removed afterwards).
+- [ ] Wonderwud tree-in-W artwork still needed: replace `public/brands/wonderwud-white.png` (white on transparent, at least 1000 px wide), then set `WORDMARK_RATIO.WONDERWOOD` in `components/brand-wordmark.tsx` and Wonderwud's `--wm-ratio` in `globals.css` to its size. The lookbook reads the ratio from the file.
+- [ ] Not verified on a signed-in Cloud session: saving the new specs, a real bulk upload, the lookbook from both routes on the deployed site (wordmark files traced into the functions), printed tent cards.

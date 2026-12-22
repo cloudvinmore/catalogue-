@@ -183,8 +183,8 @@ export const ColourCard = memo(function ColourCard({ prefix, index, signedUrls, 
             <span className="min-w-0 flex-1 truncate text-xs text-muted tabular-nums">{fixed.variantSku}</span>
           ) : (
             <Input
-              aria-label={`Colour ${index + 1} SKU`}
-              placeholder="Colour SKU"
+              aria-label={`Colour ${index + 1} code`}
+              placeholder="Colour code"
               maxLength={50}
               autoCapitalize="characters"
               autoComplete="off"

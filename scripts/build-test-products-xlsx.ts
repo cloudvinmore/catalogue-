@@ -57,6 +57,10 @@ async function main() {
     p.variants.forEach((v, i) => {
       rows.push({
         sku_code: p.sku,
+        box_dimensions: '',
+        seat_height: '',
+        assembly: '',
+        care: '',
         name: p.name,
         brand: p.brand,
         sub_brand: '',

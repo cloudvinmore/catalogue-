@@ -29,17 +29,18 @@ import { IMPORT_COLUMNS, IMPORT_EXAMPLE_ROWS } from '@/lib/validation/import';
 import { bulkSubmitForApproval, bulkUpdateProducts, exportProductsForBulkEdit, previewBulkProductSheet, type BulkApplyResult } from '../actions';
 
 const COMMON_HELP: [string, string][] = [
-  ['sku_code', 'Required. The product SKU. Rows with the same SKU are one product with several colours.'],
-  ['name, brand, categories', 'Required for a new SKU. Brand is VESLA, Wonderwud or General. Separate categories and tags with |.'],
+  ['sku_code', 'Required. The product code. Rows with the same code are one product with several colours.'],
+  ['name, brand, categories', 'Required for a new code. Brand is VESLA, Wonderwud or General. Separate categories and tags with |.'],
   ['sub_brand, tags, description, manufacturer_info', 'Optional. A blank cell keeps what is stored.'],
   ['gst_rate, pieces_per_set', 'GST is one of 0, 5, 12, 18 or 28. Pieces per set is 1 or more.'],
   ['availability', 'Ready stock, Made to order, Limited stock or Out of stock.'],
-  ['moq, packing, frame_material, leg_base, dimensions, finish, weight, warranty, manufacturer', 'Optional specifications. No prices in these.'],
+  ['moq, packing, box_dimensions, frame_material, leg_base, dimensions, seat_height, finish, weight, care, warranty, manufacturer', 'Optional specifications. dimensions is the product, box_dimensions the carton. No prices in these.'],
+  ['assembly', 'Optional. Assembly required or Pre-assembled.'],
   ['is_active', 'yes or no. Only for a Manager: a request cannot switch a product on or off.'],
-  ['variant_sku, color_name, color_hex, is_hero', 'One row per colour. A blank colour SKU becomes SKU-COLOUR. Only the colours named in the sheet are touched; photos are never changed.'],
+  ['variant_sku, color_name, color_hex, is_hero', 'One row per colour. A blank colour code becomes CODE-COLOUR. Only the colours named in the sheet are touched; photos are never changed.'],
 ];
 const FULL_HELP: [string, string][] = [
-  ['dp_price, mrp_price', 'Numbers only. MRP must not be below DP. A blank cell keeps the stored price. A new SKU needs both.'],
+  ['dp_price, mrp_price', 'Numbers only. MRP must not be below DP. A blank cell keeps the stored price. A new code needs both.'],
   ['price_delta', 'Extra price for one colour. Blank keeps the stored value.'],
 ];
 const MEDIA_HELP: [string, string][] = [
@@ -80,7 +81,7 @@ export function ImportView({ full }: { full: boolean }) {
   function helpSheet(XLSX: typeof import('xlsx')) {
     const sheet = XLSX.utils.aoa_to_sheet([
       ['Column', 'How to fill'],
-      ['(blank cells)', 'A blank cell on an existing SKU keeps the stored value. Photos are always kept.'],
+      ['(blank cells)', 'A blank cell on an existing code keeps the stored value. Photos are always kept.'],
       ...help,
     ]);
     sheet['!cols'] = [{ wch: 40 }, { wch: 110 }];

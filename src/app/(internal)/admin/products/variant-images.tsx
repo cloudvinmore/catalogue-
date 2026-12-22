@@ -110,7 +110,7 @@ export const VariantImages = memo(function VariantImages({
   /** Checks the pick, then hands it to the studio. Nothing is compressed or sent until the studio is done. */
   function pickFiles(fileList: FileList | File[]) {
     setError(null);
-    if (!ready) return setError('Enter the product SKU and colour SKU first.');
+    if (!ready) return setError('Enter the product code and colour code first.');
     const images = Array.from(fileList).filter((f) => f.type.startsWith('image/') || /\.(png|jpe?g|webp|avif|heic|heif)$/i.test(f.name));
     if (!images.length) return setError('Choose image files (JPG, PNG, or WebP).');
 
@@ -353,7 +353,7 @@ export const VariantImages = memo(function VariantImages({
           Uploading {Math.min(queue.length, done + 1)} of {queue.length}… {slow ? SLOW_NOTE : ''}
         </p>
       ) : !ready ? (
-        <p className="text-xs text-muted">Add the product SKU and colour name to upload photos.</p>
+        <p className="text-xs text-muted">Add the product code and colour name to upload photos.</p>
       ) : null}
       {failed || error ? <p className="text-xs text-danger">{failed ? `${failed.name}: ${failed.error}` : error}</p> : null}
       {editor ? (

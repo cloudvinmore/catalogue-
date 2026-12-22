@@ -12,9 +12,9 @@ import type { Brand } from '@/lib/types';
  * products_public / product_variants_public (no price column), and passes assertPriceFree on the way out.
  */
 
-const KIOSK_SPEC_PRIORITY = ['dimensions', 'frame_material', 'finish', 'availability', 'moq', 'packing', 'leg_base', 'weight', 'warranty', 'manufacturer'] as const;
+const KIOSK_SPEC_PRIORITY = ['dimensions', 'seat_height', 'frame_material', 'finish', 'availability', 'moq', 'packing', 'assembly', 'leg_base', 'weight', 'warranty', 'box_dimensions', 'care', 'manufacturer'] as const;
 const KIOSK_SPEC_LABEL: Record<string, string> = {
-  dimensions: 'Dimensions',
+  dimensions: 'Product dimensions',
   frame_material: 'Material',
   finish: 'Finish',
   warranty: 'Warranty',
@@ -23,7 +23,7 @@ const KIOSK_SPEC_LABEL: Record<string, string> = {
   packing: 'Packing',
   manufacturer: 'Manufacturer',
   leg_base: 'Base',
-  weight: 'Weight',
+  weight: 'Product weight',
 };
 
 function buildHighlights(specs: Record<string, unknown> | null | undefined, piecesPerSet: number): KioskSpecHighlight[] {

@@ -122,7 +122,7 @@ export function ScanView({
             setRejected(false);
           }}
         >
-          This QR code does not belong to INDFURN. Scan an INDFURN product display or box sticker, or search by product name/SKU below.
+          This QR code does not belong to INDFURN. Scan an INDFURN product display or box sticker, or search by product name or code below.
         </QrRejectNotice>
       ) : (
         <QrScanner onResult={onScanned} continuous onCameraState={setCamera} />

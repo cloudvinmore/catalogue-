@@ -63,7 +63,7 @@ export function LifecycleDialog({
         {deleting ? (
           <p className="text-pretty">
             This is permanent. The product, its colours and its photos are removed from every catalogue and list and cannot be
-            brought back. Past quotations and complaints keep their own copy of the name and SKU. To keep it for later, hide it
+            brought back. Past quotations and complaints keep their own copy of the name and code. To keep it for later, hide it
             instead.
           </p>
         ) : (

@@ -50,8 +50,12 @@ const nextConfig: NextConfig = {
   // Render metadata (<link rel="manifest">, icons, title) directly in <head> instead of streaming into <body> on dynamic layouts.
   htmlLimitedBots: /.*/,
   serverExternalPackages: ['sharp'],
-  // The staff lookbook draws the Staff ID QR emblem from public/, which a serverless function only has when it is traced in.
-  outputFileTracingIncludes: { '/api/docs/lookbook-pdf': ['./public/icons/qr-emblem-*.png'] },
+  // The lookbooks draw from public/ (brand wordmarks; on staff the Staff ID QR emblem), which a serverless function only has
+  // when the files are traced in.
+  outputFileTracingIncludes: {
+    '/api/docs/lookbook-pdf': ['./public/icons/qr-emblem-*.png', './public/brands/*-white.png'],
+    '/api/dealer/lookbook-pdf': ['./public/brands/*-white.png'],
+  },
   // Dev server only: let phones using a Cloudflare Quick Tunnel load /_next/* chunks and HMR (blocked as cross-origin otherwise).
   allowedDevOrigins: ['*.trycloudflare.com', 'localhost', '127.0.0.1', ...lanIps, '192.168.*.*', '10.*.*.*', ...Array.from({ length: 16 }, (_, i) => `172.${16 + i}.*.*`)],
   poweredByHeader: false,

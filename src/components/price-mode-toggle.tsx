@@ -11,12 +11,12 @@ import { SEGMENT_SHORT, type Segment } from '@/lib/customer-shared';
 import { cn } from '@/lib/utils';
 
 const OPTIONS: { mode: PriceMode; label: string; title: string }[] = [
-  { mode: 'mrp', label: 'D2C', title: 'D2C view: shows MRP only. Dealer price is not loaded at all.' },
+  { mode: 'mrp', label: 'B2C', title: 'B2C view: shows MRP only. Dealer price is not loaded at all.' },
   { mode: 'dealer', label: 'B2B', title: 'B2B view: shows dealer price (DP) with the MRP for reference.' },
 ];
 
 /**
- * Segmented control (D2C = MRP only, B2B = DP + MRP). The server re-renders with or without DP; DP is never sent "hidden".
+ * Segmented control (B2C = MRP only, B2B = DP + MRP). The server re-renders with or without DP; DP is never sent "hidden".
  * The fill glides to the tapped side at once (optimistic) while the server re-renders the prices.
  */
 export function PriceModeToggle({ mode, lockReason = null, segment }: { mode: PriceMode; lockReason?: 'segment' | 'no_dp' | 'present' | null; segment?: Segment }) {

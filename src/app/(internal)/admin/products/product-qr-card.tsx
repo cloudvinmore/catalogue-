@@ -127,10 +127,10 @@ export function ProductQrCard({
             {variants.length > 0 ? (
               <div className="max-w-sm">
                 <label htmlFor="qr-sku-select" className="mb-1 block text-xs text-muted">
-                  QR target SKU
+                  QR target code
                 </label>
                 <Select id="qr-sku-select" value={activeSku} onChange={(e) => setSelectedSku(e.target.value)} className="h-9 text-sm">
-                  <option value={skuCode}>Product SKU: {skuCode}</option>
+                  <option value={skuCode}>Product code: {skuCode}</option>
                   {variants.map((v) => (
                     <option key={v.id} value={v.variant_sku}>
                       {v.color_name}: {v.variant_sku}

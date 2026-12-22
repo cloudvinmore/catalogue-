@@ -117,7 +117,7 @@ async function loadFull(supabase: Client, skus: string[], candidates: string[]):
   const taken = new Map<string, string>();
   if (candidates.length) {
     const { data: held, error: heldError } = await supabase.from('product_variants').select('variant_sku, product_id').in('variant_sku', candidates);
-    if (heldError) throw new Error('The colour SKUs could not be checked.');
+    if (heldError) throw new Error('The colour codes could not be checked.');
     for (const v of (held ?? []) as { variant_sku: string; product_id: string }[]) taken.set(v.variant_sku, v.product_id);
   }
   return { existing, taken };
@@ -163,7 +163,7 @@ async function loadMedia(supabase: Client, skus: string[], candidates: string[])
   const taken = new Map<string, string>();
   if (candidates.length) {
     const { data: held, error: heldError } = await supabase.from('product_variants_public').select('variant_sku, product_id').in('variant_sku', candidates);
-    if (heldError) throw new Error('The colour SKUs could not be checked.');
+    if (heldError) throw new Error('The colour codes could not be checked.');
     for (const v of (held ?? []) as { variant_sku: string; product_id: string }[]) taken.set(v.variant_sku, v.product_id);
   }
   return { existing, taken };
@@ -221,8 +221,8 @@ export type Failure = { sku: string; reason: string };
 
 /** The migrations' own refusals are sentences people can read; anything else is not. */
 function reasonOf(error: { code?: string; message: string }, fallback: string): string {
-  if (/products_sku_code_key/.test(error.message)) return 'Another product already uses this SKU code.';
-  if (/product_variants_variant_sku_key/.test(error.message)) return 'One of the colour SKUs is already used by another product.';
+  if (/products_sku_code_key/.test(error.message)) return 'Another product already uses this product code.';
+  if (/product_variants_variant_sku_key/.test(error.message)) return 'One of the colour codes is already used by another product.';
   if (/product_variants_one_hero/.test(error.message)) return 'Only one colour can be the main colour.';
   return ['22023', '23505', '42501', 'P0002', 'P0001'].includes(error.code ?? '') && !/^duplicate key|^new row for relation/.test(error.message) ? error.message : fallback;
 }

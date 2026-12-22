@@ -74,7 +74,8 @@ export function CompareView({
   const specRows: { key: string; label: string }[] = [
     ...SPEC_FIELDS.map((f) => ({ key: f.key, label: f.label })),
     ...extraKeys.map((k) => ({ key: k, label: specLabel(k) })),
-  ];
+    // A detail none of the compared products records gets no row at all.
+  ].filter((row) => products.some((p) => shown.get(p.id)?.has(row.key)));
 
   const colCount = products.length;
   const gridCols = colCount === 1 ? 'min-w-[260px]' : colCount === 2 ? 'min-w-[540px]' : 'min-w-[780px]';

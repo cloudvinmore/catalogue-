@@ -91,8 +91,8 @@ export function PendingInbox(queue: Queue) {
       {searchable ? (
         <SearchField
           name="pending-search"
-          label="Search this list by name, SKU, Staff ID or department"
-          placeholder={queue.kind === 'products' ? 'Name or SKU…' : queue.kind === 'mine' ? 'Name or Staff ID…' : 'Name, Staff ID or department…'}
+          label="Search this list by name, code, Staff ID or department"
+          placeholder={queue.kind === 'products' ? 'Name or code…' : queue.kind === 'mine' ? 'Name or Staff ID…' : 'Name, Staff ID or department…'}
           value={q}
           onChange={setQ}
         />

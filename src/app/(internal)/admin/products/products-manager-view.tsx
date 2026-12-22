@@ -866,8 +866,8 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
         <div className="flex items-center gap-2">
           <SearchField
             name="product-search"
-            label="Search products by name, SKU or colour"
-            placeholder="Name, SKU, colour…"
+            label="Search products by name, code or colour"
+            placeholder="Name, code, colour…"
             className="min-w-0 flex-1"
             value={q}
             onChange={(v) => apply(setQ, v)}
@@ -1064,7 +1064,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
           title="No products match"
           actions={<Button onClick={reset}>Clear search &amp; filters</Button>}
         >
-          Try clearing filters or searching by name, SKU or colour.
+          Try clearing filters or searching by name, code or colour.
         </EmptyState>
       ) : (
         <div className="relative">

@@ -738,7 +738,7 @@ export function DealerCatalogueAccessPicker({
               type="search"
               autoComplete="off"
               aria-label="Search models"
-              placeholder="Search name, SKU, colour or category"
+              placeholder="Search name, code, colour or category"
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);

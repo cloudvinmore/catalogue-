@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { formatBrandLabel, parseBrand } from '@/lib/catalogue-shared';
 import { formatRupees, marginIsNegative } from '@/lib/money';
 import type { ProposedChanges } from '@/lib/product-changes';
-import { AVAILABILITY_OPTIONS, OUT_OF_STOCK_VARIANTS_KEY, SPEC_FIELDS, isOutOfStock, outOfStockVariantIds, specLabel, specPriceProblem } from '@/lib/specs';
+import { ASSEMBLY_OPTIONS, AVAILABILITY_OPTIONS, OUT_OF_STOCK_VARIANTS_KEY, SPEC_CHOICES, SPEC_FIELDS, isOutOfStock, matchChoice, outOfStockVariantIds, specLabel, specPriceProblem } from '@/lib/specs';
 import { BRANDS, type Brand } from '@/lib/types';
 import { GST_RATES, specsFromJson, specsToJson } from '@/lib/validation/product';
 
@@ -37,11 +37,15 @@ const sheetSpecs = z.strictObject({
   availability: z.enum(AVAILABILITY_OPTIONS).optional(),
   moq: specText(100),
   packing: specText(100),
+  box_dimensions: specText(200),
   frame_material: specText(200),
   leg_base: specText(200),
   dimensions: specText(200),
+  seat_height: specText(200),
   finish: specText(200),
   weight: specText(100),
+  assembly: z.enum(ASSEMBLY_OPTIONS).optional(),
+  care: specText(300),
   warranty: specText(100),
   manufacturer: specText(100),
 });
@@ -143,7 +147,7 @@ function readRow(cells: Record<string, string>, push: (field: string, message: s
   };
 
   const sku = get('sku_code').toUpperCase();
-  if (!sku) push('sku_code', 'SKU code is required');
+  if (!sku) push('sku_code', 'Product code is required');
   else if (!SKU_RE.test(sku)) push('sku_code', 'Use 2 to 40 letters, numbers, dash, dot or underscore');
 
   longText('name', 200);
@@ -191,10 +195,11 @@ function readRow(cells: Record<string, string>, push: (field: string, message: s
     const raw = get(field.key) || (field.key === 'frame_material' ? get('material') : '');
     if (!raw) continue;
     let value = raw;
-    if (field.key === 'availability') {
-      const option = AVAILABILITY_OPTIONS.find((o) => o.toLowerCase() === raw.toLowerCase());
+    const options = SPEC_CHOICES[field.key];
+    if (options) {
+      const option = matchChoice(options, raw);
       if (!option) {
-        push('availability', 'Use Ready stock, Made to order, Limited stock or Out of stock');
+        push(field.key, `Use ${options.slice(0, -1).join(', ')} or ${options.at(-1)}`);
         continue;
       }
       value = option;
@@ -329,14 +334,14 @@ function mergeFields(into: SheetFields, add: SheetFields, warn: (field: string, 
     const incoming = add[key];
     if (incoming === undefined) continue;
     if (into[key] === undefined) (into as Record<string, unknown>)[key] = incoming;
-    else if (!same(into[key], incoming)) warn(key, 'Differs from the first row of this SKU');
+    else if (!same(into[key], incoming)) warn(key, 'Differs from the first row of this code');
   }
   if (add.specs) {
     const specs = (into.specs ??= {}) as Record<string, string | undefined>;
     for (const [key, incoming] of Object.entries(add.specs as Record<string, string | undefined>)) {
       if (incoming === undefined) continue;
       if (specs[key] === undefined) specs[key] = incoming;
-      else if (specs[key] !== incoming) warn(key, 'Differs from the first row of this SKU');
+      else if (specs[key] !== incoming) warn(key, 'Differs from the first row of this code');
     }
   }
 }
@@ -472,7 +477,7 @@ export function planProduct(sheet: SheetProduct, existing: ExistingProduct | nul
   const base = { sku: sheet.sku_code, row: sheet.row, name: sheet.fields.name ?? existing?.name ?? '', changes: [] as FieldChange[], notes: [] as string[] };
   const fail = (error: string): PlanOutcome => ({ item: { ...base, kind: 'error', error }, write: null });
   if (!existing) return planNew(sheet, access, taken, base, fail);
-  if (existing.publish_status !== 'PUBLISHED') return fail(`This SKU ${STATUS_NOTE[existing.publish_status] ?? 'is not live yet'}.`);
+  if (existing.publish_status !== 'PUBLISHED') return fail(`This product ${STATUS_NOTE[existing.publish_status] ?? 'is not live yet'}.`);
   return access === 'full' ? planUpdate(sheet, existing, taken, base, fail) : planRequest(sheet, existing, base, fail);
 }
 
@@ -501,9 +506,9 @@ function planNew(sheet: SheetProduct, access: BulkAccess, taken: Taken, base: Ba
     if (!v.color_name) return fail(`Row ${v.row}: every colour needs a color_name.`);
     const sku = v.variant_sku ?? autoVariantSku(sheet.sku_code, v.color_name);
     if (!VARIANT_SKU_RE.test(sku)) return fail(`Row ${v.row}: colour SKU ${sku} is not valid. Give a variant_sku.`);
-    if (seen.has(sku)) return fail(`Colour SKU ${sku} appears twice. Give each colour its own variant_sku.`);
+    if (seen.has(sku)) return fail(`Colour code ${sku} appears twice. Give each colour its own variant_sku.`);
     seen.add(sku);
-    if (taken.has(sku)) return fail(`Colour SKU ${sku} is already used by another product.`);
+    if (taken.has(sku)) return fail(`Colour code ${sku} is already used by another product.`);
     const delta = v.price_delta ?? 0;
     if (dp !== undefined && mrp !== undefined && Math.min(dp, mrp) + delta <= 0) return fail(`${v.color_name}: the colour price change brings a price to zero or below.`);
     colours.push({ variant_sku: sku, color_name: v.color_name, color_hex: v.color_hex ?? null, price_delta: delta, images: [], is_hero: v.is_hero === true, is_active: true });
@@ -696,9 +701,9 @@ function planUpdate(sheet: SheetProduct, ex: ExistingProduct, taken: Taken, base
       const sku = v.variant_sku ?? autoVariantSku(sheet.sku_code, v.color_name);
       if (!VARIANT_SKU_RE.test(sku)) return fail(`Row ${v.row}: colour SKU ${sku} is not valid. Give a variant_sku.`);
       const owner = taken.get(sku);
-      if (owner && owner !== ex.id) return fail(`Colour SKU ${sku} is already used by another product.`);
-      if (ex.variants.some((c) => c.variant_sku.toUpperCase() === sku)) return fail(`Colour SKU ${sku} already belongs to another colour of this product. Name that colour instead.`);
-      if (seen.has(sku)) return fail(`Colour SKU ${sku} appears twice. Give each colour its own variant_sku.`);
+      if (owner && owner !== ex.id) return fail(`Colour code ${sku} is already used by another product.`);
+      if (ex.variants.some((c) => c.variant_sku.toUpperCase() === sku)) return fail(`Colour code ${sku} already belongs to another colour of this product. Name that colour instead.`);
+      if (seen.has(sku)) return fail(`Colour code ${sku} appears twice. Give each colour its own variant_sku.`);
       seen.add(sku);
       const delta = v.price_delta ?? 0;
       if (Math.min(next.dp, next.mrp) + delta <= 0) return fail(`${v.color_name}: the colour price change brings a price to zero or below.`);
@@ -881,11 +886,15 @@ export function exportRows(products: ExistingProduct[], access: BulkAccess): Rec
       availability: s.availability,
       moq: s.moq,
       packing: s.packing,
+      box_dimensions: s.box_dimensions,
       frame_material: s.frame_material,
       leg_base: s.leg_base,
       dimensions: s.dimensions,
+      seat_height: s.seat_height,
       finish: s.finish,
       weight: s.weight,
+      assembly: s.assembly,
+      care: s.care,
       warranty: s.warranty,
       manufacturer: s.manufacturer,
       description: norm(p.description),

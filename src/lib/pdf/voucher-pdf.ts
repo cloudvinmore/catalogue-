@@ -101,7 +101,7 @@ export function buildVoucherPdf(data: VoucherData, opts: { qty?: number; size?: 
   const where = [data.dealer_code, scrubAmounts(data.city)].filter(Boolean).join(', ');
   if (where) row('Partner ID', where);
   row('Product or item', scrubAmounts(data.item));
-  row('SKU', scrubAmounts(data.sku));
+  row('Code', scrubAmounts(data.sku));
   row('Quantity', String(opts.qty ?? data.qty));
   row('Decision', DECISION_LABEL[data.decision]);
   if (data.charge) row('Charge', CHARGE_MODE_LABEL[data.charge]);

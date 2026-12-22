@@ -33,7 +33,7 @@ export default async function OpsReturnPage({ params }: { params: Promise<{ id: 
   const back = confirms && !receives ? { slug: 'warehouse', label: 'Warehouse' } : { slug: 'receiving', label: 'Receiving' };
   const facts: [string, string | null][] = [
     ['Product', row.item],
-    ['SKU', open?.sku ?? null],
+    ['Code', open?.sku ?? null],
     ['Picked up', open?.picked_up_at ? complaintStamp(open.picked_up_at) : null],
     ['Collected by', open?.collector_name ?? null],
   ];

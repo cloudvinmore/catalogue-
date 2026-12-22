@@ -123,8 +123,13 @@ sized by height (`height` prop or a `[--wm-h:…]` class, responsive allowed) an
 top bar VESLA 11 / 13 / 16px and Wonderwud 11.5 / 14 / 19px (under 440, under 560, from 560px: measured to fit the top bar from 375 to 1280px); brand switcher and dealer pills 11 / 13px; `BrandBadge` and kiosk tags 10 / 12px; the
 Home hero bar 17 / 21px; the single-brand catalogue title (staff `/catalogue`, dealer `/dealer/catalogue` with a brand picked) VESLA 28 / 40px and Wonderwud 34 / 48px (phone / from 768px), the `h1` keeping the name for screen readers; the no-banner brand panel 34-68 / 42-82px; the catalogue chooser and idle showcase scale with the screen.
 Wonderwud is set ~20% taller than VESLA so the two read at the same weight. Where it stands for the name, the screen-reader text is
-the name (`sr-only`, or the link's `aria-label`). General, All brands and INDFURN stay text. Plain text remains in `<option>`, the
-page `<title>`, PDFs, Excel, aria-labels and sentences.
+the name (`sr-only`, or the link's `aria-label`). General, All brands and INDFURN stay text. The lookbook PDF draws both marks (the same PNGs filled
+with ink, on the cover and under each photo; `loadWordmarks` in `lib/pdf/lookbook-pdf.ts`). Plain text remains in `<option>`, the
+page `<title>`, quotation and voucher PDFs, Excel, aria-labels and sentences.
+
+**Words.** People read **Code** ("Product code", "Colour code"), never SKU; `sku_code`, `variant_sku`, sheet headings, URLs and QR
+contents keep their names. The price switch reads **B2C** / **B2B**. Sizes are **Product dimensions** and **Box dimensions**, never a bare
+"Dimensions". No screen, PDF or message promises a dispatch date or time.
 
 | Style | Spec | Use |
 | --- | --- | --- |
@@ -135,7 +140,7 @@ page `<title>`, PDFs, Excel, aria-labels and sentences.
 | Label | 13px, 600, `ink-2` | Form labels |
 | Helper | 12 to 13px, `muted` | Hints, meta |
 | `micro` | 11px, 600, 0.16em, uppercase | Captions only |
-| Numbers | `tabular-nums` | Prices, quantities, counts, SKUs |
+| Numbers | `tabular-nums` | Prices, quantities, counts, product codes |
 
 **Brand and Home display typography (2026-12-21, no SQL, no dependency).** `--font-display` is no longer `@theme inline`, so a brand theme can swap it. **All brands, the "Catalogue" / "All products" title, every Home greeting ("Good morning, Name": staff Home, Team Home) and every other page title keep Cormorant Garamond** (greetings are `font-display text-2xl sm:text-[28px] font-medium`; dealer Home has no greeting, its firm-name title already uses it). **VESLA (Vividly Modern) = Jost** and **Wonderwud (natural character) = Fraunces**, each 500 + 700, set as `--font-display` inside `[data-brand-theme='vesla']` / `'wonderwud'` (catalogue and product screens only, like the palettes). **General = Bodoni Moda** 500 + 700 through `.face-general` (General has no theme of its own): its catalogue title (staff and dealer), the General label in the brand switcher (All brands there is Cormorant), the chooser portal name, its Home hero panel and its card-footer `BrandMark`. All three brand faces are also bound globally on `:root` (`--font-brand-vesla` / `--font-brand-wonderwud` / `--font-brand-general` and `.face-vesla` / `.face-wonderwud` / `.face-general`) for pure-typographic card-footer brand labels. `.face-editorial` pins Cormorant where a theme must not change it: the out-of-stock placard, tag, label and notice. The three faces load through `next/font/google` in the root layout with `display: 'swap'` and `preload: false` (fetched only where a screen uses them, so Home and sign-in never download them). Body copy, forms, tables and every price stay Plus Jakarta Sans.
 

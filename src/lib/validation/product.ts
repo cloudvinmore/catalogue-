@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { BRANDS } from '@/lib/types';
-import { AVAILABILITY_OPTIONS, INTERNAL_SPEC_KEYS, LEGACY_SPEC_KEYS, SPEC_FIELDS, SPEC_KEYS, specLabel, specPriceProblem, structuredFieldFor, type SpecKey } from '@/lib/specs';
+import { ASSEMBLY_OPTIONS, AVAILABILITY_OPTIONS, INTERNAL_SPEC_KEYS, LEGACY_SPEC_KEYS, SPEC_CHOICES, SPEC_FIELDS, SPEC_KEYS, matchChoice, specLabel, specPriceProblem, structuredFieldFor, type SpecKey } from '@/lib/specs';
 
 export const SKU_PATTERN = /^[A-Z0-9][A-Z0-9._-]*$/;
 export const GST_RATES = [0, 5, 12, 18, 28] as const;
@@ -20,7 +20,7 @@ const money = z.number({ error: 'Enter an amount' }).finite().gt(0, 'Enter a pri
 const gstRate = z.number().refine((v) => (GST_RATES as readonly number[]).includes(v), 'Choose a GST rate');
 
 /**
- * Structured specs (SPEC_FIELDS: availability, MOQ, packing, materials, size, warranty, manufacturer) plus up to 20 custom
+ * Structured specs (SPEC_FIELDS: availability, MOQ, packing, materials, sizes, assembly, care, warranty, manufacturer) plus up to 20 custom
  * details. Stored flat in products.specs (src/lib/specs.ts decides labels and order). Price-free staff read them too, so
  * nothing that looks like a price is accepted, and a custom detail may not reuse a structured name.
  */
@@ -28,11 +28,15 @@ const specsShape = {
   availability: z.enum(['', ...AVAILABILITY_OPTIONS], { error: 'Choose Ready stock, Made to order, Limited stock or Out of stock' }).default(''),
   moq: optionalText(100).default(''),
   packing: optionalText(100).default(''),
+  box_dimensions: optionalText(200).default(''),
   frame_material: optionalText(200).default(''),
   leg_base: optionalText(200).default(''),
   dimensions: optionalText(200).default(''),
+  seat_height: optionalText(200).default(''),
   finish: optionalText(200).default(''),
   weight: optionalText(100).default(''),
+  assembly: z.enum(['', ...ASSEMBLY_OPTIONS], { error: 'Choose Assembly required or Pre-assembled' }).default(''),
+  care: optionalText(300).default(''),
   warranty: optionalText(100).default(''),
   manufacturer: optionalText(100).default(''),
   extra: z
@@ -66,11 +70,15 @@ export const emptySpecs = (): SpecsData => ({
   availability: '',
   moq: '',
   packing: '',
+  box_dimensions: '',
   frame_material: '',
   leg_base: '',
   dimensions: '',
+  seat_height: '',
   finish: '',
   weight: '',
+  assembly: '',
+  care: '',
   warranty: '',
   manufacturer: '',
   extra: [],
@@ -119,7 +127,7 @@ export const productSchema = z
     }
     const seen = new Set<string>();
     p.variants.forEach((v, i) => {
-      if (seen.has(v.variant_sku)) ctx.addIssue({ code: 'custom', path: ['variants', i, 'variant_sku'], message: 'Duplicate colour SKU' });
+      if (seen.has(v.variant_sku)) ctx.addIssue({ code: 'custom', path: ['variants', i, 'variant_sku'], message: 'Duplicate colour code' });
       seen.add(v.variant_sku);
     });
     if (p.variants.filter((v) => v.is_hero).length > 1) {
@@ -142,7 +150,7 @@ const swatch = z.string().trim().regex(/^(#[0-9A-Fa-f]{6})?$/, 'Use #RRGGBB for 
 /** A colour added from the price-free editor: it starts at the product's own price (database function add_product_colour). */
 export const newColourSchema = z.strictObject({
   product_id: z.string().uuid(),
-  variant_sku: z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9._-]{1,49}$/, 'Enter a colour SKU: letters, numbers, dash, dot or underscore'),
+  variant_sku: z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9._-]{1,49}$/, 'Enter a colour code: letters, numbers, dash, dot or underscore'),
   color_name: colourName,
   color_hex: swatch,
 });
@@ -231,7 +239,7 @@ export function specsToJson(specs: ProductData['specs']): Record<string, string>
 /**
  * Stored specs -> form values. A pre-Update 3 `material`, or a custom detail typed with a structured name ("Packing",
  * "MOQ"), fills that field when it is empty (and is then saved under the field's key); snake_case custom keys get readable
- * names (seat_height -> Seat height). Availability takes only its two choices: anything else stays as a custom detail.
+ * names (load_capacity -> Load capacity). Availability and assembly take only their choices: anything else stays as a custom detail.
  */
 export function specsFromJson(json: Record<string, unknown> | null | undefined): ProductData['specs'] {
   const specs: ProductData['specs'] = emptySpecs();
@@ -240,12 +248,11 @@ export function specsFromJson(json: Record<string, unknown> | null | undefined):
     .map(([key, raw]) => [key, raw == null ? '' : String(raw).trim()] as const);
   const fill = (field: SpecKey, value: string) => {
     if (specs[field]) return false;
-    if (field !== 'availability') specs[field] = value;
-    else {
-      const choice = AVAILABILITY_OPTIONS.find((o) => o.toLowerCase() === value.toLowerCase());
-      if (!choice) return false;
-      specs.availability = choice;
-    }
+    const options = SPEC_CHOICES[field];
+    const stored = options ? matchChoice(options, value) : value;
+    if (stored === undefined) return false;
+    // A choice field only ever receives one of its own options here.
+    (specs as Record<string, unknown>)[field] = stored;
     return true;
   };
   const own = (key: string) => (SPEC_KEYS as readonly string[]).includes(key);

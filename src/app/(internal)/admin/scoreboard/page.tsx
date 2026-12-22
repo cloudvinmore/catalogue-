@@ -235,7 +235,7 @@ async function AuditTab({ filters }: { filters: Search }) {
       >
         <input type="hidden" name="tab" value="audit" />
         <Field label="Search">
-          <Input type="search" name="q" autoComplete="off" maxLength={60} placeholder="Name, Staff ID, customer or SKU…" defaultValue={filters.q} />
+          <Input type="search" name="q" autoComplete="off" maxLength={60} placeholder="Name, Staff ID, customer or code…" defaultValue={filters.q} />
         </Field>
         <Field label="Action">
           <Select name="action" defaultValue={filters.action ?? ''}>

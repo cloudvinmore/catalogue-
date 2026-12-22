@@ -14,7 +14,7 @@ import { TagChipPicker } from '@/components/tag-chip-picker';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Textarea } from '@/components/ui/form';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
-import { AVAILABILITY_OPTIONS, SPEC_FIELDS, type SpecKey } from '@/lib/specs';
+import { ASSEMBLY_OPTIONS, AVAILABILITY_OPTIONS, SPEC_FIELDS, type SpecKey } from '@/lib/specs';
 import type { ProductMediaInput } from '@/lib/validation/product';
 import { BRANDS, type Brand } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -30,8 +30,9 @@ export type Details = {
 
 type EntryValues = Details & { sku_code?: string; tags?: string[]; specs: Record<SpecKey, string> & { extra: { key: string; value: string }[] } };
 
-const MAIN_SPECS: SpecKey[] = ['moq', 'packing', 'frame_material', 'finish', 'dimensions', 'warranty'];
-const MORE_SPECS: SpecKey[] = ['leg_base', 'weight', 'manufacturer'];
+// Two to a row: the chair's own size (dimensions, seat height) sits apart from the carton's (box dimensions).
+const MAIN_SPECS: SpecKey[] = ['moq', 'packing', 'frame_material', 'finish', 'dimensions', 'seat_height', 'box_dimensions', 'warranty'];
+const MORE_SPECS: SpecKey[] = ['leg_base', 'weight', 'care', 'manufacturer'];
 const SPEC = Object.fromEntries(SPEC_FIELDS.map((f) => [f.key, f])) as Record<SpecKey, (typeof SPEC_FIELDS)[number]>;
 
 /** The one surface a product form sits on: its sections are split by hairlines, not boxed one inside another. */
@@ -133,7 +134,7 @@ function SkuField({ auto }: { auto: boolean }) {
   const sku = useContext(AutoSkuContext);
   const error = useFieldError('sku_code');
   return (
-    <Field label="Product SKU" htmlFor="sku_code" error={error} hint={auto ? 'Filled from brand, category and name. Type to change it.' : 'Printed on stickers.'}>
+    <Field label="Product code" htmlFor="sku_code" error={error} hint={auto ? 'Filled from brand, category and name. Type to change it.' : 'Printed on stickers.'}>
       <Input id="sku_code" className="uppercase tabular-nums" autoCapitalize="characters" autoComplete="off" maxLength={40} aria-invalid={!!error} {...register('sku_code', { onBlur: sku?.product })} />
     </Field>
   );
@@ -179,17 +180,19 @@ function SpecInput({ field }: { field: SpecKey }) {
   );
 }
 
-function Availability() {
+/** A spec with a fixed list of answers, or none. */
+function SpecChoice({ field, options }: { field: 'availability' | 'assembly'; options: readonly string[] }) {
   const { register } = useFormContext<EntryValues>();
-  const error = useFieldError('specs.availability');
+  const name = `specs.${field}` as const;
+  const error = useFieldError(name);
   return (
     <fieldset className="flex flex-col gap-1.5">
-      <legend className="text-[13px] font-semibold text-ink-2">Availability</legend>
+      <legend className="text-[13px] font-semibold text-ink-2">{SPEC[field].label}</legend>
       <div className="mt-1.5 flex flex-wrap gap-2">
-        {AVAILABILITY_OPTIONS.map((o) => (
-          <PillRadio key={o} value={o} label={o} {...register('specs.availability')} />
+        {options.map((o) => (
+          <PillRadio key={o} value={o} label={o} {...register(name)} />
         ))}
-        <PillRadio value="" label="Not set" {...register('specs.availability')} />
+        <PillRadio value="" label="Not set" {...register(name)} />
       </div>
       {error ? <p className="text-xs font-medium text-danger">{error}</p> : null}
     </fieldset>
@@ -204,8 +207,8 @@ function CustomDetail({ index, onRemove }: { index: number; onRemove: (index: nu
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2">
-        <Input aria-label={`Detail ${index + 1} heading`} placeholder="Seat height" maxLength={60} className="min-w-0 flex-1" aria-invalid={!!keyError} {...register(`specs.extra.${index}.key`)} />
-        <Input aria-label={`Detail ${index + 1} value`} placeholder="46 cm" maxLength={300} className="min-w-0 flex-1" aria-invalid={!!valueError} {...register(`specs.extra.${index}.value`)} />
+        <Input aria-label={`Detail ${index + 1} heading`} placeholder="Load capacity" maxLength={60} className="min-w-0 flex-1" aria-invalid={!!keyError} {...register(`specs.extra.${index}.key`)} />
+        <Input aria-label={`Detail ${index + 1} value`} placeholder="120 kg" maxLength={300} className="min-w-0 flex-1" aria-invalid={!!valueError} {...register(`specs.extra.${index}.value`)} />
         <Button variant="ghost" size="icon" aria-label={`Remove detail ${index + 1}`} onClick={() => onRemove(index)}>
           <Trash2 />
         </Button>
@@ -242,7 +245,7 @@ function MoreDetails({ filled, children }: { filled: boolean; children?: React.R
     <details className="group" open={open || broken} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold text-primary">
         <ChevronDown className="size-4 shrink-0 group-open:rotate-180" aria-hidden />
-        More details (leg type, weight, manufacturer)
+        More details (leg type, weight, care, manufacturer)
       </summary>
       <div className="mt-3 grid gap-4 sm:grid-cols-2">
         {MORE_SPECS.map((k) => (
@@ -262,12 +265,13 @@ export const DetailFields = memo(function DetailFields({ more, moreFilled = fals
       <Field label="Description" htmlFor="description">
         <Textarea id="description" rows={3} maxLength={4000} className="field-sizing-content max-h-60" {...register('description')} />
       </Field>
-      <Availability />
+      <SpecChoice field="availability" options={AVAILABILITY_OPTIONS} />
       <div className="grid gap-4 sm:grid-cols-2">
         {MAIN_SPECS.map((k) => (
           <SpecInput key={k} field={k} />
         ))}
       </div>
+      <SpecChoice field="assembly" options={ASSEMBLY_OPTIONS} />
       <CustomDetails />
       <MoreDetails filled={moreFilled}>{more}</MoreDetails>
       <p className="text-xs text-muted">Every staff member sees these details, including those who see no prices, so never put a price here.</p>

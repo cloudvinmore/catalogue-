@@ -56,15 +56,21 @@ export function stockSummary(specs: Record<string, unknown> | null | undefined, 
   return outCount === active.length ? 'out_of_stock' : 'partial';
 }
 
+export const ASSEMBLY_OPTIONS = ['Assembly required', 'Pre-assembled'] as const;
+
 export const SPEC_FIELDS = [
   { key: 'availability', label: 'Availability', placeholder: '', max: 40 },
   { key: 'moq', label: 'MOQ', placeholder: '6 Nos', max: 100 },
   { key: 'packing', label: 'Packing', placeholder: 'Set of 6 · 2 Boxes', max: 100 },
   { key: 'frame_material', label: 'Frame material', placeholder: 'Powder-coated steel', max: 200 },
   { key: 'leg_base', label: 'Leg / base type', placeholder: 'Metal frame with leg', max: 200 },
-  { key: 'dimensions', label: 'Dimensions', placeholder: 'W 45 x D 52 x H 86 cm', max: 200 },
+  { key: 'dimensions', label: 'Product dimensions', placeholder: 'W 45 x D 52 x H 86 cm', max: 200 },
+  { key: 'seat_height', label: 'Seat height', placeholder: '46 cm', max: 200 },
   { key: 'finish', label: 'Finish / upholstery', placeholder: 'Walnut stain, fabric seat', max: 200 },
-  { key: 'weight', label: 'Weight', placeholder: '6.5 kg', max: 100 },
+  { key: 'weight', label: 'Product weight', placeholder: '6.5 kg', max: 100 },
+  { key: 'box_dimensions', label: 'Box dimensions', placeholder: 'L 62 x W 58 x H 95 cm', max: 200 },
+  { key: 'assembly', label: 'Assembly', placeholder: '', max: 40 },
+  { key: 'care', label: 'Care instructions', placeholder: 'Wipe with a soft dry cloth', max: 300 },
   { key: 'warranty', label: 'Warranty', placeholder: '1 year', max: 100 },
   { key: 'manufacturer', label: 'Manufacturer', placeholder: 'Vinmore', max: 100 },
 ] as const;
@@ -78,12 +84,18 @@ export const SPEC_DEFAULTS: Partial<Record<(typeof SPEC_FIELDS)[number]['key'], 
 export type SpecKey = (typeof SPEC_FIELDS)[number]['key'];
 export const SPEC_KEYS = SPEC_FIELDS.map((f) => f.key) as SpecKey[];
 
+/** Fields that take one of a fixed list (matched in any capitalisation); the others are free text. */
+export const SPEC_CHOICES: Partial<Record<SpecKey, readonly string[]>> = { availability: AVAILABILITY_OPTIONS, assembly: ASSEMBLY_OPTIONS };
+
+/** The stored spelling of a choice typed in any capitalisation, else undefined. */
+export const matchChoice = (options: readonly string[], value: string) => options.find((o) => o.toLowerCase() === value.trim().toLowerCase());
+
 /** Keys written before Update 3 that now mean a structured field (the old single "Material" box became "Frame material"). */
 export const LEGACY_SPEC_KEYS: Record<string, SpecKey> = { material: 'frame_material' };
 
 const LABEL: Record<string, string> = Object.fromEntries(SPEC_FIELDS.map((f) => [f.key, f.label]));
 
-/** What a stored key reads as: the structured label, else a snake_case key humanised (seat_height -> Seat height), else as typed. */
+/** What a stored key reads as: the structured label, else a snake_case key humanised (load_capacity -> Load capacity), else as typed. */
 export function specLabel(key: string): string {
   const structured = LABEL[key] ?? LABEL[LEGACY_SPEC_KEYS[key] ?? ''];
   if (structured) return structured;

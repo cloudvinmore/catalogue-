@@ -39,8 +39,8 @@ import type { ActionResult } from '@/lib/utils';
  */
 
 function friendlyDbError(message: string): string {
-  if (/products_sku_code_key/.test(message)) return 'Another product already uses this SKU code.';
-  if (/product_variants_variant_sku_key/.test(message)) return 'One of the colour SKUs is already used by another product.';
+  if (/products_sku_code_key/.test(message)) return 'Another product already uses this product code.';
+  if (/product_variants_variant_sku_key/.test(message)) return 'One of the colour codes is already used by another product.';
   if (/product_variants_one_hero/.test(message)) return 'Only one colour can be the main colour.';
   if (/products_prices_vs_status/.test(message)) return 'Set a DP and MRP above ₹0 before publishing.';
   return message;

@@ -57,7 +57,7 @@ const CARD_URL_RE = /^https?:\/\/[^\s/?#]+\/id\/[0-9a-f]{48}$/;
 
 type Rgb = [number, number, number];
 
-const SPEC_PRIORITY = ['dimensions', 'frame_material', 'finish', 'availability', 'moq', 'packing', 'warranty', 'leg_base', 'weight', 'manufacturer'];
+const SPEC_PRIORITY = ['dimensions', 'seat_height', 'frame_material', 'finish', 'availability', 'moq', 'packing', 'assembly', 'warranty', 'leg_base', 'weight', 'box_dimensions', 'care', 'manufacturer'];
 const specRank = (key: string) => {
   const i = SPEC_PRIORITY.indexOf(key);
   return i < 0 ? SPEC_PRIORITY.length : i;
@@ -71,6 +71,40 @@ const HAIR_STRONG: Rgb = [201, 193, 179];
 const MAT: Rgb = [244, 241, 235];
 const SURFACE: Rgb = [255, 255, 255];
 const GOLD: Rgb = [184, 135, 70];
+
+/**
+ * The official VESLA / Wonderwud wordmarks (public/brands, traced into both lookbook routes by next.config.ts). `height` is in mm;
+ * neither artwork has a descender, so the bottom edge sits on the text baseline. General has no artwork and stays text.
+ */
+const WORDMARK_FILES: Partial<Record<Brand, { file: string; height: number }>> = {
+  WESTLA: { file: 'vesla-white.png', height: 3 },
+  WONDERWOOD: { file: 'wonderwud-white.png', height: 4 },
+};
+
+type Wordmark = { png: Uint8Array; ratio: number; height: number };
+
+/** The artwork is white on transparent: keep its alpha and fill it with ink for the white page. Missing = the name is typed. */
+async function loadWordmarks(brands: Brand[]): Promise<Map<Brand, Wordmark>> {
+  const out = new Map<Brand, Wordmark>();
+  for (const brand of new Set(brands)) {
+    const mark = WORDMARK_FILES[brand];
+    if (!mark) continue;
+    try {
+      const sharp = (await import('sharp')).default;
+      const art = sharp(await readFile(path.join(process.cwd(), 'public', 'brands', mark.file))).ensureAlpha();
+      const { data, info } = await art.extractChannel(3).raw().toBuffer({ resolveWithObject: true });
+      const { width, height } = info;
+      const png = await sharp({ create: { width, height, channels: 3, background: { r: INK[0], g: INK[1], b: INK[2] } } })
+        .joinChannel(data, { raw: { width, height, channels: 1 } })
+        .png()
+        .toBuffer();
+      out.set(brand, { png: new Uint8Array(png), ratio: width / height, height: mark.height });
+    } catch {
+      /* fall back to the typed name */
+    }
+  }
+  return out;
+}
 
 const BRAND_DOT: Record<Brand, Rgb> = {
   WESTLA: [176, 63, 31],
@@ -114,6 +148,7 @@ export async function buildLookbookPdf(
       ? loadPdfThumbs([meta.contactPhoto], { width: 300, height: 380, fit: 'cover', background: '#FFFFFF', quality: 88 })
       : Promise.resolve(new Map<string, Uint8Array>()),
   ]);
+  const wordmarks = await loadWordmarks(products.map((p) => p.brand));
   const portrait = meta.contactPhoto ? portraits.get(meta.contactPhoto) : undefined;
   const contactQr = cleanCardUrl ? cardQr(cleanCardUrl, meta.contactOrganisation) : null;
   const contactEmblem = contactQr ? await loadEmblem(contactQr) : null;
@@ -165,6 +200,15 @@ export async function buildLookbookPdf(
   doc.setFillColor(...GOLD);
   doc.rect(M, 52, 18, 0.9, 'F');
   txt('INDFURN', M, 46, { size: 30, bold: true, color: INK });
+  // The makes in this selection, opposite the name.
+  let markRight = RIGHT;
+  for (const [brand, mark] of [...wordmarks].sort(([a], [b]) => b.localeCompare(a))) {
+    const h = mark.height * 1.4;
+    const w = h * mark.ratio;
+    markRight -= w;
+    doc.addImage(mark.png, 'PNG', markRight, 46 - h, w, h, `wordmark-${brand}`);
+    markRight -= 8;
+  }
   txt('CURATED FURNITURE LOOKBOOK', M, 66, { size: 9, bold: true, color: GOLD });
   txt(`${products.length} ${products.length === 1 ? 'selected piece' : 'selected pieces'}`, M, 76, { size: 20, bold: true, color: INK });
 
@@ -254,11 +298,18 @@ export async function buildLookbookPdf(
 
     // Brand badge strip directly under photo frame
     const brandY = imgY + imgSize + 4.8;
-    const dotColor = BRAND_DOT[p.brand] ?? BRAND_DOT.GENERAL;
-    doc.setFillColor(...dotColor);
-    doc.circle(imgX + 1.5, brandY - 1, 1.3, 'F');
-    const brandText = p.sub_brand ? `${formatBrandLabel(p.brand)} · ${safeEditorialText(p.sub_brand)}` : formatBrandLabel(p.brand);
-    txt(brandText, imgX + 4.2, brandY, { size: 8, bold: true, color: INK_2, maxW: imgSize - 5 });
+    const subBrand = p.sub_brand ? safeEditorialText(p.sub_brand) : '';
+    const mark = wordmarks.get(p.brand);
+    if (mark) {
+      const markW = mark.height * mark.ratio;
+      doc.addImage(mark.png, 'PNG', imgX, brandY - mark.height, markW, mark.height, `wordmark-${p.brand}`);
+      if (subBrand) txt(`· ${subBrand}`, imgX + markW + 2, brandY, { size: 8, bold: true, color: INK_2, maxW: imgSize - markW - 2 });
+    } else {
+      doc.setFillColor(...(BRAND_DOT[p.brand] ?? BRAND_DOT.GENERAL));
+      doc.circle(imgX + 1.5, brandY - 1, 1.3, 'F');
+      const brandText = subBrand ? `${formatBrandLabel(p.brand)} · ${subBrand}` : formatBrandLabel(p.brand);
+      txt(brandText, imgX + 4.2, brandY, { size: 8, bold: true, color: INK_2, maxW: imgSize - 5 });
+    }
 
     // Right column details
     const dx = imgX + imgSize + 7;
@@ -277,14 +328,15 @@ export async function buildLookbookPdf(
       dy += 4.5;
     }
 
-    const nameLines = (doc.splitTextToSize(safeEditorialText(p.name), dw) as string[]).slice(0, 2);
+    // Font first: jsPDF measures the split in whatever font is current.
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(13);
+    const nameLines = (doc.splitTextToSize(safeEditorialText(p.name), dw) as string[]).slice(0, 2);
     doc.setTextColor(...INK);
     doc.text(nameLines, dx, dy);
     dy += nameLines.length * 5.2 + 0.5;
 
-    txt(`SKU: ${safeEditorialText(p.sku_code)}`, dx, dy, { size: 8, color: MUTED });
+    txt(`Code: ${safeEditorialText(p.sku_code)}`, dx, dy, { size: 8, color: MUTED });
     dy += 5.5;
 
     // Swatches row (colour dots + colour names)
@@ -331,12 +383,12 @@ export async function buildLookbookPdf(
     }
 
     // Concise description (max 2–3 lines, clipped cleanly inside card bounds)
-    // Six fit on the card: what a buyer asks first, then whatever else the product records.
+    // Eight fit on the card: what a buyer asks first, then whatever else the product records.
     // A product with no details yet lists only its stored availability (the manufacturer text is not printed here, so it is not asked):
     // never the made-up warranty / manufacturer lines. An empty block draws no rule, no grid and no gap.
     const specBlock = shownSpecRows(p.specs, p.description, null)
       .rows.sort((a, b) => specRank(a.key) - specRank(b.key))
-      .slice(0, 6);
+      .slice(0, 8);
     const colW = (dw - 4) / 2;
     // Measured in the font it is drawn in (jsPDF splits by the current font), and cut with an ellipsis inside the column.
     const fitColumn = (value: string, size: number, bold: boolean, maxLines: number): string[] => {
