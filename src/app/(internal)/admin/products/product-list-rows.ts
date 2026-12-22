@@ -2,8 +2,10 @@ import 'server-only';
 import { getProductForMedia, heroImagePath, listAdminProducts, listProductsForMedia, listPublicVariants, signImagePaths } from '@/lib/products';
 import { formatBrandLabel } from '@/lib/catalogue-shared';
 import { round2 } from '@/lib/money';
+import { quoteRanks } from '@/lib/quote-hits';
 import { searchKey } from '@/lib/search-normalize';
 import { outOfStockVariantIds, specRows } from '@/lib/specs';
+import { needsAngles } from './angles';
 import type { PublishStatus } from '@/lib/publish';
 import type { Brand, VariantRow } from '@/lib/types';
 
@@ -37,6 +39,10 @@ export type ProductListRow = {
   colours: number;
   /** Colours on sale without a single photo. */
   uncovered: number;
+  /** Photos of the main colour (the first colour on sale when none is marked main). Drives "Needs angles". */
+  heroPhotoCount: number;
+  /** Place by how often the product is quoted, 0 = most; only set on a live product that needs angles. Never a count or an amount. */
+  quoteRank?: number;
   /**
    * `specs.availability` as the product page reads it (an older key counts too). Only the priced list fills it, for the row's
    * stock switch; a media-only row is always null, so nothing about stock reaches that person.
@@ -50,7 +56,7 @@ export type ProductListRow = {
 
 type DraftVariant = Omit<ProductListVariant, 'thumbUrl'> & { thumbPath: string | null };
 type Draft = Omit<ProductListRow, 'hero' | 'variants'> & { heroPath: string | null; variantDrafts: DraftVariant[] | null };
-type Colour = Pick<VariantRow, 'variant_sku' | 'color_name' | 'images'>;
+type Colour = Pick<VariantRow, 'variant_sku' | 'color_name' | 'images' | 'is_hero'>;
 
 const keyOf = (p: { name: string; sku_code: string; categories: string[] }, colours: Colour[]) =>
   searchKey([p.name, p.sku_code, ...p.categories, ...colours.flatMap((v) => [v.variant_sku, v.color_name])]);
@@ -79,6 +85,8 @@ async function pricedRows(): Promise<Draft[]> {
       publish_status: p.publish_status,
       is_active: p.is_active,
       heroPath: heroImagePath(p.product_variants),
+      // Sorted above: main colour first.
+      heroPhotoCount: on[0]?.images.length ?? 0,
       variantDrafts: on.map((v) => {
         const delta = Number(v.price_delta ?? 0);
         return {
@@ -134,6 +142,7 @@ async function mediaRows(): Promise<Draft[]> {
       publish_status: p.publish_status,
       is_active: p.is_active,
       heroPath: p.hero_path,
+      heroPhotoCount: (on.find((v) => v.is_hero) ?? on[0])?.images?.length ?? 0,
       variantDrafts: null,
       outOfStockVariantIds: [],
       colours: p.colours,
@@ -147,6 +156,8 @@ async function mediaRows(): Promise<Draft[]> {
 /** `full` = manage_products (which always comes with dealer price). Anyone else gets the price-free reads. */
 export async function loadProductRows(full: boolean): Promise<ProductListRow[]> {
   const drafts = full ? await pricedRows() : await mediaRows();
+  // The caller (the page) has checked media rights, which quoteRanks needs.
+  const ranks = drafts.some(needsAngles) ? await quoteRanks() : new Map<string, number>();
   const paths = drafts.flatMap((d) => [
     ...(d.heroPath ? [d.heroPath] : []),
     ...(d.variantDrafts ? d.variantDrafts.flatMap((v) => (v.thumbPath ? [v.thumbPath] : [])) : []),
@@ -154,6 +165,7 @@ export async function loadProductRows(full: boolean): Promise<ProductListRow[]> 
   const urls = await signImagePaths(paths);
   return drafts.map(({ heroPath, variantDrafts, ...row }) => ({
     ...row,
+    ...(needsAngles(row) ? { quoteRank: ranks.get(row.id) ?? ranks.size } : {}),
     // The printed brand name is searchable too ("vesla sofa").
     key: `${row.key} ${formatBrandLabel(row.brand).toLowerCase()}`,
     hero: heroPath ? (urls[heroPath] ?? null) : null,

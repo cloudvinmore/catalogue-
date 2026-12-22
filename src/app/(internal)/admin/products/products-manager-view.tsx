@@ -24,6 +24,7 @@ import { BRANDS } from '@/lib/types';
 import { useScrollFade } from '@/lib/use-scroll-fade';
 import { cn } from '@/lib/utils';
 import { deleteProduct, hideProduct, restoreProductToInStock, setProductStockState } from './actions';
+import { ANGLE_TARGET, needsAngles } from './angles';
 import { LifecycleDialog, type LifecycleKind } from './lifecycle-dialog';
 import type { ProductListRow } from './product-list-rows';
 import { StockOverlay } from './stock-overlay';
@@ -46,6 +47,10 @@ function letterOf(name: string): string {
 
 const byName = (a: ProductListRow, b: ProductListRow) =>
   a.name.localeCompare(b.name, 'en', { numeric: true, sensitivity: 'base' }) || a.sku_code.localeCompare(b.sku_code);
+
+/** "Needs angles" order: most quoted first, then fewest photos of the main colour, then A to Z. */
+const byQuoteRank = (a: ProductListRow, b: ProductListRow) =>
+  (a.quoteRank ?? Number.MAX_SAFE_INTEGER) - (b.quoteRank ?? Number.MAX_SAFE_INTEGER) || a.heroPhotoCount - b.heroPhotoCount || byName(a, b);
 
 const colourKey = (name: string) => name.trim().toLowerCase();
 
@@ -156,6 +161,7 @@ const STATUSES = [
   { slug: 'all', label: 'All', test: () => true },
   // Includes BOTH full-product OOS and partial-colour OOS so managers see every stock issue in one tap.
   { slug: 'out-of-stock', label: OUT_OF_STOCK, test: (p: ProductListRow) => p.publish_status === 'PUBLISHED' && rowStockSummary(p) !== 'in_stock' },
+  { slug: 'needs-angles', label: 'Needs angles', test: needsAngles },
   { slug: 'pending-pricing', label: 'Needs pricing', test: (p: ProductListRow) => p.publish_status === 'PENDING_PRICING' },
   { slug: 'awaiting-approval', label: 'Pending', test: (p: ProductListRow) => p.publish_status === 'PENDING_APPROVAL' },
   { slug: 'pending-photos', label: 'Pending photos', test: (p: ProductListRow) => p.publish_status === 'PENDING_MEDIA' },
@@ -378,6 +384,8 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
 
   const deferredQ = useDeferredValue(q);
   const oosView = status === 'out-of-stock';
+  // "Needs angles" has its own order, so the A–Z / Recent choice (and the letter rail) step aside without being forgotten.
+  const anglesView = status === 'needs-angles';
 
   const { shown, statusCounts, colourOptions, activeColourTotal } = useMemo(() => {
     const words = searchWords(deferredQ);
@@ -430,12 +438,12 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
   }, [rows, deferredQ, brand, inCategory, status, colorNorm, full, oosView]);
 
   const { main, tail } = useMemo(() => {
-    const ordered = sort === 'az' ? [...shown].sort(byName) : shown;
+    const ordered = anglesView ? [...shown].sort(byQuoteRank) : sort === 'az' ? [...shown].sort(byName) : shown;
     if (status === 'rejected') return { main: ordered, tail: [] as ProductListRow[] };
     return { main: ordered.filter((p) => p.publish_status !== 'REJECTED'), tail: ordered.filter((p) => p.publish_status === 'REJECTED') };
-  }, [shown, sort, status]);
+  }, [shown, sort, status, anglesView]);
 
-  const railOn = sort === 'az' && main.length >= RAIL_MIN;
+  const railOn = !anglesView && sort === 'az' && main.length >= RAIL_MIN;
   const firstOfLetter = useMemo(() => {
     const first = new Map<string, number>();
     main.forEach((p, i) => {
@@ -785,6 +793,11 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
                   </span>
                 )}
               </span>
+              {anglesView ? (
+                <span className="text-[11px] leading-tight font-medium text-ink-2 tabular-nums">
+                  {p.heroPhotoCount} of {ANGLE_TARGET} angles
+                </span>
+              ) : null}
             </span>
           </Link>
 
@@ -904,22 +917,24 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
                 ))}
               </Select>
             ) : null}
-            <div role="group" aria-label="Sort products" className="inline-flex h-11 shrink-0 items-center rounded-full border border-line bg-surface p-0.5">
-              {([['az', 'A–Z'], ['recent', 'Recent']] as const).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={sort === value}
-                  onClick={() => apply(setSort, value)}
-                  className={cn(
-                    'hit-44 h-9.5 rounded-full px-3 text-xs font-semibold whitespace-nowrap transition-colors',
-                    sort === value ? 'bg-primary text-on-primary' : 'text-ink-2 hover:bg-tint',
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            {anglesView ? null : (
+              <div role="group" aria-label="Sort products" className="inline-flex h-11 shrink-0 items-center rounded-full border border-line bg-surface p-0.5">
+                {([['az', 'A–Z'], ['recent', 'Recent']] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={sort === value}
+                    onClick={() => apply(setSort, value)}
+                    className={cn(
+                      'hit-44 h-9.5 rounded-full px-3 text-xs font-semibold whitespace-nowrap transition-colors',
+                      sort === value ? 'bg-primary text-on-primary' : 'text-ink-2 hover:bg-tint',
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -1026,7 +1041,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
       <div className="flex min-h-7 items-center justify-between gap-3 text-xs text-muted">
         <p role="status" className="tabular-nums">
           {filtered
-            ? `Showing ${shown.length} of ${rows.length}`
+            ? `Showing ${shown.length} of ${rows.length}${anglesView ? ', most quoted first' : ''}`
             : `${rows.length} ${rows.length === 1 ? 'product' : 'products'}${sort === 'recent' ? ' · Recent first' : ''}`}
         </p>
         {filtered ? (
@@ -1201,26 +1216,28 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
           </div>
         ) : null}
 
-        <fieldset className="flex flex-col gap-2">
-          <legend className="text-[13px] font-semibold text-ink-2">Sort order</legend>
-          <div role="radiogroup" aria-label="Sort order" className="grid grid-cols-2 gap-1.5 rounded-field border border-line bg-tint/60 p-1">
-            {([['az', 'A–Z'], ['recent', 'Recent first']] as const).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={sort === value}
-                onClick={() => apply(setSort, value)}
-                className={cn(
-                  'press-sm min-h-11 rounded-[calc(var(--radius-field)-3px)] text-sm font-semibold transition-colors',
-                  sort === value ? 'bg-primary text-on-primary shadow-sm' : 'text-ink-2 hover:bg-surface/80',
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+        {anglesView ? null : (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="text-[13px] font-semibold text-ink-2">Sort order</legend>
+            <div role="radiogroup" aria-label="Sort order" className="grid grid-cols-2 gap-1.5 rounded-field border border-line bg-tint/60 p-1">
+              {([['az', 'A–Z'], ['recent', 'Recent first']] as const).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={sort === value}
+                  onClick={() => apply(setSort, value)}
+                  className={cn(
+                    'press-sm min-h-11 rounded-[calc(var(--radius-field)-3px)] text-sm font-semibold transition-colors',
+                    sort === value ? 'bg-primary text-on-primary shadow-sm' : 'text-ink-2 hover:bg-surface/80',
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
       </FloatingDialog>
     </div>
   );

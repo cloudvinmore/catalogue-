@@ -10,6 +10,7 @@ import { getBrowserClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 import { fetchImageBlob } from '@/lib/images/cors-fetch';
 import type { CompareVariant } from '@/components/products/product-photo-editor';
+import { ANGLES } from './angles';
 
 // The studio loads the first time someone picks or edits a photo, not with the form.
 const ProductPhotoEditor = dynamic(() => import('@/components/products/product-photo-editor').then((m) => m.ProductPhotoEditor), { ssr: false });
@@ -37,6 +38,7 @@ const tileButton = 'hit-44 flex h-9 flex-1 items-center justify-center rounded-t
  *   - Edit on a saved photo re-opens it in the studio and puts the new file in that same slot (the old file is deleted on save,
  *     like any removed photo). A re-edit is not stamped again: the brand stamp is already in the saved picture.
  *   - Reorder (arrows or drag), 1-tap main photo, delete. The first photo is the main one.
+ *   - On the main colour, each slot carries a suggested angle and the ones not yet filled are listed below. Nothing is required.
  */
 export const VariantImages = memo(function VariantImages({
   paths,
@@ -49,6 +51,7 @@ export const VariantImages = memo(function VariantImages({
   onPreviewUrl,
   onPendingHeroUrl,
   getCompareVariants,
+  isHero = false,
 }: {
   paths: string[];
   onChange: (next: string[]) => void;
@@ -63,6 +66,8 @@ export const VariantImages = memo(function VariantImages({
   onPendingHeroUrl?: (url: string | null) => void;
   /** Snapshot of sibling colour variants with photos, resolved only when opening the photo studio. */
   getCompareVariants?: () => CompareVariant[];
+  /** The product's main colour: suggest angles for its photos. */
+  isHero?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   // Read after the uploads finish, which can be a while: the list and the setter may both have moved on.
@@ -296,6 +301,7 @@ export const VariantImages = memo(function VariantImages({
                 </button>
                 {main ? <figcaption className="absolute bottom-1 left-1 rounded-tag bg-gold-soft px-1.5 py-0.5 text-[11px] font-semibold text-gold-ink">Main photo</figcaption> : null}
               </div>
+              {isHero && idx < ANGLES.length ? <span className="text-center text-xs text-muted">{ANGLES[idx]}</span> : null}
               <div className="flex gap-0.5">
                 <button type="button" aria-label={`Move photo ${idx + 1} earlier`} disabled={main} onClick={() => move(idx, idx - 1)} className={tileButton}>
                   <ArrowLeft className="size-4" aria-hidden />
@@ -347,6 +353,12 @@ export const VariantImages = memo(function VariantImages({
           }}
         />
       </div>
+
+      {isHero && paths.length < ANGLES.length ? (
+        <p className="text-xs text-muted">
+          {paths.length ? 'Still to shoot' : 'Suggested angles'}: {ANGLES.slice(paths.length).join(', ')}
+        </p>
+      ) : null}
 
       {busy ? (
         <p role="status" className="text-xs text-muted tabular-nums">

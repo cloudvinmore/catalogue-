@@ -7,7 +7,7 @@ Approved by the owner on 2026-12-22. One batch per session, in order. Tick a bat
 - [x] Batch 3: product page, staff and dealer
 - [x] Batch 4: words, specs, logo (the Wonderwud tree-in-W artwork is still pending from the owner)
 - [x] Batch 5: remaining clean-up
-- [ ] Batch 6: multi-angle rollout
+- [x] Batch 6: multi-angle rollout
 - [ ] Batch 7: migration 057
 - [ ] Batch 8: migration 058
 - [ ] Batch 9: migration 059

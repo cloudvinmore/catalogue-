@@ -259,6 +259,7 @@ Each action has one obvious home per viewport:
 - **Quotations** is the visible word for the `/orders` screens (nav, headings, empty states, buttons); the address and the code keep "orders".
 - **Complaints**: title row with **Register**; the six counter tiles are the only filter (the active one is `primary` with `shadow-lift`; tapping it again shows everything).
 - **Product list lifecycle** (`/admin/products`): one trailing column per row: the stock Switch (or Retrieve on a hidden row) and, on an out-of-stock or hidden row only, `⋯` with Hide / Delete (Delete in `danger`, each still confirmed).
+- **Needs angles** (status pill on the same list): most quoted first, so the sort control and A–Z rail are hidden; each row adds one quiet line, "1 of 3 angles", in `ink-2`. On the main colour's uploader each photo slot carries a `muted` caption (Front, Side, Back, Detail, In a room) and one line below says what is still to shoot. No checklist ticks, warnings or required states.
 - **Staff consoles** (`/admin/employees`, `/team`): one bordered `panel` per team, hairline rows; an opened row edits in place under a hairline, with no box of its own (feature switches and the card preview sit on a borderless `tint` well).
 - **List filters** (`SearchField` + `Pills`; Products, QR stickers, Pending): a search box with icon and one-tap clear, pill rows with
   counts, a "Showing x of y" line with Reset filters, and an `EmptyState` with a clear button. Products renders 40 rows at a time.

@@ -264,6 +264,7 @@ export function TempPhotoEditorSheet({
                   </div>
                   <VariantImages
                     paths={images[v.id] ?? []}
+                    isHero={v.id === (product.variants.find((x) => x.is_hero) ?? product.variants[0]).id}
                     onChange={(next) => setVariantImages(v.id, next)}
                     signedUrls={product.signedUrls}
                     skuCode={product.sku_code}

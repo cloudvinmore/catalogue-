@@ -119,7 +119,7 @@ export function listProductsForMedia({ pendingOnly = false }: { pendingOnly?: bo
   return readMediaList(pendingOnly);
 }
 
-export type PublicVariant = Pick<VariantRow, 'id' | 'variant_sku' | 'color_name' | 'color_hex' | 'images'> & { product_id: string };
+export type PublicVariant = Pick<VariantRow, 'id' | 'variant_sku' | 'color_name' | 'color_hex' | 'images' | 'is_hero'> & { product_id: string };
 
 /**
  * Every colour on sale of every live product, from the price-free view. PostgREST answers at most 1000 rows at a time, so a
@@ -131,7 +131,7 @@ export async function listPublicVariants(): Promise<PublicVariant[]> {
   for (let from = 0; ; from += 1000) {
     const { data, error } = await supabase
       .from('product_variants_public')
-      .select('id, product_id, variant_sku, color_name, color_hex, images')
+      .select('id, product_id, variant_sku, color_name, color_hex, images, is_hero')
       .order('variant_sku')
       .order('id')
       .range(from, from + 999);

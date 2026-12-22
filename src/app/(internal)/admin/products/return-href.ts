@@ -11,6 +11,7 @@ const ALLOWED_STATUSES = new Set([
   'pending-pricing',
   'rejected',
   'missing-photos',
+  'needs-angles',
   'inactive',
 ]);
 

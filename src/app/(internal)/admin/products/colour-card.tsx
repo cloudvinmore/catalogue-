@@ -84,7 +84,7 @@ function Photos({
   getCompareVariants?: (excludeKey: string) => CompareVariant[];
 }) {
   const { control } = useFormContext();
-  const [sku, variantSku, brand] = useWatch({ control, name: ['sku_code', `${prefix}.variant_sku`, 'brand'] });
+  const [sku, variantSku, brand, isHero] = useWatch({ control, name: ['sku_code', `${prefix}.variant_sku`, 'brand', `${prefix}.is_hero`] });
   const code = (fixed?.sku ?? String(sku ?? '')).trim().toUpperCase();
   const handlePending = useCallback(
     (url: string | null) => {
@@ -103,6 +103,7 @@ function Photos({
       render={({ field }) => (
         <VariantImages
           paths={field.value ?? []}
+          isHero={!!isHero}
           onChange={field.onChange}
           signedUrls={signedUrls}
           skuCode={code}

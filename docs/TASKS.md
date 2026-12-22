@@ -1306,3 +1306,9 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Checked on `next dev` against a temporary stand-in server with made-up rows (no Cloud, no database; removed afterwards) at 375 / 768 / 1280px: the changed screens, no sideways scroll, All brands / VESLA / Wonderwud on the catalogue; MRP and DP figures absent from catalogue and Present (without prices) for the owner, and from catalogue / Products / Team pages for Digital Marketing and Team.
 - [ ] Not verified on a signed-in Cloud session (RLS, real data, any role): the two row chips against real follow-ups and drafts, starting a session from the dialog, the Dates range, Hide / Delete / Retrieve saves, a dealer with a 055 rule or a locked brand.
 
+## Minimalist plan, Batch 6: multi-angle rollout (2026-12-22, zero SQL, zero new deps)
+- [x] `/admin/products` "Needs angles" pill: live products whose main colour has fewer than 3 photos, most quoted first, "N of 3 angles" per row; survives opening a product and coming back.
+- [x] Main colour uploader suggests Front, Side, Back, Detail, In a room (product form, media form, temporary marketing photo sheet). Suggestions only; no Pending or Bell change.
+- [x] Quote ranking is a new service-role read (`lib/quote-hits.ts`): product ids of non-cancelled lines in, a rank out.
+- [x] Checked on `next dev` (webpack) against a temporary stand-in with made-up rows (no Cloud, no database; removed afterwards) at 375 / 768 / 1280px: filter, order, round trip, no sideways scroll, saves with 1 and 2 photos, no price key or figure in the media-only page data.
+- [ ] Not verified on a signed-in Cloud session: the ranking against real quotation lines (if the read fails the list falls back to fewest photos first, with a "Quote ranking unavailable" warning in the server log), and real RLS for media-only logins.
