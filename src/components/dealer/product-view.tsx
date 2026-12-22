@@ -81,6 +81,7 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
             sender={{ firm: org.firm, name: me.full_name, code: me.code }}
             salespersonPhone={phone}
             toOwner={me.role !== 'dealer_owner'}
+            defaultQty={extras?.moqQty || extras?.packQty || 1}
             complaintHref={complaintsOpen ? `/dealer/complaints/new?product=${product.id}` : null}
           />
         }

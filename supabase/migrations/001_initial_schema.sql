@@ -15196,3 +15196,121 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
   ('product-files', 'product-files', false, 26214400, array['video/mp4','video/webm','application/pdf'])
 on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
 -- <<< 057:schema
+
+-- >>> 058:schema
+alter table public.order_items add column if not exists pack_qty integer;
+alter table public.order_items add column if not exists loose_qty integer not null default 0;
+alter table public.order_items add column if not exists loose_pct numeric(5,2) not null default 0;
+alter table public.order_items add column if not exists loose_surcharge numeric(12,2) not null default 0;
+
+insert into public.app_settings (key, value) values ('loose_piece_rule', '{"pct": 5}'::jsonb)
+on conflict (key) do nothing;
+
+-- The one formula, used by the line trigger and by the check at issue time. Mirrors loosePiece() in src/lib/money.ts.
+create or replace function app.loose_piece_charge(p_product uuid, p_qty int, p_base numeric, p_tier text)
+returns table (pack_qty int, loose_qty int, loose_pct numeric, loose_surcharge numeric)
+language plpgsql stable security definer set search_path = '' as $$
+#variable_conflict use_column
+declare
+  v_pack  int;
+  v_loose int;
+  v_pct   numeric;
+begin
+  if p_tier = 'DP' then
+    select x.pack_qty into v_pack from public.product_extras x where x.product_id = p_product;
+  end if;
+  if v_pack is null or v_pack < 2 then
+    return query select null::int, 0, 0::numeric, 0::numeric;
+    return;
+  end if;
+  select case when jsonb_typeof(s.value -> 'pct') = 'number' then (s.value ->> 'pct')::numeric end
+    into v_pct from public.app_settings s where s.key = 'loose_piece_rule';
+  v_pct := round(least(greatest(coalesce(v_pct, 5), 0), 50), 2);
+  v_loose := coalesce(p_qty, 0) % v_pack;
+  return query select v_pack,
+                      v_loose,
+                      case when v_loose > 0 then v_pct else 0::numeric end,
+                      case when v_loose > 0 then v_loose * round(p_base * v_pct / 100.0, 2) else 0::numeric end;
+end $$;
+revoke all on function app.loose_piece_charge(uuid, int, numeric, text) from public, anon, authenticated;
+
+create or replace function app.set_loose_piece_charge() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_status text;
+  v_tier   text;
+  r        record;
+begin
+  select o.status::text, o.pricing_tier::text into v_status, v_tier
+    from public.orders_quotes o where o.id = new.order_id;
+  if v_status is distinct from 'DRAFT' then
+    -- an issued document keeps what it was issued with
+    if tg_op = 'UPDATE' then
+      new.pack_qty := old.pack_qty;
+      new.loose_qty := old.loose_qty;
+      new.loose_pct := old.loose_pct;
+      new.loose_surcharge := old.loose_surcharge;
+    else
+      new.pack_qty := null;
+      new.loose_qty := 0;
+      new.loose_pct := 0;
+      new.loose_surcharge := 0;
+    end if;
+    return new;
+  end if;
+  select * into r from app.loose_piece_charge(new.product_id, new.requested_qty, new.base_unit_price, v_tier);
+  new.pack_qty := r.pack_qty;
+  new.loose_qty := r.loose_qty;
+  new.loose_pct := r.loose_pct;
+  new.loose_surcharge := r.loose_surcharge;
+  return new;
+end $$;
+drop trigger if exists order_items_loose_piece on public.order_items;
+create trigger order_items_loose_piece before insert or update on public.order_items
+  for each row execute function app.set_loose_piece_charge();
+revoke all on function app.set_loose_piece_charge() from public, anon, authenticated;
+
+-- 054's check, with the loose-piece charge in the total and refused when it is out of date.
+create or replace function app.quote_blockers(p_order uuid) returns text
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  o         public.orders_quotes%rowtype;
+  i         record;
+  v_pct     numeric;
+  v_loose   numeric;
+  v_taxable numeric;
+  v_total   numeric := 0;
+  v_lines   int := 0;
+begin
+  select * into o from public.orders_quotes q where q.id = p_order;
+  if not found then return 'Order not found'; end if;
+  for i in select * from public.order_items x where x.order_id = p_order loop
+    v_lines := v_lines + 1;
+    if app.product_unorderable(i.product_id, i.variant_id) then
+      return format('%s is out of stock or no longer in the catalogue. Remove it first.', i.name_snapshot);
+    end if;
+    if coalesce(i.discount_value, 0) > 0 and i.discount_type is null then
+      return format('Choose percent or rupees for the discount on %s.', i.name_snapshot);
+    end if;
+    v_pct := app.line_discount_pct(i.base_unit_price, i.net_unit_price, i.discount_type::text, i.discount_value);
+    if v_pct > 0 and i.discount_set_by is not null and v_pct > app.discount_cap_of(i.discount_set_by)
+       and not (o.discount_approval_status::text = 'APPROVED' and v_pct <= coalesce(o.discount_max_pct_snapshot, -1)) then
+      return format('The discount on %s is above the allowed limit. Ask your manager or the owner.', i.name_snapshot);
+    end if;
+    select c.loose_surcharge into v_loose
+      from app.loose_piece_charge(i.product_id, i.requested_qty, i.base_unit_price, o.pricing_tier::text) c;
+    if i.loose_surcharge is distinct from v_loose then
+      return format('The loose-piece charge on %s has changed. Change a quantity to recalculate, then try again.', i.name_snapshot);
+    end if;
+    -- MRP lines carry GST inside the rate; dealer price lines add it on top of goods plus the loose-piece charge
+    v_taxable := round(i.net_unit_price * i.requested_qty, 2) + i.loose_surcharge;
+    v_total := v_total + case when o.pricing_tier::text = 'MRP' then v_taxable
+                              else v_taxable + round(v_taxable * i.gst_rate / 100, 2) end;
+  end loop;
+  if abs(coalesce(o.grand_total, 0) - v_total) > greatest(1, v_lines * 0.02) then
+    return 'The quotation total does not match its items. Change a quantity to recalculate, then try again.';
+  end if;
+  return null;
+end $$;
+revoke all on function app.quote_blockers(uuid) from public, anon, authenticated;
+-- <<< 058:schema

@@ -1,3 +1,5 @@
+import { cartonSplit } from '@/lib/carton';
+
 /** Round half away from zero to 2 decimals (paise). Single source of truth for money rounding. */
 export function round2(value: number): number {
   return Math.sign(value) * Math.round((Math.abs(value) + Number.EPSILON) * 100) / 100;
@@ -165,12 +167,38 @@ export function lineFigures(l: LineInput): LineFigures {
   };
 }
 
+/* ------------------------------------------------------------------------------------------------
+ * Loose-piece charge (058): on dealer-price drafts, pieces outside a full carton carry a percentage of the LIST dealer
+ * price. Mirrors app.loose_piece_charge; Postgres writes the stored figure, this previews it.
+ * ---------------------------------------------------------------------------------------------- */
+
+export const DEFAULT_LOOSE_PCT = 5;
+export const MAX_LOOSE_PCT = 50;
+
+/** The percentage from app_settings.loose_piece_rule, clamped the way the database clamps it. */
+export function parseLoosePct(value: unknown): number {
+  const pct = (value as { pct?: unknown } | null | undefined)?.pct;
+  return typeof pct === 'number' && Number.isFinite(pct) ? round2(Math.min(MAX_LOOSE_PCT, Math.max(0, pct))) : DEFAULT_LOOSE_PCT;
+}
+
+export type LoosePiece = { looseQty: number; loosePct: number; looseSurcharge: number };
+
+/** `packQty` null (no carton size, or an MRP line) charges nothing. A discount never changes this. */
+export function loosePiece(l: { base: number; qty: number; packQty: number | null; pct: number }): LoosePiece {
+  const loose = cartonSplit(Math.floor(l.qty), l.packQty)?.loose ?? 0;
+  if (!loose) return { looseQty: 0, loosePct: 0, looseSurcharge: 0 };
+  const perPieceP = divRound(paise(l.base) * paise(l.pct), 10000);
+  return { looseQty: loose, loosePct: l.pct, looseSurcharge: rupees(perPieceP * loose) };
+}
+
 export type OrderTotals = {
   subtotal: number;
   itemDiscountTotal: number;
   /** MRP documents: the rates already contain the GST. */
   gstInclusive: boolean;
-  /** Sum of line totals (taxable value). */
+  /** Loose-piece charges, already inside `taxable`. */
+  looseTotal: number;
+  /** Line totals plus loose-piece charges. */
   taxable: number;
   gstAmount: number;
   cgst: number;
@@ -182,19 +210,22 @@ export type OrderTotals = {
 };
 
 export function orderTotals(
-  lines: { base: number; qty: number; netUnit: number; gstRate: number }[],
+  lines: { base: number; qty: number; netUnit: number; gstRate: number; looseSurcharge?: number }[],
   gstType: GstType,
   gstInclusive = false,
 ): OrderTotals {
   let subtotalP = 0;
   let netTotalP = 0;
+  let looseTotalP = 0;
   let taxableP = 0;
   let gstP = 0;
   const groups = new Map<number, { taxable: number; gst: number }>();
   for (const l of lines) {
     const qty = Math.max(0, Math.floor(l.qty));
     const netP = paise(l.netUnit) * qty;
-    const { taxableP: lineP, gstP: lineGstP } = splitGst(netP, l.gstRate, gstInclusive);
+    const looseP = paise(l.looseSurcharge ?? 0);
+    const { taxableP: lineP, gstP: lineGstP } = splitGst(netP + looseP, l.gstRate, gstInclusive);
+    looseTotalP += looseP;
     subtotalP += paise(l.base) * qty;
     netTotalP += netP;
     taxableP += lineP;
@@ -210,6 +241,7 @@ export function orderTotals(
     subtotal: rupees(subtotalP),
     itemDiscountTotal: rupees(subtotalP - netTotalP),
     gstInclusive,
+    looseTotal: rupees(looseTotalP),
     taxable: rupees(taxableP),
     gstAmount: rupees(gstP),
     cgst: rupees(cgstP),

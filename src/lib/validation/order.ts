@@ -12,7 +12,8 @@ const needsType = (v: { discount_type?: 'PERCENT' | 'FIXED' | null; discount_val
 export const addItemSchema = z.object({
   product_id: z.string().uuid(),
   variant_id: z.string().uuid(),
-  qty,
+  /** Left out: a new line takes the default (see addItemToDraft), an existing one keeps its quantity. */
+  qty: qty.optional(),
   discount_type: discountType,
   discount_value: money.default(0),
 }).refine(needsType, { message: TYPE_NEEDED, path: ['discount_type'] });

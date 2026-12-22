@@ -34,7 +34,7 @@ export function AddToQuote({ target, variantId }: { target: QuoteTarget; variant
       const res = await fetchJson('/api/orders/items', { // a write: never retried on its own
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ product_id: target.productId, variant_id: variantId, qty: 1, discount_type: null, discount_value: 0 }),
+        body: JSON.stringify({ product_id: target.productId, variant_id: variantId, discount_type: null, discount_value: 0 }),
       });
       const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; orderId?: string };
       if (!res.ok || !body.ok || !body.orderId) return setError(body.error ?? 'The server did not add the item. Nothing changed in the draft. Try again.');

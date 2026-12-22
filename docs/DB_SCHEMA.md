@@ -786,3 +786,14 @@ Run after 056, as one query. Re-run after 012 or 055. `001` carries the `057:sch
 | Bucket `product-files` | Private, 26214400 bytes, `video/mp4`, `video/webm`, `application/pdf`. Internal read; media rights write under `videos/` and `manuals/`; no dealer policy |
 
 The check row at the end of the file expects: 3 tables with RLS, 0 table policies, no direct access, 2 views with 14 columns in all, 0 price columns, views not writable, nothing for anon, 1 bucket, 4 storage policies, `dealer_products` 18 columns, `dealer_variants` 11.
+
+## 058: loose-piece charge
+
+| Object | What it is |
+| --- | --- |
+| `order_items.pack_qty` | Carton size used for the line; null where none applies (MRP, no carton) |
+| `order_items.loose_qty` / `loose_pct` / `loose_surcharge` | `int` / `numeric(5,2)` / `numeric(12,2)`, default 0. `line_total` does not include the charge; the order's `gst_amount` and `grand_total` do |
+| `app_settings.loose_piece_rule` | `{"pct": 5}`; owner writes only (restrictive policies), 0 to 50 |
+| `app.loose_piece_charge(uuid, int, numeric, text)` | The formula. Not executable by `anon` or `authenticated` |
+| Trigger `order_items_loose_piece` | Before insert / update. Drafts: recalculated, client values overwritten. Otherwise the stored values stay |
+| `app.quote_blockers` | Also refuses a charge that differs from today's rule, and counts it in the total check. Re-running 054 brings back the old one: run 058 again |

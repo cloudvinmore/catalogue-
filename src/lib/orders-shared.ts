@@ -52,6 +52,12 @@ export type OrderLine = {
   netUnit: number;
   gstRate: number;
   lineTotal: number;
+  /** Dealer-price lines of a product with a carton size (058); null everywhere else. */
+  packQty: number | null;
+  /** Today's percentage on a draft, the issued one afterwards. */
+  loosePct: number;
+  /** Stored on issued documents, today's rule on drafts. Not part of `lineTotal`. */
+  looseSurcharge: number;
   /** Draft lines only: the product or chosen colour is currently out of stock (advance orders remain allowed). */
   outOfStock?: boolean;
   /** Draft lines only: the product or colour is inactive, unpublished, or removed from the catalogue (cannot be quoted). */

@@ -3415,3 +3415,19 @@ create policy "product files: media delete" on storage.objects for delete to aut
     and (storage.foldername(name))[1] in ('videos', 'manuals')
   );
 -- <<< 057:access
+
+-- >>> 058:access
+-- Only the owner sets the percentage, and only a number from 0 to 50.
+drop policy if exists settings_loose_piece_owner_insert on public.app_settings;
+create policy settings_loose_piece_owner_insert on public.app_settings as restrictive for insert to authenticated
+  with check (key <> 'loose_piece_rule' or ((select app.is_admin())
+    and case when jsonb_typeof(value -> 'pct') = 'number' then (value ->> 'pct')::numeric between 0 and 50 else false end));
+drop policy if exists settings_loose_piece_owner_update on public.app_settings;
+create policy settings_loose_piece_owner_update on public.app_settings as restrictive for update to authenticated
+  using (key <> 'loose_piece_rule' or (select app.is_admin()))
+  with check (key <> 'loose_piece_rule' or ((select app.is_admin())
+    and case when jsonb_typeof(value -> 'pct') = 'number' then (value ->> 'pct')::numeric between 0 and 50 else false end));
+drop policy if exists settings_loose_piece_owner_delete on public.app_settings;
+create policy settings_loose_piece_owner_delete on public.app_settings as restrictive for delete to authenticated
+  using (key <> 'loose_piece_rule' or (select app.is_admin()));
+-- <<< 058:access

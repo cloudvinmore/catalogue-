@@ -14,7 +14,9 @@ import {
   effectiveDiscountPct,
   isGstInclusiveTier,
   lineFigures,
+  loosePiece,
   orderTotals,
+  parseLoosePct,
   round2,
   type DiscountType,
   type GstType,
@@ -156,17 +158,33 @@ export async function draftLinesFor(customerId: string, productId: string) {
   return { draftId: draft?.id ?? null, variantIds };
 }
 
+/** The column is not there yet (code deployed before migration 058). */
+const NO_COLUMN = new Set(['PGRST204', '42703']);
+
+/**
+ * Carton size and minimum order per product (057), from the price-free view. No row, or no view yet, means neither.
+ */
+async function cartonSizes(supabase: Sb, productIds: string[]): Promise<Map<string, { moq: number | null; pack: number | null }>> {
+  if (!productIds.length) return new Map();
+  const { data, error } = await supabase.from('product_extras_public').select('product_id, moq_qty, pack_qty').in('product_id', productIds);
+  if (error && !['PGRST205', '42P01'].includes(error.code ?? '')) console.error('[orders] carton sizes', error.message);
+  return new Map(((data ?? []) as Row[]).map((r) => [r.product_id as string, { moq: (r.moq_qty as number | null) ?? null, pack: (r.pack_qty as number | null) ?? null }]));
+}
+
 /**
  * Recompute and store a draft's totals (and each line's taxable value) from its stored lines. Drafts only: a sent
  * quotation or a PI keeps exactly what it was issued with.
  */
 export async function recalcOrder(supabase: Sb, orderId: string): Promise<void> {
-  const [{ data: order }, { data: items }] = await Promise.all([
-    supabase.from('orders_quotes').select('gst_type, status, pricing_tier').eq('id', orderId).maybeSingle(),
-    supabase.from('order_items').select('id, requested_qty, base_unit_price, net_unit_price, gst_rate, line_total').eq('order_id', orderId),
-  ]);
+  const { data: order } = await supabase.from('orders_quotes').select('gst_type, status, pricing_tier').eq('id', orderId).maybeSingle();
   if (!order) throw new OrderError('Quotation not found.', 404);
   if (order.status !== 'DRAFT') return;
+  // Any write re-runs the loose-piece trigger (058), so every draft line takes today's percentage and carton size.
+  const { error: refreshError } = await supabase.from('order_items').update({ loose_surcharge: 0 }).eq('order_id', orderId);
+  if (refreshError && !NO_COLUMN.has(refreshError.code ?? '')) throw dbFail(refreshError);
+  // `*`, so this still reads before 058 has been run.
+  const { data: items, error: itemsError } = await supabase.from('order_items').select('*').eq('order_id', orderId);
+  if (itemsError) throw dbFail(itemsError);
   const inclusive = isGstInclusiveTier(order.pricing_tier as Tier);
   const lines = ((items ?? []) as Row[]).map((i) => ({
     id: i.id as string,
@@ -175,10 +193,12 @@ export async function recalcOrder(supabase: Sb, orderId: string): Promise<void> 
     qty: i.requested_qty as number,
     netUnit: num(i.net_unit_price),
     gstRate: num(i.gst_rate),
+    looseSurcharge: num(i.loose_surcharge ?? 0),
   }));
   // A draft saved before MRP became GST-inclusive still holds the old taxable value on its lines.
   for (const l of lines) {
-    const taxable = orderTotals([l], order.gst_type as GstType, inclusive).taxable;
+    // line_total is the goods value alone; the loose-piece charge stays in its own column
+    const taxable = orderTotals([{ ...l, looseSurcharge: 0 }], order.gst_type as GstType, inclusive).taxable;
     if (Math.round(taxable * 100) === Math.round(l.stored * 100)) continue;
     const { error } = await supabase.from('order_items').update({ line_total: taxable }).eq('id', l.id);
     if (error) throw dbFail(error);
@@ -314,7 +334,7 @@ export async function addItemToDraft(viewer: Viewer, raw: AddItemInput): Promise
 
   let draft = found;
   const { data: existing } = draft
-    ? await supabase.from('order_items').select('id, base_unit_price, discount_type, discount_value').eq('order_id', draft.id).eq('variant_id', input.variant_id).maybeSingle()
+    ? await supabase.from('order_items').select('id, requested_qty, base_unit_price, discount_type, discount_value').eq('order_id', draft.id).eq('variant_id', input.variant_id).maybeSingle()
     : { data: null };
   if (input.discount_value > 0) {
     assertWithinCap(await discountLimit(viewer.profile), { base, type: discountType, value: input.discount_value }, existing ? storedDiscount(existing) : undefined);
@@ -331,7 +351,14 @@ export async function addItemToDraft(viewer: Viewer, raw: AddItemInput): Promise
     draft = { id: created.id as string, gstType, tier };
   }
 
-  const fig = lineFigures({ base, qty: input.qty, discountType, discountValue: input.discount_value, gstRate: num(p.gst_rate), gstInclusive: isGstInclusiveTier(draft.tier) });
+  // No quantity asked for: an existing line keeps its own. A new dealer-price line starts at the minimum order, else one
+  // carton, else one piece; MRP starts at one. Any whole number can be typed afterwards.
+  let qty = input.qty ?? (existing?.requested_qty as number | undefined);
+  if (qty === undefined) {
+    const sizes = draft.tier === 'DP' ? (await cartonSizes(supabase, [input.product_id])).get(input.product_id) : undefined;
+    qty = Math.min(9999, sizes?.moq || sizes?.pack || 1);
+  }
+  const fig = lineFigures({ base, qty, discountType, discountValue: input.discount_value, gstRate: num(p.gst_rate), gstInclusive: isGstInclusiveTier(draft.tier) });
   const row = {
     order_id: draft.id,
     product_id: input.product_id,
@@ -340,7 +367,7 @@ export async function addItemToDraft(viewer: Viewer, raw: AddItemInput): Promise
     name_snapshot: p.name as string,
     color_snapshot: (v.color_name as string | null) ?? null,
     image_snapshot: ((v.images as string[] | null) ?? [])[0] ?? null,
-    requested_qty: input.qty,
+    requested_qty: qty,
     base_unit_price: base,
     discount_type: input.discount_value > 0 ? discountType : null,
     discount_value: discountType ? input.discount_value : 0,
@@ -553,9 +580,23 @@ export async function loadOrder(id: string): Promise<OrderView | null> {
     (i) => (i.image_snapshot as string | null) || (i.variant_id ? variantImg.get(i.variant_id as string) : undefined) || (i.product_id ? productImg.get(i.product_id as string) : undefined) || null,
   );
   const urls = await signImagePaths(linePaths.filter((p): p is string => Boolean(p))).catch(() => ({} as Record<string, string>));
+  // A draft on dealer price shows today's loose-piece rule, which the next write stores. An issued document shows what was
+  // stored. Before 058 the column is absent and nothing is charged (the database would not count it).
+  const liveCartons = status === 'DRAFT' && order.pricing_tier === 'DP' && itemRows.some((i) => 'loose_surcharge' in i);
+  const [sizes, rule] = liveCartons
+    ? await Promise.all([
+        cartonSizes(supabase, [...new Set(itemRows.flatMap((i) => (i.product_id ? [i.product_id as string] : [])))]),
+        supabase.from('app_settings').select('value').eq('key', 'loose_piece_rule').maybeSingle(),
+      ])
+    : [null, null];
+  const loosePctToday = parseLoosePct(rule?.data?.value);
   const lines: OrderLine[] = itemRows.map((i, idx) => {
     const qty = effectiveQty(i.requested_qty, i.verified_qty ?? null, status);
     const imgPath = linePaths[idx];
+    const packQty = sizes ? (sizes.get(i.product_id)?.pack ?? null) : ((i.pack_qty as number | null | undefined) ?? null);
+    const loose = sizes
+      ? loosePiece({ base: num(i.base_unit_price), qty: i.requested_qty, packQty, pct: loosePctToday })
+      : { loosePct: num(i.loose_pct ?? 0), looseSurcharge: num(i.loose_surcharge ?? 0) };
     return {
       id: i.id,
       productId: i.product_id ?? null,
@@ -573,6 +614,9 @@ export async function loadOrder(id: string): Promise<OrderView | null> {
       netUnit: num(i.net_unit_price),
       gstRate: num(i.gst_rate),
       lineTotal: num(i.line_total),
+      packQty: packQty && packQty >= 2 ? packQty : null,
+      loosePct: sizes ? loosePctToday : loose.loosePct,
+      looseSurcharge: loose.looseSurcharge,
     };
   });
   // Flag unavailable (removed/inactive) lines and out-of-stock advance-order lines separately.
@@ -598,7 +642,7 @@ export async function loadOrder(id: string): Promise<OrderView | null> {
       : mrpTier &&
         (status === 'QUOTATION_SENT' || status === 'CANCELLED') &&
         lines.some((l) => Math.round(l.lineTotal * 100) < Math.round(l.netUnit * 100) * l.requestedQty);
-  const computed = orderTotals(counted.map((l) => ({ base: l.base, qty: l.qty, netUnit: l.netUnit, gstRate: l.gstRate })), gstType, gstInclusive);
+  const computed = orderTotals(counted.map((l) => ({ base: l.base, qty: l.qty, netUnit: l.netUnit, gstRate: l.gstRate, looseSurcharge: l.looseSurcharge })), gstType, gstInclusive);
   // Issued documents show exactly what was stored when they were issued, never a recomputation.
   const issued = isLockedStatus(status) || status === 'QUOTATION_SENT' || status === 'CANCELLED';
   const storedGstP = Math.round(num(order.gst_amount) * 100);

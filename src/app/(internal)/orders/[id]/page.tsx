@@ -163,6 +163,7 @@ function Summary({ order }: { order: OrderView }) {
   const rows: [string, string, boolean?][] = [
     [t.gstInclusive ? 'Subtotal (GST included)' : 'Subtotal', formatRupees(t.subtotal)],
     ...(t.itemDiscountTotal > 0 ? ([['Item discounts', `- ${formatRupees(t.itemDiscountTotal)}`]] as [string, string][]) : []),
+    ...(t.looseTotal > 0 ? ([['Loose-piece charge', formatRupees(t.looseTotal)]] as [string, string][]) : []),
     ['Taxable value', formatRupees(t.taxable)],
     ...(order.gstType === 'INTRA_STATE'
       ? ([

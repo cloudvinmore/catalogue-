@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ImageOff, Minus, Plus, Trash2 } from 'lucide-react';
 import { Alert } from '@/components/ui/card';
-import { discountError, formatRupees, gstBasisLabel, lineFigures, type DiscountType } from '@/lib/money';
+import { cartonLabel } from '@/lib/carton';
+import { discountError, formatRupees, gstBasisLabel, lineFigures, loosePiece, type DiscountType } from '@/lib/money';
 import { patchOrder } from '@/lib/orders-client';
 import type { OrderLine } from '@/lib/orders-shared';
 import { setPendingSave } from '@/lib/pending-saves';
@@ -21,6 +22,23 @@ function Thumb({ url, name }: { url: string | null; name: string }) {
 }
 
 const discountLabel = (l: OrderLine) => (l.discountValue > 0 ? (l.discountType === 'PERCENT' ? `${l.discountValue}% off` : `${formatRupees(l.discountValue)} off each`) : 'No discount');
+
+/** How a dealer-price line splits into cartons, and what the loose pieces carry. Nothing when the quantity fills cartons. */
+function LooseNote({ qty, packQty, charge, className }: { qty: number; packQty: number | null; charge: number; className?: string }) {
+  const split = cartonLabel(qty, packQty);
+  if (!split) return null;
+  return (
+    <p className={cn('text-xs text-pretty text-ink-2 tabular-nums', className)}>
+      {split}
+      {charge > 0 ? (
+        <>
+          {' · '}
+          <span className="whitespace-nowrap">Loose-piece charge {formatRupees(charge)}</span>
+        </>
+      ) : null}
+    </p>
+  );
+}
 
 /** Draft: every line is editable and saves itself a moment after you stop typing. */
 export function EditableLines({ orderId, items, gstInclusive }: { orderId: string; items: OrderLine[]; gstInclusive: boolean }) {
@@ -68,6 +86,9 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
   // The discount priced on screen is always the stored one: a new one appears once the server has accepted it, so a figure
   // the salesperson may not give is never shown, even for a moment. Quantity follows the taps.
   const fig = lineFigures({ base: line.base, qty: problem ? line.requestedQty : qty, discountType: line.discountType, discountValue: line.discountValue, gstRate: line.gstRate, gstInclusive });
+
+  // follows the taps, like the line amount; the server writes the same figure
+  const loose = loosePiece({ base: line.base, qty: problem ? line.requestedQty : qty, packQty: line.packQty, pct: line.loosePct });
 
   useEffect(() => {
     if (first.current) {
@@ -224,6 +245,8 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
         </div>
       </div>
 
+      <LooseNote qty={problem ? line.requestedQty : qty} packQty={line.packQty} charge={loose.looseSurcharge} className="mt-2.5" />
+
       <p className="mt-1.5 min-h-4 text-xs" role="status" aria-live="polite">
         {problem ? <span className="text-danger">{problem}</span> : error ? <span className="text-danger">{error}</span> : state === 'saving' ? <span className="text-muted">Saving…</span> : state === 'saved' ? <span className="text-muted">Saved</span> : null}
       </p>
@@ -250,6 +273,7 @@ export function ReadOnlyLines({ items, showRequested, gstInclusive }: { items: O
                 {l.qty} × {formatRupees(l.netUnit)}
                 {l.discountValue > 0 ? `, ${discountLabel(l)}` : ''}
               </p>
+              <LooseNote qty={l.qty} packQty={l.packQty} charge={l.looseSurcharge} className="mt-1" />
               {short ? (
                 <p className="mt-1 text-xs font-semibold text-accent-strong tabular-nums">
                   Only {l.verifiedQty} of {l.requestedQty} in stock

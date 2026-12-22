@@ -2,7 +2,7 @@
 
 import { z } from 'zod';
 import { authorizeDealer } from '@/lib/auth/session';
-import { dealerLineDetails, dealerLinePhotos, dealerOutOfStockLines, dealerUnavailableLines, type DealerLineDetail } from '@/lib/dealer/catalogue';
+import { dealerLineDetails, dealerLinePhotos, dealerOutOfStockLines, dealerPackQtys, dealerUnavailableLines, type DealerLineDetail } from '@/lib/dealer/catalogue';
 import { MAX_ENQUIRY_LINES, MAX_ENQUIRY_QTY } from '@/lib/dealer/enquiry-storage';
 import { SHARE_MAX_PHOTOS } from '@/lib/dealer/share-files';
 import { authorizeDealerViewer } from '@/lib/dealer/viewer';
@@ -27,7 +27,7 @@ export type EnquirySent = {
   target: 'SALESPERSON' | 'DEALER_OWNER';
   name: string | null;
   phone: string;
-  items: { name: string; sku: string; colour: string | null; qty: number; outOfStock?: true }[];
+  items: { name: string; sku: string; colour: string | null; qty: number; packQty?: number; outOfStock?: true }[];
 };
 
 /** Said when a cart still holds a product or colour no longer in this login's catalogue (same wording whether filtered or discontinued). */
@@ -79,12 +79,13 @@ export async function sendDealerEnquiry(input: z.input<typeof Items>): Promise<A
     phone: string;
     items: { product_id: string; variant_id?: string | null; name: string; sku: string; colour: string | null; qty: number }[];
   };
+  const packs = await dealerPackQtys([...new Set(r.items.map((i) => i.product_id))]);
   const oosKeys = new Set([...outOfStock].map((idx) => `${parsed.data[idx].productId}:${parsed.data[idx].variantId ?? ''}`));
   const items: EnquirySent['items'] = r.items.map((i, idx) => {
     const req = parsed.data[idx];
     const matched = req && req.productId === i.product_id && (req.variantId ?? null) === (i.variant_id ?? null);
     const isOos = matched ? outOfStock.has(idx) : oosKeys.has(`${i.product_id}:${i.variant_id ?? ''}`);
-    return { name: i.name, sku: i.sku, colour: i.colour, qty: i.qty, ...(isOos ? { outOfStock: true as const } : {}) };
+    return { name: i.name, sku: i.sku, colour: i.colour, qty: i.qty, ...(packs.has(i.product_id) ? { packQty: packs.get(i.product_id) } : {}), ...(isOos ? { outOfStock: true as const } : {}) };
   });
   return { ok: true, data: { id: r.id, target: r.target, name: r.name, phone: r.phone, items } };
 }

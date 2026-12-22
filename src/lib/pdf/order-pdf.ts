@@ -1,5 +1,6 @@
 import 'server-only';
 import { jsPDF } from 'jspdf';
+import { cartonLabel } from '@/lib/carton';
 import { amountInWordsINR, formatRsPlain, orderTotals } from '@/lib/money';
 import { QUOTE_VALIDITY_DAYS, type OrderLine, type OrderView } from '@/lib/orders-shared';
 import type { OrderSettings, QuoteExtras } from '@/lib/orders';
@@ -140,7 +141,11 @@ export async function buildOrderPdf(order: OrderView, settings: OrderSettings, q
     const textX = thumbX + THUMB + 2.5;
     const textMaxW = Math.max(20, cols[1].w - (THUMB + 5.5));
     const itemLines = doc.splitTextToSize(`${l.name}${l.color ? ` (${l.color})` : ''}`, textMaxW) as string[];
-    const rowH = Math.max(THUMB + 4, 4.2 * itemLines.length + 6.5);
+    // why this line carries a loose-piece charge
+    const split = l.looseSurcharge > 0 ? cartonLabel(l.requestedQty, l.packQty) : null;
+    // two short lines, so an amount never wraps away from its label
+    const noteLines = split ? [split, `Loose-piece charge ${formatRsPlain(l.looseSurcharge)}`] : [];
+    const rowH = Math.max(THUMB + 4, 4.2 * itemLines.length + 6.5 + noteLines.length * 3);
     ensure(rowH + 1.5);
     const one = orderTotals([{ base: l.base, qty: l.qty, netUnit: l.netUnit, gstRate: l.gstRate }], 'INTRA_STATE', order.totals.gstInclusive);
     const cells: Record<string, string> = {
@@ -185,6 +190,7 @@ export async function buildOrderPdf(order: OrderView, settings: OrderSettings, q
     doc.setTextColor(...INK);
     doc.text(itemLines, textX, y + 5.2);
     text(l.sku, textX, y + 5.2 + 4.2 * itemLines.length - 0.6, { size: 7, color: MUTED });
+    noteLines.forEach((note, i) => text(note, textX, y + 5.2 + 4.2 * itemLines.length - 0.6 + 3 * (i + 1), { size: 7, color: MUTED }));
     y += rowH + 1.5;
     rule(y - 1);
   });
@@ -201,6 +207,7 @@ export async function buildOrderPdf(order: OrderView, settings: OrderSettings, q
   };
   sumLine(t.gstInclusive ? 'Subtotal (GST included)' : 'Subtotal (list value)', formatRsPlain(t.subtotal));
   if (t.itemDiscountTotal > 0) sumLine('Item discounts', `- ${formatRsPlain(t.itemDiscountTotal)}`);
+  if (t.looseTotal > 0) sumLine('Loose-piece charge', formatRsPlain(t.looseTotal));
   sumLine('Taxable value', formatRsPlain(t.taxable));
   if (order.gstType === 'INTRA_STATE') {
     const rates = t.byRate.length ? t.byRate : [{ rate: 18, taxable: 0, gst: 0 }];

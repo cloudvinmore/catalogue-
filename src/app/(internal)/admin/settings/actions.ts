@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { authorize } from '@/lib/auth/session';
+import { MAX_LOOSE_PCT, round2 } from '@/lib/money';
 import { createClient } from '@/lib/supabase/server';
 import { discountCapsSchema, settingsSchema } from '@/lib/validation/employee';
 import type { ActionResult } from '@/lib/utils';
@@ -77,6 +78,21 @@ export async function saveReturnSla(hours: number): Promise<ActionResult> {
   const { error } = await supabase.from('app_settings').upsert({ key: 'return_sla', value: { hours: parsed.data } }, { onConflict: 'key' });
   if (error) return { ok: false, error: error.message };
   revalidatePath('/admin/settings');
+  return { ok: true };
+}
+
+/** Owner only: the percentage loose pieces carry on dealer-price quotations (058). Drafts follow it; issued ones never change. */
+export async function saveLoosePieceRule(pct: number): Promise<ActionResult> {
+  const auth = await authorize(['super_admin']);
+  if (!auth.ok) return auth;
+  const parsed = z.number().min(0).max(MAX_LOOSE_PCT).safeParse(pct);
+  if (!parsed.success) return { ok: false, error: `Enter a percentage from 0 to ${MAX_LOOSE_PCT}.` };
+
+  const supabase = await createClient();
+  const { error } = await supabase.from('app_settings').upsert({ key: 'loose_piece_rule', value: { pct: round2(parsed.data) } }, { onConflict: 'key' });
+  if (error) return { ok: false, error: error.message };
+  revalidatePath('/admin/settings');
+  revalidatePath('/orders', 'layout');
   return { ok: true };
 }
 

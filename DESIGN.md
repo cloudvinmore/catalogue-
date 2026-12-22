@@ -301,6 +301,7 @@ Each action has one obvious home per viewport:
   Resolution, Closure; a rejected ticket reads Not approved at step 3 and has no Resolution), then one card per subject. Cards the dealer never sees live beside the staff
   route and carry the hairline badge "Internal only · Hidden from dealer". The pickup QR is always on white.
 - **New complaint**: three numbered cards (Product, Describe the issue, Photos) and a sticky Submit bar.
+- **Loose pieces** (058): one quiet `text-xs` line under a quantity that leaves loose pieces (`1 full box (6) + 2 loose pcs`, or `2 loose pcs (box of 6)`). Staff quotation lines add `· Loose-piece charge ₹250`, and the totals have that row above Taxable value. Dealer screens show the split only, never a charge. Exact cartons show nothing.
 - **Dealer cart** (`/dealer/enquiry`, price-free): Add to cart flashes "Added" (`ok`) and becomes a `QtyStepper` (44px, the
   number can be typed) with View cart beside it. The dock's Cart tab carries a `CountBadge` and bounces when something is added,
   on every screen. The cart page

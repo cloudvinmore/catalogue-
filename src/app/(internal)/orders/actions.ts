@@ -240,7 +240,7 @@ export async function startQuoteFromShortlist(input: unknown): Promise<ActionRes
       continue;
     }
     try {
-      const r = await addItemToDraft(asCustomer, { product_id: item.productId, variant_id: r0.variantId, qty: 1, discount_type: null, discount_value: 0 });
+      const r = await addItemToDraft(asCustomer, { product_id: item.productId, variant_id: r0.variantId, discount_type: null, discount_value: 0 });
       draftId = r.orderId;
       added++;
       if (r0.oos) outOfStock++;

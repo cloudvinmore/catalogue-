@@ -11,7 +11,7 @@ import { QtyStepper } from '@/components/dealer/qty-stepper';
 import { removeCartLine, setCartQty, useCartLines } from '@/components/dealer/use-cart';
 import { usePhotoShare } from '@/components/dealer/use-photo-share';
 import { IconSwap } from '@/components/motion/icon-swap';
-import { addToEnquiry, lineKey, type EnquiryLine } from '@/lib/dealer/enquiry-storage';
+import { addToEnquiry, lineKey, MAX_ENQUIRY_QTY, type EnquiryLine } from '@/lib/dealer/enquiry-storage';
 import { photoFile } from '@/lib/dealer/share-files';
 import { runSafeAction } from '@/lib/net-action';
 import { cn } from '@/lib/utils';
@@ -28,6 +28,8 @@ type Props = {
   toOwner: boolean;
   /** Where to report a problem with this product; null while complaints are closed to the firm. */
   complaintHref?: string | null;
+  /** What Add to cart starts at: the minimum order, else one carton, else one. Any quantity can be set afterwards. */
+  defaultQty?: number;
 };
 
 /** How long "Added" shows before the button becomes the quantity stepper. */
@@ -38,7 +40,7 @@ const ADDED_MS = 900;
  * salesperson and New complaint sit under `⋯`. An out-of-stock colour closes the cart and enquiries, so Call comes forward.
  * Price-free.
  */
-export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [], soldOut = false, sender, salespersonPhone, toOwner, complaintHref = null }: Props) {
+export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [], soldOut = false, sender, salespersonPhone, toOwner, complaintHref = null, defaultQty = 1 }: Props) {
   const params = useSearchParams();
   const sku = (params.get('color') ?? initialSku ?? '').toUpperCase();
   const oosSet = new Set(outOfStockVariantIds.map((id) => id.trim().toLowerCase()));
@@ -88,7 +90,7 @@ export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [],
   const add = () => {
     if (blocked) return;
     setError(null);
-    if (!addToEnquiry(line())) {
+    if (!addToEnquiry({ ...line(), qty: inCart?.qty ?? Math.min(MAX_ENQUIRY_QTY, defaultQty) })) {
       setError('Your cart is full (20 products). Send it first.');
       return;
     }

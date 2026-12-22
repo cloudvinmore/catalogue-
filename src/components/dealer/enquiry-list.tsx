@@ -12,6 +12,7 @@ import { logAndOpenWhatsApp, type EnquirySender } from '@/components/dealer/enqu
 import { QtyStepper } from '@/components/dealer/qty-stepper';
 import { RecentlySent, SentCard } from '@/components/dealer/sent-enquiries';
 import { cartPieces, removeCartLine, setCartQty, useCartLines, useHydrated } from '@/components/dealer/use-cart';
+import { cartonLabel } from '@/lib/carton';
 import { OutOfStockTag } from '@/components/out-of-stock-mark';
 import { cn } from '@/lib/utils';
 import { usePhotoShare, type HandedOff } from '@/components/dealer/use-photo-share';
@@ -324,6 +325,7 @@ function CartRow({ line: l, detail }: { line: EnquiryLine; detail: DealerLineDet
   const key = lineKey(l);
   const unavailable = detail?.unavailable === true;
   const soldOut = !unavailable && detail?.outOfStock === true;
+  const split = unavailable ? null : cartonLabel(l.qty, detail?.packQty);
   const colourQuery = l.variantId ? `?color=${encodeURIComponent(l.sku)}` : '';
   const body = (
     <>
@@ -387,6 +389,7 @@ function CartRow({ line: l, detail }: { line: EnquiryLine; detail: DealerLineDet
             <QtyStepper qty={l.qty} name={l.name} onChange={(n) => setCartQty(key, n)} />
           </div>
         )}
+        {split ? <p className="text-right text-xs text-pretty text-ink-2 tabular-nums">{split}</p> : null}
       </div>
     </>
   );

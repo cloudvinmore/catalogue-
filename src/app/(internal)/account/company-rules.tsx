@@ -1,13 +1,15 @@
-import { Building2, ImageIcon, Landmark, MessageSquareWarning, Percent, ScrollText, Timer, UserCheck } from 'lucide-react';
+import { Building2, ImageIcon, Landmark, MessageSquareWarning, PackageOpen, Percent, ScrollText, Timer, UserCheck } from 'lucide-react';
 import { requireRole } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 import { parseDiscountCaps } from '@/lib/discounts-shared';
 import type { DealerOverview } from '@/lib/dealer/shared';
+import { parseLoosePct } from '@/lib/money';
 import type { SettingsInput } from '@/lib/validation/employee';
 import { SettingsDialogRow } from '@/components/ui/settings-dialog';
 import { SettingsGroup, SettingsRow } from '@/components/ui/settings-list';
 import { DealerComplaintsCard } from '../admin/settings/dealer-complaints-card';
 import { DiscountCapsForm } from '../admin/settings/discount-caps-form';
+import { LoosePieceCard } from '../admin/settings/loose-piece-card';
 import { ReturnSlaCard } from '../admin/settings/return-sla-card';
 import { SalespersonApprovalCard } from '../admin/settings/salesperson-approval-card';
 import { SettingsForm } from '../admin/settings/settings-form';
@@ -46,6 +48,7 @@ export async function CompanyRules() {
   };
 
   const caps = parseDiscountCaps(stored.discount_caps);
+  const loosePct = parseLoosePct(stored.loose_piece_rule);
   const slaRaw = Number((stored.return_sla as { hours?: unknown } | undefined)?.hours);
   const slaHours = Number.isFinite(slaRaw) ? Math.min(720, Math.max(1, Math.round(slaRaw))) : 24;
   const gate = stored.dealer_complaints as { enabled?: unknown; pilot_org_ids?: unknown } | undefined;
@@ -83,6 +86,16 @@ export async function CompanyRules() {
         size="md"
       >
         <DiscountCapsForm initial={{ sales_max_pct: caps.salesMaxPct, manager_max_pct: caps.managerMaxPct }} />
+      </SettingsDialogRow>
+      <SettingsDialogRow
+        icon={<PackageOpen />}
+        label="Loose-piece surcharge"
+        value={`${loosePct}%`}
+        note="Applied only to dealer-price loose pieces outside full cartons. Never applies to MRP customers or already-issued quotations/PIs."
+        size="sm"
+        focusSelector="input"
+      >
+        <LoosePieceCard initial={loosePct} />
       </SettingsDialogRow>
       <SettingsDialogRow
         icon={<MessageSquareWarning />}

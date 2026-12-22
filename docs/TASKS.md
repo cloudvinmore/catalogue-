@@ -1321,3 +1321,10 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] `cloud:sql`, typecheck, lint and build pass. Screens checked against a temporary stand-in with made-up data (no Cloud, no database; removed afterwards).
 - [ ] 057 is not run anywhere: paste it in the Cloud SQL Editor, read its check row, then run `npm run dealer:probe`.
 - [ ] Not verified on Cloud: the SQL itself, real RLS and storage policies, real video and PDF uploads, a new product saved with extras.
+
+## Minimalist plan, Batch 8: migration 058 (2026-12-22, one SQL file, zero new deps)
+- [x] 058: loose-piece columns, trigger, owner-only setting, `quote_blockers` counts the charge; mirrored into 001 / 002.
+- [x] Quotation lines, totals and PDF show the charge; owner control under Company & rules; dealer cart and WhatsApp text show the carton split only.
+- [x] `scripts/check-loose-pieces.ts`, `cloud:sql`, typecheck, lint and build pass. Screens checked against a temporary stand-in with made-up data (no Cloud, no database; removed afterwards).
+- [ ] 058 is not run anywhere: paste it in the Cloud SQL Editor and read its check row. Run it again after any re-run of 054.
+- [ ] Not verified on Cloud: the SQL itself (trigger, policies, issuing a quotation with loose pieces, older documents unchanged).
