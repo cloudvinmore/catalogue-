@@ -29,7 +29,7 @@ export function SubmitTicker({ steps, index, done = false, className }: { steps:
             exit={{ y: '-100%', opacity: 0 }}
             transition={{ duration: 0.2, ease: EASE_ARCH }}
           >
-            {done ? <Check className="size-4 text-primary" strokeWidth={2.5} aria-hidden /> : null}
+            {done ? <Check className="icon-strong size-4 text-primary" aria-hidden /> : null}
             <span className="truncate">{label}</span>
           </m.span>
         </AnimatePresence>

@@ -4,7 +4,13 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 
 const Count = createContext(0);
 const Bell = createContext(0);
-type Setters = { total: (n: number) => void; bell: React.Dispatch<React.SetStateAction<number>> };
+const WorkspaceCounts = createContext<Record<string, number>>({});
+const EMPTY_COUNTS: Record<string, number> = {};
+type Setters = {
+  total: (n: number) => void;
+  bell: React.Dispatch<React.SetStateAction<number>>;
+  workspace: (next: Record<string, number>) => void;
+};
 const Setter = createContext<Setters | null>(null);
 const EVERY = 60_000;
 /** Coming back to the tab asks again only if the number is older than this. */
@@ -29,7 +35,8 @@ export function PendingCountProvider({ initial, children }: { initial: number | 
   const enabled = initial !== null;
   const [total, setTotal] = useState(initial ?? 0);
   const [bell, setBell] = useState(0);
-  const [setters] = useState<Setters>(() => ({ total: setTotal, bell: setBell }));
+  const [workspace, setWorkspace] = useState<Record<string, number>>(EMPTY_COUNTS);
+  const [setters] = useState<Setters>(() => ({ total: setTotal, bell: setBell, workspace: setWorkspace }));
 
   // A later server render with another number replaces it. Not on mount: a streamed PendingSeed (a child) may already have set the
   // number, and a parent's mount effect runs after its children's.
@@ -92,7 +99,9 @@ export function PendingCountProvider({ initial, children }: { initial: number | 
   return (
     <Setter.Provider value={setters}>
       <Count.Provider value={total}>
-        <Bell.Provider value={bell}>{children}</Bell.Provider>
+        <Bell.Provider value={bell}>
+          <WorkspaceCounts.Provider value={workspace}>{children}</WorkspaceCounts.Provider>
+        </Bell.Provider>
       </Count.Provider>
     </Setter.Provider>
   );
@@ -103,17 +112,23 @@ export function PendingCountProvider({ initial, children }: { initial: number | 
  * `at` is the render's own time: a later server render replaces the numbers even when they equal the last ones it sent, since the
  * browser may have changed them since (alerts read).
  */
-export function PendingSeed({ total, bell, at }: { total?: number; bell: number; at: number }) {
+export function PendingSeed({ total, bell, workspace, at }: { total?: number; bell: number; workspace?: Record<string, number>; at: number }) {
   const set = useContext(Setter);
   useEffect(() => {
     if (total !== undefined) set?.total(total);
     set?.bell(bell);
-  }, [set, total, bell, at]);
+    if (workspace) set?.workspace(workspace);
+  }, [set, total, bell, workspace, at]);
   return null;
 }
 
 export function usePendingTotal(): number {
   return useContext(Count);
+}
+
+/** Real waiting counts for Workspace dialog tiles, keyed by destination href. */
+export function useWorkspaceCounts(): Record<string, number> {
+  return useContext(WorkspaceCounts);
 }
 
 /** The Bell's badge number, and the way to change it after alerts were read (no-op outside the provider). */

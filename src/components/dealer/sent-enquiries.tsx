@@ -42,7 +42,7 @@ export function SentCard({ entry, message, isOwner }: { entry: SentEnquiry; mess
   return (
     <section aria-labelledby="sent-title" className="fade-in flex flex-col gap-4 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5">
       <div className="flex items-start gap-3">
-        <CircleCheck className="mt-0.5 size-6 shrink-0 text-ok" strokeWidth={1.75} aria-hidden />
+        <CircleCheck className="mt-0.5 size-6 shrink-0 text-ok" aria-hidden />
         <div className="min-w-0">
           <h2 id="sent-title" className="text-lg leading-snug font-bold tracking-[-0.02em] text-balance break-words">
             Sent to {entry.recipientName ?? (isOwner ? 'your salesperson' : 'your firm owner')}

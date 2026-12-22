@@ -186,7 +186,7 @@ export function ProductShowcase({
               {/* The active colour's name once and, directly under it, the one place the product page says a colour is out. */}
               <div className="flex flex-col gap-0.5">
                 <p aria-live="polite" className="flex min-w-0 items-center gap-2 text-sm text-muted">
-                  <Palette className="size-4 shrink-0" strokeWidth={1.5} aria-hidden />
+                  <Palette className="size-4 shrink-0" aria-hidden />
                   <span className="shrink-0">Colour</span>
                   <span key={active?.id} className="fade-in min-w-0 truncate font-semibold text-ink">
                     {active?.color_name}
@@ -368,7 +368,7 @@ function Gallery({
     return (
       <div data-gallery-stage className={cn('relative flex items-center justify-center overflow-hidden rounded-gallery bg-tint text-sm text-muted after:pointer-events-none after:absolute after:inset-0 after:z-[15] after:rounded-gallery after:ring-1 after:ring-black/10 after:ring-inset', STAGE_PHONE)}>
         <span className="flex flex-col items-center gap-2">
-          <ImageOff className="size-8" strokeWidth={1.5} /> Photo of this colour not available
+          <ImageOff className="size-8" /> Photo of this colour not available
         </span>
         {photoTag ? <span className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center">{photoTag}</span> : null}
       </div>

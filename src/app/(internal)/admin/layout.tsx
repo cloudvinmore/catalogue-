@@ -10,7 +10,7 @@ import { requireSession } from '@/lib/auth/session';
  * layout is not the only gate for any page.
  *
  * No tab strip and no Pending banner here (2026-12-21): the owner moves between admin pages through the /admin hub (the dock's Admin
- * tab) and each page's "‹ Admin" back link; everyone else through the dock and Settings, Workspace. Pending keeps its own dock tab, and
+ * tab) and each page's "‹ Admin" back link; everyone else through the dock and the top-bar Workspace menu. Pending keeps its own dock tab, and
  * the Bell lists it.
  */
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {

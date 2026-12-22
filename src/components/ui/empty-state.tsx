@@ -35,7 +35,7 @@ export function EmptyState({
       )}
     >
       {icon ? (
-        <span aria-hidden className={cn('flex items-center justify-center rounded-full bg-tint text-muted [&_svg]:stroke-[1.6]', compact ? 'size-10 [&_svg]:size-[18px]' : 'size-12 [&_svg]:size-5')}>
+        <span aria-hidden className={cn('flex items-center justify-center rounded-full bg-tint text-muted', compact ? 'size-10 [&_svg]:size-4' : 'size-12 [&_svg]:size-5')}>
           {icon}
         </span>
       ) : null}

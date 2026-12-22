@@ -55,7 +55,7 @@ export function ErrorPanel({ error, reset, homeHref }: { error: Error & { digest
   return (
     <div role="alert" className="mx-auto flex min-h-[55dvh] max-w-md flex-col items-center justify-center gap-4 px-2 text-center">
       <span aria-hidden className="flex size-14 items-center justify-center rounded-full bg-tint text-muted">
-        <Icon className="size-6" strokeWidth={1.6} />
+        <Icon className="size-6" />
       </span>
       <div className="flex flex-col gap-2">
         <h1 className="font-display text-2xl font-bold tracking-[-0.03em] text-balance text-ink">{title}</h1>

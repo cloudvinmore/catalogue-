@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from '@/components/app-link';
-import { CheckCircle2, Search, SearchX, UserPlus, UsersRound, Zap, LayoutGrid } from 'lucide-react';
+import { Armchair, CircleCheck, Search, SearchX, UserPlus, UsersRound, Zap } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { EndCustomerVisitButton } from '@/components/attending-actions';
 import { SegmentBadge } from '@/components/customer-badges';
@@ -145,7 +145,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
             <span className="truncate font-semibold text-ink">{inSession.name}</span>
           </Link>
           <Link href="/catalogue" aria-label="Open catalogue" className={cn(buttonVariants({ variant: 'outline' }), 'min-w-11 shrink-0 px-3 sm:px-4')}>
-            <LayoutGrid aria-hidden className="sm:hidden" />
+            <Armchair aria-hidden className="sm:hidden" />
             <span className="max-sm:sr-only">Open</span>
           </Link>
           <EndCustomerVisitButton customerName={inSession.name} />
@@ -279,7 +279,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
             }
           />
         ) : incomplete ? (
-          <EmptyState icon={<CheckCircle2 />} title="No incomplete profiles" actions={<Link href={viewHref({ date: 'all' })} className={buttonVariants({ variant: 'outline' })}>Show all customers</Link>}>
+          <EmptyState icon={<CircleCheck />} title="No incomplete profiles" actions={<Link href={viewHref({ date: 'all' })} className={buttonVariants({ variant: 'outline' })}>Show all customers</Link>}>
             Expo leads saved with Quick entry appear here until their profile is finished.
           </EmptyState>
         ) : view === 'today' ? (

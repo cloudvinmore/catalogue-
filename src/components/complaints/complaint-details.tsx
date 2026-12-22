@@ -33,7 +33,7 @@ export function ComplaintDetails({
           {thumbUrl ? (
             <img src={thumbUrl} alt="" width={64} height={64} className="size-full object-cover object-[50%_82%] outline-1 -outline-offset-1 outline-black/10" />
           ) : (
-            <ImageOff className="size-5" strokeWidth={1.5} aria-hidden />
+            <ImageOff className="size-5" aria-hidden />
           )}
         </span>
         <p className="min-w-0">

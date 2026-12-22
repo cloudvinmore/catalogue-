@@ -37,7 +37,7 @@ export function SlideshowSetupButton({ className }: { className?: string }) {
           className,
         )}
       >
-        <MonitorPlay className="size-4 text-muted" strokeWidth={1.6} aria-hidden />
+        <MonitorPlay className="size-4 text-muted" aria-hidden />
         <span>Showroom slideshow</span>
       </button>
       <SlideshowSetupDialog open={open} onClose={() => setOpen(false)} />

@@ -82,7 +82,7 @@ export function PhotoPicker({ value, onChange, disabled, label = 'Add photo', ma
               aria-label={i === 0 ? undefined : `${label}, slot ${value.length + i + 1}`}
               className="press flex size-full flex-col items-center justify-center gap-1.5 rounded-field border border-dashed border-line-strong bg-paper/60 px-1 text-center text-xs font-medium text-ink-2 hover:border-field hover:bg-tint disabled:opacity-50"
             >
-              {busy && i === 0 ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <Camera className="size-5" strokeWidth={1.6} aria-hidden />}
+              {busy && i === 0 ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <Camera className="size-5" aria-hidden />}
               {i === 0 ? (busy ? 'Preparing…' : label) : null}
             </button>
           </li>

@@ -4,7 +4,6 @@ import { requireSession } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 import { signOut } from '@/app/login/actions';
 import { DigitalIdCard } from '@/components/account/digital-id-card';
-import { WorkspaceGroup } from '@/components/account/workspace-group';
 import { InstallRow } from '@/components/account/install-row';
 import { NotificationsRow } from '@/components/account/notifications-card';
 import { PasskeyRow } from '@/components/account/passkey-row';
@@ -61,8 +60,6 @@ export default async function AccountPage() {
           </Button>
         </form>
       </div>
-
-      <WorkspaceGroup profile={profile} />
 
       <SettingsGroup title="Account & security">
         <ProfileCard

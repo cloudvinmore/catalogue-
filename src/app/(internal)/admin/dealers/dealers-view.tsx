@@ -372,13 +372,13 @@ export function DealersView({
                       <span className="break-words font-medium">{d.contact_name ?? 'No contact name'}</span>
                       {phone ? (
                         <span className="inline-flex items-center gap-1 whitespace-nowrap tabular-nums text-muted">
-                          <Phone className="size-3.5 shrink-0" strokeWidth={1.6} aria-hidden />
+                          <Phone className="size-3.5 shrink-0" aria-hidden />
                           {phone}
                         </span>
                       ) : null}
                       {brandInfo?.city ? (
                         <span className="inline-flex items-center gap-1 text-muted">
-                          <MapPin className="size-3.5 shrink-0" strokeWidth={1.6} aria-hidden />
+                          <MapPin className="size-3.5 shrink-0" aria-hidden />
                           {brandInfo.city}
                         </span>
                       ) : null}
@@ -437,7 +437,7 @@ export function DealersView({
                       Approve
                     </Button>
                   ) : null}
-                  <ChevronRight className="pointer-events-none size-4 text-muted" strokeWidth={1.8} aria-hidden />
+                  <ChevronRight className="pointer-events-none size-4 text-muted" aria-hidden />
                 </div>
               </li>
             );

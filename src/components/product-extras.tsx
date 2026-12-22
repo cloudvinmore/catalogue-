@@ -21,7 +21,7 @@ export function ExtrasActions({ extras, priced }: { extras: ProductExtras; /** T
       {extras.shades.length ? <MadeToOrder shades={extras.shades} priced={priced} /> : null}
       {extras.guide ? (
         <a href={extras.guide} target="_blank" rel="noopener noreferrer" className={ROW}>
-          <FileText className="size-4 shrink-0 text-muted" strokeWidth={1.75} aria-hidden />
+          <FileText className="size-4 shrink-0 text-muted" aria-hidden />
           <span className="min-w-0 flex-1">Assembly guide (PDF)</span>
         </a>
       ) : null}

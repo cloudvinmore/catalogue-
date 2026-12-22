@@ -58,7 +58,7 @@ export function TodayFollowupsCard({
     <section aria-labelledby="followups-h" className="rounded-card border border-line bg-surface p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <CalendarCheck2 className="size-[18px] shrink-0 text-primary" strokeWidth={1.8} aria-hidden />
+          <CalendarCheck2 className="icon-strong size-5 shrink-0 text-primary" aria-hidden />
           <h2 id="followups-h" className="font-display text-lg font-bold tracking-[-0.02em] text-ink">
             Today&apos;s follow-ups
           </h2>

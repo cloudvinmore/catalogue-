@@ -124,7 +124,7 @@ export function CatalogueToolbar({
 
         {colours.length || chosenColour ? (
           <button type="button" aria-haspopup="dialog" onClick={() => setColourOpen(true)} className={cn(PILL, chosenColour ? ON : QUIET)}>
-            {chosenColour ? <ColourSwatch hex={chosenColour.hex} className="size-3.5 ring-on-primary/60" /> : <Palette aria-hidden className="size-3.5 text-ink-2" strokeWidth={1.75} />}
+            {chosenColour ? <ColourSwatch hex={chosenColour.hex} className="size-3.5 ring-on-primary/60" /> : <Palette aria-hidden className="size-3.5 text-ink-2" />}
             <span className="max-w-28 truncate">{chosenColour ? chosenColour.name : 'Colour'}</span>
             <ChevronDown aria-hidden className="size-3.5 opacity-70" />
           </button>

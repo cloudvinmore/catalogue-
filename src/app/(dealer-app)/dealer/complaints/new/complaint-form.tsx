@@ -247,7 +247,7 @@ function StepCard({ step, done, id, title, note, children }: { step: string; don
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <span aria-hidden className={`grid h-[19px] min-w-9 place-items-center rounded-full text-[11px] leading-none font-bold tabular-nums transition-colors duration-[180ms] ${done ? 'bg-primary text-on-primary' : 'bg-tint text-ink-2'}`}>
           <IconSwap swapKey={done ? 'done' : 'step'} duration={0.18} className="h-[19px] w-9">
-            {done ? <Check className="m-auto !size-3.5" strokeWidth={3} /> : <span className="m-auto">{step}</span>}
+            {done ? <Check className="icon-strong m-auto !size-3.5" /> : <span className="m-auto">{step}</span>}
           </IconSwap>
         </span>
         {done ? <span className="sr-only">Done</span> : null}
@@ -264,7 +264,7 @@ function StepCard({ step, done, id, title, note, children }: { step: string; don
 function Thumb({ url, round = false }: { url: string | null; round?: boolean }) {
   return (
     <span className={`grid size-11 shrink-0 place-items-center overflow-hidden bg-tint text-muted ${round ? 'rounded-full' : 'rounded-tag'}`}>
-      {url ? <img src={url} alt="" width={44} height={44} className="size-full object-cover object-[50%_82%]" /> : <ImageOff className="size-4" strokeWidth={1.5} aria-hidden />}
+      {url ? <img src={url} alt="" width={44} height={44} className="size-full object-cover object-[50%_82%]" /> : <ImageOff className="size-4" aria-hidden />}
     </span>
   );
 }

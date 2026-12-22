@@ -348,7 +348,7 @@ function Framer({
               )}
               style={{ left: `${pos.fx}%`, top: `${pos.fy}%` }}
             >
-              <Move className="size-4" strokeWidth={2} />
+              <Move className="icon-strong size-4" />
             </span>
           )}
         </div>

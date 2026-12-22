@@ -141,7 +141,7 @@ export function FloatingDialog({
               disabled={busy}
               className="press-sm -mt-1 -mr-2 flex size-11 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-tint hover:text-ink disabled:opacity-45"
             >
-              <X className="size-[18px]" aria-hidden />
+              <X className="size-5" aria-hidden />
             </button>
           </div>
           <div

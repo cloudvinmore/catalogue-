@@ -137,7 +137,7 @@ export function ShortlistToggle({ item, variant = 'card', className }: { item: S
         className,
       )}
     >
-      <Bookmark className={cn('size-3.5 md:size-3', active && 'fill-current')} strokeWidth={1.8} aria-hidden />
+      <Bookmark className={cn('size-4 md:size-3.5', active && 'fill-current')} aria-hidden />
       <span className="hidden md:inline">{active ? 'Added' : 'Shortlist'}</span>
     </button>
   );
@@ -156,7 +156,7 @@ export function ShortlistCount() {
       title="Shortlist"
       className="press-sm hidden h-11 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-ink-2 transition-colors hover:bg-tint/70 hover:text-ink md:flex"
     >
-      <ListChecks className="size-[18px]" strokeWidth={1.8} aria-hidden />
+      <ListChecks className="icon-strong size-5" aria-hidden />
       <span data-shortlist-target key={n} className="tick-in inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] text-on-primary tabular-nums">
         {n}
       </span>

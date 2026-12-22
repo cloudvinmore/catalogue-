@@ -75,13 +75,13 @@ export function HomeActions({ active, addCustomer, newQuote, present, canPresent
     <nav aria-label="Start" className="grid min-w-0 auto-cols-fr grid-flow-col gap-2">
       {addCustomer ? (
         <Link href="/customers/new" className={cn(TILE, 'border-primary bg-primary text-on-primary hover:bg-primary-hover')}>
-          <UserPlus strokeWidth={1.6} aria-hidden /> Add customer
+          <UserPlus aria-hidden /> Add customer
         </Link>
       ) : null}
       {newQuote ? (
         // Pick the customer first; "Start" there opens the catalogue with their session.
         <Link href="/customers?find=1&next=/catalogue" className={cn(TILE, QUIET)}>
-          <FilePlus2 strokeWidth={1.6} aria-hidden /> New quotation
+          <FilePlus2 aria-hidden /> New quotation
         </Link>
       ) : null}
       {present ? <PresentButton canPresent={canPresentPrices} pool={pool} poolFixed={false} className={PRESENT} /> : null}

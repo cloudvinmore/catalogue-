@@ -100,7 +100,7 @@ export function DigitalIdCard({ fullName, role, designation, department, organis
           aria-hidden
           className="inline-flex min-h-11 min-w-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-card border border-line-strong/80 bg-surface px-2 text-[10px] font-semibold text-ink shadow-sm transition-colors group-hover:border-primary/40 group-hover:bg-tint/60 min-[440px]:flex-row min-[440px]:gap-1.5 min-[440px]:rounded-full min-[440px]:px-3 min-[440px]:text-xs"
         >
-          <QrCode className="size-4 shrink-0 text-primary" strokeWidth={1.9} />
+          <QrCode className="icon-strong size-4 shrink-0 text-primary" />
           <span className="min-[440px]:hidden">QR</span>
           <span className="hidden whitespace-nowrap min-[440px]:inline">Show QR</span>
         </span>

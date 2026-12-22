@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
-import { AlertTriangle, ChevronRight, ClipboardCheck, QrCode, ShieldAlert } from 'lucide-react';
+import { ChevronRight, ClipboardCheck, QrCode, ShieldAlert, TriangleAlert } from 'lucide-react';
 import Link from '@/components/app-link';
 import { Avatar } from '@/components/avatar';
 import { AssignedPickups } from '@/components/ops/assigned-pickups';
@@ -95,7 +95,7 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
       {urgent > 0 && urgentTarget ? (
         <section aria-label="Urgent tasks" className="flex flex-col gap-3 rounded-card border border-danger/30 bg-danger/8 p-4 sm:flex-row sm:items-center">
           <div className="flex min-w-0 flex-1 items-start gap-3">
-            <AlertTriangle className="mt-0.5 size-5 shrink-0 text-danger" aria-hidden />
+            <TriangleAlert className="mt-0.5 size-5 shrink-0 text-danger" aria-hidden />
             <div className="min-w-0">
               <p className="text-[15px] font-semibold text-ink">
                 {urgent} urgent {urgent === 1 ? 'task' : 'tasks'}

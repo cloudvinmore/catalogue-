@@ -142,6 +142,7 @@ Measured the local set the Cloud photos were made from: 341 files, 171 sampled f
 - One slow push-in from 100% to 103%, crossfade between slides, both off under reduced motion. The idle showcase uses the same stage.
 
 ## Batch 4: Workspace button and icons
+- [x] Batch 4 written 2026-12-22 (no SQL, no new deps). Checked via `typecheck`, `lint` (0 errors, 0 warnings), `build`, and headless Chrome against a temporary local stand-in (deleted afterwards) at `375px` / `768px` / `1024px` / `1280px` (19/19 checks, screenshots inspected, clean console, zero overflow). Real Cloud session data not yet tested.
 - `LayoutGrid` button in `top-bar.tsx` between the Bell and the portrait: 44px, `aria-haspopup="dialog"`, label "Workspace".
 - It opens a `FloatingDialog` of permitted items from the data behind `workspace-group.tsx`; the owner sees the `ADMIN_HUB` groups. Phones: 3-column icon grid; from 640px: 4 columns. Tiles are icon and label only, no descriptions, no coloured icon boxes, count badges only for real counts. Group names are plain sentence case.
 - Every item passes `canOpen`. Hidden when empty, absent in Present mode and the slideshow. Remove the Workspace group from Settings so it lives in one place. Re-measure the bar at 375, 768 and 1280px.

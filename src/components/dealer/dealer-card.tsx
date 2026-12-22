@@ -42,7 +42,7 @@ export function DealerProductCard({
           <ProductPhoto src={card.heroUrl} alt="" frameAspect={1} draggable={false} loading={eager ? 'eager' : 'lazy'} decoding="async" />
         ) : (
           <span className="flex size-full items-center justify-center text-muted">
-            <ImageOff className="size-6" strokeWidth={1.5} aria-label="No photo yet" />
+            <ImageOff className="size-6" aria-label="No photo yet" />
           </span>
         )}
         {soldOut ? <OutOfStockCardOverlay /> : null}

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from '@/components/app-link';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, ChevronRight, Loader2, Lock, Repeat2, ShieldCheck, X } from 'lucide-react';
+import { ChevronRight, CircleCheck, Loader2, Lock, Repeat2, ShieldCheck, X } from 'lucide-react';
 import { DraftRestoredNote, useFormDraft } from '@/components/draft-keeper';
 import { showFlash } from '@/components/flash';
 import { ErrorNotice } from '@/components/ui/notice';
@@ -642,7 +642,7 @@ export function OnboardingForm({
 
       <div className="flex flex-col gap-2.5">
         <Button size="lg" onClick={save} disabled={saving || !!cards.busy}>
-          <CheckCircle2 /> {saveLabel}
+          <CircleCheck /> {saveLabel}
         </Button>
         <Link href="/customers" className="inline-flex h-11 items-center justify-center self-center rounded-full px-5 text-sm font-medium text-muted underline-offset-4 transition-colors hover:text-ink hover:underline">
           Cancel

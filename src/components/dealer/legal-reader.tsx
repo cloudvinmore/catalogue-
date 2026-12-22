@@ -36,7 +36,7 @@ export function LegalReader({ open, onClose, returnLabel }: { open: boolean; onC
     >
       <div className="shrink-0 border-b border-line px-3 pt-[env(safe-area-inset-top)]">
         <button type="button" onClick={onClose} className="press-sm my-1.5 flex min-h-11 items-center gap-1 rounded-full pr-4 pl-2 text-sm font-semibold text-ink-2 hover:bg-tint hover:text-ink">
-          <ChevronLeft className="size-4" strokeWidth={1.75} aria-hidden /> {returnLabel}
+          <ChevronLeft className="size-4" aria-hidden /> {returnLabel}
         </button>
       </div>
       <div ref={scroller} tabIndex={0} role="region" aria-label="Agreement text" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(2.5rem+env(safe-area-inset-bottom))] sm:px-8">

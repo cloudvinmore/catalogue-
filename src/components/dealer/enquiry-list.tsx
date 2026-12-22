@@ -345,7 +345,7 @@ function CartRow({ line: l, detail }: { line: EnquiryLine; detail: DealerLineDet
   const thumb = detail?.thumbUrl ? (
     <img src={detail.thumbUrl} alt="" width={80} height={80} loading="lazy" className="fade-in size-full object-cover object-[50%_82%] outline-1 -outline-offset-1 outline-black/10" />
   ) : (
-    <ImageOff className="size-5" strokeWidth={1.5} aria-hidden />
+    <ImageOff className="size-5" aria-hidden />
   );
   return (
     <>

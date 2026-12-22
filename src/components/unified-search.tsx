@@ -69,8 +69,8 @@ export function UnifiedSearch(props: Props) {
         className="relative flex size-11 items-center justify-center rounded-full text-ink transition-colors hover:bg-tint"
       >
         <span className="relative grid place-items-center">
-          <Search className={cn('size-[19px] transition-[opacity,scale,filter] duration-200', open && 'scale-25 opacity-0 blur-[4px]')} strokeWidth={1.6} aria-hidden />
-          <X className={cn('absolute size-[19px] transition-[opacity,scale,filter] duration-200', !open && 'scale-25 opacity-0 blur-[4px]')} strokeWidth={1.6} aria-hidden />
+          <Search className={cn('size-5 transition-[opacity,scale,filter] duration-200', open && 'scale-25 opacity-0 blur-[4px]')} aria-hidden />
+          <X className={cn('absolute size-5 transition-[opacity,scale,filter] duration-200', !open && 'scale-25 opacity-0 blur-[4px]')} aria-hidden />
         </span>
       </button>
 
@@ -175,7 +175,7 @@ function SearchBody({ categories = [], customers = null, present = false, panel 
     <div role="search" className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" strokeWidth={1.6} aria-hidden />
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" aria-hidden />
           <input
             ref={inputRef}
             type="search"
@@ -222,7 +222,7 @@ function SearchBody({ categories = [], customers = null, present = false, panel 
             aria-label="Scan a QR code"
             className="flex size-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:bg-tint"
           >
-            <ScanLine className="size-[18px]" strokeWidth={1.6} aria-hidden />
+            <ScanLine className="size-5" aria-hidden />
           </Link>
         )}
       </div>

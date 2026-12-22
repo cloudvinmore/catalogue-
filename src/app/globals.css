@@ -574,6 +574,14 @@ html,
   text-transform: uppercase;
 }
 
+/* Strong icon weight (2): active dock tabs, check ticks, spinners, and icons paired with semibold text. */
+@utility icon-strong {
+  stroke-width: 2;
+  & svg.lucide {
+    stroke-width: 2;
+  }
+}
+
 /* Grows a short control's touch target to 44px tall without changing how it looks (a scrolling parent needs 2px+ of vertical padding). */
 @utility hit-44 {
   position: relative;
@@ -607,6 +615,14 @@ html,
   /* Cormorant's default figures are old-style; headings set in it use lining figures (prices stay in the sans, tabular). */
   .font-display {
     font-variant-numeric: lining-nums;
+  }
+
+  /* Unified Lucide icon stroke system: 1.5 default beside regular text; 2 for ticks, spinners, and `.icon-strong`. */
+  svg.lucide {
+    stroke-width: 1.5;
+  }
+  svg.lucide:is(.lucide-check, .lucide-loader-circle) {
+    stroke-width: 2;
   }
 
   /* PasswordInput draws the only show / hide toggle: hide the browser's own reveal and clear buttons (Edge / legacy IE)

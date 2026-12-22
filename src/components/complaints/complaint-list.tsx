@@ -72,7 +72,7 @@ function TicketBody({ ticket: t }: { ticket: ComplaintTicket }) {
           {t.thumbUrl ? (
             <img src={t.thumbUrl} alt="" width={64} height={64} loading="lazy" className="size-full object-cover object-[50%_82%] outline-1 -outline-offset-1 outline-black/10" />
           ) : (
-            <ImageOff className="size-5" strokeWidth={1.5} aria-hidden />
+            <ImageOff className="size-5" aria-hidden />
           )}
         </span>
         <span className="flex min-w-0 flex-1 flex-col">

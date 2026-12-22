@@ -285,7 +285,7 @@ export function TempMediaTrackerView({
                         />
                       ) : (
                         <span className="flex size-full flex-col items-center justify-center gap-0.5 text-muted">
-                          <ImagePlus className="size-5" strokeWidth={1.6} aria-hidden />
+                          <ImagePlus className="size-5" aria-hidden />
                           <span className="text-[10px] leading-none font-semibold">Add</span>
                         </span>
                       )}
@@ -294,7 +294,7 @@ export function TempMediaTrackerView({
                           aria-hidden
                           className="absolute right-1 bottom-1 flex size-6 items-center justify-center rounded-full bg-scrim/65 text-on-scrim opacity-90 transition-opacity group-hover:opacity-100"
                         >
-                          <Camera className="size-3.5" strokeWidth={1.8} />
+                          <Camera className="size-3.5" />
                         </span>
                       ) : null}
                     </button>

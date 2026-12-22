@@ -42,7 +42,7 @@ export function Journey({ current }: { current: 2 | 3 }) {
                 state === 'done' ? 'border-ok bg-ok text-on-primary' : state === 'active' ? 'border-gold' : 'border-line-strong',
               )}
             >
-              {state === 'done' ? <Check className="size-3.5" strokeWidth={2.5} /> : null}
+              {state === 'done' ? <Check className="icon-strong size-3.5" /> : null}
               {state === 'active' ? (
                 <span className="relative size-2 rounded-full bg-gold">
                   <span className="pulse-ring absolute inset-0 rounded-full bg-gold" />

@@ -21,7 +21,7 @@ export function LegalToolbar({ backHref }: { backHref: string }) {
           }}
           className="press-sm flex min-h-11 items-center gap-1 rounded-full pr-3 pl-2 text-sm font-semibold text-ink-2 hover:bg-tint hover:text-ink"
         >
-          <ChevronLeft className="size-4" strokeWidth={1.75} aria-hidden /> Back
+          <ChevronLeft className="size-4" aria-hidden /> Back
         </Link>
         <Button variant="outline" onClick={() => window.print()}>
           <Printer aria-hidden /> Print / Save PDF

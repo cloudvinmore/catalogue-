@@ -31,7 +31,7 @@ export function DeviceInfoLabel({
 
   return (
     <span className={cn('inline-flex min-w-0 items-start gap-2', compact ? 'text-xs' : 'text-[13px]', className)}>
-      <Icon className={cn('shrink-0 text-ink-2', compact ? 'mt-0.5 size-3.5' : 'mt-0.5 size-4')} strokeWidth={1.75} aria-hidden />
+      <Icon className={cn('shrink-0 text-ink-2', compact ? 'mt-0.5 size-3.5' : 'mt-0.5 size-4')} aria-hidden />
       <span className="min-w-0 flex-1">
         <span className={cn('block font-medium break-words text-ink', compact && 'leading-snug')} translate="no">
           {label}

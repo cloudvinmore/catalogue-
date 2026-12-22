@@ -28,7 +28,7 @@ export function AgreementLink({ label, detail, onOpen, from, className }: { labe
         <span className="block text-sm leading-snug font-semibold text-ink">{label}</span>
         <span className="mt-0.5 block text-[13px] leading-snug text-muted">{detail}</span>
       </span>
-      <ArrowRight className="size-4 shrink-0 text-ink-2" strokeWidth={1.75} aria-hidden />
+      <ArrowRight className="size-4 shrink-0 text-ink-2" aria-hidden />
     </Link>
   );
 }

@@ -71,7 +71,7 @@ export function ProductCard({
               />
             ) : (
               <span className="flex size-full items-center justify-center text-muted">
-                <ImageOff className="size-6" strokeWidth={1.5} aria-label="No photo yet" />
+                <ImageOff className="size-6" aria-label="No photo yet" />
               </span>
             )}
             {/* Full-product out of stock: light blur veil + hairline mark (tiles only); corner chrome stays crisp at z-20. */}

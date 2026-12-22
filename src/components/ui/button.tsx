@@ -15,9 +15,9 @@ export const buttonVariants = cva(
         link: 'rounded-field text-primary underline underline-offset-4 hover:text-primary-hover',
       },
       size: {
-        sm: 'h-9 px-4 text-[13px] active:scale-[0.97]',
-        default: 'h-11 px-5 active:scale-[0.97]',
-        lg: 'h-12 px-7 text-[15px] active:scale-[0.98]',
+        sm: 'h-9 px-4 text-[13px] icon-strong active:scale-[0.97]',
+        default: 'h-11 px-5 icon-strong active:scale-[0.97]',
+        lg: 'h-12 px-7 text-[15px] icon-strong active:scale-[0.98]',
         icon: 'size-11 active:scale-[0.97]',
       },
     },

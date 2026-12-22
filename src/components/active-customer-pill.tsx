@@ -41,7 +41,7 @@ export function ActiveCustomerPill({
       <CartCount count={draftCount} />
     </>
   );
-  // 'bar': the dock has Quotations. 'side': only the Settings Workspace list (behind a tap, so the strip still links it). null: nowhere. 'none': no quotations flag.
+  // 'bar': the dock has Quotations. 'side': only the top-bar Workspace menu (behind a tap, so the strip still links it). null: nowhere. 'none': no quotations flag.
   const showOrders = canOpenOrders && (ordersPlacement === null || ordersPlacement === 'side');
 
   return (

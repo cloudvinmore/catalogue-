@@ -65,7 +65,7 @@ export function WishlistHeart({ productId, name, variant }: { productId: string;
   const wishlist = useWishlist();
   if (!wishlist) return null;
   const saved = wishlist.has(productId);
-  const icon = <Heart aria-hidden strokeWidth={1.75} className={cn('transition-[fill,color] duration-200 motion-reduce:transition-none', saved ? 'fill-current text-primary' : 'fill-transparent')} />;
+  const icon = <Heart aria-hidden className={cn('transition-[fill,color] duration-200 motion-reduce:transition-none', saved ? 'fill-current text-primary' : 'fill-transparent')} />;
   const shared = {
     type: 'button' as const,
     'aria-pressed': saved,

@@ -7,9 +7,10 @@ import { UnifiedSearch } from '@/components/unified-search';
 import { PresentationControls } from '@/components/presentation-controls';
 import { ConnectionBadge } from '@/components/connection-badge';
 import { canAccess } from '@/lib/auth/permissions';
-import { canOpen, searchRights } from '@/lib/nav';
+import { canOpen, searchRights, workspaceGroups } from '@/lib/nav';
 import { alertScope } from '@/lib/notifications/scope';
 import { TopBarMark } from '@/components/top-bar-mark';
+import { WorkspaceButton } from '@/components/workspace-button';
 import type { CategoryChip, PriceMode } from '@/lib/catalogue-shared';
 import type { ActiveCustomer } from '@/lib/customer-shared';
 import type { SessionProfile } from '@/lib/types';
@@ -17,9 +18,9 @@ import type { SessionProfile } from '@/lib/types';
 /**
  * 56px glass header (photos scrolling beneath soften into colour), the same on every screen size: the brand mark on the left; on the
  * right only Search (left out on screens with their own, see UnifiedSearch), the shortlist count while there is one, the Bell
- * (alerts and whatever is waiting) and the round portrait, a link to Settings. Every other destination is on the dock or in the
- * Settings "Workspace" list; Present and the slideshow open from the catalogue. The brand mark alone carries the VESLA /
- * Wonderwud identity. When a customer visit is active, the slim customer strip sits below.
+ * (notifications and whatever is waiting), the Workspace 4-box button (hidden when empty) and the round portrait, a link to Settings.
+ * Present and the slideshow never render this bar. The brand mark alone carries the VESLA / Wonderwud identity. When a customer
+ * visit is active, the slim customer strip sits below.
  */
 export function TopBar({
   profile,
@@ -62,7 +63,8 @@ export function TopBar({
           {profile.permissions.view_catalogue ? <UnifiedSearch categories={categories} customers={searchRights(profile)} /> : null}
           <ShortlistCount />
           <AlertsBell userId={profile.id} alerts={alertScope(profile).length > 0} note="Receive a notification when your attention is required." />
-          {/* The portrait opens Settings (/account): Digital ID card, Sign out, Workspace pages. Present mode never renders this bar. */}
+          <WorkspaceButton groups={workspaceGroups(profile)} />
+          {/* The portrait opens Settings (/account): Digital ID card and Sign out. Present mode never renders this bar. */}
           <AccountLink avatarUrl={profile.avatarUrl} fullName={profile.full_name} />
         </div>
       </div>

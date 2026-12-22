@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { PageBackLink } from '@/components/page-back-link';
 import Link from '@/components/app-link';
-import { ScrollText, Trophy } from 'lucide-react';
+import { ChartNoAxesColumn, ScrollText } from 'lucide-react';
 import { LedgerPanel, groupByMonth, ledgerRow } from '@/components/ledger';
 import { PillLinks } from '@/components/pill-links';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -169,7 +169,7 @@ function Board({ board, split }: { board: Scoreboard; split: DaySplit | null }) 
               })}
             </ol>
           ) : (
-            <EmptyState icon={<Trophy />} title="No sales staff yet">
+            <EmptyState icon={<ChartNoAxesColumn />} title="No sales staff yet">
               Active sales staff and managers who handle customers or quotations are ranked here.
             </EmptyState>
           )}

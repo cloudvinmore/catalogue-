@@ -88,7 +88,7 @@ function TraceForm({ owner }: { owner: boolean }) {
                   {a.products.map((p) => (
                     <li key={p.id} className="flex items-center gap-3">
                       <span className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-field bg-tint text-muted">
-                        {p.thumbUrl ? <img src={p.thumbUrl} alt="" width={64} height={64} className="size-full object-cover" /> : <ImageOff className="size-5" strokeWidth={1.5} aria-hidden />}
+                        {p.thumbUrl ? <img src={p.thumbUrl} alt="" width={64} height={64} className="size-full object-cover" /> : <ImageOff className="size-5" aria-hidden />}
                       </span>
                       <span className="min-w-0">
                         <span className="block font-semibold break-words">{p.name}</span>

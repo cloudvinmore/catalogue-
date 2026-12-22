@@ -59,7 +59,7 @@ export function ExitPresent() {
   return (
     <>
       <Button variant="outline" onClick={() => setOpen(true)}>
-        <Lock strokeWidth={1.8} aria-hidden /> Exit
+        <Lock aria-hidden /> Exit
       </Button>
       <FloatingDialog
         open={open}
@@ -74,7 +74,7 @@ export function ExitPresent() {
               Cancel
             </Button>
             <Button type="submit" form={formId} disabled={busy}>
-              {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Lock strokeWidth={1.8} aria-hidden />}
+              {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Lock aria-hidden />}
               End presentation
             </Button>
           </DialogActions>

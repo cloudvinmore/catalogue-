@@ -135,7 +135,7 @@ export function ActivateFlow({ code, firm, documentHash, activated }: { code: st
             <ul id="password-rules" className="flex flex-col gap-1.5">
               {checks.map((c) => (
                 <li key={c.label} className={cn('flex items-center gap-2 text-[13px] transition-colors', c.met ? 'font-medium text-ok' : 'text-muted')}>
-                  {c.met ? <Check className="size-4 shrink-0" strokeWidth={2.5} aria-hidden /> : <Circle className="size-4 shrink-0 scale-50" aria-hidden />}
+                  {c.met ? <Check className="icon-strong size-4 shrink-0" aria-hidden /> : <Circle className="size-4 shrink-0 scale-50" aria-hidden />}
                   {c.label}
                   <span className="sr-only">{c.met ? ' (done)' : ' (not yet)'}</span>
                 </li>

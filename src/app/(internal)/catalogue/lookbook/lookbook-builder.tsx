@@ -420,7 +420,7 @@ export function LookbookBuilder({
 
         {selected.length === 0 ? (
           <div className="flex flex-col items-center gap-2 rounded-panel border border-dashed border-line-strong bg-paper px-4 py-10 text-center">
-            <BookOpen className="size-6 text-muted" strokeWidth={1.6} aria-hidden />
+            <BookOpen className="size-6 text-muted" aria-hidden />
             <p className="font-semibold text-ink">No pieces selected</p>
             <p className="max-w-xs text-xs text-muted">
               Search or tap <span className="font-semibold text-ink">Add</span> from recent pieces on the left, or browse the{' '}

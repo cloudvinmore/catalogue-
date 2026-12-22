@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from '@/components/app-link';
 import { usePathname } from 'next/navigation';
-import { Heart, Palette, Store, IdCard, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, House, Images, Inbox, LayoutGrid, ListChecks, MessageSquareWarning, QrCode, ScanLine, Settings, ShieldCheck, Smartphone, Trophy, UserRound, Users } from 'lucide-react';
+import { Armchair, ChartNoAxesColumn, ClipboardList, Contact, FileUp, Heart, House, IdCard, Images, Inbox, ListChecks, MessageSquareWarning, Package, Palette, QrCode, ScanLine, Settings, ShieldCheck, Smartphone, Store, UserPlus, UserRound, Users } from 'lucide-react';
 import { m } from 'motion/react';
 import { CountBadge } from '@/components/count-badge';
 import { GLIDE } from '@/components/motion/presets';
@@ -13,21 +13,21 @@ import { cn } from '@/lib/utils';
 
 const ICONS: Record<IconKey, typeof House> = {
   home: House,
-  catalogue: LayoutGrid,
+  catalogue: Armchair,
   scan: ScanLine,
   admin: ShieldCheck,
-  products: Boxes,
+  products: Package,
   import: FileUp,
   qr: QrCode,
   staff: Users,
   settings: Settings,
   idcard: IdCard,
   customers: Contact,
-  leads: ArrowRightFromLine,
+  leads: UserPlus,
   orders: ClipboardList,
   pending: Inbox,
   banners: Images,
-  scoreboard: Trophy,
+  scoreboard: ChartNoAxesColumn,
   shades: Palette,
   devices: Smartphone,
   dealers: Store,
@@ -37,10 +37,10 @@ const ICONS: Record<IconKey, typeof House> = {
   demand: Heart,
 };
 
-/** The nav icon for a destination (the dock, the Settings Workspace list). */
-export function NavIcon({ icon, className, strokeWidth }: { icon: IconKey; className?: string; strokeWidth?: number }) {
+/** The nav icon for a destination (the dock, the Workspace dialog, /admin). */
+export function NavIcon({ icon, className }: { icon: IconKey; className?: string }) {
   const Icon = ICONS[icon];
-  return <Icon className={className} strokeWidth={strokeWidth} aria-hidden />;
+  return <Icon className={className} aria-hidden />;
 }
 
 function Badge({ n, className }: { n?: number; className?: string }) {
@@ -57,7 +57,7 @@ function Badge({ n, className }: { n?: number; className?: string }) {
  * tabs. From 1024px: a centred, auto-width pill 20px above the bottom edge, like a desktop dock; hovering a tab lifts and enlarges
  * its icon. A soft palette-tinted capsule glides behind the active tab (shared layoutId; the dock lives in the layout, so it
  * survives navigation). The gaps beside the dock let clicks through to the page; `main` keeps bottom padding so the dock never
- * covers a page action. Everything else is behind the portrait: Settings holds the Workspace pages and Sign out.
+ * covers a page action. Everything else is in the top-bar Workspace button; Settings holds the Digital ID card and Sign out.
  * A tapped tab takes the highlight at once, before the server answers.
  */
 export function BottomNav({ items }: { items: NavItem[] }) {
@@ -94,7 +94,7 @@ export function BottomNav({ items }: { items: NavItem[] }) {
                 {/* Desktop hover: the icon rises 4px and grows 12% (transform only; off under reduced motion). */}
                 <span className="relative flex items-center justify-center transition-transform duration-300 ease-[var(--ease-arch)] lg:group-hover:-translate-y-1 lg:group-hover:scale-[1.12] motion-reduce:transition-none motion-reduce:lg:group-hover:translate-y-0 motion-reduce:lg:group-hover:scale-100">
                   {/* Active: the palette colour on the icon, ink on the label (terracotta text would dip under 4.5:1 over dark content). */}
-                  <Icon className={cn('size-5 lg:size-[22px]', active && 'text-primary')} strokeWidth={active ? 2 : 1.6} />
+                  <Icon className={cn('size-6', active && 'icon-strong text-primary')} />
                   {item.icon === 'pending' ? (
                     <span className="absolute -top-1.5 -right-3 flex">
                       <CountBadge n={waiting} className="ring-2 ring-surface" />

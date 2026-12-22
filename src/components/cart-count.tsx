@@ -46,7 +46,7 @@ export function CartCount({ count, className }: { count: number; className?: str
   return (
     <span ref={pill} data-cart-target className={cn('relative inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-surface px-2 text-[11px] font-semibold text-ink tabular-nums ring-1 ring-line', className)}>
       <span ref={glow} aria-hidden className="pointer-events-none absolute -inset-1 rounded-full bg-gold/40 opacity-0 blur-[6px]" />
-      <ShoppingBag aria-hidden className="relative size-3 text-primary" strokeWidth={2} />
+      <ShoppingBag aria-hidden className="icon-strong relative size-3 text-primary" />
       <span className="relative">
         {count > 0 ? (
           <>

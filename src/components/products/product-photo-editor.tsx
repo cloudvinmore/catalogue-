@@ -693,7 +693,7 @@ function Studio({
                           aria-hidden
                           className="glass-scrim pointer-events-none absolute top-1/2 left-1/2 flex size-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full text-on-scrim shadow-float transition-[scale,background-color] duration-150 ease-[var(--ease-arch)] group-focus-visible:ring-2 group-focus-visible:ring-primary group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-scrim group-active:scale-[0.97] motion-reduce:transition-none"
                         >
-                          <ChevronsLeftRight className="size-4" strokeWidth={1.75} aria-hidden />
+                          <ChevronsLeftRight className="size-4" aria-hidden />
                         </span>
                       </div>
                     ) : null}

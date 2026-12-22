@@ -235,7 +235,7 @@ export function RegisterForm({ firms }: { firms: FirmOption[] }) {
 function Thumb({ url, round = false }: { url: string | null; round?: boolean }) {
   return (
     <span className={`grid size-11 shrink-0 place-items-center overflow-hidden bg-tint text-muted ${round ? 'rounded-full' : 'rounded-tag'}`}>
-      {url ? <img src={url} alt="" width={44} height={44} className="size-full object-cover object-[50%_82%]" /> : <ImageOff className="size-4" strokeWidth={1.5} aria-hidden />}
+      {url ? <img src={url} alt="" width={44} height={44} className="size-full object-cover object-[50%_82%]" /> : <ImageOff className="size-4" aria-hidden />}
     </span>
   );
 }

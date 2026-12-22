@@ -4,7 +4,7 @@ import { useState } from 'react';
 import {
   BadgeIndianRupee,
   Ban,
-  CheckCircle2,
+  CircleCheck,
   MapPin,
   MessageCircle,
   PauseCircle,
@@ -190,7 +190,7 @@ export function DealerManageDialog({
                   href={telHref(d.mobile)}
                   className="hit-44 mt-0.5 inline-flex items-center gap-1.5 text-sm font-medium tabular-nums text-primary transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
-                  <Phone className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
+                  <Phone className="size-3.5 shrink-0" aria-hidden />
                   <span>{phone}</span>
                 </a>
               ) : (
@@ -198,7 +198,7 @@ export function DealerManageDialog({
               )}
               {branding?.city ? (
                 <p className="mt-1 inline-flex items-center gap-1 text-xs text-muted">
-                  <MapPin className="size-3.5 shrink-0" strokeWidth={1.6} aria-hidden />
+                  <MapPin className="size-3.5 shrink-0" aria-hidden />
                   <span>{branding.city}</span>
                 </p>
               ) : null}
@@ -367,7 +367,7 @@ export function DealerManageDialog({
         <SettingsGroup title="Account status">
           {d.status === 'PENDING' ? (
             <>
-              <SettingsRow icon={<CheckCircle2 />} tone="primary" label="Approve dealer" value="Choose brands, prices and a salesperson" onClick={actions.approve} disabled={busy} />
+              <SettingsRow icon={<CircleCheck />} tone="primary" label="Approve dealer" value="Choose brands, prices and a salesperson" onClick={actions.approve} disabled={busy} />
               <SettingsRow icon={<XCircle />} tone="danger" label="Reject application" value="They get no access" onClick={actions.reject} disabled={busy} />
             </>
           ) : null}

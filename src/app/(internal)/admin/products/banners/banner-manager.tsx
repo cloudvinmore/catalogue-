@@ -525,7 +525,7 @@ export function BannerManager({
         onClick={() => setSpeedOpen(true)}
         className="press flex min-h-14 items-center gap-3 rounded-card border border-line bg-surface px-4 text-left shadow-contact transition-colors hover:bg-tint/55 focus-visible:outline-2 focus-visible:outline-primary"
       >
-        <Timer aria-hidden className="size-5 text-ink-2" strokeWidth={1.5} />
+        <Timer aria-hidden className="size-5 text-ink-2" />
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] font-medium text-ink">Slide speed</span>
           <span className="block text-[13px] text-muted">Every brand changes slide every {speedLabel}</span>

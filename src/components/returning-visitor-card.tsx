@@ -17,7 +17,7 @@ export function ReturningVisitorCard({ match, onStart, starting, error, next }: 
     <section aria-label="Returning customer" className="rounded-card border border-line-strong bg-surface p-5 sm:p-6">
       <div className="flex items-start gap-3.5">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-full border border-line bg-tint text-primary">
-          <Repeat2 className="size-4" strokeWidth={1.7} aria-hidden />
+          <Repeat2 className="size-4" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
           <p className="micro text-muted">Returning customer, matched by {match.matchedBy === 'gstin' ? 'GSTIN' : 'mobile number'}</p>

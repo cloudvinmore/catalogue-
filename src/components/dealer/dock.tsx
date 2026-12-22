@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { House, LayoutGrid, MessageSquareWarning, ScanLine, ShoppingBag, Users } from 'lucide-react';
+import { Armchair, House, MessageSquareWarning, ScanLine, ShoppingBag, Users } from 'lucide-react';
 import { CountBadge } from '@/components/count-badge';
 import { cartPieces, useCartLines, useHydrated } from '@/components/dealer/use-cart';
 import { cn } from '@/lib/utils';
@@ -12,7 +12,7 @@ const CART = '/dealer/enquiry';
 
 const TABS = [
   { href: '/dealer', label: 'Home', icon: House, also: [] as string[] },
-  { href: '/dealer/catalogue', label: 'Catalogue', icon: LayoutGrid, also: ['/dealer/products', '/dealer/p'] },
+  { href: '/dealer/catalogue', label: 'Catalogue', icon: Armchair, also: ['/dealer/products', '/dealer/p'] },
   { href: '/dealer/scan', label: 'Scan', icon: ScanLine, also: [] },
   { href: CART, label: 'Cart', icon: ShoppingBag, also: [] },
 ];
@@ -39,7 +39,7 @@ function CartIcon({ count, pieces, active }: { count: number; pieces: number; ac
 
   return (
     <span ref={icon} aria-hidden className="relative grid place-items-center">
-      <ShoppingBag className={cn('size-5', active && 'text-primary')} strokeWidth={active ? 2 : 1.6} />
+      <ShoppingBag className={cn('size-6', active && 'icon-strong text-primary')} />
       <CountBadge n={count} className="absolute -top-2 -right-3" />
     </span>
   );
@@ -81,7 +81,7 @@ export function DealerDock({ owner, complaints }: { owner: boolean; complaints: 
                 {tab.href === CART ? (
                   <CartIcon count={count} pieces={cartPieces(lines)} active={active} />
                 ) : (
-                  <tab.icon className={cn('size-5', active && 'text-primary')} strokeWidth={active ? 2 : 1.6} aria-hidden />
+                  <tab.icon className={cn('size-6', active && 'icon-strong text-primary')} aria-hidden />
                 )}
                 <span className="max-w-full truncate">{tab.label}</span>
                 {tab.href === CART && count ? <span className="sr-only">, {count === 1 ? '1 product' : `${count} products`}</span> : null}

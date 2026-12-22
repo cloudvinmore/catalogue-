@@ -1,7 +1,7 @@
 import Link from '@/components/app-link';
 import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
-import { Store, Boxes, ClipboardList, Contact, ScanLine, ShieldAlert, MessageSquareWarning, PackageCheck, UserPlus, UsersRound } from 'lucide-react';
+import { ClipboardList, Contact, MessageSquareWarning, Package, PackageCheck, ScanLine, ShieldAlert, Store, UserPlus, UsersRound } from 'lucide-react';
 import { can, type Capability } from '@/lib/auth/roles';
 import { canAccess, getHomeRouteForUser, getStartScreenForUser, isDigitalMarketing, isGraphics, isOpsStaff, PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
 import { getPendingCounts } from '@/lib/pending';
@@ -27,7 +27,7 @@ import { PulseSkeleton, RecentSkeleton } from './home-skeletons';
 
 export const dynamic = 'force-dynamic';
 
-type Action = { href: string; label: string; icon: typeof Boxes; cap: Capability; className?: string };
+type Action = { href: string; label: string; icon: typeof Package; cap: Capability; className?: string };
 
 const tools: Action[] = [
   { href: '/customers/new', label: 'Add customer', icon: UserPlus, cap: 'customers' },
@@ -82,7 +82,7 @@ function ToolPill({ action }: { action: Action }) {
       href={action.href}
       className={cn('press inline-flex h-11 items-center gap-2 rounded-full border border-line bg-surface px-4 text-sm font-medium text-ink hover:bg-tint', action.className)}
     >
-      <Icon className="size-4 text-muted" strokeWidth={1.6} aria-hidden />
+      <Icon className="size-4 text-muted" aria-hidden />
       <span>{action.label}</span>
     </Link>
   );

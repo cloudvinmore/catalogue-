@@ -67,7 +67,7 @@ export function RevokedScanAlert({
     >
       <div className="flex min-w-0 items-start gap-3">
         <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-danger text-on-scrim">
-          <TriangleAlert className="size-5" strokeWidth={2.2} />
+          <TriangleAlert className="icon-strong size-5" />
         </span>
         <div className="min-w-0">
           <p className="text-sm font-bold text-ink tabular-nums">

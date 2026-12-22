@@ -34,7 +34,7 @@ function RowBody({ icon, label, value, badge, chevron, tone }: { icon?: React.Re
   return (
     <>
       {icon ? (
-        <span aria-hidden className={cn('flex size-6 shrink-0 items-center justify-center [&_svg]:size-5 [&_svg]:stroke-[1.5]', ICON_TONE[tone])}>
+        <span aria-hidden className={cn('flex size-6 shrink-0 items-center justify-center [&_svg]:size-5', ICON_TONE[tone])}>
           {icon}
         </span>
       ) : null}
@@ -43,7 +43,7 @@ function RowBody({ icon, label, value, badge, chevron, tone }: { icon?: React.Re
         {value ? <span className="mt-0.5 block line-clamp-2 text-[13px] leading-snug text-muted">{value}</span> : null}
       </span>
       {badge}
-      {chevron ? <ChevronRight className="size-4 shrink-0 text-muted/80" strokeWidth={1.5} aria-hidden /> : null}
+      {chevron ? <ChevronRight className="size-4 shrink-0 text-muted/80" aria-hidden /> : null}
     </>
   );
 }
@@ -106,7 +106,7 @@ export function SettingsInfoRow({ icon, label, value }: { icon?: React.ReactNode
   return (
     <div className="flex min-h-14 items-center gap-3.5 px-4 py-3">
       {icon ? (
-        <span aria-hidden className="flex size-6 shrink-0 items-center justify-center text-ink-2 [&_svg]:size-5 [&_svg]:stroke-[1.5]">
+        <span aria-hidden className="flex size-6 shrink-0 items-center justify-center text-ink-2 [&_svg]:size-5">
           {icon}
         </span>
       ) : null}

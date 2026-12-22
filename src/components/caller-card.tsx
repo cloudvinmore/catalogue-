@@ -276,10 +276,10 @@ function CallerCard({
         </div>
         <div className="flex shrink-0 gap-1.5">
           <a href={`tel:+91${row.mobile}`} aria-label={`Call ${row.name}`} className={iconBtn}>
-            <Phone className="size-4" strokeWidth={1.8} aria-hidden />
+            <Phone className="size-4" aria-hidden />
           </a>
           <a href={whatsappHref(row.mobile)} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${row.name}`} className={iconBtn}>
-            <MessageCircle className="size-4" strokeWidth={1.8} aria-hidden />
+            <MessageCircle className="size-4" aria-hidden />
           </a>
         </div>
       </div>

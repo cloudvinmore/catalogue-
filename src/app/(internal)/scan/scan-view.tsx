@@ -132,7 +132,7 @@ export function ScanView({
         {cameraDown ? (
           <div className="flex items-start gap-3">
             <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-tint text-muted">
-              <CameraOff className="size-[18px]" strokeWidth={1.6} />
+              <CameraOff className="size-5" />
             </span>
             <div>
               <h2 id="scan-manual-h" className="text-[15px] font-semibold text-ink">

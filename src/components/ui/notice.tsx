@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { AlertTriangle, CheckCircle2, RotateCcw } from 'lucide-react';
+import { CircleCheck, RotateCcw, TriangleAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -10,7 +10,7 @@ export function SuccessNotice({ title, children, actions, className }: { title: 
   return (
     <div role="status" className={cn('tick-in flex flex-col gap-3 rounded-card border border-ok/30 bg-ok/[0.08] p-4 text-ink sm:flex-row sm:items-center', className)}>
       <div className="flex min-w-0 flex-1 items-start gap-2.5">
-        <CheckCircle2 className="mt-0.5 size-[18px] shrink-0 text-ok" aria-hidden />
+        <CircleCheck className="mt-0.5 size-5 shrink-0 text-ok" aria-hidden />
         <div className="min-w-0">
           <p className="text-sm font-semibold text-ok">{title}</p>
           {children ? <div className="mt-0.5 text-[13px] text-ink-2">{children}</div> : null}
@@ -43,7 +43,7 @@ export function ErrorNotice({
   return (
     <div role="alert" className={cn('flex flex-col gap-3 rounded-card border border-danger/25 bg-danger/[0.05] p-4 sm:flex-row sm:items-center', className)}>
       <div className="flex min-w-0 flex-1 items-start gap-2.5">
-        <AlertTriangle className="mt-0.5 size-[18px] shrink-0 text-danger" aria-hidden />
+        <TriangleAlert className="mt-0.5 size-5 shrink-0 text-danger" aria-hidden />
         <div className="min-w-0">
           <p className="text-sm font-semibold text-danger">{title}</p>
           {children ? <div className="mt-0.5 text-[13px] text-ink-2">{children}</div> : null}

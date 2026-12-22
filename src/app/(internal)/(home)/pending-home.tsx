@@ -1,5 +1,5 @@
 import Link from '@/components/app-link';
-import { ArrowRight, Boxes, IdCard, ImageIcon, Inbox } from 'lucide-react';
+import { ArrowRight, IdCard, ImageIcon, Inbox, Package } from 'lucide-react';
 import { CountBadge } from '@/components/count-badge';
 import { buttonVariants } from '@/components/ui/button';
 import { pendingSummary, type PendingCounts } from '@/lib/pending-shared';
@@ -37,7 +37,7 @@ export function PendingBanner({ counts }: { counts: PendingCounts }) {
 export function GraphicsCards({ waiting }: { waiting: number }) {
   const jobs = [
     { href: '/pending', label: 'Pending queue', note: waiting ? `${waiting} waiting` : 'No pending items', icon: Inbox },
-    { href: '/admin/products', label: 'Product photos & details', note: 'Photos, prices, new products', icon: Boxes },
+    { href: '/admin/products', label: 'Product photos & details', note: 'Photos, prices, new products', icon: Package },
     { href: '/admin/products/banners', label: 'Home banners', note: 'Photos and videos on Home', icon: ImageIcon },
     { href: '/admin/staff-media', label: 'Staff photos & IDs', note: 'Portraits, cards, dealer logos', icon: IdCard },
   ];
@@ -53,7 +53,7 @@ export function GraphicsCards({ waiting }: { waiting: number }) {
           )}
         >
           <span className="flex items-start justify-between gap-2">
-            <Icon className="size-5 shrink-0" strokeWidth={1.7} aria-hidden />
+            <Icon className="size-5 shrink-0" aria-hidden />
             {href === '/pending' ? <CountBadge n={waiting} className="h-6 min-w-6 text-[13px]" /> : null}
           </span>
           <span className="min-w-0">

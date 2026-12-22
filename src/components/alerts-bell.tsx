@@ -88,7 +88,7 @@ export function AlertsBell({ userId, alerts, note }: { userId: string; alerts: b
         onClick={show}
         className="press-sm relative grid size-11 shrink-0 place-items-center rounded-full text-ink-2 transition-colors hover:bg-tint/70 hover:text-ink"
       >
-        <Bell className="size-[19px]" strokeWidth={1.7} aria-hidden />
+        <Bell className="size-5" aria-hidden />
         <CountBadge n={count} className="absolute top-0.5 right-0 ring-2 ring-surface" />
       </button>
 

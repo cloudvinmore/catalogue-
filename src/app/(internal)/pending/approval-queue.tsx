@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from '@/components/app-link';
-import { AlertTriangle, ImageOff } from 'lucide-react';
+import { ImageOff, TriangleAlert } from 'lucide-react';
 import { showFlash } from '@/components/flash';
 import { refreshPendingCounts } from '@/components/pending-count';
 import { BrandBadge } from '@/components/ui/badge';
@@ -188,7 +188,7 @@ export function ApprovalQueue({ rows, urls }: { rows: ApprovalRow[]; urls: Recor
                   {negative ? (
                     <p className="mt-1.5">
                       <span className="inline-flex items-center gap-1 rounded-full border border-danger/30 bg-danger/[0.06] px-2.5 py-0.5 text-[11px] font-semibold text-danger">
-                        <AlertTriangle className="size-3" aria-hidden />
+                        <TriangleAlert className="size-3" aria-hidden />
                         Check margin: DP + GST {'>'} MRP
                       </span>
                     </p>

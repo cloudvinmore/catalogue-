@@ -48,7 +48,6 @@ export function PageBackLink({ label, className, href, preferHistoryBack, throug
     <>
       <ChevronLeft
         className="size-4 shrink-0 transition-transform duration-150 group-hover:-translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
-        strokeWidth={1.75}
         aria-hidden
       />
       <span className="truncate">{previous ? 'Back' : label}</span>

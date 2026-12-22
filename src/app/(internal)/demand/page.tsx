@@ -137,7 +137,7 @@ export default async function DemandPage({ searchParams }: { searchParams: Promi
 function Thumb({ src, className }: { src: string | null; className: string }) {
   return (
     <span className={`grid place-items-center overflow-hidden bg-tint text-muted ${className}`}>
-      {src ? <img src={src} alt="" loading="lazy" decoding="async" className="size-full object-cover object-[50%_82%]" /> : <ImageOff className="size-5" strokeWidth={1.5} aria-hidden />}
+      {src ? <img src={src} alt="" loading="lazy" decoding="async" className="size-full object-cover object-[50%_82%]" /> : <ImageOff className="size-5" aria-hidden />}
     </span>
   );
 }

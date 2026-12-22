@@ -49,7 +49,7 @@ const GRAPHICS_JOBS: NavItem[] = [
  * The few places staff go all day (five tabs at most so labels stay readable at 375px), from the person's effective
  * permissions. Customers and Orders need their flags, which Digital Marketing can never hold.
  * Graphics: Home, Pending, Products, Banners, Staff IDs. Anyone else with a Pending list (owner, managers, catalogue editors)
- * gets Pending as the second tab, and what no longer fits moves to the Settings page's Workspace list.
+ * gets Pending as the second tab, and what no longer fits moves to the top-bar Workspace menu.
  * INDFURN Team: Home, Catalogue, Scan, Tasks, Account. With the catalogue switched off, Scan opens the pickup scanner for those
  * who handle return pickups and is left out for everyone else.
  */
@@ -86,7 +86,7 @@ export function primaryNav(profile: NavProfile): NavItem[] {
   return items;
 }
 
-/** Destinations that do not fit the five dock tabs. Listed under "Workspace" on the Settings page, before `manageNav`. */
+/** Destinations that do not fit the five dock tabs. Listed in the top-bar Workspace menu, before `manageNav`. */
 export function sideExtraNav(profile: NavProfile): NavItem[] {
   const shown = new Set(primaryNav(profile).map((i) => i.href));
   const candidates: NavItem[] = [];
@@ -105,7 +105,7 @@ export function sideExtraNav(profile: NavProfile): NavItem[] {
 }
 
 /**
- * Management pages, listed under "Workspace" on the Settings page. A catalogue editor gets Products, QR stickers and
+ * Management pages, listed in the top-bar Workspace menu. A catalogue editor gets Products, QR stickers and
  * Staff photos; a manager who handles customers also Dealers. Graphics need no menu: their pages are dock tabs (plus the temporary
  * media tracker). The owner gets none here: the dock's Admin tab opens the /admin hub, which lists every owner page
  * (`ADMIN_HUB` below), so the list would only repeat it. Never an owner page for anyone else.
@@ -161,9 +161,37 @@ export const ADMIN_HUB: { title: string; items: AdminHubItem[] }[] = [
   },
 ];
 
+/** One grouped section inside the top-bar Workspace dialog. */
+export type WorkspaceGroupData = { title: string | null; items: { href: string; label: string; icon: IconKey }[] };
+
 /**
- * Where a destination already sits in the shell: 'bar' = the dock (every viewport), 'side' = only the Settings page's Workspace
- * list (behind a tap), null = nowhere. In-page shortcuts are left out where the dock has the link, shown otherwise.
+ * Permitted Workspace launcher items, single source of truth for the top-bar 4-box button.
+ * Owner sees the `ADMIN_HUB` groups (with `Customers` from `sideExtraNav` folded into `Sales` so nothing is lost when Workspace
+ * leaves Settings). Everyone else sees one flat list of their deduped `sideExtraNav` + `manageNav` items. Every single item passes
+ * `canOpen` so a tile can never point at a refused route.
+ */
+export function workspaceGroups(profile: NavProfile): WorkspaceGroupData[] {
+  const dedupe = <T extends { href: string }>(list: T[]) => list.filter((item, i, all) => all.findIndex((o) => o.href === item.href) === i);
+  if (profile.role === 'super_admin') {
+    const extra = sideExtraNav(profile).filter((i) => canOpen(profile, i.href));
+    const listed = new Set(ADMIN_HUB.flatMap((g) => g.items.map((i) => i.href)));
+    const remaining = extra.filter((i) => !listed.has(i.href));
+    return ADMIN_HUB.map((group) => {
+      const base = group.items.map(({ href, label, icon }) => ({ href, label, icon }));
+      const combined = group.title === 'Sales' && remaining.length ? [...remaining.map(({ href, label, icon }) => ({ href, label, icon })), ...base] : base;
+      const items = dedupe(combined).filter((i) => canOpen(profile, i.href));
+      return { title: group.title, items };
+    }).filter((g) => g.items.length > 0);
+  }
+  const items = dedupe([...sideExtraNav(profile), ...manageNav(profile)])
+    .filter((i) => canOpen(profile, i.href))
+    .map(({ href, label, icon }) => ({ href, label, icon }));
+  return items.length ? [{ title: null, items }] : [];
+}
+
+/**
+ * Where a destination already sits in the shell: 'bar' = the dock (every viewport), 'side' = only the top-bar Workspace menu
+ * (behind a tap), null = nowhere. In-page shortcuts are left out where the dock has the link, shown otherwise.
  */
 export function navPlacement(profile: NavProfile, href: string): 'bar' | 'side' | null {
   if (primaryNav(profile).some((i) => i.href === href)) return 'bar';

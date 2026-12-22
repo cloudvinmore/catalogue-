@@ -19,7 +19,7 @@ export function RevokedNotice({ entity }: { entity: Entity }) {
   return (
     <section className="relative z-20 flex items-start gap-3.5 rounded-panel border border-on-scrim/25 bg-danger px-4 py-4 shadow-[inset_0_1px_0_rgb(255_255_255/0.2),0_2px_4px_color-mix(in_srgb,var(--scrim)_40%,transparent),0_18px_30px_-14px_color-mix(in_srgb,var(--scrim)_72%,transparent)]">
       <span aria-hidden className={plate}>
-        <TriangleAlert className="size-5 text-on-scrim" strokeWidth={2.2} />
+        <TriangleAlert className="icon-strong size-5 text-on-scrim" />
       </span>
       <div className="min-w-0">
         <h1 className="text-[17px] leading-tight font-bold tracking-[0.05em] text-on-scrim uppercase">Not an active employee</h1>
@@ -65,7 +65,7 @@ export function RevokedCredential({ entity, code, hardware = 'lanyard' }: { enti
                 <dt className="micro text-muted">Status</dt>
                 <dd className="text-[13px] leading-snug font-bold text-danger">
                   <span className="inline-flex items-center gap-1.5">
-                    <X aria-hidden className="size-3.5 shrink-0" strokeWidth={3} />
+                    <X aria-hidden className="icon-strong size-3.5 shrink-0" />
                     Revoked
                   </span>
                   <span className="block pl-5 text-[11px] leading-snug font-medium text-muted">
@@ -99,7 +99,7 @@ export function DeskBar({ entity, code, phone, phoneText }: { entity: Entity; co
   const inner = (
     <>
       <span aria-hidden className={plate}>
-        <Phone className="size-5 text-on-scrim" strokeWidth={2} />
+        <Phone className="icon-strong size-5 text-on-scrim" />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className={cn('text-[15px] leading-tight font-semibold', onCrimson)}>

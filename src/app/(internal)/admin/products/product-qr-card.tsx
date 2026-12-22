@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from '@/components/app-link';
-import { CheckCircle2, Download, Loader2, Printer, QrCode } from 'lucide-react';
+import { CircleCheck, Download, Loader2, Printer, QrCode } from 'lucide-react';
 import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/form';
@@ -95,7 +95,7 @@ export function ProductQrCard({
     <div className="flex flex-col gap-3">
       {justCreated ? (
         <Alert tone="ok" className="flex items-center gap-2">
-          <CheckCircle2 className="size-4 shrink-0" />
+          <CircleCheck className="size-4 shrink-0" />
           <span>Product saved. Its QR code is ready to scan, download, or print below.</span>
         </Alert>
       ) : null}

@@ -11,7 +11,7 @@ export function FieldCheck({ id, error, ok }: { id?: string; error?: string | nu
   if (ok)
     return (
       <p id={id} className="fade-in flex items-center gap-1 text-xs font-medium text-ok">
-        <Check className="size-3.5 shrink-0" strokeWidth={2.2} aria-hidden />
+        <Check className="icon-strong size-3.5 shrink-0" aria-hidden />
         {ok}
       </p>
     );

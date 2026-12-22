@@ -83,7 +83,7 @@ function CardSlot({ label, card, busy, phase, onPick, onRemove }: { label: strin
           </>
         ) : (
           <button type="button" onClick={() => input.current?.click()} disabled={busy} className="flex size-full flex-col items-center justify-center gap-1.5 text-sm font-medium text-muted transition-colors hover:text-ink">
-            {busy ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <Camera className="size-5" strokeWidth={1.6} />}
+            {busy ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <Camera className="size-5" />}
             <span role={busy ? 'status' : undefined} className="px-2 text-center">
               {busy ? (phase === 'preparing' ? 'Preparing photo…' : 'Uploading…') : `${label} of card`}
               {busy && slow ? <span className="mt-0.5 block text-[11px] font-normal">{SLOW_NOTE}</span> : null}
