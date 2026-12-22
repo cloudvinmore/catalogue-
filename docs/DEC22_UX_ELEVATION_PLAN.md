@@ -70,6 +70,8 @@ Measured the local set the Cloud photos were made from: 341 files, 171 sampled f
 - Run `npm run cloud:sql`; update `docs/DB_SCHEMA.md` and the SQL-order notes.
 
 ## Batch 1: product video
+
+- [x] Batch 1 written 2026-12-22 (no SQL). Checked against a temporary stand-in; real iPhone and Android uploads and Cloud Storage are not yet tested.
 **Cause.** The server works: three MP4 uploads returned 200 on 22 Dec, one was saved and played, and no `product-files` request failed in 24 h. The faults are in `upload()` in `src/app/(internal)/admin/products/extras-section.tsx`:
 - It refuses iPhone `.mov` files, files with a blank type, and anything over 25 MB, before any request. This fits the logs; the exact file that failed was not seen.
 - A finished upload never says it is unsaved. One clip was uploaded twice with no save for 7 minutes.

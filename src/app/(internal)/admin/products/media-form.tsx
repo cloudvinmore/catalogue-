@@ -109,7 +109,7 @@ export function MediaForm({
   function save(then: NextStep | null) {
     setError(null);
     setSaved(false);
-    if (formRef.current?.querySelector('[data-uploading]')) return setError('Photos are still uploading. Save again in a moment.');
+    if (formRef.current?.querySelector('[data-uploading]')) return setError('Files are still uploading. Save again in a moment.');
     const values = getValues();
     startSave(async () => {
       try {

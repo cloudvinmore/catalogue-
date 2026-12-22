@@ -65,6 +65,10 @@ export async function saveProductExtras(input: unknown): Promise<ActionResult> {
 
   revalidatePath(`/admin/products/${id}`);
   revalidatePath(`/products/${id}`);
+  // Both doors' product pages, by route (the code is not known here), so a new or removed video is never served stale.
+  revalidatePath('/(internal)/p/[sku]', 'page');
+  revalidatePath('/(dealer-app)/dealer/products/[id]', 'page');
+  revalidatePath('/(dealer-app)/dealer/p/[sku]', 'page');
   revalidatePath('/pending', 'layout');
   return { ok: true };
 }

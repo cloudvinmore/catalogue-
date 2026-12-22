@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useImperativeHandle, useRef, useState, useTransition } from 'react';
+import { useEffect, useId, useImperativeHandle, useRef, useState, useTransition } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { FileText, Film, Upload, X } from 'lucide-react';
 import Link from '@/components/app-link';
@@ -9,18 +9,15 @@ import { ColourSwatch } from '@/components/ui/colour-swatch';
 import { Field, Input } from '@/components/ui/form';
 import { Switch } from '@/components/ui/switch';
 import { runSafeAction } from '@/lib/net-action';
+import { UploadError, prepareProductFile, uploadProductFile, type ProductFileFolder } from '@/lib/product-file-upload';
 import {
-  GUIDE_MAX_BYTES,
   MAX_SHADES_PER_PRODUCT,
-  PRODUCT_FILES_BUCKET,
-  VIDEO_MAX_BYTES,
   fileNameOf,
   fileSlug,
   type EditExtras,
   type LibraryShade,
   type StoredFile,
 } from '@/lib/product-extras-shared';
-import { getBrowserClient } from '@/lib/supabase/client';
 import type { ActionResult } from '@/lib/utils';
 import { EntrySection } from './details-fields';
 import { discardProductFiles, saveProductExtras } from './extras-actions';
@@ -67,14 +64,14 @@ export function ProductExtrasSection({
     guide: initial.guide,
   };
   const [values, setValues] = useState(start);
-  const saved = useRef(start);
+  const [saved, setSaved] = useState(start);
   const uploaded = useRef<string[]>([]);
   const set = (patch: Partial<Values>) => setValues((v) => ({ ...v, ...patch }));
 
   useImperativeHandle(ref, () => ({
     problem: () => (full && (badQty(values.moq) || badQty(values.pack)) ? 'MOQ and pieces per carton must be whole numbers from 1.' : null),
     save: async (productId) => {
-      const was = saved.current;
+      const was = saved;
       const patch: Record<string, unknown> = {};
       if (full) {
         if (values.moq.trim() !== was.moq) patch.moqQty = toQty(values.moq);
@@ -86,11 +83,12 @@ export function ProductExtrasSection({
       if (values.guide?.path !== was.guide?.path) patch.guidePath = values.guide?.path ?? null;
       if (!Object.keys(patch).length) {
         if (uploaded.current.length) await discardProductFiles(uploaded.current.filter((p) => p !== values.video?.path && p !== values.guide?.path));
+        uploaded.current = [];
         return { ok: true };
       }
       const res = await runSafeAction(() => saveProductExtras({ id: productId, uploaded: uploaded.current, ...patch }));
       if (res.ok) {
-        saved.current = { ...values, moq: values.moq.trim(), pack: values.pack.trim() };
+        setSaved({ ...values, moq: values.moq.trim(), pack: values.pack.trim() });
         uploaded.current = [];
       }
       return res;
@@ -124,15 +122,13 @@ export function ProductExtrasSection({
       <div className="grid items-start gap-4 sm:grid-cols-2">
         <FileField
           label="Product video"
-          help={'MP4 or WebM, up to 25\u00a0MB.'}
+          help={'MP4, MOV or WebM, up to 25\u00a0MB.'}
           add="Add video"
           icon={<Film aria-hidden />}
-          accept="video/mp4,video/webm"
+          accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
           folder="videos"
-          max={VIDEO_MAX_BYTES}
-          tooBig="The video is over 25 MB. Trim it or export it smaller."
-          types={{ 'video/mp4': 'mp4', 'video/webm': 'webm' }}
           value={values.video}
+          unsaved={values.video?.path !== saved.video?.path}
           onChange={(video) => set({ video })}
           onUploaded={(path) => uploaded.current.push(path)}
         />
@@ -141,12 +137,10 @@ export function ProductExtrasSection({
           help={'PDF, up to 10\u00a0MB.'}
           add="Add PDF"
           icon={<FileText aria-hidden />}
-          accept="application/pdf"
+          accept="application/pdf,.pdf"
           folder="manuals"
-          max={GUIDE_MAX_BYTES}
-          tooBig="The PDF is over 10 MB. Save it at a smaller size."
-          types={{ 'application/pdf': 'pdf' }}
           value={values.guide}
+          unsaved={values.guide?.path !== saved.guide?.path}
           onChange={(guide) => set({ guide })}
           onUploaded={(path) => uploaded.current.push(path)}
         />
@@ -244,6 +238,19 @@ function MadeToOrder({
   );
 }
 
+/** The browser's own "leave this page?" prompt while something would be lost. In-app links do not raise it. */
+function useLeaveWarning(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [active]);
+}
+
 function FileField({
   label,
   help,
@@ -251,10 +258,8 @@ function FileField({
   icon,
   accept,
   folder,
-  max,
-  tooBig,
-  types,
   value,
+  unsaved,
   onChange,
   onUploaded,
 }: {
@@ -263,42 +268,71 @@ function FileField({
   add: string;
   icon: React.ReactNode;
   accept: string;
-  folder: 'videos' | 'manuals';
-  max: number;
-  tooBig: string;
-  types: Record<string, string>;
+  folder: ProductFileFolder;
   value: StoredFile | null;
+  /** Differs from what the product holds: it is lost if the form is not saved. */
+  unsaved: boolean;
   onChange: (file: StoredFile | null) => void;
   onUploaded: (path: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  /** null = idle; 'checking' = testing the file before it is sent; a number = percentage sent. */
+  const [progress, setProgress] = useState<'checking' | number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The clip just uploaded, played from this device: it has no signed link yet. */
+  const [local, setLocal] = useState<{ path: string; url: string } | null>(null);
+  const busy = progress !== null;
+  const preview = folder === 'videos' && value ? (value.url ?? (local?.path === value.path ? local.url : null)) : null;
+
+  const note = busy || !unsaved ? null : value ? 'Uploaded. Save the product to keep it.' : 'Removed. Save the product to keep this change.';
+
+  useLeaveWarning(busy || unsaved);
+  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    if (!local) return;
+    return () => URL.revokeObjectURL(local.url);
+  }, [local]);
 
   async function upload(file: File) {
+    const controller = new AbortController();
+    request.current = controller;
     setError(null);
-    const ext = types[file.type];
-    if (!ext) return setError(`Choose ${folder === 'videos' ? 'an MP4 or WebM video' : 'a PDF'}.`);
-    if (file.size > max) return setError(tooBig);
-    setBusy(true);
-    const path = `${folder}/${crypto.randomUUID()}/${fileSlug(file.name)}.${ext}`;
+    setProgress('checking');
     try {
-      const { error: failed } = await getBrowserClient()
-        .storage.from(PRODUCT_FILES_BUCKET)
-        .upload(path, file, { contentType: file.type, cacheControl: '31536000', upsert: false });
-      if (failed) throw failed;
+      const prepared = await prepareProductFile(file, folder);
+      if (controller.signal.aborted) return;
+      if (prepared.error !== undefined) return setError(prepared.error);
+      const path = `${folder}/${crypto.randomUUID()}/${fileSlug(file.name)}.${prepared.ext}`;
+      setProgress(0);
+      await uploadProductFile(path, prepared.blob, setProgress, controller.signal);
       onUploaded(path);
+      if (folder === 'videos') setLocal({ path, url: URL.createObjectURL(prepared.blob) });
       onChange({ path, url: null });
-    } catch {
-      setError('The upload did not finish. Check the connection and try again.');
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      console.error('[product-video] upload failed', err instanceof UploadError ? err.detail : err);
+      setError(err instanceof UploadError ? err.message : 'Unable to upload the file. Please try again.');
     } finally {
-      setBusy(false);
+      setProgress(null);
     }
   }
 
   return (
     <div className="flex min-w-0 flex-col gap-2" data-uploading={busy ? '' : undefined}>
       <p className="text-sm font-semibold">{label}</p>
+      {preview ? (
+        <video
+          key={preview}
+          src={preview}
+          controls
+          muted
+          playsInline
+          preload="metadata"
+          aria-label={`Preview of the ${label.toLowerCase()}`}
+          className="aspect-video w-full rounded-field border border-line bg-scrim object-contain"
+        />
+      ) : null}
       {value ? (
         <div className="flex min-h-11 items-center gap-2 rounded-field border border-line px-3">
           <span className="shrink-0 text-muted [&>svg]:size-4">{icon}</span>
@@ -314,16 +348,39 @@ function FileField({
           <button
             type="button"
             aria-label={`Remove ${label.toLowerCase()}`}
-            onClick={() => onChange(null)}
-            className="press-sm -mr-2 flex size-11 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-tint hover:text-danger"
+            disabled={busy}
+            onClick={() => {
+              setError(null);
+              onChange(null);
+            }}
+            className="press-sm -mr-2 flex size-11 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-tint hover:text-danger disabled:opacity-40"
           >
             <X className="size-4" aria-hidden />
           </button>
         </div>
       ) : null}
+      {/* Always mounted, so screen readers hear the note when it appears. */}
+      <p role="status" className={note ? 'text-sm font-medium' : 'sr-only'}>
+        {note}
+      </p>
       <Button variant="outline" className="self-start" aria-label={value && !busy ? `Replace ${label.toLowerCase()}` : undefined} disabled={busy} onClick={() => input.current?.click()}>
-        <Upload aria-hidden /> {busy ? 'Uploading…' : value ? 'Replace' : add}
+        <Upload aria-hidden /> {progress === 'checking' ? 'Checking…' : busy ? 'Uploading…' : value ? 'Replace' : add}
       </Button>
+      {typeof progress === 'number' ? (
+        <div className="flex items-center gap-3">
+          <div
+            role="progressbar"
+            aria-label={`${label} upload`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progress}
+            className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-tint"
+          >
+            <div className="h-full origin-left bg-primary transition-transform motion-reduce:transition-none" style={{ transform: `scaleX(${progress / 100})` }} />
+          </div>
+          <span className="w-10 shrink-0 text-right text-xs text-muted tabular-nums">{progress}%</span>
+        </div>
+      ) : null}
       <input
         ref={input}
         type="file"

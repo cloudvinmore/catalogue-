@@ -397,6 +397,8 @@ Used by `/admin/products` in A to Z mode with 15 or more rows (short filtered li
 - **Dealer product actions**: Add to cart full width (224px from 640px), then Enquire on WhatsApp beside a round `⋯` (48px) that holds Share photo, Call salesperson and New complaint. For an unavailable colour Call salesperson takes the WhatsApp place. The `⋯` menu opens upwards when the screen has no room below.
 
 ## Made-to-order, video and assembly guide (2026-12-22, Batch 7)
+
+**Uploading a video or guide (2026-12-22).** In the field, top to bottom: a compact 16:9 player (video only), the file row with its 44px remove, the note "Uploaded. Save the product to keep it." (or "Removed. Save the product to keep this change."), Replace / Add, then a thin progress bar with a percentage while sending. The button reads "Checking…" while a `.mov` is tested. A refusal replaces the help line, says what is wrong and what to do, and leaves the previous file in place.
 - **Order of the showcase foot**: actions, then `Made to order · N shades` (three small swatches and a chevron), then `Assembly guide (PDF)`, then the colour disclaimer. Each is one 56px `surface` row with a hairline; an absent one leaves no gap.
 - **Made-to-order dialog**: `FloatingDialog` size `lg`, both notices first in one `tint` block, then large 64px rounded-square swatches (photo, else the true colour) with names. View only: no selection, no add button.
 - **Video**: its own section between the showcase and Specifications. A 16:9 card with the main photo and a 64px play button; the player mounts only on tap. Staff and dealer refs stay on the frame.

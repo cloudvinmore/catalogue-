@@ -1360,3 +1360,12 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] `cloud:sql`, typecheck, lint and build pass.
 - [ ] 060 is not run anywhere: paste it in the Cloud SQL Editor and read its check row.
 - [ ] Not verified on Cloud: a salesperson turning a test draft into a quotation, and a draft with an unavailable colour being refused.
+
+## UX elevation, Batch 1: product video (2026-12-22, zero SQL, zero new deps)
+- [x] Type from the file extension when the browser gives none; `.mov` test-played and codec-checked (H.264 stored as MP4, HEVC refused with the iPhone setting); oversize states the file's size against 25 MB (guide 10 MB).
+- [x] Upload progress, playable preview, "Uploaded. Save the product to keep it.", leave warning until saved.
+- [x] Connection, permission, size and format refusals each have their own message; errors logged as `[product-video]`.
+- [x] `saveProductExtras` also revalidates `/p/[sku]` and both dealer product routes.
+- [x] Checked on `next dev` against a temporary fake Supabase with made-up data (no Cloud, no database; removed afterwards) at 375 / 768 / 1024 / 1280px, owner form and media-only form.
+- [ ] Not verified on real devices or Cloud: a real iPhone H.264 and HEVC `.mov` (tested with browser-made clips, HEVC by renaming the codec entry), an Android phone, real Storage policies and refusals, and playback on the staff and dealer product pages after saving.
+- [ ] Known limit: leaving by an in-app link or the dock does not warn (only reload, close and address changes do).

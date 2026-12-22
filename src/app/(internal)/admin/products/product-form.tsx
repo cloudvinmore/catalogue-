@@ -194,7 +194,7 @@ function ProductEditor({
     (data) => {
       setServerError(null);
       setSaved(null);
-      if (formRef.current?.querySelector('[data-uploading]')) return setServerError('Photos are still uploading. Save again in a moment.');
+      if (formRef.current?.querySelector('[data-uploading]')) return setServerError('Files are still uploading. Save again in a moment.');
       const extrasProblem = extrasRef.current?.problem();
       if (extrasProblem) return setServerError(extrasProblem);
       const publish_status = intent.current;
