@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from '@/components/app-link';
 import { usePathname } from 'next/navigation';
-import { Store, IdCard, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, House, Images, Inbox, LayoutGrid, ListChecks, MessageSquareWarning, QrCode, ScanLine, Settings, ShieldCheck, Smartphone, Trophy, UserRound, Users } from 'lucide-react';
+import { Palette, Store, IdCard, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, House, Images, Inbox, LayoutGrid, ListChecks, MessageSquareWarning, QrCode, ScanLine, Settings, ShieldCheck, Smartphone, Trophy, UserRound, Users } from 'lucide-react';
 import { m } from 'motion/react';
 import { CountBadge } from '@/components/count-badge';
 import { GLIDE } from '@/components/motion/presets';
@@ -28,6 +28,7 @@ const ICONS: Record<IconKey, typeof House> = {
   pending: Inbox,
   banners: Images,
   scoreboard: Trophy,
+  shades: Palette,
   devices: Smartphone,
   dealers: Store,
   complaints: MessageSquareWarning,

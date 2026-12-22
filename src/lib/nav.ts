@@ -3,7 +3,7 @@ import { OPS_DUTIES, MEDIA_ACCESS, canAccess, isPickupOnly, canApproveDealers, c
 import type { SessionProfile } from '@/lib/types';
 import { tempMarketingMediaNav } from '@/lib/temp-marketing-media/access'; // TEMP_MARKETING_MEDIA
 
-export type IconKey = 'home' | 'catalogue' | 'scan' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders' | 'idcard' | 'pending' | 'banners' | 'scoreboard' | 'devices' | 'dealers' | 'complaints' | 'jobs' | 'account';
+export type IconKey = 'home' | 'shades' | 'catalogue' | 'scan' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders' | 'idcard' | 'pending' | 'banners' | 'scoreboard' | 'devices' | 'dealers' | 'complaints' | 'jobs' | 'account';
 
 export type NavItem = {
   href: string;
@@ -134,6 +134,7 @@ export const ADMIN_HUB: { title: string; items: AdminHubItem[] }[] = [
     items: [
       { href: '/admin/products', label: 'Products', icon: 'products', note: 'Edit products, photos, prices and stock' },
       { href: '/admin/products/import', label: 'Bulk import / update', icon: 'import', note: 'Add or change many products from Excel' },
+      { href: '/admin/products/shades', label: 'Made-to-order shades', icon: 'shades', note: 'The colours you can make to order' },
       { href: '/admin/products/banners', label: 'Home banners', icon: 'banners', note: 'The photos at the top of Home' },
       { href: '/admin/qr-studio', label: 'QR stickers', icon: 'qr', note: 'Product stickers and tent cards' },
     ],
@@ -198,6 +199,7 @@ export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Per
   { prefix: '/orders', need: 'create_orders' },
   { prefix: '/complaints', need: 'manage_customers' },
   { prefix: '/admin/products/import', need: MEDIA_ACCESS },
+  { prefix: '/admin/products/shades', need: 'manage_products' },
   { prefix: '/admin/products', need: MEDIA_ACCESS },
   { prefix: '/admin/qr-studio', need: MEDIA_ACCESS },
   { prefix: '/admin/staff-media', need: 'staff-photos' },

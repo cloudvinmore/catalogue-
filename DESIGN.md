@@ -395,6 +395,13 @@ Used by `/admin/products` in A to Z mode with 15 or more rows (short filtered li
 - **Similar products**: a serif heading over one swipe row at every width (62% cards on phones, 38% from 640px, 22.5% from 1024px so the next card peeks; a mouse keeps its scrollbar), streamed with a skeleton in the same shape. The catalogue's own cards, with the same refs, marks and price rules.
 - **Dealer product actions**: Add to cart full width (224px from 640px), then Enquire on WhatsApp beside a round `⋯` (48px) that holds Share photo, Call salesperson and New complaint. For an unavailable colour Call salesperson takes the WhatsApp place. The `⋯` menu opens upwards when the screen has no room below.
 
+## Made-to-order, video and assembly guide (2026-12-22, Batch 7)
+- **Order of the showcase foot**: actions, then `Made to order · N shades` (three small swatches and a chevron), then `Assembly guide (PDF)`, then the colour disclaimer. Each is one 56px `surface` row with a hairline; an absent one leaves no gap.
+- **Made-to-order dialog**: `FloatingDialog` size `lg`, both notices first in one `tint` block, then large 64px rounded-square swatches (photo, else the true colour) with names. View only: no selection, no add button.
+- **Video**: its own section between the showcase and Specifications. A 16:9 card with the main photo and a 64px play button; the player mounts only on tap. Staff and dealer refs stay on the frame.
+- **Shades screen**: a card grid (large swatch, name, product count), one `Add shade` action, editing in a small dialog.
+- **Product form**: "Order details and media" sits between photos and details; media-only people see "Video and assembly guide" alone.
+
 ## Out of stock and mobile filters (2026-12-21, minimalist pass)
 - Catalogue tiles of a wholly sold-out product only: subtle blur (1.75px, 24% centre / 38% edge `--scrim`, `saturate(0.96)`), so the furniture shape and finish stay recognizable behind the ivory-crimson `.oos-placard`. Home pages (Staff, Team, Dealer) leave whole-product out-of-stock items out; catalogue pages show them unless the `In stock` filter is on. The product page and full-screen photos are never covered.
 - Settings rows: 1.5-stroke line icons, no filled tiles, hairline separators.

@@ -16,6 +16,7 @@
 -- (100% of uploaded product photos live in product-images + product_variants and stay intact.)
 -- =====================================================================
 
+-- >>> 056:schema
 create table if not exists public.temp_marketing_media_status (
   product_id      uuid primary key references public.products(id) on delete cascade,
   photo_done      boolean not null default false,
@@ -27,7 +28,9 @@ create table if not exists public.temp_marketing_media_status (
 create index if not exists temp_marketing_media_status_updated_by_idx
   on public.temp_marketing_media_status (updated_by)
   where updated_by is not null;
+-- <<< 056:schema
 
+-- >>> 056:access
 alter table public.temp_marketing_media_status enable row level security;
 
 revoke all on public.temp_marketing_media_status from public, anon, authenticated;
@@ -66,6 +69,7 @@ create policy temp_marketing_media_status_update on public.temp_marketing_media_
     and (select app.has_permission('manage_media'))
     and updated_by = (select auth.uid())
   );
+-- <<< 056:access
 
 -- Verification: one row.
 select 'migration 056 applied' as status,

@@ -9,6 +9,8 @@ import type { QuoteTarget } from '@/components/add-to-quote';
 import { RefTag } from '@/components/dealer/ref-tag';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
 import { ProductShowcase } from '@/components/product-showcase';
+import { ExtrasActions, ProductVideo } from '@/components/product-extras';
+import { PhotoMark } from '@/components/staff/photo-mark';
 import { StaffWatermark } from '@/components/staff/watermark';
 import { markPolicy } from '@/lib/staff-marks';
 import { Alert } from '@/components/ui/card';
@@ -60,6 +62,8 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
   // Everyone but the owner (Present mode included): `ref` is set by the catalogue read for exactly those logins.
   const ref = detail.ref ?? '';
   const marked = ref !== '';
+  const extras = detail.extras;
+  const hero = (detail.variants.find((v) => v.is_hero && v.images.length) ?? detail.variants.find((v) => v.images.length))?.images[0] ?? null;
   // Presenting to a customer: the diagonal watermark steps aside (here, in the full-screen photos); the reference stays.
   const marks = markPolicy(viewer.profile.role, { presenting });
   const showPriceToggle = Boolean(!presenting && viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
@@ -92,6 +96,7 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
         {...(oosIds.length ? { outOfStockVariantIds: oosIds } : {})}
         {...(quote ? { quote } : {})}
         {...(presenting ? { presenting } : {})}
+        {...(extras ? { details: <ExtrasActions extras={extras} /> } : {})}
         {...(tempMediaButton ? { extraAction: tempMediaButton } : {})}
         {...(marked
           ? {
@@ -114,6 +119,24 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
           : {})}
       />
 
+      {extras?.video ? (
+        <ProductVideo
+          key={`video-${detail.id}`}
+          src={extras.video}
+          poster={hero}
+          name={detail.name}
+          protect={marked}
+          marks={
+            marked ? (
+              <>
+                <PhotoMark />
+                <RefTag code={ref} />
+              </>
+            ) : undefined
+          }
+        />
+      ) : null}
+
       {/* Structured specs first in a fixed order (frame, legs / base, size, finish, weight, warranty), then custom details A to Z: the same
           table for every role, since specs never hold prices. A product with no details yet shows `SpecsUpdatingCard` instead. */}
       <ProductSpecsSection
@@ -124,6 +147,7 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
         description={detail.description}
         manufacturerInfo={detail.manufacturer_info}
         categories={detail.categories}
+        order={extras}
       />
 
       {/* Below everything, and streamed: the product itself never waits for it. */}

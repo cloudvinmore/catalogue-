@@ -42,6 +42,8 @@ const ROLE_GATES: Gate[] = [
   // Bulk import / update admits media rights too (051): a Manager writes directly, Digital Marketing sends drafts and change
   // requests that a Manager approves (039). The page and every action check the flags again.
   { prefix: '/admin/products/import', roles: ['super_admin'], permission: MEDIA_ACCESS },
+  // The made-to-order shade library (057). Before '/admin/products': the first matching prefix wins.
+  { prefix: '/admin/products/shades', roles: ['super_admin'], permission: ['manage_products'] },
   { prefix: '/admin/products', roles: ['super_admin'], permission: MEDIA_ACCESS },
   { prefix: '/admin/qr-studio', roles: ['super_admin'], permission: MEDIA_ACCESS },
   // Staff portraits and card details (023): anyone with media rights, and the owner. Every other /admin/* page below stays the owner's.

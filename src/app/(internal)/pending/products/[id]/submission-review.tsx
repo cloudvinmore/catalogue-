@@ -2,6 +2,8 @@ import { notFound } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatINR, round2 } from '@/lib/money';
 import { profileNames } from '@/lib/product-approvals';
+import { loadEditExtras } from '@/lib/product-extras';
+import { fileNameOf } from '@/lib/product-extras-shared';
 import { getAdminProduct, signImagePaths } from '@/lib/products';
 import { relativeTime } from '@/lib/relative-time';
 import { DecisionPanel } from '../../decision-panel';
@@ -11,7 +13,9 @@ import { ProductFacts } from './product-facts';
 export async function SubmissionReview({ id }: { id: string }) {
   const product = await getAdminProduct(id);
   if (!product) notFound();
-  const [signedUrls, names] = await Promise.all([signImagePaths(product.product_variants.flatMap((v) => v.images)), profileNames([product.submitted_by])]);
+  const [signedUrls, names, extras] = await Promise.all([signImagePaths(product.product_variants.flatMap((v) => v.images)), profileNames([product.submitted_by]), loadEditExtras(id, false)]);
+  // The video and guide go live with the product, so the approver opens them here.
+  const files = [extras?.video, extras?.guide].flatMap((f) => (f?.url ? [{ path: f.path, url: f.url }] : []));
   const mrp = Number(product.mrp_price);
   const dp = Number(product.dp_price);
   const gst = Number(product.gst_rate);
@@ -64,6 +68,24 @@ export async function SubmissionReview({ id }: { id: string }) {
           { label: 'About the manufacturer', value: product.manufacturer_info ?? '' },
         ]}
       />
+      {files.length ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Video and assembly guide</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul>
+              {files.map((f) => (
+                <li key={f.path}>
+                  <a href={f.url} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center text-sm font-semibold break-all underline underline-offset-4">
+                    {fileNameOf(f.path)}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
       <DecisionPanel kind="product" id={product.id} seen={product.updated_at} name={product.name} description={product.description ?? ''} mrp={mrp} dp={dp} gst={gst} />
     </>
   );

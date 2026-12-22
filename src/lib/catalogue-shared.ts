@@ -1,5 +1,6 @@
 // Shared (client + server) catalogue constants and payload types. No server imports here.
 import type { Brand } from '@/lib/types';
+import type { ProductExtras } from '@/lib/product-extras-shared';
 import type { StockSummary } from '@/lib/specs';
 
 /** Brand views. Each single view (WESTLA, WONDERWOOD, GENERAL) shows only its own brand; BOTH is all three (see `brandsForView`). */
@@ -447,6 +448,8 @@ export type ProductDetail = {
   /** Active variant UUIDs individually marked out of stock (`specs.out_of_stock_variants`), omitted when empty. */
   outOfStockVariantIds?: string[];
   variants: DetailVariant[];
+  /** Order quantities, made-to-order shades, video and guide (057). Absent when nothing is recorded. */
+  extras?: ProductExtras;
 };
 
 export type SearchHit = {

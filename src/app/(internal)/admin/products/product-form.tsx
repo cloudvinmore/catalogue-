@@ -26,6 +26,8 @@ import { AVAILABILITY_EVENT } from './availability-card';
 import { PriceWarning } from './price-warning';
 import { ActionBar, CancelButton } from './action-bar';
 import { ColourCard } from './colour-card';
+import { ProductExtrasSection, type ExtrasHandle } from './extras-section';
+import type { EditExtras } from '@/lib/product-extras-shared';
 import { CoreFields, DetailFields, EntryPanel, EntrySection, TagsField, useFieldError } from './details-fields';
 import { AutoSkuContext, useAutoSku } from './use-auto-sku';
 
@@ -63,6 +65,8 @@ type Props = {
   /** `approval` (039): for people who cannot publish. Everything is entered, prices included, and sent to a Manager. */
   mode?: 'direct' | 'approval';
   backHref?: string;
+  /** Order quantities, shades, video and guide (057). Null or absent = not available, so nothing about them is shown or saved. */
+  extras?: EditExtras | null;
 };
 
 /**
@@ -117,6 +121,7 @@ function ProductEditor({
   status,
   mode = 'direct',
   backHref = '/admin/products',
+  extras,
   seed,
   onRestart,
   onAnother,
@@ -135,6 +140,7 @@ function ProductEditor({
   const pendingHeroUrls = useRef<Record<string, string>>({});
   const variantKeysRef = useRef<string[]>([]);
   const formRef = useRef<HTMLFormElement>(null);
+  const extrasRef = useRef<ExtrasHandle>(null);
 
   // Nothing here subscribes to values or form state, so typing never re-renders this component. Errors appear on save and
   // clear as each box is left.
@@ -189,6 +195,8 @@ function ProductEditor({
       setServerError(null);
       setSaved(null);
       if (formRef.current?.querySelector('[data-uploading]')) return setServerError('Photos are still uploading. Save again in a moment.');
+      const extrasProblem = extrasRef.current?.problem();
+      if (extrasProblem) return setServerError(extrasProblem);
       const publish_status = intent.current;
       const another = again.current;
       const carryOn = (added: Added) => {
@@ -203,6 +211,12 @@ function ProductEditor({
           uploadedThisSession.current = [];
           draft.done();
           refreshPendingCounts();
+          const files = await extrasRef.current?.save(res.data.id);
+          if (files && !files.ok) {
+            // The product is in: saying "not saved" would invite a second copy.
+            showFlash(`Sent for approval, but the files were not saved. ${files.error}`);
+            return router.push(`/pending/products/${res.data.id}`);
+          }
           showFlash(SENT_FOR_APPROVAL);
           if (another) return carryOn({ id: res.data.id, name: data.name, status: 'PENDING_APPROVAL' });
           router.push(backHref === '/admin/products' ? '/pending?tab=mine' : backHref);
@@ -214,6 +228,12 @@ function ProductEditor({
         uploadedThisSession.current = [];
         draft.done();
         refreshPendingCounts();
+        const more = await extrasRef.current?.save(res.data.id);
+        if (more && !more.ok) {
+          if (!isNew) return setServerError(`The product was saved. ${more.error}`);
+          showFlash(`Product saved. ${more.error}`);
+          return router.replace(`/admin/products/${res.data.id}`);
+        }
         if (another) {
           showFlash(`Saved ${data.name}`);
           return carryOn({ id: res.data.id, name: data.name, status: res.data.status });
@@ -303,6 +323,7 @@ function ProductEditor({
 
   async function cancel() {
     if (uploadedThisSession.current.length) await discardUploads(uploadedThisSession.current);
+    await extrasRef.current?.discard();
     router.push(backHref);
   }
 
@@ -366,6 +387,8 @@ function ProductEditor({
                 <Plus /> Add colour
               </Button>
             </EntrySection>
+
+            {extras ? <ProductExtrasSection ref={extrasRef} initial={extras} filesOnly={approval} /> : null}
 
             <EntrySection title="Details and search tags">
               <DetailFields moreFilled={!!initial?.manufacturer_info} more={<ManufacturerInfo />} />

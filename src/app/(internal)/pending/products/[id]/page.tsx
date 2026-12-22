@@ -11,6 +11,7 @@ import { Alert } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { MEDIA_ACCESS, canAccess } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
+import { loadEditExtras } from '@/lib/product-extras';
 import { getProductForMedia, getProductSubmission, listCategories, signImagePaths } from '@/lib/products';
 import { PUBLISH_DOT, PUBLISH_LABEL } from '@/lib/publish';
 import { createClient } from '@/lib/supabase/server';
@@ -99,6 +100,7 @@ export default async function PendingProductPage({
           mode="confirm"
           approval={!approver}
           backHref={fromProducts ?? '/pending'}
+          extras={await loadEditExtras(product.id, false)}
         />
       </>,
     );
@@ -175,6 +177,7 @@ export default async function PendingProductPage({
       categorySuggestions={await listCategories()}
       signedUrls={await signImagePaths(own.variants.flatMap((v) => v.images))}
       status={status}
+      extras={await loadEditExtras(own.id, false)}
       mode="approval"
       backHref={fromProducts ?? '/pending?tab=mine'}
     />,

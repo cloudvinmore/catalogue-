@@ -7,6 +7,7 @@ import { PageBackLink } from '@/components/page-back-link';
 import { PriceToggle } from '@/components/dealer/price-toggle';
 import { RefTag } from '@/components/dealer/ref-tag';
 import { ProductShowcase } from '@/components/product-showcase';
+import { ExtrasActions, ProductVideo } from '@/components/product-extras';
 import { ProductSpecsSection } from '@/components/product-specs-section';
 import { RecordRecentView } from '@/components/recently-viewed';
 import { getSessionProfile } from '@/lib/auth/session';
@@ -30,6 +31,8 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
     initialSku && product.variants.some((v) => v.variant_sku === initialSku)
       ? initialSku
       : (product.variants.find((v) => !oosSet.has(v.id.toLowerCase()))?.variant_sku ?? initialSku);
+  const extras = product.extras;
+  const hero = (product.variants.find((v) => v.is_hero && v.images.length) ?? product.variants.find((v) => v.images.length))?.images[0] ?? null;
   const [complaintsOpen, profile] = await Promise.all([dealerComplaintsOpen(), getSessionProfile()]);
 
   return (
@@ -57,6 +60,7 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
         outOfStock={soldOut}
         {...(oosIds.length ? { outOfStockVariantIds: oosIds } : {})}
         protectPhotos
+        {...(extras ? { details: <ExtrasActions extras={extras} /> } : {})}
         priceNote={viewer.showPrices ? { traceRef: ref, firm: org.firm } : undefined}
         photoTag={<RefTag code={ref} />}
         overlay={
@@ -82,7 +86,10 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
         }
       />
 
+      {extras?.video ? <ProductVideo key={`video-${product.id}`} src={extras.video} poster={hero} name={product.name} protect marks={<RefTag code={ref} />} /> : null}
+
       <ProductSpecsSection
+        order={extras}
         audience="dealer"
         skuCode={product.sku_code}
         piecesPerSet={product.pieces_per_set}

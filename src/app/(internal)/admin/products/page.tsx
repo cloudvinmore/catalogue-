@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from '@/components/app-link';
-import { FileUp, ImageIcon, PackageOpen, Plus, QrCode } from 'lucide-react';
+import { FileUp, ImageIcon, PackageOpen, Palette, Plus, QrCode } from 'lucide-react';
 import { PageBackLink } from '@/components/page-back-link';
 import { ActionMenu } from '@/components/ui/action-menu';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -28,6 +28,7 @@ export default async function ProductsPage() {
   // Secondary tools: the bulk sheet always; Home banners and QR stickers unless the dock already has them (Graphics).
   const secondary = [
     { key: 'bulk', href: '/admin/products/import', label: full ? 'Bulk import / update' : 'Bulk submit', icon: <FileUp aria-hidden /> },
+    ...(full ? [{ key: 'shades', href: '/admin/products/shades', label: 'Made-to-order shades', icon: <Palette aria-hidden /> }] : []),
     ...(navPlacement(profile, '/admin/products/banners') !== 'bar' ? [{ key: 'banners', href: '/admin/products/banners', label: 'Home banners', icon: <ImageIcon aria-hidden /> }] : []),
     ...(navPlacement(profile, '/admin/qr-studio') !== 'bar' ? [{ key: 'qr', href: '/admin/qr-studio', label: 'QR stickers', icon: <QrCode aria-hidden /> }] : []),
   ];

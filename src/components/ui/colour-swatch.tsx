@@ -8,6 +8,8 @@ const SIZE = {
   chip: 'size-5 rounded-[calc(var(--radius-tag)-2px)]',
   /** The product page picker (32px, inside a 44px button). */
   tile: 'size-8 rounded-tag',
+  /** The made-to-order shade library (64px). */
+  large: 'size-16 rounded-field',
 } as const;
 
 /**
@@ -18,11 +20,14 @@ const SIZE = {
  */
 export function ColourSwatch({
   hex,
+  image,
   unavailable = false,
   size = 'dot',
   className,
 }: {
   hex: string | null;
+  /** A texture photo (a made-to-order shade); the hex shows underneath while it loads. */
+  image?: string | null;
   unavailable?: boolean;
   size?: keyof typeof SIZE;
   className?: string;
@@ -35,6 +40,9 @@ export function ColourSwatch({
       className={cn('relative inline-block shrink-0 overflow-hidden ring-1 ring-ink/20 ring-inset', SIZE[size], className)}
       style={{ background: hex ?? 'var(--tint)' }}
     >
+      {image ? (
+        <img src={image} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
+      ) : null}
       {unavailable ? (
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false" className="absolute inset-0 size-full">
           <path d="M0 100L100 0" fill="none" stroke="var(--surface)" strokeWidth={small ? 3 : 4} vectorEffect="non-scaling-stroke" />

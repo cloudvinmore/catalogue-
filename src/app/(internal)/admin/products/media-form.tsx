@@ -18,6 +18,8 @@ import { addProductColour, confirmProductMedia, discardUploads, saveProductMedia
 import { SENT_FOR_APPROVAL, WAITING_FOR_PRICE } from './approval-copy';
 import { ActionBar, CancelButton } from './action-bar';
 import { ColourCard, PresetRow } from './colour-card';
+import { ProductExtrasSection, type ExtrasHandle } from './extras-section';
+import type { EditExtras } from '@/lib/product-extras-shared';
 import { CoreFields, DetailFields, EntryPanel, EntrySection, TagsField, type Details } from './details-fields';
 
 export type MediaVariant = { id: string; variant_sku: string; color_name: string; color_hex: string | null; images: string[]; is_hero: boolean; is_active?: boolean };
@@ -54,6 +56,7 @@ export function MediaForm({
   mode = 'edit',
   approval = false,
   backHref = '/admin/products',
+  extras,
 }: {
   productId: string;
   skuCode: string;
@@ -65,6 +68,8 @@ export function MediaForm({
   mode?: MediaMode;
   approval?: boolean;
   backHref?: string;
+  /** Video and guide (057); this form never shows order quantities or shades. */
+  extras?: EditExtras | null;
 }) {
   const router = useRouter();
   const [saving, startSave] = useTransition();
@@ -78,6 +83,7 @@ export function MediaForm({
   const variantsRef = useRef(variants);
   variantsRef.current = variants;
   const formRef = useRef<HTMLFormElement>(null);
+  const extrasRef = useRef<ExtrasHandle>(null);
   const next = mode === 'confirm' ? nextStep(approval) : null;
 
   const form = useForm<Values>({
@@ -128,6 +134,8 @@ export function MediaForm({
               });
         if (!res.ok) return setError(res.error);
         uploaded.current = [];
+        const files = await extrasRef.current?.save(productId);
+        if (files && !files.ok) return setError(files.error);
         if (then) {
           const moved = await confirmProductMedia(productId);
           if (!moved.ok) return setError(moved.error);
@@ -154,6 +162,7 @@ export function MediaForm({
 
   async function cancel() {
     if (uploaded.current.length) await discardUploads(uploaded.current);
+    await extrasRef.current?.discard();
     router.push(backHref);
   }
 
@@ -243,6 +252,8 @@ export function MediaForm({
             <AddColour productId={productId} skuCode={skuCode} />
           </EntrySection>
 
+          {extras ? <ProductExtrasSection ref={extrasRef} initial={extras} filesOnly /> : null}
+
           {mode === 'confirm' ? (
             <EntrySection title="Details and search tags">
               <DetailFields />
@@ -251,7 +262,7 @@ export function MediaForm({
           ) : null}
         </EntryPanel>
 
-        <SaveBar next={next} variants={variants} saving={saving} error={error} saved={saved} onSaveOnly={() => save(null)} onCancel={cancel} />
+        <SaveBar next={next} variants={variants} saving={saving} error={error} saved={saved} onSaveOnly={() => save(null)} onCancel={cancel} files={!!extras} />
       </form>
     </FormProvider>
   );
@@ -290,7 +301,9 @@ function SaveBar({
   saved,
   onSaveOnly,
   onCancel,
+  files,
 }: {
+  files: boolean;
   next: NextStep | null;
   variants: MediaVariant[];
   saving: boolean;
@@ -302,7 +315,7 @@ function SaveBar({
   const { control } = useFormContext<Values>();
   const colours = useWatch({ control, name: 'colours' });
   const hasPhoto = variants.some((v) => (v.is_active ?? true) && ((colours?.[v.id]?.images ?? v.images).length ?? 0) > 0);
-  const saveLabel = useBusyLabel(saving, 'Saving…', next ? 'Save for later' : 'Save photos');
+  const saveLabel = useBusyLabel(saving, 'Saving…', next ? 'Save for later' : files ? 'Save photos and files' : 'Save photos');
   return (
     <ActionBar
       status={

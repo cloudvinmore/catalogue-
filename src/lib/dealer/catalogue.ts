@@ -27,6 +27,8 @@ import type { Brand } from '@/lib/types';
 import { signDealerImages } from './media';
 import { dealerProductRef } from './trace-code';
 import { dealerPayloadAccess, type DealerViewer } from './viewer';
+import { loadDealerExtras } from '@/lib/product-extras';
+import type { ProductExtras } from '@/lib/product-extras-shared';
 
 /*
  * The only product reads of the dealer portal: `dealer_products` and `dealer_variants` with the dealer's own session (031).
@@ -74,6 +76,7 @@ export type DealerProduct = {
   /** Active variant UUIDs individually marked out of stock (`specs.out_of_stock_variants`), omitted when empty. */
   outOfStockVariantIds?: string[];
   variants: DealerVariant[];
+  extras?: ProductExtras;
 };
 
 const CARD_COLS = 'id, sku_code, name, brand';
@@ -300,7 +303,7 @@ export async function getDealerProduct(viewer: DealerViewer, productId: string):
   if (!row) return null;
   const r = row as unknown as Row;
   const variants = (variantRows ?? []) as unknown as VariantRow[];
-  const urls = await signDealerImages(variants.flatMap((v) => v.images));
+  const [urls, extras] = await Promise.all([signDealerImages(variants.flatMap((v) => v.images)), loadDealerExtras(r.id)]);
 
   const rawSpecs = (r.specs as Record<string, unknown>) ?? {};
   const oosIds = outOfStockVariantIds(rawSpecs);
@@ -335,6 +338,7 @@ export async function getDealerProduct(viewer: DealerViewer, productId: string):
       return out;
     }),
   };
+  if (extras) product.extras = extras;
   return guardPricePayload(product, dealerPayloadAccess(viewer), 'dealer product');
 }
 

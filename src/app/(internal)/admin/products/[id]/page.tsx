@@ -3,6 +3,7 @@ import Link from '@/components/app-link';
 import { notFound, redirect } from 'next/navigation';
 import { z } from 'zod';
 import { PageBackLink } from '@/components/page-back-link';
+import { loadEditExtras } from '@/lib/product-extras';
 import { requirePermission } from '@/lib/auth/session';
 import { MEDIA_ACCESS, canAccess } from '@/lib/auth/permissions';
 import { getAdminProduct, getProductForMedia, listCategories, signImagePaths } from '@/lib/products';
@@ -36,7 +37,7 @@ export default async function EditProductPage({
 
   if (!canAccess(profile, 'manage_products')) return <MediaEditor id={id} userId={profile.id} backHref={backHref} />;
 
-  const [product, categories] = await Promise.all([getAdminProduct(id), listCategories()]);
+  const [product, categories, extras] = await Promise.all([getAdminProduct(id), listCategories(), loadEditExtras(id, true)]);
   if (!product) notFound();
   // Waiting for a price or an approval, sent back or rejected: handled on the review screen, not in the full form.
   if (product.publish_status !== 'PUBLISHED' && product.publish_status !== 'PENDING_MEDIA') redirect(withAdminProductsReturn(`/pending/products/${id}`, backHref));
@@ -122,14 +123,14 @@ export default async function EditProductPage({
       {product.publish_status === 'PUBLISHED' ? (
         <ProductLifecycleCard productId={product.id} name={product.name} sku={product.sku_code} hidden={!product.is_active} backHref={backHref} />
       ) : null}
-      <ProductForm key={String(product.is_active)} initial={initial} categorySuggestions={categories} signedUrls={signedUrls} status={product.publish_status} backHref={backHref} />
+      <ProductForm key={String(product.is_active)} initial={initial} categorySuggestions={categories} signedUrls={signedUrls} status={product.publish_status} backHref={backHref} extras={extras} />
     </div>
   );
 }
 
 /** manage_media without manage_products: the price-free editor. Nothing on this path reads a price column. */
 async function MediaEditor({ id, userId, backHref }: { id: string; userId: string; backHref: string }) {
-  const [product, categories, pending] = await Promise.all([getProductForMedia(id), listCategories(), ownRequest(id, userId)]);
+  const [product, categories, pending, extras] = await Promise.all([getProductForMedia(id), listCategories(), ownRequest(id, userId), loadEditExtras(id, false)]);
   if (!product) notFound();
   if (product.publish_status !== 'PUBLISHED') redirect(withAdminProductsReturn(`/pending/products/${id}`, backHref));
   const signedUrls = await signImagePaths(product.variants.flatMap((v) => v.images));
@@ -161,6 +162,7 @@ async function MediaEditor({ id, userId, backHref }: { id: string; userId: strin
         signedUrls={signedUrls}
         categorySuggestions={categories}
         backHref={backHref}
+        extras={extras}
       />
     </div>
   );

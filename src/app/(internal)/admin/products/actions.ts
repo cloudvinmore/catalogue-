@@ -246,6 +246,9 @@ export async function deleteProduct(id: string): Promise<ActionResult> {
 
   const supabase = await createClient();
   const images = await existingImages(supabase, [id]);
+  // Its video and guide (057); the row goes with the product, so read the paths first. An error = nothing to clean.
+  const extras = (await supabase.rpc('get_product_extras', { p_product_id: id })).data as { video_path?: string | null; manual_path?: string | null } | null;
+  const files = [extras?.video_path, extras?.manual_path].filter((p): p is string => Boolean(p));
   const { data: gone, error } = await supabase.from('products').delete().eq('id', id).select('id');
   if (error) {
     // A foreign key still holding the product: never a raw Postgres message, and Hide keeps everything.
@@ -255,6 +258,7 @@ export async function deleteProduct(id: string): Promise<ActionResult> {
   // RLS answers a refused delete with zero rows, not an error.
   if (!gone?.length) return { ok: false, error: 'The product was not deleted. It may already be gone, or you may not have access.' };
   if (images.length) await removeMedia(supabase, PRODUCT_IMAGES_BUCKET, images);
+  if (files.length) await removeMedia(supabase, 'product-files', files);
 
   refresh(id);
   revalidateCatalogues();

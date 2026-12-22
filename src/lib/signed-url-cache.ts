@@ -19,6 +19,7 @@ const HOUR = 60 * 60;
 const SIGN_POLICY = {
   'product-images': { signS: 6 * HOUR, windowS: 4 * HOUR },
   'hero-videos': { signS: 6 * HOUR, windowS: 4 * HOUR },
+  'product-files': { signS: 6 * HOUR, windowS: 4 * HOUR },
   'staff-avatars': { signS: 2 * HOUR, windowS: HOUR },
   'complaint-media': { signS: 2 * HOUR, windowS: HOUR },
 } as const;

@@ -15139,3 +15139,60 @@ create trigger dealer_complaints_aa_product_name before insert on public.dealer_
 update public.dealer_complaints c set product_text = left(p.name, 200)
   from public.products p where p.id = c.product_id and c.product_text is null;
 -- <<< 055:schema
+
+-- >>> 056:schema
+create table if not exists public.temp_marketing_media_status (
+  product_id      uuid primary key references public.products(id) on delete cascade,
+  photo_done      boolean not null default false,
+  details_pending boolean not null default false,
+  updated_by      uuid references public.profiles(id) on delete set null,
+  updated_at      timestamptz not null default now()
+);
+
+create index if not exists temp_marketing_media_status_updated_by_idx
+  on public.temp_marketing_media_status (updated_by)
+  where updated_by is not null;
+-- <<< 056:schema
+
+-- >>> 057:schema
+create table if not exists public.product_extras (
+  product_id    uuid primary key references public.products(id) on delete cascade,
+  moq_qty       integer check (moq_qty is null or moq_qty > 0),
+  -- Counted in the unit the product is sold in: a piece, or a set when products.pieces_per_set is above 1.
+  pack_qty      integer check (pack_qty is null or pack_qty > 0),
+  made_to_order boolean not null default false,
+  video_path    text,
+  manual_path   text,
+  updated_by    uuid references public.profiles(id) on delete set null,
+  updated_at    timestamptz not null default now()
+);
+create index if not exists product_extras_updated_by_idx on public.product_extras (updated_by) where updated_by is not null;
+
+create table if not exists public.mto_shades (
+  id          uuid primary key default gen_random_uuid(),
+  name        text not null unique,
+  hex         text,
+  swatch_path text,
+  is_active   boolean not null default true,
+  created_at  timestamptz not null default now()
+);
+
+create table if not exists public.product_mto_shades (
+  product_id uuid not null references public.products(id) on delete cascade,
+  shade_id   uuid not null references public.mto_shades(id) on delete cascade,
+  position   integer not null default 0,
+  primary key (product_id, shade_id)
+);
+create index if not exists product_mto_shades_shade_idx on public.product_mto_shades (shade_id);
+
+alter table public.product_extras enable row level security;
+alter table public.mto_shades enable row level security;
+alter table public.product_mto_shades enable row level security;
+
+revoke all on public.product_extras, public.mto_shades, public.product_mto_shades from public, anon, authenticated;
+grant all on public.product_extras, public.mto_shades, public.product_mto_shades to service_role;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values
+  ('product-files', 'product-files', false, 26214400, array['video/mp4','video/webm','application/pdf'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+-- <<< 057:schema

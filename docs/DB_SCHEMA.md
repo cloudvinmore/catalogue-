@@ -767,3 +767,22 @@ Run after 054, as one query. Re-run after 002, 030, 031, 033, 043 or 044 (they r
 | `app.dealer_complaint_product_name()` + trigger `dealer_complaints_aa_product_name` | `before insert` on `public.dealer_complaints` (helper revoked from `public, anon, authenticated`): fills `product_text` with `left(p.name, 200)` when `product_id` is set and `product_text` is null. Also runs a one-time idempotent backfill on existing rows where `product_text is null` |
 
 Check row at the end of the file: `access_columns_expect_10`, `access_checks_expect_4`, `firms_with_custom_rules`, `dealer_products_columns_expect_18`, `dealer_variants_columns_expect_11`, `hidden_price_columns_expect_0`, `access_columns_in_views_expect_0`, `dealer_views_writable_expect_false`, `count_helper_callable_expect_false`, `anon_can_call_expect_false`, `writers_gated_expect_2`, `defaults_allow_expect_true`, `each_rule_refuses_expect_false`, `rules_allow_expect_true`, `complaint_snapshot_trigger_expect_1`.
+
+## 057_product_extras_mto_media.sql (product extras)
+
+Run after 056, as one query. Re-run after 012 or 055. `001` carries the `057:schema` block and `002` the `057:access` block, verbatim (056's two blocks are mirrored the same way). Idempotent; safe before or after the matching app deploy.
+
+| Object | Change |
+| --- | --- |
+| `public.product_extras` | `product_id` pk -> `products` cascade, `moq_qty` / `pack_qty int` (null or > 0; counted in the unit sold), `made_to_order bool`, `video_path`, `manual_path`, `updated_by`, `updated_at` |
+| `public.mto_shades` | `id`, unique `name`, `hex`, `swatch_path` (`product-images/products/shades/`), `is_active`, `created_at` |
+| `public.product_mto_shades` | `product_id`, `shade_id`, `position`; pk on the pair, index on `shade_id` |
+| Access to the three tables | RLS on, no policies, no grants to `anon` / `authenticated` |
+| `public.product_extras_public`, `public.dealer_product_extras` | Owner-rights (`security_barrier`) views joined to `products_public` / `dealer_products`: `product_id, moq_qty, pack_qty, made_to_order, video_path, manual_path, shades` (`[]` unless made to order; active shades only). Select only. No price column |
+| `get_product_extras(uuid)` | Media rights; MOQ, carton, made-to-order and shade ids only with `manage_products` |
+| `save_product_extras(uuid, jsonb)` | Only the keys sent are changed. Media-only callers change only the two paths. Checks folders, ranges, up to 60 existing shades |
+| `unreferenced_product_files(text[])` | Which of these paths no product uses, so the app can delete them |
+| `list_mto_shades()`, `save_mto_shade(...)` | `manage_products` |
+| Bucket `product-files` | Private, 26214400 bytes, `video/mp4`, `video/webm`, `application/pdf`. Internal read; media rights write under `videos/` and `manuals/`; no dealer policy |
+
+The check row at the end of the file expects: 3 tables with RLS, 0 table policies, no direct access, 2 views with 14 columns in all, 0 price columns, views not writable, nothing for anon, 1 bucket, 4 storage policies, `dealer_products` 18 columns, `dealer_variants` 11.

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { categoryHref } from '@/lib/catalogue-shared';
 import { SpecsUpdatingCard, type SpecsAudience } from '@/components/specs-updating-card';
+import { packLabel, type ProductExtras } from '@/lib/product-extras-shared';
 import { shownSpecRows } from '@/lib/specs';
 
 const panelTitle = 'mb-3 font-display text-xl font-bold tracking-[-0.02em] text-ink';
@@ -21,6 +22,7 @@ export function ProductSpecsSection({
   description,
   manufacturerInfo,
   categories,
+  order,
 }: {
   audience: SpecsAudience;
   /** Null while presenting to a customer: no product code on that screen. */
@@ -31,8 +33,16 @@ export function ProductSpecsSection({
   manufacturerInfo: string | null;
   /** Staff page only (links back into the catalogue); the dealer page passes none. */
   categories?: readonly string[];
+  /** MOQ and carton quantity as numbers (057). A number replaces the older free-text row, so the same fact never shows twice. */
+  order?: Pick<ProductExtras, 'moqQty' | 'packQty'>;
 }) {
-  const { detailed, rows } = shownSpecRows(specs, description, manufacturerInfo);
+  const shown = shownSpecRows(specs, description, manufacturerInfo);
+  const { detailed } = shown;
+  const numbers = [
+    ...(order?.moqQty ? [{ key: 'moq', label: 'MOQ', value: String(order.moqQty) }] : []),
+    ...(order?.packQty ? [{ key: 'packing', label: 'Packing', value: packLabel(order.packQty, piecesPerSet) }] : []),
+  ];
+  const rows = [...numbers, ...shown.rows.filter((r) => !numbers.some((n) => n.key === r.key))];
   const facts = (skuCode ? 1 : 0) + (piecesPerSet > 1 ? 1 : 0) + rows.length;
 
   return (

@@ -59,6 +59,8 @@ type Props = {
   priceRef?: string;
   /** TEMP_MARKETING_MEDIA: optional guarded action button (Digital Marketing photo editor trigger). */
   extraAction?: ReactNode;
+  /** Made-to-order colours and the assembly guide (057), under the actions. */
+  details?: ReactNode;
 };
 
 /**
@@ -90,6 +92,7 @@ export function ProductShowcase({
   photoMark = false,
   priceRef,
   extraAction,
+  details,
 }: Props) {
   const oosSet = new Set(outOfStockVariantIds.map((id) => id.trim().toLowerCase()));
   const isVariantOos = (v: ShowcaseVariant | undefined) => Boolean(v && oosSet.has(v.id.toLowerCase()));
@@ -273,7 +276,9 @@ export function ProductShowcase({
             )}
           </div>
 
-          <p className="order-6 text-xs text-pretty text-muted">Images are for illustrative purposes; actual colours may vary slightly.</p>
+          {details ? <div className="order-6 empty:hidden">{details}</div> : null}
+
+          <p className="order-7 text-xs text-pretty text-muted">Images are for illustrative purposes; actual colours may vary slightly.</p>
         </div>
       </div>
 

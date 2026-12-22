@@ -51,6 +51,7 @@ import {
 } from '@/lib/catalogue-shared';
 import { NO_PRODUCT, OUT_OF_STOCK_SPECS, colourProductIds, listColourOptions } from '@/lib/catalogue-filters';
 import type { Brand, SessionProfile } from '@/lib/types';
+import { loadStaffExtras } from '@/lib/product-extras';
 
 /*
  * Permission-aware catalogue reads (flags from profiles.permissions with the SQL ceilings applied).
@@ -530,7 +531,7 @@ export async function getProductDetail(viewer: Viewer, productId: string): Promi
   const variants = ((variantRows ?? []) as unknown as (Record<string, unknown> & { images: string[]; is_active: boolean })[]).filter(
     (v) => v.is_active || isAdmin,
   );
-  const urls = await signImagePaths(variants.flatMap((v) => v.images));
+  const [urls, extras] = await Promise.all([signImagePaths(variants.flatMap((v) => v.images)), loadStaffExtras(r.id as string)]);
 
   const rawSpecs = (r.specs as Record<string, unknown>) ?? {};
   const oosIds = outOfStockVariantIds(rawSpecs);
@@ -568,6 +569,7 @@ export async function getProductDetail(viewer: Viewer, productId: string): Promi
   if (priced && seesTax(viewer)) detail.gst_rate = Number(r.gst_rate);
   const ref = staffRefFor(viewer.profile, detail.id);
   if (ref) detail.ref = ref;
+  if (extras) detail.extras = extras;
   if (payloadAccess(viewer) === 'dp') {
     await logPriceAudit(viewer.profile, 'VIEW_DP_PRODUCT', { customer: viewer.customer, product: { id: detail.id, sku: detail.sku_code } });
   }

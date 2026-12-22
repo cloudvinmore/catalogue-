@@ -1312,3 +1312,12 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Quote ranking is a new service-role read (`lib/quote-hits.ts`): product ids of non-cancelled lines in, a rank out.
 - [x] Checked on `next dev` (webpack) against a temporary stand-in with made-up rows (no Cloud, no database; removed afterwards) at 375 / 768 / 1280px: filter, order, round trip, no sideways scroll, saves with 1 and 2 photos, no price key or figure in the media-only page data.
 - [ ] Not verified on a signed-in Cloud session: the ranking against real quotation lines (if the read fails the list falls back to fewest photos first, with a "Quote ranking unavailable" warning in the server log), and real RLS for media-only logins.
+
+## Minimalist plan, Batch 7: migration 057 (2026-12-22, one SQL file, zero new deps)
+- [x] 056 mirrored into 001 / 002, so `npm run cloud:sql` runs again.
+- [x] 057: `product_extras`, made-to-order shades, staff and dealer views without prices, private `product-files` bucket.
+- [x] `/admin/products/shades`; MOQ, pieces per carton, made-to-order shades, video and guide on the product form; video and guide only on the media form.
+- [x] Staff and dealer product pages: numeric MOQ and carton, made-to-order palette, tap-to-load video, guide link.
+- [x] `cloud:sql`, typecheck, lint and build pass. Screens checked against a temporary stand-in with made-up data (no Cloud, no database; removed afterwards).
+- [ ] 057 is not run anywhere: paste it in the Cloud SQL Editor, read its check row, then run `npm run dealer:probe`.
+- [ ] Not verified on Cloud: the SQL itself, real RLS and storage policies, real video and PDF uploads, a new product saved with extras.

@@ -163,13 +163,22 @@ export async function readMissingDetails(supabase: Awaited<ReturnType<typeof cre
     if ((data?.length ?? 0) < 1000) break;
   }
 
+  // Numbers from migration 057 count as recorded. Before that SQL is pasted the view does not exist: nothing is counted.
+  const numeric = new Map<string, { moq_qty: number | null; pack_qty: number | null }>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from('product_extras_public').select('product_id, moq_qty, pack_qty').order('product_id').range(from, from + 999);
+    if (error) break;
+    for (const e of (data ?? []) as { product_id: string; moq_qty: number | null; pack_qty: number | null }[]) numeric.set(e.product_id, e);
+    if ((data?.length ?? 0) < 1000) break;
+  }
+
   const missing = new Map<string, string[]>();
   for (const p of products) {
     const recorded = new Set(specRows(p.specs).map((r) => r.key));
     const gaps = [
       ...(noPhoto.has(p.id) ? ['colour photos'] : []),
-      ...(recorded.has('moq') ? [] : ['MOQ']),
-      ...(recorded.has('packing') ? [] : ['packing']),
+      ...(recorded.has('moq') || numeric.get(p.id)?.moq_qty ? [] : ['MOQ']),
+      ...(recorded.has('packing') || numeric.get(p.id)?.pack_qty ? [] : ['packing']),
       ...(recorded.has('availability') ? [] : ['availability']),
     ];
     if (gaps.length) missing.set(p.id, gaps);
