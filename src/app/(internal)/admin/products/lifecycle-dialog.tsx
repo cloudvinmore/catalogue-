@@ -12,6 +12,7 @@ export type LifecycleKind = 'hide' | 'delete';
  */
 export function LifecycleDialog({
   kind,
+  open,
   name,
   sku,
   busy,
@@ -20,6 +21,8 @@ export function LifecycleDialog({
   onClose,
 }: {
   kind: LifecycleKind | null;
+  /** Pass false to close while keeping the wording and name on screen for the exit. */
+  open?: boolean;
   name: string;
   sku: string;
   busy: boolean;
@@ -30,7 +33,7 @@ export function LifecycleDialog({
   const deleting = kind === 'delete';
   return (
     <FloatingDialog
-      open={kind !== null}
+      open={open ?? kind !== null}
       onClose={onClose}
       title={deleting ? 'Delete this product?' : 'Hide this product?'}
       size="sm"

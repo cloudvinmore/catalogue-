@@ -1,39 +1,40 @@
 'use client';
 
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import Link from '@/components/app-link';
 import { useSearchParams } from 'next/navigation';
-import { EyeOff, ImageOff, SearchX, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { EyeOff, ListChecks, RotateCcw, SearchX, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { showFlash } from '@/components/flash';
-import { StatusDot } from '@/components/ledger';
-import { ActionMenu } from '@/components/ui/action-menu';
+import { PointMenu } from '@/components/ui/action-menu';
 import { SearchField } from '@/components/search-field';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Select } from '@/components/ui/form';
-import { Switch } from '@/components/ui/switch';
 import { formatBrandLabel, parseBrand } from '@/lib/catalogue-shared';
-import { formatINR } from '@/lib/money';
 import { runSafeAction } from '@/lib/net-action';
-import { PUBLISH_DOT, PUBLISH_LABEL } from '@/lib/publish';
 import { matchesWords, searchWords } from '@/lib/search-normalize';
-import { AVAILABILITY_OPTIONS, OUT_OF_STOCK, isOutOfStock, stockSummary, type StockSummary } from '@/lib/specs';
+import { AVAILABILITY_OPTIONS, OUT_OF_STOCK, isOutOfStock } from '@/lib/specs';
 import { BRANDS } from '@/lib/types';
 import { useScrollFade } from '@/lib/use-scroll-fade';
 import { cn } from '@/lib/utils';
-import { deleteProduct, hideProduct, restoreProductToInStock, setProductStockState } from './actions';
-import { ANGLE_TARGET, needsAngles } from './angles';
+import { ActionBar, CancelButton } from './action-bar';
+import { bulkProductLifecycle, deleteProduct, hideProduct, restoreProductToInStock, setProductStockState } from './actions';
+import { needsAngles } from './angles';
+import { BulkLifecycleDialog, productCount, type BulkKind, type BulkRun } from './bulk-lifecycle-dialog';
 import { LifecycleDialog, type LifecycleKind } from './lifecycle-dialog';
 import type { ProductListRow } from './product-list-rows';
+import { ProductRow, canActOn, isHiddenRow, type ProductRowApi } from './product-row';
+import { rowOosSet, rowStockSummary } from './row-stock';
 import { StockOverlay } from './stock-overlay';
-import { ADMIN_PRODUCTS_PATH, buildProductsFilterSearch, withAdminProductsReturn } from './return-href';
+import { ADMIN_PRODUCTS_PATH, buildProductsFilterSearch } from './return-href';
 
 const PAGE = 40;
 /** Show the slim A–Z rail only once a filtered A–Z list has 15+ items (short lists like Out of stock get 100% width). */
 const RAIL_MIN = 15;
 const LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'] as const;
+/** The most one bulk run takes; the server refuses more. */
+const MAX_SELECTED = 100;
 
 type Sort = 'az' | 'recent';
 
@@ -53,17 +54,6 @@ const byQuoteRank = (a: ProductListRow, b: ProductListRow) =>
   (a.quoteRank ?? Number.MAX_SAFE_INTEGER) - (b.quoteRank ?? Number.MAX_SAFE_INTEGER) || a.heroPhotoCount - b.heroPhotoCount || byName(a, b);
 
 const colourKey = (name: string) => name.trim().toLowerCase();
-
-function rowStockSummary(p: ProductListRow): StockSummary {
-  // A hidden product is archived, not a stock problem: it lives under Hidden only.
-  if (p.publish_status !== 'PUBLISHED' || !p.is_active) return 'in_stock';
-  const activeIds = (p.variants ?? []).map((v) => v.id);
-  return stockSummary({ availability: p.availability, out_of_stock_variants: p.outOfStockVariantIds }, activeIds);
-}
-
-function rowOosSet(p: ProductListRow): Set<string> {
-  return new Set(p.outOfStockVariantIds.map((id) => id.toLowerCase()));
-}
 
 /** True when `p` has a colour matching `targetKey`; when `outOnly` is true, that matching colour must itself be out of stock. */
 function rowMatchesColour(p: ProductListRow, targetKey: string, outOnly: boolean): boolean {
@@ -168,7 +158,7 @@ const STATUSES = [
   { slug: 'changes-requested', label: 'Changes requested', test: (p: ProductListRow) => p.publish_status === 'CHANGES_REQUESTED' },
   { slug: 'rejected', label: 'Rejected', test: (p: ProductListRow) => p.publish_status === 'REJECTED' },
   { slug: 'missing-photos', label: 'Missing photos', test: (p: ProductListRow) => p.colours === 0 || p.uncovered > 0 },
-  { slug: 'inactive', label: 'Hidden', test: (p: ProductListRow) => p.publish_status === 'PUBLISHED' && !p.is_active },
+  { slug: 'inactive', label: 'Hidden', test: isHiddenRow },
 ] as const;
 type StatusSlug = (typeof STATUSES)[number]['slug'];
 
@@ -176,68 +166,6 @@ function without<T>(record: Record<string, T>, id: string): Record<string, T> {
   const rest = { ...record };
   delete rest[id];
   return rest;
-}
-
-/** Compact colour swatch dot: always the true colour (stock state is said in words, never drawn over the colour). */
-function SwatchDot({ hex, size = 'sm' }: { hex: string | null; size?: 'xs' | 'sm' }) {
-  return (
-    <span
-      aria-hidden
-      className={cn('inline-block shrink-0 rounded-full ring-1 ring-ink/20', size === 'xs' ? 'size-2.5' : 'size-3')}
-      style={{ background: hex ?? 'var(--tint)' }}
-    />
-  );
-}
-
-/**
- * Right-side stock control on every published row (a sibling outside the row's `<Link>`, so a tap never navigates away):
- * a 1-tap `Switch` with a short state line under it. One colour: the switch marks the product in or out of stock. Several
- * colours: the switch opens `StockOverlay`, where each colour (and the whole product) is switched.
- */
-function RowStockControl({
-  name,
-  summary,
-  outCount,
-  total,
-  control,
-  saving,
-  onToggleWhole,
-}: {
-  name: string;
-  summary: StockSummary;
-  outCount: number;
-  total: number;
-  /** single = one colour (the switch acts at once); overlay = several colours (the switch opens the stock sheet). */
-  control: 'single' | 'overlay';
-  saving: boolean;
-  onToggleWhole: (inStock: boolean) => void;
-}) {
-  const fullOut = summary === 'out_of_stock';
-  const partialOut = summary === 'partial';
-  const statusLabel = fullOut ? 'Out' : partialOut ? `${outCount}/${total} out` : control === 'overlay' ? `${total} colours` : 'In stock';
-
-  return (
-    <div className="flex flex-col items-center justify-center py-1">
-      <div className="flex h-8 items-center justify-center">
-        <Switch
-          checked={!fullOut}
-          disabled={saving}
-          aria-label={control === 'overlay' ? `${name} stock. Opens the colour stock sheet` : `${name} is in stock`}
-          onCheckedChange={onToggleWhole}
-          className="after:-inset-x-1.5 after:-top-1.5 after:-bottom-0.5"
-        />
-      </div>
-      <span
-        aria-hidden
-        className={cn(
-          'mt-0.5 text-[10px] leading-none font-semibold whitespace-nowrap tabular-nums',
-          fullOut ? 'text-danger' : partialOut ? 'text-gold-ink' : 'text-muted',
-        )}
-      >
-        {statusLabel}
-      </span>
-    </div>
-  );
 }
 
 /**
@@ -252,7 +180,8 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
   // Hide / Retrieve / Delete (full managers): applied at once, the revalidated list then replaces them.
   const [activeOverrides, setActiveOverrides] = useState<Record<string, boolean>>({});
   const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set());
-  const [lifecycle, setLifecycle] = useState<{ id: string; kind: LifecycleKind } | null>(null);
+  // Name and code travel with it, so the dialog can finish closing after its row has gone.
+  const [lifecycle, setLifecycle] = useState<{ id: string; kind: LifecycleKind; name: string; sku: string; open: boolean } | null>(null);
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
   const [lifecycleError, setLifecycleError] = useState<string | null>(null);
   const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
@@ -261,6 +190,13 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
   // A product with several colours: its row switch opens the stock sheet for that product.
   const [overlayId, setOverlayId] = useState<string | null>(null);
   const [overlayOpen, setOverlayOpen] = useState(false);
+  // Full managers only: the one swiped-open row, the right-click menu and the selection.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [bulk, setBulk] = useState<BulkRun | null>(null);
+  const selectButton = useRef<HTMLButtonElement>(null);
   const inFlight = useRef(new Set<string>());
   const wasInStock = useRef(new Map<string, Exclude<(typeof AVAILABILITY_OPTIONS)[number], typeof OUT_OF_STOCK>>());
 
@@ -496,6 +432,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
   }
 
   function reset() {
+    if (status !== 'all') setSelected(new Set());
     prevQRef.current = '';
     setQ('');
     setBrand('All');
@@ -639,219 +576,213 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
   }
 
   async function confirmLifecycle() {
-    const target = lifecycle && rows.find((r) => r.id === lifecycle.id);
-    if (!lifecycle || !target) return;
+    const target = lifecycle;
+    if (!target) return;
     setLifecycleBusy(true);
     setLifecycleError(null);
     const res =
-      lifecycle.kind === 'hide'
+      target.kind === 'hide'
         ? await runSafeAction(() => hideProduct({ id: target.id }))
         : await runSafeAction(() => deleteProduct(target.id));
     setLifecycleBusy(false);
     if (!res.ok) return setLifecycleError(res.error);
-    if (lifecycle.kind === 'hide') {
+    setFailed((prev) => without(prev, target.id));
+    if (target.kind === 'hide') {
       setActiveOverrides((prev) => ({ ...prev, [target.id]: false }));
       showFlash(`${target.name} hidden. Find it under Hidden.`);
     } else {
       setDeletedIds((prev) => new Set(prev).add(target.id));
       showFlash(`${target.name} deleted`);
     }
-    setLifecycle(null);
+    setLifecycle({ ...target, open: false });
   }
 
   function askLifecycle(id: string, kind: LifecycleKind) {
-    if (inFlight.current.has(id)) return;
+    const target = rows.find((r) => r.id === id);
+    if (!target || inFlight.current.has(id)) return;
     setLifecycleError(null);
-    setLifecycle({ id, kind });
+    setLifecycle({ id, kind, name: target.name, sku: target.sku_code, open: true });
   }
 
-  const lifecycleRow = lifecycle ? (rows.find((r) => r.id === lifecycle.id) ?? null) : null;
-  const overlayRow = overlayId ? (rows.find((r) => r.id === overlayId) ?? null) : null;
+  /* ---- selection and bulk actions ---- */
 
-  function renderRow(p: ProductListRow) {
-    const waiting = p.publish_status !== 'PUBLISHED';
-    const variants = p.variants ?? [];
-    const hiddenRow = full && !waiting && !p.is_active;
-    const summary = full ? rowStockSummary(p) : 'in_stock';
-    const fullOut = summary === 'out_of_stock';
-    const partialOut = summary === 'partial';
-    const oos = rowOosSet(p);
-    const outCount = fullOut ? variants.length : variants.filter((v) => oos.has(v.id.toLowerCase())).length;
-    const problem = failed[p.id];
-    const isSaving = saving.has(p.id);
-    const multi = variants.length > 1;
-    const control: 'single' | 'overlay' = multi ? 'overlay' : 'single';
-    const showNamedSwatches = variants.length > 0 && variants.length <= 2;
+  const picked = useMemo(() => rows.filter((p) => selected.has(p.id) && canActOn(p)), [rows, selected]);
+  const anySelectable = full && shown.some(canActOn);
+  // Restore under Hidden, or whenever everything selected is already hidden.
+  const restoring = status === 'inactive' || (picked.length > 0 && picked.every(isHiddenRow));
 
-    return (
-      <li
-        key={p.id}
-        className={cn(
-          'transition-colors',
-          fullOut
-            ? 'border-l-2 border-l-danger/60 bg-tint/65'
-            : partialOut
-              ? 'border-l-2 border-l-gold bg-gold-soft/35'
-              : 'bg-surface',
-        )}
-      >
-        {/* Sibling link + 2-part stock control so tapping the switch or arrow never opens the product editor. */}
-        <div className="flex items-center">
-          <Link
-            href={withAdminProductsReturn(waiting ? `/pending/products/${p.id}` : `/admin/products/${p.id}`, returnHref)}
-            onClick={() => syncUrl(filterSearch)}
-            className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pr-2 pl-3 hover:bg-paper/45 focus-visible:-outline-offset-2"
-          >
-            <span className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-field bg-tint ring-1 ring-ink/8">
-              {p.hero ? (
-                <img
-                  src={p.hero}
-                  alt=""
-                  loading="lazy"
-                  className="size-full object-cover object-[50%_82%]"
-                />
-              ) : (
-                <ImageOff className="size-5 text-muted" aria-label="No photo" />
-              )}
-            </span>
+  function startSelecting(id?: string) {
+    setOpenId(null);
+    setMenu(null);
+    setSelecting(true);
+    setSelected(new Set(id ? [id] : []));
+  }
 
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              {/* Line 1: Name + status ONLY when NOT Published */}
-              <span className="flex min-w-0 items-center gap-1.5">
-                <span className="line-clamp-1 text-[14px] leading-snug font-semibold text-ink">{p.name}</span>
-                {waiting ? (
-                  <StatusDot dot={PUBLISH_DOT[p.publish_status]} className="shrink-0">
-                    {PUBLISH_LABEL[p.publish_status]}
-                  </StatusDot>
-                ) : !p.is_active ? (
-                  <span className="shrink-0 rounded-full bg-danger/10 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-danger">
-                    Hidden
-                  </span>
-                ) : null}
-              </span>
+  // The bar that had focus is going: hand it back to the button that started this. In an effect, so it runs after a
+  // confirmation in the same update has closed (a child's effects run first) and the page takes focus again.
+  const refocusSelect = useRef(false);
+  const stopSelecting = useCallback(() => {
+    refocusSelect.current = true;
+    setSelecting(false);
+    setSelected(new Set());
+  }, []);
+  useEffect(() => {
+    if (selecting || !refocusSelect.current) return;
+    refocusSelect.current = false;
+    selectButton.current?.focus({ preventScroll: true });
+  }, [selecting]);
 
-              {/* Line 2: SKU · Brand + MRP/DP on the same clean baseline (full priced users only) */}
-              <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs tabular-nums">
-                <span className="truncate text-muted">
-                  {p.sku_code} · {formatBrandLabel(p.brand)}
-                </span>
-                {p.prices ? (
-                  <span className="inline-flex min-w-0 flex-wrap items-baseline gap-x-1.5 whitespace-nowrap">
-                    <span className="font-semibold text-ink">DP {formatINR(p.prices.dp, { whole: true })}</span>
-                    <span className="text-muted">MRP {formatINR(p.prices.mrp, { whole: true })}</span>
-                  </span>
-                ) : null}
-              </span>
+  function toggleSelected(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else if (next.size < MAX_SELECTED) next.add(id);
+      return next;
+    });
+  }
 
-              {/* Line 3: Colour swatches (always the true colour, no strike; OOS is said in words) */}
-              <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
-                {variants.length > 0 ? (
-                  showNamedSwatches ? (
-                    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                      {variants.map((v) => {
-                        const vOut = fullOut || oos.has(v.id.toLowerCase());
-                        return (
-                          <span
-                            key={v.id}
-                            title={vOut ? `${v.color_name} (${OUT_OF_STOCK})` : v.color_name}
-                            className={cn(
-                              'inline-flex min-w-0 items-center gap-1 text-[11px] leading-tight',
-                              vOut ? 'text-muted' : 'text-ink-2',
-                            )}
-                          >
-                            <SwatchDot hex={v.color_hex} size="xs" />
-                            <span className="max-w-[5.5rem] truncate">{v.color_name}</span>
-                            {vOut ? <span className="shrink-0 text-[10px] font-semibold text-danger">Out</span> : null}
-                          </span>
-                        );
-                      })}
-                    </span>
-                  ) : (
-                    <span className="flex min-w-0 items-center gap-1">
-                      {variants.slice(0, 4).map((v) => {
-                        const vOut = fullOut || oos.has(v.id.toLowerCase());
-                        return (
-                          <span key={v.id} title={vOut ? `${v.color_name} (${OUT_OF_STOCK})` : v.color_name} className="inline-flex">
-                            <SwatchDot hex={v.color_hex} size="sm" />
-                          </span>
-                        );
-                      })}
-                      {variants.length > 4 ? <span className="text-[11px] text-muted tabular-nums">+{variants.length - 4}</span> : null}
-                      {showGaps && p.uncovered ? (
-                        <span className="ml-1 truncate text-[11px] text-muted">· {p.uncovered} no photo</span>
-                      ) : partialOut ? (
-                        <span className="ml-1 truncate text-[11px] font-medium text-gold-ink">
-                          · {variants.filter((v) => oos.has(v.id.toLowerCase())).map((v) => v.color_name).join(', ')} out
-                        </span>
-                      ) : null}
-                    </span>
-                  )
-                ) : (
-                  <span className="truncate text-[11px] text-muted">
-                    {p.colours} {p.colours === 1 ? 'colour' : 'colours'}
-                    {showGaps && p.uncovered ? ` · ${p.uncovered} without photos` : ''}
-                  </span>
-                )}
-              </span>
-              {anglesView ? (
-                <span className="text-[11px] leading-tight font-medium text-ink-2 tabular-nums">
-                  {p.heroPhotoCount} of {ANGLE_TARGET} angles
-                </span>
-              ) : null}
-            </span>
-          </Link>
+  function askBulk(kind: BulkKind) {
+    const items = picked
+      .filter((p) => (kind === 'delete' ? true : kind === 'hide' ? p.is_active : !p.is_active))
+      .map((p) => ({ id: p.id, name: p.name, sku: p.sku_code }));
+    if (items.length) setBulk({ open: true, kind, items, busy: false, error: null, result: null });
+  }
 
-          {/* One trailing column, the same width on every row, so ⋯ never squeezes the name and price line on a phone.
-              Hide and Delete live under ⋯, only on an out-of-stock or hidden row: an in-stock one is opened to do either. */}
-          {full && !waiting ? (
-            <div className="flex w-[4.75rem] shrink-0 flex-col items-center justify-center gap-0.5 py-1.5 pr-2">
-              {hiddenRow ? (
-                <button
-                  type="button"
-                  disabled={isSaving}
-                  onClick={() => void retrieveRow(p)}
-                  aria-label={`Restore ${p.name} to stock`}
-                  className="press-sm inline-flex min-h-11 w-full items-center justify-center rounded-full bg-primary text-xs font-semibold text-on-primary transition-colors hover:bg-primary-hover disabled:opacity-50"
-                >
-                  Restore
-                </button>
-              ) : (
-                <RowStockControl
-                  name={p.name}
-                  summary={summary}
-                  outCount={outCount}
-                  total={variants.length}
-                  control={control}
-                  saving={isSaving}
-                  onToggleWhole={(inStock) => {
-                    if (control === 'overlay') {
-                      setOverlayId(p.id);
-                      setOverlayOpen(true);
-                    } else setWholeStock(p, inStock);
-                  }}
-                />
-              )}
-              {fullOut || hiddenRow ? (
-                <ActionMenu
-                  label={`More actions for ${p.name}`}
-                  items={[
-                    ...(hiddenRow ? [] : [{ key: 'hide', label: 'Hide', icon: <EyeOff aria-hidden />, onSelect: () => askLifecycle(p.id, 'hide') }]),
-                    { key: 'delete', label: 'Delete', tone: 'danger' as const, icon: <Trash2 aria-hidden />, onSelect: () => askLifecycle(p.id, 'delete') },
-                  ]}
-                />
-              ) : null}
-            </div>
-          ) : null}
-        </div>
+  async function runBulk() {
+    if (!bulk || bulk.busy) return;
+    const { kind, items } = bulk;
+    setBulk({ ...bulk, busy: true, error: null });
+    const res = await runSafeAction(() => bulkProductLifecycle({ action: kind, ids: items.map((i) => i.id) }));
+    if (!res.ok) return setBulk({ ...bulk, busy: false, error: res.error });
 
-        {problem ? (
-          <p role="alert" className="px-3 pb-2.5 text-xs text-danger">
-            {p.name} was not changed. {problem}
-          </p>
-        ) : null}
-      </li>
+    const { done, failed: refused } = res.data;
+    if (kind === 'delete') setDeletedIds((prev) => new Set([...prev, ...done.map((d) => d.id)]));
+    else {
+      setActiveOverrides((prev) => ({ ...prev, ...Object.fromEntries(done.map((d) => [d.id, kind === 'restore'])) }));
+      if (kind === 'restore') {
+        setOverrides((prev) => ({
+          ...prev,
+          ...Object.fromEntries(done.map((d) => [d.id, { availability: d.availability ?? BACK_IN_STOCK, outOfStockVariantIds: [] }])),
+        }));
+      }
+    }
+    setFailed((prev) => {
+      const next = { ...prev };
+      for (const d of done) delete next[d.id];
+      for (const f of refused) next[f.id] = f.reason;
+      return next;
+    });
+
+    if (refused.length) {
+      // What did not change stays selected, ready for another go.
+      setSelected(new Set(refused.map((f) => f.id)));
+      const reasons = new Map(refused.map((f) => [f.id, f.reason]));
+      setBulk({
+        ...bulk,
+        busy: false,
+        result: { succeeded: done.length, failed: items.flatMap((i) => (reasons.has(i.id) ? [{ ...i, reason: reasons.get(i.id)! }] : [])) },
+      });
+      return;
+    }
+    setBulk({ ...bulk, busy: false, open: false });
+    stopSelecting();
+    const what = productCount(done.length);
+    showFlash(
+      kind === 'delete' ? `${what} deleted` : kind === 'hide' ? `${what} hidden. Find ${done.length === 1 ? 'it' : 'them'} under Hidden.` : `${what} restored to the catalogue`,
     );
   }
+
+  // The open row closes when the list scrolls or a tap lands anywhere else.
+  useEffect(() => {
+    if (!openId) return;
+    const shut = () => setOpenId(null);
+    const away = (e: PointerEvent) => {
+      if ((e.target as Element).closest('[data-row]')?.getAttribute('data-row') !== openId) shut();
+    };
+    window.addEventListener('scroll', shut, { passive: true });
+    document.addEventListener('pointerdown', away, true);
+    return () => {
+      window.removeEventListener('scroll', shut);
+      document.removeEventListener('pointerdown', away, true);
+    };
+  }, [openId]);
+
+  // Escape closes the open row, then leaves selection. Dialogs and the menu answer their own.
+  useEffect(() => {
+    if (!selecting && !openId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return;
+      if (e.target instanceof Element && e.target.matches('input:not([type="checkbox"]), select, textarea')) return;
+      if (openId) setOpenId(null);
+      else stopSelecting();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selecting, openId, stopSelecting]);
+
+  /* ---- the rows' one stable handle on all of the above ---- */
+
+  const byId = (id: string) => rows.find((r) => r.id === id);
+  const live: ProductRowApi = {
+    beforeOpen: () => syncUrl(filterSearch),
+    setWholeStock: (id, inStock) => {
+      const row = byId(id);
+      if (row) setWholeStock(row, inStock);
+    },
+    openStock: (id) => {
+      setOverlayId(id);
+      setOverlayOpen(true);
+    },
+    restore: (id) => {
+      const row = byId(id);
+      if (row) void retrieveRow(row);
+    },
+    ask: askLifecycle,
+    swipeStart: (id) => {
+      setMenu(null);
+      setOpenId((current) => (current === id ? current : null));
+    },
+    setOpen: (id, open) => setOpenId((current) => (open ? id : current === id ? null : current)),
+    startSelecting,
+    toggle: toggleSelected,
+    menu: (id, x, y) => setMenu({ id, x, y }),
+  };
+  const latest = useRef(live);
+  useLayoutEffect(() => {
+    latest.current = live;
+  });
+  const [api] = useState<ProductRowApi>(() => ({
+    beforeOpen: () => latest.current.beforeOpen(),
+    setWholeStock: (id, inStock) => latest.current.setWholeStock(id, inStock),
+    openStock: (id) => latest.current.openStock(id),
+    restore: (id) => latest.current.restore(id),
+    ask: (id, kind) => latest.current.ask(id, kind),
+    swipeStart: (id) => latest.current.swipeStart(id),
+    setOpen: (id, open) => latest.current.setOpen(id, open),
+    startSelecting: (id) => latest.current.startSelecting(id),
+    toggle: (id) => latest.current.toggle(id),
+    menu: (id, x, y) => latest.current.menu(id, x, y),
+  }));
+
+  const overlayRow = overlayId ? (rows.find((r) => r.id === overlayId) ?? null) : null;
+  const menuRow = menu ? (byId(menu.id) ?? null) : null;
+
+  const renderRow = (p: ProductListRow) => (
+    <ProductRow
+      key={p.id}
+      row={p}
+      full={full}
+      returnHref={returnHref}
+      anglesView={anglesView}
+      showGaps={showGaps}
+      saving={saving.has(p.id)}
+      problem={failed[p.id]}
+      open={openId === p.id}
+      selecting={selecting}
+      selected={selected.has(p.id)}
+      api={api}
+    />
+  );
 
   return (
     <div className="flex min-w-0 flex-col gap-2.5">
@@ -936,6 +867,23 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
               </div>
             )}
           </div>
+
+          {full ? (
+            <button
+              ref={selectButton}
+              type="button"
+              aria-pressed={selecting}
+              disabled={!selecting && !anySelectable}
+              onClick={() => (selecting ? stopSelecting() : startSelecting())}
+              className={cn(
+                'press-sm inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold whitespace-nowrap transition-colors disabled:opacity-45',
+                selecting ? 'border-primary bg-primary text-on-primary shadow-sm' : 'border-field bg-surface text-ink hover:bg-tint',
+              )}
+            >
+              <ListChecks aria-hidden className="size-4 max-sm:hidden" />
+              Select
+            </button>
+          ) : null}
         </div>
 
         {/* Row 2: Single scrollable quick-status rail */}
@@ -956,6 +904,8 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
                   aria-pressed={on}
                   onClick={() => {
                     apply(setStatus, s.slug);
+                    // Hide and Restore swap between views, so a selection does not carry across.
+                    if (s.slug !== status) setSelected(new Set());
                     if (s.slug !== status && colorNorm) setColor('');
                   }}
                   className={cn(
@@ -1120,17 +1070,42 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
         />
       ) : null}
 
-      {lifecycleRow ? (
+      {lifecycle ? (
         <LifecycleDialog
-          kind={lifecycle?.kind ?? null}
-          name={lifecycleRow.name}
-          sku={lifecycleRow.sku_code}
+          kind={lifecycle.kind}
+          open={lifecycle.open}
+          name={lifecycle.name}
+          sku={lifecycle.sku}
           busy={lifecycleBusy}
           error={lifecycleError}
           onConfirm={() => void confirmLifecycle()}
           onClose={() => {
-            if (!lifecycleBusy) setLifecycle(null);
+            if (!lifecycleBusy) setLifecycle({ ...lifecycle, open: false });
           }}
+        />
+      ) : null}
+
+      {bulk ? (
+        <BulkLifecycleDialog
+          run={bulk}
+          onConfirm={() => void runBulk()}
+          onClose={() => {
+            if (!bulk.busy) setBulk({ ...bulk, open: false });
+          }}
+        />
+      ) : null}
+
+      {menu && menuRow ? (
+        <PointMenu
+          at={menu}
+          label={`Actions for ${menuRow.name}`}
+          onClose={() => setMenu(null)}
+          items={[
+            isHiddenRow(menuRow)
+              ? { key: 'restore', label: 'Restore', icon: <RotateCcw aria-hidden />, onSelect: () => api.restore(menuRow.id) }
+              : { key: 'hide', label: 'Hide', icon: <EyeOff aria-hidden />, onSelect: () => askLifecycle(menuRow.id, 'hide') },
+            { key: 'delete', label: 'Delete', icon: <Trash2 aria-hidden />, tone: 'danger', onSelect: () => askLifecycle(menuRow.id, 'delete') },
+          ]}
         />
       ) : null}
 
@@ -1239,6 +1214,26 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
           </fieldset>
         )}
       </FloatingDialog>
+
+      {selecting ? (
+        <ActionBar
+          status={
+            <span className="font-semibold tabular-nums">
+              {picked.length} selected{picked.length >= MAX_SELECTED ? ' (the most at one time)' : ''}
+            </span>
+          }
+        >
+          <Button onClick={() => askBulk(restoring ? 'restore' : 'hide')} disabled={!picked.length}>
+            {restoring ? <RotateCcw aria-hidden /> : <EyeOff aria-hidden />}
+            {restoring ? 'Restore' : 'Hide'}
+          </Button>
+          <Button variant="outline" className="text-danger" onClick={() => askBulk('delete')} disabled={!picked.length}>
+            <Trash2 aria-hidden />
+            Delete
+          </Button>
+          <CancelButton onClick={stopSelecting} />
+        </ActionBar>
+      ) : null}
     </div>
   );
 }

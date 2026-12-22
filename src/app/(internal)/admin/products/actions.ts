@@ -228,12 +228,15 @@ export async function setProductStockState(
   return { ok: true, data: { availability: nextAvailability, outOfStockVariantIds: nextOosIds } };
 }
 
-export async function deleteProduct(id: string): Promise<ActionResult> {
-  const auth = await authorizePermission('manage_products');
-  if (!auth.ok) return auth;
-  if (!z.string().uuid().safeParse(id).success) return { ok: false, error: 'This product could not be found. Refresh the page and try again.' };
+type Client = Awaited<ReturnType<typeof createClient>>;
 
-  const supabase = await createClient();
+/*
+ * Hide, restore and delete: one function each, used by the single actions and by bulkProductLifecycle. They write with the
+ * caller's session and revalidate nothing; whoever calls them does that once.
+ */
+type Outcome = { ok: true; availability?: string } | { ok: false; error: string };
+
+async function deleteOne(supabase: Client, id: string): Promise<Outcome> {
   const images = await existingImages(supabase, [id]);
   // Its video and guide (057); the row goes with the product, so read the paths first. An error = nothing to clean.
   const extras = (await supabase.rpc('get_product_extras', { p_product_id: id })).data as { video_path?: string | null; manual_path?: string | null } | null;
@@ -248,6 +251,49 @@ export async function deleteProduct(id: string): Promise<ActionResult> {
   if (!gone?.length) return { ok: false, error: 'Unable to delete the product. It may already be removed, or you may not have permission.' };
   if (images.length) await removeMedia(supabase, PRODUCT_IMAGES_BUCKET, images);
   if (files.length) await removeMedia(supabase, 'product-files', files);
+  return { ok: true };
+}
+
+/**
+ * Hide a live product (zero SQL: `products.is_active = false` on a PUBLISHED row, the same switch the product form's
+ * "Show this product" box writes). Every catalogue view (staff, dealer, search, kiosk, lookbooks) already requires `is_active`.
+ * Photos, colours, specs, prices and per-colour stock stay exactly as they were, so it can come back months later.
+ */
+async function hideOne(supabase: Client, id: string): Promise<Outcome> {
+  const { data, error } = await supabase.from('products').update({ is_active: false }).eq('id', id).eq('publish_status', 'PUBLISHED').select('id').maybeSingle();
+  if (error || !data) return { ok: false, error: 'Unable to hide the product. Only a published product can be hidden.' };
+  return { ok: true };
+}
+
+/**
+ * Restore a hidden product straight to In stock: switches it back on and clears every out-of-stock mark (the whole-product
+ * availability returns to its last in-stock choice, else Ready stock; per-colour marks are removed), so it reappears ready to sell.
+ */
+async function restoreOne(supabase: Client, id: string): Promise<Outcome> {
+  const { data: row } = await supabase.from('products').select('specs, publish_status').eq('id', id).maybeSingle();
+  if (!row || row.publish_status !== 'PUBLISHED') return { ok: false, error: 'Only a hidden published product can be restored.' };
+
+  const specs = (row.specs ?? {}) as Record<string, unknown>;
+  const availability = previousInStockChoice(specs);
+  const { data, error } = await supabase
+    .from('products')
+    .update({ is_active: true, specs: { ...baseSpecsWithoutStock(specs), availability } })
+    .eq('id', id)
+    .select('id')
+    .maybeSingle();
+  if (error || !data) return { ok: false, error: 'Unable to restore the product. Please try again.' };
+  return { ok: true, availability };
+}
+
+const NOT_FOUND = 'This product could not be found. Refresh the page and try again.';
+
+export async function deleteProduct(id: string): Promise<ActionResult> {
+  const auth = await authorizePermission('manage_products');
+  if (!auth.ok) return auth;
+  if (!z.string().uuid().safeParse(id).success) return { ok: false, error: NOT_FOUND };
+
+  const done = await deleteOne(await createClient(), id);
+  if (!done.ok) return done;
 
   refresh(id);
   revalidateCatalogues();
@@ -261,66 +307,76 @@ function revalidateCatalogues() {
 
 const hideSchema = z.object({ id: z.string().uuid() });
 
-/**
- * Hide a live product (zero SQL: `products.is_active = false` on a PUBLISHED row, the same switch the product form's
- * "Show this product" box writes). Every catalogue view (staff, dealer, search, kiosk, lookbooks) already requires `is_active`.
- * Photos, colours, specs, prices and per-colour stock stay exactly as they were, so it can come back months later.
- */
 export async function hideProduct(input: unknown): Promise<ActionResult<{ id: string }>> {
   const auth = await authorizePermission('manage_products');
   if (!auth.ok) return auth;
   const parsed = hideSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: 'This product could not be found. Refresh the page and try again.' };
+  if (!parsed.success) return { ok: false, error: NOT_FOUND };
 
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from('products')
-    .update({ is_active: false })
-    .eq('id', parsed.data.id)
-    .eq('publish_status', 'PUBLISHED')
-    .select('id')
-    .maybeSingle();
-  if (error || !data) return { ok: false, error: 'Unable to hide the product. Only a published product can be hidden.' };
+  const done = await hideOne(await createClient(), parsed.data.id);
+  if (!done.ok) return done;
 
-  refresh(data.id);
+  refresh(parsed.data.id);
   revalidateCatalogues();
-  return { ok: true, data: { id: data.id } };
+  return { ok: true, data: { id: parsed.data.id } };
 }
 
-/**
- * Retrieve a hidden product straight to In stock: switches it back on and clears every out-of-stock mark (the whole-product
- * availability returns to its last in-stock choice, else Ready stock; per-colour marks are removed), so it reappears ready to sell.
- */
 export async function restoreProductToInStock(input: unknown): Promise<ActionResult<{ id: string; availability: string }>> {
   const auth = await authorizePermission('manage_products');
   if (!auth.ok) return auth;
   const parsed = hideSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: 'This product could not be found. Refresh the page and try again.' };
+  if (!parsed.success) return { ok: false, error: NOT_FOUND };
 
-  const supabase = await createClient();
-  const { data: row } = await supabase
-    .from('products')
-    .select('specs, publish_status')
-    .eq('id', parsed.data.id)
-    .maybeSingle();
-  if (!row || row.publish_status !== 'PUBLISHED') return { ok: false, error: 'Only a hidden published product can be restored.' };
+  const done = await restoreOne(await createClient(), parsed.data.id);
+  if (!done.ok) return done;
 
-  const specs = (row.specs ?? {}) as Record<string, unknown>;
-  const availability = previousInStockChoice(specs);
-  const { data, error } = await supabase
-    .from('products')
-    .update({ is_active: true, specs: { ...baseSpecsWithoutStock(specs), availability } })
-    .eq('id', parsed.data.id)
-    .select('id')
-    .maybeSingle();
-  if (error || !data) return { ok: false, error: 'Unable to restore the product. Please try again.' };
-
-  refresh(data.id);
+  refresh(parsed.data.id);
   revalidateCatalogues();
-  return { ok: true, data: { id: data.id, availability } };
+  return { ok: true, data: { id: parsed.data.id, availability: done.availability ?? 'Ready stock' } };
 }
 
-type Client = Awaited<ReturnType<typeof createClient>>;
+const bulkLifecycleSchema = z.strictObject({
+  action: z.enum(['hide', 'restore', 'delete']),
+  ids: z.array(uuid).min(1, 'Select at least one product').max(100, 'Select at most 100 products at a time'),
+});
+
+export type BulkLifecycleResult = { done: { id: string; availability?: string }[]; failed: { id: string; reason: string }[] };
+
+/**
+ * Hide, restore or delete the products selected in the list. Each goes through the same function as the single action, on the
+ * caller's own session, four at a time. One that fails keeps its reason and the rest still happen.
+ */
+export async function bulkProductLifecycle(input: unknown): Promise<ActionResult<BulkLifecycleResult>> {
+  const auth = await authorizePermission('manage_products');
+  if (!auth.ok) return auth;
+  const parsed = bulkLifecycleSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the selection.' };
+
+  const ids = [...new Set(parsed.data.ids)];
+  const run = { hide: hideOne, restore: restoreOne, delete: deleteOne }[parsed.data.action];
+  const supabase = await createClient();
+  const done: BulkLifecycleResult['done'] = [];
+  const failed: BulkLifecycleResult['failed'] = [];
+
+  const one = async (id: string) => {
+    try {
+      const res = await run(supabase, id);
+      if (res.ok) done.push({ id, availability: res.availability });
+      else failed.push({ id, reason: res.error });
+    } catch (e) {
+      console.error('[bulk-lifecycle]', e);
+      failed.push({ id, reason: 'Unable to change this product. Please try again.' });
+    }
+  };
+  for (let i = 0; i < ids.length; i += 4) await Promise.all(ids.slice(i, i + 4).map(one));
+
+  if (done.length) {
+    refresh();
+    revalidateCatalogues();
+  }
+  return { ok: true, data: { done, failed } };
+}
+
 type MediaColours = z.output<typeof productMediaSchema>['variants'];
 
 /** Colour names, photos and main colour, colour by colour, then the storage files nothing uses any more. */

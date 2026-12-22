@@ -166,6 +166,8 @@ Measured the local set the Cloud photos were made from: 341 files, 171 sampled f
 - Existing `LifecycleDialog` for one product, plus a bulk form that lists names and says deletion is permanent. A swipe never deletes by itself.
 - `bulkProductLifecycle` in `admin/products/actions.ts`: `manage_products`, at most 100, four at a time, errors kept per row (the `bulkApproveProducts` pattern), revalidating once.
 
+- [x] Batch 6 written 2026-12-22 (no SQL, no new deps). Checked via `typecheck`, `lint`, `build`, and the in-app browser against a temporary local stand-in with made-up data (deleted afterwards) at 375 / 768 / 1024 / 1280px; touch gestures were driven with synthetic pointer events. Real Cloud data and physical iPhone / Android touch not yet tested.
+
 ## Batch 7: fonts
 **Marcellus + Figtree.** Marcellus matches the Cinzel wordmark but has one weight and no ₹, so it is for titles only: 400, at 24px and above, never for prices or numbers. Figtree carries all UI and every price (₹ and equal-width figures checked in the font file).
 - Phone title about 28px, desktop about 40px, line height 1.1, letter spacing near 0 (today's -0.03em suits Cormorant, not Marcellus). Balanced wrapping on titles.

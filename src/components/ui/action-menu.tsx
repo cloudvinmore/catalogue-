@@ -35,6 +35,17 @@ const ROW_H = 44;
 const MENU_PAD = 14;
 const MENU_MAX = 448;
 
+/** Arrow keys, Home and End over a menu's entries. */
+function stepFocus(e: React.KeyboardEvent, menu: HTMLElement | null) {
+  const entries = Array.from(menu?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []);
+  if (!entries.length) return;
+  const at = entries.indexOf(document.activeElement as HTMLElement);
+  const next = e.key === 'ArrowDown' ? (at + 1) % entries.length : e.key === 'ArrowUp' ? (at - 1 + entries.length) % entries.length : e.key === 'Home' ? 0 : e.key === 'End' ? entries.length - 1 : -1;
+  if (next < 0) return;
+  e.preventDefault();
+  entries[next].focus();
+}
+
 /**
  * A small menu under a button (above it when the screen has no room below). By default the `⋯` overflow of a page header (the page keeps one primary action beside its title and
  * everything secondary sits here); with `trigger` any pill (the catalogue's order and brand menus). The menu is drawn in a portal
@@ -112,13 +123,7 @@ export function ActionMenu({
       close(true);
       return;
     }
-    const entries = Array.from(menu.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []);
-    if (!entries.length) return;
-    const at = entries.indexOf(document.activeElement as HTMLElement);
-    const next = e.key === 'ArrowDown' ? (at + 1) % entries.length : e.key === 'ArrowUp' ? (at - 1 + entries.length) % entries.length : e.key === 'Home' ? 0 : e.key === 'End' ? entries.length - 1 : -1;
-    if (next < 0) return;
-    e.preventDefault();
-    entries[next].focus();
+    stepFocus(e, menu.current);
   };
 
   const triggerProps = {
@@ -195,5 +200,95 @@ export function ActionMenu({
           )
         : null}
     </div>
+  );
+}
+
+/**
+ * The same menu at a point on the screen: a right click (or the keyboard's menu key). Mount it to open it. Escape, Tab, a tap
+ * outside, a scroll or a resize close it, and focus goes back to where it was.
+ */
+export function PointMenu({
+  at,
+  items,
+  label,
+  onClose,
+}: {
+  at: { x: number; y: number };
+  items: { key: string; label: string; icon?: React.ReactNode; tone?: 'danger'; onSelect: () => void }[];
+  label: string;
+  onClose: () => void;
+}) {
+  const menu = useRef<HTMLDivElement>(null);
+  const came = useRef<HTMLElement | null>(null);
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
+
+  useLayoutEffect(() => {
+    const el = menu.current;
+    if (!el) return;
+    // Kept whole on screen, whichever corner was clicked.
+    const left = Math.max(GAP, Math.min(at.x, window.innerWidth - el.offsetWidth - GAP));
+    const top = Math.max(GAP, Math.min(at.y, window.innerHeight - el.offsetHeight - GAP));
+    el.style.left = `${left}px`;
+    el.style.top = `${top}px`;
+    came.current = document.activeElement as HTMLElement | null;
+    el.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+  }, [at.x, at.y]);
+
+  useEffect(() => {
+    const away = (e: PointerEvent) => {
+      if (!menu.current?.contains(e.target as Node)) close.current();
+    };
+    const shut = () => close.current();
+    document.addEventListener('pointerdown', away);
+    window.addEventListener('resize', shut);
+    window.addEventListener('scroll', shut, { passive: true });
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      window.removeEventListener('resize', shut);
+      window.removeEventListener('scroll', shut);
+    };
+  }, []);
+
+  const back = () => {
+    came.current?.focus({ preventScroll: true });
+    onClose();
+  };
+
+  return createPortal(
+    <div
+      ref={menu}
+      role="menu"
+      aria-label={label}
+      onContextMenu={(e) => e.preventDefault()}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' || e.key === 'Tab') {
+          e.preventDefault();
+          back();
+        } else stepFocus(e, menu.current);
+      }}
+      className="fade-in fixed z-[70] w-48 rounded-card border border-line bg-surface p-1.5 shadow-float"
+    >
+      {items.map((it) => (
+        <button
+          key={it.key}
+          type="button"
+          role="menuitem"
+          tabIndex={-1}
+          className={cn(ITEM, it.tone === 'danger' && 'text-danger [&_svg]:text-danger')}
+          onClick={() => {
+            // Focus first: the dialog that may open returns to it.
+            back();
+            it.onSelect();
+          }}
+        >
+          {it.icon}
+          <span className="min-w-0 flex-1 truncate">{it.label}</span>
+        </button>
+      ))}
+    </div>,
+    document.body,
   );
 }

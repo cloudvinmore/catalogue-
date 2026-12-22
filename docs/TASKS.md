@@ -1409,3 +1409,13 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Updated `CLAUDE.md`, `DESIGN.md`, and `docs/DEC22_UX_ELEVATION_PLAN.md` (`[x] Batch 5`).
 - [x] Verified via `npx tsx scripts/check-framing.ts` (65), `npm run typecheck`, `npm run lint` (0 errors, 0 warnings), `npm run build`, and headless Chrome (temporary stand-in deleted afterwards) at `375px` / `768px` / `1024px` / `1280px` (44/44 checks, screenshots visually inspected, clean console, zero overflow).
 - [ ] Not verified on Cloud or physical devices: real Cloud banner photography/videos, real signed-in staff/dealer sessions, touch swipe feel on iOS/Android, and physical tablet layouts.
+
+## UX elevation, Batch 6: `/admin/products` gestures (2026-12-22, zero SQL, zero new deps)
+- [x] Product row moved to a memoised `product-row.tsx` (with `row-stock.ts`); the row `⋯` is gone, the page header's stays.
+- [x] Swipe left (`use-row-gestures.ts`, touch and pen): Hide or Restore, and Delete; axis lock, transform-only tracking, 40% or flick to settle, one row open, stock column ignored. A swipe never changes anything by itself.
+- [x] Selection by long press (450ms) or the toolbar **Select**; hover / focus / right-click actions for mouse and keyboard; Escape; shared `ActionBar` and `bulk-lifecycle-dialog.tsx`.
+- [x] `bulkProductLifecycle` (`manage_products`, up to 100, four at a time, per-row errors, one revalidation) sharing the single actions' code.
+- [x] Media-only logins: no gesture, control or price key; a direct call to the bulk action is refused ("Your account is not allowed to do this.").
+- [x] Behaviour change: Hide and Delete are now available on every published row, in stock or not (before, only out-of-stock and hidden rows had them), each still confirmed.
+- [x] Verified via `npm run typecheck`, `npm run lint`, `npm run build`, and the in-app browser on a temporary stand-in (deleted afterwards) at 375 / 768 / 1024 / 1280px, including mixed bulk results for hide and delete.
+- [ ] Not verified on Cloud or physical devices: real touch feel on iPhone and Android (swipe against vertical scroll, long press and the browser's own menu), real Storage clean-up on bulk delete, and a 100-product run.
