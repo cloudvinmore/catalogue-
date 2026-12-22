@@ -1338,3 +1338,10 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [ ] 059 is not run anywhere: paste it in the Cloud SQL Editor, read its check row, then run `npm run dealer:probe`.
 - [ ] Not verified on Cloud: the SQL itself (RLS, RPC refusals, sales scoping) and real view counting.
 - [ ] Owner: the agreement still shows its effective date as 14 December 2026; confirm whether version 4 needs a new one.
+
+## Camera and onboarding upgrades (2026-12-22, zero SQL, zero new deps)
+- [x] Scanner rebuilt for iOS Safari / installed apps (video attributes, safe constraints, no mid-start teardown); torch and 1x / 2x only where the camera reports them.
+- [x] Scan from photo / screenshot on every scanner, decoded on the device (`scripts/check-qr-decode.ts`, 28 pictures).
+- [x] Paste details on Add customer (`scripts/check-customer-paste.ts`, 9 messages).
+- [x] Checked on `next dev` at 375 / 768 / 1280px with a temporary preview page (removed) and a simulated camera stream.
+- [ ] Not verified on a real iPhone / iPad (the reported camera closing), with a real torch or zoom camera, or on a signed-in Cloud session (returning-customer lookup and GST fetch after a paste).

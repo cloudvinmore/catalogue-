@@ -42,7 +42,7 @@ export function PickupScanner() {
           open(typed, false);
         }}
       >
-        <Field label="Or paste the pickup link" hint="Use Scan from photo if the camera won't open, or paste a pickup link shared by the office." error={error ?? undefined}>
+        <Field label="Or paste the pickup link" hint="Use Scan from photo / screenshot if the camera won't open, or paste a pickup link shared by the office." error={error ?? undefined}>
           <Input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} />
         </Field>
         <div>

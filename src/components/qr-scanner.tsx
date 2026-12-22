@@ -1,17 +1,21 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { CameraOff, ImagePlus, Loader2, RefreshCw, SwitchCamera } from 'lucide-react';
-import type { Html5Qrcode } from 'html5-qrcode';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { CameraOff, Flashlight, FlashlightOff, ImagePlus, Loader2, Play, RefreshCw, SwitchCamera } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { decodeImageFile, nativeDetector, SCALES } from '@/lib/qr/decode-image';
+import { loadZXing, toLuma, type ScanKind } from '@/lib/qr/zxing';
 import { cn } from '@/lib/utils';
 
 type Phase = 'starting' | 'scanning' | 'error';
 export type ErrorKind = 'insecure' | 'denied' | 'no-camera' | 'busy' | 'unknown';
-type Camera = { id: string; label: string };
-type Box = { top: number; left: number; width: number; height: number };
+/** What the live track can do. Nothing is drawn for what it does not report (iOS Safari reports neither on many phones). */
+type Controls = { torch: boolean; zoom: { one: number; two: number } | null };
+type TrackCapabilities = { torch?: boolean; zoom?: { min: number; max: number } };
 
-/** The four viewfinder corners (drawn by us; html5-qrcode's own white-then-green bars are hidden, its dim mask is kept). */
+const NO_CONTROLS: Controls = { torch: false, zoom: null };
+
+/** The four viewfinder corners. */
 const CORNERS = [
   '-top-0.5 -left-0.5 rounded-tl-field border-t-[3px] border-l-[3px]',
   '-top-0.5 -right-0.5 rounded-tr-field border-t-[3px] border-r-[3px]',
@@ -22,74 +26,77 @@ const CORNERS = [
 /** How long the lock-on (corners tighten and turn green) shows before the result is handed over. */
 const LOCK_MS = 160;
 
-const CAMERA_KEY = 'indfurn.camera';
+/** Set only when the person taps Switch camera. */
+const CAMERA_KEY = 'indfurn.camera.choice';
 
 const ERROR_COPY: Record<ErrorKind, { title: string; body: string }> = {
   insecure: {
     title: 'Camera needs a secure page',
-    body: 'Browsers only allow the camera on a secure (https://) address, so it is blocked on this network link. Open the app from its secure link, scan from a photo, or type the code instead.',
+    body: 'Browsers only allow the camera on a secure (https://) address. Open the app from its secure link, or scan from a photo or screenshot.',
   },
   denied: {
     title: 'Camera permission is off',
-    body: 'Camera access lets you scan {WHAT} instantly. Turn it back on: tap the lock or settings icon next to the address, set Camera to Allow (on an installed app: phone Settings > the browser > Camera), then tap Retry camera.',
+    body: 'Tap the lock or settings icon next to the address and set Camera to Allow (installed app: phone Settings, then the browser, then Camera), then tap Retry camera.',
   },
-  'no-camera': {
-    title: 'No camera found',
-    body: 'This device has no usable camera. Scan from a photo instead.',
-  },
-  busy: {
-    title: 'Camera is in use',
-    body: 'Another app or browser tab is using the camera. Close it, then tap Retry camera.',
-  },
-  unknown: {
-    title: 'Camera could not start',
-    body: 'Tap Retry camera, or scan from a photo.',
-  },
+  'no-camera': { title: 'No camera found', body: 'This device has no usable camera. Scan from a photo or screenshot instead.' },
+  busy: { title: 'Camera is in use', body: 'Close the other app or browser tab that is using the camera, then tap Retry camera.' },
+  unknown: { title: 'Camera could not start', body: 'Tap Retry camera, or scan from a photo or screenshot.' },
 };
 
 function classify(e: unknown): ErrorKind {
   const text = `${e instanceof Error ? `${e.name} ${e.message}` : String(e)}`;
   if (/notallowed|permission|denied|dismissed/i.test(text)) return 'denied';
   if (/securityerror|secure context|insecure/i.test(text)) return 'insecure';
-  if (/notfound|devicesnotfound|no camera|requested device not found/i.test(text)) return 'no-camera';
+  if (/notfound|devicesnotfound|overconstrained|no camera/i.test(text)) return 'no-camera';
   if (/notreadable|trackstart|could not start video|in use|abort/i.test(text)) return 'busy';
   return 'unknown';
 }
 
-type Formats = typeof import('html5-qrcode').Html5QrcodeSupportedFormats;
-
-/** QR always; for ID cards also every common 1D barcode (the staff ID is printed as Code 128, but cards vary). */
-function formatsFor(wide: boolean, F: Formats) {
-  return wide ? [F.QR_CODE, F.CODE_128, F.CODE_39, F.CODE_93, F.CODABAR, F.EAN_13, F.EAN_8, F.ITF] : [F.QR_CODE];
-}
-
-/** Phone photos are huge; decoding is far more reliable on a ~1600px copy. */
-async function downscale(file: File, max = 1600): Promise<File> {
+function rememberedCamera(): string | null {
   try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
-    if (scale === 1) return file;
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'));
-    return blob ? new File([blob], 'qr.png', { type: 'image/png' }) : file;
+    return window.localStorage.getItem(CAMERA_KEY);
   } catch {
-    return file;
+    return null;
   }
 }
 
 /**
- * Camera QR scanner built on html5-qrcode.
+ * The rear camera by preference, never `exact` facingMode (iOS Safari and installed apps throw OverconstrainedError on it),
+ * then any camera at all. A refused permission is not retried: a second request cannot succeed and may prompt again.
+ */
+async function openCamera(deviceId: string | null): Promise<MediaStream> {
+  const size = { width: { ideal: 1280 }, height: { ideal: 720 } };
+  const plans: MediaStreamConstraints[] = [
+    ...(deviceId ? [{ video: { deviceId: { exact: deviceId }, ...size }, audio: false }] : []),
+    { video: { facingMode: { ideal: 'environment' }, ...size }, audio: false },
+    { video: true, audio: false },
+  ];
+  let last: unknown;
+  for (const plan of plans) {
+    try {
+      return await navigator.mediaDevices.getUserMedia(plan);
+    } catch (e) {
+      last = e;
+      if (classify(e) === 'denied') break;
+    }
+  }
+  throw last;
+}
+
+/** The scan box as a share of the picture. An ID card barcode needs a wide, short box; a QR needs height too. */
+function scanBox(width: number, height: number, mode: ScanKind) {
+  if (mode === 'id') return { w: 0.9, h: Math.min(height * 0.8, width * 0.55) / height };
+  const side = Math.min(width, height) * 0.7;
+  return { w: side / width, h: side / height };
+}
+
+/**
+ * Camera QR scanner with a photo / screenshot fallback. Decoding stays on the device (BarcodeDetector where the browser has
+ * it, else the bundled ZXing); frames and pictures are never uploaded.
  *
- * Lifecycle: every start/stop goes through ONE promise queue, so React 19 Strict Mode's
- * mount -> unmount -> mount (and fast route changes) can never run two camera sessions at once or
- * leave the camera locked. A fresh Html5Qrcode is created per start and always stopped + cleared.
- *
- * Camera choice: rear camera first, then any camera (laptops), then the front camera; the last
- * working camera is remembered. Switching is offered when the device has more than one.
- * Fallbacks: friendly error panel with Retry, and "Scan from photo" (scanFile) when live video is impossible.
+ * Camera: our own <video> with autoplay, muted and playsinline set before the stream is attached (WebKit closes or blacks out
+ * the preview otherwise). Each start owns its stream; a start that was superseded (Strict Mode, unmount, switch) stops only
+ * the stream it opened. A track the system ends (app sent to the background) is reopened when the page is visible again.
  */
 export function QrScanner({
   onResult,
@@ -102,102 +109,69 @@ export function QrScanner({
   /** Told when the live camera starts or fails (and why), so the page can offer a typed lookup instead. */
   onCameraState?: (state: 'scanning' | ErrorKind) => void;
   continuous?: boolean;
-  /** 'qr' = QR stickers only (square box). 'id' = staff ID cards: QR plus 1D barcodes (Code 128/39/93, Codabar, EAN, ITF) in a wide box. */
-  mode?: 'qr' | 'id';
+  /** 'qr' = QR stickers only (square box). 'id' = staff ID cards: QR plus 1D barcodes in a wide box. */
+  mode?: ScanKind;
   className?: string;
 }) {
-  const reactId = useId().replace(/:/g, '');
-  const viewId = `qr-view-${reactId}`;
-  const fileViewId = `qr-file-${reactId}`;
-
-  const onResultRef = useRef(onResult);
-  const continuousRef = useRef(continuous);
-  const modeRef = useRef(mode);
-  useEffect(() => {
-    onResultRef.current = onResult;
-    continuousRef.current = continuous;
-    modeRef.current = mode;
-  }, [onResult, continuous, mode]);
-
-  const queue = useRef<Promise<void>>(Promise.resolve());
-  const activeScanner = useRef<Html5Qrcode | null>(null);
-  const generation = useRef(0); // bumps on unmount / retry so stale starts abandon themselves
-  const lastHit = useRef({ text: '', at: 0 });
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const frame = useRef<HTMLDivElement>(null);
+  const lastHit = useRef({ text: '', at: 0 });
+  const stopped = useRef(false); // a single-shot scanner has its result
+  const photoRunning = useRef(false);
   const lockTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const [phase, setPhase] = useState<Phase>('starting');
-  const [errorKind, setErrorKind] = useState<ErrorKind>('unknown');
-  const [cameras, setCameras] = useState<Camera[]>([]);
-  const [currentCamera, setCurrentCamera] = useState<string | null>(null);
-  const [photoMessage, setPhotoMessage] = useState<string | null>(null);
-  const [photoBusy, setPhotoBusy] = useState(false);
-  const [box, setBox] = useState<Box | null>(null);
-  const [locked, setLocked] = useState(false);
-
+  const onResultRef = useRef(onResult);
   const stateRef = useRef(onCameraState);
   useEffect(() => {
+    onResultRef.current = onResult;
     stateRef.current = onCameraState;
-  }, [onCameraState]);
+  }, [onResult, onCameraState]);
+
+  const [request, setRequest] = useState<{ deviceId: string | null; n: number }>({ deviceId: null, n: 0 });
+  const [phase, setPhase] = useState<Phase>('starting');
+  const [errorKind, setErrorKind] = useState<ErrorKind>('unknown');
+  const [needsTap, setNeedsTap] = useState(false);
+  const [cameras, setCameras] = useState<string[]>([]);
+  const [controls, setControls] = useState<Controls>(NO_CONTROLS);
+  const [torchOn, setTorchOn] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
+  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  const [locked, setLocked] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoMessage, setPhotoMessage] = useState<string | null>(null);
+
   useEffect(() => {
     if (phase === 'scanning') stateRef.current?.('scanning');
     else if (phase === 'error') stateRef.current?.(errorKind);
   }, [phase, errorKind]);
 
-  const enqueue = useCallback((job: () => Promise<void>) => {
-    queue.current = queue.current.then(job, job);
-    return queue.current;
-  }, []);
+  const restart = useCallback((deviceId: string | null = null) => setRequest((r) => ({ deviceId, n: r.n + 1 })), []);
 
-  const handleDecode = useCallback((text: string) => {
-    const now = Date.now();
-    if (text === lastHit.current.text && now - lastHit.current.at < 2500) return; // same frame burst
-    lastHit.current = { text, at: now };
-    const s = activeScanner.current;
-    if (!continuousRef.current && s?.isScanning) void s.pause(true);
-    // Lock-on: the corners tighten and turn green, a 30ms tick where the phone supports it, then the result is handed over.
-    setLocked(true);
-    try {
-      navigator.vibrate?.(30);
-    } catch {
-      /* not allowed here */
-    }
-    if (lockTimer.current) clearTimeout(lockTimer.current);
-    lockTimer.current = setTimeout(() => {
-      lockTimer.current = null;
-      onResultRef.current(text);
-      if (continuousRef.current) setTimeout(() => setLocked(false), 420);
-    }, LOCK_MS);
-  }, []);
-
-  // Where html5-qrcode put its scan box: the clear middle of its shaded region (rect minus the dim borders), relative to our frame.
-  const measureBox = useCallback(() => {
-    const outer = frame.current;
-    const region = outer?.querySelector<HTMLElement>('#qr-shaded-region');
-    if (!outer || !region) return setBox(null);
-    const o = outer.getBoundingClientRect();
-    const r = region.getBoundingClientRect();
-    const cs = getComputedStyle(region);
-    const top = r.top - o.top + parseFloat(cs.borderTopWidth);
-    const left = r.left - o.left + parseFloat(cs.borderLeftWidth);
-    setBox({ top, left, width: region.clientWidth, height: region.clientHeight });
-  }, []);
-
-  useEffect(() => {
-    if (phase !== 'scanning') {
-      setBox(null);
-      return;
-    }
-    setLocked(false);
-    const raf = requestAnimationFrame(measureBox);
-    const ro = new ResizeObserver(() => measureBox());
-    if (frame.current) ro.observe(frame.current);
-    return () => {
-      cancelAnimationFrame(raf);
-      ro.disconnect();
-    };
-  }, [phase, measureBox]);
+  const handleDecode = useCallback(
+    (text: string) => {
+      const now = Date.now();
+      if (text === lastHit.current.text && now - lastHit.current.at < 2500) return; // same code still in view
+      lastHit.current = { text, at: now };
+      if (!continuous) {
+        stopped.current = true;
+        videoRef.current?.pause();
+      }
+      // Lock-on: the corners tighten and turn green, a 30ms tick where the phone supports it, then the result is handed over.
+      setLocked(true);
+      try {
+        navigator.vibrate?.(30);
+      } catch {
+        /* not allowed here */
+      }
+      if (lockTimer.current) clearTimeout(lockTimer.current);
+      lockTimer.current = setTimeout(() => {
+        onResultRef.current(text);
+        if (continuous) lockTimer.current = setTimeout(() => setLocked(false), 420);
+      }, LOCK_MS);
+    },
+    [continuous],
+  );
 
   useEffect(
     () => () => {
@@ -206,198 +180,226 @@ export function QrScanner({
     [],
   );
 
-  const stopNow = useCallback(async () => {
-    const s = activeScanner.current;
-    activeScanner.current = null;
-    if (!s) return;
-    try {
-      if (s.isScanning) await s.stop();
-    } catch {
-      /* already stopped */
-    }
-    try {
-      s.clear();
-    } catch {
-      /* element already gone */
-    }
-  }, []);
-
-  const startNow = useCallback(
-    async (gen: number, preferredId?: string) => {
-      if (gen !== generation.current) return;
-      setPhase('starting');
-      await stopNow();
-
-      if (typeof window === 'undefined' || !window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-        setErrorKind('insecure');
-        setPhase('error');
-        return;
-      }
-      const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import('html5-qrcode');
-      if (gen !== generation.current) return;
-
-      const wide = modeRef.current === 'id';
-      const config = {
-        fps: wide ? 15 : 10,
-        // A horizontal 1D barcode needs a wide, short box; a QR needs height too, so the box is wide but not thin.
-        qrbox: (w: number, h: number) => {
-          if (wide) return { width: Math.floor(w * 0.9), height: Math.floor(Math.min(h * 0.8, w * 0.55)) };
-          const side = Math.floor(Math.min(w, h) * 0.7);
-          return { width: side, height: side };
-        },
-      };
-      const formats = formatsFor(wide, Html5QrcodeSupportedFormats);
-      const attempt = async (cameraConfig: string | MediaTrackConstraints) => {
-        const scanner = new Html5Qrcode(viewId, { formatsToSupport: formats, verbose: false, useBarCodeDetectorIfSupported: true });
-        activeScanner.current = scanner;
-        try {
-          await scanner.start(cameraConfig, config, handleDecode, () => {});
-        } catch (e) {
-          await stopNow();
-          throw e;
-        }
-        if (gen !== generation.current) {
-          await stopNow(); // unmounted (or retried) while the camera was opening
-          return false;
-        }
-        return true;
-      };
-
-      let remembered: string | null = null;
-      try {
-        remembered = window.localStorage.getItem(CAMERA_KEY);
-      } catch {
-        /* storage blocked */
-      }
-
-      let lastError: unknown = null;
-      const plans: (() => Promise<string | MediaTrackConstraints | null>)[] = [];
-      if (preferredId) plans.push(async () => preferredId);
-      else {
-        if (remembered) plans.push(async () => remembered);
-        plans.push(async () => ({ facingMode: 'environment' }));
-        plans.push(async () => {
-          const list = await Html5Qrcode.getCameras().catch(() => []);
-          const rear = list.find((c) => /back|rear|environment/i.test(c.label)) ?? list[0];
-          return rear ? rear.id : null;
-        });
-        plans.push(async () => ({ facingMode: 'user' }));
-      }
-
-      for (const plan of plans) {
-        if (gen !== generation.current) return;
-        const cameraConfig = await plan();
-        if (cameraConfig === null) continue;
-        try {
-          const ok = await attempt(cameraConfig);
-          if (!ok) return;
-          lastError = null;
-          break;
-        } catch (e) {
-          lastError = e;
-          const kind = classify(e);
-          if (kind === 'denied' || kind === 'insecure') break; // retrying other cameras cannot help
-        }
-      }
-
-      if (lastError !== null || !activeScanner.current) {
-        if (gen === generation.current) {
-          setErrorKind(lastError ? classify(lastError) : 'no-camera');
-          setPhase('error');
-        }
-        return;
-      }
-
-      setPhase('scanning');
-      const settings = activeScanner.current.getRunningTrackSettings();
-      const deviceId = typeof settings.deviceId === 'string' ? settings.deviceId : null;
-      setCurrentCamera(deviceId);
-      if (deviceId) {
-        try {
-          window.localStorage.setItem(CAMERA_KEY, deviceId);
-        } catch {
-          /* storage blocked */
-        }
-      }
-      // labels only exist once permission was granted, so list cameras after a successful start
-      const list = await Html5Qrcode.getCameras().catch(() => []);
-      if (gen === generation.current) setCameras(list.map((c, i) => ({ id: c.id, label: c.label || `Camera ${i + 1}` })));
-    },
-    [handleDecode, stopNow, viewId],
-  );
-
-  const start = useCallback(
-    (preferredId?: string) => {
-      generation.current += 1;
-      const gen = generation.current;
-      return enqueue(() => startNow(gen, preferredId));
-    },
-    [enqueue, startNow],
-  );
-
   useEffect(() => {
-    void start();
-    return () => {
-      generation.current += 1; // abandon any in-flight start
-      void enqueue(stopNow);
-    };
-  }, [start, enqueue, stopNow]);
+    let cancelled = false;
+    let stream: MediaStream | null = null;
+    let frameTimer: ReturnType<typeof setTimeout> | null = null;
+    const video = videoRef.current;
+    stopped.current = false;
+    setPhase('starting');
+    setNeedsTap(false);
+    setControls(NO_CONTROLS);
+    setTorchOn(false);
+    setZoomed(false);
+    setLocked(false);
+    setBox(null);
 
-  function switchCamera() {
-    if (cameras.length < 2) return;
-    const index = cameras.findIndex((c) => c.id === currentCamera);
-    const next = cameras[(index + 1) % cameras.length];
-    void start(next.id);
+    const fail = (kind: ErrorKind) => {
+      setErrorKind(kind);
+      setPhase('error');
+    };
+
+    async function readFrames(el: HTMLVideoElement) {
+      const native = await nativeDetector(mode);
+      let useNative = native !== null;
+      const zxing = useNative ? null : await loadZXing(mode, false);
+      let fallback = zxing;
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      if (!context) return fail('unknown');
+
+      let frame = 0;
+      const tick = async () => {
+        if (cancelled) return;
+        const { videoWidth: vw, videoHeight: vh } = el;
+        if (vw && vh && !el.paused && !stopped.current && !photoRunning.current) {
+          const share = scanBox(vw, vh, mode);
+          const sw = Math.floor(vw * share.w);
+          const sh = Math.floor(vh * share.h);
+          // The browser's reader gets one good size; ZXing gets a different size each frame (see SCALES).
+          const scale = Math.min(1, 800 / Math.max(sw, sh)) * (useNative ? 1 : SCALES[frame++ % SCALES.length]);
+          canvas.width = Math.round(sw * scale);
+          canvas.height = Math.round(sh * scale);
+          context.drawImage(el, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, canvas.width, canvas.height);
+          let text: string | null = null;
+          try {
+            if (useNative && native) text = (await native.detect(canvas))[0]?.rawValue ?? null;
+            else if (fallback) text = fallback(toLuma(context.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height), canvas.width, canvas.height);
+          } catch {
+            // A native detector that throws is not tried again.
+            useNative = false;
+            fallback ??= await loadZXing(mode, false);
+          }
+          if (text && !cancelled && !stopped.current) handleDecode(text);
+        }
+        if (!cancelled) frameTimer = setTimeout(() => void tick(), mode === 'id' ? 66 : 100);
+      };
+      void tick();
+    }
+
+    async function start() {
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || !video) return fail('insecure');
+      let opened: MediaStream;
+      try {
+        opened = await openCamera(request.deviceId ?? rememberedCamera());
+      } catch (e) {
+        if (!cancelled) fail(classify(e));
+        return;
+      }
+      if (cancelled) return opened.getTracks().forEach((t) => t.stop()); // superseded while the camera was opening
+      stream = opened;
+      streamRef.current = opened;
+
+      video.muted = true;
+      video.autoplay = true;
+      video.setAttribute('muted', '');
+      video.setAttribute('autoplay', '');
+      video.setAttribute('playsinline', '');
+      video.setAttribute('webkit-playsinline', '');
+      video.srcObject = opened;
+
+      const track = opened.getVideoTracks()[0];
+      track.onended = () => {
+        if (!cancelled && document.visibilityState === 'visible') restart(request.deviceId);
+      };
+
+      try {
+        await video.play();
+      } catch (e) {
+        // AbortError: the source changed under us. Anything else (autoplay refused, Low Power Mode) needs one tap.
+        if (!cancelled && !(e instanceof Error && e.name === 'AbortError')) setNeedsTap(true);
+      }
+      if (cancelled) return;
+      setPhase('scanning');
+
+      const caps = (track.getCapabilities?.() ?? {}) as TrackCapabilities;
+      const one = caps.zoom ? Math.max(1, caps.zoom.min) : 1;
+      setControls({ torch: caps.torch === true, zoom: caps.zoom && caps.zoom.max >= one * 2 ? { one, two: one * 2 } : null });
+
+      const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+      if (!cancelled) setCameras(devices.filter((d) => d.kind === 'videoinput' && d.deviceId).map((d) => d.deviceId));
+      if (!cancelled) await readFrames(video);
+    }
+
+    // The system can end or pause the camera while the app is in the background (iOS does both).
+    const onVisible = () => {
+      if (cancelled || document.visibilityState !== 'visible' || !stream) return;
+      if (stream.getVideoTracks()[0]?.readyState === 'ended') restart(request.deviceId);
+      else if (!stopped.current) void video?.play().catch(() => setNeedsTap(true));
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
+    // Deferred one task, so Strict Mode's throwaway mount never asks for the camera at all.
+    const startTimer = setTimeout(() => void start().catch(() => !cancelled && fail('unknown')), 0);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(startTimer);
+      if (frameTimer) clearTimeout(frameTimer);
+      document.removeEventListener('visibilitychange', onVisible);
+      stream?.getTracks().forEach((t) => {
+        t.onended = null;
+        t.stop();
+      });
+      if (stream && video?.srcObject === stream) video.srcObject = null;
+      if (streamRef.current === stream) streamRef.current = null;
+    };
+  }, [request, mode, handleDecode, restart]);
+
+  /** Torch and zoom are track constraints TypeScript does not know yet. A refusal removes the button. */
+  async function applyTrack(setting: { torch?: boolean; zoom?: number }) {
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!track) return false;
+    try {
+      await track.applyConstraints({ advanced: [setting as MediaTrackConstraintSet] });
+      return true;
+    } catch {
+      return false;
+    }
   }
 
-  async function scanPhoto(file: File | undefined) {
+  async function toggleTorch() {
+    if (await applyTrack({ torch: !torchOn })) setTorchOn(!torchOn);
+    else setControls((c) => ({ ...c, torch: false }));
+  }
+
+  async function setZoom(two: boolean) {
+    if (!controls.zoom) return;
+    if (await applyTrack({ zoom: two ? controls.zoom.two : controls.zoom.one })) setZoomed(two);
+    else setControls((c) => ({ ...c, zoom: null }));
+  }
+
+  function switchCamera() {
+    const current = streamRef.current?.getVideoTracks()[0]?.getSettings().deviceId ?? '';
+    const next = cameras[(cameras.indexOf(current) + 1) % cameras.length];
+    try {
+      window.localStorage.setItem(CAMERA_KEY, next);
+    } catch {
+      /* storage blocked */
+    }
+    restart(next);
+  }
+
+  async function scanPicture(file: File | undefined) {
     if (!file) return;
+    photoRunning.current = true;
     setPhotoBusy(true);
     setPhotoMessage(null);
-    const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import('html5-qrcode');
-    const fileScanner = new Html5Qrcode(fileViewId, { formatsToSupport: formatsFor(modeRef.current === 'id', Html5QrcodeSupportedFormats), verbose: false });
     try {
-      const text = await fileScanner.scanFile(await downscale(file), false);
-      lastHit.current = { text: '', at: 0 };
-      onResultRef.current(text);
-    } catch {
-      setPhotoMessage('No code found in that photo. Fill the frame with the barcode or QR code, keep it sharp and well lit, and try again.');
-    } finally {
-      try {
-        fileScanner.clear();
-      } catch {
-        /* nothing rendered */
+      const text = await decodeImageFile(file, mode);
+      if (text) {
+        lastHit.current = { text, at: Date.now() };
+        onResultRef.current(text); // the same handler, and so the same checks, as a camera read
+      } else {
+        setPhotoMessage(mode === 'id' ? 'No QR code or barcode found in this image' : 'No QR code found in this image');
       }
+    } catch {
+      setPhotoMessage('That file could not be opened as an image. Try a photo or a screenshot.');
+    } finally {
+      photoRunning.current = false;
       setPhotoBusy(false);
       if (fileInput.current) fileInput.current.value = '';
     }
   }
 
-  // Only the sign-in scanner reads ID cards; product screens scan product and box stickers.
-  const base = ERROR_COPY[errorKind];
-  const copy = { ...base, body: base.body.replace('{WHAT}', mode === 'id' ? 'stickers and ID cards' : 'product and box stickers') };
+  const photoButton = (
+    <Button variant="outline" onClick={() => fileInput.current?.click()} disabled={photoBusy} className="h-auto min-h-11 px-4 py-2 whitespace-normal">
+      {photoBusy ? <Loader2 className="animate-spin" aria-hidden /> : <ImagePlus aria-hidden />} {photoBusy ? 'Reading image…' : 'Scan from photo / screenshot'}
+    </Button>
+  );
+  const overlayButton = 'glass-scrim inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold text-on-scrim';
 
   return (
     <div className={className}>
-      <div ref={frame} className="relative min-h-72 w-full overflow-hidden rounded-card bg-scrim">
-        {/* html5-qrcode owns this element; React never renders children into it */}
-        {/* natural aspect ratio: html5-qrcode maps its scan box assuming the video is not cropped */}
-        {/* its corner bars are hidden (our corners replace them); its dim mask around the box stays */}
-        <div id={viewId} className="w-full [&_#qr-shaded-region>div]:!hidden [&_video]:!h-auto [&_video]:!w-full" />
-        {box && phase === 'scanning' ? (
-          <div
-            aria-hidden
-            className={cn(
-              'pointer-events-none absolute transition-transform duration-[180ms] ease-[var(--ease-arch)] motion-reduce:transition-none',
-              locked && 'scale-[0.94] motion-reduce:scale-100',
-            )}
-            style={{ top: box.top, left: box.left, width: box.width, height: box.height }}
-          >
-            {CORNERS.map((c) => (
-              <span key={c} className={cn('absolute size-8 transition-colors duration-[180ms]', c, locked ? 'border-scan-ok' : 'border-on-scrim')} />
-            ))}
-          </div>
-        ) : null}
+      {/* The video stays in the page in every phase: it must exist, with its attributes, before a stream is attached. */}
+      <div className={cn('relative min-h-72 w-full items-center overflow-hidden rounded-card bg-scrim', phase === 'error' ? 'hidden' : 'flex')}>
+        <div className="relative w-full">
+          <video
+            ref={videoRef}
+            autoPlay
+            muted
+            playsInline
+            aria-label="Camera preview"
+            className="block h-auto w-full"
+            onLoadedMetadata={(e) => setBox(scanBox(e.currentTarget.videoWidth, e.currentTarget.videoHeight, mode))}
+            onResize={(e) => e.currentTarget.videoWidth && setBox(scanBox(e.currentTarget.videoWidth, e.currentTarget.videoHeight, mode))}
+          />
+          {box && phase === 'scanning' ? (
+            <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center">
+              <div
+                className={cn(
+                  'relative shadow-[0_0_0_100vmax_color-mix(in_srgb,var(--scrim)_50%,transparent)] transition-transform duration-[180ms] ease-[var(--ease-arch)] motion-reduce:transition-none',
+                  locked && 'scale-[0.94] motion-reduce:scale-100',
+                )}
+                style={{ width: `${box.w * 100}%`, height: `${box.h * 100}%` }}
+              >
+                {CORNERS.map((c) => (
+                  <span key={c} className={cn('absolute size-8 transition-colors duration-[180ms]', c, locked ? 'border-scan-ok' : 'border-on-scrim')} />
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
         {locked ? (
           <span role="status" className="sr-only">
             Code found
@@ -406,41 +408,69 @@ export function QrScanner({
         {phase === 'starting' ? (
           <div className="absolute inset-0 grid place-items-center text-sm text-on-scrim/85" role="status">
             <span className="flex items-center gap-2">
-              <Loader2 className="size-4 animate-spin" /> Starting camera
+              <Loader2 className="size-4 animate-spin" aria-hidden /> Starting camera
             </span>
           </div>
         ) : null}
-        {phase === 'error' ? (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-scrim p-6 text-center text-on-scrim" role="alert">
-            <CameraOff className="size-8 text-on-scrim/70" />
-            <div>
-              <p className="font-semibold">{copy.title}</p>
-              <p className="mt-1 text-sm text-on-scrim/70">{copy.body}</p>
-            </div>
-            <Button onClick={() => void start()}>
-              <RefreshCw /> Retry camera
-            </Button>
+        {needsTap ? (
+          <div className="absolute inset-0 grid place-items-center">
+            <button type="button" className={overlayButton} onClick={() => void videoRef.current?.play().then(() => setNeedsTap(false))}>
+              <Play className="size-4" aria-hidden /> Start camera
+            </button>
+          </div>
+        ) : null}
+        {phase === 'scanning' && (controls.torch || controls.zoom) ? (
+          <div className="absolute inset-x-0 bottom-3 flex justify-center gap-2">
+            {controls.torch ? (
+              <button type="button" className={overlayButton} aria-pressed={torchOn} aria-label="Torch" onClick={() => void toggleTorch()}>
+                {torchOn ? <Flashlight className="size-4 text-scan-ok" aria-hidden /> : <FlashlightOff className="size-4" aria-hidden />}
+              </button>
+            ) : null}
+            {controls.zoom
+              ? [false, true].map((two) => (
+                  <button key={String(two)} type="button" className={cn(overlayButton, zoomed === two && 'text-scan-ok')} aria-pressed={zoomed === two} aria-label={two ? 'Zoom 2 times' : 'Zoom 1 time'} onClick={() => void setZoom(two)}>
+                    {two ? '2×' : '1×'}
+                  </button>
+                ))
+              : null}
           </div>
         ) : null}
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button variant="outline" onClick={() => fileInput.current?.click()} disabled={photoBusy}>
-          {photoBusy ? <Loader2 className="animate-spin" /> : <ImagePlus />} Scan from photo
-        </Button>
-        {phase === 'scanning' && cameras.length > 1 ? (
-          <Button variant="outline" onClick={switchCamera}>
-            <SwitchCamera /> Switch camera
-          </Button>
-        ) : null}
-        <input ref={fileInput} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-label="Choose a photo of a QR code" onChange={(e) => void scanPhoto(e.target.files?.[0])} />
-      </div>
+      {phase === 'error' ? (
+        <div className="flex min-h-72 flex-col items-center justify-center gap-3 rounded-card bg-scrim px-3 py-6 text-center text-on-scrim" role="alert">
+          <CameraOff className="size-8 text-on-scrim/70" aria-hidden />
+          <div>
+            <p className="font-semibold">{ERROR_COPY[errorKind].title}</p>
+            <p className="mt-1 text-sm text-pretty text-on-scrim/70">{ERROR_COPY[errorKind].body}</p>
+          </div>
+          <div className="flex flex-wrap justify-center gap-2">
+            {photoButton}
+            {errorKind === 'insecure' ? null : (
+              <Button onClick={() => restart()}>
+                <RefreshCw aria-hidden /> Retry camera
+              </Button>
+            )}
+          </div>
+        </div>
+      ) : null}
+
+      {phase === 'error' ? null : (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {photoButton}
+          {phase === 'scanning' && cameras.length > 1 ? (
+            <Button variant="outline" onClick={switchCamera}>
+              <SwitchCamera aria-hidden /> Switch camera
+            </Button>
+          ) : null}
+        </div>
+      )}
+      <input ref={fileInput} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-label="Choose a photo or screenshot of a QR code" onChange={(e) => void scanPicture(e.target.files?.[0])} />
       {photoMessage ? (
         <p role="alert" className="mt-2 text-sm text-danger">
           {photoMessage}
         </p>
       ) : null}
-      <div id={fileViewId} className="hidden" aria-hidden />
     </div>
   );
 }

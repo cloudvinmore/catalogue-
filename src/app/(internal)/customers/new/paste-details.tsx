@@ -1,0 +1,104 @@
+'use client';
+
+import { useState } from 'react';
+import { ClipboardPaste } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Field, Textarea } from '@/components/ui/form';
+import { parseCustomerPaste, type PastedDetails } from '@/lib/customer-paste';
+import { SEGMENT_LABEL } from '@/lib/customer-shared';
+
+export type PasteOutcome = { filled: string[]; kept: string[] };
+
+const list = (items: string[]) => items.join(', ');
+
+/** "Paste details": a forwarded WhatsApp message fills the empty boxes of the form. Read on this device only. */
+export function PasteDetails({
+  onApply,
+  offerGstin,
+  onUseGstin,
+}: {
+  onApply: (details: PastedDetails) => PasteOutcome;
+  /** A GSTIN was read but the chosen customer type does not use one yet. */
+  offerGstin: boolean;
+  onUseGstin: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [result, setResult] = useState<(PasteOutcome & { badGstin: string | null }) | null>(null);
+  const [nothing, setNothing] = useState(false);
+
+  function fill() {
+    const details = parseCustomerPaste(text);
+    const outcome = onApply(details);
+    if (!outcome.filled.length && !outcome.kept.length && !details.badGstin) return setNothing(true);
+    setResult({ ...outcome, badGstin: details.badGstin });
+    setText('');
+    setOpen(false);
+  }
+
+  return (
+    <div className="flex flex-col gap-2.5">
+      {open ? (
+        <>
+          <Field label="Pasted message" hint="Name, firm, mobile, address and GSTIN are picked out." error={nothing ? 'No details found in that text.' : undefined}>
+            <Textarea
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                setNothing(false);
+              }}
+              rows={5}
+              autoFocus
+              spellCheck={false}
+              className="text-base"
+            />
+          </Field>
+          <div className="flex gap-2">
+            <Button onClick={fill} disabled={!text.trim()}>
+              Fill form
+            </Button>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setOpen(false);
+                setText('');
+                setNothing(false);
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </>
+      ) : (
+        <Button
+          variant="outline"
+          className="self-start"
+          onClick={() => {
+            setOpen(true);
+            setResult(null);
+          }}
+        >
+          <ClipboardPaste aria-hidden /> Paste details
+        </Button>
+      )}
+
+      <div role="status" className="flex flex-col gap-1 text-[13px] text-pretty text-ink-2 empty:hidden">
+        {result?.filled.length ? <p>Filled {list(result.filled)}. Check before saving.</p> : null}
+        {result?.kept.length ? <p>Kept what was already typed for {list(result.kept)}.</p> : null}
+        {result?.badGstin ? (
+          <p className="text-danger">
+            <span className="break-all tabular-nums" translate="no">
+              {result.badGstin}
+            </span>{' '}
+            is not a valid GSTIN (check digit). Ask for it again.
+          </p>
+        ) : null}
+      </div>
+      {offerGstin && result ? (
+        <Button variant="outline" className="h-auto min-h-11 self-start py-2 whitespace-normal" onClick={onUseGstin}>
+          Use the GSTIN: set type to {SEGMENT_LABEL.B2B_REGISTERED}
+        </Button>
+      ) : null}
+    </div>
+  );
+}

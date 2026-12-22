@@ -21,7 +21,9 @@ import { GSTIN_RE, MOCK_TEST_GSTINS, type GstVerifyResult } from '@/lib/gst/type
 import { SEGMENT_LABEL, SEGMENT_PRICE_NOTE, SEGMENTS, SESSION_BRAND_LABEL, SESSION_BRANDS, isB2B, PREFILL_MOBILE_KEY, type CustomerMatch, type Segment, type SessionBrand, type VisitChannel, type VisitLock } from '@/lib/customer-shared';
 import { normalizePhone } from '@/lib/validation/employee';
 import { gstinField, onboardingSchema, quickCustomerSchema, requiredMobile } from '@/lib/validation/customer';
+import type { PastedDetails } from '@/lib/customer-paste';
 import { cn } from '@/lib/utils';
+import { PasteDetails, type PasteOutcome } from './paste-details';
 import { createCustomerAndStartVisit, startCustomerSession } from '../actions';
 
 const SEGMENT_NOTE: Record<Segment, string> = {
@@ -75,6 +77,8 @@ export function OnboardingForm({
   const [salesman, setSalesman] = useState(() => (executives.some((x) => x.id === userId) ? userId : ''));
   const [note, setNote] = useState('');
   const [brand, setBrand] = useState<SessionBrand | ''>('');
+  /** A GSTIN read from a pasted message: looked up even before a B2B type is chosen. */
+  const [pastedGstin, setPastedGstin] = useState('');
 
   const [match, setMatch] = useState<CustomerMatch | null>(null);
   const [matchError, setMatchError] = useState<string | null>(null);
@@ -144,6 +148,7 @@ export function OnboardingForm({
     setShipping('');
     setNote('');
     setBrand('');
+    setPastedGstin('');
   }
   const b2b = segment ? isB2B(segment) : false;
 
@@ -161,7 +166,7 @@ export function OnboardingForm({
   // Live returning-visitor lookup: GSTIN first, then mobile (the API applies that order). Debounced; failures are silent.
   const lastKey = useRef('');
   useEffect(() => {
-    const g = gstinVisible && gstinReady ? gstin.trim().toUpperCase() : '';
+    const g = gstinReady && (gstinVisible || gstin === pastedGstin) ? gstin.trim().toUpperCase() : '';
     const m = mobileReady ? normalizePhone(mobile.trim()) : '';
     const key = `${g}|${m}`;
     if (key === '|' || key === lastKey.current) return;
@@ -178,7 +183,7 @@ export function OnboardingForm({
       }
     }, 450);
     return () => clearTimeout(t);
-  }, [gstin, mobile, gstinReady, mobileReady, gstinVisible]);
+  }, [gstin, pastedGstin, mobile, gstinReady, mobileReady, gstinVisible]);
 
   // Live returning-customer detection as staff types Personal Name or Business/Firm Name (min 2 chars, debounced).
   const activeTextQuery =
@@ -220,26 +225,79 @@ export function OnboardingForm({
     };
   }, [activeTextQuery]);
 
-  async function checkGst(refresh = false) {
+  async function checkGst(refresh = false, value = gstin) {
+    const number = value.trim().toUpperCase();
     setGstError(null);
-    if (!gstinReady) return setGstError('GSTIN must be 15 characters (e.g. 32ABCDE1234F1Z5)');
+    if (!GSTIN_RE.test(number)) return setGstError('GSTIN must be 15 characters (e.g. 32ABCDE1234F1Z5)');
     setGstBusy(true);
     try {
-      const res = await fetch('/api/gst/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gstin: gstin.trim().toUpperCase(), refresh }) });
+      const res = await fetch('/api/gst/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gstin: number, refresh }) });
       const body = (await res.json()) as GstVerifyResult;
       if (!body.ok) {
         setGst(null);
         return setGstError(`${body.error} You can still save the visitor.`);
       }
       setGst(body);
-      if (!business.trim() && body.profile.tradeName) setBusiness(body.profile.tradeName);
-      else if (!business.trim() && body.profile.legalName) setBusiness(body.profile.legalName);
-      if (!billing.trim() && body.profile.address) setBilling(body.profile.address);
+      // Functional updates: the boxes may have been filled (typed or pasted) while the check was running.
+      const firm = body.profile.tradeName || body.profile.legalName;
+      if (firm) setBusiness((current) => (current.trim() ? current : firm));
+      const address = body.profile.address;
+      if (address) setBilling((current) => (current.trim() ? current : address));
     } catch {
       setGstError('GST check did not respond. You can still save the visitor.');
     } finally {
       setGstBusy(false);
     }
+  }
+
+  /** Pasted details go into empty boxes only; typed text is never replaced. The customer type is never chosen here. */
+  function applyPaste(d: PastedDetails): PasteOutcome {
+    const outcome: PasteOutcome = { filled: [], kept: [] };
+    const put = (label: string, value: string | null, current: string, set: (v: string) => void) => {
+      if (!value) return;
+      if (current.trim()) {
+        if (current.trim() !== value) outcome.kept.push(label);
+        return;
+      }
+      set(value);
+      outcome.filled.push(label);
+    };
+    put('mobile', d.mobile, mobile, (v) => {
+      setMobile(v);
+      fix('mobile_number');
+    });
+    put('contact name', d.name, fullName, (v) => {
+      setFullName(v);
+      fix('full_name');
+      setTextSource('name');
+    });
+    put('firm name', d.business, business, (v) => {
+      setBusiness(v);
+      setTextSource('business');
+    });
+    if (!quick) {
+      put('WhatsApp number', d.whatsapp, waSame ? '' : whatsapp, (v) => {
+        setWaSame(false);
+        setWhatsapp(v);
+      });
+      put('billing address', d.address, billing, setBilling);
+    }
+    setDismissedQuery(null);
+    put('GSTIN', d.gstin, gstin, (v) => {
+      setGstin(v);
+      setPastedGstin(v);
+      fix('gstin');
+      setGst(null);
+      if (segment === 'ARCHITECT_DESIGNER') setShowGstin(true);
+      if (!quick && !gstOff && (segment === 'B2B_REGISTERED' || segment === 'ARCHITECT_DESIGNER')) void checkGst(false, v);
+    });
+    return outcome;
+  }
+
+  function chooseGstinType() {
+    setSegment('B2B_REGISTERED');
+    fix('segment');
+    if (!gstOff) void checkGst(false, gstin);
   }
 
   function startExisting(id: string) {
@@ -309,6 +367,12 @@ export function OnboardingForm({
       {draft.restored && draftNote ? <DraftRestoredNote onDiscard={discardDraft} onDismiss={() => setDraftNote(false)} /> : null}
 
       <div ref={formRef} className="flex flex-col gap-5 rounded-panel border border-line bg-surface p-5 sm:p-7">
+        <PasteDetails
+          onApply={applyPaste}
+          offerGstin={!quick && !!pastedGstin && gstin === pastedGstin && segment !== 'B2B_REGISTERED' && segment !== 'ARCHITECT_DESIGNER'}
+          onUseGstin={chooseGstinType}
+        />
+
         <fieldset className="flex flex-col gap-2.5">
           <legend className="mb-1 text-[13px] font-semibold text-ink-2">Customer type</legend>
           <div

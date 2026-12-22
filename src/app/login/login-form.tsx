@@ -34,6 +34,7 @@ export function LoginForm({ next }: { next: string }) {
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [scanRejected, setScanRejected] = useState(false); // last scan was not an INDFURN ID card
+  const [cameraDown, setCameraDown] = useState(false); // the way out of the scanner is then named after typing the ID
   const [looking, startLookup] = useTransition();
   const [state, formAction, signingIn] = useActionState<SignInState, FormData>(async (prev, form) => {
     const res = await runSafeAction(() => signIn(prev, form));
@@ -138,9 +139,9 @@ export function LoginForm({ next }: { next: string }) {
     return (
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted">Hold your ID card so the barcode or the QR code is inside the frame.</p>
-        <QrScanner onResult={onScan} mode="id" />
+        <QrScanner onResult={onScan} mode="id" onCameraState={(state) => setCameraDown(state !== 'scanning')} />
         <Button variant="outline" onClick={() => setScanning(false)}>
-          <X /> Cancel scan
+          <X /> {cameraDown ? 'Type the Staff ID instead' : 'Cancel scan'}
         </Button>
       </div>
     );
