@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { resumeHandedVisit } from '@/app/(internal)/customers/actions';
 import { Button } from '@/components/ui/button';
 import type { HandedVisit } from '@/lib/customers';
+import { OFFLINE_ERROR } from '@/lib/net-action';
 
 const ago = (iso: string) => {
   const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));
@@ -24,7 +25,7 @@ export function HandedVisits({ visits }: { visits: HandedVisit[] }) {
     setBusy(visitId);
     setError(null);
     start(async () => {
-      const res = await resumeHandedVisit(visitId).catch(() => ({ ok: false as const, error: 'No connection. Try again.' }));
+      const res = await resumeHandedVisit(visitId).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
       if (!res.ok) return setError(res.error);
       router.push('/catalogue');
     });

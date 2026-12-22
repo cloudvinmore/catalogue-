@@ -20,12 +20,13 @@ import { clearPresentMode, getPresentMode, startPresentMode } from '@/lib/presen
 import type { PresentPrices } from '@/lib/present-shared';
 import { clientIp } from '@/lib/rate-limit';
 import type { ActionResult } from '@/lib/utils';
+import { SIGNED_OUT_ERROR } from '@/lib/auth/messages';
 
 /** Presentation toggle for people with view_mrp: MRP only (customer-safe) or DP + MRP (dealer view, needs view_dp). */
 export async function setPriceMode(mode: PriceMode): Promise<ActionResult> {
   const auth = await authorizePermission('view_mrp');
   if (!auth.ok) return auth;
-  if (mode !== 'mrp' && mode !== 'dealer') return { ok: false, error: 'Unknown price view.' };
+  if (mode !== 'mrp' && mode !== 'dealer') return { ok: false, error: 'This price view could not be found. Refresh the page and try again.' };
   if (mode === 'dealer' && !canAccess(auth.profile, 'view_dp')) return { ok: false, error: 'Dealer price is not available for your account.' };
   const viewer = await getViewer();
   // Dealer price is refused while a customer who is not B2B is in session (retail, architect), whatever the role, and in Present mode.
@@ -33,7 +34,7 @@ export async function setPriceMode(mode: PriceMode): Promise<ActionResult> {
     return { ok: false, error: 'Dealer price is not shown to retail buyers and architects. Their visit is MRP only.' };
   }
   if (viewer?.priceLocked && mode === 'dealer') {
-    return { ok: false, error: viewer.lockReason === 'present' ? 'Exit Present mode to switch to dealer price.' : 'Dealer price is not shown to retail buyers and architects.' };
+    return { ok: false, error: viewer.lockReason === 'present' ? 'End the presentation to view dealer price.' : 'Dealer price is not shown to retail buyers and architects.' };
   }
 
   (await cookies()).set(PRICE_MODE_COOKIE, mode, {
@@ -61,10 +62,10 @@ export async function beginPresenting(brand: BrandView, prices: PresentPrices = 
   const auth = await authorizePermission('view_catalogue');
   if (!auth.ok) return auth;
   const parsed = BeginPresenting.safeParse({ brand, prices });
-  if (!parsed.success) return { ok: false, error: 'Unknown presentation setting.' };
-  if (!canAccess(auth.profile, 'view_mrp') || isShowroomClosed(auth.profile)) return { ok: false, error: 'Present mode is not available for your account.' };
+  if (!parsed.success) return { ok: false, error: 'This presentation setting could not be found. Refresh the page and try again.' };
+  if (!canAccess(auth.profile, 'view_mrp') || isShowroomClosed(auth.profile)) return { ok: false, error: 'Presentations are not available for your account.' };
   const viewer = await getViewer();
-  if (viewer?.present) return { ok: false, error: 'This screen is already presenting. Exit first.' };
+  if (viewer?.present) return { ok: false, error: 'A presentation is already active. End it first.' };
   const pool: BrandView = viewer?.customer ? viewer.customer.brand : parsed.data.brand;
 
   await startPresentMode({ uid: auth.profile.id, brand: pool, prices: parsed.data.prices });
@@ -95,7 +96,7 @@ async function endPresentSession(uid: string, error: string): Promise<ExitPresen
 export async function exitPresentMode(password: string): Promise<ExitPresentResult> {
   const profile = await getSessionProfile();
   if (!profile || !isInternalRole(profile.role)) {
-    return { ok: false, error: 'Your session has ended. Sign in again.', signedOut: true, redirectTo: '/login?expired=1' };
+    return { ok: false, error: SIGNED_OUT_ERROR, signedOut: true, redirectTo: '/login?expired=1' };
   }
   const present = await getPresentMode(profile.id);
   if (!present) {
@@ -104,15 +105,15 @@ export async function exitPresentMode(password: string): Promise<ExitPresentResu
     revalidatePath('/', 'layout');
     return { ok: true };
   }
-  if (present.expired) return endPresentSession(profile.id, 'The presentation time ran out. Sign in to continue.');
+  if (present.expired) return endPresentSession(profile.id, 'The presentation has expired. Please sign in again.');
 
   const typed = z.string().min(1).max(200).safeParse(password);
   if (!typed.success) return { ok: false, error: 'Enter your password.' };
-  if (!profile.employee_code) return { ok: false, error: 'Your account has no employee ID. Ask the owner to reset your password.' };
+  if (!profile.employee_code) return { ok: false, error: 'Your account has no Staff ID. Contact your manager to reset your password.' };
 
   const failures = await presentExitFailures(profile.id);
-  if (failures === null) return { ok: false, error: 'Could not check your password right now. Try again.' };
-  if (failures >= PRESENT_EXIT_MAX_FAILURES) return endPresentSession(profile.id, 'Too many wrong passwords. Sign in to continue.');
+  if (failures === null) return { ok: false, error: 'Unable to check your password. Please try again.' };
+  if (failures >= PRESENT_EXIT_MAX_FAILURES) return endPresentSession(profile.id, 'Too many incorrect passwords. Please sign in again.');
 
   assertPublicEnv();
   const check = createSupabaseClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -126,7 +127,7 @@ export async function exitPresentMode(password: string): Promise<ExitPresentResu
   if (!verified) {
     const used = (await recordPresentExitFailure(profile.id, clientIp(await headers()))) ?? failures + 1;
     const left = PRESENT_EXIT_MAX_FAILURES - used;
-    if (left <= 0) return endPresentSession(profile.id, 'Too many wrong passwords. Sign in to continue.');
+    if (left <= 0) return endPresentSession(profile.id, 'Too many incorrect passwords. Please sign in again.');
     return { ok: false, error: 'Incorrect password', attemptsLeft: left };
   }
 

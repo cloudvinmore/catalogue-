@@ -209,7 +209,7 @@ function ShowcaseOverlay({ payload, onWake }: { payload: ShowcasePayload; onWake
       ref={rootRef}
       role="dialog"
       aria-modal="true"
-      aria-label="Showroom showcase. Tap anywhere to return."
+      aria-label="Showroom slideshow. Tap anywhere to return."
       tabIndex={-1}
       data-showcase
       data-cursor="explore"
@@ -381,7 +381,7 @@ function SlideLayer({ slide, onBroken }: { slide: ShowcaseSlide; onBroken: () =>
           ) : null}
 
           {slide.colours.length ? (
-            <ul aria-label="Finishes" className="flex flex-wrap gap-x-4 gap-y-2 short:hidden">
+            <ul aria-label="Colours" className="flex flex-wrap gap-x-4 gap-y-2 short:hidden">
               {slide.colours.slice(0, 5).map((c) => (
                 <li key={c.name} className="inline-flex items-center gap-2 text-xs font-medium text-ink-2">
                   <span className="size-4 shrink-0 rounded-full ring-1 ring-ink/20" style={{ background: c.hex ?? 'var(--tint)' }} aria-hidden />
@@ -452,7 +452,7 @@ function Ambient({ view }: { view: BrandView }) {
           </span>
         )}
         {tagline ? <p className="font-display text-lg text-ink-2 italic sm:text-xl">{tagline}</p> : null}
-        <span className="mt-1 inline-flex h-11 items-center rounded-full border border-line/70 bg-surface/70 px-5 text-sm font-medium text-ink">Tap anywhere to browse</span>
+        <span className="mt-1 inline-flex h-11 items-center rounded-full border border-line/70 bg-surface/70 px-5 text-sm font-medium text-ink">Tap anywhere to explore</span>
       </div>
     </div>
   );

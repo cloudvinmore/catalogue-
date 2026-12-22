@@ -31,12 +31,12 @@ const CAMERA_KEY = 'indfurn.camera.choice';
 
 const ERROR_COPY: Record<ErrorKind, { title: string; body: string }> = {
   insecure: {
-    title: 'Camera needs a secure page',
-    body: 'Browsers only allow the camera on a secure (https://) address. Open the app from its secure link, or scan from a photo or screenshot.',
+    title: 'Camera unavailable',
+    body: 'Open the app from its secure link, or scan from a photo.',
   },
   denied: {
-    title: 'Camera permission is off',
-    body: 'Tap the lock or settings icon next to the address and set Camera to Allow (installed app: phone Settings, then the browser, then Camera), then tap Retry camera.',
+    title: 'Camera access required',
+    body: 'Allow camera access in your browser settings, then select Retry camera.',
   },
   'no-camera': { title: 'No camera found', body: 'This device has no usable camera. Scan from a photo or screenshot instead.' },
   busy: { title: 'Camera is in use', body: 'Close the other app or browser tab that is using the camera, then tap Retry camera.' },

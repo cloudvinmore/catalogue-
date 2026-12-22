@@ -8,6 +8,7 @@ import { canAccess, canHandleReturnPickup, canManageStaffPhotos, effectivePermis
 import type { SessionProfile, UserRole } from '@/lib/types';
 import { hashDeviceKey } from '@/lib/device/device-key';
 import { deviceLockDevBypass, readDeviceKey } from '@/lib/device/lock';
+import { SIGNED_OUT_ERROR } from '@/lib/auth/messages';
 
 /** `sub` of an access token, unverified. */
 function tokenSubject(token: string): string | null {
@@ -149,14 +150,14 @@ type AuthResult = { ok: true; profile: SessionProfile } | { ok: false; error: st
 /** `requireDealer` for server actions and route handlers. */
 export async function authorizeDealer(): Promise<AuthResult> {
   const profile = await getSessionProfile();
-  if (!profile || !isDealerRole(profile.role)) return { ok: false, error: 'Your session has ended. Sign in again.' };
+  if (!profile || !isDealerRole(profile.role)) return { ok: false, error: SIGNED_OUT_ERROR };
   return { ok: true, profile };
 }
 
 /** `requireStaffPhotos` for server actions and route handlers. */
 export async function authorizeStaffPhotos(): Promise<AuthResult> {
   const profile = await getSessionProfile();
-  if (!profile || !isInternalRole(profile.role)) return { ok: false, error: 'Your session has ended. Sign in again.' };
+  if (!profile || !isInternalRole(profile.role)) return { ok: false, error: SIGNED_OUT_ERROR };
   if (profile.mustChangePassword) return { ok: false, error: CHANGE_FIRST };
   if (!canManageStaffPhotos(profile)) return { ok: false, error: 'ID photos are managed by people with “Product images & banners”.' };
   return { ok: true, profile };
@@ -165,7 +166,7 @@ export async function authorizeStaffPhotos(): Promise<AuthResult> {
 /** For server actions / route handlers: never redirects, returns a typed failure instead. */
 export async function authorize(roles: readonly UserRole[]): Promise<AuthResult> {
   const profile = await getSessionProfile();
-  if (!profile) return { ok: false, error: 'Your session has ended. Sign in again.' };
+  if (!profile) return { ok: false, error: SIGNED_OUT_ERROR };
   if (profile.mustChangePassword) return { ok: false, error: CHANGE_FIRST };
   if (!roles.includes(profile.role)) return { ok: false, error: 'Your role is not allowed to do this.' };
   return { ok: true, profile };
@@ -174,7 +175,7 @@ export async function authorize(roles: readonly UserRole[]): Promise<AuthResult>
 /** Server actions / route handlers: the flag (or any of the flags). Same failure shape as `authorize`. */
 export async function authorizePermission(permission: Permission | readonly Permission[]): Promise<AuthResult> {
   const profile = await getSessionProfile();
-  if (!profile || !isInternalRole(profile.role)) return { ok: false, error: 'Your session has ended. Sign in again.' };
+  if (!profile || !isInternalRole(profile.role)) return { ok: false, error: SIGNED_OUT_ERROR };
   if (profile.mustChangePassword) return { ok: false, error: CHANGE_FIRST };
   if (!canAccess(profile, permission)) return { ok: false, error: 'Your account is not allowed to do this.' };
   return { ok: true, profile };

@@ -11,6 +11,7 @@ import { showFlash } from '@/components/flash';
 import { ErrorNotice } from '@/components/ui/notice';
 import { B2B_QUOTE_REMINDER } from '@/lib/orders-shared';
 import type { GstType } from '@/lib/money';
+import { OFFLINE_ERROR } from '@/lib/net-action';
 import { setPendingSave, useHasPendingSaves } from '@/lib/pending-saves';
 import { cn } from '@/lib/utils';
 
@@ -42,7 +43,7 @@ function useOp(orderId: string) {
     setFailedOp(name);
     const r = await patchOrder(orderId, body);
     setBusy(null);
-    if (!r.ok) return setError(r.error === 'No connection. Try again.' ? 'The connection dropped before the server answered. Reconnect, then check the status above before trying again.' : r.error);
+    if (!r.ok) return setError(r.error === OFFLINE_ERROR ? 'The connection dropped before the server answered. Reconnect, then check the status above before trying again.' : r.error);
     if (DONE[name]) showFlash(DONE[name]);
     if (after) after(r.data);
     else router.refresh();

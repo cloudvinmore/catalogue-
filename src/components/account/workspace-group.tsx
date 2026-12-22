@@ -5,10 +5,10 @@ import type { SessionProfile } from '@/lib/types';
 
 /** One plain line per destination. A page without one (the temporary media tracker) shows its name alone. */
 const NOTE: Record<string, string> = {
-  '/catalogue': 'Browse the products',
-  '/scan': 'Read a product sticker or QR code',
-  '/team': 'Your team’s switches, passwords and ID cards',
-  '/customers': 'Visitors, sessions and follow-ups',
+  '/catalogue': 'View the collection',
+  '/scan': 'Scan a product sticker or QR code',
+  '/team': 'Team permissions, passwords and ID cards',
+  '/customers': 'Customers, visits and follow-ups',
   '/orders': 'Drafts and quotations',
   '/complaints': 'Dealer complaints and their progress',
   '/admin/products': 'Edit products, photos and stock',

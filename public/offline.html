@@ -26,9 +26,9 @@
   <body>
     <main>
       <img src="/icons/icon-192.png" alt="" />
-      <h1>You’re offline</h1>
-      <p>INDFURN needs Wi-Fi or mobile data to open this screen. Products, prices and customers are never stored on the device, so nothing can show until the connection is back.</p>
-      <p class="hint">Check the Wi-Fi, then tap Try again. Anything you already saved is safe on the server.</p>
+      <h1>You are offline</h1>
+      <p>A network connection is required to open this page.</p>
+      <p class="hint">Your saved work is secure. Reconnect, then try again.</p>
       <button type="button" id="retry">Try again</button>
       <p class="status" id="status" role="status"></p>
     </main>
@@ -39,7 +39,7 @@
         b.disabled = true; st.textContent = 'Checking connection…';
         fetch('/manifest.webmanifest?ping=' + Date.now(), { method: 'HEAD', cache: 'no-store' })
           .then(function (r) { if (r.ok) location.reload(); else throw 0; })
-          .catch(function () { b.disabled = false; st.textContent = 'Still offline. Check the Wi-Fi and try again.'; });
+          .catch(function () { b.disabled = false; st.textContent = 'Connection unavailable. Check your network and try again.'; });
       }
       b.addEventListener('click', go);
       addEventListener('online', function () { location.reload(); });

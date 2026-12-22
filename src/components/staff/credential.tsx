@@ -196,7 +196,7 @@ export function Credential({
       <div className="relative z-[1] flex flex-1 flex-col justify-between gap-4 py-4 pr-4 pl-[calc(0.625rem+1rem)]">
         <div className="flex flex-col gap-3.5">
           <div className="flex items-baseline justify-between gap-3 border-b border-dotted border-ink/40 pb-2">
-            <p className="micro text-ink-2">Service &amp; info</p>
+            <p className="micro text-ink-2">Service details</p>
             <p translate="no" className="text-[12px] leading-none font-semibold tracking-[0.02em] text-ink tabular-nums">
               ID: {code}
             </p>
@@ -245,7 +245,7 @@ export function Credential({
                   className="press-sm flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-danger px-3 text-[12px] font-semibold text-on-scrim shadow-contact transition-colors hover:bg-danger/90"
                 >
                   <Phone className="size-3.5 shrink-0" aria-hidden />
-                  <span className="truncate tabular-nums">Emergency Call · {formatDialNumber(emergencyDigits)}</span>
+                  <span className="truncate tabular-nums">Emergency call · {formatDialNumber(emergencyDigits)}</span>
                 </a>
               ) : null}
             </section>
@@ -262,7 +262,7 @@ export function Credential({
               className="press-sm mx-auto inline-flex max-w-full min-h-11 items-center justify-center gap-1.5 rounded-full border border-line-strong/75 bg-surface/85 px-3.5 text-xs font-semibold text-ink shadow-contact hover:bg-tint/60"
             >
               <Phone className="size-3.5 shrink-0 text-muted" aria-hidden />
-              <span className="truncate tabular-nums">Office Desk · {formatDialNumber(deskDigits)}</span>
+              <span className="truncate tabular-nums">Office desk · {formatDialNumber(deskDigits)}</span>
             </a>
           ) : null}
         </div>

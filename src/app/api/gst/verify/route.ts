@@ -5,6 +5,7 @@ import { getGstProfile, GstProviderError } from '@/lib/gst/adapter';
 import { gstinField } from '@/lib/validation/customer';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 import type { GstVerifyResult } from '@/lib/gst/types';
+import { authErrorStatus } from '@/lib/auth/messages';
 
 const noStore = { 'Cache-Control': 'no-store' };
 const Body = z.object({ gstin: gstinField, refresh: z.boolean().optional() });
@@ -16,7 +17,7 @@ const reply = (body: GstVerifyResult, status = 200) => NextResponse.json(body, {
  */
 export async function POST(req: Request) {
   const auth = await authorizePermission('manage_customers');
-  if (!auth.ok) return reply({ ok: false, error: auth.error }, auth.error.includes('session') ? 401 : 403);
+  if (!auth.ok) return reply({ ok: false, error: auth.error }, authErrorStatus(auth.error));
 
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return reply({ ok: false, error: parsed.error.issues[0]?.message ?? 'Enter a valid GSTIN.' }, 400);

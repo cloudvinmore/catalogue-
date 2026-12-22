@@ -431,3 +431,63 @@ Staff `/products/[id]`, `/p/[sku]` and dealer `/dealer/products/[id]`, `/dealer/
 ## Wishlist heart and demand screen (2026-12-22, Batch 9)
 - **Heart**: card = a 32px glass circle in a 44px button at the photo's top right, a sibling of the tile link; product page = a 48px outline button in the action row, before `⋯`. Saved = filled, `text-primary`; `aria-pressed`. It is the only control on a tile photo and stays on out-of-stock designs.
 - **`/demand`**: "Most wanted" tiles (scrolling on phones, four across from `lg`) with an "N dealers saved" badge, then "Recently saved" rows with a dealer select and one product search. No money anywhere on it.
+
+## Words and voice (copy upgrade, 2026-12-22)
+
+One calm, formal voice and one term per concept. British Indian English, sentence case, no exclamation marks, "please" once per message at most, never a delivery time. Source and batch status: `docs/COPY_UPGRADE_PLAN.md`.
+
+- **Staff screens**: short label, exact verb, no small talk.
+- **Partner screens**: courteous, complete sentences, never an internal word (office, draft, admin, dispatch).
+- **Customer messages and PDFs**: "Dear {name}," one clear purpose, "Warm regards, INDFURN".
+
+### Glossary
+
+| Concept | Term | Note |
+|---|---|---|
+| Attending a customer | **Visit** (Start visit, Close visit) · **Current customer** | Internal.  |
+| Being signed in | **Signed out** / "Please sign in again." | All |
+| Price document | **Quotation** | All. Verb: Create quotation |
+| Unfinished quotation | **Draft** | Internal only; never on a PDF or in a message |
+| Formal invoice | **Proforma invoice (PI)** | In full on documents; PI in tight labels |
+| Person buying | **Customer** | "Visitor" only for expo leads and ID card scans. "Retail buyer" stays as a customer type |
+| Trade firm | **Dealer** inside INDFURN, **Partner** outside | "Dealer with / without GST" stays as a customer type |
+| Dealer's login code | **Partner ID** | All |
+| Extra dealer logins | **Team logins** | The legal agreement uses "team login" |
+| Sales contact | **Salesperson** | The Excel export heading "Assigned salesman" is unchanged |
+| INDFURN employee | **Staff** · **Staff ID** | "Employee" only on the public ID card |
+| `ops_staff` role | **Operations** | "Team" then means only a manager's or a dealer's team, and the staff app's installed name, INDFURN Team |
+| Media people | **Graphics team** (the queue) · **Digital Marketing** (the role) | Internal |
+| People who approve | **Management** inside, **INDFURN** outside |  |
+| Dealer problem | **Complaint** · **Ticket # {no}** only for its number | All |
+| Unit of Operations work | **Task** | Internal |
+| Catalogue entry | **Product** | "Piece" stays in lookbook and shortlist copy |
+| Colourway | **Colour** | "Shade" only in the made-to-order library; "Finish / upholstery" stays as a specification |
+| Outer packing | **Carton** | Matches Pieces per carton |
+| Loose-quantity charge | **Loose-piece charge** | Staff and quotation only, never on dealer screens |
+| Messages from the app | **Notifications** | All |
+| Showing a customer the screen | **Presentation** (button stays **Present**) | Internal |
+| Moving display | **Showroom slideshow** | Internal and showroom |
+| Biometric sign-in | **Face ID & fingerprint** | All |
+| Person's phone or tablet | **Registered device** · "Last used {date}" | All |
+| Screenshot tracing | **Reference code** · **Trace reference code** | Internal. The printed "Ref ·" mark is unchanged |
+| Product not on sale | **Hidden** · **Restore** | Internal |
+| Product goes on sale | **Published** · button **Publish** | Internal |
+
+### Repeated messages
+
+| Case | Wording |
+|---|---|
+| An action failed | Unable to {do it}. Please try again. |
+| A save or send failed | Unable to save changes. Check your connection and try again. |
+| Offline | `OFFLINE_ERROR` (`lib/net-action.ts`), never retyped |
+| Signed out | `SIGNED_OUT_ERROR` (`lib/auth/messages.ts`); API routes pick 401 or 403 with `authErrorStatus()` |
+| A record is missing | This {thing} could not be found. Refresh the page and try again. |
+| A bad request | Unable to process this request. Please try again. |
+| Form errors | Review the highlighted fields. |
+| Rate limits | Too many attempts. Please wait a minute. |
+| Empty search or filter | No results match. Clear a filter or the search. |
+| Choosing | Select, never Pick or Tick |
+| A second tap to confirm | Confirm {action}, never "Tap again" |
+| Who can help | Contact your manager to… (the owner only where nobody else can act) |
+| Dismiss button | Close, not Done |
+| Symbols | No ✓, → or ⚠ in text; use the icon set |

@@ -54,7 +54,7 @@ export function ChangePasswordForm({ username }: { username: string }) {
           className="h-12 text-base"
         />
       </Field>
-      <Field label="New password again" error={fieldErrors.confirm || serverError || undefined}>
+      <Field label="Confirm new password" error={fieldErrors.confirm || serverError || undefined}>
         <PasswordInput
           name="confirm"
           revealed={show}

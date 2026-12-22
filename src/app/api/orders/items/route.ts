@@ -3,6 +3,7 @@ import { getViewer } from '@/lib/catalogue';
 import { addItemToDraft } from '@/lib/orders';
 import { addItemSchema } from '@/lib/validation/order';
 import { lostVisitMessage } from '@/lib/visit-lock';
+import { SIGNED_OUT_ERROR } from '@/lib/auth/messages';
 
 /**
  * Add (or update) one product colour in the ACTIVE customer's open draft.
@@ -16,7 +17,7 @@ export async function POST(req: Request) {
   if (!g.ok) return g.res;
   const parsed = addItemSchema.safeParse(body);
   if (!parsed.success) return json({ ok: false, error: 'Check the quantity and discount.' }, 400);
-  if (!viewer) return json({ ok: false, error: 'Your session has ended. Sign in again.' }, 401);
+  if (!viewer) return json({ ok: false, error: SIGNED_OUT_ERROR }, 401);
   if (viewer.present) return json({ ok: false, error: 'Stop presenting before adding to a quote.' }, 403);
   // This device's visit was handed over or taken meanwhile: name who has the customer (the database refuses the write either way).
   if (!viewer.customer) {

@@ -104,11 +104,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <div className="flex min-w-0 flex-1 items-start gap-2.5">
         <ShieldAlert className="mt-0.5 size-[18px] shrink-0 text-gold-ink" aria-hidden />
         <div className="min-w-0 text-sm">
-          <p className="font-semibold text-ink">{missing ? `“${missing}” is switched off for your account` : 'That page is not part of your account'}</p>
+          <p className="font-semibold text-ink">{missing ? `“${missing}” is not enabled for your account` : 'This page is not available to your account'}</p>
           <p className="mt-0.5 text-[13px] text-ink-2">
-            {missing
-              ? `Your manager or the owner chooses which features each person can use. Ask them to switch on “${missing}” if you need it.`
-              : 'It belongs to another team. Ask your manager if you need it.'}
+            Contact your manager if you require access.
           </p>
         </div>
       </div>
@@ -149,7 +147,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       ...tools.filter((a) => can(profile, a.cap)),
       // A manager without MRP still runs dealers.
       ...(can(profile, dealers.cap) ? [dealers] : []),
-      ...(browse && can(profile, 'showroom') ? [{ href: '/kiosk', label: 'Showroom Kiosk', icon: MonitorPlay, cap: 'showroom' as const }] : []),
+      ...(browse && can(profile, 'showroom') ? [{ href: '/kiosk', label: 'Showroom slideshow', icon: MonitorPlay, cap: 'showroom' as const }] : []),
     ]);
 
     return (
@@ -206,7 +204,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </section>
         ) : null}
 
-        {!browse && !cards.length ? <p className="text-muted">Nothing is switched on for your account yet. Ask your manager.</p> : null}
+        {!browse && !cards.length ? <p className="text-muted">No features are enabled for your account. Contact your manager.</p> : null}
       </div>
     );
   }
@@ -296,7 +294,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       {graphics ? <GraphicsCards waiting={waiting.total} /> : null}
 
-      {!browse && !hasToday && !hasActions ? <p className="text-muted">Nothing is switched on for your account yet. Ask your manager.</p> : null}
+      {!browse && !hasToday && !hasActions ? <p className="text-muted">No features are enabled for your account. Contact your manager.</p> : null}
     </div>
   );
 }

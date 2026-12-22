@@ -11,10 +11,10 @@ const noStore = { 'Cache-Control': 'no-store' };
 /** Step 1 of "Enable Face ID / fingerprint on this device". Needs a signed-in session. */
 export async function POST(req: Request) {
   const profile = await getSessionProfile();
-  if (!profile || !isInternalRole(profile.role)) return NextResponse.json({ error: 'Sign in first.' }, { status: 401, headers: noStore });
+  if (!profile || !isInternalRole(profile.role)) return NextResponse.json({ error: 'Please sign in first.' }, { status: 401, headers: noStore });
   if (profile.mustChangePassword) return NextResponse.json({ error: 'Set a new password first.' }, { status: 403, headers: noStore });
   if (!rateLimit(`pk-reg:${clientIp(req.headers)}:${profile.id}`, 15, 10 * 60_000).ok) {
-    return NextResponse.json({ error: 'Too many attempts. Wait a few minutes.' }, { status: 429, headers: noStore });
+    return NextResponse.json({ error: 'Too many attempts. Please wait a few minutes.' }, { status: 429, headers: noStore });
   }
 
   let rp: { rpID: string; origin: string };

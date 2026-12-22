@@ -46,7 +46,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div className="door-in rounded-gallery border border-line/70 bg-surface p-6 shadow-float sm:p-7" style={{ '--d': '200ms' } as React.CSSProperties}>
           {pair === '1' ? <PairTablet /> : <LoginForm next={next ? safeNextPath(next, '') : ''} />}
         </div>
-        <p className="mt-4 text-center text-xs text-muted">Forgot password? Ask your manager or admin to reset it.</p>
+        <p className="mt-4 text-center text-xs text-muted">Forgotten your password? Contact your manager.</p>
         <p className="mt-1.5 text-center text-xs text-pretty text-muted">{IOS_INSTALL_NOTE}</p>
       </div>
       <div className="relative flex flex-col items-center gap-4 px-6 pb-8">
@@ -61,9 +61,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </Link>
         )}
         <p className="text-center text-xs text-muted">
-          For INDFURN staff only. Dealers sign in at the{' '}
+          For INDFURN staff only. Partners may use the{' '}
           <Link href="/dealer/login" className="underline underline-offset-4 hover:text-ink">
-            dealer portal
+            partner sign-in
           </Link>
           .
         </p>

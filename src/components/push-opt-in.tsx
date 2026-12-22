@@ -71,7 +71,7 @@ export function PushOptIn({ userId, note, className }: { userId: string; note: s
       setPushChosenOff(userId, false);
       setState('hidden');
     } catch {
-      setError('Could not turn alerts on. Check the connection and try again.');
+      setError('Unable to enable notifications. Check your connection and try again.');
     } finally {
       setBusy(false);
     }
@@ -92,10 +92,10 @@ export function PushOptIn({ userId, note, className }: { userId: string; note: s
     <section aria-labelledby="push-h" className={cn('flex flex-col gap-3 rounded-card border border-line-strong bg-surface p-4 shadow-contact sm:flex-row sm:items-center sm:justify-between', className)}>
       <div className="min-w-0">
         <h2 id="push-h" className="text-sm font-bold text-ink">
-          {ios ? 'Get instant alerts on this iPhone' : 'Turn on instant alerts'}
+          {ios ? 'Enable notifications on this iPhone' : 'Enable notifications'}
         </h2>
         <p className="mt-0.5 text-[13px] text-pretty text-muted">
-          {ios ? 'In Safari tap Share, then Add to Home Screen. Open INDFURN from there and turn alerts on.' : note}
+          {ios ? 'In Safari, tap Share, then Add to Home Screen. Open INDFURN from there to enable notifications.' : note}
         </p>
         {error ? (
           <p role="alert" className="mt-1 text-[13px] text-danger">
@@ -106,11 +106,11 @@ export function PushOptIn({ userId, note, className }: { userId: string; note: s
       <div className="flex shrink-0 flex-wrap gap-2">
         {ios ? null : (
           <Button onClick={() => void turnOn()} disabled={busy}>
-            {busy ? 'Turning on…' : 'Turn on alerts'}
+            {busy ? 'Enabling…' : 'Enable'}
           </Button>
         )}
         <Button variant="ghost" onClick={dismiss} disabled={busy}>
-          Not now
+          Later
         </Button>
       </div>
     </section>

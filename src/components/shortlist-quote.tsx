@@ -23,7 +23,7 @@ import { cn } from '@/lib/utils';
 type Found = { id: string; name: string; business: string | null; mobile: string; segment: Segment; lock: VisitLock | null; brand?: string };
 
 /**
- * "Make quotation": with a customer in session, one tap; otherwise pick the customer (or add them in four fields) first.
+ * "Create quotation": with a customer in session, one tap; otherwise pick the customer (or add them in four fields) first.
  * Only product and colour ids go to the server: it picks the price from the customer's own record.
  */
 export function MakeQuotation({ items, customerName, compact = false }: { items: ShortlistItem[]; customerName: string | null; compact?: boolean }) {
@@ -47,9 +47,9 @@ export function MakeQuotation({ items, customerName, compact = false }: { items:
       const { added, already, skipped, redirect } = res.data;
       showFlash(
         [
-          added ? `Added ${added} to the quote.` : '',
-          already ? `${already} already on it.` : '',
-          skipped ? `${skipped} could not be ordered today (out of stock or no longer listed).` : '',
+          added ? `${added} added to the quotation.` : '',
+          already ? `${already} already included.` : '',
+          skipped ? `${skipped} unavailable.` : '',
         ]
           .filter(Boolean)
           .join(' '),
@@ -59,7 +59,7 @@ export function MakeQuotation({ items, customerName, compact = false }: { items:
     });
   }
 
-  const label = pending ? 'Making quote…' : compact ? 'Make quotation' : customerName ? `Make quotation for ${customerName}` : 'Make quotation';
+  const label = pending ? 'Creating quotation…' : compact ? 'Create quotation' : customerName ? `Create quotation for ${customerName}` : 'Create quotation';
 
   return (
     <>
@@ -84,8 +84,8 @@ export function MakeQuotation({ items, customerName, compact = false }: { items:
           setAdding(false);
         }}
         busy={pending}
-        title="Who is the quote for?"
-        note={`${items.length} ${items.length === 1 ? 'piece' : 'pieces'}, one of each. Change quantities on the draft.`}
+        title="Select customer"
+        note={`${items.length} ${items.length === 1 ? 'piece' : 'pieces'}, quantity 1 each. Adjust quantities in the draft.`}
         footer={adding ? footer.slot : undefined}
       >
         <CustomerPick pending={pending} onPick={quote} error={error} adding={adding} setAdding={setAdding} footerEl={footer.el} />
@@ -140,7 +140,7 @@ function CustomerPick({ pending, onPick, error, adding, setAdding, footerEl }: {
     <div className="flex flex-col gap-3">
       <Input type="search" autoComplete="off" spellCheck={false} enterKeyHint="search" aria-label="Customer name, mobile or GSTIN" placeholder="Customer name, mobile or GSTIN" value={query} onChange={(e) => setQuery(e.target.value)} className="h-12 text-base" />
       {error ? <Alert tone="error">{error}</Alert> : null}
-      {searchError ? <Alert tone="error">The search did not reach the server. Check the Wi-Fi and type again.</Alert> : null}
+      {searchError ? <Alert tone="error">Search is unavailable. Check your connection.</Alert> : null}
       <div aria-live="polite">
         {results.length ? (
           <ul className="flex flex-col gap-2">
@@ -237,7 +237,7 @@ function QuickAdd({ mobile, pending, onPick, onBack, error, footerEl }: { mobile
       {problem ? <Alert tone="error">{problem.message}</Alert> : error ? <Alert tone="error">{error}</Alert> : null}
       {problem?.existingId ? (
         <Button type="button" variant="outline" disabled={busy} onClick={() => onPick(problem.existingId)}>
-          Make the quote for that customer
+          Use this customer
         </Button>
       ) : null}
       {footerEl
@@ -248,7 +248,7 @@ function QuickAdd({ mobile, pending, onPick, onBack, error, footerEl }: { mobile
               </Button>
               <Button type="submit" form={formId} disabled={busy}>
                 {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
-                Save and make quotation
+                Save and create
               </Button>
             </DialogActions>,
             footerEl,

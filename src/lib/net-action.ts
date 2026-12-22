@@ -1,7 +1,7 @@
 import { unstable_rethrow } from 'next/navigation';
 
-export const OFFLINE_ERROR = 'No connection. Check your signal and try again.';
-const FAILED_ERROR = 'That did not go through. Check your signal and try again.';
+export const OFFLINE_ERROR = 'No internet connection. Check your network and try again.';
+const FAILED_ERROR = 'Unable to complete this action. Check your connection and try again.';
 
 export type SafeFailure = { ok: false; error: string };
 

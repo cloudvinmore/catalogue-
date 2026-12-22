@@ -63,7 +63,7 @@ export function PresentDialog({ open, onClose, canPresent, pool: remembered, poo
       window.location.replace('/catalogue');
     } catch {
       setBusy(false);
-      showFlash('Could not start Present mode. Check the connection and try again.');
+      showFlash('Unable to start the presentation. Check your connection and try again.');
     }
   }
 
@@ -71,7 +71,7 @@ export function PresentDialog({ open, onClose, canPresent, pool: remembered, poo
     <FloatingDialog
       open={open}
       onClose={close}
-      title={confirm ? `Lock Present mode to ${PRESENT_POOL_LABEL[pool]}?` : 'Present'}
+      title={confirm ? `Start presentation: ${PRESENT_POOL_LABEL[pool]}` : 'Present'}
       size="sm"
       busy={busy}
       focusSelector={null}
@@ -83,14 +83,14 @@ export function PresentDialog({ open, onClose, canPresent, pool: remembered, poo
             </Button>
             <Button onClick={() => void start(confirm)} disabled={busy}>
               {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Presentation aria-hidden />}
-              Start presenting
+              Start presentation
             </Button>
           </DialogActions>
         ) : undefined
       }
     >
       {confirm ? (
-        <p className="text-sm text-pretty text-ink-2">The screen shows only this catalogue {confirm === 'mrp' ? 'with MRP' : 'without prices'}. Leaving needs your password.</p>
+        <p className="text-sm text-pretty text-ink-2">Only this catalogue is shown, {confirm === 'mrp' ? 'with MRP' : 'without prices'}. Your password is required to exit.</p>
       ) : (
         <Choices canPresent={canPresent} onPick={setConfirm} />
       )}
@@ -105,8 +105,8 @@ function Choices({ canPresent, onPick }: { canPresent: boolean; onPick: (prices:
     <SettingsGroup>
       {canPresent ? (
         <>
-          <SettingsRow icon={<Presentation />} label="With MRP" value="The customer sees products and their MRP." onClick={() => onPick('mrp')} />
-          <SettingsRow icon={<EyeOff />} label="Without prices" value="The customer sees products and no prices at all." onClick={() => onPick('none')} />
+          <SettingsRow icon={<Presentation />} label="With MRP" value="Products are shown with MRP." onClick={() => onPick('mrp')} />
+          <SettingsRow icon={<EyeOff />} label="Without prices" value="Products are shown without prices." onClick={() => onPick('none')} />
         </>
       ) : null}
       <Link
@@ -122,8 +122,8 @@ function Choices({ canPresent, onPick }: { canPresent: boolean; onPick: (prices:
       >
         <MonitorPlay className="size-6 shrink-0 p-0.5 text-ink-2" strokeWidth={1.5} aria-hidden />
         <span className="min-w-0 flex-1">
-          <span className="block text-[15px] leading-snug font-medium text-ink">Slideshow</span>
-          <span className="mt-0.5 block text-[13px] leading-snug text-muted">New products play one after another, full screen.</span>
+          <span className="block text-[15px] leading-snug font-medium text-ink">Showroom slideshow</span>
+          <span className="mt-0.5 block text-[13px] leading-snug text-muted">New arrivals, presented full screen.</span>
         </span>
       </Link>
       <button
@@ -137,8 +137,8 @@ function Choices({ canPresent, onPick }: { canPresent: boolean; onPick: (prices:
         className="flex min-h-14 w-full items-center gap-3.5 px-4 py-3 text-left transition-colors hover:bg-tint/55 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
       >
         <span className="min-w-0 flex-1 pl-[2.375rem]">
-          <span className="block text-[15px] leading-snug font-medium text-ink">Auto-slideshow after 5 minutes</span>
-          <span className="mt-0.5 block text-[13px] leading-snug text-muted">Starts when this device is left idle.</span>
+          <span className="block text-[15px] leading-snug font-medium text-ink">Start automatically after 5 minutes</span>
+          <span className="mt-0.5 block text-[13px] leading-snug text-muted">Begins when this device is inactive.</span>
         </span>
         <span aria-hidden className={cn('flex h-6 w-10 shrink-0 items-center rounded-full p-0.5 transition-colors', auto ? 'bg-primary' : 'bg-line-strong')}>
           <span className={cn('size-5 rounded-full bg-surface shadow-sm transition-transform motion-reduce:transition-none', auto && 'translate-x-4')} />

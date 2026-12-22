@@ -5,6 +5,7 @@ import { authorizePermission } from '@/lib/auth/session';
 import { getCatalogueListing, getViewer, listCatalogue } from '@/lib/catalogue';
 import { CATALOGUE_LETTERS, CATALOGUE_SORTS, type CatalogueCard } from '@/lib/catalogue-shared';
 import { CATALOGUE_PAGE, type NextBatch } from '@/lib/load-more';
+import { SIGNED_OUT_ERROR } from '@/lib/auth/messages';
 
 // Filters and a position only. Anything else a client sends (brand lock, segment, price flags) is dropped here.
 const input = z.object({
@@ -27,10 +28,10 @@ export async function loadMoreCatalogueProducts(raw: z.input<typeof input>): Pro
   const auth = await authorizePermission('view_catalogue');
   if (!auth.ok) return auth;
   const parsed = input.safeParse(raw);
-  if (!parsed.success) return { ok: false, error: 'Could not load more products. Reload the page.' };
+  if (!parsed.success) return { ok: false, error: 'Unable to load more products. Please reload the page.' };
   const { offset, limit, brandParam, q, category, sort, letter, colour, stock } = parsed.data;
   const viewer = await getViewer();
-  if (!viewer) return { ok: false, error: 'Your session has ended. Sign in again.' };
+  if (!viewer) return { ok: false, error: SIGNED_OUT_ERROR };
 
   // The order is cut to what this viewer may use again here (a price order needs a price on this request).
   const listing = await getCatalogueListing(viewer, { brand: brandParam, q, category, sort, letter, colour, stock });

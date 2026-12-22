@@ -2,7 +2,7 @@
 
 **Status: approved by the owner on 2026-12-22.** Run one batch per session, in order, and tick it here when it is finished and checked.
 
-- [ ] **Batch A**: showroom, navigation, catalogue, product, sign-in, public staff ID card
+- [x] **Batch A**: showroom, navigation, catalogue, product, sign-in, public staff ID card
 - [ ] **Batch B**: customers, quotations, PDFs, WhatsApp, partner portal
 - [ ] **Batch C**: complaints, Operations, admin, notifications, system states, installed app names
 
@@ -531,7 +531,7 @@ Three batches, **no SQL, no new dependency, no route change**. Each is separatel
 
 **Before Batch A:** `onboarding-form.tsx`, `pickup-scanner.tsx`, `login-form.tsx` and `qr-scanner.tsx` hold your uncommitted scanner and paste-details work. That should be committed first so the copy change stays a clean, separate diff.
 
-### [ ] Batch A: showroom, navigation, catalogue, product, sign-in, public ID card
+### [x] Batch A: showroom, navigation, catalogue, product, sign-in, public ID card
 Sections 5.1, 5.2 (staff side), 5.3, 6.3, Rule 8 (after code step C1) and Rules 1 to 7, 10 to 16 on those files.
 - **Code step A1, made-to-order note.** `ExtrasActions` in `components/product-extras.tsx` gets a required boolean `priced` and passes it to `MadeToOrder`, which picks one of the two texts in section 5.3. Staff page (`components/product-page.tsx:104`): `priced={payloadAccess(viewer) !== 'none'}`, which already covers Operations, Digital Marketing without MRP and Present without prices. Partner page (`components/dealer/product-view.tsx:68`): `priced={viewer.showPrices}`, which already covers Hide prices. Pass the boolean only, never a price. Confirm `payloadAccess` returns `'none'` in each of those staff cases.
 - **Code step C1 (needed first).** Eight API files decide between "signed out" (401) and "not allowed" (403) by checking whether the message contains the word "session" (`lib/api-utils.ts` and the voucher, customers lookup / search, lookbook-pdf, gst verify, pending counts and search routes). A 401 is also what makes the app keep an unfinished form. Add `SIGNED_OUT_ERROR` and `authErrorStatus()` in a small client-safe `lib/auth/messages.ts`, use them in those eight files and in `lib/auth/session.ts`, then change the sentence.

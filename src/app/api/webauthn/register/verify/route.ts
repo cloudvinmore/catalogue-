@@ -22,10 +22,10 @@ export async function POST(req: Request) {
   const profile = await getSessionProfile();
   if (!profile || !isInternalRole(profile.role)) return fail('Sign in first.', 401);
   if (profile.mustChangePassword) return fail('Set a new password first.', 403);
-  if (!rateLimit(`pk-regv:${clientIp(req.headers)}:${profile.id}`, 15, 10 * 60_000).ok) return fail('Too many attempts. Wait a few minutes.', 429);
+  if (!rateLimit(`pk-regv:${clientIp(req.headers)}:${profile.id}`, 15, 10 * 60_000).ok) return fail('Too many attempts. Please wait a few minutes.', 429);
 
   const parsed = Body.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return fail('Invalid request.');
+  if (!parsed.success) return fail('Unable to process this request. Please try again.');
   const { challengeId, response, deviceName } = parsed.data;
 
   let rp: { rpID: string; origin: string };
@@ -38,7 +38,7 @@ export async function POST(req: Request) {
 
   const challenge = await consumeChallenge(challengeId, 'register');
   if (!challenge || challenge.user_id !== profile.id || challenge.rp_id !== rp.rpID || challenge.origin !== rp.origin) {
-    return fail('That request expired. Try again.');
+    return fail('This request has expired. Please try again.');
   }
 
   let verified;
@@ -51,9 +51,9 @@ export async function POST(req: Request) {
       requireUserVerification: true,
     });
   } catch {
-    return fail('Could not verify this device. Try again.');
+    return fail('Unable to verify this device. Please try again.');
   }
-  if (!verified.verified || !verified.registrationInfo) return fail('Could not verify this device. Try again.');
+  if (!verified.verified || !verified.registrationInfo) return fail('Unable to verify this device. Please try again.');
 
   const { credential } = verified.registrationInfo;
   if (await passkeyByCredential(credential.id)) return fail('This device is already registered.');
@@ -66,6 +66,6 @@ export async function POST(req: Request) {
     transports: credential.transports ?? response.response.transports ?? [],
     device_name: deviceName || null,
   });
-  if (error) return fail('Could not save this device.', 500);
+  if (error) return fail('Unable to save this device. Please try again.', 500);
   return NextResponse.json({ ok: true }, { headers: noStore });
 }

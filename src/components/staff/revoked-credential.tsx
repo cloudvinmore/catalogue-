@@ -24,7 +24,7 @@ export function RevokedNotice({ entity }: { entity: Entity }) {
       <div className="min-w-0">
         <h1 className="text-[17px] leading-tight font-bold tracking-[0.05em] text-on-scrim uppercase">Not an active employee</h1>
         <p className="mt-1.5 text-[14px] leading-snug text-pretty text-on-scrim">
-          This credential is inactive or revoked. Do not transact on behalf of <span translate="no">{entity.masthead}</span>.
+          This card is no longer valid. The holder does not represent <span translate="no">{entity.masthead}</span>.
         </p>
       </div>
     </section>

@@ -4,7 +4,7 @@ import { getViewer, lockedBrandView } from '@/lib/catalogue';
 import { getKioskSlides } from '@/lib/kiosk';
 import { KioskPlayer } from './kiosk-player';
 
-export const metadata: Metadata = { title: 'Showroom Kiosk' };
+export const metadata: Metadata = { title: 'Showroom slideshow' };
 export const dynamic = 'force-dynamic';
 
 /**

@@ -18,11 +18,11 @@ import type { ActionResult } from '@/lib/utils';
 export async function removePasskey(id: string): Promise<{ ok: boolean; error?: string }> {
   const auth = await authorize(INTERNAL_ROLES);
   if (!auth.ok) return auth;
-  if (!z.string().uuid().safeParse(id).success) return { ok: false, error: 'Unknown device.' };
+  if (!z.string().uuid().safeParse(id).success) return { ok: false, error: 'This device could not be found. Refresh the page and try again.' };
   const supabase = await createClient();
   const { error, count } = await supabase.from('user_passkeys').delete({ count: 'exact' }).eq('id', id);
-  if (error) return { ok: false, error: 'Could not remove that device.' };
-  if (!count) return { ok: false, error: 'That device is already gone.' };
+  if (error) return { ok: false, error: 'Unable to remove that device. Please try again.' };
+  if (!count) return { ok: false, error: 'This device has already been removed.' };
   revalidatePath('/account');
   return { ok: true };
 }
@@ -41,12 +41,12 @@ export async function updateOwnCard(input: unknown): Promise<ActionResult> {
   const auth = await authorize(INTERNAL_ROLES);
   if (!auth.ok) return auth;
   const parsed = ownCardSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'That change is not valid.' };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Unable to process this request. Please try again.' };
   const { phone } = parsed.data;
   const supabase = await createClient();
   const change = { ...parsed.data, ...(phone === undefined ? {} : { phone: phone || null }) };
   const { error } = await supabase.rpc('update_own_card', { p_change: change });
-  if (error) return { ok: false, error: 'Your details were not saved.' };
+  if (error) return { ok: false, error: 'Unable to save changes. Check your connection and try again.' };
   // Phone and the card choice show on /account and the person's public card only; nothing in the shell (name, photo, badges) moved.
   revalidatePath('/account');
   return { ok: true };
@@ -63,18 +63,18 @@ export async function changeOwnPassword(_prev: OwnPasswordState, formData: FormD
   const auth = await authorize(INTERNAL_ROLES);
   if (!auth.ok) return { error: auth.error };
   const code = auth.profile.employee_code;
-  if (!code) return { error: 'Your account has no employee ID. Ask the owner to reset your password.' };
+  if (!code) return { error: 'Your account has no Staff ID. Contact your manager to reset your password.' };
   const current = z.string().min(1).max(200).safeParse(formData.get('current') ?? '');
   if (!current.success) return { error: 'Enter your current password.' };
   const parsed = newPasswordSchema.safeParse({ password: formData.get('password') ?? '', confirm: formData.get('confirm') ?? '' });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Check both fields.' };
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Review the highlighted fields.' };
   if (parsed.data.password === current.data) return { error: 'Choose a password different from the current one.' };
 
   const ip = clientIp(await headers());
-  if (!rateLimit(`own-password:${auth.profile.id}:${ip}`, 5, 15 * 60_000).ok) return { error: 'Too many attempts. Try again in 15 min.' };
+  if (!rateLimit(`own-password:${auth.profile.id}:${ip}`, 5, 15 * 60_000).ok) return { error: 'Too many attempts. Please try again in 15 minutes.' };
   const key = signInKey(code);
   const lock = await accountLocked(key, { ip });
-  if (lock.locked) return { error: `Too many attempts. Try again in ${lock.retryAfterMin} min.` };
+  if (lock.locked) return { error: `Too many attempts. Please try again in ${lock.retryAfterMin} min.` };
 
   const check = createSupabaseClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -88,6 +88,6 @@ export async function changeOwnPassword(_prev: OwnPasswordState, formData: FormD
 
   const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
-  if (error) return { error: /different/i.test(error.message) ? 'Choose a password you have not just used.' : 'Could not change the password. Try again.' };
+  if (error) return { error: /different/i.test(error.message) ? 'Choose a password different from your recent one.' : 'Unable to change the password. Please try again.' };
   return { done: true };
 }

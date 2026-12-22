@@ -175,7 +175,7 @@ export function LookbookBuilder({
   function addItem(item: SelectedItem) {
     if (selectedIds.has(item.id)) return;
     if (selected.length >= LOOKBOOK_MAX_PRODUCTS) {
-      showFlash(`Lookbook holds up to ${LOOKBOOK_MAX_PRODUCTS} pieces. Remove one first.`);
+      showFlash(`Your lookbook is full (${LOOKBOOK_MAX_PRODUCTS} pieces). Remove one to add another.`);
       return;
     }
     setSelected((prev) => [...prev, item]);
@@ -220,7 +220,7 @@ export function LookbookBuilder({
       setGenerated(created);
       return created;
     } catch (e) {
-      setError(!navigator.onLine ? 'You appear offline. Reconnect and try again.' : e instanceof Error && e.name !== 'TypeError' ? e.message : 'Could not reach the server to build the PDF.');
+      setError(!navigator.onLine ? 'No internet connection. Check your network and try again.' : e instanceof Error && e.name !== 'TypeError' ? e.message : 'Unable to prepare the PDF. Please try again.');
       return null;
     } finally {
       setBusy(false);
@@ -259,7 +259,7 @@ export function LookbookBuilder({
 
     // Desktop or browsers without Web Share Level 2 file sharing: instant PDF download + WhatsApp shortcut visible below
     downloadBlob(pdf.blob, pdf.filename);
-    showFlash('Lookbook PDF downloaded. Attach it in WhatsApp below.');
+    showFlash('Lookbook downloaded. Attach it in WhatsApp.');
   }
 
   async function handleDownloadOnly() {
@@ -285,9 +285,9 @@ export function LookbookBuilder({
         <div className="flex items-center justify-between gap-2">
           <div>
             <h2 id="picker-h" className="font-display text-xl font-bold tracking-[-0.02em] text-ink">
-              1. Pick products
+              Select products
             </h2>
-            <p className="text-xs text-muted">Search by name, code or finish (max {LOOKBOOK_MAX_PRODUCTS} pieces)</p>
+            <p className="text-xs text-muted">Search by name, code or colour (max {LOOKBOOK_MAX_PRODUCTS} pieces)</p>
           </div>
           <span className="rounded-full border border-line bg-tint px-3 py-1 text-xs font-semibold text-ink tabular-nums">
             {selected.length} / {LOOKBOOK_MAX_PRODUCTS}
@@ -385,7 +385,7 @@ export function LookbookBuilder({
                     <p className="truncate text-sm font-semibold text-ink">{p.name}</p>
                     <p className="truncate text-xs text-muted tabular-nums">
                       {formatBrandLabel(p.brand)} · {p.sku_code}
-                      {p.swatches.length ? ` · ${p.swatches.length} ${p.swatches.length === 1 ? 'finish' : 'finishes'}` : ''}
+                      {p.swatches.length ? ` · ${p.swatches.length} ${p.swatches.length === 1 ? 'colour' : 'colours'}` : ''}
                     </p>
                   </div>
                   <Button type="button" size="sm" variant="outline" disabled={full} onClick={() => addItem(toSelected(p))} className="shrink-0">
@@ -403,7 +403,7 @@ export function LookbookBuilder({
         <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
           <div>
             <h2 id="shortlist-h" className="font-display text-xl font-bold tracking-[-0.02em] text-ink">
-              2. Chosen pieces ({selected.length})
+              Selected pieces ({selected.length})
             </h2>
             <p className="text-xs text-muted">Two pieces per A4 page</p>
           </div>
@@ -421,7 +421,7 @@ export function LookbookBuilder({
         {selected.length === 0 ? (
           <div className="flex flex-col items-center gap-2 rounded-panel border border-dashed border-line-strong bg-paper px-4 py-10 text-center">
             <BookOpen className="size-6 text-muted" strokeWidth={1.6} aria-hidden />
-            <p className="font-semibold text-ink">Your Lookbook shortlist is empty</p>
+            <p className="font-semibold text-ink">No pieces selected</p>
             <p className="max-w-xs text-xs text-muted">
               Search or tap <span className="font-semibold text-ink">Add</span> from recent pieces on the left, or browse the{' '}
               <Link href="/catalogue" className="font-semibold text-primary underline underline-offset-4">
@@ -497,12 +497,12 @@ export function LookbookBuilder({
           <Field label="Location (optional)" hint="Printed under the name on the cover">
             <Input name="lookbook-location" value={location} onChange={(e) => setLocation(e.target.value)} maxLength={120} placeholder="e.g. Kochi" autoComplete="off" className="h-11" />
           </Field>
-          <Field label="Personal note (optional)" hint="Never include pricing here">
+          <Field label="Personal note (optional)" hint="Do not include prices">
             <Textarea
               rows={2}
               value={note}
               onChange={(e) => setNote(e.target.value.slice(0, 300).replaceAll('₹', ''))}
-              placeholder="Shortlisted pieces from our discussion. Happy to confirm finishes and a formal quote."
+              placeholder="A selection of pieces from our discussion. We would be pleased to confirm colours and prepare a formal quotation."
             />
           </Field>
         </div>
@@ -554,7 +554,7 @@ export function LookbookBuilder({
           ) : null}
           {readyPdf ? (
             <p className="text-center text-xs font-medium text-ok">
-              {readyPdf.filename} is ready ({Math.max(1, Math.round(readyPdf.blob.size / 1024))} KB · price-free).
+              Lookbook ready.
             </p>
           ) : null}
         </div>

@@ -57,7 +57,7 @@ export function CompareView({
           </Link>
         }
       >
-        Add 2 or 3 products to your <span className="font-semibold text-ink">shortlist</span> in the catalogue to see their photos, finishes, dimensions, and specifications side-by-side.
+        Shortlist 2 or 3 products to compare them here.
       </EmptyState>
     );
   }
@@ -92,14 +92,14 @@ export function CompareView({
             href={`/catalogue/lookbook?ids=${products.map((p) => p.id).join(',')}`}
             className={buttonVariants({ variant: 'outline', size: 'sm' })}
           >
-            <BookOpen className="size-3.5" aria-hidden /> Share Lookbook PDF
+            <BookOpen className="size-3.5" aria-hidden /> Share lookbook PDF
           </Link>
           <Button type="button" variant="ghost" size="sm" onClick={clearAll} className="text-muted hover:text-danger">
             <Trash2 className="size-3.5" aria-hidden /> Clear
           </Button>
         </div>
         {products.length === 1 ? (
-          <p className="text-xs text-muted">Pick 1 or 2 more products from the catalogue for side-by-side comparison.</p>
+          <p className="text-xs text-muted">Select 1 or 2 more products to compare.</p>
         ) : null}
       </div>
 

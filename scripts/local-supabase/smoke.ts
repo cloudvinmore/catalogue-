@@ -2447,7 +2447,7 @@ async function main() {
       );
       const offline = await call('/offline.html');
       const offlineText = await offline.text();
-      check('/offline.html: 200 static page with no prices and no owner reference', offline.status === 200 && /You’re offline/.test(offlineText) && offlineText.includes('Try again') && !PRICE_LEAK.test(offlineText) && !/owner/i.test(offlineText), offline.status);
+      check('/offline.html: 200 static page with no prices and no owner reference', offline.status === 200 && /You are offline/.test(offlineText) && offlineText.includes('Try again') && !PRICE_LEAK.test(offlineText) && !/owner/i.test(offlineText), offline.status);
 
       // each door links its own app; the staff door and staff screens never name the owner app
       const loginHtml = await (await call('/login')).text();
@@ -2585,7 +2585,7 @@ async function main() {
       const forgedOrders = await call('/orders', { cookie: forged });
       check(
         'P2 an unsigned present cookie never presents (price switch stays) and can only close /orders',
-        forgedHtml.includes('aria-label="Price view"') && !forgedHtml.includes('Exit Present mode') && forgedOrders.status >= 300 && forgedOrders.status < 400,
+        forgedHtml.includes('aria-label="Price view"') && !forgedHtml.includes('End presentation') && forgedOrders.status >= 300 && forgedOrders.status < 400,
         { orders: forgedOrders.status },
       );
     }
@@ -2888,7 +2888,7 @@ async function main() {
       const custNone = await (await call('/customers?s=1', searchingFor('zzqx-nobody'))).text();
       check('U5 customer zero results: Quick capture (30 sec) and New customer', custNone.includes('No customer found for') && custNone.includes('Quick capture (30 sec)') && custNone.includes('New customer'));
       const denied = await (await call('/?denied=manage_products', { cookie: salesCk })).text();
-      check('U5 denied note names the switch and who controls it', denied.includes('is switched off for your account') && denied.includes(PERMISSION_LABEL.manage_products.label) && denied.includes('Dismiss'));
+      check('U5 denied note names the switch and who controls it', denied.includes('is not enabled for your account') && denied.includes(PERMISSION_LABEL.manage_products.label) && denied.includes('Dismiss'));
       const ordersHtml = await (await call('/orders', { cookie: salesCk })).text();
       check('U5 /orders streams a shape-matched skeleton first (labelled for screen readers)', ordersHtml.includes('Loading orders'));
 
@@ -2901,7 +2901,7 @@ async function main() {
       }
       check('U5 every new state screen sends the nonce CSP and nonced inline scripts only', cspBad.length === 0, cspBad);
       const offlinePage = await (await call('/offline.html')).text();
-      check('U5 offline page: checks the connection before reloading, no data, no owner reference', offlinePage.includes('Check the Wi-Fi') && offlinePage.includes('manifest.webmanifest?ping=') && !LEAK.test(offlinePage) && !/owner/i.test(offlinePage));
+      check('U5 offline page: checks the connection before reloading, no data, no owner reference', offlinePage.includes('Check your network') && offlinePage.includes('manifest.webmanifest?ping=') && !LEAK.test(offlinePage) && !/owner/i.test(offlinePage));
       const sw = await (await call('/sw.js')).text();
       check('U5 service worker still caches no pages or API (offline strip relies on what is already on screen)', sw.includes("request.mode === 'navigate'") && (sw.match(/cache\.put\(/g) ?? []).length === 1);
     }
@@ -3000,7 +3000,7 @@ async function main() {
       const manualOwner = await (await call('/owner/login?locked=manual')).text();
       const plainLogin = await (await call('/login')).text();
       check('P5 idle lock: both doors say "Locked after 30 minutes" (also for ?locked=1), and /login still never names the owner door', [lockedLogin, lockedOwner, lockedOld].every((h) => h.includes('Locked after 30 minutes')) && !/owner\/login/.test(lockedLogin));
-      check('P5 "Lock now": both doors say "Session locked." and not the 30-minute message; no message without ?locked', [manualLogin, manualOwner].every((h) => h.includes(LOCK_MESSAGE.manual) && !h.includes('Locked after 30 minutes')) && !plainLogin.includes('Session locked') && !plainLogin.includes('Locked after'));
+      check('P5 "Lock now": both doors say the signed-out message and not the 30-minute one; no message without ?locked', [manualLogin, manualOwner].every((h) => h.includes(LOCK_MESSAGE.manual) && !h.includes(LOCK_MESSAGE.idle)) && !plainLogin.includes(LOCK_MESSAGE.manual) && !plainLogin.includes(LOCK_MESSAGE.idle));
 
       await svc.auth.admin.deleteUser(uid);
     }

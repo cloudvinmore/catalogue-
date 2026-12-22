@@ -3,6 +3,7 @@ import { authorizePermission } from '@/lib/auth/session';
 import { callerSummaries, findReturningCustomer } from '@/lib/customers';
 import { lookupSchema } from '@/lib/validation/customer';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
+import { authErrorStatus } from '@/lib/auth/messages';
 
 const noStore = { 'Cache-Control': 'no-store' };
 
@@ -12,7 +13,7 @@ const noStore = { 'Cache-Control': 'no-store' };
  */
 export async function POST(req: Request) {
   const auth = await authorizePermission('manage_customers');
-  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.error.includes('session') ? 401 : 403, headers: noStore });
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: authErrorStatus(auth.error), headers: noStore });
 
   const parsed = lookupSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Invalid request.' }, { status: 400, headers: noStore });

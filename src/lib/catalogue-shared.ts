@@ -312,8 +312,8 @@ export const SORT_LABEL: Record<CatalogueSort, string> = {
   newest: 'New arrivals',
   updated: 'Recently updated',
   name: 'A–Z',
-  'price-asc': 'Price, low to high',
-  'price-desc': 'Price, high to low',
+  'price-asc': 'Price: low to high',
+  'price-desc': 'Price: high to low',
 };
 export const isPriceSort = (s: CatalogueSort) => s === 'price-asc' || s === 'price-desc';
 

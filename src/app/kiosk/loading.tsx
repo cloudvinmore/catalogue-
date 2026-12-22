@@ -10,7 +10,7 @@ export default function Loading() {
           Studio
         </span>
       </div>
-      <p className="text-sm text-muted">Preparing Showroom Kiosk…</p>
+      <p className="text-sm text-muted">Preparing showroom slideshow…</p>
     </div>
   );
 }

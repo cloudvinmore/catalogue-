@@ -20,13 +20,13 @@ export async function changePassword(_prev: ChangeState, formData: FormData): Pr
   // Only a temporary password may be replaced without the current one; everyone else uses /account (current password + limiter).
   if (!mayReplaceTemporaryPassword(profile)) redirect(getHomeRouteForUser(profile));
   const parsed = newPasswordSchema.safeParse({ password: formData.get('password') ?? '', confirm: formData.get('confirm') ?? '' });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Check both fields.' };
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Review the highlighted fields.' };
 
   const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
-  if (error) return { error: /different/i.test(error.message) ? 'Choose a password you have not just used.' : 'Could not change the password. Try again.' };
+  if (error) return { error: /different/i.test(error.message) ? 'Choose a password different from your recent one.' : 'Unable to change the password. Please try again.' };
 
   const { error: flagError } = await createAdminClient().from('profiles').update({ must_change_password: false }).eq('id', profile.id).eq('must_change_password', true);
-  if (flagError) return { error: 'The password changed, but the account was not updated. Try again.' };
+  if (flagError) return { error: 'Your password was changed, but your account was not updated. Please try again.' };
   redirect(getHomeRouteForUser(profile));
 }

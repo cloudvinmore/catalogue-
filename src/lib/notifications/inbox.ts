@@ -67,16 +67,16 @@ export const staffQueues = cache(async (profile: SessionProfile): Promise<Queue[
     if (count > 0) queues.push({ key: 'pending', label: 'Pending', detail: pendingSummary(rest).slice(0, 2).join(', '), href: '/pending', count, offDock: !dockHasPending });
   }
   if (complaintRows) {
-    queues.push({ key: 'complaints', label: 'Complaints', detail: 'Waiting for an assessment or a decision', href: '/complaints', count: complaintRows, offDock: !inPendingComplaints });
+    queues.push({ key: 'complaints', label: 'Complaints', detail: 'Awaiting assessment or decision', href: '/complaints', count: complaintRows, offDock: !inPendingComplaints });
   }
   if (dealers) {
-    queues.push({ key: 'dealers', label: 'Dealer approvals', detail: ownOnly ? 'Registered and waiting for you' : 'Registered and waiting for approval', href: '/pending?tab=dealers', count: dealers, offDock: !dockHasPending });
+    queues.push({ key: 'dealers', label: 'Dealer approvals', detail: ownOnly ? 'Awaiting your approval' : 'Awaiting approval', href: '/pending?tab=dealers', count: dealers, offDock: !dockHasPending });
   }
   if (blocked?.count) {
     queues.push({
       key: 'blocked',
       label: 'Blocked sign-ins today',
-      detail: blocked.mode === 'audit' ? 'Let in: the device lock is in audit mode' : 'Refused by the device lock',
+      detail: blocked.mode === 'audit' ? 'Allowed: device lock is monitoring only' : 'Blocked by device lock',
       href: '/admin/devices',
       count: blocked.count,
       offDock: true,
@@ -95,7 +95,7 @@ export async function dealerQueues(): Promise<Queue[]> {
   const queues: Queue[] = [];
   if (pickups.size) {
     const [first] = pickups.keys();
-    queues.push({ key: 'pickup', label: 'Pickup QR ready', detail: 'Show it to the INDFURN driver', href: pickups.size === 1 ? `/dealer/complaints/${first}` : '/dealer/complaints', count: pickups.size, offDock: true });
+    queues.push({ key: 'pickup', label: 'Pickup QR ready', detail: 'Present this to the INDFURN driver', href: pickups.size === 1 ? `/dealer/complaints/${first}` : '/dealer/complaints', count: pickups.size, offDock: true });
   }
   // Always there: for the firm's own login this is the header's way to its complaints (the dock holds Team).
   queues.push({ key: 'complaints', label: 'Complaints', detail: open.count ? `${open.count} open` : 'Register or follow a complaint', href: '/dealer/complaints', count: 0, offDock: false });

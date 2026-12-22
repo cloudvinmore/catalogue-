@@ -20,7 +20,7 @@ export default async function ChangePasswordPage() {
       <div className="relative mx-auto flex w-full max-w-[25rem] flex-1 flex-col justify-center px-6 py-14">
         <div className="mb-8 text-center">
           <h1 className="page-title">Set your password</h1>
-          <p className="mt-2 text-sm text-muted">{profile.full_name}, you signed in with a temporary password. Choose your own to continue.</p>
+          <p className="mt-2 text-sm text-muted">{profile.full_name}, please set a personal password to continue.</p>
         </div>
         <div className="rounded-gallery border border-line/70 bg-surface p-6 shadow-float sm:p-7">
           <ChangePasswordForm username={profile.employee_code ?? ''} />

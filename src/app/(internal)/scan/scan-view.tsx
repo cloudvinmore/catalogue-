@@ -116,13 +116,13 @@ export function ScanView({
     <>
       {rejected ? (
         <QrRejectNotice
-          title="Not an INDFURN QR code"
+          title="QR code not recognised"
           onScanAgain={() => {
             setCamera('starting');
             setRejected(false);
           }}
         >
-          This QR code does not belong to INDFURN. Scan an INDFURN product display or box sticker, or search by product name or code below.
+          Scan an INDFURN product sticker, or search below.
         </QrRejectNotice>
       ) : (
         <QrScanner onResult={onScanned} continuous onCameraState={setCamera} />
@@ -138,7 +138,7 @@ export function ScanView({
               <h2 id="scan-manual-h" className="text-[15px] font-semibold text-ink">
                 Find the product by code or name
               </h2>
-              <p className="text-[13px] text-muted">The camera is off, so type the code printed under the sticker, or part of the product name.</p>
+              <p className="text-[13px] text-muted">Enter the code printed below the sticker, or the product name.</p>
             </div>
           </div>
         ) : (
@@ -172,8 +172,8 @@ export function ScanView({
             {busy && !hits.length ? (
               <SkeletonRows count={3} label="Finding products" />
             ) : failed ? (
-              <ErrorNotice title="Search could not reach the server" onRetry={() => setRetry((n) => n + 1)} className="rounded-none border-0">
-                Check the Wi-Fi, then tap Retry.
+              <ErrorNotice title="Search is unavailable" onRetry={() => setRetry((n) => n + 1)} className="rounded-none border-0">
+                Check your connection and try again.
               </ErrorNotice>
             ) : searched === term && !hits.length ? (
               <EmptyState compact icon={<SearchX />} title={`No products match “${term}”.`}>

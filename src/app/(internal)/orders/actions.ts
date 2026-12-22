@@ -15,6 +15,7 @@ import { createClient } from '@/lib/supabase/server';
 import { MAX_SHORTLIST } from '@/lib/shortlist-storage';
 import { isVariantOutOfStock } from '@/lib/specs';
 import type { ActionResult } from '@/lib/utils';
+import { SIGNED_OUT_ERROR } from '@/lib/auth/messages';
 
 const uuid = z.string().uuid();
 
@@ -83,7 +84,7 @@ export async function repeatOrderToDraft(orderId: string): Promise<ActionResult<
   await activateVisit(customer.id, visitId, brand, segment);
 
   const viewer = await getViewer();
-  if (!viewer) return { ok: false, error: 'Your session has ended. Sign in again.' };
+  if (!viewer) return { ok: false, error: SIGNED_OUT_ERROR };
   // The visit cookie was set in this request, so name the customer explicitly (segment re-read above through RLS).
   const asCustomer = {
     ...viewer,
@@ -145,7 +146,7 @@ export async function startQuoteFromShortlist(input: unknown): Promise<ActionRes
   const { customerId, items } = parsed.data;
 
   const viewer = await getViewer();
-  if (!viewer) return { ok: false, error: 'Your session has ended. Sign in again.' };
+  if (!viewer) return { ok: false, error: SIGNED_OUT_ERROR };
   if (viewer.present) return { ok: false, error: 'Stop presenting before making a quote.' };
 
   const supabase = await createClient();

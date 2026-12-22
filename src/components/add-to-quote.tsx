@@ -23,7 +23,7 @@ export function AddToQuote({ target, variantId }: { target: QuoteTarget; variant
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<{ variantId: string; orderId: string } | null>(null);
-  const label = useBusyLabel(busy, 'Adding to quote…', 'Add to quote');
+  const label = useBusyLabel(busy, 'Adding to quotation…', 'Add to quotation');
 
   const orderId = added?.variantId === variantId ? added.orderId : target.inDraft.includes(variantId) ? target.draftId : null;
 
@@ -37,12 +37,13 @@ export function AddToQuote({ target, variantId }: { target: QuoteTarget; variant
         body: JSON.stringify({ product_id: target.productId, variant_id: variantId, discount_type: null, discount_value: 0 }),
       });
       const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; orderId?: string };
-      if (!res.ok || !body.ok || !body.orderId) return setError(body.error ?? 'The server did not add the item. Nothing changed in the draft. Try again.');
+      if (!res.ok || !body.ok || !body.orderId) return setError(body.error ?? 'Unable to add this product. Please try again.');
       flyToCart(ref.current);
       setAdded({ variantId, orderId: body.orderId });
       router.refresh();
     } catch {
-      setError('The connection dropped before the draft was saved. Reconnect, then try again: the draft keeps one line per colour, so nothing is added twice.');
+      // The draft keeps one line per colour, so trying again never adds it twice.
+      setError('No internet connection. Reconnect and try again.');
     } finally {
       setBusy(false);
     }
@@ -51,7 +52,7 @@ export function AddToQuote({ target, variantId }: { target: QuoteTarget; variant
   if (orderId) {
     return (
       <Link href={`/orders/${orderId}`} className={buttonVariants({ variant: 'outline', size: 'lg' })}>
-        <Check aria-hidden /> In quote · view draft
+        <Check aria-hidden /> Added · View draft
       </Link>
     );
   }
@@ -62,7 +63,7 @@ export function AddToQuote({ target, variantId }: { target: QuoteTarget; variant
       </Button>
       {error ? (
         <div className="basis-full">
-          <ErrorNotice title="Not added to the draft" onRetry={() => void add()} retryLabel="Try again">
+          <ErrorNotice title="Product not added" onRetry={() => void add()} retryLabel="Try again">
             {error}
           </ErrorNotice>
         </div>

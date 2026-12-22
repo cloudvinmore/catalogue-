@@ -137,15 +137,15 @@ export const ADMIN_HUB: { title: string; items: AdminHubItem[] }[] = [
     items: [
       { href: '/admin/products', label: 'Products', icon: 'products', note: 'Edit products, photos, prices and stock' },
       { href: '/admin/products/import', label: 'Bulk import / update', icon: 'import', note: 'Add or change many products from Excel' },
-      { href: '/admin/products/shades', label: 'Made-to-order shades', icon: 'shades', note: 'The colours you can make to order' },
-      { href: '/admin/products/banners', label: 'Home banners', icon: 'banners', note: 'The photos at the top of Home' },
+      { href: '/admin/products/shades', label: 'Made-to-order shades', icon: 'shades', note: 'Colours available to order' },
+      { href: '/admin/products/banners', label: 'Home banners', icon: 'banners', note: 'Home screen photos and videos' },
       { href: '/admin/qr-studio', label: 'QR stickers', icon: 'qr', note: 'Product stickers and tent cards' },
     ],
   },
   {
     title: 'People',
     items: [
-      { href: '/admin/employees', label: 'Staff', icon: 'staff', note: 'Teams, switches, passwords and ID cards' },
+      { href: '/admin/employees', label: 'Staff', icon: 'staff', note: 'Teams, permissions, passwords and ID cards' },
       { href: '/admin/staff-media', label: 'Staff photos & IDs', icon: 'idcard', note: 'Portraits, card details and dealer logos' },
       { href: '/admin/dealers', label: 'Dealers', icon: 'dealers', note: 'Invite, approve and manage partner firms' },
       { href: '/admin/devices', label: 'Devices', icon: 'devices', note: 'Device lock and shared showroom tablets' },
@@ -154,8 +154,8 @@ export const ADMIN_HUB: { title: string; items: AdminHubItem[] }[] = [
   {
     title: 'Sales',
     items: [
-      { href: '/demand', label: 'Wishlist demand', icon: 'demand', note: 'What dealers are saving' },
-      { href: '/admin/scoreboard', label: 'Scoreboard & audit', icon: 'scoreboard', note: 'Expo day results and the B2B price log' },
+      { href: '/demand', label: 'Wishlist demand', icon: 'demand', note: 'Products saved by dealers' },
+      { href: '/admin/scoreboard', label: 'Sales performance & price audit', icon: 'scoreboard', note: 'Expo day results and the B2B price log' },
       { href: '/admin/leads', label: 'Expo leads', icon: 'leads', note: 'Visitors saved at the expo, with export' },
     ],
   },

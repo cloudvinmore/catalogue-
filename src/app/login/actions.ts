@@ -29,7 +29,7 @@ const SignIn = z.object({
 });
 
 /** The ONE failure message: wrong password, unknown ID, inactive or unapproved account, and wrong door all read the same. */
-const GENERIC_ERROR = 'Employee ID or password is incorrect.';
+const GENERIC_ERROR = 'Staff ID or password is incorrect.';
 
 export async function signIn(_prev: SignInState, formData: FormData): Promise<SignInState> {
   const parsed = SignIn.safeParse({

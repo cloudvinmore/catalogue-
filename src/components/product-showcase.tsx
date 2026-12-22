@@ -367,7 +367,7 @@ function Gallery({
     return (
       <div data-gallery-stage className={cn('relative flex items-center justify-center overflow-hidden rounded-gallery bg-tint text-sm text-muted', STAGE_PHONE)}>
         <span className="flex flex-col items-center gap-2">
-          <ImageOff className="size-8" strokeWidth={1.5} /> No photo for this colour yet
+          <ImageOff className="size-8" strokeWidth={1.5} /> Photo of this colour not available
         </span>
         {photoTag ? <span className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center">{photoTag}</span> : null}
       </div>

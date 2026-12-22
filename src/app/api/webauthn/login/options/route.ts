@@ -21,10 +21,10 @@ const Body = z.object({ employee_code: z.string().max(40).optional(), portal: z.
  */
 export async function POST(req: Request) {
   if (!rateLimit(`pk-login-opt:${clientIp(req.headers)}`, 30, 10 * 60_000).ok) {
-    return NextResponse.json({ error: 'Too many attempts. Wait a few minutes.' }, { status: 429, headers: noStore });
+    return NextResponse.json({ error: 'Too many attempts. Please wait a few minutes.' }, { status: 429, headers: noStore });
   }
   const parsed = Body.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Invalid request.' }, { status: 400, headers: noStore });
+  if (!parsed.success) return NextResponse.json({ error: 'Unable to process this request. Please try again.' }, { status: 400, headers: noStore });
   const portal = parsePortal(parsed.data.portal);
 
   let rp: { rpID: string; origin: string };

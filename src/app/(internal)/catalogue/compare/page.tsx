@@ -8,7 +8,7 @@ import { refuseShowroom } from '@/lib/auth/session';
 import { getCompareProducts, getViewer } from '@/lib/catalogue';
 import { CompareView } from './compare-view';
 
-export const metadata: Metadata = { title: 'Compare Products' };
+export const metadata: Metadata = { title: 'Compare products' };
 export const dynamic = 'force-dynamic';
 
 export default async function ComparePage({ searchParams }: { searchParams: Promise<{ ids?: string }> }) {
@@ -29,7 +29,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
         <div>
           <PageBackLink href="/catalogue" label="Catalogue" preferHistoryBack />
           <h1 className="page-title">Compare products</h1>
-          <p className="mt-1 text-sm text-muted">Side-by-side view of specifications, finishes{viewer.priced ? ', and pricing' : ''}.</p>
+          <p className="mt-1 text-sm text-muted">Specifications and colours, side by side.</p>
         </div>
         {showPriceToggle && viewer.priceMode ? (
           <PriceModeToggle mode={viewer.priceMode} lockReason={viewer.lockReason} segment={viewer.customer?.segment} />

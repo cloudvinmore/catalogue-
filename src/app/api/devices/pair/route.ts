@@ -9,8 +9,8 @@ import { createAdminClient } from '@/lib/supabase/admin';
 
 const noStore = { 'Cache-Control': 'no-store' };
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: noStore });
-const BAD_CODE = 'That code is not valid any more. Ask the owner for a new one.';
-const FAILED = 'Could not set up this tablet. Try again with a new code.';
+const BAD_CODE = 'This code is no longer valid. Contact the owner for a new one.';
+const FAILED = 'Unable to set up this tablet. Please try again with a new code.';
 
 const Body = z.object({ code: z.string().min(1).max(32), deviceHint: z.string().max(120).optional() });
 const PAIR_WINDOW_MS = 10 * 60_000;
@@ -25,10 +25,10 @@ export async function POST(req: Request) {
   // Per address (every attempt), and a ceiling across all addresses that counts WRONG codes only, so nobody can use it up
   // to stop the owner pairing a tablet (SEC-09). Guessing the 8-character code inside 10 minutes is hopeless either way.
   if (!rateLimit(`pair:${ip}`, 8, PAIR_WINDOW_MS).ok || !rateLimitPeek(PAIR_ALL, 60, PAIR_WINDOW_MS).ok) {
-    return json({ ok: false, error: 'Too many attempts. Wait a few minutes.' }, 429);
+    return json({ ok: false, error: 'Too many attempts. Please wait a few minutes.' }, 429);
   }
   // A cross-site form cannot send JSON.
-  if (!(req.headers.get('content-type') ?? '').includes('application/json')) return json({ ok: false, error: 'Send JSON.' }, 415);
+  if (!(req.headers.get('content-type') ?? '').includes('application/json')) return json({ ok: false, error: 'Unable to process this request. Please try again.' }, 415);
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     recordHit(PAIR_ALL);

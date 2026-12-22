@@ -17,7 +17,7 @@ import { consumeChallenge, fromB64, passkeyByCredential } from '@/lib/webauthn/s
 import { admitSession, checkAndBindDevice, isOwnDevice, readDeviceKey } from '@/lib/device/lock';
 
 const noStore = { 'Cache-Control': 'no-store' };
-const GENERIC = 'Face ID / fingerprint sign-in did not work. Use your password instead.';
+const GENERIC = 'Unable to sign in with Face ID or fingerprint. Please use your password instead.';
 const fail = (error = GENERIC, status = 401) => NextResponse.json({ error }, { status, headers: noStore });
 
 const Body = z.object({
@@ -35,9 +35,9 @@ const Body = z.object({
  * The single-device check runs BEFORE that link is generated: a blocked device is never given a session.
  */
 export async function POST(req: Request) {
-  if (!rateLimit(`pk-login:${clientIp(req.headers)}`, 20, 10 * 60_000).ok) return fail('Too many attempts. Wait a few minutes.', 429);
+  if (!rateLimit(`pk-login:${clientIp(req.headers)}`, 20, 10 * 60_000).ok) return fail('Too many attempts. Please wait a few minutes.', 429);
   const parsed = Body.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return fail('Invalid request.', 400);
+  if (!parsed.success) return fail('Unable to process this request. Please try again.', 400);
   const { challengeId, response, next, deviceHint } = parsed.data;
   const portal = parsePortal(parsed.data.portal);
 
@@ -49,7 +49,7 @@ export async function POST(req: Request) {
   const passkey = await passkeyByCredential(response.id);
   const cookieValue = await readDeviceKey();
   const ownDevice = passkey ? await isOwnDevice({ profileId: passkey.user_id }, cookieValue) : false;
-  if ((await accountLocked(key, { ip, ownDevice })).locked) return fail('Too many attempts. Wait a few minutes.', 429);
+  if ((await accountLocked(key, { ip, ownDevice })).locked) return fail('Too many attempts. Please wait a few minutes.', 429);
   const deny = async () => {
     await recordFailure(key, ip);
     return fail();
@@ -111,13 +111,13 @@ export async function POST(req: Request) {
 
   const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: 'magiclink', email: employeeEmail(profile.employee_code) });
   const tokenHash = link?.properties?.hashed_token;
-  if (linkError || !tokenHash) return fail('Could not start your session. Use your password instead.', 500);
+  if (linkError || !tokenHash) return fail('Unable to sign you in. Please use your password instead.', 500);
 
   const supabase = await createClient();
   const { data: session, error } = await supabase.auth.verifyOtp({ type: 'magiclink', token_hash: tokenHash });
   if (error || session.user?.id !== profile.id || !session.session || !(await admitSession(device, session.session.access_token, profile.id))) {
     await supabase.auth.signOut({ scope: 'local' });
-    return fail('Could not start your session. Use your password instead.', 500);
+    return fail('Unable to sign you in. Please use your password instead.', 500);
   }
   await deactivateVisit(); // never inherit the previous person's active customer on a shared device
   await clearPresentMode();

@@ -50,7 +50,7 @@ export function OwnerLoginForm({ next }: { next: string }) {
       {bio ? (
         <>
           <Button size="lg" onClick={unlock} disabled={bioBusy}>
-            {bioBusy ? <Loader2 className="animate-spin" /> : <Fingerprint />} Sign in with Face ID / Fingerprint
+            {bioBusy ? <Loader2 className="animate-spin" /> : <Fingerprint />} Use Face ID or fingerprint
           </Button>
           {bioError ? <Alert tone="error">{bioError}</Alert> : null}
           <div className="flex items-center gap-3 text-xs text-muted">

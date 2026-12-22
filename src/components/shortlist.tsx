@@ -77,7 +77,7 @@ export function ShortlistProvider({ enabled = true, visitId = null, children }: 
         return;
       }
       if (items.length >= MAX_SHORTLIST) {
-        showFlash(`The shortlist holds ${MAX_SHORTLIST} products. Remove one first.`);
+        showFlash(`Your shortlist is full (${MAX_SHORTLIST} products). Remove one to add another.`);
         return;
       }
       commit((prev) => [...prev, toShortlistItem(item)]);
@@ -278,7 +278,7 @@ export function ShortlistBar({ canQuote, customerName }: ShortlistRights) {
             </Button>
           </div>
         }
-        note={many ? `Tick up to ${MAX_COMPARE} to compare them side by side.` : undefined}
+        note={many ? `Select up to ${MAX_COMPARE} products to compare.` : undefined}
       >
         <ul className="divide-y divide-line overflow-hidden rounded-card border border-line">
           {items.map((it) => {

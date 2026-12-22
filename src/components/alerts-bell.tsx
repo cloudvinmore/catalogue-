@@ -82,8 +82,8 @@ export function AlertsBell({ userId, alerts, note }: { userId: string; alerts: b
     <>
       <button
         type="button"
-        aria-label={count ? `Alerts, ${count} waiting` : 'Alerts'}
-        title="Alerts"
+        aria-label={count ? `Notifications, ${count} unread` : 'Notifications'}
+        title="Notifications"
         aria-haspopup="dialog"
         onClick={show}
         className="press-sm relative grid size-11 shrink-0 place-items-center rounded-full text-ink-2 transition-colors hover:bg-tint/70 hover:text-ink"
@@ -95,12 +95,12 @@ export function AlertsBell({ userId, alerts, note }: { userId: string; alerts: b
       <Sheet
         open={open}
         onClose={() => setOpen(false)}
-        title="Alerts"
+        title="Notifications"
         focusField={false}
         footer={
           inbox?.unread ? (
             <Button variant="outline" className="w-full" onClick={() => void readAll()} disabled={marking}>
-              {marking ? 'Marking…' : 'Mark all read'}
+              {marking ? 'Updating…' : 'Mark all as read'}
             </Button>
           ) : undefined
         }
@@ -108,7 +108,7 @@ export function AlertsBell({ userId, alerts, note }: { userId: string; alerts: b
         {/* A link inside closes the panel, even one to the screen already behind it. */}
         <div className="flex flex-col gap-5" onClick={(e) => (e.target as HTMLElement).closest('a') && setOpen(false)}>
           {error ? <ErrorNotice title={error} onRetry={() => void load()} /> : null}
-          {!inbox && !error ? <SkeletonRows count={3} label="Loading alerts" /> : null}
+          {!inbox && !error ? <SkeletonRows count={3} label="Loading notifications" /> : null}
 
           {inbox?.queues.length ? (
             <SettingsGroup>
@@ -122,8 +122,8 @@ export function AlertsBell({ userId, alerts, note }: { userId: string; alerts: b
           {earlier.length ? <AlertList title="Earlier" alerts={earlier} onRead={read} /> : null}
 
           {inbox && !inbox.alerts.length ? (
-            <EmptyState compact icon={<Bell />} title="No alerts yet">
-              Anything that needs you shows up here.
+            <EmptyState compact icon={<Bell />} title="No notifications">
+              Updates requiring your attention will appear here.
             </EmptyState>
           ) : null}
 

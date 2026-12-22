@@ -387,7 +387,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
       window.location.assign(redirect);
     } catch {
       setLeaving(false);
-      setProblem('No connection. Reconnect, then press Exit again.');
+      setProblem('No internet connection. Reconnect, then select Exit slideshow.');
     }
   }, [leaving, userId, router]);
 
@@ -464,7 +464,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
           'radial-gradient(110% 70% at 88% -8%, color-mix(in srgb, var(--primary) 7%, transparent), transparent 60%), radial-gradient(85% 55% at 10% 105%, color-mix(in srgb, var(--gold) 10%, transparent), transparent 64%)',
       }}
     >
-      <h1 className="sr-only">Showroom Kiosk</h1>
+      <h1 className="sr-only">Showroom slideshow</h1>
 
       {/* Top 3px live hairline progress bar */}
       <div className="relative z-30 h-[3px] w-full shrink-0 overflow-hidden bg-line/65" aria-hidden>
@@ -590,10 +590,10 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
                       {slide.colours.length > 0 ? (
                         <m.div custom={2} variants={itemVariants} initial="hidden" animate="visible" className="flex flex-col gap-1.5 sm:gap-2">
                           <p className="micro text-muted">
-                            Available finishes{' '}
+                            Available colours{' '}
                             <span className="text-ink-2 tabular-nums">({slide.colours.length})</span>
                           </p>
-                          <ul aria-label="Available finishes" className="flex flex-wrap gap-1.5 sm:gap-2">
+                          <ul aria-label="Available colours" className="flex flex-wrap gap-1.5 sm:gap-2">
                             {slide.colours.slice(0, 6).map((c, i) => (
                               <li
                                 key={`${c.name}-${i}`}
@@ -756,7 +756,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
 
             <div
               role="group"
-              aria-label="Kiosk controls"
+              aria-label="Slideshow controls"
               className="glass flex flex-col items-center gap-1.5 rounded-gallery border border-line/80 p-1.5 shadow-float lg:flex-row lg:gap-2 lg:rounded-full"
             >
               {/* Row / Cluster 1: Brand filter + Speed preset */}
@@ -885,7 +885,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
                   className="press-sm ml-0.5 inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-4 text-xs font-semibold text-on-primary transition-colors hover:bg-primary-hover disabled:opacity-50"
                 >
                   <X className="size-4" aria-hidden />
-                  {leaving ? 'Leaving…' : 'Exit Kiosk'}
+                  {leaving ? 'Leaving…' : 'Exit slideshow'}
                 </button>
               </div>
             </div>

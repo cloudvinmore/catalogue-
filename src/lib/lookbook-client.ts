@@ -10,7 +10,7 @@ export async function fetchLookbookPdf(input: { productIds: string[]; customerNa
   });
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(body?.error ?? 'Could not build the Lookbook PDF. Try again.');
+    throw new Error(body?.error ?? 'Unable to prepare the lookbook PDF. Please try again.');
   }
   const blob = await res.blob();
   const filename = /filename="([^"]+)"/i.exec(res.headers.get('content-disposition') ?? '')?.[1] || 'INDFURN-Lookbook.pdf';

@@ -1,4 +1,6 @@
 // Browser-side helper for the order JSON routes. Every call sends JSON; the server decides every figure.
+import { OFFLINE_ERROR } from '@/lib/net-action';
+
 export type ApiResult<T = Record<string, unknown>> = { ok: true; data: T } | { ok: false; error: string };
 
 export async function callApi<T = Record<string, unknown>>(url: string, method: 'POST' | 'PATCH', body: unknown): Promise<ApiResult<T>> {
@@ -8,7 +10,7 @@ export async function callApi<T = Record<string, unknown>>(url: string, method: 
     if (!res.ok || data.ok === false) return { ok: false, error: data.error ?? 'Could not do that. Try again.' };
     return { ok: true, data };
   } catch {
-    return { ok: false, error: 'No connection. Try again.' };
+    return { ok: false, error: OFFLINE_ERROR };
   }
 }
 

@@ -74,10 +74,10 @@ export function LoginForm({ next }: { next: string }) {
     const value = normalizeEmployeeCode(raw);
     setLookupError(null);
     if (!EMPLOYEE_CODE_RE.test(value)) {
-      setLookupError('Enter your staff ID, for example IN0000.');
+      setLookupError('Enter your Staff ID, for example IN0000.');
       return;
     }
-    ask({ employee_code: value }, () => setLookupError(`No active staff account for ${value}. Check the ID or ask the admin.`));
+    ask({ employee_code: value }, () => setLookupError(`No active account found for ${value}. Check the ID or contact your manager.`));
   }
 
   function ask(who: { employee_code: string } | { cardToken: string }, notFound: () => void) {
@@ -93,9 +93,9 @@ export function LoginForm({ next }: { next: string }) {
       });
       if (!res.ok) return setLookupError(res.error);
       const { status, body } = res;
-      if (status === 429) return setLookupError(body.error ?? 'Too many attempts. Wait a minute.');
+      if (status === 429) return setLookupError(body.error ?? 'Too many attempts. Please wait a minute.');
       // A server that did not answer properly says nothing about whether the ID exists.
-      if (status >= 500) return setLookupError('That did not go through. Try again in a moment.');
+      if (status >= 500) return setLookupError('Unable to continue. Please try again shortly.');
       if (!body.found) return notFound();
       setCode(body.employee_code);
       setGreeting(body);
@@ -138,10 +138,10 @@ export function LoginForm({ next }: { next: string }) {
   if (scanning) {
     return (
       <div className="flex flex-col gap-3">
-        <p className="text-sm text-muted">Hold your ID card so the barcode or the QR code is inside the frame.</p>
+        <p className="text-sm text-muted">Position the barcode or QR code within the frame.</p>
         <QrScanner onResult={onScan} mode="id" onCameraState={(state) => setCameraDown(state !== 'scanning')} />
         <Button variant="outline" onClick={() => setScanning(false)}>
-          <X /> {cameraDown ? 'Type the Staff ID instead' : 'Cancel scan'}
+          <X /> {cameraDown ? 'Enter Staff ID instead' : 'Cancel scan'}
         </Button>
       </div>
     );
@@ -160,14 +160,14 @@ export function LoginForm({ next }: { next: string }) {
         >
           {scanRejected ? (
             <QrRejectNotice
-              title="Not an INDFURN ID card"
+              title="ID card not recognised"
               onScanAgain={() => {
                 setScanRejected(false);
                 setLookupError(null);
                 setScanning(true);
               }}
             >
-              This QR code is not an official INDFURN Staff ID. Scan your INDFURN ID card or type your Staff ID below.
+              Scan your INDFURN ID card or enter your Staff ID below.
             </QrRejectNotice>
           ) : (
             <Button size="lg" onClick={() => setScanning(true)}>
@@ -241,7 +241,7 @@ export function LoginForm({ next }: { next: string }) {
 
       {canUnlock ? (
         <Button size="lg" className="px-3" onClick={unlock} disabled={bioBusy}>
-          {bioBusy ? <Loader2 className="animate-spin" /> : <Fingerprint />} Unlock with Face ID / Fingerprint
+          {bioBusy ? <Loader2 className="animate-spin" /> : <Fingerprint />} Use Face ID or fingerprint
         </Button>
       ) : null}
       {bioError ? <Alert tone="error">{bioError}</Alert> : null}

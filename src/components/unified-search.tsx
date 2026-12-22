@@ -239,7 +239,7 @@ function SearchBody({ categories = [], customers = null, present = false, panel 
               <SkeletonRows count={3} label="Searching products" className="rounded-card border border-line bg-surface" />
             ) : products.failed && !hits.length ? (
               <p role="alert" className="px-1 text-sm text-ink-2">
-                Search could not reach the server. Check the Wi-Fi; results appear once it answers.
+                Search is unavailable. Check your connection.
               </p>
             ) : !hits.length ? (
               <p className="px-1 text-sm break-words text-muted">

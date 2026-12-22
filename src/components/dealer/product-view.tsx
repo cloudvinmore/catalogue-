@@ -65,7 +65,7 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
         outOfStock={soldOut}
         {...(oosIds.length ? { outOfStockVariantIds: oosIds } : {})}
         protectPhotos
-        {...(extras ? { details: <ExtrasActions extras={extras} /> } : {})}
+        {...(extras ? { details: <ExtrasActions extras={extras} priced={viewer.showPrices} /> } : {})}
         priceNote={viewer.showPrices ? { traceRef: ref, firm: org.firm } : undefined}
         photoTag={<RefTag code={ref} />}
         overlay={

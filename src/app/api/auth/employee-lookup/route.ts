@@ -24,7 +24,7 @@ const noStore = { 'Cache-Control': 'no-store' };
 export async function POST(req: NextRequest) {
   const limited = rateLimit(`lookup:${clientIp(req.headers)}`, 20, 60_000);
   if (!limited.ok) {
-    return NextResponse.json({ error: 'Too many attempts. Wait a minute and try again.' }, { status: 429, headers: { 'Retry-After': String(limited.retryAfterSec), ...noStore } });
+    return NextResponse.json({ error: 'Too many attempts. Please wait a minute.' }, { status: 429, headers: { 'Retry-After': String(limited.retryAfterSec), ...noStore } });
   }
 
   const parsed = Body.safeParse(await req.json().catch(() => null));

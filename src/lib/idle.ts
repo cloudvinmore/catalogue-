@@ -37,13 +37,13 @@ export function parseExitReason(locked: string | string[] | undefined, expired: 
 }
 
 export const LOCK_MESSAGE: Record<ExitReason, string> = {
-  manual: 'Session locked. Sign in to continue.',
-  idle: 'Locked after 30 minutes without use. Sign in to continue.',
-  expired: 'Your session ended. Sign in to continue.',
+  manual: 'You have been signed out. Please sign in to continue.',
+  idle: 'Signed out after 30 minutes of inactivity.',
+  expired: 'You have been signed out. Please sign in again.',
 };
 
 /** Shown under the lock message when a form draft was kept on this device (src/lib/form-draft.ts). */
-export const DRAFT_KEPT_MESSAGE = 'Your unsaved form inputs were saved on this device. Sign back in with your account to continue.';
+export const DRAFT_KEPT_MESSAGE = 'Your unsaved entries are kept on this device. Sign in to continue.';
 
 export function lockTarget(role: string | null | undefined, path: string, reason: LockReason = 'idle', sharedTablet = false): string {
   const why: LockReason = reason === 'manual' ? 'manual' : 'idle';

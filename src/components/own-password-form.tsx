@@ -57,7 +57,7 @@ export function OwnPasswordForm({
   // The same rule the server applies, shown under the box it concerns.
   const issues = newPasswordSchema.safeParse(values).error?.issues ?? [];
   const passwordIssue = values.password ? issues.find((i) => i.path[0] === 'password')?.message : undefined;
-  const confirmIssue = values.confirm && values.confirm !== values.password ? 'The two passwords do not match.' : undefined;
+  const confirmIssue = values.confirm && values.confirm !== values.password ? 'The passwords do not match.' : undefined;
 
   const formEl = (
     <form

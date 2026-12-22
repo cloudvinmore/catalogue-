@@ -42,13 +42,13 @@ async function post<T>(url: string, body: unknown): Promise<{ ok: boolean; statu
 function friendly(e: unknown): string {
   if (e instanceof WebAuthnError && e.code === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED') return 'This device is already registered.';
   if (e instanceof Error && (e.name === 'NotAllowedError' || (e instanceof WebAuthnError && e.code === 'ERROR_CEREMONY_ABORTED'))) return 'Cancelled. Tap the button to try again.';
-  return 'Face ID / fingerprint did not work on this device.';
+  return 'Unable to use Face ID or fingerprint on this device.';
 }
 
 /** Signed-in user binds this device's biometrics. */
 export async function enableBiometrics(userId: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const start = await post<{ options: RegOptions; challengeId: string }>('/api/webauthn/register/options', {});
-  if (!start.ok) return { ok: false, error: start.data.error ?? 'Could not start. Try again.' };
+  if (!start.ok) return { ok: false, error: start.data.error ?? 'Unable to start. Please try again.' };
   let response;
   try {
     response = await startRegistration({ optionsJSON: start.data.options });
@@ -56,7 +56,7 @@ export async function enableBiometrics(userId: string): Promise<{ ok: true } | {
     return { ok: false, error: friendly(e) };
   }
   const done = await post('/api/webauthn/register/verify', { challengeId: start.data.challengeId, response, deviceName: (await captureClientDeviceHint()) ?? deviceLabel() });
-  if (!done.ok) return { ok: false, error: done.data.error ?? 'Could not save this device.' };
+  if (!done.ok) return { ok: false, error: done.data.error ?? 'Unable to save this device. Please try again.' };
   markRegisteredHere(userId);
   return { ok: true };
 }
@@ -65,8 +65,8 @@ export async function enableBiometrics(userId: string): Promise<{ ok: true } | {
 export async function signInWithBiometrics(opts: { portal: Portal; employeeCode?: string; next?: string }): Promise<{ ok: true; redirect: string } | { ok: false; error: string; noPasskey?: boolean }> {
   const start = await post<{ options: AuthOptions; challengeId: string }>('/api/webauthn/login/options', { employee_code: opts.employeeCode, portal: opts.portal });
   if (!start.ok) {
-    if (start.status === 404) return { ok: false, error: 'No Face ID / fingerprint is set up for this account.', noPasskey: true };
-    return { ok: false, error: start.data.error ?? 'Could not start. Use your password instead.' };
+    if (start.status === 404) return { ok: false, error: 'Face ID or fingerprint is not set up for this account.', noPasskey: true };
+    return { ok: false, error: start.data.error ?? 'Unable to start. Please use your password instead.' };
   }
   let response;
   try {
@@ -76,6 +76,6 @@ export async function signInWithBiometrics(opts: { portal: Portal; employeeCode?
   }
   const deviceHint = await captureClientDeviceHint();
   const done = await post<{ redirect: string }>('/api/webauthn/login/verify', { challengeId: start.data.challengeId, response, portal: opts.portal, next: opts.next, deviceHint });
-  if (!done.ok) return { ok: false, error: done.data.error ?? 'Could not sign you in. Use your password instead.' };
+  if (!done.ok) return { ok: false, error: done.data.error ?? 'Unable to sign you in. Please use your password instead.' };
   return { ok: true, redirect: done.data.redirect ?? '/' };
 }

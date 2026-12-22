@@ -101,7 +101,7 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
         {...(oosIds.length ? { outOfStockVariantIds: oosIds } : {})}
         {...(quote ? { quote } : {})}
         {...(presenting ? { presenting } : {})}
-        {...(extras ? { details: <ExtrasActions extras={extras} /> } : {})}
+        {...(extras ? { details: <ExtrasActions extras={extras} priced={payloadAccess(viewer) !== 'none'} /> } : {})}
         {...(tempMediaButton ? { extraAction: tempMediaButton } : {})}
         {...(marked
           ? {

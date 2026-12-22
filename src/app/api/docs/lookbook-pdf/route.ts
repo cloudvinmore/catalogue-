@@ -10,13 +10,14 @@ import { buildLookbookPdf } from '@/lib/pdf/lookbook-pdf';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 import { staffLoginRef } from '@/lib/staff-trace';
 import { createClient } from '@/lib/supabase/server';
+import { authErrorStatus } from '@/lib/auth/messages';
 
 const noStore = { 'Cache-Control': 'private, no-store' };
 
 const requestSchema = z.object({
   productIds: z
-    .array(z.string().uuid('Unknown product ID'))
-    .min(1, 'Pick at least one product for the lookbook.')
+    .array(z.string().uuid('This product could not be found. Refresh the page and try again.'))
+    .min(1, 'Select at least one product for the lookbook.')
     .max(LOOKBOOK_MAX_PRODUCTS, `Select at most ${LOOKBOOK_MAX_PRODUCTS} products per Lookbook.`),
   customerName: z.string().trim().max(100).optional(),
   customerLocation: z.string().trim().max(120).optional(), // printed on the cover only, not stored
@@ -32,7 +33,7 @@ export async function POST(req: Request) {
   if (!auth.ok) {
     return NextResponse.json(
       { ok: false, error: auth.error },
-      { status: auth.error.includes('session') ? 401 : 403, headers: noStore },
+      { status: authErrorStatus(auth.error), headers: noStore },
     );
   }
 
@@ -42,7 +43,7 @@ export async function POST(req: Request) {
   }
 
   if (!(req.headers.get('content-type') ?? '').includes('application/json')) {
-    return NextResponse.json({ ok: false, error: 'Send JSON.' }, { status: 415, headers: noStore });
+    return NextResponse.json({ ok: false, error: 'Unable to process this request. Please try again.' }, { status: 415, headers: noStore });
   }
 
   const limit = rateLimit(`lookbook-pdf:${auth.profile.id}:${clientIp(req.headers)}`, 40, 60_000);
@@ -85,7 +86,7 @@ export async function POST(req: Request) {
   const ref = (logged as { ref?: string } | null)?.ref;
   if (logError || !ref) {
     console.error('[lookbook] log', logError?.message);
-    return NextResponse.json({ ok: false, error: 'Could not number this lookbook. Try again.' }, { status: 500, headers: noStore });
+    return NextResponse.json({ ok: false, error: 'Unable to number this lookbook. Please try again.' }, { status: 500, headers: noStore });
   }
 
   const staffName = (callerProfile?.full_name as string | null) ?? auth.profile.full_name;

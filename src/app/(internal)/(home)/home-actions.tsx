@@ -31,14 +31,14 @@ type Props = {
   canOpenCustomers: boolean;
 };
 
-/** The action row, or the customer in session in its place. */
+/** The action row, or the current customer in its place. */
 export function HomeActions({ active, addCustomer, newQuote, present, canPresentPrices, pool, canOpenCustomers }: Props) {
   const [ending, setEnding] = useState(false);
 
   if (active) {
     const name = active.business_name || active.full_name;
     return (
-      <section aria-label="Customer in session" className="flex min-w-0 flex-col justify-between gap-3 rounded-card border border-primary/35 bg-surface p-4">
+      <section aria-label="Current customer" className="flex min-w-0 flex-col justify-between gap-3 rounded-card border border-primary/35 bg-surface p-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="min-w-0 text-base font-semibold break-words text-ink">{name}</h2>
@@ -63,7 +63,7 @@ export function HomeActions({ active, addCustomer, newQuote, present, canPresent
             </Link>
           ) : null}
           <button type="button" onClick={() => setEnding(true)} className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-muted underline-offset-4 hover:text-danger hover:underline">
-            Close session
+            Close visit
           </button>
         </div>
         <EndVisitSheet open={ending} onClose={() => setEnding(false)} customerName={name} />
@@ -81,7 +81,7 @@ export function HomeActions({ active, addCustomer, newQuote, present, canPresent
       {newQuote ? (
         // Pick the customer first; "Start" there opens the catalogue with their session.
         <Link href="/customers?find=1&next=/catalogue" className={cn(TILE, QUIET)}>
-          <FilePlus2 strokeWidth={1.6} aria-hidden /> New quote
+          <FilePlus2 strokeWidth={1.6} aria-hidden /> New quotation
         </Link>
       ) : null}
       {present ? <PresentButton canPresent={canPresentPrices} pool={pool} poolFixed={false} className={PRESENT} /> : null}

@@ -11,7 +11,7 @@ export default async function ScanPage() {
     <div className="mx-auto flex max-w-md flex-col gap-5">
       <div>
         <h1 className="page-title">Scan a product</h1>
-        <p className="mt-1.5 text-pretty text-muted">Point the camera at a product or box sticker.</p>
+        <p className="mt-1.5 text-pretty text-muted">Position the product sticker within the frame.</p>
       </div>
       <ScanView pickup={can(profile, 'pickup')} />
     </div>

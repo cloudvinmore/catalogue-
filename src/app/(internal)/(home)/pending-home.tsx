@@ -18,9 +18,9 @@ export function PendingBanner({ counts }: { counts: PendingCounts }) {
           <Inbox className="size-5" aria-hidden />
         </span>
         <div className="min-w-0">
-          <p className="micro text-primary">Request Pending</p>
+          <p className="micro text-primary">Request pending</p>
           <h2 id="pending-h" className="mt-0.5 flex flex-wrap items-center gap-2 text-base font-semibold text-ink">
-            <span>Pending Verification</span>
+            <span>Pending verification</span>
             <CountBadge n={counts.total} className="h-7 min-w-7 px-2 text-[15px]" />
           </h2>
           <p className="mt-0.5 text-[13px] text-pretty text-ink-2">{pendingSummary(counts).join(' · ')}</p>
@@ -36,10 +36,10 @@ export function PendingBanner({ counts }: { counts: PendingCounts }) {
 /** Graphics & Digital Marketing: their four jobs, two by two on a phone. */
 export function GraphicsCards({ waiting }: { waiting: number }) {
   const jobs = [
-    { href: '/pending', label: 'Pending Queue', note: waiting ? `${waiting} waiting` : 'Nothing waiting', icon: Inbox },
-    { href: '/admin/products', label: 'Product Photos & Details', note: 'Photos, prices, new products', icon: Boxes },
-    { href: '/admin/products/banners', label: 'Hero Banners', note: 'Photos and videos on Home', icon: ImageIcon },
-    { href: '/admin/staff-media', label: 'Staff Photos & IDs', note: 'Portraits, cards, dealer logos', icon: IdCard },
+    { href: '/pending', label: 'Pending queue', note: waiting ? `${waiting} waiting` : 'No pending items', icon: Inbox },
+    { href: '/admin/products', label: 'Product photos & details', note: 'Photos, prices, new products', icon: Boxes },
+    { href: '/admin/products/banners', label: 'Home banners', note: 'Photos and videos on Home', icon: ImageIcon },
+    { href: '/admin/staff-media', label: 'Staff photos & IDs', note: 'Portraits, cards, dealer logos', icon: IdCard },
   ];
   return (
     <nav aria-label="Graphics jobs" className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">

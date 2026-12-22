@@ -61,7 +61,7 @@ export function IdleLock({ userId }: { userId: string }) {
   }, [key, lock]);
 
   const touch = useCallback((e?: Event) => {
-    // A press on "Lock now" must not count as "stay": the countdown would vanish before the click lands.
+    // A press on "Sign out now" must not count as "stay": the countdown would vanish before the click lands.
     // A tap that wakes the idle showcase is not use either: only what happens on the screen after it counts.
     if (e?.target instanceof Element && e.target.closest('[data-idle-keep], [data-showcase]')) return;
     if (locking.current || check()) return;
@@ -105,16 +105,16 @@ export function IdleLock({ userId }: { userId: string }) {
       <p className="flex items-start gap-2.5 text-sm font-semibold text-ink">
         <Lock className="mt-0.5 size-4 shrink-0 text-gold-ink" aria-hidden />
         {/* Read out once: a countdown announced every second would talk over everything. */}
-        <span className="sr-only">This screen is about to lock. Tap to stay signed in.</span>
+        <span className="sr-only">You will be signed out shortly. Tap to stay signed in.</span>
         <span aria-hidden>
-          Locking in <span className="tabular-nums">{left}</span> s. Tap to stay signed in.
+          Signing out in <span className="tabular-nums">{left}</span> s. Tap to stay signed in.
         </span>
       </p>
       <div className="flex gap-2">
         {/* Any tap already counts as activity; the button is the obvious place to put it. */}
         <Button className="flex-1">Stay signed in</Button>
         <Button variant="outline" data-idle-keep onClick={() => void lock('manual')}>
-          Lock now
+          Sign out now
         </Button>
       </div>
     </div>

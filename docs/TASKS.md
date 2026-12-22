@@ -1345,3 +1345,10 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Paste details on Add customer (`scripts/check-customer-paste.ts`, 9 messages).
 - [x] Checked on `next dev` at 375 / 768 / 1280px with a temporary preview page (removed) and a simulated camera stream.
 - [ ] Not verified on a real iPhone / iPad (the reported camera closing), with a real torch or zoom camera, or on a signed-in Cloud session (returning-customer lookup and GST fetch after a paste).
+
+## Copy upgrade, Batch A (2026-12-22, `docs/COPY_UPGRADE_PLAN.md`; no SQL, no new deps)
+- [x] Showroom, navigation, catalogue, product, sign-in and public staff ID card wording; glossary in `DESIGN.md`.
+- [x] Code step C1: `SIGNED_OUT_ERROR` / `authErrorStatus()` decide 401 or 403; code step A1: the made-to-order note mentions pricing only where prices are on screen.
+- [x] One offline sentence (`OFFLINE_ERROR`); offline page rewritten, offline cache `indfurn-offline-v6`.
+- [ ] Batch B: customers, quotations, PDFs, WhatsApp, partner portal.
+- [ ] Batch C: complaints, Operations, admin, notifications, system states, installed app names.

@@ -17,7 +17,7 @@ export type ToolbarQuery = Partial<Record<'brand' | 'q' | 'cat' | 'sort' | 'lett
 /** One brand choice of the phone brand menu: `value` is the `?brand=` word ('' or view `BOTH` = all of this person's brands). */
 export type ToolbarBrand = { value: string; view: string; label: string };
 
-const SHORT: Record<CatalogueSort, string> = { newest: 'New arrivals', updated: 'Updated', name: 'A–Z', 'price-asc': 'Price, low', 'price-desc': 'Price, high' };
+const SHORT: Record<CatalogueSort, string> = { newest: 'New arrivals', updated: 'Updated', name: 'A–Z', 'price-asc': 'Price: low', 'price-desc': 'Price: high' };
 
 const PILL =
   'press-sm hit-44 inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
@@ -79,7 +79,7 @@ export function CatalogueToolbar({
   const brand = brands && brands.length > 1 ? (brands.find((b) => b.value === brandValue) ?? brands[0]) : null;
 
   return (
-    <div role="group" aria-label="Order and filters" className="-mx-4 overflow-x-auto px-4 py-0.5 no-scrollbar md:mx-0 md:px-0">
+    <div role="group" aria-label="Sort and filters" className="-mx-4 overflow-x-auto px-4 py-0.5 no-scrollbar md:mx-0 md:px-0">
       <div className="flex w-max items-center gap-2">
         {brand && brands ? (
           <ActionMenu
@@ -107,7 +107,7 @@ export function CatalogueToolbar({
         ) : null}
 
         <ActionMenu
-          label="Order"
+          label="Sort"
           trigger={{
             className: cn(PILL, QUIET, 'text-ink'),
             content: (

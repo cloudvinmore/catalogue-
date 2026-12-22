@@ -63,7 +63,7 @@ export default async function DealerAppLayout({ children }: { children: React.Re
             </Link>
             {ready && context ? (
               <div className="flex items-center gap-1">
-                {complaints ? <AlertsBell userId={profile.id} alerts note="Your phone tells you as soon as INDFURN decides on a complaint." /> : null}
+                {complaints ? <AlertsBell userId={profile.id} alerts note="Receive a notification when INDFURN updates a complaint." /> : null}
                 <Link href="/dealer/account" aria-label="Settings" title="Settings" className="press-sm -mr-0.5 grid size-11 place-items-center rounded-full">
                   <DealerAvatar name={context.org.firm} photo={photoPath ? urls[photoPath] : null} logo={logoPath ? urls[logoPath] : null} />
                 </Link>

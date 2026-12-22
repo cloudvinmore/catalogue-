@@ -35,7 +35,7 @@ function PairedConfirmation({ label }: { label: string }) {
       <p className="mt-2 text-sm text-pretty text-ink-2 [overflow-wrap:anywhere]">
         This tablet is now “{label}”. Staff can sign in here with their own ID.
       </p>
-      <p className="mt-5 text-xs text-muted">Taking you to sign in…</p>
+      <p className="mt-5 text-xs text-muted">Opening sign-in…</p>
     </div>
   );
 }
@@ -55,10 +55,10 @@ export function PairTablet() {
         const deviceHint = await captureClientDeviceHint();
         const res = await fetch('/api/devices/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, ...(deviceHint ? { deviceHint } : {}) }) });
         const body = await res.json().catch(() => ({}));
-        if (!res.ok || !body.ok) return setError(body.error ?? 'Could not set up this tablet. Try again.');
+        if (!res.ok || !body.ok) return setError(body.error ?? 'Unable to set up this tablet. Please try again.');
         setPaired(String(body.label));
       } catch {
-        setError('No connection. Check the Wi-Fi and try again.');
+        setError('No internet connection. Check your network and try again.');
       }
     });
   }
@@ -69,7 +69,7 @@ export function PairTablet() {
     <form onSubmit={submit} className="flex flex-col gap-4">
       <div>
         <h1 className="font-display text-[26px] leading-tight font-medium">Set up as showroom tablet</h1>
-        <p className="mt-1 text-sm text-muted">Ask the owner for a tablet code. It works once, for 10 minutes.</p>
+        <p className="mt-1 text-sm text-muted">Enter the tablet code issued by the owner. It is valid once, for 10 minutes.</p>
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="pairing_code">Tablet code</Label>

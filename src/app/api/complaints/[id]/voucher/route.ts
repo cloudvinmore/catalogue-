@@ -8,6 +8,7 @@ import { assertPriceFree } from '@/lib/price-guard';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 import { createClient } from '@/lib/supabase/server';
 import { INTERNAL_ROLES } from '@/lib/types';
+import { authErrorStatus } from '@/lib/auth/messages';
 
 export const runtime = 'nodejs';
 
@@ -24,7 +25,7 @@ const REFUSED = 'You cannot print the handover voucher for this ticket.';
  */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await authorize(INTERNAL_ROLES);
-  if (!auth.ok) return json({ ok: false, error: auth.error }, auth.error.includes('session') ? 401 : 403);
+  if (!auth.ok) return json({ ok: false, error: auth.error }, authErrorStatus(auth.error));
   if (!canPrintVoucher(auth.profile)) return json({ ok: false, error: REFUSED }, 403);
   if (!rateLimit(`voucher:${auth.profile.id}:${clientIp(req.headers)}`, 30, 60_000).ok) return json({ ok: false, error: 'Too many requests. Wait a moment.' }, 429);
 

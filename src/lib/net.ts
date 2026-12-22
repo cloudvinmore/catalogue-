@@ -1,8 +1,9 @@
 // Browser requests on showroom Wi-Fi.
+import { OFFLINE_ERROR } from '@/lib/net-action';
 
 export class NetworkError extends Error {
   constructor() {
-    super('No connection. Try again.');
+    super(OFFLINE_ERROR);
     this.name = 'NetworkError';
   }
 }

@@ -21,6 +21,7 @@ import { forgetPushOnThisBrowser } from '@/lib/notifications/subscriptions';
 import { removeMedia } from '@/lib/storage-urls';
 import { newPasswordSchema, type OwnPasswordState } from '@/lib/validation/password';
 import type { ActionResult } from '@/lib/utils';
+import { SIGNED_OUT_ERROR } from '@/lib/auth/messages';
 
 /** Ends this phone's session. It stays registered: signing in again needs only the password. */
 async function endDealerSession() {
@@ -104,7 +105,7 @@ export async function acceptDealerTerms(_prev: TermsState, formData: FormData): 
   if (!auth.ok) return { error: auth.error };
   if (formData.get('accept') !== 'on') return { error: 'Tick the box to accept the terms.' };
   const partnerId = auth.profile.employee_code;
-  if (!partnerId) return { error: 'Your session has ended. Sign in again.' };
+  if (!partnerId) return { error: SIGNED_OUT_ERROR };
   if (formData.get('documentHash') !== agreementHash(partnerId)) return { error: AGREEMENT_CHANGED };
   if (!(await recordAcceptance(await createClient(), partnerId))) return { error: 'Could not save your acceptance. Try again.' };
   revalidatePath('/dealer', 'layout');

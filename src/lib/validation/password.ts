@@ -14,7 +14,7 @@ export const newPasswordSchema = z
       .regex(/\d/, 'Add at least one number'),
     confirm: z.string(),
   })
-  .refine((v) => v.password === v.confirm, { path: ['confirm'], message: 'The two passwords do not match. Type the same password in both boxes.' });
+  .refine((v) => v.password === v.confirm, { path: ['confirm'], message: 'The passwords do not match.' });
 
 /** The same rules as newPasswordSchema, one by one, for the live ticks on the activation screen. */
 export const passwordChecks = (password: string, confirm: string): { label: string; met: boolean }[] => [

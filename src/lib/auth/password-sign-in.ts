@@ -20,7 +20,7 @@ export type PasswordSignIn =
   | { ok: true; userId: string; profile: SignInProfile; supabase: Awaited<ReturnType<typeof createClient>> }
   | { ok: false; error: string };
 
-const NO_SESSION = 'Could not start your session. Try again.';
+const NO_SESSION = 'Unable to sign you in. Please try again.';
 
 export async function passwordSignIn(input: {
   code: string;
@@ -40,14 +40,14 @@ export async function passwordSignIn(input: {
   const requestHeaders = await headers();
   const ip = clientIp(requestHeaders);
   const limit = rateLimit(`signin:${ip}:${code}`, 8, 10 * 60_000);
-  if (!limit.ok) return { ok: false, error: `Too many attempts. Try again in ${Math.ceil(limit.retryAfterSec / 60)} min.` };
+  if (!limit.ok) return { ok: false, error: `Too many attempts. Please try again in ${Math.ceil(limit.retryAfterSec / 60)} min.` };
 
   // Per account and address, plus a higher ceiling across all addresses. Unknown IDs are counted and locked the same way, so
   // nothing is revealed. The person's own registered phone is never locked out by guesses made elsewhere (SEC-04).
   const cookieValue = await readDeviceKey();
   const ownDevice = await isOwnDevice({ employeeCode: code }, cookieValue);
   const lock = await accountLocked(attemptKey, { ip, ownDevice });
-  if (lock.locked) return { ok: false, error: `Too many attempts. Try again in ${lock.retryAfterMin} min.` };
+  if (lock.locked) return { ok: false, error: `Too many attempts. Please try again in ${lock.retryAfterMin} min.` };
 
   // The password is checked on a throwaway client that stores nothing: no sb- cookie exists until the door AND device
   // checks have passed.

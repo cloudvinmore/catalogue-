@@ -16,12 +16,12 @@ import { summarizeUserAgent } from './ua';
 export type DeviceLockMode = 'off' | 'audit' | 'enforce';
 export type BlockReason = 'other_device' | 'no_key' | 'unregistered_session' | 'shared_not_allowed';
 
-export const DEVICE_BLOCKED_ERROR = 'This account is locked to another registered device. Ask your manager to reset it.';
+export const DEVICE_BLOCKED_ERROR = 'This account is registered to another device. Contact your manager to reset it.';
 /** The owner door has no manager above it. */
 export const OWNER_BLOCKED_ERROR =
-  'This account is locked to another registered device. Sign in on that device and reset it under Admin, Staff, or run the break-glass device reset.';
+  'This account is registered to another device. Sign in on that device and reset it under Admin, Staff, or contact technical support.';
 export const DEALER_BLOCKED_ERROR = 'This dealer account is locked to another phone. Ask your INDFURN salesperson for a re-install code.';
-const CHECK_FAILED = 'Could not check this device. Try again.';
+const CHECK_FAILED = 'Unable to check this device. Please try again.';
 export const OWNER_ON_TABLET_ERROR = 'Owner login is disabled on shared showroom tablets. Use your personal phone or PC.';
 
 /**

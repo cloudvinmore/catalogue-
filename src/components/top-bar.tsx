@@ -61,7 +61,7 @@ export function TopBar({
           <ConnectionBadge />
           {profile.permissions.view_catalogue ? <UnifiedSearch categories={categories} customers={searchRights(profile)} /> : null}
           <ShortlistCount />
-          <AlertsBell userId={profile.id} alerts={alertScope(profile).length > 0} note="Your phone tells you the moment something needs you." />
+          <AlertsBell userId={profile.id} alerts={alertScope(profile).length > 0} note="Receive a notification when your attention is required." />
           {/* The portrait opens Settings (/account): Digital ID card, Sign out, Workspace pages. Present mode never renders this bar. */}
           <AccountLink avatarUrl={profile.avatarUrl} fullName={profile.full_name} />
         </div>

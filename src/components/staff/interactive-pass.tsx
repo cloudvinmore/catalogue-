@@ -308,7 +308,7 @@ export function InteractivePass({
           className="press-sm inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line-strong/75 bg-surface/90 px-4 text-[13px] font-semibold text-ink shadow-contact transition-colors hover:bg-tint/60"
         >
           <RotateCw className={cn('size-3.5 text-ink-2 transition-transform duration-300', prefersReduced && 'transition-none', flipped && 'rotate-180')} aria-hidden />
-          <span>{flipped ? 'Flip to front' : 'View back · Info'}</span>
+          <span>{flipped ? 'View front' : 'View details'}</span>
         </button>
       </div>
     </div>

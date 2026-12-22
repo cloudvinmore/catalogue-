@@ -11,8 +11,8 @@ import { cn } from '@/lib/utils';
 export type SpecsAudience = 'staff' | 'dealer' | 'present';
 
 const BODY: Record<SpecsAudience, string> = {
-  staff: 'Dimensions, materials and packing details for this product are currently being updated. Check with the product desk if a buyer needs exact measurements today.',
-  dealer: 'Dimensions, materials and packing details for this product are currently being updated. Contact your INDFURN salesperson if you need exact measurements today.',
+  staff: 'Detailed specifications are being updated. Contact the product team for exact measurements.',
+  dealer: 'Detailed specifications are being updated. Contact your INDFURN salesperson for exact measurements.',
   // Facing a customer: nothing about internal desks.
   present: 'Detailed specifications for this piece are currently being updated.',
 };

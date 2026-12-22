@@ -17,7 +17,7 @@ export function DailyPulseStrip({ pulse }: { pulse: DailyPulseData }) {
     <section aria-labelledby="pulse-h" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="pulse-h" className="font-display text-lg font-bold tracking-[-0.02em] text-ink">
-          Daily pulse
+          Daily overview
         </h2>
         <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] font-medium text-muted">
           {pulse.scope === 'all' ? 'All teams' : 'Your team'}
@@ -41,9 +41,9 @@ export function DailyPulseStrip({ pulse }: { pulse: DailyPulseData }) {
 
         {/* 2. Top 5 most active / quoted products this week */}
         <article className="flex flex-col gap-2.5 rounded-card border border-line bg-surface p-4">
-          <h3 className="micro text-muted">Top this week</h3>
+          <h3 className="micro text-muted">Most requested this week</h3>
           {pulse.topProducts.length === 0 ? (
-            <p className="my-auto text-sm text-muted">Nothing this week</p>
+            <p className="my-auto text-sm text-muted">No activity this week</p>
           ) : (
             <ul className="divide-y divide-line text-xs">
               {pulse.topProducts.map((p) => (

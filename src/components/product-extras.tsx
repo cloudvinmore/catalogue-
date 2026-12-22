@@ -14,11 +14,11 @@ import type { MtoShade, ProductExtras } from '@/lib/product-extras-shared';
 const ROW = 'press flex min-h-12 w-full items-center gap-3 rounded-card border border-line bg-surface px-4 py-2 text-left text-sm font-semibold text-ink transition-colors hover:bg-tint';
 
 /** "Made to order" and the assembly guide, under the product's actions. Renders nothing when there is neither. */
-export function ExtrasActions({ extras }: { extras: ProductExtras }) {
+export function ExtrasActions({ extras, priced }: { extras: ProductExtras; /** This screen is showing prices: only then may the made-to-order note mention pricing. */ priced: boolean }) {
   if (!extras.shades.length && !extras.guide) return null;
   return (
     <div className="flex w-full flex-col gap-2">
-      {extras.shades.length ? <MadeToOrder shades={extras.shades} /> : null}
+      {extras.shades.length ? <MadeToOrder shades={extras.shades} priced={priced} /> : null}
       {extras.guide ? (
         <a href={extras.guide} target="_blank" rel="noopener noreferrer" className={ROW}>
           <FileText className="size-4 shrink-0 text-muted" strokeWidth={1.75} aria-hidden />
@@ -29,7 +29,7 @@ export function ExtrasActions({ extras }: { extras: ProductExtras }) {
   );
 }
 
-function MadeToOrder({ shades }: { shades: MtoShade[] }) {
+function MadeToOrder({ shades, priced }: { shades: MtoShade[]; priced: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -46,8 +46,8 @@ function MadeToOrder({ shades }: { shades: MtoShade[] }) {
       </button>
       <FloatingDialog open={open} onClose={() => setOpen(false)} title="Made-to-order colours" size="lg" focusSelector={null}>
         <ul className="flex flex-col gap-1 rounded-field bg-tint px-4 py-3 text-sm font-medium text-ink">
-          <li>Requires extra production time.</li>
-          <li>Price may vary — please contact our sales team for a quote.</li>
+          <li>Additional production time applies.</li>
+          <li>{priced ? 'Pricing may vary; please contact our sales team for a quotation.' : 'Please contact our sales team for details.'}</li>
         </ul>
         <ul className="grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-4">
           {shades.map((s) => (

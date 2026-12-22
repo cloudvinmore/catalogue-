@@ -14,7 +14,7 @@ export default function DealerNotFound() {
         </Link>
       }
     >
-      This code is not open to your firm. Your salesperson can help.
+      This product is not in your collection. Please contact your INDFURN salesperson.
     </EmptyState>
   );
 }

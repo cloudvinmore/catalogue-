@@ -186,10 +186,10 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
         ) : cat ? (
           <EmptyState
             icon={<SearchX />}
-            title={`Nothing in ${cat} for this collection.`}
+            title={`No products in ${cat} for this collection.`}
             actions={
               <Link href={href({ brand: split ? 'BOTH' : undefined, cat: undefined })} className={buttonVariants()}>
-                Show everything
+                Show all products
               </Link>
             }
           >
@@ -198,7 +198,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
         ) : colour || inStock ? (
           <EmptyState
             icon={<SearchX />}
-            title={colour ? `Nothing in ${colour}${inStock ? ' in stock' : ''} here.` : 'Nothing in stock here.'}
+            title={colour ? `No ${colour} products${inStock ? ' in stock' : ''}.` : 'No products in stock.'}
             actions={
               <Link href={href({ colour: undefined, stock: undefined, letter: undefined })} className={buttonVariants()}>
                 Clear colour and stock
@@ -222,7 +222,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
         ) : (
           <EmptyState
             icon={<PackageOpen />}
-            title="No products here yet"
+            title="No products available"
             actions={
               !presenting && canOpen(viewer.profile, '/admin/products/new') ? (
                 <Link href="/admin/products/new" className={buttonVariants()}>
@@ -231,7 +231,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
               ) : null
             }
           >
-            Products appear here as soon as the office adds them.
+            Products will appear here once published.
           </EmptyState>
         )
       ) : (

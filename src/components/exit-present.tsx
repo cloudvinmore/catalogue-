@@ -48,9 +48,9 @@ export function ExitPresent() {
         return;
       }
       setPassword('');
-      setError(res.attemptsLeft === undefined ? res.error : `${res.error}. ${res.attemptsLeft} ${res.attemptsLeft === 1 ? 'try' : 'tries'} left.`);
+      setError(res.attemptsLeft === undefined ? res.error : `${res.error}. ${res.attemptsLeft} ${res.attemptsLeft === 1 ? 'attempt' : 'attempts'} remaining.`);
     } catch {
-      setError('Could not check your password. Check the connection and try again.');
+      setError('Unable to check your password. Check your connection and try again.');
     }
     setBusy(false);
     requestAnimationFrame(() => field.current?.focus());
@@ -64,8 +64,8 @@ export function ExitPresent() {
       <FloatingDialog
         open={open}
         onClose={close}
-        title="Exit Present mode"
-        note="Type your password to bring the staff screens back."
+        title="End presentation"
+        note="Enter your password to return to the staff app."
         size="sm"
         busy={busy}
         footer={
@@ -75,7 +75,7 @@ export function ExitPresent() {
             </Button>
             <Button type="submit" form={formId} disabled={busy}>
               {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Lock strokeWidth={1.8} aria-hidden />}
-              Exit Present mode
+              End presentation
             </Button>
           </DialogActions>
         }

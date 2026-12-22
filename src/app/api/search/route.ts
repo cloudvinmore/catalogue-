@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { authorizePermission } from '@/lib/auth/session';
 import { closestProductIds, getViewer, lockedBrands, searchProducts } from '@/lib/catalogue';
 import { rateLimit } from '@/lib/rate-limit';
+import { authErrorStatus } from '@/lib/auth/messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,7 +18,7 @@ export const dynamic = 'force-dynamic';
  */
 async function search(q: string, { colours = false, limit = 8 }: { colours?: boolean; limit?: number }) {
   const auth = await authorizePermission('view_catalogue');
-  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.error.includes('session') ? 401 : 403 });
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: authErrorStatus(auth.error) });
 
   const limited = rateLimit(`search:${auth.profile.id}`, 120, 60_000);
   if (!limited.ok) return NextResponse.json({ hits: [] }, { status: 429 });
@@ -46,6 +47,6 @@ const Body = z.object({ q: z.string().max(60), more: z.boolean().optional() });
 
 export async function POST(req: NextRequest) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ error: 'Unable to process this request. Please try again.' }, { status: 400 });
   return search(parsed.data.q, { limit: parsed.data.more ? 24 : 8 });
 }
