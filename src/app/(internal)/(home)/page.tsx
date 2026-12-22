@@ -15,7 +15,6 @@ import { getCustomerBarFacts, listHandedVisits } from '@/lib/customers';
 import { listTodayFollowups } from '@/lib/followups';
 import { getDailyPulse } from '@/lib/pulse';
 import { HandedVisits } from '@/components/handed-visits';
-import { PushOptIn } from '@/components/push-opt-in';
 import { canOpen, navPlacement, shortcutClass } from '@/lib/nav';
 import { ROLE_LABEL } from '@/lib/types';
 import { HomeCustomerBar, type ActiveBarCustomer } from '@/components/home-customer-bar';
@@ -215,8 +214,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   // What is waiting for this person (0 for anyone without a queue); started here, awaited with the hero.
   const pendingRead = can(profile, 'pending') ? getPendingCounts(profile) : Promise.resolve(NO_PENDING);
   const graphics = isGraphics(profile);
-  // Waiting complaints are counted on the top bar's Complaints button, not on Home.
-  const pushOptIn = can(profile, 'complaints') ? <PushOptIn userId={profile.id} note="Your phone tells you the moment a dealer complaint needs you." /> : null;
+  // Waiting complaints are counted in the Bell, not on Home.
 
   // The catalogue-and-media lobby: price-free viewers, and Digital Marketing even with "Show MRP" on (the strip then carries
   // MRP). No customer bar, follow-ups, pulse or sales tools.
@@ -250,8 +248,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         {hero ? <HeroSlot view={view} hero={hero} noticeFirst={Boolean(denied)} /> : null}
 
         <PendingBanner counts={waiting} />
-
-        {pushOptIn}
 
         {browse ? (
           <Suspense fallback={<RecentSkeleton />}>
@@ -357,8 +353,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       )}
 
       <PendingBanner counts={waiting} />
-
-      {pushOptIn}
 
       {isOwner ? (
         <Suspense fallback={null}>

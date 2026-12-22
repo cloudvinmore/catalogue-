@@ -9,8 +9,7 @@ import { Flash } from '@/components/flash';
 import { DraftKeeper } from '@/components/draft-keeper';
 import { OfflineStrip } from '@/components/connection-badge';
 import { brandSwitchAllowed, getBrandView, getCategoryChips, getViewer } from '@/lib/catalogue';
-import { getComplaintCounts } from '@/lib/complaints/queue';
-import { manageNav, navPlacement, primaryNav, sideExtraNav } from '@/lib/nav';
+import { navPlacement, primaryNav } from '@/lib/nav';
 import { scheduleSlaSweep } from '@/lib/ops/sla';
 import { draftItemCount } from '@/lib/orders';
 import { BrandThemeScope } from '@/components/brand-theme-scope';
@@ -82,20 +81,14 @@ export default async function InternalLayout({ children }: { children: React.Rea
     );
   }
   // Orders badge: items in the active customer's open draft. Only people who create orders reach that query (never Digital Marketing).
-  const [categories, draftCount, complaints] = await Promise.all([
+  const [categories, draftCount] = await Promise.all([
     canViewCatalogue ? getCategoryChips(brand) : [],
     canAccess(profile, 'create_orders') && viewer.customer ? draftItemCount(viewer.customer.customerId) : 0,
-    can(profile, 'complaints') ? getComplaintCounts() : null,
   ]);
-  // Waiting on this person: to inspect (their dealers, or all for approvers) plus, for approvers, waiting for a decision.
-  const complaintCount = complaints ? complaints.to_inspect + complaints.to_decide : null;
-  // The Pending numbers can take up to five queries; they stream in after the shell (PendingCountSeed) instead of holding it back.
+  // The Pending and Bell numbers can take several queries; they stream in after the shell (PendingCountSeed) instead of holding it back.
   const hasPendingList = pendingTabs(profile).length > 0;
   const withBadge = (items: ReturnType<typeof primaryNav>) => items.map((i) => (i.icon === 'orders' && draftCount ? { ...i, badge: draftCount } : i));
   const main = withBadge(primaryNav(profile));
-  // Everything the five-tab dock has no room for goes in the top bar's More / Manage menu (every screen size; no sidebar).
-  const more = sideExtraNav(profile).map((i) => (i.href === '/complaints' && complaintCount ? { ...i, badge: complaintCount } : i));
-  const manage = manageNav(profile);
   const ordersPlacement = can(profile, 'orders') ? navPlacement(profile, '/orders') : 'none';
 
   return (
@@ -104,14 +97,12 @@ export default async function InternalLayout({ children }: { children: React.Rea
       {marks.watermark ? <StaffWatermark profile={profile} /> : null}
       <NavProgress />
       <PendingCountProvider initial={hasPendingList ? 0 : null}>
-        {hasPendingList ? (
-          <Suspense fallback={null}>
-            <PendingCountSeed profile={profile} />
-          </Suspense>
-        ) : null}
+        <Suspense fallback={null}>
+          <PendingCountSeed profile={profile} />
+        </Suspense>
         <ShortlistProvider enabled={showroom} visitId={viewer.customer?.visitId ?? null}>
           <div className="flex min-h-dvh flex-col">
-            <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} customer={viewer.customer} brand={brand} priceLocked={viewer.priceLocked} draftCount={draftCount} ordersPlacement={ordersPlacement} more={more} manage={manage} complaintCount={complaintCount} />
+            <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} customer={viewer.customer} brand={brand} priceLocked={viewer.priceLocked} draftCount={draftCount} ordersPlacement={ordersPlacement} />
             <main style={mainStyle} className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 lg:px-12 lg:pb-32">
               <OfflineStrip />
               <DraftKeeper userId={profile.id} role={profile.role}>

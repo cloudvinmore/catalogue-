@@ -47,7 +47,7 @@ const GRAPHICS_JOBS: NavItem[] = [
  * The few places staff go all day (five tabs at most so labels stay readable at 375px), from the person's effective
  * permissions. Customers and Orders need their flags, which Digital Marketing can never hold.
  * Graphics: Home, Pending, Products, Banners, Staff IDs. Anyone else with a Pending list (owner, managers, catalogue editors)
- * gets Pending as the second tab, and what no longer fits moves to the top bar's menu.
+ * gets Pending as the second tab, and what no longer fits moves to the Settings page's Workspace list.
  * INDFURN Team: Home, Catalogue, Scan, Jobs, Account. With the catalogue switched off, Scan opens the pickup scanner for those
  * who handle return pickups and is left out for everyone else.
  */
@@ -84,7 +84,7 @@ export function primaryNav(profile: NavProfile): NavItem[] {
   return items;
 }
 
-/** The top bar's "More" group: destinations that do not fit the five dock tabs (every screen size). */
+/** Destinations that do not fit the five dock tabs. Listed under "Workspace" on the Settings page, before `manageNav`. */
 export function sideExtraNav(profile: NavProfile): NavItem[] {
   const shown = new Set(primaryNav(profile).map((i) => i.href));
   const candidates: NavItem[] = [];
@@ -102,10 +102,10 @@ export function sideExtraNav(profile: NavProfile): NavItem[] {
 }
 
 /**
- * Management pages, listed in the top bar's "Manage" menu (every screen size). A catalogue editor gets Products, QR stickers and
+ * Management pages, listed under "Workspace" on the Settings page. A catalogue editor gets Products, QR stickers and
  * Staff photos; a manager who handles customers also Dealers. Graphics need no menu: their pages are dock tabs (plus the temporary
  * media tracker). The owner gets none here: the dock's Admin tab opens the /admin hub, which lists every owner page
- * (`ADMIN_HUB` below), so the menu would only repeat it. Never an owner page for anyone else.
+ * (`ADMIN_HUB` below), so the list would only repeat it. Never an owner page for anyone else.
  */
 export function manageNav(profile: NavProfile): NavItem[] {
   if (profile.role === 'super_admin') return [];
@@ -157,8 +157,8 @@ export const ADMIN_HUB: { title: string; items: AdminHubItem[] }[] = [
 ];
 
 /**
- * Where a destination already sits in the shell: 'bar' = the dock (every viewport), 'side' = only the top bar's More / Manage
- * menu (behind a tap), null = nowhere. In-page shortcuts are left out where the dock has the link, shown otherwise.
+ * Where a destination already sits in the shell: 'bar' = the dock (every viewport), 'side' = only the Settings page's Workspace
+ * list (behind a tap), null = nowhere. In-page shortcuts are left out where the dock has the link, shown otherwise.
  */
 export function navPlacement(profile: NavProfile, href: string): 'bar' | 'side' | null {
   if (primaryNav(profile).some((i) => i.href === href)) return 'bar';

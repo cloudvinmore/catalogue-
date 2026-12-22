@@ -41,7 +41,7 @@ export function ActiveCustomerPill({
       <CartCount count={draftCount} />
     </>
   );
-  // 'bar': the dock has Orders. 'side': only the top-bar menu (behind a tap, so the strip still links it). null: nowhere. 'none': no orders flag.
+  // 'bar': the dock has Orders. 'side': only the Settings Workspace list (behind a tap, so the strip still links it). null: nowhere. 'none': no orders flag.
   const showOrders = canOpenOrders && (ordersPlacement === null || ordersPlacement === 'side');
 
   return (

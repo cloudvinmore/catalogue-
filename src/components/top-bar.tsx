@@ -1,31 +1,25 @@
 import { Suspense } from 'react';
 import Link from '@/components/app-link';
-import { LogOut, MessageSquareWarning, MonitorPlay } from 'lucide-react';
-import { signOut } from '@/app/login/actions';
-import { CountBadge } from '@/components/count-badge';
 import { AccountLink } from '@/components/account-link';
-import { ShellMenu } from '@/components/shell-menu';
+import { AlertsBell } from '@/components/alerts-bell';
 import { ShortlistCount } from '@/components/shortlist';
 import { GlobalSearch } from '@/components/global-search';
 import { PresentationControls } from '@/components/presentation-controls';
-import { PhoneOrderSheet } from '@/components/phone-order-sheet';
 import { ConnectionBadge } from '@/components/connection-badge';
-import { PendingButton } from '@/components/pending-count';
-import { canAccess, isOpsStaff, ownDealersOnly, pendingTabs } from '@/lib/auth/permissions';
-import { canOpen, type NavItem } from '@/lib/nav';
-import { can } from '@/lib/auth/roles';
+import { canAccess } from '@/lib/auth/permissions';
+import { canOpen } from '@/lib/nav';
+import { alertScope } from '@/lib/notifications/scope';
 import { TopBarMark } from '@/components/top-bar-mark';
-import { parseBrandView, type CategoryChip, type PriceMode } from '@/lib/catalogue-shared';
+import type { CategoryChip, PriceMode } from '@/lib/catalogue-shared';
 import type { ActiveCustomer } from '@/lib/customer-shared';
 import type { SessionProfile } from '@/lib/types';
-import { cn } from '@/lib/utils';
 
 /**
- * 56px glass header (photos scrolling beneath soften into colour), the same on every screen size: brand mark on the left; on the
- * right, Pending (for everyone with a queue), phone order, Search, the More / Manage menu (pages the dock has no room for),
- * the round portrait (a link straight to /account), and a one-tap Sign out. Below 560px every control narrows to 40px (still 44px
- * tall) and the mark shrinks, so nothing overflows at 375px; with both Pending and Complaints the tablet labels stack under the icons.
- * The brand mark alone carries the VESLA / Wonderwud identity. When a customer visit is active, the slim customer strip sits below.
+ * 56px glass header (photos scrolling beneath soften into colour), the same on every screen size: the brand mark on the left; on the
+ * right only Search (left out on screens with their own, see GlobalSearch), the shortlist count while there is one, the Bell
+ * (alerts and whatever is waiting) and the round portrait, a link to Settings. Every other destination is on the dock or in the
+ * Settings "Workspace" list; Present and the slideshow open from the catalogue. The brand mark alone carries the VESLA /
+ * Wonderwud identity. When a customer visit is active, the slim customer strip sits below.
  */
 export function TopBar({
   profile,
@@ -35,9 +29,6 @@ export function TopBar({
   brand,
   draftCount = 0,
   ordersPlacement = null,
-  more = [],
-  manage = [],
-  complaintCount = null,
 }: {
   profile: SessionProfile;
   categories: CategoryChip[];
@@ -48,99 +39,28 @@ export function TopBar({
   draftCount?: number;
   /** Where Orders already sits in the nav ('bar', 'side' or null); the customer strip only links it where the nav does not. */
   ordersPlacement?: 'bar' | 'side' | null | 'none';
-  /** The top-bar menu's two groups (sideExtraNav, manageNav). */
-  more?: NavItem[];
-  manage?: NavItem[];
-  /** Open complaints waiting on this person; null = no complaint work (no button). */
-  complaintCount?: number | null;
 }) {
-  // Everyone with a queue sees its count up here as well as on the dock tab.
-  const pendingButton = pendingTabs(profile).length > 0;
-  // Everyone with complaint work has the Complaints button and its count, beside Pending when they have that too.
-  const ownOnly = ownDealersOnly(profile);
-  const complaintButton = complaintCount !== null;
-  // The dock carries Pending (with the same count) for everyone with a queue except a salesperson's own dealer approvals (and the Team app, which has none).
-  const dockHasPending = pendingButton && !ownOnly && !isOpsStaff(profile);
-  // Any queue makes a wide bar: the menu then keeps its label for desktops 1280px and up. With both queues Pending also stacks its label under the icon on tablets (like Complaints).
-  const queues = pendingButton || complaintButton;
-  const showroom = can(profile, 'showroom'); // kiosk and Present mode: never Digital Marketing
   return (
     <header className="glass sticky top-0 z-30 border-b border-line/70 transition-colors duration-300">
-      <div
-        className="mx-auto flex h-14 w-full max-w-[1440px] items-center justify-between gap-3 px-4 max-[559px]:gap-1 max-[559px]:px-3 max-[439px]:gap-0 max-[439px]:px-2 md:px-8 lg:px-12"
-      >
-        <div className="topbar-mark-compact min-w-0 overflow-hidden">
-        <Suspense
-          fallback={
-            <Link href="/" translate="no" className="font-wordmark inline-flex h-11 items-center pl-[0.2em] text-[18px] text-ink max-[559px]:pl-0 max-[559px]:text-[15px] max-[559px]:tracking-[0.14em] max-[439px]:text-[14px] max-[439px]:tracking-[0.1em]" aria-label="INDFURN home">
-              INDFURN
-            </Link>
-          }
-        >
-          <TopBarMark view={brand} />
-        </Suspense>
+      <div className="mx-auto flex h-14 w-full max-w-[1440px] items-center justify-between gap-3 px-4 md:px-8 lg:px-12">
+        <div className="min-w-0 overflow-hidden">
+          <Suspense
+            fallback={
+              <Link href="/" translate="no" className="font-wordmark inline-flex h-11 items-center pl-[0.2em] text-[18px] text-ink" aria-label="INDFURN home">
+                INDFURN
+              </Link>
+            }
+          >
+            <TopBarMark view={brand} />
+          </Suspense>
         </div>
-        <div
-          className={cn(
-            'flex shrink-0 items-center gap-0.5 sm:gap-1',
-            // A phone has no room for Pending, Complaints and the phone-order icon: the icon gives way (Home has the same search).
-            // A Pending link the dock already covers is hidden on phones (data-pending-dock), so it does not count here.
-            'max-[519px]:[&:has(>[data-pending]:not([data-pending-dock])):has(>[data-complaints])>[data-phone-order]]:hidden',
-            // Below 560px every control narrows to 40px (still 44px tall) so the mark keeps its room next to Account and Sign out.
-            'max-[559px]:gap-0 max-[559px]:[&>a]:w-10 max-[559px]:[&>button]:w-10 max-[559px]:[&>div>button]:w-10 max-[559px]:[&>div>button]:min-w-10 max-[559px]:[&>div>button]:px-0 max-[559px]:[&>form>button]:w-10',
-          )}
-        >
+        <div className="flex shrink-0 items-center gap-1">
           <ConnectionBadge />
-          {pendingButton ? <PendingButton hideWhenEmpty={ownOnly} stacked={complaintButton} dockHasIt={dockHasPending} /> : null}
-          {complaintButton ? (
-            <Link
-              data-complaints
-              href="/complaints"
-              aria-label={complaintCount ? `Complaints, ${complaintCount} waiting` : 'Complaints'}
-              title="Complaints"
-              className={cn(
-                'press-sm relative flex size-11 shrink-0 items-center justify-center gap-1.5 rounded-full text-sm font-semibold text-ink-2 transition-colors hover:text-ink',
-                // Beside Pending the full pill waits for 1024px, or a tablet's bar would clip the mark; until then the label sits under the icon.
-                pendingButton
-                  ? 'md:max-lg:w-auto md:max-lg:min-w-11 md:max-lg:flex-col md:max-lg:gap-0.5 md:max-lg:px-1 lg:w-auto lg:border lg:border-line lg:bg-surface/70 lg:px-3.5 lg:hover:border-line-strong'
-                  : 'sm:w-auto sm:border sm:border-line sm:bg-surface/70 sm:px-3.5 sm:hover:border-line-strong',
-              )}
-            >
-              <MessageSquareWarning className="size-[18px]" strokeWidth={1.8} aria-hidden />
-              <span className={cn('hidden', pendingButton ? 'text-[10px] leading-none font-medium md:inline lg:text-sm lg:leading-5 lg:font-semibold' : 'sm:inline')}>Complaints</span>
-              {complaintCount ? (
-                <span aria-hidden className={cn('absolute top-0.5 right-0 flex', pendingButton ? 'lg:static' : 'sm:static')}>
-                  <CountBadge n={complaintCount} className={cn('ring-2 ring-surface', pendingButton ? 'lg:ring-0' : 'sm:ring-0')} />
-                </span>
-              ) : null}
-            </Link>
-          ) : null}
-          {canAccess(profile, 'manage_customers') ? <PhoneOrderSheet canOpenOrders={canOpen(profile, '/orders')} canCreateOrders={canAccess(profile, 'create_orders')} /> : null}
           {profile.permissions.view_catalogue ? <GlobalSearch categories={categories} /> : null}
           <ShortlistCount />
-          {/* Tablets and wider: one tap to the showroom display. Phones use the menu or Home (no room up here). */}
-          {showroom ? (
-            <Link href="/kiosk" aria-label="Showroom Kiosk" title="Showroom Kiosk" className="press-sm hidden size-11 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-tint/70 hover:text-ink md:flex">
-              <MonitorPlay className="size-[18px]" strokeWidth={1.8} aria-hidden />
-            </Link>
-          ) : null}
-          <ShellMenu
-            more={more}
-            manage={manage}
-            kiosk={showroom}
-            present={showroom && canAccess(profile, 'view_mrp')}
-            presentPool={parseBrandView(brand) ?? 'BOTH'}
-            poolFixed={customer !== null}
-            tight={queues}
-          />
-          {/* The portrait opens Settings (/account) directly (Digital ID card, Show QR where eligible, and Sign out are there too). Present mode never renders this bar. */}
+          <AlertsBell userId={profile.id} alerts={alertScope(profile).length > 0} note="Your phone tells you the moment something needs you." />
+          {/* The portrait opens Settings (/account): Digital ID card, Sign out, Workspace pages. Present mode never renders this bar. */}
           <AccountLink avatarUrl={profile.avatarUrl} fullName={profile.full_name} />
-          <form action={signOut}>
-            <button type="submit" aria-label="Sign out" title="Sign out" className="press-sm flex size-11 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-tint/70 hover:text-ink md:w-auto md:min-w-11 md:flex-col md:gap-0.5 md:px-1">
-              <LogOut className="size-[18px]" strokeWidth={1.8} aria-hidden />
-              <span aria-hidden className="hidden text-[10px] leading-none font-medium whitespace-nowrap md:block">Sign out</span>
-            </button>
-          </form>
         </div>
       </div>
       {priceMode && customer ? (

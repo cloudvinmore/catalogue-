@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { ArrowRight, ImageOff, ScanLine, Search, SearchX, WifiOff, X } from 'lucide-react';
 import { ClosestMatchesNote } from '@/components/closest-matches-note';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -14,6 +14,9 @@ import { formatBrandLabel, type CategoryChip, type SearchHit } from '@/lib/catal
 
 const catHref = (c: string) => `/catalogue?cat=${encodeURIComponent(c)}`;
 
+/** Screens with a search of their own: the top bar leaves its icon out there, so no screen offers two. */
+const OWN_SEARCH = ['/', '/customers', '/orders', '/pending', '/admin/products'];
+
 /**
  * Top-bar search. Focus shows category keyword chips; typing (≥2 chars) shows live matches
  * by name, SKU, colour SKU, category or tag. Enter opens the full catalogue results.
@@ -22,6 +25,7 @@ const catHref = (c: string) => `/catalogue?cat=${encodeURIComponent(c)}`;
  */
 export function GlobalSearch({ categories, present = false }: { categories: CategoryChip[]; present?: boolean }) {
   const router = useRouter();
+  const pathname = usePathname();
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
@@ -77,6 +81,8 @@ export function GlobalSearch({ categories, present = false }: { categories: Cate
     };
   }, [open]);
 
+  useEffect(() => setOpen(false), [pathname]);
+
   function close() {
     setOpen(false);
     inputRef.current?.blur();
@@ -86,6 +92,9 @@ export function GlobalSearch({ categories, present = false }: { categories: Cate
   const matchedChips = active ? categories.filter((c) => c.category.toLowerCase().includes(lower)).slice(0, 6) : categories.slice(0, 18);
   // Zero results and no category named like the term: popular categories are the way forward.
   const chipMatches = active && !loading && hits.length === 0 && matchedChips.length === 0 ? categories.slice(0, 6) : matchedChips;
+
+  // After the hooks, so they run the same on every screen.
+  if (OWN_SEARCH.includes(pathname)) return null;
 
   return (
     <div ref={rootRef} className="relative">

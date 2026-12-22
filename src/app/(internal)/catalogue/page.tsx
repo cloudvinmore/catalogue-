@@ -5,6 +5,7 @@ import { BookOpen, PackageOpen, ScanLine, SearchX } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { getCatalogueColours, getCatalogueLetters, getCatalogueListing, getCategoryChips, getHeroBannerUrl, getViewer, listCatalogue, lockedBrandView, staffSortAccess, type Viewer } from '@/lib/catalogue';
 import { canAccess } from '@/lib/auth/permissions';
+import { can } from '@/lib/auth/roles';
 import { canOpen } from '@/lib/nav';
 import { BRAND_SWITCH_ITEMS, BRAND_VIEW_LABEL, CATALOGUE_ALPHA, brandsForView, sortChoices, themeForView, type BrandView, type CatalogueLetter } from '@/lib/catalogue-shared';
 import { RecentlyViewed } from '@/components/recently-viewed';
@@ -17,6 +18,7 @@ import { CatalogueGrid } from '@/components/catalogue-grid';
 import { CatalogueToolbar } from '@/components/catalogue-toolbar';
 import { CategoryChipRow } from '@/components/category-chips';
 import { LetterJumpStrip } from '@/components/letter-jump-strip';
+import { PresentButton } from '@/components/present-dialog';
 import { PriceModeToggle } from '@/components/price-mode-toggle';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -121,6 +123,10 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {/* Never on a screen that is already presenting, nor for Digital Marketing or the Team (no `showroom`). */}
+          {!presenting && can(viewer.profile, 'showroom') ? (
+            <PresentButton canPresent={canAccess(viewer.profile, 'view_mrp')} pool={view} poolFixed={viewer.customer !== null} />
+          ) : null}
           {presenting || !canOpen(viewer.profile, '/catalogue/lookbook') ? null : (
             <Link
               href={viewer.customer ? `/catalogue/lookbook?customerId=${viewer.customer.customerId}` : '/catalogue/lookbook'}

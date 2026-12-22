@@ -22,3 +22,10 @@ export function isPushEndpoint(value: string): boolean {
     return false;
   }
 }
+
+/** The Bell (top bar and dealer header). Plain sentences and counts only: never a price, never a ticket's internal notes. */
+export type InboxQueue = { key: 'pending' | 'dealers' | 'complaints' | 'blocked' | 'pickup'; label: string; detail: string; href: string; count: number };
+/** `href` is null when the person could no longer open the page it points at. `when` is already in India's time. */
+export type InboxAlert = { id: string; title: string; body: string; href: string | null; when: string; today: boolean; unread: boolean };
+/** `offDock`: what waits on screens the dock carries no number for. The badge is `unread + offDock`, so nothing is counted twice. */
+export type Inbox = { queues: InboxQueue[]; alerts: InboxAlert[]; unread: number; offDock: number };

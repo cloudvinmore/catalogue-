@@ -3,7 +3,7 @@
 import { PUSH_OFF_PREFIX } from '@/lib/notifications/shared';
 
 /*
- * Browser side of Web Push (040), shared by the "Turn on instant alerts" card (`PushOptIn`) and the switch on /account. It talks only to
+ * Browser side of Web Push (040), shared by the "Turn on instant alerts" card (`PushOptIn`, in the Bell) and the switch on /account. It talks only to
  * the existing `/api/push/subscribe` route (POST saves this browser for the signed-in person, DELETE removes it); no new endpoint.
  */
 export const PUSH_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? '';
@@ -64,7 +64,7 @@ export async function hasSubscription(): Promise<boolean> {
 
 /*
  * "Off on this device" is the person's choice and is remembered per person on this browser, so the quiet re-save that runs while the
- * permission stays granted (`PushOptIn`) never switches alerts back on behind their back.
+ * permission stays granted (`resaveSubscription`) never switches alerts back on behind their back.
  */
 export function pushChosenOff(userId: string): boolean {
   try {

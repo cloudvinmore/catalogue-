@@ -574,27 +574,6 @@ html,
   text-transform: uppercase;
 }
 
-/* On phones the top bar holds up to seven controls (Pending, Complaints, Search, menu, Account, Sign out): the brand mark gives up some size (see top-bar.tsx). */
-@media (max-width: 559px) {
-  .topbar-mark-compact a {
-    gap: 0.375rem;
-  }
-  .topbar-mark-compact a span:not([aria-hidden]) {
-    font-size: 1rem;
-  }
-  .topbar-mark-compact a span.uppercase {
-    letter-spacing: 0.1em;
-  }
-}
-@media (max-width: 439px) {
-  .topbar-mark-compact a {
-    gap: 0.1875rem;
-  }
-  .topbar-mark-compact a span:not([aria-hidden]) {
-    font-size: 0.875rem;
-  }
-}
-
 /* Grows a short control's touch target to 44px tall without changing how it looks (a scrolling parent needs 2px+ of vertical padding). */
 @utility hit-44 {
   position: relative;

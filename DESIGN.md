@@ -179,21 +179,25 @@ white), else initials. The dealer top bar has no Sign out button once the terms 
 ### One control per job
 Each action has one obvious home per viewport:
 - **Navigation** lives in the dock (up to five tabs, every size). Everything else (Claims, Team, the owner's admin pages, Products,
-  QR stickers, Staff photos) sits in the top bar's **Manage** / **More** menu (`ShellMenu`, from `sideExtraNav` + `manageNav`). Because a
-  menu is a tap away, in-page shortcuts to menu-only pages always show; shortcuts to a dock tab never do.
+  QR stickers, Staff photos) is listed under **Workspace** on the Settings page (from `sideExtraNav` + `manageNav`). Because that
+  list is two taps away, in-page shortcuts to those pages always show; shortcuts to a dock tab never do.
 - **Admin** (2026-12-21): the owner's Admin tab opens the `/admin` hub (grouped Settings-style rows: Catalogue, People, Sales,
   Company); there is no tab strip inside admin and no Pending banner on admin pages. Each owner admin page starts with `‹ Admin`.
   **Page header rule**: on a phone one row only: the title (with its count), the page's one primary action, and a 44px `⋯`
   (`ActionMenu`) for everything secondary; from 1280px a page may show those secondary actions inline instead of the `⋯`.
-- **Pending** (018): a dock tab for everyone with a queue (Graphics beside their three jobs; others as tab 2) **and** a top-bar button
-  (icon + badge on phones, a labelled pill from 640px). The one deliberate repeat: waiting work must not be missed. Counts are the
-  `CountBadge` pill (18px, terracotta, white bold tabular figures) on the dock icon, the button, Home and the Pending tabs.
-  Below 560px every top-bar control narrows to 40px (44px tall) and the brand mark steps down a size (14px below 440px).
-- **Scan** is a dock tab where there is room, otherwise in More (and always the shortcut inside search). No separate top-bar scan button.
-- **Settings** (the round portrait, a direct link to `/account`: `aria-label` "Settings", 44px, a hairline ring on hover and focus, a `primary` ring while on the page), and **Sign out** (its own icon button) are always in the top bar's right cluster. There is no avatar dropdown: Show QR (on the Digital ID card for eligible staff) and Sign out are on `/account`. There is no manual Lock button (the 30-minute idle lock still signs out an unattended tablet). There is no appearance setting.
+- **Pending** (018): a dock tab for everyone with a queue (Graphics beside their three jobs; others as tab 2). Counts are the
+  `CountBadge` pill (18px, terracotta, white bold tabular figures) on the dock icon, the Bell, Home and the Pending tabs.
+- **Bell** (2026-12-22): the one "something needs you" control, in the staff top bar and the dealer header (44px, `CountBadge`
+  top right). Its number is unread alerts plus only what the dock shows no number for, so nothing is counted twice. It opens a
+  `Sheet` titled Alerts that loads when opened: waiting rows first (`SettingsGroup` rows with icon, one line and a count), then
+  alerts under Today / Earlier (a 8px terracotta dot and a bolder title when unread, with "Unread." for screen readers), the
+  alerts opt-in card, and Mark all read pinned in the footer. A new queue is a row here, never a new top-bar button.
+- **Scan** is a dock tab where there is room, otherwise in Settings, Workspace (and always the shortcut inside search). No separate top-bar scan button.
+- **Settings** (the round portrait, a direct link to `/account`: `aria-label` "Settings", 44px, a hairline ring on hover and focus, a `primary` ring while on the page) is always the last thing in the top bar. There is no avatar dropdown: Show QR (on the Digital ID card for eligible staff), **Sign out** (a full-width outline button under the card) and the Workspace pages are on `/account`. There is no manual Lock button (the 30-minute idle lock still signs out an unattended tablet). There is no appearance setting.
+- **Present** (2026-12-22): a "Present" button in the `/catalogue` header opens one small dialog: With MRP, Without prices, Slideshow and the 5-minute auto-slideshow switch, each with one plain sentence. The two Present choices are confirmed once, naming the catalogue the screen locks to.
 - **Back** is in the page, never in the top bar: a child page draws one `PageBackLink` to its parent at the top left, above its title.
   Top-level sections draw none (the dock and menu switch between them), and `/catalogue` never has one.
-- **Search** is the top-bar slide-down: pages do not add a second box for finding a product to show. The back-office lists (Products,
+- **Search** is the top-bar slide-down (no icon on `/`, `/customers`, `/orders`, `/pending`, `/admin/products`): pages do not add a second box for finding a product to show. The back-office lists (Products,
   QR stickers, Pending, Staff photos) have their own in-place filter, which narrows what is already on screen.
 - **Active customer**: the slim strip under the top bar, except on Home and the customer pages, which show the full customer card instead.
 
@@ -221,9 +225,8 @@ Each action has one obvious home per viewport:
   (products, compare, lookbook) it steps back through history only when the screen just left is that parent, so scroll and "Show
   more" survive. On a view that opens on its parent's own address (Add staff) it is a button that closes the view.
 - **Top bar**: `glass` with a `line` hairline below, `max-w-[1440px]`. Left: the serif mark (INDFURN, or VESLA / Wonderwud on their
-  screens). Right: connection badge, phone order, search, Manage / More menu, account avatar (link), Sign out. Search is icon-only at every size. From `md` Lock and Sign out
-  carry a 10px label under the icon (so does Complaints while it shares the bar with Pending, and so does Pending when both are there, until they become pills at `lg`); the Manage / More label and border show from `md`, or from `xl` while Pending or Complaints is in the bar;
-  phones stay icon-only (40px wide below 560px). Every icon-only control has `aria-label` and `title`.
+  screens). Right, and nothing else: connection badge, search, shortlist count while there is one (from `md`), Bell, portrait.
+  Icons only, 44px, each with `aria-label` and `title`; no labels or shrink rules at any width.
 - **Cursors** (mouse only: `(hover: hover) and (pointer: fine)`; phones and tablets untouched): two native CSS cursors from
   `public/cursors/`, drawn by the operating system so they never lag. `arrow.svg` (hotspot 6 3) is the default: a bold tailless
   arrow with rounded corners, `#0D0C0B` with a white edge. `hand.svg` (hotspot 11 3) is the pointer over anything clickable (links,
@@ -265,7 +268,7 @@ Each action has one obvious home per viewport:
 - **Home quick start**: one customer search; the matched card asks Showroom / Phone / Expo and starts the session.
 - **Password fields**: `PasswordInput` everywhere (eye / eye-off toggle on the right, 44px target, `aria-pressed`).
 - **Inputs**: 44px, 12px radius, `field` outline, `primary` focus ring at 14% opacity.
-- **Strips and sheets**: the shell menu and the install sheet float on `surface` with `shadow-float`; dialogs and drawers use `shadow-modal`. A `Sheet` is only one of the six tall drawers (shortlist, quote quick-add, scan log, screenshot inspector, trace-ref lookup, phone order).
+- **Strips and sheets**: action menus and the install sheet float on `surface` with `shadow-float`; dialogs and drawers use `shadow-modal`. A `Sheet` is only one of the six tall drawers (shortlist, quote quick-add, scan log, screenshot inspector, trace-ref lookup, Alerts).
 - **Floating dialog** (`FloatingDialog`, `.modal-dialog`): the one overlay for a short form, a rich picker, a confirmation, a password prompt or a one-time code. A native modal `<dialog>` that floats centred at 375, 768 and 1280px with `w-[calc(100%-2rem)]` and a height that fits its content (never full height), `rounded-gallery border-line bg-surface shadow-modal`, over a `scrim` 50% backdrop with a 6px blur (the same backdrop as `Sheet`). With `mobileFullScreen`, phones below 640px render edge-to-edge full screen (`h-dvh`, `rounded-none`, no border, safe-area header and footer padding) and enter with a 24px sheet rise, while `sm` and up remain centred floating cards. Sizes: `sm` 24rem (confirmations, one field), `md` 28rem (default), `lg` 36rem (two-column forms), `xl` 56rem (per-dealer catalogue access picker and two-tab approval), `studio` 48rem (the portrait cropper, with a 10px margin on a phone). Three parts: a pinned header (title in the display serif, a 44px `×`, a one-line note), a body that scrolls on its own, and an optional pinned footer under a hairline (`DialogActions`: primary on top and full width on phones, right-aligned from `sm`, Cancel ghost then the action; the error line sits just above the buttons). Destructive actions say what they do ("Delete product"); a one-time reveal (a re-install code) has no footer. Enters in 220ms (opacity 0 to 1, scale 0.96 to 1, 12px up; 24px rise with no scale on mobile full-screen sheets), leaves in 160ms; reduced motion keeps the fades only. The page behind cannot scroll; Escape, the backdrop and × are refused while a save runs.
 - **Switches** (`Switch`): on is a filled `primary` track; off keeps the `field` border (3:1 on white) on a `tint` track, so it reads as a control; a locked (disabled) switch is flatter than an off one: dashed `line` border, `soft` track, no thumb shadow, 60% opacity.
 - **Scrolling pill rails** (`scroll-fade-x`, with `useScrollFade`): a rail that scrolls sideways (filter pills, the brand switcher) fades its right 24px while more is hidden there and drops the fade once scrolled to the end, so the last pill is crisp. Keep `py-0.5` on the rail so focus rings are not clipped by the mask.
@@ -351,7 +354,7 @@ the keyframes, never into the curve. Only `transform`, `translate`, `scale`, `op
 | Product gallery (mouse) | Hover zooms the photo to 160% around the pointer (CSS variables, no re-render); each slide clips its own zoom |
 | Add to quote | A luminous orb in the screen's own primary and gold arcs from the button to the draft counter in 560ms (`flyToCart`, WAAPI on a throwaway element); the counter glows on landing and springs to 122% when its number changes; the button pops (1.045, 0.985, 1) and turns `ok` |
 | Filter pills, brand switcher | Active fill glides (`GLIDE`), optimistic on tap |
-| Sheets (`Sheet`: shortlist, scan log, screenshot inspector, trace lookup, phone order) | Phones: up 24px + fade, 320ms; from `lg`: scale 0.97 to 1. Backdrop fades in by opacity; its 6px blur is static and never animated. Close 180ms |
+| Sheets (`Sheet`: shortlist, scan log, screenshot inspector, trace lookup, Alerts) | Phones: up 24px + fade, 320ms; from `lg`: scale 0.97 to 1. Backdrop fades in by opacity; its 6px blur is static and never animated. Close 180ms |
 | Toast | Rises 10px in 320ms; leaves down 6px in 180ms |
 | Icon swap (Bag to Check, Copy to Check) | `IconSwap`: out to 25% + blur, in from 25%, 300ms, no bounce. "Copied" shows only when the clipboard really took it |
 | Quantity stepper | The number settles 3px in the tap's direction on +/- only (`settle`, WAAPI), never while typing |
@@ -382,7 +385,7 @@ Used by `/admin/products` in A to Z mode with 15 or more rows (short filtered li
 - **CollapsibleCard**: one 44px+ header button (title, optional tag, summary lines that stay visible, chevron); folds on phones, open from 768px; body height + opacity 220ms.
 - **Stepper**: one track behind the dots (rail `line-strong`, `primary` fill growing to the last reached stage); the current dot breathes (`breathe` keyframes, off under reduced motion). Below 420px only the current stage is named ("Step 3 of 5").
 - **Urgent strip and queue pill**: `danger/8` tint with `danger` border, ink text, `danger` only on the icon; the queue pill is `bg-danger text-on-primary`, 11px. High priority rows get a 4px `danger` left edge.
-- **Dealer top-bar Complaints icon**: 44px round, `CountBadge`, a breathing `primary` ring while something waits; sits beside the avatar (checked 375px).
+- **Dealer header Bell** (replaces the Complaints icon, 2026-12-22): the same control as staff, beside the avatar, only while complaints are open for the firm.
 
 
 ## Out of stock, swatches and mobile filters (2026-12-21, minimalist pass)

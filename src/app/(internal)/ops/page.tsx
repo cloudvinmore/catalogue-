@@ -4,7 +4,6 @@ import { AlertTriangle, ChevronRight, ClipboardCheck, QrCode, ShieldAlert } from
 import Link from '@/components/app-link';
 import { Avatar } from '@/components/avatar';
 import { AssignedPickups } from '@/components/ops/assigned-pickups';
-import { PushOptIn } from '@/components/push-opt-in';
 import { buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { opsFunctions } from '@/lib/auth/permissions';
@@ -159,7 +158,6 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
         </section>
       )}
 
-      {queues.length > 0 ? <PushOptIn userId={profile.id} note="Your phone tells you when a job comes in for you." /> : null}
 
       {/* Below the queues, in its own boundary: the queues never wait for the banner or the photos. Price-free for everyone. */}
       <Suspense fallback={null}>

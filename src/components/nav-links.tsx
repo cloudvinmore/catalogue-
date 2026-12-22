@@ -35,7 +35,7 @@ const ICONS: Record<IconKey, typeof House> = {
   account: UserRound,
 };
 
-/** The nav icon for a destination (the dock, the top-bar menu). */
+/** The nav icon for a destination (the dock, the Settings Workspace list). */
 export function NavIcon({ icon, className, strokeWidth }: { icon: IconKey; className?: string; strokeWidth?: number }) {
   const Icon = ICONS[icon];
   return <Icon className={className} strokeWidth={strokeWidth} aria-hidden />;
@@ -55,7 +55,7 @@ function Badge({ n, className }: { n?: number; className?: string }) {
  * tabs. From 1024px: a centred, auto-width pill 20px above the bottom edge, like a desktop dock; hovering a tab lifts and enlarges
  * its icon. A soft palette-tinted capsule glides behind the active tab (shared layoutId; the dock lives in the layout, so it
  * survives navigation). The gaps beside the dock let clicks through to the page; `main` keeps bottom padding so the dock never
- * covers a page action. Everything else (More / Manage pages, account, sign out) is in the top bar.
+ * covers a page action. Everything else is behind the portrait: Settings holds the Workspace pages and Sign out.
  * A tapped tab takes the highlight at once, before the server answers.
  */
 export function BottomNav({ items }: { items: NavItem[] }) {

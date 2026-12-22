@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { Plus } from 'lucide-react';
 import { ComplaintList } from '@/components/complaints/complaint-list';
 import { PillLinks } from '@/components/pill-links';
-import { PushOptIn } from '@/components/push-opt-in';
 import { buttonVariants } from '@/components/ui/button';
 import {
   CARD_STATUS_TEXT,
@@ -18,7 +17,6 @@ import {
 import { dealerProductBriefs } from '@/lib/dealer/catalogue';
 import { requireDealerReady } from '@/lib/dealer/context';
 import { requireDealerComplaintsOpen } from '@/lib/dealer/features';
-import { getSessionProfile } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 
 export const metadata: Metadata = { title: 'Complaints' };
@@ -28,7 +26,7 @@ export default async function DealerComplaintsPage({ searchParams }: { searchPar
   const [context, { status }] = await Promise.all([requireDealerReady(), searchParams]);
   if (!context) return null;
   await requireDealerComplaintsOpen();
-  const [supabase, profile] = await Promise.all([createClient(), getSessionProfile()]);
+  const supabase = await createClient();
   const { data, error } = await supabase.from('dealer_complaints').select(DEALER_COMPLAINT_COLS).order('created_at', { ascending: false }).limit(100);
   // A failed read must not look like "nothing registered".
   if (error) throw new Error('The complaints could not be loaded.');
@@ -72,7 +70,6 @@ export default async function DealerComplaintsPage({ searchParams }: { searchPar
         {newComplaint}
       </header>
 
-      {profile ? <PushOptIn userId={profile.id} note="Your phone tells you as soon as INDFURN decides on a complaint." /> : null}
 
       {rows.length ? (
         <PillLinks

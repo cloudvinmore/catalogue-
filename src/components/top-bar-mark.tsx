@@ -19,7 +19,7 @@ export function BrandMark({ theme, locked = false }: { theme: BrandTheme; locked
   if (theme === 'vesla') {
     return (
       <Link href={locked ? '/catalogue' : '/catalogue?brand=WESTLA'} translate="no" className="inline-flex h-11 items-center gap-2.5 text-ink" aria-label="VESLA collection">
-        <BrandWordmark brand="WESTLA" className="[--wm-h:11px] min-[440px]:[--wm-h:13px] min-[560px]:[--wm-h:16px]" decorative />
+        <BrandWordmark brand="WESTLA" className="[--wm-h:14px] min-[440px]:[--wm-h:16px]" decorative />
         <span className={cn('hidden border-l border-line pl-2.5 text-[10px] font-semibold tracking-[0.18em] whitespace-nowrap text-ink-2 uppercase', taglineFrom)}>
           Vividly Modern
         </span>
@@ -29,7 +29,7 @@ export function BrandMark({ theme, locked = false }: { theme: BrandTheme; locked
   if (theme === 'wonderwud') {
     return (
       <Link href={locked ? '/catalogue' : '/catalogue?brand=WONDERWOOD'} translate="no" className="inline-flex h-11 items-center gap-2.5 text-ink" aria-label="Wonderwud collection">
-        <BrandWordmark brand="WONDERWOOD" className="[--wm-h:11.5px] min-[440px]:[--wm-h:14px] min-[560px]:[--wm-h:19px]" decorative />
+        <BrandWordmark brand="WONDERWOOD" className="[--wm-h:16px] min-[440px]:[--wm-h:19px]" decorative />
         <span className={cn('hidden border-l border-line pl-2.5 text-[10px] font-semibold tracking-[0.18em] whitespace-nowrap text-ink-2 uppercase', taglineFrom)}>
           Natural character
         </span>
@@ -37,7 +37,7 @@ export function BrandMark({ theme, locked = false }: { theme: BrandTheme; locked
     );
   }
   return (
-    <Link href={locked ? '/catalogue' : '/'} translate="no" className="font-wordmark inline-flex h-11 items-center pl-[0.2em] text-[18px] text-ink max-[559px]:pl-0 max-[559px]:text-[15px] max-[559px]:tracking-[0.14em] max-[439px]:text-[14px] max-[439px]:tracking-[0.1em]" aria-label={locked ? 'INDFURN catalogue' : 'INDFURN home'}>
+    <Link href={locked ? '/catalogue' : '/'} translate="no" className="font-wordmark inline-flex h-11 items-center pl-[0.2em] text-[18px] text-ink" aria-label={locked ? 'INDFURN catalogue' : 'INDFURN home'}>
       INDFURN
     </Link>
   );

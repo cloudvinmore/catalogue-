@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from '@/components/app-link';
 import { ComplaintList } from '@/components/complaints/complaint-list';
-import { PushOptIn } from '@/components/push-opt-in';
 import { buttonVariants } from '@/components/ui/button';
 import { requirePermission } from '@/lib/auth/session';
 import { queueTickets } from '@/lib/complaints/internal';
@@ -43,7 +42,6 @@ export default async function ComplaintsPage({ searchParams }: { searchParams: P
         </Link>
       </header>
 
-      <PushOptIn userId={profile.id} note="Your phone tells you the moment a dealer registers a complaint." />
 
       {/* Complaint overview: the counts are the filter. Tap a stage to see it, tap it again for everything. */}
       <nav aria-label="Complaints by stage" className="grid grid-cols-3 gap-2 md:grid-cols-6">

@@ -1,14 +1,11 @@
 'use client';
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import Link from '@/components/app-link';
-import { usePathname } from 'next/navigation';
-import { Inbox } from 'lucide-react';
-import { CountBadge } from '@/components/count-badge';
-import { cn } from '@/lib/utils';
 
 const Count = createContext(0);
-const SetCount = createContext<((n: number) => void) | null>(null);
+const Bell = createContext(0);
+type Setters = { total: (n: number) => void; bell: React.Dispatch<React.SetStateAction<number>> };
+const Setter = createContext<Setters | null>(null);
 const EVERY = 60_000;
 /** Coming back to the tab asks again only if the number is older than this. */
 const STALE_AFTER = 30_000;
@@ -16,20 +13,23 @@ const STALE_AFTER = 30_000;
 const COOLDOWN = 15_000;
 const REFRESH_EVENT = 'indfurn:pending-refresh';
 
-/** Ask every mounted live Pending badge to re-read `/api/pending/counts` right away. */
+/** Ask every mounted live Pending badge (and the Bell) to re-read `/api/pending/counts` right away. */
 export function refreshPendingCounts() {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(REFRESH_EVENT));
 }
 
 /**
- * The live number for the dock badge and the top-bar button. It starts from the server render (`initial`; null = this person has
- * no Pending list) and is asked again only when something says it changed (refreshPendingCounts, or a server action that
- * re-renders the layout), when the tab comes back after 30 s, and every minute while it is visible. Page changes ask nothing.
- * Mounted once per layout; one read at a time.
+ * The live numbers for the dock's Pending badge and the Bell. Both start from the server render (`PendingSeed`). With a Pending
+ * list (`initial` not null) they are asked again only when something says they changed (refreshPendingCounts, or a server action
+ * that re-renders the layout), when the tab comes back after 30 s, and every minute while it is visible. Page changes ask
+ * nothing. Without one (and in the dealer app) nothing is ever polled: the Bell follows later server renders, which
+ * NotificationBridge asks for. Mounted once per layout; one read at a time.
  */
 export function PendingCountProvider({ initial, children }: { initial: number | null; children: React.ReactNode }) {
   const enabled = initial !== null;
   const [total, setTotal] = useState(initial ?? 0);
+  const [bell, setBell] = useState(0);
+  const [setters] = useState<Setters>(() => ({ total: setTotal, bell: setBell }));
 
   // A later server render with another number replaces it. Not on mount: a streamed PendingSeed (a child) may already have set the
   // number, and a parent's mount effect runs after its children's.
@@ -58,8 +58,10 @@ export function PendingCountProvider({ initial, children }: { initial: number | 
       try {
         const res = await fetch('/api/pending/counts', { cache: 'no-store' });
         if (!res.ok) return;
-        const data = (await res.json()) as { total?: number };
-        if (alive) setTotal(data.total ?? 0);
+        const data = (await res.json()) as { total?: number; bell?: number };
+        if (!alive) return;
+        setTotal(data.total ?? 0);
+        if (data.bell !== undefined) setBell(data.bell);
       } catch {
         // offline for a moment: keep the last number
       } finally {
@@ -88,19 +90,25 @@ export function PendingCountProvider({ initial, children }: { initial: number | 
   }, [enabled]);
 
   return (
-    <SetCount.Provider value={setTotal}>
-      <Count.Provider value={total}>{children}</Count.Provider>
-    </SetCount.Provider>
+    <Setter.Provider value={setters}>
+      <Count.Provider value={total}>
+        <Bell.Provider value={bell}>{children}</Bell.Provider>
+      </Count.Provider>
+    </Setter.Provider>
   );
 }
 
 /**
- * The server's count, streamed in after the shell has painted (the layout no longer waits for the Pending queries). Renders
- * nothing; a new number from a later server render (a server action that re-rendered the layout) replaces the old one.
+ * The server's numbers, streamed in after the shell has painted (the layout does not wait for those queries). Renders nothing.
+ * `at` is the render's own time: a later server render replaces the numbers even when they equal the last ones it sent, since the
+ * browser may have changed them since (alerts read).
  */
-export function PendingSeed({ total }: { total: number }) {
-  const set = useContext(SetCount);
-  useEffect(() => set?.(total), [set, total]);
+export function PendingSeed({ total, bell, at }: { total?: number; bell: number; at: number }) {
+  const set = useContext(Setter);
+  useEffect(() => {
+    if (total !== undefined) set?.total(total);
+    set?.bell(bell);
+  }, [set, total, bell, at]);
   return null;
 }
 
@@ -108,44 +116,10 @@ export function usePendingTotal(): number {
   return useContext(Count);
 }
 
-/**
- * The top bar's way to the queue for everyone who has one: an icon with its count on phones, a labelled pill from 640px.
- * `hideWhenEmpty` (a salesperson's own dealers) shows it only while something waits.
- */
-/**
- * `stacked`: Complaints shares the bar, so on tablets (768 to 1023px) the label sits under the icon and the full pill waits for 1024px.
- * `dockHasIt`: the dock already has a Pending tab with the same count, so phones (below 640px) drop this duplicate.
- */
-export function PendingButton({ hideWhenEmpty = false, stacked = false, dockHasIt = false }: { hideWhenEmpty?: boolean; stacked?: boolean; dockHasIt?: boolean }) {
-  const total = usePendingTotal();
-  const active = usePathname().startsWith('/pending');
-  if (hideWhenEmpty && !total) return null;
-  return (
-    <Link
-      data-pending
-      data-pending-dock={dockHasIt ? '' : undefined}
-      href="/pending"
-      aria-current={active ? 'page' : undefined}
-      aria-label={total ? `Pending, ${total} waiting` : 'Pending'}
-      title="Pending"
-      className={cn(
-        'press-sm relative flex size-11 shrink-0 items-center justify-center gap-1.5 rounded-full text-sm font-semibold transition-colors',
-        dockHasIt && 'max-sm:hidden',
-        stacked
-          ? 'md:max-lg:w-auto md:max-lg:min-w-11 md:max-lg:flex-col md:max-lg:gap-0.5 md:max-lg:px-1 lg:w-auto lg:border lg:px-3.5'
-          : 'sm:w-auto sm:border sm:px-3.5',
-        active
-          ? cn('text-ink', stacked ? 'lg:border-primary/40 lg:bg-surface' : 'sm:border-primary/40 sm:bg-surface')
-          : cn('text-ink-2 hover:text-ink', stacked ? 'lg:border-line lg:bg-surface/70 lg:hover:border-line-strong' : 'sm:border-line sm:bg-surface/70 sm:hover:border-line-strong'),
-      )}
-    >
-      <Inbox className={cn('size-[18px]', active && 'text-primary')} strokeWidth={1.8} aria-hidden />
-      <span className={cn('hidden', stacked ? 'text-[10px] leading-none font-medium md:inline lg:text-sm lg:leading-5 lg:font-semibold' : 'sm:inline')}>Pending</span>
-      {total ? (
-        <span aria-hidden className={cn('absolute -top-0.5 -right-1 flex', stacked ? 'lg:static' : 'sm:static')}>
-          <CountBadge n={total} className={cn('ring-2 ring-surface', stacked ? 'lg:ring-0' : 'sm:ring-0')} />
-        </span>
-      ) : null}
-    </Link>
-  );
+/** The Bell's badge number, and the way to change it after alerts were read (no-op outside the provider). */
+export function useBell(): { count: number; setCount: (next: React.SetStateAction<number>) => void } {
+  const set = useContext(Setter);
+  return { count: useContext(Bell), setCount: set?.bell ?? noop };
 }
+
+function noop() {}

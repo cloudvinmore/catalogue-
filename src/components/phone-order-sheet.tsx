@@ -15,7 +15,6 @@ import { repeatOrderToDraft } from '@/app/(internal)/orders/actions';
 import { SegmentBadge } from '@/components/customer-badges';
 import { OrderStatusBadge } from '@/components/order-status-badge';
 import { VisitLockNotice, VisitLockPill } from '@/components/visit-lock';
-import { Sheet } from '@/components/sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/form';
 import { PREFILL_MOBILE_KEY, whatsappHref, type CallerSummary, type CustomerMatch, type Segment, type SessionBrand, type VisitLock } from '@/lib/customer-shared';
@@ -57,7 +56,7 @@ export type CallerRights = {
  * "Who's calling?": find the caller by mobile, GSTIN or name, then act from one card: continue their open draft, start a
  * phone order, view or repeat a recent document, call or WhatsApp them back. Everything typed travels in POST bodies,
  * never in a URL; the lookup routes are manage_customers only and send no money (status and item counts only).
- * Used inside the top-bar sheet, and as Home's one customer search (`anyChannel`: the card asks how they reached us and
+ * Home's one customer search (`anyChannel`: the card asks how they reached us and
  * starts the session on that channel).
  */
 export function CallerPanel({
@@ -402,22 +401,5 @@ function CallerCard({
         </div>
       ) : null}
     </article>
-  );
-}
-
-/** Top-bar "Who's calling?" button and sheet. Not on Home: the Home bar's customer search is the same panel. */
-export function PhoneOrderSheet(rights: CallerRights) {
-  const pathname = usePathname();
-  const [open, setOpen] = useState(false);
-  if (pathname === '/') return null;
-  return (
-    <>
-      <button type="button" data-phone-order aria-label="Who's calling?" aria-haspopup="dialog" onClick={() => setOpen(true)} className="press flex size-11 items-center justify-center rounded-full text-ink hover:bg-tint">
-        <Phone className="size-[18px]" strokeWidth={1.7} aria-hidden />
-      </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title="Who's calling?">
-        {open ? <CallerPanel rights={rights} onDone={() => setOpen(false)} autoFocus /> : null}
-      </Sheet>
-    </>
   );
 }

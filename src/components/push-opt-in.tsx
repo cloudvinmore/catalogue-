@@ -11,9 +11,27 @@ const DISMISSED = 'indfurn_push_dismissed';
 type State = 'hidden' | 'ask' | 'ios';
 
 /**
- * The one-tap "Turn on instant alerts" card. Shows only when this browser can ask and has not been asked; once allowed it
- * stays out of the way and quietly re-saves the subscription for whoever is signed in. On an iPhone in Safari (no push there)
- * it says how to get it instead. "Not now" is remembered on this device.
+ * Where alerts are already allowed, saves the subscription again for whoever is signed in, once per tab. The Bell calls it on
+ * mount: the card below lives inside the Bell's panel, which most visits never open.
+ */
+export function resaveSubscription(userId: string) {
+  if (!PUSH_PUBLIC_KEY || !window.isSecureContext) return;
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return;
+  // Switched off on this device from /account: stay off until the person turns it on there.
+  if (Notification.permission !== 'granted' || pushChosenOff(userId)) return;
+  try {
+    if (sessionStorage.getItem(PUSH_SAVED_KEY) === userId) return;
+    sessionStorage.setItem(PUSH_SAVED_KEY, userId);
+  } catch {
+    /* storage blocked: saving twice does no harm */
+  }
+  void subscribeThisBrowser().catch(() => {});
+}
+
+/**
+ * The one-tap "Turn on instant alerts" card inside the Bell's panel. Shows only when this browser can ask and has not been
+ * asked; once allowed it stays out of the way. On an iPhone in Safari (no push there) it says how to get it instead. "Not now"
+ * is remembered on this device.
  */
 export function PushOptIn({ userId, note, className }: { userId: string; note: string; className?: string }) {
   const [state, setState] = useState<State>('hidden');
@@ -38,17 +56,8 @@ export function PushOptIn({ userId, note, className }: { userId: string; note: s
       if (!dismissed) setState('ask');
       return;
     }
-    if (Notification.permission !== 'granted') return;
-    // Switched off on this device from /account: stay off until the person turns it on there.
-    if (pushChosenOff(userId)) return;
-    try {
-      if (sessionStorage.getItem(PUSH_SAVED_KEY) === userId) return;
-      sessionStorage.setItem(PUSH_SAVED_KEY, userId);
-    } catch {
-      /* storage blocked: saving twice does no harm */
-    }
-    void subscribeThisBrowser().catch(() => {});
-  }, [userId]);
+    // Already allowed: nothing to ask (`resaveSubscription` keeps it saved).
+  }, []);
 
   async function turnOn() {
     setBusy(true);

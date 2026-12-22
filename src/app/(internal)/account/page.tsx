@@ -4,13 +4,15 @@ import { requireSession } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
 import { signOut } from '@/app/login/actions';
 import { DigitalIdCard } from '@/components/account/digital-id-card';
+import { WorkspaceGroup } from '@/components/account/workspace-group';
 import { InstallRow } from '@/components/account/install-row';
 import { NotificationsRow } from '@/components/account/notifications-card';
 import { PasskeyRow } from '@/components/account/passkey-row';
 import type { PasskeyItem } from '@/components/passkey-manager';
 import { OwnPasswordForm } from '@/components/own-password-form';
 import { SettingsDialogRow } from '@/components/ui/settings-dialog';
-import { SettingsGroup, SettingsRow } from '@/components/ui/settings-list';
+import { SettingsGroup } from '@/components/ui/settings-list';
+import { Button } from '@/components/ui/button';
 import { sharesOwnCard } from '@/lib/auth/permissions';
 import { alertScope } from '@/lib/notifications/scope';
 import { ROLE_LABEL } from '@/lib/types';
@@ -53,7 +55,14 @@ export default async function AccountPage() {
           avatarUrl={profile.avatarUrl}
           canShowQr={sharesOwnCard(profile)}
         />
+        <form action={signOut} className="w-full max-w-md">
+          <Button type="submit" variant="outline" className="w-full text-danger">
+            <LogOut aria-hidden /> Sign out
+          </Button>
+        </form>
       </div>
+
+      <WorkspaceGroup profile={profile} />
 
       <SettingsGroup title="Account & security">
         <ProfileCard
@@ -80,12 +89,6 @@ export default async function AccountPage() {
       </SettingsGroup>
 
       {owner ? <CompanyRules /> : null}
-
-      <form action={signOut}>
-        <SettingsGroup>
-          <SettingsRow submit icon={<LogOut />} label="Sign out" value="Ends your session on this device" tone="danger" />
-        </SettingsGroup>
-      </form>
     </div>
   );
 }

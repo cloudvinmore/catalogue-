@@ -1262,3 +1262,12 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Home banner studio preview (`banner-preview.tsx`): the mock Explore pill and the "Explore collection" bar pill are gone; phone dots centred.
 - [x] Left on purpose: the idle showcase hint "Tap anywhere to explore" (a wake-up instruction, not a button), `data-cursor="explore"` on the idle showcase (a hand-cursor hook, no label).
 - [ ] Not looked at on a signed-in Cloud session at 375 / 768 / 1280px in Default, VESLA and Wonderwud; `scripts/local-supabase/smoke.ts` text checks updated but not run (local stack is off by rule).
+
+## Minimalist plan, Batch 1: top bar, Bell, Settings workspace (2026-12-22, zero SQL, zero new deps)
+- [x] Top bar: brand mark, then connection badge, search (hidden on `/`, `/customers`, `/orders`, `/pending`, `/admin/products`), shortlist count when not empty, Bell, portrait. Phone, Complaints, Pending, More / Manage, slideshow and Sign out controls and the sub-560px shrink rules are gone.
+- [x] Bell (`components/alerts-bell.tsx`, `lib/notifications/inbox.ts`): loads on open; queue rows, last 30 alerts, Mark all read, alerts opt-in (removed from Home, Complaints, Team Home and dealer screens). Badge = unread plus queues the dock does not show. Dealer header uses it in place of the Complaints icon.
+- [x] Settings: Sign out under the ID card; Workspace group from `sideExtraNav` + `manageNav`.
+- [x] `components/present-dialog.tsx` on `/catalogue`; `shell-menu.tsx`, `dealer/complaints-button.tsx` and `PhoneOrderSheet` deleted.
+- [x] Checked: the Bell's rows and badge computed by the real `inbox.ts` (database reads stubbed) for sales, manager, owner, Digital Marketing and Team; top bar, Bell panel, Present dialog, Workspace and dock on a temporary signed-out fixture with made-up users at 375, 768 and 1280px (removed afterwards).
+- [ ] Not verified on a signed-in Cloud session (any role, staff or dealer): real counts and alerts, the `/account` layout with the Sign out button, the `/catalogue` header with the Present button, starting Present mode from it, and the VESLA / Wonderwud marks in the slimmer bar.
+

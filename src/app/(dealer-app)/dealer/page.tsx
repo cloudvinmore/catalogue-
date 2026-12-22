@@ -5,10 +5,8 @@ import { HomeActions } from '@/components/dealer/home-actions';
 import { PriceToggle } from '@/components/dealer/price-toggle';
 import { DealerWatermark } from '@/components/dealer/watermark';
 import { HomeHero } from '@/components/home-hero';
-import { PushOptIn } from '@/components/push-opt-in';
 import { brandDot } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
-import { getSessionProfile } from '@/lib/auth/session';
 import { BRAND_DISPLAY, type BrandView } from '@/lib/catalogue-shared';
 import { needsPickup, type ComplaintDecision, type ComplaintStatus } from '@/lib/complaints/shared';
 import { dealerBrandCounts, dealerCategories, listDealerCatalogueInStock } from '@/lib/dealer/catalogue';
@@ -31,7 +29,7 @@ const brandLine = (names: string[]) => list.format(names).replace(' and ', ' & '
 
 type OpenComplaint = { id: string; token_no: string; status: ComplaintStatus; decision: ComplaintDecision | null };
 
-/** The one ticket whose return pickup QR is waiting, if any. (A decision is carried by the top-bar badge, not a banner.) */
+/** The one ticket whose return pickup QR is waiting, if any. (A decision is carried by the Bell, not a banner.) */
 function pickupChip(open: OpenComplaint[], tokens: Map<string, string> | null): OpenComplaint | null {
   return open.find((c) => c.status === 'APPROVED' && needsPickup(c.decision) && Boolean(tokens?.has(c.id))) ?? null;
 }
@@ -44,7 +42,7 @@ export default async function DealerHomePage() {
   const isOwner = me.role === 'dealer_owner';
   const [supabase, complaintsOpen] = await Promise.all([createClient(), dealerComplaintsOpen()]);
 
-  const [hero, cards, categories, counts, complaints, pickupTokens, firmOwner, profile] = await Promise.all([
+  const [hero, cards, categories, counts, complaints, pickupTokens, firmOwner] = await Promise.all([
     getDealerHero(viewer),
     listDealerCatalogueInStock(viewer, { limit: 10 }),
     dealerCategories(),
@@ -53,7 +51,6 @@ export default async function DealerHomePage() {
     complaintsOpen ? dealerPickupTokens() : null,
     // A team login sends its cart to the firm's owner. Row security limits this to its own firm; the name only.
     isOwner ? null : supabase.from('profiles').select('full_name').eq('role', 'dealer_owner').eq('is_active', true).limit(1).maybeSingle(),
-    getSessionProfile(),
   ]);
   const chip = complaintsOpen ? pickupChip((complaints?.data ?? []) as OpenComplaint[], pickupTokens) : null;
 
@@ -91,7 +88,6 @@ export default async function DealerHomePage() {
         </Link>
       ) : null}
 
-      {profile && complaintsOpen ? <PushOptIn userId={profile.id} note="Your phone tells you as soon as INDFURN decides on a complaint." /> : null}
 
       <HomeHero view={view} title={twoBrands} slides={hero.slides} delayMs={hero.delayMs} headroom={HEADROOM} headingAs="h2" ctaHref="/dealer/catalogue" ctaLabel={twoBrands ? `Open the ${twoBrands} catalogue` : undefined} />
 

@@ -30,7 +30,7 @@ type Client = Awaited<ReturnType<typeof createClient>>;
  * early by any revalidatePath('/', 'layout'), which every save that changes them calls. Ask only for a person who has the tab.
  * The window in the key stops an old number being served while a new one is read. A failed read throws, so it is never kept.
  */
-function sharedNumber<T>(name: string, seconds: number, read: () => Promise<T>): Promise<T> {
+export function sharedNumber<T>(name: string, seconds: number, read: () => Promise<T>): Promise<T> {
   return unstable_cache(read, ['pending', name, String(Math.floor(Date.now() / (seconds * 1000)))], { revalidate: seconds })();
 }
 
