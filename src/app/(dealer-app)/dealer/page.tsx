@@ -94,7 +94,7 @@ export default async function DealerHomePage() {
                     {BRAND_DISPLAY[b.value].tagline ? <span className="text-xs leading-snug text-pretty text-muted md:text-sm">{BRAND_DISPLAY[b.value].tagline}</span> : null}
                   </span>
                   <span className="text-sm font-semibold text-ink-2 tabular-nums">
-                    {counts?.[b.value] ?? 0} {counts?.[b.value] === 1 ? 'design' : 'designs'}
+                    {counts?.[b.value] ?? 0} {counts?.[b.value] === 1 ? 'product' : 'products'}
                   </span>
                 </Link>
               ))}
@@ -134,7 +134,7 @@ export default async function DealerHomePage() {
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted">No products are open to your firm yet. Your salesperson can tell you when they are.</p>
+          <p className="text-sm text-muted">Your collection is being prepared. Please contact your INDFURN salesperson.</p>
         )}
       </section>
 
@@ -152,11 +152,11 @@ export default async function DealerHomePage() {
                 <p className="text-sm text-muted">INDFURN salesperson</p>
               </>
             ) : (
-              <p className="mt-1.5 text-sm text-muted">No salesperson is assigned to your firm yet.</p>
+              <p className="mt-1.5 text-sm text-muted">Your INDFURN salesperson has not been assigned yet.</p>
             )}
             {ownerName ? (
               <p className="mt-2 text-sm text-pretty break-words text-ink-2">
-                Carts you send go to your firm’s owner, <span className="font-semibold">{ownerName}</span>.
+                Your enquiries are sent to your firm owner, <span className="font-semibold">{ownerName}</span>.
               </p>
             ) : null}
           </div>

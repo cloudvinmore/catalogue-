@@ -104,13 +104,13 @@ export function FollowupScheduler({
           value={note}
           maxLength={500}
           onChange={(e) => setNote(e.target.value)}
-          placeholder="Optional note (e.g. Confirm fabric swatch & quote)"
+          placeholder="Note (optional)"
           aria-label="Follow-up note"
           className="flex-1"
         />
         <Button type="submit" disabled={pending} className="shrink-0">
           {pending ? <Loader2 className="animate-spin" aria-hidden /> : <CalendarPlus aria-hidden />}
-          Schedule Follow-up
+          Schedule follow-up
         </Button>
       </div>
 
@@ -151,7 +151,7 @@ export function CustomerFollowupsPanel({
     <section id="followups" className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5 sm:p-6">
       <div>
         <h2 className="font-display text-[22px] leading-tight font-medium tracking-[-0.01em] text-ink">Follow-ups</h2>
-        <p className="mt-1 text-xs text-muted">Reminders appear on your Home screen on the morning they fall due.</p>
+        <p className="mt-1 text-xs text-muted">Reminders appear on Home on the due date.</p>
       </div>
 
       {error ? <Alert tone="error">{error}</Alert> : null}
@@ -177,7 +177,7 @@ export function CustomerFollowupsPanel({
                               : 'bg-tint text-ink-2',
                       )}
                     >
-                      {open ? badge.label : item.status === 'DONE' ? 'Done' : 'Dismissed'}
+                      {open ? badge.label : item.status === 'DONE' ? 'Completed' : 'Dismissed'}
                     </span>
                     {item.assignedToName && item.assignedToId !== viewerId ? (
                       <span className="text-xs text-muted">For {item.assignedToName}</span>
@@ -195,7 +195,7 @@ export function CustomerFollowupsPanel({
                       disabled={pending && busyId === item.id}
                       onClick={() => act(item.id, 'DONE')}
                     >
-                      {pending && busyId === item.id ? <Loader2 className="animate-spin" /> : <Check aria-hidden />} Done
+                      {pending && busyId === item.id ? <Loader2 className="animate-spin" /> : <Check aria-hidden />} Mark complete
                     </Button>
                     <button
                       type="button"

@@ -3,7 +3,7 @@
 **Status: approved by the owner on 2026-12-22.** Run one batch per session, in order, and tick it here when it is finished and checked.
 
 - [x] **Batch A**: showroom, navigation, catalogue, product, sign-in, public staff ID card
-- [ ] **Batch B**: customers, quotations, PDFs, WhatsApp, partner portal
+- [x] **Batch B**: customers, quotations, PDFs, WhatsApp, partner portal
 - [ ] **Batch C**: complaints, Operations, admin, notifications, system states, installed app names
 
 **Owner decisions**
@@ -538,7 +538,7 @@ Sections 5.1, 5.2 (staff side), 5.3, 6.3, Rule 8 (after code step C1) and Rules 
 - Use one shared constant for "No internet connection…": reuse `OFFLINE_ERROR` (`lib/net-action.ts`) in `lib/net.ts` and `lib/orders-client.ts`. `order-actions.tsx:45` compares that exact sentence today, so it must read the constant.
 - `public/offline.html`: bump the offline cache name in `public/sw.js`, or installed phones keep the old page.
 
-### [ ] Batch B: customers, quotations, PDFs, WhatsApp, partner portal
+### [x] Batch B: customers, quotations, PDFs, WhatsApp, partner portal
 Sections 5.4, 5.5, 5.6, 5.10 and the partner side of 5.2.
 - `lib/carton.ts` changes together with `scripts/check-loose-pieces.ts:48-53`.
 - Message builders keep their signatures and link checks: `lookbookMessage`, `buildEnquiryText`, `inviteMessage`, `approvalMessage`, `complaintGreeting`.

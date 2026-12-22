@@ -27,7 +27,7 @@ export default async function DealerTeamPage() {
       {team ? (
         <TeamView team={team} firm={context.org.firm} ownerName={context.me.full_name} photos={photos} logo={logoPath ? (photos[logoPath] ?? null) : null} />
       ) : (
-        <Alert tone="error">Your team could not be loaded. Try again, or ask your salesperson.</Alert>
+        <Alert tone="error">Unable to load your team. Please try again, or contact your INDFURN salesperson.</Alert>
       )}
     </div>
   );

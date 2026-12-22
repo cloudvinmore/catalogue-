@@ -27,10 +27,10 @@ import { PasteDetails, type PasteOutcome } from './paste-details';
 import { createCustomerAndStartVisit, startCustomerSession } from '../actions';
 
 const SEGMENT_NOTE: Record<Segment, string> = {
-  B2B_REGISTERED: 'Has a GSTIN.',
-  B2B_UNREGISTERED: 'No GSTIN.',
-  RETAIL: 'Walk-in buyer.',
-  ARCHITECT_DESIGNER: 'Negotiate by discount.',
+  B2B_REGISTERED: 'GST registered',
+  B2B_UNREGISTERED: 'Not GST registered',
+  RETAIL: 'Individual customer',
+  ARCHITECT_DESIGNER: 'Project customer',
 };
 
 /** What each catalogue shows, in the words under its button. */
@@ -112,7 +112,7 @@ export function OnboardingForm({
     setFieldErrors((f) => ({ ...f, [k]: result.success ? '' : (result.error.issues[0]?.message ?? '') }));
     setFieldOk((f) => ({ ...f, [k]: result.success }));
   };
-  const gstLabel = useBusyLabel(gstBusy, 'Checking GST filing history…', 'Fetch and check GST health');
+  const gstLabel = useBusyLabel(gstBusy, 'Verifying GST…', 'Verify GST');
 
   // Typed text survives an idle lock or an ended session for the same person (2 h, this tab only). Never card photos.
   const draft = useFormDraft(
@@ -235,7 +235,7 @@ export function OnboardingForm({
       const body = (await res.json()) as GstVerifyResult;
       if (!body.ok) {
         setGst(null);
-        return setGstError(`${body.error} You can still save the visitor.`);
+        return setGstError(`${body.error} You may still save this customer.`);
       }
       setGst(body);
       // Functional updates: the boxes may have been filled (typed or pasted) while the check was running.
@@ -244,7 +244,7 @@ export function OnboardingForm({
       const address = body.profile.address;
       if (address) setBilling((current) => (current.trim() ? current : address));
     } catch {
-      setGstError('GST check did not respond. You can still save the visitor.');
+      setGstError('GST verification is unavailable. You may still save this customer.');
     } finally {
       setGstBusy(false);
     }
@@ -306,14 +306,14 @@ export function OnboardingForm({
       const res = await runSafeAction(() => startCustomerSession(id, brand || undefined, { next, channel }));
       if (res.ok) {
         draft.done();
-        showFlash('Session started');
+        showFlash('Visit started');
         router.push(res.data.redirect);
       }
       else setMatchError(res.error);
     });
   }
 
-  const saveLabel = useBusyLabel(saving, quick ? 'Saving the lead…' : 'Saving customer and starting the session…', 'Save and open catalogue');
+  const saveLabel = useBusyLabel(saving, 'Saving customer…', 'Save and open catalogue');
 
   function save() {
     setError(null);
@@ -341,7 +341,7 @@ export function OnboardingForm({
       const byField = issuesByField(parsed.error.issues);
       setFieldErrors(byField);
       const count = Object.keys(byField).length;
-      setError(count > 1 ? `${count} fields need a fix before saving. Each one is marked below.` : null);
+      setError(count > 1 ? `${count} fields require attention.` : null);
       focusFirstInvalid(formRef.current);
       return;
     }
@@ -350,7 +350,7 @@ export function OnboardingForm({
       const res = await runSafeAction(() => createCustomerAndStartVisit(parsed.data, next));
       if (res.ok) {
         draft.done();
-        showFlash(quick ? `Saved ${fullName.trim()}. Complete their profile later from Customers.` : `Session started for ${fullName.trim()}`);
+        showFlash(quick ? `Saved ${fullName.trim()}. Complete their profile later from Customers.` : `Visit started for ${fullName.trim()}`);
         return router.push(res.data.redirect);
       }
       setError(res.error);
@@ -427,7 +427,7 @@ export function OnboardingForm({
 
         {gstinVisible ? (
           <div className="flex flex-col gap-3.5 rounded-card border border-line bg-tint/35 p-4 sm:p-5">
-            <Field label="GSTIN" error={fieldErrors.gstin || undefined} ok={fieldOk.gstin ? '15 characters, format looks right' : null} hint={gstOff ? 'GST check is not connected yet. Type the firm name and address yourself.' : segment === 'B2B_REGISTERED' ? 'Checks how regularly this dealer files GST returns' : undefined}>
+            <Field label="GSTIN" error={fieldErrors.gstin || undefined} ok={fieldOk.gstin ? '15 characters, format looks right' : null} hint={gstOff ? 'GST verification is unavailable. Enter the firm name and address manually.' : segment === 'B2B_REGISTERED' ? 'Checks how regularly this dealer files GST returns' : undefined}>
                 <Input
                   value={gstin}
                   onChange={(e) => {
@@ -451,7 +451,7 @@ export function OnboardingForm({
               </Button>
             )}
             {gstError ? (
-              <ErrorNotice title="GST check did not finish" onRetry={gstinReady ? () => void checkGst() : undefined}>
+              <ErrorNotice title="GST verification did not finish" onRetry={gstinReady ? () => void checkGst() : undefined}>
                 {gstError}
               </ErrorNotice>
             ) : null}
@@ -484,7 +484,7 @@ export function OnboardingForm({
         ) : null}
 
         {quick && !b2b ? null : (
-        <Field label="Business or firm name" hint={b2b ? 'Shown on quotations and the Dealer Portal' : 'Skip this for a walk-in retail buyer'} error={fieldErrors.business_name || undefined}>
+        <Field label="Business or firm name" hint={b2b ? 'Shown on quotations and the partner portal' : 'Skip this for a walk-in retail buyer'} error={fieldErrors.business_name || undefined}>
           <Input
             value={business}
             onChange={(e) => {
@@ -584,11 +584,11 @@ export function OnboardingForm({
 
         {segment ? (
         <fieldset className="flex flex-col gap-2.5">
-          <legend className="mb-1 text-[13px] font-semibold text-ink-2">Which catalogue are you showing?</legend>
-          <p className="-mt-1 text-xs text-muted">The visit is locked to it. To show another one, close the session and start a new visit.</p>
+          <legend className="mb-1 text-[13px] font-semibold text-ink-2">Catalogue to present</legend>
+          <p className="-mt-1 text-xs text-muted">This visit will show only the selected catalogue.</p>
           <div
             role="radiogroup"
-            aria-label="Catalogue to show"
+            aria-label="Catalogue to present"
             aria-invalid={fieldErrors.brand ? true : undefined}
             aria-describedby={fieldErrors.brand ? 'brand-error' : undefined}
             tabIndex={fieldErrors.brand ? -1 : undefined}
@@ -623,7 +623,7 @@ export function OnboardingForm({
         ) : null}
 
         {quick ? (
-          <Field label="What were they looking at?" error={fieldErrors.note || undefined}>
+          <Field label="Products of interest" error={fieldErrors.note || undefined}>
             <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} autoComplete="off" className="h-12 text-base" />
           </Field>
         ) : null}
@@ -634,7 +634,7 @@ export function OnboardingForm({
           {error}{' '}
           {existingId ? (
             <button type="button" className="font-semibold underline underline-offset-4" onClick={() => startExisting(existingId)} disabled={starting}>
-              Start a session for them
+              Start a visit for them
             </button>
           ) : null}
         </Alert>
@@ -712,7 +712,7 @@ function AlreadyVisitedSuggestions({
                 <VisitLockPill lock={s.lock} />
               ) : (
                 <Button type="button" size="sm" onClick={() => onStart(s.id)} disabled={starting}>
-                  {starting ? <Loader2 className="animate-spin" /> : null} Start session
+                  {starting ? <Loader2 className="animate-spin" /> : null} Start visit
                 </Button>
               )}
             </li>

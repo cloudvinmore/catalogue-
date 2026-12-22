@@ -51,7 +51,7 @@ export const PRICE_POLICY_LABEL: Record<PricePolicy, string> = {
   MARKUP: 'DP + Markup (+ GST)',
 };
 /** Wording on the dealer's own team page: never says what their own price is built from. */
-export const STAFF_PRICE_LABEL: Record<PricePolicy, string> = { ...PRICE_POLICY_LABEL, MARKUP: 'Your price plus a markup (+ GST)' };
+export const STAFF_PRICE_LABEL: Record<PricePolicy, string> = { ...PRICE_POLICY_LABEL, MARKUP: 'Your price plus markup (+ GST)' };
 export const MARKUP_LIMITS = { min: 1, max: 500 } as const;
 export const MAX_SEATS = 20;
 

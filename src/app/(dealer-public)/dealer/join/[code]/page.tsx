@@ -36,7 +36,7 @@ export default async function DealerJoinPage({ params }: { params: Promise<{ cod
     return (
       <DealerDoor eyebrow={EYEBROW}>
         <Notice title="This invitation is for your partner" signIn={false}>
-          You are signed in on this device. Send the link to the dealer and let them open it on their own phone.
+          You are signed in on this device. Please share the link for your partner to open on their own phone.
         </Notice>
       </DealerDoor>
     );

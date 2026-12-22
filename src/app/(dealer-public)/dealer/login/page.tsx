@@ -23,7 +23,7 @@ export default async function DealerLoginPage({ searchParams }: { searchParams: 
     device === 'blocked' ? (
       <div role="alert" className="mb-5 flex items-start gap-2.5 rounded-card border border-gold/40 bg-gold-soft/50 p-3.5 text-sm text-ink">
         <ShieldAlert className="mt-0.5 size-4 shrink-0 text-gold-ink" aria-hidden />
-        <p>You were signed out because your access or your linked phone has changed. Sign in again, or contact your INDFURN salesperson.</p>
+        <p>You have been signed out because your access or registered phone has changed. Please sign in again or contact your INDFURN salesperson.</p>
       </div>
     ) : locked ? (
       <p role="alert" className="mb-5 rounded-card border border-gold/40 bg-gold-soft/50 p-3.5 text-sm text-ink">

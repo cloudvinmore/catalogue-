@@ -6,11 +6,11 @@ export function cartonSplit(qty: number, packQty: number | null | undefined): { 
   return { boxes: Math.floor(qty / packQty), loose: qty % packQty };
 }
 
-/** "1 full box (6) + 2 loose pcs", or "2 loose pcs (box of 6)" under one carton. Null when nothing is loose. */
+/** "1 full carton (6) + 2 loose pcs", or "2 loose pcs (carton of 6)" under one carton. Null when nothing is loose. */
 export function cartonLabel(qty: number, packQty: number | null | undefined): string | null {
   const split = cartonSplit(qty, packQty);
   if (!split || split.loose === 0) return null;
   const loose = `${split.loose} loose ${split.loose === 1 ? 'pc' : 'pcs'}`;
-  if (split.boxes === 0) return `${loose} (box of ${packQty})`;
-  return `${split.boxes} full ${split.boxes === 1 ? 'box' : 'boxes'} (${packQty}) + ${loose}`;
+  if (split.boxes === 0) return `${loose} (carton of ${packQty})`;
+  return `${split.boxes} full ${split.boxes === 1 ? 'carton' : 'cartons'} (${packQty}) + ${loose}`;
 }

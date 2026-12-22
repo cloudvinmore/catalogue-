@@ -60,7 +60,7 @@ export default async function DealerAccountPage() {
         <SettingsInfoRow label="Mobile" value={me.mobile ?? 'Not recorded'} />
       </SettingsGroup>
       <p className="-mt-3 px-1 text-xs text-pretty text-muted">
-        Firm logo and details are managed by INDFURN. This phone is registered to your account; to move to a new phone, ask {staff ? 'your firm’s owner' : 'your INDFURN salesperson'}.
+        Firm logo and details are managed by INDFURN. To register a new phone, contact {staff ? 'your firm owner' : 'your INDFURN salesperson'}.
       </p>
 
       {staff && me.photo_folder ? (
@@ -75,8 +75,8 @@ export default async function DealerAccountPage() {
       ) : null}
 
       <SettingsGroup title="Security & app">
-        <SettingsDialogRow icon={<KeyRound />} label="Password" value="Change login password" title="Change password" note="Forgot it? Ask for a new phone code, which also sets a new password." size="md" focusSelector='input[name="current"]'>
-          <OwnPasswordForm inDialog username={me.code} change={changeDealerPassword} note="Forgot it? Ask for a new phone code, which also sets a new password." />
+        <SettingsDialogRow icon={<KeyRound />} label="Password" value="Change login password" title="Change password" note={staff ? 'Forgotten your password? Contact your firm owner.' : 'Forgotten your password? Contact your INDFURN salesperson.'} size="md" focusSelector='input[name="current"]'>
+          <OwnPasswordForm inDialog username={me.code} change={changeDealerPassword} note={staff ? 'Forgotten your password? Contact your firm owner.' : 'Forgotten your password? Contact your INDFURN salesperson.'} />
         </SettingsDialogRow>
         {complaintsOpen ? <NotificationsRow userId={profile.id} scope={DEALER_ALERTS} /> : null}
         <SettingsRow icon={<FileText />} label="Agreement & terms" value={me.terms_accepted_at ? `Accepted ${accepted.format(new Date(me.terms_accepted_at))}` : 'Read, print or save as PDF'} href={legalPath('account')} prefetch={false} />

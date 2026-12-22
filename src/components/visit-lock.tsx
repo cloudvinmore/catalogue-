@@ -1,5 +1,6 @@
 'use client';
 
+import { OFFLINE_ERROR } from '@/lib/net-action';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, Lock } from 'lucide-react';
@@ -42,10 +43,10 @@ export function EndActiveVisitButton({ lock, customerId, customerName }: { lock:
   function confirm() {
     setError(null);
     start(async () => {
-      const res = await endActiveVisit(lock.visitId, customerId).catch(() => ({ ok: false as const, error: 'No connection. Try again.' }));
+      const res = await endActiveVisit(lock.visitId, customerId).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
       if (!res.ok) return setError(res.error);
       setOpen(false);
-      showFlash('Visit ended');
+      showFlash('Visit closed');
       router.refresh();
     });
   }
@@ -61,31 +62,31 @@ export function EndActiveVisitButton({ lock, customerId, customerName }: { lock:
         }}
         className="hit-44 inline-flex min-h-10 items-center text-sm font-medium text-muted underline underline-offset-4 transition-colors hover:text-danger"
       >
-        End active visit
+        Close active visit
       </button>
       <FloatingDialog
         open={open}
         onClose={() => setOpen(false)}
-        title="End active visit"
+        title="Close active visit"
         size="sm"
         busy={pending}
         focusSelector={null}
         footer={
           <DialogActions>
             <Button variant="ghost" onClick={() => setOpen(false)} disabled={pending}>
-              Keep it open
+              Cancel
             </Button>
             <Button variant="destructive" onClick={confirm} disabled={pending}>
-              {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} End visit
+              {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} Close visit
             </Button>
           </DialogActions>
         }
       >
         <p className="text-sm text-ink">
           {lock.own
-            ? `End your visit with ${customerName} that is open on your other device?`
-            : `End ${lock.handlerName}'s visit with ${customerName}? Their screen can no longer add to this customer.`}{' '}
-          Use this only if it was left open by mistake.
+            ? `Close your visit with ${customerName} that is open on your other device?`
+            : `Close ${lock.handlerName}'s visit with ${customerName}?`}{' '}
+          Use this only if it was left open in error.
         </p>
         {error ? <Alert tone="error">{error}</Alert> : null}
       </FloatingDialog>

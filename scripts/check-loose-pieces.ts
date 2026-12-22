@@ -45,12 +45,12 @@ eq(loosePiece({ base: 999.99, qty: 7, packQty: 6, pct: 5 }).looseSurcharge, 50, 
 eq(loosePiece({ base: 100.1, qty: 3, packQty: 6, pct: 2.5 }).looseSurcharge, 7.5, 'per piece 2.50, three pieces');
 eq([parseLoosePct({ pct: 0 }), parseLoosePct({ pct: 80 }), parseLoosePct({ pct: -1 }), parseLoosePct({ pct: '9' }), parseLoosePct(undefined)], [0, 50, 0, 5, 5], 'percentage parsing');
 
-eq(cartonLabel(8, 6), '1 full box (6) + 2 loose pcs', 'label');
-eq(cartonLabel(13, 6), '2 full boxes (6) + 1 loose pc', 'label plural boxes, one piece');
-eq(cartonLabel(2, 6), '2 loose pcs (box of 6)', 'label under one carton');
+eq(cartonLabel(8, 6), '1 full carton (6) + 2 loose pcs', 'label');
+eq(cartonLabel(13, 6), '2 full cartons (6) + 1 loose pc', 'label plural cartons, one piece');
+eq(cartonLabel(2, 6), '2 loose pcs (carton of 6)', 'label under one carton');
 
 const text = buildEnquiryText({ firm: 'Firm', senderName: 'A', senderCode: 'DL1001', recipientName: 'B', target: 'SALESPERSON', items: [{ name: 'Chair', sku: 'C-1', colour: null, qty: 8, packQty: 6 }] });
-assert.match(text, /Qty 8 \(1 full box \(6\) \+ 2 loose pcs\)/);
+assert.match(text, /Qty 8 \(1 full carton \(6\) \+ 2 loose pcs\)/);
 assert.doesNotMatch(text.replace(/https?:\S+/g, ''), /₹|Rs\.|%|charge|surcharge/i);
 checks += 2;
 

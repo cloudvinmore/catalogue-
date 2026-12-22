@@ -37,7 +37,7 @@ export function HomeActions({ openComplaints, arrivalIds }: { openComplaints: nu
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not build the lookbook. Try again.');
+      setError(e instanceof Error ? e.message : 'Unable to prepare the lookbook. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -58,7 +58,7 @@ export function HomeActions({ openComplaints, arrivalIds }: { openComplaints: nu
               <Icon>
                 <Heart />
               </Icon>
-              <Label name="Wishlist" note="Saved designs" />
+              <Label name="Wishlist" note="Saved products" />
             </Link>
           </li>
         ) : null}

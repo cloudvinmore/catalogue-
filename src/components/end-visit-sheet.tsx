@@ -10,7 +10,7 @@ import { useShortlist } from '@/components/shortlist';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/card';
 import { Input } from '@/components/ui/form';
-import { runSafeAction } from '@/lib/net-action';
+import { OFFLINE_ERROR, runSafeAction } from '@/lib/net-action';
 import { addDaysIst, todayIstDate } from '@/lib/followups-shared';
 import { canShareFile, fetchLookbookPdf, type LookbookPdf } from '@/lib/lookbook-client';
 import { lookbookMessage, whatsappLookbookHref } from '@/lib/lookbook-shared';
@@ -60,7 +60,7 @@ export function EndVisitSheet({
       shortlist?.clear();
       setNote('');
       onClose();
-      showFlash('Follow-up scheduled & session closed');
+      showFlash('Visit closed. Follow-up scheduled.');
       router.refresh();
     });
   }
@@ -83,13 +83,13 @@ export function EndVisitSheet({
       onClose={onClose}
       focusSelector={null}
       busy={pending}
-      title="Close session"
+      title="Close visit"
       note={
         count > 0
-          ? `${count} shortlisted ${count === 1 ? 'piece is' : 'pieces are'} saved to ${customerName || 'this visit'} when you close.`
+          ? `${count} shortlisted ${count === 1 ? 'piece' : 'pieces'} will be saved to ${customerName || 'this visit'}.`
           : customerName
-            ? `Optionally schedule a follow-up for ${customerName} before closing.`
-            : 'Optionally schedule a follow-up reminder before closing this visit.'
+            ? `You may schedule a follow-up for ${customerName} before closing.`
+            : 'You may schedule a follow-up before closing.'
       }
       footer={
         <div className="flex flex-col gap-2">
@@ -100,7 +100,7 @@ export function EndVisitSheet({
             </Button>
             <Button type="submit" form={formId} disabled={pending}>
               {pending ? <Loader2 className="animate-spin" aria-hidden /> : <CalendarPlus aria-hidden />}
-              Schedule follow-up &amp; close
+              Schedule and close
             </Button>
           </DialogActions>
         </div>
@@ -163,7 +163,7 @@ export function EndVisitSheet({
           value={note}
           maxLength={500}
           onChange={(e) => setNote(e.target.value)}
-          placeholder="Optional note (e.g. Call with fabric quote)"
+          placeholder="Note (optional)"
           aria-label="Follow-up note"
         />
       </form>
@@ -192,7 +192,7 @@ function SendLookbook({ productIds, customerName }: { productIds: string[]; cust
     setShared(false);
     fetchLookbookPdf({ productIds: ids.split(','), customerName: customerName?.slice(0, 100) || undefined })
       .then(setPdf)
-      .catch((e: unknown) => setFailed(e instanceof Error && navigator.onLine ? e.message : 'You appear offline. The lookbook was not built.'));
+      .catch((e: unknown) => setFailed(e instanceof Error && navigator.onLine ? e.message : OFFLINE_ERROR));
   }, [ids, customerName]);
 
   useEffect(() => {

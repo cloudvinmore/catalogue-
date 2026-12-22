@@ -46,7 +46,7 @@ export async function repeatOrderToDraft(orderId: string): Promise<ActionResult<
   const auth = await authorizePermission('create_orders');
   if (!auth.ok) return auth;
   if (!canAccess(auth.profile, 'manage_customers')) return { ok: false, error: 'Your account cannot start customer visits.' };
-  if (!uuid.safeParse(orderId).success) return { ok: false, error: 'Unknown quotation.' };
+  if (!uuid.safeParse(orderId).success) return { ok: false, error: 'This quotation could not be found. Refresh the page and try again.' };
 
   const supabase = await createClient();
   // RLS decides who reads the order and its customer; a salesperson repeats their own orders only (048).
@@ -67,7 +67,7 @@ export async function repeatOrderToDraft(orderId: string): Promise<ActionResult<
     supabase.from('products_public').select('id, is_active, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants').in('id', [...new Set(lines.map((l) => l.product_id!))]),
     supabase.from('product_variants_public').select('id').in('id', [...new Set(lines.map((l) => l.variant_id!))]),
   ]);
-  if (liveError) return { ok: false, error: 'Could not check stock. Try again.' };
+  if (liveError) return { ok: false, error: 'Unable to check stock. Please try again.' };
   const productSpecs = new Map(((liveProducts ?? []) as { id: string; is_active: boolean; availability: string | null; out_of_stock_variants: unknown }[]).filter((p) => p.is_active).map((p) => [p.id, p]));
   const liveColours = new Set(((liveVariants ?? []) as { id: string }[]).map((v) => v.id));
   const repeatable = lines.filter((l) => {
@@ -142,12 +142,12 @@ export async function startQuoteFromShortlist(input: unknown): Promise<ActionRes
   if (!auth.ok) return auth;
   if (!canAccess(auth.profile, 'manage_customers')) return { ok: false, error: 'Your account cannot start customer visits.' };
   const parsed = shortlistQuoteSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: `A quote takes 1 to ${MAX_SHORTLIST} shortlisted products.` };
+  if (!parsed.success) return { ok: false, error: `A quotation takes 1 to ${MAX_SHORTLIST} shortlisted products.` };
   const { customerId, items } = parsed.data;
 
   const viewer = await getViewer();
   if (!viewer) return { ok: false, error: SIGNED_OUT_ERROR };
-  if (viewer.present) return { ok: false, error: 'Stop presenting before making a quote.' };
+  if (viewer.present) return { ok: false, error: 'End the presentation to create a quotation.' };
 
   const supabase = await createClient();
   // Products that went out of stock after they were shortlisted (the shortlist lives in the browser): the price-free view says so.
@@ -165,7 +165,7 @@ export async function startQuoteFromShortlist(input: unknown): Promise<ActionRes
       .order('is_hero', { ascending: false })
       .order('variant_sku', { ascending: true }),
   ]);
-  if (stockError || variantError) return { ok: false, error: 'Could not check stock. Try again.' };
+  if (stockError || variantError) return { ok: false, error: 'Unable to check stock. Please try again.' };
   const stock = (stockRows ?? []) as { id: string; is_active: boolean; availability: string | null; out_of_stock_variants: unknown }[];
   const stockById = new Map(stock.map((p) => [p.id, p]));
   const variants = (variantRows ?? []) as { id: string; product_id: string }[];
@@ -216,7 +216,7 @@ export async function startQuoteFromShortlist(input: unknown): Promise<ActionRes
       gst_health_status: row.gst_health_status as HealthStatus,
     };
   }
-  if (!customer) return { ok: false, error: 'Choose a customer for the quote.' };
+  if (!customer) return { ok: false, error: 'Select a customer for the quotation.' };
 
   let draftId = (await findOpenDraft(supabase, customer.customerId))?.id ?? null;
   const { data: lines } = draftId ? await supabase.from('order_items').select('product_id, variant_id').eq('order_id', draftId) : { data: [] };
@@ -265,7 +265,7 @@ export async function repriceDraftOrderAction(orderId: unknown): Promise<ActionR
   const auth = await authorizePermission('create_orders');
   if (!auth.ok) return auth;
   const parsed = uuid.safeParse(orderId);
-  if (!parsed.success) return { ok: false, error: 'Unknown quotation.' };
+  if (!parsed.success) return { ok: false, error: 'This quotation could not be found. Refresh the page and try again.' };
   try {
     const res = await repriceDraftOrder(auth.profile, parsed.data);
     revalidatePath(`/orders/${parsed.data}`);
@@ -275,6 +275,6 @@ export async function repriceDraftOrderAction(orderId: unknown): Promise<ActionR
     return { ok: true, data: res };
   } catch (e) {
     revalidatePath(`/orders/${parsed.data}`);
-    return { ok: false, error: e instanceof OrderError ? e.message : 'Could not update the prices. Try again.' };
+    return { ok: false, error: e instanceof OrderError ? e.message : 'Unable to update the prices. Please try again.' };
   }
 }

@@ -92,7 +92,7 @@ export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [],
     if (blocked) return;
     setError(null);
     if (!addToEnquiry({ ...line(), qty: inCart?.qty ?? Math.min(MAX_ENQUIRY_QTY, defaultQty) })) {
-      setError('Your cart is full (20 products). Send it first.');
+      setError('Your cart is full (20 products). Send your enquiry to continue.');
       return;
     }
     setAdded(key);
@@ -161,12 +161,12 @@ export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [],
 
       {canSharePhoto && photo.needsTap ? (
         <p role="status" className="text-sm text-pretty text-muted">
-          Ready. Tap Share now, then pick your {toOwner ? 'owner’s' : 'salesperson’s'} chat.
+          Ready to share. Select your {toOwner ? 'firm owner' : 'salesperson'} in WhatsApp.
         </p>
       ) : null}
       {canSharePhoto && photo.textLink ? (
         <a href={photo.textLink} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary">
-          Message missing in WhatsApp? Send the text
+          Message not attached? Send as text
         </a>
       ) : null}
       {error || photo.error ? (

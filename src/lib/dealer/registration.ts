@@ -18,10 +18,10 @@ export const dealerAttemptKey = (code: string) => `signin:D:${code}`;
 export type InviteState = { state: 'open'; kind: InviteKind; firm: string; name: string } | { state: 'invalid' | 'used' | 'expired' | 'locked' };
 
 export const INVITE_PROBLEM = {
-  invalid: 'That invite code is not known. Check it with your INDFURN salesperson.',
-  used: 'That invite has already been used or replaced. Ask your INDFURN salesperson for a new one.',
-  expired: 'That invite has expired. Ask your INDFURN salesperson for a new one.',
-  locked: 'Too many wrong tries, so that invite is closed. Ask your INDFURN salesperson for a new one.',
+  invalid: 'This invitation code is not recognised. Please confirm it with your INDFURN salesperson.',
+  used: 'This invitation is no longer valid. Please request a new one from your INDFURN salesperson.',
+  expired: 'This invitation has expired. Please request a new one from your INDFURN salesperson.',
+  locked: 'This invitation has been closed for security. Please request a new one from your INDFURN salesperson.',
 } as const;
 
 /** What the form needs to know about a code. The mobile number is never returned: the person has to type it. */
@@ -63,8 +63,8 @@ export async function registeredOnThisPhone(code: string): Promise<{ kind: Invit
 
 export type Redeemed = { ok: true; kind: InviteKind; dealerCode: string; approved: boolean } | { ok: false; error: string };
 
-const OTHER_ACCOUNT = 'This phone is already registered to another INDFURN account. Open the invite on your own phone.';
-const FAILED = 'Could not complete the registration. Try again.';
+const OTHER_ACCOUNT = 'This phone is already registered to another INDFURN account. Open the invitation on your own phone.';
+const FAILED = 'Unable to complete the registration. Please try again.';
 
 /** Redeem an invite on THIS browser: create (or re-open) the login and bind the phone to it. */
 export async function redeemInvite(input: { code: string; token: string; mobile: string; firm: string; name: string; headers: Headers; deviceHint?: string | null }): Promise<Redeemed> {
@@ -83,7 +83,7 @@ export async function redeemInvite(input: { code: string; token: string; mobile:
   }
   const invite = check as { status: 'ok' | 'wrong' | 'invalid' | 'used' | 'expired' | 'locked'; left?: number; id: string; kind: InviteKind; profile_id: string | null };
   if (invite.status === 'wrong') {
-    return { ok: false, error: `The verification code or mobile number does not match. ${invite.left} ${invite.left === 1 ? 'try' : 'tries'} left.` };
+    return { ok: false, error: `The verification code or mobile number does not match. ${invite.left} ${invite.left === 1 ? 'attempt' : 'attempts'} remaining.` };
   }
   if (invite.status !== 'ok') return { ok: false, error: INVITE_PROBLEM[invite.status] };
 

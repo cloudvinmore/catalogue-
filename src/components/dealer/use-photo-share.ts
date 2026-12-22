@@ -66,7 +66,7 @@ export function usePhotoShare<T>({ key, photoKey, lines, sender, loadPhotos, toF
       if (name === 'AbortError') return; // the sheet was closed: the next tap shares the same thing
       if (name === 'NotAllowedError') setBlocked(true);
       else {
-        setError('This phone could not share the photo. Send the text instead.');
+        setError('Unable to share the photo from this phone. Send the text instead.');
         setSent(r);
       }
     }
@@ -93,14 +93,14 @@ export function usePhotoShare<T>({ key, photoKey, lines, sender, loadPhotos, toF
       try {
         loaded = await toFiles(await fetchPhotos());
       } catch {
-        setError('Could not load the photo. Refresh the page and try again.');
+        setError('Unable to load the photo. Refresh the page and try again.');
         return;
       }
       const next: Ready = { ...logged, key, files: loaded, lines: sending };
       setReady(next);
       await open(next);
     } catch {
-      setError('Could not send that. Try again.');
+      setError('Unable to send. Check your connection and try again.');
     } finally {
       setBusy(false);
     }

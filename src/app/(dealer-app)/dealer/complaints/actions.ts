@@ -30,10 +30,10 @@ const Complaint = z
 export async function submitComplaint(input: z.input<typeof Complaint>): Promise<ActionResult<{ id: string; tokenNo: string }>> {
   const auth = await authorizeDealer();
   if (!auth.ok) return auth;
-  if (!(await dealerComplaintsOpen())) return { ok: false, error: 'Complaints are not open yet.' };
+  if (!(await dealerComplaintsOpen())) return { ok: false, error: 'Complaint registration is not available.' };
   const parsed = Complaint.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
-  if (!rateLimit(`dealer-complaint:${auth.profile.id}`, 5, 60_000).ok) return { ok: false, error: 'Too many complaints. Wait a minute.' };
+  if (!rateLimit(`dealer-complaint:${auth.profile.id}`, 5, 60_000).ok) return { ok: false, error: 'Too many attempts. Please wait a minute.' };
 
   const v = parsed.data;
   const { data, error } = await (await createClient()).rpc('dealer_submit_complaint', {
@@ -47,7 +47,7 @@ export async function submitComplaint(input: z.input<typeof Complaint>): Promise
   if (error) {
     if (['42501', '22023'].includes(error.code ?? '')) return { ok: false, error: `${error.message}.` };
     console.error('[dealer complaint]', error.message);
-    return { ok: false, error: 'Could not register that. Try again.' };
+    return { ok: false, error: 'Unable to register the complaint. Please try again.' };
   }
   revalidatePath('/dealer/complaints');
   const r = data as { id: string; token_no: string };

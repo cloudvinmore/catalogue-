@@ -20,7 +20,7 @@ export const DEVICE_BLOCKED_ERROR = 'This account is registered to another devic
 /** The owner door has no manager above it. */
 export const OWNER_BLOCKED_ERROR =
   'This account is registered to another device. Sign in on that device and reset it under Admin, Staff, or contact technical support.';
-export const DEALER_BLOCKED_ERROR = 'This dealer account is locked to another phone. Ask your INDFURN salesperson for a re-install code.';
+export const DEALER_BLOCKED_ERROR = 'This account is registered to another device. Contact your INDFURN salesperson for a new setup link.';
 const CHECK_FAILED = 'Unable to check this device. Please try again.';
 export const OWNER_ON_TABLET_ERROR = 'Owner login is disabled on shared showroom tablets. Use your personal phone or PC.';
 

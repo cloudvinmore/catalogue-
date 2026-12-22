@@ -16,9 +16,9 @@ export async function POST(req: Request) {
   const [g, viewer, body] = await Promise.all([guardSalesRoute(req, { bucket: 'order-items', limit: 120 }), getViewer(), req.json().catch(() => null)]);
   if (!g.ok) return g.res;
   const parsed = addItemSchema.safeParse(body);
-  if (!parsed.success) return json({ ok: false, error: 'Check the quantity and discount.' }, 400);
+  if (!parsed.success) return json({ ok: false, error: 'Review the quantity and discount.' }, 400);
   if (!viewer) return json({ ok: false, error: SIGNED_OUT_ERROR }, 401);
-  if (viewer.present) return json({ ok: false, error: 'Stop presenting before adding to a quote.' }, 403);
+  if (viewer.present) return json({ ok: false, error: 'End the presentation to add products.' }, 403);
   // This device's visit was handed over or taken meanwhile: name who has the customer (the database refuses the write either way).
   if (!viewer.customer) {
     const lost = await lostVisitMessage();

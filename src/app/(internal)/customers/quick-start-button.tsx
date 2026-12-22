@@ -1,5 +1,6 @@
 'use client';
 
+import { OFFLINE_ERROR } from '@/lib/net-action';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
@@ -21,7 +22,7 @@ export function QuickStartButton({ customerId, name, attendingName, next, brand 
 
   function begin() {
     start(async () => {
-      const res = await startCustomerSession(customerId, brand, { next }).catch(() => ({ ok: false as const, error: 'No connection. Try again.' }));
+      const res = await startCustomerSession(customerId, brand, { next }).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
       setConfirming(false);
       if (!res.ok) return showFlash(res.error);
       if (attendingName) clearShortlist();
@@ -31,21 +32,21 @@ export function QuickStartButton({ customerId, name, attendingName, next, brand 
 
   return (
     <>
-      <Button type="button" size="sm" className="relative z-10 h-11 min-w-[4.5rem] px-4" disabled={pending} aria-label={`Start session with ${name}`} onClick={() => (attendingName ? setConfirming(true) : begin())}>
+      <Button type="button" size="sm" className="relative z-10 h-11 min-w-[4.5rem] px-4" disabled={pending} aria-label={`Start visit with ${name}`} onClick={() => (attendingName ? setConfirming(true) : begin())}>
         {pending && !confirming ? <Loader2 className="animate-spin" aria-hidden /> : 'Start'}
       </Button>
       {attendingName ? (
         <FloatingDialog
           open={confirming}
           onClose={() => setConfirming(false)}
-          title="Start a new session?"
+          title="Start a new visit?"
           size="sm"
           busy={pending}
           focusSelector={null}
           footer={
             <DialogActions>
               <Button variant="ghost" onClick={() => setConfirming(false)} disabled={pending}>
-                Stay with {attendingName}
+                Continue with {attendingName}
               </Button>
               <Button onClick={begin} disabled={pending}>
                 {pending ? <Loader2 className="animate-spin" aria-hidden /> : null} Start with {name}
@@ -54,7 +55,7 @@ export function QuickStartButton({ customerId, name, attendingName, next, brand 
           }
         >
           <p className="text-sm text-ink">
-            This closes your session with {attendingName} without saving a follow-up or their shortlist. To keep those, close that session first.
+            This closes your visit with {attendingName}. Their shortlist and any follow-up will not be saved.
           </p>
         </FloatingDialog>
       ) : null}

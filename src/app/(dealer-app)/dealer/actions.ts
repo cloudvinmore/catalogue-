@@ -63,7 +63,7 @@ export async function revealDealerPrices(password: string): Promise<RevealResult
   const { id, employee_code: code } = auth.profile;
   const typed = z.string().min(1).max(200).safeParse(password);
   if (!typed.success) return { ok: false, error: 'Enter your password.' };
-  const unavailable: RevealResult = { ok: false, error: 'Could not check your password right now. Try again.' };
+  const unavailable: RevealResult = { ok: false, error: 'Unable to check your password just now. Please try again.' };
   if (!code) return unavailable;
 
   const key = dealerRevealKey(id);
@@ -103,11 +103,11 @@ export type TermsState = { error?: string };
 export async function acceptDealerTerms(_prev: TermsState, formData: FormData): Promise<TermsState> {
   const auth = await authorizeDealer();
   if (!auth.ok) return { error: auth.error };
-  if (formData.get('accept') !== 'on') return { error: 'Tick the box to accept the terms.' };
+  if (formData.get('accept') !== 'on') return { error: 'Select the box to accept the terms.' };
   const partnerId = auth.profile.employee_code;
   if (!partnerId) return { error: SIGNED_OUT_ERROR };
   if (formData.get('documentHash') !== agreementHash(partnerId)) return { error: AGREEMENT_CHANGED };
-  if (!(await recordAcceptance(await createClient(), partnerId))) return { error: 'Could not save your acceptance. Try again.' };
+  if (!(await recordAcceptance(await createClient(), partnerId))) return { error: 'Unable to save your acceptance. Please try again.' };
   revalidatePath('/dealer', 'layout');
   redirect('/dealer');
 }
@@ -131,7 +131,7 @@ export async function saveDealerPhoto(input: { profileId?: string; path: string 
     console.error('[dealer] photo', error.message);
     // Storage rules keep a login to its own firm's folder, so this can only remove a file this caller could have uploaded.
     if (path) await removeMedia(supabase, STAFF_AVATAR_BUCKET, [path]);
-    return { ok: false, error: 'The photo was not saved. Try again.' };
+    return { ok: false, error: 'Unable to save the photo. Please try again.' };
   }
   const old = previous as string | null;
   if (old && old !== path) await removeMedia(supabase, STAFF_AVATAR_BUCKET, [old]);
@@ -151,14 +151,14 @@ export async function changeDealerPassword(_prev: OwnPasswordState, formData: Fo
   const current = z.string().min(1).max(200).safeParse(formData.get('current') ?? '');
   if (!current.success) return { error: 'Enter your current password.' };
   const parsed = newPasswordSchema.safeParse({ password: formData.get('password') ?? '', confirm: formData.get('confirm') ?? '' });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Check both fields.' };
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Review the highlighted fields.' };
   if (parsed.data.password === current.data) return { error: 'Choose a password different from the current one.' };
 
   const ip = clientIp(await headers());
-  if (!rateLimit(`own-password:${id}:${ip}`, 5, 15 * 60_000).ok) return { error: 'Too many attempts. Try again in 15 min.' };
+  if (!rateLimit(`own-password:${id}:${ip}`, 5, 15 * 60_000).ok) return { error: 'Too many attempts. Please try again in 15 min.' };
   const key = dealerAttemptKey(code);
   const lock = await accountLocked(key, { ip });
-  if (lock.locked) return { error: `Too many attempts. Try again in ${lock.retryAfterMin} min.` };
+  if (lock.locked) return { error: `Too many attempts. Please try again in ${lock.retryAfterMin} min.` };
 
   assertPublicEnv();
   const check = createSupabaseClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
@@ -170,6 +170,6 @@ export async function changeDealerPassword(_prev: OwnPasswordState, formData: Fo
   await check.auth.signOut({ scope: 'local' });
 
   const { error } = await (await createClient()).auth.updateUser({ password: parsed.data.password });
-  if (error) return { error: /different/i.test(error.message) ? 'Choose a password you have not just used.' : 'Could not change the password. Try again.' };
+  if (error) return { error: /different/i.test(error.message) ? 'Choose a password different from your recent one.' : 'Unable to change the password. Please try again.' };
   return { done: true };
 }

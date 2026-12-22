@@ -17,14 +17,14 @@ import { cn } from '@/lib/utils';
 
 /** What each finished step confirms, with the next thing to do. The page re-renders with the new status underneath. */
 const DONE: Record<string, string> = {
-  quote: 'Quotation issued. Download or share the PDF next.',
-  cancel: 'Cancelled. It stays in the list for the record.',
+  quote: 'Quotation created. The PDF is ready to share.',
+  cancel: 'Quotation cancelled.',
   reopen: 'Back to draft. Change the items, then create the quotation.',
 };
 
 /** What a failed step was, in words, for the error heading. */
 const FAILED: Record<string, string> = {
-  quote: 'Quotation was not issued',
+  quote: 'Quotation was not created',
   cancel: 'Not cancelled',
   revise: 'Revision was not created',
   reopen: 'Not reopened',
@@ -43,7 +43,7 @@ function useOp(orderId: string) {
     setFailedOp(name);
     const r = await patchOrder(orderId, body);
     setBusy(null);
-    if (!r.ok) return setError(r.error === OFFLINE_ERROR ? 'The connection dropped before the server answered. Reconnect, then check the status above before trying again.' : r.error);
+    if (!r.ok) return setError(r.error === OFFLINE_ERROR ? 'Connection interrupted. Check the status above before trying again.' : r.error);
     if (DONE[name]) showFlash(DONE[name]);
     if (after) after(r.data);
     else router.refresh();
@@ -54,7 +54,7 @@ function useOp(orderId: string) {
 
 /** The server's reason (status rules) plus the step name; no automatic retry, because these steps change the document. */
 const ErrorLine = ({ error, op }: { error: string | null; op?: string | null }) =>
-  error ? <ErrorNotice title={(op && FAILED[op]) || 'That step did not go through'}>{error}</ErrorNotice> : null;
+  error ? <ErrorNotice title={(op && FAILED[op]) || 'Action not completed'}>{error}</ErrorNotice> : null;
 
 /* ---------------------------------------------------------------- GST split */
 
@@ -97,10 +97,10 @@ export function GstToggle({ orderId, gstType, editable, gstin }: { orderId: stri
       </div>
       <p className="text-xs leading-relaxed text-muted tabular-nums">
         {gstin
-          ? `Chosen from the GSTIN (${gstin.slice(0, 2)}). Change it if the goods ship to another state.`
+          ? `Based on the GSTIN (${gstin.slice(0, 2)}). Change if delivery is to another state.`
           : gstType === 'INTER_STATE'
-            ? 'No GSTIN on file, switched to IGST by hand.'
-            : 'No GSTIN on file, so Kerala is assumed.'}
+            ? 'No GSTIN recorded. IGST selected manually.'
+            : 'No GSTIN recorded. Kerala applied by default.'}
       </p>
       <ErrorLine error={error} op={failedOp} />
     </div>
@@ -131,7 +131,7 @@ export function NotesField({ orderId, notes }: { orderId: string; notes: string 
         rows={3}
         maxLength={1000}
         value={value}
-        placeholder="Delivery floor, packing, anything agreed with the customer…"
+        placeholder="Delivery floor, packing or agreed terms"
         onChange={(e) => {
           setValue(e.target.value);
           setSaved(false);
@@ -160,7 +160,7 @@ export function DraftActions({ orderId, hasItems, isB2B, blockedLines = 0, outOf
       <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5 sm:p-6" aria-labelledby="quote-title">
         <div>
           <h2 id="quote-title" className="font-display text-[22px] leading-tight font-medium tracking-[-0.01em]">Quotation</h2>
-          <p className="mt-1 text-sm leading-relaxed text-muted">A price sheet for the customer.</p>
+          <p className="mt-1 text-sm leading-relaxed text-muted">Prepare the final document for the customer.</p>
         </div>
         {remind ? (
           <div className="flex flex-col gap-3">
@@ -172,7 +172,7 @@ export function DraftActions({ orderId, hasItems, isB2B, blockedLines = 0, outOf
                 <FilePlus2 /> Create quotation
               </Button>
               <Button variant="ghost" onClick={() => setRemind(false)}>
-                Not now
+                Back
               </Button>
             </div>
           </div>
@@ -182,19 +182,19 @@ export function DraftActions({ orderId, hasItems, isB2B, blockedLines = 0, outOf
           </Button>
         )}
         {blockedLines > 0 ? (
-          <p className="text-sm text-danger">Remove the unavailable {blockedLines === 1 ? 'item' : 'items'} above first.</p>
+          <p className="text-sm text-danger">Remove unavailable {blockedLines === 1 ? 'product' : 'products'} to continue.</p>
         ) : outOfStockLines > 0 ? (
-          <p className="text-sm text-danger">Remove the out-of-stock {outOfStockLines === 1 ? 'item' : 'items'} above first.</p>
+          <p className="text-sm text-danger">Remove out-of-stock {outOfStockLines === 1 ? 'product' : 'products'} to continue.</p>
         ) : saving ? (
           <p className="text-sm text-muted" role="status">
             Saving your changes…
           </p>
         ) : null}
       </section>
-      {!hasItems ? <p className="text-sm text-muted">Add at least one item to continue.</p> : null}
+      {!hasItems ? <p className="text-sm text-muted">Add a product to continue.</p> : null}
       <ErrorLine error={error} op={failedOp} />
       <div>
-        <ConfirmButton variant="ghost" size="sm" confirmLabel="Tap again to cancel this draft" busy={busy === 'cancel'} onConfirm={() => run('cancel', { op: 'cancel' })}>
+        <ConfirmButton variant="ghost" size="sm" confirmLabel="Confirm cancellation" busy={busy === 'cancel'} onConfirm={() => run('cancel', { op: 'cancel' })}>
           Cancel draft
         </ConfirmButton>
       </div>
@@ -208,14 +208,14 @@ export function OldStockCheck({ orderId }: { orderId: string }) {
   const { run, busy, error, failedOp } = useOp(orderId);
   return (
     <section className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5 sm:p-6">
-      <p className="text-sm leading-relaxed text-ink-2">This quotation was waiting for a stock check, which the app no longer does. Take it back to draft to finish it as a quotation, or cancel it.</p>
+      <p className="text-sm leading-relaxed text-ink-2">This quotation is archived at stock review. Return it to draft or cancel it.</p>
       <ErrorLine error={error} op={failedOp} />
       <div className="flex flex-wrap gap-2.5">
         <Button disabled={busy !== null} onClick={() => run('reopen', { op: 'reopen' })}>
           <Undo2 /> Back to draft
         </Button>
-        <ConfirmButton variant="ghost" confirmLabel="Tap again to cancel this quotation" busy={busy === 'cancel'} onConfirm={() => run('cancel', { op: 'cancel' })}>
-          Cancel order
+        <ConfirmButton variant="ghost" confirmLabel="Confirm cancellation" busy={busy === 'cancel'} onConfirm={() => run('cancel', { op: 'cancel' })}>
+          Cancel quotation
         </ConfirmButton>
       </div>
     </section>
@@ -244,7 +244,7 @@ export function DocActions({ orderId, canRevise, canCancel }: { orderId: string;
           </Button>
         ) : null}
         {canCancel ? (
-          <ConfirmButton variant="ghost" confirmLabel="Tap again to cancel this quotation" busy={busy === 'cancel'} onConfirm={() => run('cancel', { op: 'cancel' })}>
+          <ConfirmButton variant="ghost" confirmLabel="Confirm cancellation" busy={busy === 'cancel'} onConfirm={() => run('cancel', { op: 'cancel' })}>
             Cancel quotation
           </ConfirmButton>
         ) : null}

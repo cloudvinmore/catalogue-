@@ -23,20 +23,20 @@ export function DealerPortalCard({ prefill, state, salespeople, defaultSalespers
       <p role="status" className="flex min-h-14 items-center gap-3 rounded-card border border-line bg-surface px-4 py-3 text-sm font-semibold text-ink">
         <span className={`size-2 shrink-0 rounded-full ${DOT[state.status]}`} aria-hidden />
         <span className="min-w-0 break-words tabular-nums">
-          {state.status === 'PENDING' ? 'Dealer Portal · Pending approval' : `Dealer Portal · ${state.code} · ${state.status === 'ACTIVE' ? 'Active' : 'Suspended'}`}
+          {state.status === 'PENDING' ? 'Partner portal · Pending approval' : `Partner portal · ${state.code} · ${state.status === 'ACTIVE' ? 'Active' : 'Suspended'}`}
         </span>
       </p>
     );
   }
 
   return (
-    <section aria-label="Dealer Portal" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
+    <section aria-label="Partner portal" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
-        <p className="text-sm font-semibold text-ink">Dealer Portal</p>
-        <p className="mt-0.5 text-[13px] text-muted tabular-nums">{state.kind === 'invited' ? `Invite sent · expires at ${state.expires}` : 'Not invited yet'}</p>
+        <p className="text-sm font-semibold text-ink">Partner portal</p>
+        <p className="mt-0.5 text-[13px] text-muted tabular-nums">{state.kind === 'invited' ? `Invitation sent · expires at ${state.expires}` : 'Not invited'}</p>
       </div>
       <Button variant={state.kind === 'invited' ? 'outline' : 'default'} className="w-full sm:w-auto" onClick={() => setOpen(true)}>
-        <Store aria-hidden /> {state.kind === 'invited' ? 'Send a fresh invite' : 'Invite to Dealer Portal'}
+        <Store aria-hidden /> {state.kind === 'invited' ? 'Send new invitation' : 'Invite to partner portal'}
       </Button>
       <InviteSheet
         open={open}

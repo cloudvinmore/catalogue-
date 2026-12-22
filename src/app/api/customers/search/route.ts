@@ -15,7 +15,7 @@ export async function POST(req: Request) {
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: authErrorStatus(auth.error), headers: noStore });
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success || parsed.data.q.length < 2) return NextResponse.json({ results: [] }, { headers: noStore });
-  if (!rateLimit(`cust-search:${auth.profile.id}:${clientIp(req.headers)}`, 90, 60_000).ok) return NextResponse.json({ error: 'Slow down.' }, { status: 429, headers: noStore });
+  if (!rateLimit(`cust-search:${auth.profile.id}:${clientIp(req.headers)}`, 90, 60_000).ok) return NextResponse.json({ error: 'Too many searches. Please wait a moment.' }, { status: 429, headers: noStore });
 
   const { rows } = await listCustomers({ q: parsed.data.q, limit: 8 });
   const ids = rows.map((r) => r.id);

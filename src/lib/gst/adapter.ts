@@ -142,7 +142,7 @@ const fromCache = (r: CacheRow): GstProfile => ({
  * Call only after the caller was authorised (sales/admin): it uses the service role to reach gst_cache.
  */
 export async function getGstProfile(gstin: string, opts: { refresh?: boolean } = {}): Promise<{ cached: boolean; fetchedAt: string; profile: GstProfile }> {
-  if (isGstLookupOff()) throw new GstProviderError('GST check is not connected yet.');
+  if (isGstLookupOff()) throw new GstProviderError('GST verification is unavailable.');
   const admin = createAdminClient();
   if (!opts.refresh) {
     const { data } = await admin.from('gst_cache').select('*').eq('gstin', gstin).gt('expires_at', new Date().toISOString()).maybeSingle();

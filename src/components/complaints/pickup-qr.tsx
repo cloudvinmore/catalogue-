@@ -87,14 +87,14 @@ export function PickupQr({ token, tokenNo }: { token: string; tokenNo: string })
           <img src={src} alt="Pickup QR code for the collector to scan" width={248} height={248} className="aspect-square h-auto w-full" />
         ) : (
           <div role="status" className="grid aspect-square place-items-center text-sm text-muted">
-            {failed ? 'The QR could not be drawn. Reload this page.' : 'Preparing the QR…'}
+            {failed ? 'Unable to display the QR code. Please refresh the page.' : 'Preparing the QR…'}
           </div>
         )}
       </div>
       <p className="text-lg font-bold tabular-nums" translate="no">
         <TicketNo no={tokenNo} />
       </p>
-      <p className="max-w-xs text-sm text-pretty text-muted">Show this code to the INDFURN collector. It works once.</p>
+      <p className="max-w-xs text-sm text-pretty text-muted">Present this code to the INDFURN driver. It is valid once.</p>
       {file ? (
         <Button type="button" variant="outline" size="lg" onClick={() => (canShare ? void share(file) : download(file))}>
           {canShare ? <Share2 aria-hidden /> : <Download aria-hidden />}

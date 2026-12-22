@@ -9,7 +9,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const { id } = await params;
   if (!UUID_RE.test(id)) return json({ ok: false, error: 'Quotation not found.' }, 404);
   const parsed = orderOpSchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return json({ ok: false, error: 'That request was not valid. Check the numbers and try again.' }, 400);
+  if (!parsed.success) return json({ ok: false, error: 'Unable to process this request. Please try again.' }, 400);
   try {
     return json({ ok: true, ...(await runOrderOp(g.profile, id, parsed.data)) });
   } catch (e) {

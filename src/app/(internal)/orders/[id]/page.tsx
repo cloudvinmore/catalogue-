@@ -58,7 +58,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       {mismatch && activeName ? (
         <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-accent/35 bg-accent/[0.08] px-4 py-3 text-sm">
           <p className="text-ink">
-            Currently attending <span className="font-semibold">{activeName}</span>. This document belongs to{' '}
+            Your current customer is <span className="font-semibold">{activeName}</span>. This document belongs to{' '}
             <span className="font-semibold">{c.business || c.name}</span>.
           </p>
           <Link href="/orders" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
@@ -119,13 +119,13 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                   </div>
                   {missingCompany ? (
                     <p role="status" className="rounded-panel border border-accent/30 bg-accent/[0.08] p-3.5 text-sm leading-relaxed text-accent-strong">
-                      The PDF has no company {missingCompany} yet.{' '}
+                      Company {missingCompany} is missing from the PDF.{' '}
                       {profile.role === 'super_admin' ? (
                         <Link href="/account#company" className="font-semibold underline underline-offset-4">
                           Add them in Settings
                         </Link>
                       ) : (
-                        'Ask the owner to add them in Settings.'
+                        'Contact the owner to add them in Settings.'
                       )}
                     </p>
                   ) : null}
@@ -139,7 +139,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                   {steps.canRevise || steps.canCancel ? <DocActions orderId={order.id} canRevise={steps.canRevise} canCancel={steps.canCancel} /> : null}
                 </section>
               ) : null}
-              {order.status === 'CANCELLED' ? <p className="rounded-card border border-line bg-tint/50 p-5 text-sm text-muted">This quotation was cancelled. It stays here for the record.</p> : null}
+              {order.status === 'CANCELLED' ? <p className="rounded-card border border-line bg-tint/50 p-5 text-sm text-muted">This quotation has been cancelled.</p> : null}
             </>
           )}
         </div>

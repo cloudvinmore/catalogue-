@@ -145,7 +145,7 @@ export function EnquiryList({ sender, isOwner }: Props) {
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not build the lookbook.');
+      setError(e instanceof Error ? e.message : 'Unable to prepare the lookbook. Please try again.');
     } finally {
       setPdfBusy(false);
     }
@@ -159,10 +159,10 @@ export function EnquiryList({ sender, isOwner }: Props) {
   const blocked = unavailable.length > 0 || soldOut.length > 0;
   const bannerText =
     unavailable.length === 1
-      ? '1 item in your cart is no longer available. Remove it to send your enquiry.'
-      : `${unavailable.length} items in your cart are no longer available. Remove them to send your enquiry.`;
-  const removeBannerLabel = `Remove unavailable ${unavailable.length === 1 ? 'item' : 'items'}`;
-  const blockedStatus = 'Remove the unavailable or out-of-stock items to send your cart';
+      ? '1 product is no longer available. Remove it to continue.'
+      : `${unavailable.length} products are no longer available. Remove them to continue.`;
+  const removeBannerLabel = `Remove unavailable ${unavailable.length === 1 ? 'product' : 'products'}`;
+  const blockedStatus = 'Remove unavailable products to send your enquiry';
 
   return (
     <div className="flex flex-col gap-4">
@@ -171,32 +171,32 @@ export function EnquiryList({ sender, isOwner }: Props) {
           <h1 className="page-title">Cart</h1>
           {hydrated && lines.length ? (
             <p className="mt-1.5 text-sm text-muted tabular-nums" aria-live="polite">
-              {models} {models === 1 ? 'model' : 'models'} · {pieces} {pieces === 1 ? 'piece' : 'pieces'}
+              {models} {models === 1 ? 'product' : 'products'} · {pieces} {pieces === 1 ? 'piece' : 'pieces'}
             </p>
           ) : null}
         </div>
         {lines.length && !confirmClear ? (
           <Button variant="ghost" onClick={() => setConfirmClear(true)}>
-            Clear all
+            Clear cart
           </Button>
         ) : null}
       </header>
 
       {confirmClear && lines.length ? (
         <div role="group" aria-label="Clear the cart" className="fade-in flex flex-wrap items-center justify-end gap-2 rounded-card border border-danger/25 bg-danger/[0.04] p-3">
-          <p className="mr-auto text-sm font-semibold">Remove everything from your cart?</p>
+          <p className="mr-auto text-sm font-semibold">Remove all products from your cart?</p>
           <Button variant="ghost" onClick={() => setConfirmClear(false)}>
-            Keep cart
+            Cancel
           </Button>
           <Button variant="destructive" onClick={() => (clearEnquiry(), setConfirmClear(false), setError(null))}>
-            Clear all
+            Clear cart
           </Button>
         </div>
       ) : null}
 
       {/* Always in the page, so a screen reader hears the cart being sent. */}
       <p role="status" className="sr-only">
-        {confirmation ? 'Sent. Your cart has been cleared.' : ''}
+        {confirmation ? 'Enquiry sent. Your cart is now empty.' : ''}
       </p>
       {confirmation && message ? <SentCard entry={confirmation} message={message} isOwner={isOwner} /> : null}
 
@@ -212,7 +212,7 @@ export function EnquiryList({ sender, isOwner }: Props) {
             </Link>
           }
         >
-          Open a product and choose Add to cart.
+          Browse the catalogue to add products.
         </EmptyState>
       ) : (
         <>
@@ -230,7 +230,7 @@ export function EnquiryList({ sender, isOwner }: Props) {
           {soldOut.length > 0 ? (
             <div role="alert" className="fade-in flex flex-wrap items-center gap-3 rounded-card border border-line bg-tint/70 px-4 py-3 text-ink-2">
               <p className="min-w-0 flex-1 basis-56 text-sm font-medium text-pretty">
-                {soldOut.length === 1 ? '1 item in your cart is out of stock.' : `${soldOut.length} items in your cart are out of stock.`} Remove {soldOut.length === 1 ? 'it' : 'them'} to send your enquiry.
+                {soldOut.length === 1 ? '1 product in your cart is out of stock.' : `${soldOut.length} products in your cart are out of stock.`} Remove {soldOut.length === 1 ? 'it' : 'them'} to send your enquiry.
               </p>
               <Button variant="outline" onClick={() => soldOut.forEach((l) => removeCartLine(lineKey(l)))}>
                 <Trash2 aria-hidden /> Remove out of stock
@@ -291,12 +291,12 @@ export function EnquiryList({ sender, isOwner }: Props) {
             ) : null}
             {photo.textLink ? (
               <a href={photo.textLink} onClick={photo.textSent} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center px-1 text-sm font-semibold text-primary">
-                Message missing in WhatsApp? Send the text
+                Message not attached? Send as text
               </a>
             ) : null}
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button size="lg" onClick={send} disabled={pending || blocked} className="sm:flex-1">
-                <MessageCircle aria-hidden /> {pending ? 'Sending…' : isOwner ? 'Send cart on WhatsApp' : 'Send cart to my owner'}
+                <MessageCircle aria-hidden /> {pending ? 'Sending…' : isOwner ? 'Send enquiry' : 'Send to firm owner'}
               </Button>
               {photo.supported ? (
                 <Button size="lg" variant="outline" onClick={() => (setError(null), void photo.share())} disabled={photo.busy || blocked} className="sm:flex-1">
@@ -308,8 +308,8 @@ export function EnquiryList({ sender, isOwner }: Props) {
               {blocked
                 ? blockedStatus
                 : photo.needsTap
-                  ? `Ready. Tap Share now, then pick your ${isOwner ? 'salesperson’s' : 'owner’s'} chat.`
-                  : 'Price-free list · Opens WhatsApp ready to send'}
+                  ? `Ready to share. Select your ${isOwner ? 'salesperson' : 'firm owner'} in WhatsApp.`
+                  : 'Opens WhatsApp with your enquiry prepared'}
             </p>
           </div>
         </>

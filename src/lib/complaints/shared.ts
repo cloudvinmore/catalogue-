@@ -180,7 +180,7 @@ export const ticketLabel = (tokenNo: string) => `Ticket # ${tokenNo}`;
 
 export const telHref = (mobile: string) => `tel:${mobile.replace(/[^\d+]/g, '')}`;
 export const complaintGreeting = (contact: string | null, staff: string, tokenNo: string) =>
-  `Hello${contact ? ` ${contact}` : ''}, this is ${staff} from INDFURN about your complaint, ${ticketLabel(tokenNo)}.`;
+  `Dear ${contact?.trim() || 'Partner'}, this is ${staff} from INDFURN regarding your complaint, ${ticketLabel(tokenNo)}.`;
 
 /** "Just now", "5m ago", "3h ago", "2d ago", then the date. */
 export function complaintAgo(iso: string, now = new Date()): string {
@@ -267,18 +267,18 @@ export function nowWith(c: { status: ComplaintStatus; inspectorName?: string | n
 export function dealerStageText(c: { status: ComplaintStatus; decision: ComplaintDecision | null; service_mode: ServiceMode | null; charge_mode: ChargeMode | null; dealer_message: string | null; received_at: string | null; credit_note_ref: string | null }, hasPickupCode: boolean): { now: string; next: string | null } {
   switch (c.status) {
     case 'REGISTERED':
-      return { now: 'Your complaint is with our sales team.', next: 'They will contact you to assess it.' };
+      return { now: 'Your complaint has been received.', next: 'Our team will contact you to assess it.' };
     case 'AWAITING_INSPECTION':
-      return { now: 'Our team is assessing the item.', next: 'The office decides once the assessment is done.' };
+      return { now: 'Our team is assessing the item.', next: 'The resolution will be confirmed after assessment.' };
     case 'INSPECTED':
-      return { now: 'Assessment done. Our office is choosing the best resolution.', next: 'You will be told the decision here.' };
+      return { now: 'Assessment complete. The resolution is under review.', next: 'The decision will appear here.' };
     case 'APPROVED': {
       const label = c.decision ? DECISION_LABEL[c.decision] : 'your request';
       const terms = decisionTerms(c.service_mode, c.charge_mode);
       return { now: `Approved for ${label}${terms ? ` (${terms})` : ''}.`, next: needsPickup(c.decision) && hasPickupCode ? 'Show the pickup QR below when our team arrives.' : 'Our team will coordinate with you.' };
     }
     case 'PICKED_UP':
-      return { now: c.received_at ? 'Collected by our team. Received at warehouse.' : 'Collected by our team.', next: 'We will close the ticket once it is resolved.' };
+      return { now: c.received_at ? 'Collected by our team. Received at warehouse.' : 'Collected by our team.', next: 'The complaint will be closed once resolved.' };
     case 'REJECTED':
       return { now: c.dealer_message ? `Not approved. ${c.dealer_message}` : 'Not approved.', next: null };
     case 'CLOSED':

@@ -48,13 +48,13 @@ export async function POST(req: Request) {
 
   const limit = rateLimit(`lookbook-pdf:${auth.profile.id}:${clientIp(req.headers)}`, 40, 60_000);
   if (!limit.ok) {
-    return NextResponse.json({ ok: false, error: 'Too many PDF requests. Wait a moment.' }, { status: 429, headers: noStore });
+    return NextResponse.json({ ok: false, error: 'Too many PDF requests. Please wait a moment.' }, { status: 429, headers: noStore });
   }
 
   const parsed = requestSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
-      { ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid Lookbook request.' },
+      { ok: false, error: parsed.error.issues[0]?.message ?? 'Unable to process this request. Please try again.' },
       { status: 400, headers: noStore },
     );
   }

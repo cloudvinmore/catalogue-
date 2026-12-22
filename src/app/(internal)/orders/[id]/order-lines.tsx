@@ -45,8 +45,8 @@ export function EditableLines({ orderId, items, gstInclusive }: { orderId: strin
   if (items.length === 0) {
     return (
       <div className="rounded-panel border border-line bg-surface px-6 py-12 text-center">
-        <p className="font-display text-[24px] leading-tight font-medium">This draft is empty.</p>
-        <p className="mt-2 text-sm text-muted">Open a product and use Add to quote.</p>
+        <p className="font-display text-[24px] leading-tight font-medium">No products added</p>
+        <p className="mt-2 text-sm text-muted">Select Add to quotation on any product.</p>
       </div>
     );
   }
@@ -147,11 +147,11 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
     <div className={cn('rounded-card border bg-surface p-4 sm:p-5', line.unavailable ? 'border-danger/40' : 'border-line')}>
       {line.unavailable ? (
         <Alert tone="error" className="mb-3.5">
-          {line.name} is no longer in the catalogue. Remove it to create the quotation.
+          {line.name} is no longer available. Remove it to continue.
         </Alert>
       ) : line.outOfStock ? (
         <Alert tone="error" className="mb-3.5">
-          {line.name} is out of stock. Remove it to create the quotation.
+          {line.name} is out of stock. Remove it to continue.
         </Alert>
       ) : null}
       <div className="flex gap-3.5">
@@ -169,13 +169,13 @@ function EditableLine({ orderId, line, gstInclusive }: { orderId: string; line: 
         <button
           type="button"
           onClick={() => (removing ? remove() : setRemoving(true))}
-          aria-label={removing ? `Tap again to remove ${line.name}` : `Remove ${line.name}`}
+          aria-label={removing ? `Confirm removal of ${line.name}` : `Remove ${line.name}`}
           className={cn(
             'flex shrink-0 items-center justify-center rounded-full text-sm font-semibold transition-colors',
             removing ? 'h-11 bg-danger/[0.08] px-3.5 text-danger' : 'size-11 text-muted hover:bg-ink/5 hover:text-danger',
           )}
         >
-          {removing ? 'Remove?' : <Trash2 className="size-[18px]" aria-hidden />}
+          {removing ? 'Confirm' : <Trash2 className="size-[18px]" aria-hidden />}
         </button>
       </div>
 

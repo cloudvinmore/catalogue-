@@ -1,5 +1,3 @@
-import { INVITE_TOKEN_LENGTH } from '@/lib/dealer/shared';
-
 /*
  * The WhatsApp messages of dealer onboarding (client-safe, plain text). The invite carries the link only: the verification
  * code is passed to these builders by nobody, and is told to the dealer separately.
@@ -13,7 +11,7 @@ export function inviteMessage({ kind, firm, link, expiresAt, from = 'Your INDFUR
   const opening = {
     OWNER: `*${firm}* is invited to the INDFURN Partner Portal.`,
     STAFF: `You are invited to join *${firm}* on the INDFURN Partner Portal.`,
-    REINSTALL: `Here is your link to set up a new phone for *${firm}* on the INDFURN Partner Portal.`,
+    REINSTALL: `Please use the link below to register a new phone for *${firm}* on the INDFURN Partner Portal.`,
   }[kind];
   return [
     'Warm greetings from INDFURN.',
@@ -23,9 +21,9 @@ export function inviteMessage({ kind, firm, link, expiresAt, from = 'Your INDFUR
     kind === 'REINSTALL' ? 'Open this on your new phone:' : 'Register on your own phone:',
     link,
     '',
-    `${from} will share your ${INVITE_TOKEN_LENGTH}-character verification code separately, by call or message.`,
+    `${from} will share your verification code separately.`,
     '',
-    `This link works once and expires on ${expiry.format(new Date(expiresAt))}.`,
+    `This link is valid for one use, until ${expiry.format(new Date(expiresAt))}.`,
   ].join('\n');
 }
 
@@ -48,15 +46,15 @@ export function approvalMessage({
   activated?: boolean;
 }): string {
   return [
-    '*Welcome to INDFURN Partner Portal*',
+    '*Welcome to the INDFURN Partner Portal*',
     '',
-    name ? `Hello ${name},` : 'Hello,',
-    team ? `Your team login for ${firm} is approved.` : `The partner access for ${firm} is approved.`,
+    name ? `Dear ${name},` : 'Dear Partner,',
+    team ? `Your team login for ${firm} has been approved.` : `We are pleased to confirm partner access for ${firm}.`,
     '',
     `Partner ID: *${partnerId}*`,
     `Sign in: ${link}`,
     '',
-    '1. Open the link on the same phone you registered with. If you registered inside the INDFURN app, open the app instead.',
+    '1. Open the link, or the INDFURN app, on the phone you registered.',
     activated ? '2. Sign in with your Partner ID and password.' : '2. Enter your Partner ID to accept the agreement and set your password.',
   ].join('\n');
 }

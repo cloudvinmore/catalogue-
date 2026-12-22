@@ -13,7 +13,7 @@ import { upperCaseInput } from '@/lib/utils';
 import { captureClientDeviceHint } from '@/lib/device-info';
 import type { InviteKind } from '@/lib/dealer/shared';
 
-const TITLE: Record<InviteKind, string> = { OWNER: 'Register your firm', STAFF: 'Join your firm', REINSTALL: 'Link this phone' };
+const TITLE: Record<InviteKind, string> = { OWNER: 'Register your firm', STAFF: 'Join your firm', REINSTALL: 'Register this phone' };
 
 /**
  * Register this phone with an invite: firm and name (new dealers only), the mobile number the invite was made for, and the
@@ -68,8 +68,8 @@ export function RegisterForm({
         step={ready ? 3 : 2}
         seal={<SealCheck />}
         headingRef={heading}
-        title={ready ? (reinstall ? 'Phone Linked' : 'You Are Approved') : 'Registration Received'}
-        note={ready ? (reinstall ? 'Set a new password to finish.' : 'Accept the partner agreement and set your password to finish.') : 'Your request has been sent to the INDFURN office for verification.'}
+        title={ready ? (reinstall ? 'Phone registered' : 'Registration approved') : 'Registration received'}
+        note={ready ? (reinstall ? 'Set a new password to finish.' : 'Accept the partner agreement and set your password to finish.') : 'Your registration has been received and is under review by INDFURN.'}
       >
         {ready ? (
           <Link href={`/dealer/activate?id=${result.dealerCode}`} className={buttonVariants({ size: 'lg' })}>
@@ -77,12 +77,12 @@ export function RegisterForm({
           </Link>
         ) : onSignIn ? (
           <button type="button" onClick={onSignIn} className="min-h-11 rounded-field text-sm font-semibold text-primary underline-offset-4 hover:underline">
-            Already approved? Continue to sign in <span aria-hidden>→</span>
+            Already approved? Continue to sign in
           </button>
         ) : (
           <Link href={`/dealer/login?id=${result.dealerCode}`} className="inline-flex min-h-11 items-center justify-center rounded-field text-sm font-semibold text-primary underline-offset-4 hover:underline">
             <span>
-              Already approved? Continue to sign in <span aria-hidden>→</span>
+              Already approved? Continue to sign in
             </span>
           </Link>
         )}
@@ -142,7 +142,7 @@ export function RegisterForm({
       </Field>
       {error ? <Alert tone="error">{error}</Alert> : null}
       <Button type="submit" size="lg" disabled={busy}>
-        {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} {kind === 'REINSTALL' ? 'Link This Phone' : 'Submit Registration'}
+        {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} {kind === 'REINSTALL' ? 'Register phone' : 'Register'}
       </Button>
     </form>
   );

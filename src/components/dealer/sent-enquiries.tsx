@@ -13,7 +13,7 @@ const SHOWN = 5;
 /** Lines written out on one history entry before "and N more". */
 const SUMMARY = 3;
 
-const items = (n: number) => `${n} ${n === 1 ? 'item' : 'items'}`;
+const items = (n: number) => `${n} ${n === 1 ? 'product' : 'products'}`;
 
 const IST = 'Asia/Kolkata';
 const istDay = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: IST }).format(d);
@@ -45,10 +45,10 @@ export function SentCard({ entry, message, isOwner }: { entry: SentEnquiry; mess
         <CircleCheck className="mt-0.5 size-6 shrink-0 text-ok" strokeWidth={1.75} aria-hidden />
         <div className="min-w-0">
           <h2 id="sent-title" className="text-lg leading-snug font-bold tracking-[-0.02em] text-balance break-words">
-            Sent to {entry.recipientName ?? (isOwner ? 'your salesperson' : 'your owner')}
+            Sent to {entry.recipientName ?? (isOwner ? 'your salesperson' : 'your firm owner')}
           </h2>
           <p className="mt-0.5 text-sm text-ink-2 tabular-nums">On WhatsApp, {items(entry.items.length)}</p>
-          <p className="mt-2 text-sm text-pretty text-muted">Your cart has been cleared. Didn&rsquo;t hit Send in WhatsApp?</p>
+          <p className="mt-2 text-sm text-pretty text-muted">Message not sent in WhatsApp?</p>
         </div>
       </div>
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -56,7 +56,7 @@ export function SentCard({ entry, message, isOwner }: { entry: SentEnquiry; mess
           <MessageCircle aria-hidden /> Open WhatsApp again
         </a>
         <Button variant="outline" onClick={() => addToCart(entry.items)} className="sm:flex-1">
-          <ShoppingBag aria-hidden /> Restore to cart
+          <ShoppingBag aria-hidden /> Return to cart
         </Button>
       </div>
     </section>

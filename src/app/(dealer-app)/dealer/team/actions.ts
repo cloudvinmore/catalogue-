@@ -12,7 +12,7 @@ import type { ActionResult } from '@/lib/utils';
 // The firm's own team. Every write is an RPC with the dealer's session: the database re-checks the firm, the seat cap and
 // the price ceiling.
 
-const FAILED = 'Could not save that. Try again.';
+const FAILED = 'Unable to save changes. Check your connection and try again.';
 
 async function firmOwner(): Promise<{ ok: true } | { ok: false; error: string }> {
   const auth = await authorizeDealer();

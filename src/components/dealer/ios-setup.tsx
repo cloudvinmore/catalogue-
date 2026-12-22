@@ -32,8 +32,8 @@ export function IosSetup({ code }: { code: string }) {
           <p className="text-pretty">To use INDFURN from your Home Screen, set it up before you register:</p>
           <ol className="mt-2 flex list-decimal flex-col gap-1 pl-5">
             <li>Tap Share, then Add to Home Screen.</li>
-            <li>Open INDFURN there and tap “Have an invite code?”.</li>
-            <li>Enter your invite code.</li>
+            <li>Open INDFURN there and tap “Have an invitation code?”.</li>
+            <li>Enter your invitation code.</li>
           </ol>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <span className="text-base font-semibold tracking-[0.14em] text-ink tabular-nums select-all" translate="no">

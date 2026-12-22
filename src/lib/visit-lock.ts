@@ -32,7 +32,7 @@ export type StartedVisit = { ok: true; visitId: string; brand: SessionBrand } | 
  */
 export async function startVisit(supabase: Sb, customerId: string, brand: SessionBrand, channel: VisitChannel): Promise<StartedVisit> {
   const { data: visitId, error } = await supabase.rpc('start_customer_visit', { p_customer: customerId, p_brand: brand, p_channel: channel });
-  if (error || !visitId) return { ok: false, error: visitLockMessage(error) ?? 'Could not start the visit. Try again.' };
+  if (error || !visitId) return { ok: false, error: visitLockMessage(error) ?? 'Unable to start the visit. Please try again.' };
   const { data: visit } = await supabase.from('customer_visits').select('brand_presented').eq('id', visitId as string).maybeSingle();
   return { ok: true, visitId: visitId as string, brand: (visit?.brand_presented as SessionBrand | null) ?? brand };
 }
@@ -59,5 +59,5 @@ export async function lostVisitMessage(): Promise<string | null> {
   if (!lock) return null;
   return lock.own
     ? 'You already have this customer open on another device. Close it there first.'
-    : `This customer is currently with ${lock.handlerName}. Ask them to hand over first.`;
+    : `${lock.handlerName} is currently assisting this customer. Please request a handover.`;
 }

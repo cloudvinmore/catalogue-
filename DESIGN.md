@@ -473,6 +473,8 @@ One calm, formal voice and one term per concept. British Indian English, sentenc
 | Product not on sale | **Hidden** · **Restore** | Internal |
 | Product goes on sale | **Published** · button **Publish** | Internal |
 
+Partner screens also read **invitation** (never invite code), **setup link** (never re-install code) and **carton** (never box).
+
 ### Repeated messages
 
 | Case | Wording |

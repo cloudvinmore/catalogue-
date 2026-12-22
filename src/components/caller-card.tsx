@@ -7,7 +7,7 @@ import { ChevronRight, MessageCircle, Phone, Repeat2, UserPlus, Zap } from 'luci
 import { showFlash } from '@/components/flash';
 import { ErrorNotice } from '@/components/ui/notice';
 import { SkeletonRows } from '@/components/ui/skeleton';
-import { runSafeAction } from '@/lib/net-action';
+import { OFFLINE_ERROR, runSafeAction } from '@/lib/net-action';
 import { useBusyLabel } from '@/lib/use-slow-status';
 import { startCustomerSession } from '@/app/(internal)/customers/actions';
 import { repeatOrderToDraft } from '@/app/(internal)/orders/actions';
@@ -88,7 +88,7 @@ export function useCustomerSearch(query: string, enabled: boolean) {
         );
         setSearched(key);
       } catch {
-        if (mine === sequence.current) setError(navigator.onLine ? 'The server did not answer the customer search.' : 'The connection dropped while searching.');
+        if (mine === sequence.current) setError(navigator.onLine ? 'Customer search is unavailable.' : OFFLINE_ERROR);
       } finally {
         if (mine === sequence.current) setLooking(false);
       }
@@ -109,7 +109,7 @@ export function CustomerResults({ search, query, rights, onDone }: { search: Cus
   const [pending, start] = useTransition();
   const [doing, setDoing] = useState<'visit' | 'draft' | 'repeat'>('visit');
   const [channel, setChannel] = useState<SessionChannel>('SHOWROOM');
-  const openingLabel = useBusyLabel(pending, doing === 'repeat' ? 'Copying the quotation into a draft…' : doing === 'draft' ? 'Opening their draft…' : 'Starting the session…', '');
+  const openingLabel = useBusyLabel(pending, doing === 'repeat' ? 'Copying the quotation into a draft…' : doing === 'draft' ? 'Opening their draft…' : 'Starting visit…', '');
   const open = rows.length === 1 ? rows[0].id : picked;
 
   function go(href: string) {
@@ -139,7 +139,7 @@ export function CustomerResults({ search, query, rights, onDone }: { search: Cus
         [
           `Copied ${added} item${added === 1 ? '' : 's'} at today's prices.`,
           already ? `${already} already on the draft kept ${already === 1 ? 'its' : 'their'} quantity and discount.` : '',
-          skipped ? `${skipped} could not be ordered today.` : '',
+          skipped ? `${skipped} unavailable.` : '',
         ]
           .filter(Boolean)
           .join(' '),
@@ -169,7 +169,7 @@ export function CustomerResults({ search, query, rights, onDone }: { search: Cus
       ) : null}
       {error ? (
         <ErrorNotice title={error} onRetry={retry}>
-          Check the Wi-Fi, then tap Retry. Nothing was saved or changed.
+          Check your connection, then select Retry.
         </ErrorNotice>
       ) : null}
       {failure ? (
@@ -215,14 +215,14 @@ export function CustomerResults({ search, query, rights, onDone }: { search: Cus
         <div className="flex flex-col gap-3 rounded-card border border-dashed border-line-strong p-4">
           <p className="text-sm break-words text-ink-2">
             {typed.kind === 'mobile'
-              ? 'Nobody is saved with this number. It carries over to the new form.'
+              ? 'No customer found with this number. It will be carried to the new form.'
               : typed.kind === 'gstin'
                 ? 'No customer has this GSTIN.'
                 : `No customer found for “${query.trim()}”.`}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button variant={typed.kind === 'name' ? 'outline' : 'default'} onClick={() => newCustomer()}>
-              <Zap aria-hidden /> Quick capture
+              <Zap aria-hidden /> Quick entry
             </Button>
             <Button variant="outline" onClick={() => newCustomer(true)}>
               <UserPlus aria-hidden /> Add customer
@@ -285,7 +285,7 @@ function CallerCard({
       </div>
 
       {!row.lock ? (
-        <div role="radiogroup" aria-label="How did they reach us?" className="flex gap-1.5">
+        <div role="radiogroup" aria-label="Enquiry channel" className="flex gap-1.5">
           {SESSION_CHANNELS.map((c) => (
             <button
               key={c.id}
@@ -317,7 +317,7 @@ function CallerCard({
             </Button>
           ) : null}
           <Button variant={draft ? 'outline' : 'default'} disabled={pending} onClick={onStart} className="sm:flex-1">
-            Start session
+            Start visit
           </Button>
         </div>
       )}

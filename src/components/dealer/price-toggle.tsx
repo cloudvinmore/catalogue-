@@ -50,9 +50,9 @@ export function PriceToggle({ hidden }: { hidden: boolean }) {
         return;
       }
       setPassword('');
-      setError(res.attemptsLeft === undefined ? res.error : `${res.error}. ${res.attemptsLeft} ${res.attemptsLeft === 1 ? 'try' : 'tries'} left.`);
+      setError(res.attemptsLeft === undefined ? res.error : `${res.error}. ${res.attemptsLeft} ${res.attemptsLeft === 1 ? 'attempt' : 'attempts'} remaining.`);
     } catch {
-      setError('Could not check your password. Check the connection and try again.');
+      setError('Unable to check your password. Check your connection and try again.');
     }
     setBusy(false);
     requestAnimationFrame(() => field.current?.focus());
@@ -75,7 +75,7 @@ export function PriceToggle({ hidden }: { hidden: boolean }) {
         open={open}
         onClose={close}
         title="Show prices"
-        note="Type your account password to show prices on this phone."
+        note="Enter your password to show prices on this phone."
         size="sm"
         busy={busy}
         footer={

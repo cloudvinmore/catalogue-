@@ -48,7 +48,7 @@ export const onboardingSchema = z
     brand: z.enum(SESSION_BRANDS, { error: 'Choose which brand to show' }),
     channel: z.enum(VISIT_CHANNELS).default('SHOWROOM'),
   })
-  .refine((v) => v.whatsapp_same || v.whatsapp_number !== '', { path: ['whatsapp_number'], message: 'Enter the WhatsApp number, or tick “same as mobile”' });
+  .refine((v) => v.whatsapp_same || v.whatsapp_number !== '', { path: ['whatsapp_number'], message: 'Enter the WhatsApp number, or select “same as mobile”' });
 export type OnboardingInput = z.input<typeof onboardingSchema>;
 
 /** The 30-second capture (expo stand, phone call): just enough to find them again; the profile is completed later. */

@@ -160,7 +160,7 @@ export default async function DealerCataloguePage({ searchParams }: { searchPara
       ) : (
         <EmptyState
           icon={<SearchX />}
-          title={q ? `No products match “${q}”` : colour || inStock ? `Nothing${colour ? ` in ${colour}` : ''}${inStock ? ' in stock' : ''} here` : letter ? `No products starting with “${letter}”` : 'No products here yet'}
+          title={q ? `No products match “${q}”` : colour || inStock ? `No ${colour ? `${colour} ` : ''}products${inStock ? ' in stock' : ''}` : letter ? `No products starting with “${letter}”` : 'No products available'}
           actions={
             letter && !q ? (
               <Link href={href({ letter: '', n: '' })} className={buttonVariants({ variant: 'outline' })}>
@@ -173,7 +173,7 @@ export default async function DealerCataloguePage({ searchParams }: { searchPara
             ) : null
           }
         >
-          {q || cat || letter || colour || inStock ? 'Try another filter, or clear the selection.' : 'Your salesperson can tell you when designs are open to your firm.'}
+          {q || cat || letter || colour || inStock ? 'Try another filter, or clear the selection.' : 'Please contact your INDFURN salesperson for availability.'}
         </EmptyState>
       )}
     </div>

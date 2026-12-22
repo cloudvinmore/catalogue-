@@ -16,9 +16,9 @@ export async function POST(req: Request) {
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: authErrorStatus(auth.error), headers: noStore });
 
   const parsed = lookupSchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Invalid request.' }, { status: 400, headers: noStore });
+  if (!parsed.success) return NextResponse.json({ error: 'Unable to process this request. Please try again.' }, { status: 400, headers: noStore });
   if (!rateLimit(`cust-lookup:${auth.profile.id}:${clientIp(req.headers)}`, 90, 60_000).ok) {
-    return NextResponse.json({ error: 'Too many lookups. Wait a moment.' }, { status: 429, headers: noStore });
+    return NextResponse.json({ error: 'Too many searches. Please wait a moment.' }, { status: 429, headers: noStore });
   }
 
   const match = await findReturningCustomer(parsed.data);

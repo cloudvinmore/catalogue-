@@ -26,7 +26,7 @@ export async function loadMoreDealerProducts(raw: z.input<typeof input>): Promis
   const auth = await authorizeDealerViewer();
   if (!auth.ok) return { ok: false, error: auth.error };
   const parsed = input.safeParse(raw);
-  if (!parsed.success) return { ok: false, error: 'Could not load more products. Reload the page.' };
+  if (!parsed.success) return { ok: false, error: 'Unable to load more products. Please reload the page.' };
   const { offset, limit, ...params } = parsed.data;
 
   // The order is cut again here: a price order only while this login is shown prices (never NO_PRICE or Hide prices).

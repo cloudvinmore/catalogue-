@@ -40,7 +40,7 @@ export function PasteDetails({
     <div className="flex flex-col gap-2.5">
       {open ? (
         <>
-          <Field label="Pasted message" hint="Name, firm, mobile, address and GSTIN are picked out." error={nothing ? 'No details found in that text.' : undefined}>
+          <Field label="Pasted message" hint="Name, firm, mobile, address and GSTIN are detected automatically." error={nothing ? 'No details found in that text.' : undefined}>
             <Textarea
               value={text}
               onChange={(e) => {
@@ -84,13 +84,13 @@ export function PasteDetails({
 
       <div role="status" className="flex flex-col gap-1 text-[13px] text-pretty text-ink-2 empty:hidden">
         {result?.filled.length ? <p>Filled {list(result.filled)}. Check before saving.</p> : null}
-        {result?.kept.length ? <p>Kept what was already typed for {list(result.kept)}.</p> : null}
+        {result?.kept.length ? <p>Existing entries for {list(result.kept)} were kept.</p> : null}
         {result?.badGstin ? (
           <p className="text-danger">
             <span className="break-all tabular-nums" translate="no">
               {result.badGstin}
             </span>{' '}
-            is not a valid GSTIN (check digit). Ask for it again.
+            is not a valid GSTIN. Please confirm it with the customer.
           </p>
         ) : null}
       </div>

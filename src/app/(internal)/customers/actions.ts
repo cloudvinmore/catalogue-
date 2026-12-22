@@ -23,7 +23,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { safeNextPath, type ActionResult } from '@/lib/utils';
 
 const uuid = z.string().uuid();
-const CLOSE_FAILED = 'Could not close the session. The visit is still active, try again.';
+const CLOSE_FAILED = 'Unable to close the visit. Please try again.';
 
 const searchTerm = z.string().trim().max(60).catch('');
 /** The filters the Customers search box carries along (never the date: a search looks across all customers). None is personal. */
@@ -62,7 +62,7 @@ export async function createCustomerAndStartVisit(input: unknown, next?: string)
   const parsed = quick ? quickCustomerSchema.safeParse(input) : onboardingSchema.safeParse(input);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    return { ok: false, error: issue?.message ?? 'Check the form.', field: issue?.path[0]?.toString() };
+    return { ok: false, error: issue?.message ?? 'Review the highlighted fields.', field: issue?.path[0]?.toString() };
   }
   const data0 = parsed.data;
   const note = 'note' in data0 ? data0.note : '';
@@ -82,7 +82,7 @@ export async function createCustomerAndStartVisit(input: unknown, next?: string)
       ok: false,
       existingId: existing.id,
       // A colleague's customer is named too: the person just typed their exact number (048).
-      error: existing.matchedBy === 'gstin' ? `This GSTIN is already saved for ${existing.full_name}. Start a new visit for them instead.` : `This mobile number is already saved for ${existing.full_name}. Start a new visit for them instead.`,
+      error: existing.matchedBy === 'gstin' ? `This GSTIN belongs to ${existing.full_name}. Please start a visit from their profile.` : `This mobile number belongs to ${existing.full_name}. Please start a visit from their profile.`,
     };
   }
 
@@ -118,7 +118,7 @@ export async function createCustomerAndStartVisit(input: unknown, next?: string)
   });
   if (error || !data) {
     if (error?.code === '23505') return { ok: false, error: 'A customer with this GSTIN is already saved.', field: 'gstin' };
-    return { ok: false, error: 'Could not save the visitor. Try again.' };
+    return { ok: false, error: 'Unable to save the customer. Please try again.' };
   }
   const ids = data as { customer_id: string; visit_id: string };
   await activateVisit(ids.customer_id, ids.visit_id, brand, c.segment);
@@ -139,7 +139,7 @@ export async function startCustomerSession(
 ): Promise<ActionResult<{ redirect: string }>> {
   const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
-  if (!uuid.safeParse(customerId).success) return { ok: false, error: 'Unknown customer.' };
+  if (!uuid.safeParse(customerId).success) return { ok: false, error: 'This customer could not be found. Refresh the page and try again.' };
   const supabase = await createClient();
   // Null for a colleague's customer found by their exact number (048): RLS opens the row once the visit below is this person's.
   const { data: known } = await supabase.from('customers').select('id, segment, default_brand_view').eq('id', customerId).maybeSingle();
@@ -176,10 +176,10 @@ export async function endCustomerSession(): Promise<ActionResult> {
 export async function switchCustomerBrand(brand: SessionBrand): Promise<ActionResult> {
   const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
-  if (!SESSION_BRANDS.includes(brand)) return { ok: false, error: 'Unknown brand.' };
-  if (await getActiveCustomer()) return { ok: false, error: 'The catalogue is locked to this customer. Close the session to change it.' };
+  if (!SESSION_BRANDS.includes(brand)) return { ok: false, error: 'This brand could not be found. Refresh the page and try again.' };
+  if (await getActiveCustomer()) return { ok: false, error: 'The catalogue is locked to this customer. Close the visit to change it.' };
   const present = await getPresentMode(auth.profile.id);
-  if (present) return { ok: false, error: 'Exit Present mode to change the catalogue.' };
+  if (present) return { ok: false, error: 'End the presentation to change the catalogue.' };
   (await cookies()).set(BRAND_COOKIE, brand, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 12 * 60 * 60 });
   revalidatePath('/', 'layout');
   return { ok: true };
@@ -189,7 +189,7 @@ export async function switchCustomerBrand(brand: SessionBrand): Promise<ActionRe
 export async function refreshCustomerGst(customerId: string): Promise<ActionResult> {
   const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
-  if (!uuid.safeParse(customerId).success) return { ok: false, error: 'Unknown customer.' };
+  if (!uuid.safeParse(customerId).success) return { ok: false, error: 'This customer could not be found. Refresh the page and try again.' };
   const supabase = await createClient();
   const { data: customer } = await supabase.from('customers').select('id, gstin').eq('id', customerId).maybeSingle();
   if (!customer?.gstin) return { ok: false, error: 'This customer has no GSTIN.' };
@@ -197,7 +197,7 @@ export async function refreshCustomerGst(customerId: string): Promise<ActionResu
     const { profile } = await getGstProfile(customer.gstin, { refresh: true });
     await supabase.from('customers').update({ gst_health_status: profile.health }).eq('id', customerId);
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : 'GST check is not available right now.' };
+    return { ok: false, error: e instanceof Error ? e.message : 'GST verification is unavailable.' };
   }
   revalidatePath(`/customers/${customerId}`);
   return { ok: true };
@@ -207,14 +207,14 @@ export async function refreshCustomerGst(customerId: string): Promise<ActionResu
 export async function recordInterest(productId: string): Promise<ActionResult> {
   const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
-  if (!uuid.safeParse(productId).success) return { ok: false, error: 'Unknown product.' };
+  if (!uuid.safeParse(productId).success) return { ok: false, error: 'This product could not be found. Refresh the page and try again.' };
   const active = await getActiveCustomer();
   if (!active) return { ok: true };
   const supabase = await createClient();
   const { data: product } = await supabase.from('products_public').select('id, categories').eq('id', productId).maybeSingle();
-  if (!product) return { ok: false, error: 'Unknown product.' };
+  if (!product) return { ok: false, error: 'This product could not be found. Refresh the page and try again.' };
   const { error } = await supabase.rpc('record_visit_interest', { p_visit: active.visitId, p_product: productId, p_categories: (product.categories as string[]) ?? [] });
-  return error ? { ok: false, error: 'Could not record interest.' } : { ok: true };
+  return error ? { ok: false, error: 'Unable to save the product of interest.' } : { ok: true };
 }
 
 const interestSchema = z.array(uuid).max(MAX_SHORTLIST);
@@ -240,11 +240,11 @@ export async function saveVisitInterest(productIds: unknown): Promise<ActionResu
   const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
   const parsed = interestSchema.min(1).safeParse(productIds);
-  if (!parsed.success) return { ok: false, error: `Pick 1 to ${MAX_SHORTLIST} products first.` };
+  if (!parsed.success) return { ok: false, error: `Select 1 to ${MAX_SHORTLIST} products first.` };
   const active = await getActiveCustomer();
-  if (!active) return { ok: false, error: 'There is no customer in session.' };
+  if (!active) return { ok: false, error: 'There is no current customer.' };
   const saved = await recordVisitProducts(active.visitId, parsed.data);
-  if (saved === null) return { ok: false, error: 'Could not save these to the customer. Try again.' };
+  if (saved === null) return { ok: false, error: 'Unable to save these to the customer. Please try again.' };
   revalidatePath(`/customers/${active.customerId}`);
   return { ok: true, data: { saved } };
 }
@@ -269,7 +269,7 @@ export async function getMyCardLink(): Promise<ActionResult<{ url: string; first
   const profile = await requireSession();
   const refused = { ok: false as const, error: 'Your account has no contact card to share.' };
   if (!sharesOwnCard(profile)) return refused;
-  if (await getPresentMode(profile.id)) return { ok: false, error: 'Exit Present mode to show your card.' };
+  if (await getPresentMode(profile.id)) return { ok: false, error: 'End the presentation to show your card.' };
   const card = await readMyCard(await createClient(), profile);
   if (!card) return refused;
   return { ok: true, data: { ...card, firstName: firstNameOf(profile.full_name) } };
@@ -279,9 +279,9 @@ export async function getMyCardLink(): Promise<ActionResult<{ url: string; first
 export async function completeCustomerProfile(customerId: string, input: unknown): Promise<{ ok: true } | { ok: false; error: string; existingId?: string }> {
   const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
-  if (!uuid.safeParse(customerId).success) return { ok: false, error: 'Unknown customer.' };
+  if (!uuid.safeParse(customerId).success) return { ok: false, error: 'This customer could not be found. Refresh the page and try again.' };
   const parsed = completeProfileSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the form.' };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Review the highlighted fields.' };
   const f = parsed.data;
   const ownCards = cardPathFor(auth.profile.id);
   for (const path of [f.card_front_url, f.card_back_url]) if (path && !ownCards.test(path)) return { ok: false, error: 'The visiting card upload is not valid. Take the photo again.' };
@@ -319,7 +319,7 @@ export async function completeCustomerProfile(customerId: string, input: unknown
     const other = await findReturningCustomer({ gstin });
     return { ok: false, error: `This GSTIN belongs to ${other?.business_name || other?.full_name || 'another customer'}.`, existingId: other?.own ? other.id : undefined };
   }
-  if (error || !updated?.length) return { ok: false, error: 'Could not save the profile. Try again.' };
+  if (error || !updated?.length) return { ok: false, error: 'Unable to save the profile. Please try again.' };
   revalidatePath(`/customers/${customerId}`);
   revalidatePath('/customers');
   return { ok: true };
@@ -329,9 +329,9 @@ export async function completeCustomerProfile(customerId: string, input: unknown
 export async function updateCustomerDetails(customerId: string, input: unknown): Promise<{ ok: true } | { ok: false; error: string; existingId?: string }> {
   const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
-  if (!uuid.safeParse(customerId).success) return { ok: false, error: 'Unknown customer.' };
+  if (!uuid.safeParse(customerId).success) return { ok: false, error: 'This customer could not be found. Refresh the page and try again.' };
   const parsed = editCustomerSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the form.' };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Review the highlighted fields.' };
   const f = parsed.data;
 
   const supabase = await createClient();
@@ -340,7 +340,7 @@ export async function updateCustomerDetails(customerId: string, input: unknown):
 
   if (f.mobile_number !== customer.mobile_number) {
     const holders = await lookupCustomerIdentities({ mobile: f.mobile_number });
-    if (!holders) return { ok: false, error: 'Could not check that mobile number. Try again.' };
+    if (!holders) return { ok: false, error: 'Unable to check that mobile number. Please try again.' };
     const other = holders.find((h) => h.id !== customerId);
     if (other) {
       // Only link to them when this person may open them (048).
@@ -384,7 +384,7 @@ export async function updateCustomerDetails(customerId: string, input: unknown):
     const other = await findReturningCustomer({ gstin: f.gstin });
     return { ok: false, error: `This GSTIN belongs to ${other?.business_name || other?.full_name || 'another customer'}.`, existingId: other?.own ? other.id : undefined };
   }
-  if (error || !updated?.length) return { ok: false, error: 'Could not save the details. Try again.' };
+  if (error || !updated?.length) return { ok: false, error: 'Unable to save the details. Please try again.' };
   revalidatePath('/', 'layout'); // the customer strip shows the name on every screen
   return { ok: true };
 }
@@ -397,7 +397,7 @@ export async function listHandoverTargets(): Promise<ActionResult<HandoverTarget
   if (!auth.ok) return auth;
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('handover_targets');
-  if (error) return { ok: false, error: 'Could not load your colleagues. Try again.' };
+  if (error) return { ok: false, error: 'Unable to load your colleagues. Please try again.' };
   return { ok: true, data: (data ?? []) as HandoverTarget[] };
 }
 
@@ -410,7 +410,7 @@ export async function handOverVisit(toProfileId: string): Promise<ActionResult> 
   if (!active) return { ok: false, error: 'There is no active visit to hand over.' };
   const supabase = await createClient();
   const { error } = await supabase.rpc('handover_customer_visit', { p_visit: active.visitId, p_to: toProfileId });
-  if (error) return { ok: false, error: error.code === 'P0001' ? error.message : 'Could not hand over the visit. Try again.' };
+  if (error) return { ok: false, error: error.code === 'P0001' ? error.message : 'Unable to hand over the visit. Please try again.' };
   await deactivateVisit();
   revalidatePath('/', 'layout');
   return { ok: true };
@@ -420,7 +420,7 @@ export async function handOverVisit(toProfileId: string): Promise<ActionResult> 
 export async function resumeHandedVisit(visitId: string): Promise<ActionResult> {
   const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
-  if (!uuid.safeParse(visitId).success) return { ok: false, error: 'Unknown visit.' };
+  if (!uuid.safeParse(visitId).success) return { ok: false, error: 'This visit could not be found. Refresh the page and try again.' };
   const supabase = await createClient();
   const { data: visit } = await supabase.from('customer_visits').select('id, customer_id, handled_by, handed_over_at, brand_presented').eq('id', visitId).maybeSingle();
   if (!visit || visit.handled_by !== auth.profile.id || !visit.handed_over_at) return { ok: false, error: 'That visit is no longer yours.' };
@@ -429,7 +429,7 @@ export async function resumeHandedVisit(visitId: string): Promise<ActionResult> 
   if (!owner) return { ok: false, error: 'Customer not found.' };
   // Claims it for this device (037): refused once it was closed, ran out, or is already open on another of theirs.
   const { error } = await supabase.rpc('resume_handed_visit', { p_visit: visit.id });
-  if (error) return { ok: false, error: visitLockMessage(error) ?? (error.code === 'P0001' ? `${error.message}.` : 'Could not continue the visit. Try again.') };
+  if (error) return { ok: false, error: visitLockMessage(error) ?? (error.code === 'P0001' ? `${error.message}.` : 'Unable to continue the visit. Please try again.') };
   await activateVisit(visit.customer_id, visit.id, (visit.brand_presented as BrandView | null) ?? 'BOTH', owner.segment as Segment);
   revalidatePath('/', 'layout');
   return { ok: true };
@@ -479,7 +479,7 @@ export async function scheduleFollowup(input: unknown): Promise<ActionResult<{ i
     })
     .select('id')
     .single();
-  if (error || !data) return { ok: false, error: 'Could not schedule the follow-up. Try again.' };
+  if (error || !data) return { ok: false, error: 'Unable to schedule the follow-up. Please try again.' };
   revalidatePath('/');
   revalidatePath('/customers');
   revalidatePath(`/customers/${f.customerId}`);
@@ -490,8 +490,8 @@ export async function scheduleFollowup(input: unknown): Promise<ActionResult<{ i
 export async function updateFollowupStatus(followupId: string, status: 'OPEN' | 'DONE' | 'DISMISSED'): Promise<ActionResult> {
   const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
-  if (!uuid.safeParse(followupId).success) return { ok: false, error: 'Unknown follow-up.' };
-  if (!['OPEN', 'DONE', 'DISMISSED'].includes(status)) return { ok: false, error: 'Unknown status.' };
+  if (!uuid.safeParse(followupId).success) return { ok: false, error: 'This follow-up could not be found. Refresh the page and try again.' };
+  if (!['OPEN', 'DONE', 'DISMISSED'].includes(status)) return { ok: false, error: 'Unable to process this request. Please try again.' };
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('customer_followups')
@@ -499,7 +499,7 @@ export async function updateFollowupStatus(followupId: string, status: 'OPEN' | 
     .eq('id', followupId)
     .select('id, customer_id')
     .maybeSingle();
-  if (error || !data) return { ok: false, error: 'Could not update the follow-up. Try again.' };
+  if (error || !data) return { ok: false, error: 'Unable to update the follow-up. Please try again.' };
   revalidatePath('/');
   revalidatePath('/customers');
   if (data.customer_id) revalidatePath(`/customers/${data.customer_id}`);
@@ -512,9 +512,9 @@ export async function updateFollowupStatus(followupId: string, status: 'OPEN' | 
 export async function endActiveVisit(visitId: string, customerId: string): Promise<ActionResult> {
   const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
-  if (!canReleaseVisit(auth.profile)) return { ok: false, error: 'Only the owner or your manager can end another person’s visit.' };
-  if (!uuid.safeParse(visitId).success || !uuid.safeParse(customerId).success) return { ok: false, error: 'Unknown visit.' };
-  if (!(await closeVisit(visitId))) return { ok: false, error: 'Could not end that visit. Try again.' };
+  if (!canReleaseVisit(auth.profile)) return { ok: false, error: 'Only the owner or your manager can close another person’s visit.' };
+  if (!uuid.safeParse(visitId).success || !uuid.safeParse(customerId).success) return { ok: false, error: 'This visit could not be found. Refresh the page and try again.' };
+  if (!(await closeVisit(visitId))) return { ok: false, error: 'Unable to close that visit. Please try again.' };
   revalidatePath(`/customers/${customerId}`);
   revalidatePath('/', 'layout');
   return { ok: true };
@@ -528,12 +528,12 @@ export async function endCustomerSessionWithFollowup(followup?: { dueDate: strin
   const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
   const interest = interestSchema.safeParse(interestedProductIds);
-  if (!interest.success) return { ok: false, error: 'The shortlist could not be read. Clear it and try again.' };
+  if (!interest.success) return { ok: false, error: 'Unable to read the shortlist. Clear it and try again.' };
   const active = await getActiveCustomer();
   // Handed over or closed elsewhere while this sheet was open: say so rather than dropping the reminder silently.
   if (!active && followup) return { ok: false, error: 'This visit has already ended, so no follow-up was saved. Add it from the customer page, or close without one.' };
   if (active && (await recordVisitProducts(active.visitId, interest.data)) === null) {
-    return { ok: false, error: 'Could not save the shortlist to this visit. The visit is still active.' };
+    return { ok: false, error: 'Unable to save the shortlist to this visit. The visit is still active.' };
   }
   if (followup && active) {
     const parsed = followupInputSchema.safeParse({
@@ -553,7 +553,7 @@ export async function endCustomerSessionWithFollowup(followup?: { dueDate: strin
       note: f.note || null,
       created_by: auth.profile.id,
     });
-    if (error) return { ok: false, error: 'Could not save the follow-up reminder. The visit is still active.' };
+    if (error) return { ok: false, error: 'Unable to save the follow-up reminder. The visit is still active.' };
     revalidatePath(`/customers/${active.customerId}`);
   }
   if (active && !(await closeVisit(active.visitId))) return { ok: false, error: CLOSE_FAILED };

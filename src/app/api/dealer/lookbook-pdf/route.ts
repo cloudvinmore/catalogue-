@@ -11,8 +11,8 @@ const noStore = { 'Cache-Control': 'private, no-store' };
 
 const requestSchema = z.object({
   productIds: z
-    .array(z.string().uuid('Unknown product ID'))
-    .min(1, 'Pick at least one product for the lookbook.')
+    .array(z.string().uuid('This product could not be found. Refresh the page and try again.'))
+    .min(1, 'Select at least one product for the lookbook.')
     .max(LOOKBOOK_MAX_PRODUCTS, `Select at most ${LOOKBOOK_MAX_PRODUCTS} products per lookbook.`),
   customerName: z.string().trim().max(100).optional(),
   customerLocation: z.string().trim().max(120).optional(), // printed on the cover only, not stored
@@ -28,19 +28,19 @@ export async function POST(req: Request) {
   if (!auth.ok) return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status, headers: noStore });
 
   if (!(req.headers.get('content-type') ?? '').includes('application/json')) {
-    return NextResponse.json({ ok: false, error: 'Send JSON.' }, { status: 415, headers: noStore });
+    return NextResponse.json({ ok: false, error: 'Unable to process this request. Please try again.' }, { status: 415, headers: noStore });
   }
   if (!rateLimit(`dealer-lookbook:${auth.profileId}:${clientIp(req.headers)}`, 20, 60_000).ok) {
-    return NextResponse.json({ ok: false, error: 'Too many PDF requests. Wait a moment.' }, { status: 429, headers: noStore });
+    return NextResponse.json({ ok: false, error: 'Too many PDF requests. Please wait a moment.' }, { status: 429, headers: noStore });
   }
   const parsed = requestSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid lookbook request.' }, { status: 400, headers: noStore });
+    return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message ?? 'Unable to process this request. Please try again.' }, { status: 400, headers: noStore });
   }
 
   const products = await loadDealerLookbookProducts(parsed.data.productIds);
   if (products.length === 0) {
-    return NextResponse.json({ ok: false, error: 'None of those products are open to your firm.' }, { status: 404, headers: noStore });
+    return NextResponse.json({ ok: false, error: 'These products are not in your collection.' }, { status: 404, headers: noStore });
   }
 
   const { data: logged, error: logError } = await (await createClient()).rpc('log_lookbook_share', {
@@ -51,7 +51,7 @@ export async function POST(req: Request) {
   const ref = (logged as { ref?: string } | null)?.ref;
   if (logError || !ref) {
     console.error('[dealer lookbook] log', logError?.message);
-    return NextResponse.json({ ok: false, error: 'Could not number this lookbook. Try again.' }, { status: 500, headers: noStore });
+    return NextResponse.json({ ok: false, error: 'Unable to number this lookbook. Please try again.' }, { status: 500, headers: noStore });
   }
 
   const { me, org } = auth.viewer.context;

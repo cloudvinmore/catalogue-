@@ -66,7 +66,7 @@ const num = (v: unknown) => Number(v ?? 0);
 const orderScope = async () => ownSalesScope(await getSessionProfile());
 
 /** Postgres exceptions raised on purpose (P0001) carry a message meant for staff; anything else stays generic. */
-function dbFail(error: { code?: string; message: string }, fallback = 'Could not save that. Try again.'): OrderError {
+function dbFail(error: { code?: string; message: string }, fallback = 'Unable to save changes. Check your connection and try again.'): OrderError {
   if (error.code === 'P0001') return new OrderError(error.message, 409);
   if (error.code === 'P0002') return new OrderError('Quotation not found.', 404);
   if (error.code === '42501') return new OrderError('You are not allowed to do that.', 403);
@@ -229,7 +229,7 @@ function assertWithinCap(cap: number | null, next: Discount, previous?: Discount
   if (cap === null) return;
   const pct = pctOf(next);
   if (pct <= cap || (previous && pct <= pctOf(previous))) return;
-  throw new OrderError(`The most you can discount is ${formatPct(cap)}. Ask your manager or the owner for anything above that.`, 403);
+  throw new OrderError(`Your discount limit is ${formatPct(cap)}. Contact your manager for a higher discount.`, 403);
 }
 
 /**
@@ -300,13 +300,13 @@ const storedDiscount = (r: Row): Discount => ({ base: num(r.base_unit_price), ty
 export async function addItemToDraft(viewer: Viewer, raw: AddItemInput): Promise<{ orderId: string; itemCount: number; updated: boolean }> {
   const input = addItemSchema.parse(raw);
   const customer = viewer.customer;
-  if (!customer) throw new OrderError('Start a customer visit before adding to a draft.', 409);
+  if (!customer) throw new OrderError('Start a customer visit to add products.', 409);
   const supabase = await createClient();
 
   // Tier comes from the customer's segment, never from the client: retail and architects are MRP-only (dp_price is never selected for them).
   const tier: 'DP' | 'MRP' = isMrpOnlySegment(customer.segment) ? 'MRP' : 'DP';
   if (!canAccess(viewer.profile, 'create_orders')) throw new OrderError('Your account cannot create quotations.', 403);
-  if (tier === 'DP' && !canAccess(viewer.profile, 'view_dp')) throw new OrderError('Dealer price is not available for your account. Ask your manager.', 403);
+  if (tier === 'DP' && !canAccess(viewer.profile, 'view_dp')) throw new OrderError('Dealer price is not available for your account. Contact your manager.', 403);
   // DP orders read the base table (needs view_dp); MRP orders read products_mrp, which has no dp_price column at all.
   const productQuery =
     tier === 'DP'
@@ -464,7 +464,7 @@ export async function repriceDraftOrder(profile: SessionProfile, orderId: string
   if (!order) throw new OrderError('Quotation not found.', 404);
   if (!PRE_LOCK_STATUSES.includes(order.status)) throw new OrderError('Only a draft or quotation can take new prices. A locked PI keeps its own.', 409);
   const tier = tierFor(order.customer.segment, order.pricingTier);
-  if (tier === 'DP' && !canViewDp) throw new OrderError('Dealer price is not available for your account. Ask your manager.', 403);
+  if (tier === 'DP' && !canViewDp) throw new OrderError('Dealer price is not available for your account. Contact your manager.', 403);
   const drift = await loadPriceDrift(order, canViewDp);
   if (!drift.some((d) => d.newRate !== null)) {
     throw new OrderError(drift.length ? 'Those items are no longer in the catalogue, so there is no new price for them.' : 'These prices are already up to date.', 409);
@@ -493,7 +493,7 @@ export async function repriceDraftOrder(profile: SessionProfile, orderId: string
   if (readError) throw dbFail(readError);
   const rows = ((items ?? []) as Row[]).map((i) => ({ row: i, productId: i.product_id as string | null, variantId: i.variant_id as string | null, base: num(i.base_unit_price) }));
   const rates = await currentRates(supabase, rows, tier === 'DP');
-  if (!rates) throw new OrderError('Could not read the latest prices. Try again.', 500);
+  if (!rates) throw new OrderError('Unable to read the latest prices. Please try again.', 500);
 
   const cap = await discountLimit(profile);
   const { unavailable: blocked } = await lineAvailabilityStates(supabase, rows.map((r) => ({ productId: r.productId, variantId: r.variantId })));
@@ -701,7 +701,7 @@ export const ORDER_GROUPS: Record<string, { label: string; statuses: OrderStatus
   // an order left mid stock check (before 028) is still open work: it can go back to draft or be cancelled
   draft: { label: 'Drafts', statuses: ['DRAFT', 'PENDING_STOCK_CHECK', 'STOCK_VERIFIED'] },
   quotation: { label: 'Quotations', statuses: ['QUOTATION_SENT'] },
-  pi: { label: 'Earlier PIs', statuses: ['PI_LOCKED', 'ADVANCE_PAID', 'FULLY_PAID'] },
+  pi: { label: 'Past proforma invoices', statuses: ['PI_LOCKED', 'ADVANCE_PAID', 'FULLY_PAID'] },
   cancelled: { label: 'Cancelled', statuses: ['CANCELLED'] },
 };
 
@@ -877,10 +877,10 @@ export async function runOrderOp(profile: SessionProfile, orderId: string, op: O
       const { data: copied } = await supabase.from('order_items').select('product_id, variant_id').eq('order_id', newId);
       const states = await lineAvailabilityStates(supabase, ((copied ?? []) as Row[]).map((l) => ({ productId: (l.product_id as string | null) ?? null, variantId: (l.variant_id as string | null) ?? null })));
       if (states.unavailable.size) {
-        return { id: newId, message: `${states.unavailable.size} item${states.unavailable.size === 1 ? ' is' : 's are'} no longer in the catalogue. Remove ${states.unavailable.size === 1 ? 'it' : 'them'} before quoting.` };
+        return { id: newId, message: `${states.unavailable.size} item${states.unavailable.size === 1 ? ' is' : 's are'} no longer in the catalogue. Remove ${states.unavailable.size === 1 ? 'it' : 'them'} before creating the quotation.` };
       }
       return states.outOfStock.size
-        ? { id: newId, message: `${states.outOfStock.size} item${states.outOfStock.size === 1 ? ' is' : 's are'} currently out of stock (remove before quoting).` }
+        ? { id: newId, message: `${states.outOfStock.size} item${states.outOfStock.size === 1 ? ' is' : 's are'} currently out of stock (remove before creating the quotation).` }
         : { id: newId };
     }
     case 'cancel': {

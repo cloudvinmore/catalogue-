@@ -1,5 +1,6 @@
 'use client';
 
+import { OFFLINE_ERROR } from '@/lib/net-action';
 import { useEffect, useId, useState, useTransition } from 'react';
 import { Clock3, Loader2, UserPlus, UsersRound } from 'lucide-react';
 import { DealerAvatar } from '@/components/dealer/dealer-avatar';
@@ -17,12 +18,12 @@ import type { ActionResult } from '@/lib/utils';
 import { inviteTeamMember, requestTeamSeats, resetTeamPhone, setTeamMemberActive, setTeamMemberPricing } from './actions';
 
 type Member = DealerTeam['staff'][number];
-const OFFLINE = { ok: false as const, error: 'No connection. Check the network and try again.' };
+const OFFLINE = { ok: false as const, error: OFFLINE_ERROR };
 const until = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
 function stateOf(m: Member) {
   if (m.approval_status === 'PENDING') return 'Not active yet';
-  if (m.blocked) return 'Switched off by INDFURN';
+  if (m.blocked) return 'Disabled by INDFURN';
   if (!m.is_active) return 'Switched off';
   if (!m.device) return 'No phone registered';
   return m.activated_at ? 'Active' : 'Approved, not activated yet';
@@ -43,7 +44,7 @@ export function TeamView({ team, firm, ownerName, photos, logo }: { team: Dealer
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted tabular-nums">
-          {team.max_sub_users === 0 ? 'Your firm has no team logins yet.' : `${team.seats_used} of ${team.max_sub_users} team logins used`}
+          {team.max_sub_users === 0 ? 'No team logins included yet.' : `${team.seats_used} of ${team.max_sub_users} team logins used`}
         </p>
         {free > 0 && !empty ? (
           <Button type="button" onClick={openInvite}>
@@ -63,13 +64,13 @@ export function TeamView({ team, firm, ownerName, photos, logo }: { team: Dealer
               </Button>
             ) : canAskSeats ? (
               <a href="#seats" className={buttonVariants({ variant: 'outline' })}>
-                Ask INDFURN for more team logins
+                Request more team logins
               </a>
             ) : null
           }
         >
           A team login can browse the catalogue, build the cart and raise complaints for your firm. Prices show only as INDFURN allows for that login.
-          {free > 0 ? '' : ' Your firm has no free team login right now.'}
+          {free > 0 ? '' : ' All team logins are in use.'}
         </EmptyState>
       ) : null}
 
@@ -99,7 +100,7 @@ export function TeamView({ team, firm, ownerName, photos, logo }: { team: Dealer
 
       {inviting ? <InviteDialog key={inviting.n} open={inviting.open} firm={firm} ownerName={ownerName} onClose={() => setInviting({ ...inviting, open: false })} /> : null}
       {issued ? (
-        <FloatingDialog open={issued.open} onClose={() => setIssued({ ...issued, open: false })} title="New phone code" note="Their old phone is signed out. This code is shown once." size="sm" focusSelector={null}>
+        <FloatingDialog open={issued.open} onClose={() => setIssued({ ...issued, open: false })} title="New phone code" note="The previous phone has been signed out. This code is shown once." size="sm" focusSelector={null}>
           <IssuedInvitePanel invite={issued.invite} kind="REINSTALL" from={ownerName} />
         </FloatingDialog>
       ) : null}
@@ -119,7 +120,7 @@ function InviteDialog({ open, onClose, firm, ownerName }: { open: boolean; onClo
       open={open}
       onClose={onClose}
       title="Invite person"
-      note={invite ? 'Share the link and code separately.' : 'They register on their own phone, then INDFURN verifies and activates the login.'}
+      note={invite ? 'Share the link and code separately.' : 'They register on their own phone. INDFURN then approves the login.'}
       size="sm"
       busy={busy}
       footer={
@@ -209,7 +210,7 @@ function MemberCard({ member: m, photo, logo, options, onCode }: { member: Membe
       type="button"
       variant="outline"
       busy={busy}
-      confirmLabel="Tap again: signs out their phone"
+      confirmLabel="Confirm: signs out their phone"
       onConfirm={() =>
         run(
           () => resetTeamPhone(m.id),
@@ -247,7 +248,7 @@ function MemberCard({ member: m, photo, logo, options, onCode }: { member: Membe
         ) : null}
 
         {m.blocked ? (
-          <p className="text-sm text-muted">Ask your salesperson to switch this login on.</p>
+          <p className="text-sm text-muted">Contact your INDFURN salesperson to switch this login on.</p>
         ) : (
           <>
             {/* Keyed on the saved values, so the form follows what the database now holds. */}
@@ -258,7 +259,7 @@ function MemberCard({ member: m, photo, logo, options, onCode }: { member: Membe
                   {newPhone}
                   {/* The database switches off approved logins only; INDFURN rejects a waiting one. */}
                   {pending ? null : (
-                    <ConfirmButton type="button" variant="ghost" busy={busy} confirmLabel="Tap again to switch off" onConfirm={() => run(() => setTeamMemberActive(m.id, false))}>
+                    <ConfirmButton type="button" variant="ghost" busy={busy} confirmLabel="Confirm switch off" onConfirm={() => run(() => setTeamMemberActive(m.id, false))}>
                       Switch off
                     </ConfirmButton>
                   )}
@@ -294,7 +295,7 @@ function PricingForm({ member: m, options, saved: justSaved, onSaved, onEdit }: 
       }}
     >
       <div className="flex flex-wrap items-end gap-3">
-        <Field label="Prices they see" className="min-w-52 flex-1">
+        <Field label="Price visibility" className="min-w-52 flex-1">
           <Select name="policy" value={form.policy} onChange={(e) => {
               onEdit();
               setForm((f) => ({ ...f, policy: e.target.value as PricePolicy }));
@@ -334,7 +335,7 @@ function Seats({ team }: { team: DealerTeam }) {
   const { error, busy, run } = useRun();
   const [seats, setSeats] = useState(Math.min(MAX_SEATS, team.max_sub_users + 1));
 
-  if (team.seats_requested != null) return <p className="text-sm text-muted">You asked for {team.seats_requested} team logins. INDFURN will confirm.</p>;
+  if (team.seats_requested != null) return <p className="text-sm text-muted">You requested {team.seats_requested} team logins. INDFURN will confirm.</p>;
   if (team.max_sub_users >= MAX_SEATS) return null;
   return (
     <form
@@ -346,7 +347,7 @@ function Seats({ team }: { team: DealerTeam }) {
       }}
     >
       <div className="flex flex-wrap items-end gap-3">
-        <Field label="Need more team logins?" className="w-48">
+        <Field label="Request more team logins" className="w-48">
           <Select name="seats" value={seats} onChange={(e) => setSeats(Number(e.target.value))}>
             {Array.from({ length: MAX_SEATS - team.max_sub_users }, (_, i) => team.max_sub_users + i + 1).map((n) => (
               <option key={n} value={n}>
@@ -356,7 +357,7 @@ function Seats({ team }: { team: DealerTeam }) {
           </Select>
         </Field>
         <Button type="submit" variant="outline" disabled={busy}>
-          {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Ask INDFURN
+          {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Send request
         </Button>
       </div>
       {error ? <Alert tone="error">{error}</Alert> : null}

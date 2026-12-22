@@ -94,7 +94,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
             <ClipboardList className="size-6 text-muted" strokeWidth={1.5} aria-hidden />
             <p className="font-display text-2xl font-bold tracking-[-0.02em] text-ink">No drafts or quotations for {activeName} yet</p>
             <p className="max-w-md text-sm text-muted">
-              Open the catalogue to present furniture and add items straight into {activeName}&apos;s draft.
+              Open the catalogue to add products for {activeName}.
             </p>
             <div className="mt-2 flex flex-wrap items-center justify-center gap-2.5">
               {canOpen(profile, '/catalogue') ? (
@@ -172,7 +172,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                     ) : null
                   }
                 >
-                  {canOpen(profile, '/customers/new') ? (ownOnly ? 'Add a customer, then use Add to quote on any product. The drafts and quotations you create appear here.' : 'Add a customer, then use Add to quote on any product. Drafts and quotations appear here.') : 'Drafts and quotations appear here as soon as the sales team creates them.'}
+                  {canOpen(profile, '/customers/new') ? 'Add a customer, then add products from the catalogue.' : 'Drafts and quotations appear here as soon as the sales team creates them.'}
                 </EmptyState>
               )
             )
@@ -199,7 +199,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                     <OrderStatusBadge status={r.status} />
                     {r.outdatedPrices ? (
                       <span className="inline-flex items-center rounded-full border border-accent/30 bg-accent/[0.08] px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-accent-strong">
-                        Outdated prices
+                        Prices updated since
                       </span>
                     ) : null}
                   </div>

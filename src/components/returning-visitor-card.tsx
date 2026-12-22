@@ -14,13 +14,13 @@ const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day
 export function ReturningVisitorCard({ match, onStart, starting, error, next }: { match: CustomerMatch; onStart: () => void; starting: boolean; error?: string | null; next?: string }) {
   const regular = match.visit_count >= 3;
   return (
-    <section aria-label="Returning visitor" className="rounded-card border border-line-strong bg-surface p-5 sm:p-6">
+    <section aria-label="Returning customer" className="rounded-card border border-line-strong bg-surface p-5 sm:p-6">
       <div className="flex items-start gap-3.5">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-full border border-line bg-tint text-primary">
           <Repeat2 className="size-4" strokeWidth={1.7} aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="micro text-muted">Returning visitor, matched by {match.matchedBy === 'gstin' ? 'GSTIN' : 'mobile number'}</p>
+          <p className="micro text-muted">Returning customer, matched by {match.matchedBy === 'gstin' ? 'GSTIN' : 'mobile number'}</p>
           <h2 className="mt-1 font-display text-[26px] leading-tight font-medium tracking-[-0.01em] text-ink break-words">{match.business_name || match.full_name}</h2>
           {match.business_name ? (
             <p className="mt-0.5 text-sm text-muted tabular-nums">
@@ -54,12 +54,12 @@ export function ReturningVisitorCard({ match, onStart, starting, error, next }: 
         </div>
       </dl>
       ) : (
-        <p className="mt-4 text-sm text-muted">Already a customer of INDFURN. Start a session to attend them.</p>
+        <p className="mt-4 text-sm text-muted">An existing INDFURN customer. Start a visit to continue.</p>
       )}
 
       {match.interested_categories.length || match.interested_products.length ? (
         <div className="mt-5 border-t border-line pt-4 text-sm">
-          <p className="micro mb-2 text-muted">Looked at before</p>
+          <p className="micro mb-2 text-muted">Previously viewed</p>
           <div className="flex flex-wrap gap-1.5">
             {match.interested_categories.map((c) => (
               <span key={c} className="rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-ink-2">
@@ -83,7 +83,7 @@ export function ReturningVisitorCard({ match, onStart, starting, error, next }: 
       {match.lock ? <VisitLockNotice lock={match.lock} className="mt-5" /> : null}
       <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
         <Button size="lg" className="flex-1" onClick={onStart} disabled={starting || Boolean(match.lock)}>
-          {starting ? <Loader2 className="animate-spin" /> : null} Start session
+          {starting ? <Loader2 className="animate-spin" /> : null} Start visit
         </Button>
         {match.own ? (
           <Link href={next ? `/customers/${match.id}?next=${encodeURIComponent(next)}` : `/customers/${match.id}`} className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'shrink-0')}>

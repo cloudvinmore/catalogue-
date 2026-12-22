@@ -115,7 +115,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
 
         {isAttendingThis || canLookbook ? (
           <div className="flex flex-wrap items-center gap-2">
-            {isAttendingThis ? <span className="mr-1 text-sm font-semibold text-primary">In session</span> : null}
+            {isAttendingThis ? <span className="mr-1 text-sm font-semibold text-primary">Current customer</span> : null}
             {canLookbook ? (
               <Link href={`/catalogue/lookbook?customerId=${c.id}`} className={buttonVariants({ variant: 'outline' })}>
                 <BookOpen aria-hidden /> Lookbook PDF
@@ -276,7 +276,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       ) : c.gstin ? (
         <section className="rounded-card border border-line bg-tint/40 p-5 text-sm sm:p-6">
           <p className="font-semibold text-ink">GST health has not been checked yet.</p>
-          <p className="mt-1 text-muted">{isGstLookupOff() ? 'The GST check is not connected yet.' : 'Start a session from this page, or run the GST check to rate them.'}</p>
+          <p className="mt-1 text-muted">{isGstLookupOff() ? 'GST verification is unavailable.' : 'Start a visit from this page, or run the GST check to rate them.'}</p>
         </section>
       ) : null}
 

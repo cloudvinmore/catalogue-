@@ -243,7 +243,7 @@ export function LookbookBuilder({
     const shareData: ShareData = {
       files: [pdf.file],
       title: customerName.trim() ? `INDFURN Lookbook · ${customerName.trim()}` : 'INDFURN Furniture Lookbook',
-      text: `Sharing ${selected.length} curated INDFURN ${selected.length === 1 ? 'design' : 'designs'} (specifications & finishes, price-free).`,
+      text: `A selection of ${selected.length} INDFURN ${selected.length === 1 ? 'piece' : 'pieces'} with colours and specifications.`,
     };
 
     if (canShareFile(pdf.file)) {

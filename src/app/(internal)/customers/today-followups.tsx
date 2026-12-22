@@ -48,7 +48,7 @@ export function TodayFollowupsCard({
         return;
       }
       setItems((prev) => prev.filter((x) => x.id !== item.id));
-      showFlash(`Marked ${item.businessName || item.customerName} done`);
+      showFlash(`Follow-up with ${item.businessName || item.customerName} completed`);
       setBusyId(null);
       router.refresh();
     });
@@ -74,7 +74,7 @@ export function TodayFollowupsCard({
 
       {items.length === 0 ? (
         <p className="mt-2 text-sm text-muted tabular-nums">
-          All caught up for today.{upcomingCount > 0 ? ` ${upcomingCount} upcoming ${upcomingCount === 1 ? 'reminder' : 'reminders'} scheduled ahead.` : ''}
+          No follow-ups due today.{upcomingCount > 0 ? ` ${upcomingCount} upcoming ${upcomingCount === 1 ? 'reminder' : 'reminders'} scheduled ahead.` : ''}
         </p>
       ) : (
         <ul className="mt-3 divide-y divide-line border-t border-line">
@@ -82,7 +82,7 @@ export function TodayFollowupsCard({
             const label = item.businessName || item.customerName;
             const badge = formatDueBadge(item.dueDate, today);
             const wa = item.whatsappNumber || item.mobileNumber;
-            const msg = `Hello ${item.customerName}, following up from INDFURN regarding your showroom discussion.`;
+            const msg = `Dear ${item.customerName?.trim() || 'Customer'},\n\nThank you for your interest in INDFURN. We would be pleased to assist with any questions about the pieces we discussed.\n\nWarm regards,\nINDFURN`;
             return (
               <li key={item.id} className="flex flex-col justify-between gap-3 py-3 first:pt-3 last:pb-0 sm:flex-row sm:items-center">
                 <div className="min-w-0 flex-1">
@@ -130,7 +130,7 @@ export function TodayFollowupsCard({
                     disabled={pending && busyId === item.id}
                     onClick={() => markDone(item)}
                   >
-                    {pending && busyId === item.id ? <Loader2 className="animate-spin" aria-hidden /> : null} Done
+                    {pending && busyId === item.id ? <Loader2 className="animate-spin" aria-hidden /> : null} Mark complete
                   </Button>
                 </div>
               </li>

@@ -23,8 +23,8 @@ export async function setDealerWishlist(input: { productId: string; on: boolean 
 
   const { error } = await (await createClient()).rpc('dealer_set_wishlist', { p_product_id: parsed.data.productId, p_on: parsed.data.on });
   if (!error) return { ok: true };
-  if (error.code === 'P0002') return { ok: false, error: 'This design is no longer in your catalogue.' };
-  if (error.code === '54000') return { ok: false, error: 'Your wishlist is full (200 designs). Remove one to add another.' };
+  if (error.code === 'P0002') return { ok: false, error: 'This product is no longer in your catalogue.' };
+  if (error.code === '54000') return { ok: false, error: 'Your wishlist is full (200 products). Remove one to add another.' };
   console.error('[dealer wishlist]', error.message);
-  return { ok: false, error: 'Could not update your wishlist. Try again.' };
+  return { ok: false, error: 'Unable to update your wishlist. Please try again.' };
 }

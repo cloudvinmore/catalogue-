@@ -56,7 +56,7 @@ export function CompleteProfileForm({
   const cards = useVisitingCards(userId, (text) => setError(text ? { text } : null));
   const formRef = useRef<HTMLFormElement>(null);
   const fix = (k: string) => setFieldErrors((f) => (f[k] ? { ...f, [k]: '' } : f));
-  const gstLabel = useBusyLabel(gstBusy, 'Checking GST filing history…', 'Fetch and check GST health');
+  const gstLabel = useBusyLabel(gstBusy, 'Verifying GST…', 'Verify GST');
   const saveLabel = useBusyLabel(saving, 'Saving profile…', 'Save profile');
 
   // Typed text survives an idle lock for the same person; opening the form again restores it.
@@ -87,13 +87,13 @@ export function CompleteProfileForm({
       const body = (await res.json()) as GstVerifyResult;
       if (!body.ok) {
         setGst(null);
-        return setGstError(`${body.error} You can still save the profile.`);
+        return setGstError(`${body.error} You may still save this customer.`);
       }
       setGst(body);
       if (!business.trim()) setBusiness(body.profile.tradeName || body.profile.legalName || '');
       if (!billing.trim() && body.profile.address) setBilling(body.profile.address);
     } catch {
-      setGstError(navigator.onLine ? 'The GST service did not answer in time. You can still save the profile and check later.' : 'The connection dropped during the GST check. You can still save the profile.');
+      setGstError('GST verification is unavailable. You may still save this customer.');
     } finally {
       setGstBusy(false);
     }
@@ -122,7 +122,7 @@ export function CompleteProfileForm({
     startSave(async () => {
       const res = await completeCustomerProfile(customerId, parsed.data).catch(() => ({
         ok: false as const,
-        error: 'The profile was not saved because the connection dropped. Reconnect, then tap Save profile again.',
+        error: 'Unable to save changes. Check your connection and try again.',
         existingId: undefined,
       }));
       if (!res.ok) return setError({ text: res.error, existingId: res.existingId });
@@ -139,7 +139,7 @@ export function CompleteProfileForm({
           <TriangleAlert className="mt-0.5 size-4 shrink-0 text-gold-ink" aria-hidden />
           <div>
             <p className="font-semibold text-gold-ink">Profile incomplete</p>
-            <p className="text-sm text-ink-2">Saved from a quick capture.</p>
+            <p className="text-sm text-ink-2">Saved from a quick entry.</p>
           </div>
         </div>
         {open ? null : <Button onClick={() => setOpen(true)}>Complete profile</Button>}
@@ -188,7 +188,7 @@ export function CompleteProfileForm({
 
           {takesGstin ? (
             <div className="flex flex-col gap-3.5 rounded-card border border-line bg-tint/35 p-4">
-              <Field label="GSTIN" hint={gstOff ? 'GST check is not connected yet. Type the firm name and address yourself.' : mockMode ? 'Test mode: 32AABCH1234A1Z5 is a healthy sample' : undefined} error={fieldErrors.gstin || undefined}>
+              <Field label="GSTIN" hint={gstOff ? 'GST verification is unavailable. Enter the firm name and address manually.' : mockMode ? 'Test mode: 32AABCH1234A1Z5 is a healthy sample' : undefined} error={fieldErrors.gstin || undefined}>
                 <Input
                   value={gstin}
                   onChange={(e) => {
@@ -210,7 +210,7 @@ export function CompleteProfileForm({
                 </Button>
               )}
               {gstError ? (
-                <ErrorNotice title="GST check did not finish" onRetry={() => void checkGst()}>
+                <ErrorNotice title="GST verification did not finish" onRetry={() => void checkGst()}>
                   {gstError}
                 </ErrorNotice>
               ) : null}

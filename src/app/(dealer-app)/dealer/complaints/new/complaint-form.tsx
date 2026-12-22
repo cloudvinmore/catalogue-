@@ -81,7 +81,7 @@ export function ComplaintForm({ initialProduct }: { initialProduct: Picked | nul
   async function scanned(text: string) {
     const sku = parseProductQr(text, [window.location.host]);
     setFinding('search');
-    if (!sku) return setError('That is not an INDFURN sticker.');
+    if (!sku) return setError('Product sticker not recognised.');
     setError(null);
     try {
       const res = await fetchJson(`/api/dealer/search?q=${encodeURIComponent(sku)}`);
@@ -106,13 +106,13 @@ export function ComplaintForm({ initialProduct }: { initialProduct: Picked | nul
       const items: UploadItem[] = [];
       if (voice) items.push({ folder: 'complaints', blob: voice.blob, ext: voiceExtension(voice.mime), contentType: voice.mime });
       for (const p of photos) items.push({ folder: 'complaints', blob: p.blob, ext: 'webp', contentType: 'image/webp' });
-      const steps = items.length ? [`Uploading evidence (0/${items.length})…`, 'Registering ticket…'] : ['Registering ticket…'];
+      const steps = items.length ? [`Uploading files (0/${items.length})…`, 'Registering ticket…'] : ['Registering ticket…'];
       setTicker({ steps, index: 0 });
       const res = await runSafeAction(async () => {
         let voicePath: string | null = null;
         let photoPaths: string[] = [];
         if (items.length) {
-          const up = await uploadComplaintFiles(items, (n, total) => setTicker({ steps: [`Uploading evidence (${n}/${total})…`, 'Registering ticket…'], index: 0 }));
+          const up = await uploadComplaintFiles(items, (n, total) => setTicker({ steps: [`Uploading files (${n}/${total})…`, 'Registering ticket…'], index: 0 }));
           if (!up.ok) {
             uploaded = up.uploaded;
             return up;
@@ -176,8 +176,8 @@ export function ComplaintForm({ initialProduct }: { initialProduct: Picked | nul
                   onChange={(e) => void search(e.target.value)}
                   // Enter here picks nothing: it must not submit the whole complaint.
                   onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
-                  placeholder="Name or model…"
-                  aria-label="Search your catalogue or type a model name"
+                  placeholder="Product name…"
+                  aria-label="Search your catalogue or enter a product name"
                   name="product-search"
                   className="pl-10"
                   autoComplete="off"
@@ -209,12 +209,12 @@ export function ComplaintForm({ initialProduct }: { initialProduct: Picked | nul
                 <span className="truncate">Use “{typed}” as typed</span>
               </Button>
             ) : null}
-            <p className="text-xs text-muted">Can’t find it? Type its name.</p>
+            <p className="text-xs text-muted">Not listed? Enter the product name.</p>
           </div>
         )}
       </StepCard>
 
-      <StepCard step="02" done={Boolean(description.trim() || voice)} id="cmp-what" title="Describe the issue" note="Words, voice or both">
+      <StepCard step="02" done={Boolean(description.trim() || voice)} id="cmp-what" title="Describe the issue" note="Written description, voice note or both">
         <Textarea ref={words} value={description} onChange={(e) => setDescription(e.target.value)} rows={4} maxLength={2000} aria-labelledby="cmp-what" aria-invalid={issueError ? true : undefined} aria-describedby={issueError || issueOk ? 'cmp-what-check' : undefined} onBlur={() => setLeft(true)} name="description" autoComplete="off" disabled={pending} className="rounded-field py-3" />
         <VoiceRecorder value={voice} onChange={setVoice} disabled={pending} />
         <FieldCheck id="cmp-what-check" error={issueError} ok={issueOk} />
@@ -234,7 +234,7 @@ export function ComplaintForm({ initialProduct }: { initialProduct: Picked | nul
         {pending && ticker ? <SubmitTicker steps={ticker.steps} index={ticker.index} done={ticker.done} className="px-2 pt-1" /> : null}
         <Button type="submit" size="lg" disabled={pending || compressing} className="w-full">
           {pending || compressing ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
-          {compressing ? 'Preparing photos…' : pending ? 'Submitting…' : 'Submit complaint'}
+          {compressing ? 'Preparing photos…' : pending ? 'Registering…' : 'Register complaint'}
         </Button>
       </div>
     </form>

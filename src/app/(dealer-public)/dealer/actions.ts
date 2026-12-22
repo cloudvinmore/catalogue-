@@ -22,7 +22,7 @@ import { INVITE_CODE_LENGTH, INVITE_TOKEN_LENGTH, normalizeInviteValue, type Inv
 import type { ActionResult } from '@/lib/utils';
 
 const SIGN_IN_ERROR = 'Partner ID or password is incorrect.';
-const SIGNED_IN = 'Someone is already signed in on this phone. Sign out first, then open the invite again.';
+const SIGNED_IN = 'Someone is already signed in on this phone. Sign out first, then open the invitation again.';
 
 const inviteValue = (length: number, message: string) =>
   z
@@ -30,13 +30,13 @@ const inviteValue = (length: number, message: string) =>
     .max(40)
     .transform((v) => normalizeInviteValue(v, length) ?? '')
     .pipe(z.string().length(length, message));
-const InviteCode = inviteValue(INVITE_CODE_LENGTH, `The invite code has ${INVITE_CODE_LENGTH} letters and numbers`);
+const InviteCode = inviteValue(INVITE_CODE_LENGTH, `The invitation code has ${INVITE_CODE_LENGTH} letters and numbers`);
 const DealerCode = z.string().max(20).transform(normalizeEmployeeCode).pipe(z.string().regex(DEALER_CODE_RE, 'Enter your Partner ID, for example DL1001'));
 
 /** Per address, across lookups and redemptions: codes cannot be guessed in bulk. */
 async function inviteLimit(): Promise<string | null> {
   const limit = rateLimit(`dealer-invite:${clientIp(await headers())}`, 20, 10 * 60_000);
-  return limit.ok ? null : `Too many attempts. Try again in ${Math.ceil(limit.retryAfterSec / 60)} min.`;
+  return limit.ok ? null : `Too many attempts. Please try again in ${Math.ceil(limit.retryAfterSec / 60)} min.`;
 }
 
 export async function lookupInvite(code: string): Promise<ActionResult<Extract<InviteState, { state: 'open' }> & { code: string }>> {
@@ -128,7 +128,7 @@ export type ActivateState = { error?: string; field?: 'password' | 'confirm' | '
 export async function activateDealer(_prev: ActivateState, formData: FormData): Promise<ActivateState> {
   const code = DealerCode.safeParse(formData.get('code') ?? '');
   if (!code.success) return { error: SIGN_IN_ERROR };
-  if (formData.get('accept') !== 'on') return { field: 'accept', error: 'Tick the box to accept the terms.' };
+  if (formData.get('accept') !== 'on') return { field: 'accept', error: 'Select the box to accept the terms.' };
   const passwords = newPasswordSchema.safeParse({ password: formData.get('password') ?? '', confirm: formData.get('confirm') ?? '' });
   if (!passwords.success) {
     const issue = passwords.error.issues[0];
@@ -145,7 +145,7 @@ export async function activateDealer(_prev: ActivateState, formData: FormData): 
   const { error } = await createAdminClient().auth.admin.updateUserById(step.userId, { password: passwords.data.password });
   if (error) {
     console.error('[dealer] activation password', error.message);
-    return { error: 'Could not save your password. Choose a different one and try again.' };
+    return { error: 'Unable to save your password. Please choose a different one and try again.' };
   }
   const deviceHint = typeof formData.get('device_hint') === 'string' ? (formData.get('device_hint') as string).slice(0, 120) : undefined;
   const result = await dealerPassword(step.code, passwords.data.password, deviceHint, firmIsActive);

@@ -44,13 +44,14 @@ type LookbookMessageOpts = {
 /** The polite, price-free message that goes with a lookbook: the WhatsApp text, and the caption handed to the share sheet. */
 export function lookbookMessage(opts: LookbookMessageOpts): string {
   const first = opts.customerName?.trim().split(/\s+/)[0];
-  const greeting = first ? `Hello ${first},` : 'Hello,';
-  const pieces = `${opts.count} ${opts.count === 1 ? 'curated furniture design' : 'curated furniture designs'}`;
-  const noteLine = opts.note?.trim() ? `\n\nNote: ${opts.note.trim()}` : '';
+  const greeting = `Dear ${first || 'Customer'},`;
+  const pieces = `${opts.count} ${opts.count === 1 ? 'piece' : 'pieces'}`;
+  const noteLine = opts.note?.trim() ? `\nNote: ${opts.note.trim()}` : '';
   return (
-    `${greeting} sharing the INDFURN Product Lookbook PDF (${pieces}) with finishes and specifications for your review.${noteLine}\n\n` +
-    'Please let us know which pieces you would like us to quote formally.' +
-    (isCardUrl(opts.cardUrl) ? `\n\nSave my contact: ${opts.cardUrl}` : '')
+    `${greeting}\n\nPlease find attached your INDFURN lookbook, a selection of ${pieces} with colours and specifications.${noteLine}\n\n` +
+    'We would be pleased to prepare a formal quotation for the pieces you prefer.' +
+    (isCardUrl(opts.cardUrl) ? `\nSave my contact: ${opts.cardUrl}` : '') +
+    '\n\nWarm regards,\nINDFURN'
   );
 }
 

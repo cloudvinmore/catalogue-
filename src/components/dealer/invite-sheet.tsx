@@ -1,5 +1,6 @@
 'use client';
 
+import { OFFLINE_ERROR } from '@/lib/net-action';
 import { useId, useState, useTransition } from 'react';
 import { Loader2 } from 'lucide-react';
 import { createDealerInvite } from '@/app/(internal)/admin/dealers/actions';
@@ -55,8 +56,8 @@ function InviteDialog({
     <FloatingDialog
       open={open}
       onClose={onClose}
-      title={prefill ? 'Invite to Dealer Portal' : 'Invite dealer'}
-      note={invite ? 'Share the link and code separately.' : 'A new invite for the same mobile number replaces the earlier one.'}
+      title={prefill ? 'Invite to partner portal' : 'Invite dealer'}
+      note={invite ? 'Share the link and code separately.' : 'A new invitation for the same mobile number replaces the earlier one.'}
       size="md"
       busy={busy}
       focusSelector={prefill?.firm ? null : 'input'}
@@ -73,7 +74,7 @@ function InviteDialog({
                 Cancel
               </Button>
               <Button type="submit" form={formId} disabled={busy}>
-                {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Create invite
+                {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Create invitation
               </Button>
             </DialogActions>
           </div>
@@ -89,12 +90,12 @@ function InviteDialog({
           onSubmit={(e) => {
             e.preventDefault();
             setError(null);
-            if (prefill && brands.length === 0) return setError('Choose at least one brand');
+            if (prefill && brands.length === 0) return setError('Select at least one brand');
             if (salespeople && !salespersonId) return setError('Choose the assigned salesperson');
             start(async () => {
               const base = { ...form, salespersonId: salespeople ? salespersonId : null };
               const input = prefill ? { ...base, customerId: prefill.customerId, brands, saveFirm: !prefill.firm && saveFirm } : base;
-              const res = await createDealerInvite(input).catch(() => ({ ok: false as const, error: 'No connection. Check the network and try again.' }));
+              const res = await createDealerInvite(input).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
               if (res.ok) setInvite(res.data);
               else setError(res.error);
             });
@@ -117,8 +118,8 @@ function InviteDialog({
               label="Assigned salesperson"
               hint={
                 salespeople.length
-                  ? 'A Sales Staff member who will look after this dealer.'
-                  : 'No Sales Staff member can look after dealers yet. Add one on Staff, with Customers switched on.'
+                  ? 'The salesperson who will look after this dealer.'
+                  : 'No salesperson is available. Add one on Staff, with Customers switched on.'
               }
             >
               <Select

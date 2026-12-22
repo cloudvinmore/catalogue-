@@ -51,7 +51,7 @@ async function loadEmblem(qr: CardQr): Promise<(CardQrEmblem & { picture: Uint8A
 }
 
 const COLOUR_DISCLAIMER =
-  'Colours and finishes are shown as accurately as photography and screens allow. Natural materials, production batches and lighting can make the delivered piece differ slightly in shade, grain and texture. Please see a physical sample when an exact colour match matters.';
+  'Colours are shown as accurately as photography allows. Natural materials and production may cause slight variation in shade, grain and texture. Please view a physical sample where an exact match is important.';
 
 const CARD_URL_RE = /^https?:\/\/[^\s/?#]+\/id\/[0-9a-f]{48}$/;
 
@@ -173,7 +173,7 @@ export async function buildLookbookPdf(
 
   doc.setProperties({
     title: cleanCustomer ? `INDFURN Lookbook · ${cleanCustomer}` : 'INDFURN Furniture Lookbook',
-    creator: 'INDFURN Smart Catalogue',
+    creator: 'INDFURN',
   });
 
   const txt = (
@@ -286,7 +286,7 @@ export async function buildLookbookPdf(
       }
     }
     if (!drewPhoto) {
-      txt('Photo coming soon', imgX + imgSize / 2, imgY + imgSize / 2 + 1, {
+      txt('Photograph to follow', imgX + imgSize / 2, imgY + imgSize / 2 + 1, {
         size: 8.5,
         color: MUTED,
         align: 'center',
@@ -341,7 +341,7 @@ export async function buildLookbookPdf(
 
     // Swatches row (colour dots + colour names)
     if (p.swatches.length > 0) {
-      txt('AVAILABLE FINISHES', dx, dy, { size: 7, bold: true, color: MUTED });
+      txt('AVAILABLE COLOURS', dx, dy, { size: 7, bold: true, color: MUTED });
       dy += 4.2;
 
       let sx = dx;

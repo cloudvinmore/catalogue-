@@ -138,10 +138,10 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       </div>
 
       {inSession ? (
-        <section aria-label="Session in progress" className="flex items-center gap-2 rounded-full border border-primary/35 bg-surface py-1 pr-1 pl-4">
+        <section aria-label="Visit in progress" className="flex items-center gap-2 rounded-full border border-primary/35 bg-surface py-1 pr-1 pl-4">
           <Link href={`/customers/${inSession.id}`} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-sm">
             <span className="size-2 shrink-0 rounded-full bg-ok" aria-hidden />
-            <span className="sr-only shrink-0 text-muted sm:not-sr-only">In session</span>
+            <span className="sr-only shrink-0 text-muted sm:not-sr-only">Current customer</span>
             <span className="truncate font-semibold text-ink">{inSession.name}</span>
           </Link>
           <Link href="/catalogue" aria-label="Open catalogue" className={cn(buttonVariants({ variant: 'outline' }), 'min-w-11 shrink-0 px-3 sm:px-4')}>
@@ -161,7 +161,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           enterKeyHint="search"
           defaultValue={q}
           autoFocus={finding}
-          placeholder={ownOnly ? 'Search your customers, or enter a 10-digit mobile number to find any returning customer' : 'Search by name, firm, mobile, or GSTIN…'}
+          placeholder={ownOnly ? 'Search your customers, or enter a mobile number or GSTIN to find a returning customer' : 'Search by name, firm, mobile, or GSTIN…'}
           aria-label="Search customers"
           autoComplete="off"
           className="h-12 w-full rounded-full border border-field bg-surface pr-4 pl-11 text-[15px] text-ink shadow-[inset_0_1px_2px_color-mix(in_srgb,var(--shadow-tint)_4%,transparent)] transition-[border-color,box-shadow] duration-200 placeholder:text-muted hover:border-ink/30 focus-visible:border-primary focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_14%,transparent)] focus-visible:outline-none"
@@ -171,7 +171,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         {next ? <input type="hidden" name="next" value={next} /> : null}
       </form>
 
-      {ownOnly ? <p className="-mt-3 px-4 text-xs text-muted sm:hidden">Search your customers, or enter a 10-digit mobile number to find any returning customer.</p> : null}
+      {ownOnly ? <p className="-mt-3 px-4 text-xs text-muted sm:hidden">Search your customers, or enter a mobile number or GSTIN to find a returning customer.</p> : null}
 
       {elsewhere ? (
         <section aria-label="Returning customer" className="flex flex-col gap-4 rounded-card border border-line-strong bg-surface p-5 sm:p-6">
@@ -197,7 +197,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
               />
             )}
           </div>
-          {elsewhere.lock ? <VisitLockNotice lock={elsewhere.lock} /> : <p className="text-sm text-muted">Start a new visit to attend them. Their earlier visits and quotations stay with the colleague who made them.</p>}
+          {elsewhere.lock ? <VisitLockNotice lock={elsewhere.lock} /> : <p className="text-sm text-muted">Start a visit to assist this customer. Earlier records remain with their salesperson.</p>}
         </section>
       ) : null}
 
@@ -231,7 +231,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         q && exactMobile ? (
           <EmptyState
             icon={<SearchX />}
-            title="No customer has this mobile number."
+            title="No customer found with this number"
             actions={
               <>
                 <AddWithMobileButton mobile={exactMobile} next={next} />
@@ -241,7 +241,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
               </>
             }
           >
-            The number carries over to the new form.
+            It will be carried to the new form.
           </EmptyState>
         ) : q ? (
           <EmptyState
@@ -250,7 +250,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
             actions={
               <>
                 <Link href={`/customers/new?quick=1${next ? `&next=${encodeURIComponent(next)}` : ''}`} className={buttonVariants()}>
-                  <Zap aria-hidden /> Quick capture (30 sec)
+                  <Zap aria-hidden /> Quick entry
                 </Link>
                 <Link href={`/customers/new${nextQuery}`} className={buttonVariants({ variant: 'outline' })}>
                   <UserPlus aria-hidden /> Add customer
@@ -271,7 +271,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         ) : sp.segment ? (
           <EmptyState
             icon={<UsersRound />}
-            title="No customer has these filters"
+            title="No results match"
             actions={
               <Link href={href({ segment: undefined })} className={buttonVariants({ variant: 'outline' })}>
                 Show all types
@@ -279,13 +279,13 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
             }
           />
         ) : incomplete ? (
-          <EmptyState icon={<CheckCircle2 />} title="Every quick capture is complete" actions={<Link href={viewHref({ date: 'all' })} className={buttonVariants({ variant: 'outline' })}>Show all customers</Link>}>
-            Expo leads saved with Quick capture appear here until their profile is finished.
+          <EmptyState icon={<CheckCircle2 />} title="No incomplete profiles" actions={<Link href={viewHref({ date: 'all' })} className={buttonVariants({ variant: 'outline' })}>Show all customers</Link>}>
+            Expo leads saved with Quick entry appear here until their profile is finished.
           </EmptyState>
         ) : view === 'today' ? (
           <EmptyState
             icon={<UsersRound />}
-            title="No customers logged today yet"
+            title="No customers today"
             actions={
               <Link href={`/customers/new${nextQuery}`} className={buttonVariants()}>
                 <UserPlus aria-hidden /> Add customer

@@ -23,14 +23,14 @@ export function WishlistGrid({ cards }: { cards: DealerCard[] }) {
           </Link>
         }
       >
-        Save designs you&rsquo;re considering for upcoming orders.
+        Save products you are considering for upcoming orders.
       </EmptyState>
     );
   }
   return (
     <>
       <p className="-mt-3 text-xs text-muted tabular-nums">
-        {shown.length} {shown.length === 1 ? 'design' : 'designs'}
+        {shown.length} {shown.length === 1 ? 'product' : 'products'}
       </p>
       <div className={DEALER_GRID}>
         {shown.map((card, i) => (

@@ -1,5 +1,6 @@
 'use client';
 
+import { OFFLINE_ERROR } from '@/lib/net-action';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
@@ -23,7 +24,7 @@ export function HandoverSheet({ customerName, className }: { customerName: strin
     setTargets(null);
     setError(null);
     start(async () => {
-      const res = await listHandoverTargets().catch(() => ({ ok: false as const, error: 'No connection. Try again.' }));
+      const res = await listHandoverTargets().catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
       if (res.ok) setTargets(res.data);
       else setError(res.error);
     });
@@ -33,10 +34,10 @@ export function HandoverSheet({ customerName, className }: { customerName: strin
     if (!chosen) return;
     setError(null);
     start(async () => {
-      const res = await handOverVisit(chosen.id).catch(() => ({ ok: false as const, error: 'No connection. Try again.' }));
+      const res = await handOverVisit(chosen.id).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
       if (!res.ok) return setError(res.error);
       setOpen(false);
-      showFlash(`Handed to ${chosen.full_name}`);
+      showFlash(`Transferred to ${chosen.full_name}`);
       router.push('/');
     });
   }
@@ -44,12 +45,12 @@ export function HandoverSheet({ customerName, className }: { customerName: strin
   return (
     <>
       <button type="button" aria-haspopup="dialog" onClick={show} className={className}>
-        Handover<span className="hidden sm:inline">&nbsp;customer</span>
+        Hand over<span className="hidden sm:inline">&nbsp;customer</span>
       </button>
       <FloatingDialog
         open={open}
         onClose={() => setOpen(false)}
-        title="Handover customer"
+        title="Hand over customer"
         busy={pending && !!chosen}
         focusSelector={null}
         footer={
@@ -74,7 +75,7 @@ export function HandoverSheet({ customerName, className }: { customerName: strin
       >
         {chosen ? (
           <p className="text-sm font-normal text-ink">
-            Hand {customerName} to {chosen.full_name}? Your screen will end this visit.
+            Transfer {customerName} to {chosen.full_name}? Your visit will close.
           </p>
         ) : targets === null ? (
           error ? null : (
@@ -83,7 +84,7 @@ export function HandoverSheet({ customerName, className }: { customerName: strin
             </p>
           )
         ) : targets.length === 0 ? (
-          <p className="text-sm font-normal text-muted">No colleague can attend customers right now. Ask the owner to switch on “Customers and visits” for them.</p>
+          <p className="text-sm font-normal text-muted">No colleague is available for handover. Contact your manager.</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {targets.map((t) => (

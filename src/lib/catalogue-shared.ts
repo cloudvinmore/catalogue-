@@ -83,8 +83,8 @@ export function themeForView(view: BrandView): BrandTheme {
 export const BRAND_VIEW_HERO: Record<BrandView, { badge: string; headline: string; tagline: string | null }> = {
   WESTLA: { badge: BRAND_DISPLAY.WESTLA.name, headline: 'Furniture for modern living', tagline: BRAND_DISPLAY.WESTLA.tagline },
   WONDERWOOD: { badge: BRAND_DISPLAY.WONDERWOOD.name, headline: 'Furniture with natural character', tagline: null },
-  BOTH: { badge: BRAND_VIEW_LABEL.BOTH, headline: 'INDFURN Smart Collection', tagline: null },
-  GENERAL: { badge: BRAND_DISPLAY.GENERAL.name, headline: 'INDFURN Smart Collection', tagline: null },
+  BOTH: { badge: BRAND_VIEW_LABEL.BOTH, headline: 'The INDFURN Collection', tagline: null },
+  GENERAL: { badge: BRAND_DISPLAY.GENERAL.name, headline: 'The INDFURN Collection', tagline: null },
 };
 
 /**

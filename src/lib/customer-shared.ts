@@ -94,14 +94,14 @@ export type ActiveCustomer = {
 /** Someone else, or this person's other device, holds the customer's open visit (037). */
 export type VisitLock = { visitId: string; handlerName: string; own: boolean };
 
-export const visitLockLabel = (lock: VisitLock) => (lock.own ? 'Open on your other device' : `Attended by ${lock.handlerName}`);
-export const visitLockNote = (lock: VisitLock) => (lock.own ? 'Close it on your other device first.' : `Ask ${lock.handlerName} to hand over this customer.`);
+export const visitLockLabel = (lock: VisitLock) => (lock.own ? 'Open on your other device' : `With ${lock.handlerName}`);
+export const visitLockNote = (lock: VisitLock) => (lock.own ? 'Close it on your other device first.' : `Request a handover from ${lock.handlerName}.`);
 
 /** The lock refusals the visit functions raise, in showroom words; null for any other database error. */
 export function visitLockMessage(error: { message?: string } | null | undefined): string | null {
   const message = error?.message ?? '';
   if (message.startsWith('CUSTOMER_LOCKED_OTHER_DEVICE:')) return message.slice('CUSTOMER_LOCKED_OTHER_DEVICE:'.length);
-  if (message.startsWith('CUSTOMER_LOCKED:')) return `This customer is currently with ${message.slice('CUSTOMER_LOCKED:'.length) || 'a colleague'}. Ask them to hand over first.`;
+  if (message.startsWith('CUSTOMER_LOCKED:')) return `${message.slice('CUSTOMER_LOCKED:'.length) || 'A colleague'} is currently assisting this customer. Please request a handover.`;
   return null;
 }
 

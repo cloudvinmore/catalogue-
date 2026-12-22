@@ -84,7 +84,7 @@ export function DealerDock({ owner, complaints }: { owner: boolean; complaints: 
                   <tab.icon className={cn('size-5', active && 'text-primary')} strokeWidth={active ? 2 : 1.6} aria-hidden />
                 )}
                 <span className="max-w-full truncate">{tab.label}</span>
-                {tab.href === CART && count ? <span className="sr-only">, {count === 1 ? '1 item' : `${count} items`}</span> : null}
+                {tab.href === CART && count ? <span className="sr-only">, {count === 1 ? '1 product' : `${count} products`}</span> : null}
               </Link>
             </li>
           );

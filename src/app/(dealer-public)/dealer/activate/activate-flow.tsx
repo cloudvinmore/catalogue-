@@ -16,7 +16,7 @@ import { passwordChecks } from '@/lib/validation/password';
 import { cn } from '@/lib/utils';
 import { activateDealer, type ActivateState } from '../actions';
 
-const STEP_NAME = { 1: 'Partner Agreement', 2: 'Create Password' } as const;
+const STEP_NAME = { 1: 'Partner Agreement', 2: 'Create password' } as const;
 
 function StepIndicator({ step }: { step: 1 | 2 }) {
   return (
@@ -143,7 +143,7 @@ export function ActivateFlow({ code, firm, documentHash, activated }: { code: st
             </ul>
             {state.error && state.field !== 'password' && state.field !== 'confirm' ? <Alert tone="error">{state.error}</Alert> : null}
             <Button type="submit" size="lg" aria-describedby="password-rules" disabled={busy || checks.some((c) => !c.met)}>
-              {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Activate partner access
+              {busy ? <Loader2 className="animate-spin" aria-hidden /> : null} Activate access
             </Button>
             <Button variant="ghost" disabled={busy} onClick={() => go(1)}>
               Back to the agreement

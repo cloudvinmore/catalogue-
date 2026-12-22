@@ -20,11 +20,12 @@ export function buildEnquiryText(input: {
     const split = cartonLabel(it.qty, it.packQty);
     return `${i + 1}. ${it.name}${it.colour ? ` · ${it.colour}` : ''} · ${it.sku} · Qty ${it.qty}${split ? ` (${split})` : ''}${it.outOfStock ? ' (Out of stock)' : ''} · ${productQrUrl(it.sku)}`;
   });
-  const ask = input.target === 'SALESPERSON' ? 'Please confirm availability and the next steps.' : 'Please review and place this with INDFURN.';
+  const ask = input.target === 'SALESPERSON' ? 'Please confirm availability and advise on the next steps.' : 'Please review and forward this enquiry to INDFURN.';
   return [
-    `${first ? `Hello ${first},` : 'Hello,'} this is ${input.senderName} from ${input.firm} (${input.senderCode}).`,
+    first ? `Dear ${first},` : 'Hello,',
+    `This is ${input.senderName} from ${input.firm} (${input.senderCode}).`,
     '',
-    `Enquiry for ${input.items.length} ${input.items.length === 1 ? 'item' : 'items'}:`,
+    `Enquiry for ${input.items.length} ${input.items.length === 1 ? 'product' : 'products'}:`,
     ...lines,
     '',
     ask,

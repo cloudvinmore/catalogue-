@@ -48,13 +48,13 @@ export function StartVisitButton({
   return (
     <>
       <Button aria-haspopup="dialog" className={className} onClick={() => setOpen(true)}>
-        <Play aria-hidden /> Start session
+        <Play aria-hidden /> Start visit
       </Button>
       <FloatingDialog
         open={open}
         onClose={() => setOpen(false)}
         title="Start a new visit"
-        note="Choose the catalogue to show."
+        note="Choose the catalogue to present."
         size="sm"
         busy={pending}
         focusSelector={null}
@@ -64,7 +64,7 @@ export function StartVisitButton({
               Cancel
             </Button>
             <Button disabled={pending} onClick={begin}>
-              {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Play aria-hidden />} Start session
+              {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Play aria-hidden />} Start visit
             </Button>
           </DialogActions>
         }
@@ -72,10 +72,10 @@ export function StartVisitButton({
         <div className="flex flex-col gap-3">
           {attendingName ? (
             <p role="status" className="rounded-card border border-accent/35 bg-accent/[0.08] px-3 py-2.5 text-sm text-ink">
-              You are attending <span className="font-semibold">{attendingName}</span>. Starting here switches your session.
+              Your visit with <span className="font-semibold">{attendingName}</span> will close when you start this one.
             </p>
           ) : null}
-          <div role="radiogroup" aria-label="Catalogue to show" className="grid grid-cols-2 gap-2">
+          <div role="radiogroup" aria-label="Catalogue to present" className="grid grid-cols-2 gap-2">
             {SESSION_BRANDS.map((b) => (
               <button
                 key={b}

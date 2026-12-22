@@ -61,11 +61,11 @@ export function ShareButtons({
     };
   }, [href, docNumber, attempt, version]);
 
-  const first = customerName.split(' ')[0] || 'there';
+  const first = customerName.trim().split(/\s+/)[0] || 'Customer';
   const text =
     kind === 'QUOTATION'
-      ? `Hello ${first}, thank you for visiting INDFURN. Your quotation ${docNumber} for ${formatINR(total)} (GST included) is attached. Subject to stock availability at the time of order confirmation.`
-      : `Hello ${first}, your INDFURN proforma invoice ${docNumber} for ${formatINR(total)} (GST included) is attached.${balance != null && balance !== total ? ` Balance payable: ${formatINR(balance)}.` : ''}`;
+      ? `Dear ${first},\n\nThank you for your interest in INDFURN. Please find attached your quotation ${docNumber} for ${formatINR(total)} (GST included).\n\nAvailability is subject to stock at the time of order confirmation.\n\nWarm regards,\nINDFURN`
+      : `Dear ${first},\n\nPlease find attached your proforma invoice ${docNumber} for ${formatINR(total)} (GST included).${balance != null && balance !== total ? ` Balance payable: ${formatINR(balance)}.` : ''}\n\nWarm regards,\nINDFURN`;
 
   async function share() {
     setNote(null);
@@ -78,7 +78,7 @@ export function ShareButtons({
       }
     }
     window.open(whatsappLink(whatsapp, text), '_blank', 'noopener');
-    setNote('WhatsApp opened with the message. Attach the downloaded PDF.');
+    setNote('WhatsApp is open. Attach the downloaded PDF.');
   }
 
   return (
@@ -93,11 +93,11 @@ export function ShareButtons({
       </div>
       {pdf === 'building' ? (
         <p className="text-sm text-muted" role="status">
-          Building {docLabel}…{slow ? ` ${SLOW_NOTE}` : ''}
+          Preparing {docLabel}…{slow ? ` ${SLOW_NOTE}` : ''}
         </p>
       ) : pdf === 'failed' ? (
-        <ErrorNotice title={`The ${docLabel} could not be built`} onRetry={() => setAttempt((n) => n + 1)}>
-          {typeof navigator !== 'undefined' && !navigator.onLine ? 'The connection dropped. Reconnect, then tap Retry.' : 'The server did not send the file. Tap Retry; Download PDF also tries again.'}
+        <ErrorNotice title={`Unable to prepare the ${docLabel}`} onRetry={() => setAttempt((n) => n + 1)}>
+          {typeof navigator !== 'undefined' && !navigator.onLine ? 'No internet connection. Reconnect, then select Retry.' : 'The file was not received. Select Retry, or use Download PDF.'}
         </ErrorNotice>
       ) : null}
       {note ? (

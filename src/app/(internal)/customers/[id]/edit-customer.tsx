@@ -80,7 +80,7 @@ export function EditCustomer({
     start(async () => {
       const res = await updateCustomerDetails(customerId, parsed.data).catch(() => ({
         ok: false as const,
-        error: 'Not saved: the connection dropped. Reconnect and save again.',
+        error: 'Unable to save changes. Check your connection and try again.',
         existingId: undefined,
       }));
       if (!res.ok) return setError({ text: res.error, existingId: res.existingId });

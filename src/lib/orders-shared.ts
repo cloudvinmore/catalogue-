@@ -11,8 +11,8 @@ export const STATUS_LABEL: Record<OrderStatus, string> = {
   DRAFT: 'Draft',
   QUOTATION_SENT: 'Quotation',
   // The stock-check, PI and payment stages are no longer used (028); these label what is already on record.
-  PENDING_STOCK_CHECK: 'Old stock check',
-  STOCK_VERIFIED: 'Old stock check',
+  PENDING_STOCK_CHECK: 'Stock review (archived)',
+  STOCK_VERIFIED: 'Stock review (archived)',
   PI_LOCKED: 'PI locked',
   ADVANCE_PAID: 'Advance paid',
   FULLY_PAID: 'Paid in full',
@@ -125,4 +125,4 @@ export function nextSteps(status: OrderStatus) {
   };
 }
 
-export const B2B_QUOTE_REMINDER = 'Policy reminder: avoid sharing B2B quotations unless the order is confirmed.';
+export const B2B_QUOTE_REMINDER = 'Policy: share B2B quotations only for confirmed orders.';

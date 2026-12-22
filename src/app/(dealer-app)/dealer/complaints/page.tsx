@@ -83,8 +83,8 @@ export default async function DealerComplaintsPage({ searchParams }: { searchPar
       <ComplaintList
         key={filter.key}
         tickets={tickets}
-        emptyTitle={rows.length ? `Nothing under ${filter.label}` : 'No complaints yet'}
-        emptyText={rows.length ? 'Choose All to see every complaint.' : 'If something arrives damaged or stops working, register it here and follow what happens next.'}
+        emptyTitle={rows.length ? `No complaints at ${filter.label}` : 'No complaints'}
+        emptyText={rows.length ? 'Select All to view every complaint.' : 'Register a complaint here and follow its progress.'}
         emptyAction={rows.length ? undefined : newComplaint}
       />
     </div>

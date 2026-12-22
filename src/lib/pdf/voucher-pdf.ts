@@ -56,7 +56,7 @@ export function buildVoucherPdf(data: VoucherData, opts: { qty?: number; size?: 
   const RIGHT = W - M;
 
   const doc = new jsPDF({ unit: 'mm', format: size, compress: true });
-  doc.setProperties({ title: `Handover voucher, ${ticketLabel(data.token_no)}`, creator: 'INDFURN Smart Catalogue' });
+  doc.setProperties({ title: `Handover voucher, ${ticketLabel(data.token_no)}`, creator: 'INDFURN' });
 
   const text = (s: string, x: number, y: number, o: { size?: number; bold?: boolean; color?: [number, number, number]; align?: 'left' | 'right'; maxW?: number; maxLines?: number } = {}) => {
     doc.setFont('helvetica', o.bold ? 'bold' : 'normal');
@@ -112,7 +112,7 @@ export function buildVoucherPdf(data: VoucherData, opts: { qty?: number; size?: 
   y = 142;
   text('Received the above in good order.', M, y, { size: 9 });
   y += 9;
-  text('Name of receiver', M, y, { size: 8.5, color: MUTED });
+  text('Received by', M, y, { size: 8.5, color: MUTED });
   line(VALUE_X, y + 0.8, RIGHT);
   y += 6;
   const gap = 6;
@@ -120,9 +120,9 @@ export function buildVoucherPdf(data: VoucherData, opts: { qty?: number; size?: 
   box(M, y, boxW, 33);
   box(M + boxW + gap, y, boxW, 33);
   text('Dealer signature', M + 3, y + 29.5, { size: 8, color: MUTED });
-  text('Shop seal', M + boxW + gap + 3, y + 29.5, { size: 8, color: MUTED });
+  text('Company seal', M + boxW + gap + 3, y + 29.5, { size: 8, color: MUTED });
 
-  text(`${ticketLabel(data.token_no)}. Return this copy to INDFURN, signed and sealed.`, M, 201, { size: 7.5, color: MUTED });
+  text(`${ticketLabel(data.token_no)}. Please return this copy to INDFURN, signed and sealed.`, M, 201, { size: 7.5, color: MUTED });
 
   const safe = data.token_no.replace(/[^A-Za-z0-9-]/g, '');
   return { bytes: new Uint8Array(doc.output('arraybuffer')), filename: `Handover-${safe}.pdf` };

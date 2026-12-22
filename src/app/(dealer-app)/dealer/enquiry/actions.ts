@@ -31,10 +31,10 @@ export type EnquirySent = {
 };
 
 /** Said when a cart still holds a product or colour no longer in this login's catalogue (same wording whether filtered or discontinued). */
-const UNAVAILABLE_IN_CART = 'Some items in your cart are no longer available. Remove them to send your enquiry.';
+const UNAVAILABLE_IN_CART = 'Some products in your cart are no longer available. Remove them to send your enquiry.';
 
 /** Said when a cart line went out of stock after it was added. */
-const OUT_OF_STOCK_IN_CART = 'Some items in your cart are out of stock. Remove them to send your enquiry.';
+const OUT_OF_STOCK_IN_CART = 'Some products in your cart are out of stock. Remove them to send your enquiry.';
 
 /**
  * Logs the enquiry (the database checks every line against this firm's own catalogue and picks the recipient), then hands
@@ -45,7 +45,7 @@ export async function sendDealerEnquiry(input: z.input<typeof Items>): Promise<A
   if (!auth.ok) return auth;
   const parsed = Items.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
-  if (!rateLimit(`dealer-enquiry:${auth.profile.id}`, 20, 60_000).ok) return { ok: false, error: 'Too many enquiries. Wait a minute.' };
+  if (!rateLimit(`dealer-enquiry:${auth.profile.id}`, 20, 60_000).ok) return { ok: false, error: 'Too many attempts. Please wait a minute.' };
 
   // Verify catalogue scope/availability against the dealer views on this login's session (fail closed).
   // Unavailable and out-of-stock lines (product or colour) are refused: viewing is open, enquiring is not.
@@ -60,7 +60,7 @@ export async function sendDealerEnquiry(input: z.input<typeof Items>): Promise<A
     outOfStock = oos;
   } catch (e) {
     console.error('[dealer enquiry] availability check', e instanceof Error ? e.message : e);
-    return { ok: false, error: 'Could not send that. Try again.' };
+    return { ok: false, error: 'Unable to send. Check your connection and try again.' };
   }
 
   const supabase = await createClient();
@@ -70,7 +70,7 @@ export async function sendDealerEnquiry(input: z.input<typeof Items>): Promise<A
   if (error) {
     if (['42501', '22023'].includes(error.code ?? '')) return { ok: false, error: `${error.message}.` };
     console.error('[dealer enquiry]', error.message);
-    return { ok: false, error: 'Could not send that. Try again.' };
+    return { ok: false, error: 'Unable to send. Check your connection and try again.' };
   }
   const r = data as {
     id: string;
@@ -100,8 +100,8 @@ export async function dealerEnquiryPhotos(input: z.input<typeof PhotoLines>): Pr
   const auth = await authorizeDealerViewer();
   if (!auth.ok) return { ok: false, error: auth.error };
   const parsed = PhotoLines.safeParse(input);
-  if (!parsed.success) return { ok: false, error: 'Those products could not be read.' };
-  if (!rateLimit(`dealer-photos:${auth.profileId}`, 60, 60_000).ok) return { ok: false, error: 'Too many requests. Wait a minute.' };
+  if (!parsed.success) return { ok: false, error: 'Unable to load these products. Please try again.' };
+  if (!rateLimit(`dealer-photos:${auth.profileId}`, 60, 60_000).ok) return { ok: false, error: 'Too many requests. Please wait a minute.' };
   return { ok: true, data: { urls: await dealerLinePhotos(parsed.data) } };
 }
 
@@ -115,7 +115,7 @@ export async function dealerCartDetails(input: z.input<typeof CartLines>): Promi
   const auth = await authorizeDealerViewer();
   if (!auth.ok) return { ok: false, error: auth.error };
   const parsed = CartLines.safeParse(input);
-  if (!parsed.success) return { ok: false, error: 'Those products could not be read.' };
-  if (!rateLimit(`dealer-cart:${auth.profileId}`, 60, 60_000).ok) return { ok: false, error: 'Too many requests. Wait a minute.' };
+  if (!parsed.success) return { ok: false, error: 'Unable to load these products. Please try again.' };
+  if (!rateLimit(`dealer-cart:${auth.profileId}`, 60, 60_000).ok) return { ok: false, error: 'Too many requests. Please wait a minute.' };
   return { ok: true, data: { lines: await dealerLineDetails(parsed.data) } };
 }

@@ -83,8 +83,8 @@ export default async function DealerAppLayout({ children }: { children: React.Re
             <WishlistProvider initial={saved}>{children}</WishlistProvider>
           ) : (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
-              <h1 className="font-display text-[32px] leading-tight font-medium">Access is not available</h1>
-              <p className="max-w-sm text-sm text-pretty text-muted">Contact your INDFURN salesperson, then sign in again.</p>
+              <h1 className="font-display text-[32px] leading-tight font-medium">Access unavailable</h1>
+              <p className="max-w-sm text-sm text-pretty text-muted">Please contact your INDFURN salesperson.</p>
             </div>
           )}
         </main>

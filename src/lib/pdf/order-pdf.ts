@@ -34,7 +34,7 @@ export async function buildOrderPdf(order: OrderView, settings: OrderSettings, q
   const thumbs = await loadPdfThumbs(lines.map((l) => l.imageUrl));
 
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
-  doc.setProperties({ title: `${order.docNumber ?? 'Document'} · INDFURN`, creator: 'INDFURN Smart Catalogue' });
+  doc.setProperties({ title: `${order.docNumber ?? 'Document'} · INDFURN`, creator: 'INDFURN' });
   let y = M;
 
   const text = (s: string, x: number, yy: number, o: { size?: number; bold?: boolean; color?: [number, number, number]; align?: 'left' | 'right' | 'center'; maxW?: number } = {}) => {
@@ -252,7 +252,7 @@ export async function buildOrderPdf(order: OrderView, settings: OrderSettings, q
 
   if (!isPI) {
     const rates = t.byRate.length === 1 ? ` ${t.byRate[0].rate}%` : '';
-    block('GST', t.gstInclusive ? 'Rates are MRP and include GST.' : `Rates are before tax: GST${rates} is added to the taxable value.`);
+    block('GST', t.gstInclusive ? 'Rates are MRP, inclusive of GST.' : `Rates exclude GST. GST${rates} is added to the taxable value.`);
   }
   if (order.notes) block('NOTES', order.notes);
   if (!isPI) {
@@ -266,7 +266,7 @@ export async function buildOrderPdf(order: OrderView, settings: OrderSettings, q
       b.ifsc && `IFSC: ${b.ifsc}`,
       b.upiId && `UPI ID: ${b.upiId}`,
     ].filter(Boolean) as string[];
-    block('BANK DETAILS', bank.length ? bank.join('\n') : 'Bank details will be shared by your INDFURN sales contact.');
+    block('BANK DETAILS', bank.length ? bank.join('\n') : 'Bank details will be provided by your INDFURN salesperson.');
     block('TERMS', settings.piTerms);
   }
 

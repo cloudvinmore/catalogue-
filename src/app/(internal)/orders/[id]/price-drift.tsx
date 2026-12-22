@@ -48,12 +48,12 @@ export function PriceDriftBanner({ orderId, drift, status, canUpdate }: { orderI
   const changed = drift.filter((d) => d.newRate !== null).length;
   const first = drift.slice(0, SHOWN);
   const rest = drift.slice(SHOWN);
-  const label = status === 'DRAFT' ? 'Update to Latest Prices' : status === 'QUOTATION_SENT' ? 'Revise with latest prices' : 'Back to draft and update prices';
+  const label = status === 'DRAFT' ? 'Update prices' : status === 'QUOTATION_SENT' ? 'Revise with latest prices' : 'Back to draft and update prices';
   const after =
     status === 'QUOTATION_SENT'
-      ? 'The quotation you sent stays as it is; a revision gets the new prices.'
+      ? 'The issued quotation is unchanged. New prices apply to the revision.'
       : status === 'DRAFT'
-        ? 'Quantities and discounts stay as they are.'
+        ? 'Quantities and discounts are retained.'
         : 'Stock will need to be checked again.';
 
   async function reprice() {
@@ -70,7 +70,7 @@ export function PriceDriftBanner({ orderId, drift, status, canUpdate }: { orderI
       if (res.data.orderId !== orderId) router.push(`/orders/${res.data.orderId}`);
       else router.refresh();
     } catch {
-      setError('The connection dropped before the server answered. Reconnect, then check the rates here before trying again.');
+      setError('Connection interrupted. Check the rates here before trying again.');
     } finally {
       setBusy(false);
     }
@@ -81,7 +81,7 @@ export function PriceDriftBanner({ orderId, drift, status, canUpdate }: { orderI
       <div className="flex items-start gap-3">
         <TriangleAlert className="mt-0.5 size-5 shrink-0 text-accent-strong" aria-hidden />
         <h2 id="drift-h" className="font-semibold text-accent-strong tabular-nums">
-          {drift.length === 1 ? '1 item has' : `${drift.length} items have`} a different price in the catalogue now
+          Prices have changed for {drift.length === 1 ? '1 item' : `${drift.length} items`}
         </h2>
       </div>
       <ul className="flex flex-col gap-1.5">

@@ -22,7 +22,7 @@ export default async function NewComplaintPage({ searchParams }: { searchParams:
       <header className="reveal">
         <PageBackLink href="/dealer/complaints" label="Complaints" />
         <h1 className="page-title">New complaint</h1>
-        <p className="mt-2 text-sm text-pretty text-muted">Your INDFURN salesperson assesses it, then the office decides.</p>
+        <p className="mt-2 text-sm text-pretty text-muted">INDFURN will assess your complaint and confirm the resolution.</p>
       </header>
       <ComplaintForm initialProduct={initial} />
     </div>

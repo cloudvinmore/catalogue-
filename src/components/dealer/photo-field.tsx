@@ -38,11 +38,11 @@ export function PhotoField({
       setError(null);
       try {
         const path = file ? await uploadDealerPhoto(folder, file) : null;
-        if (file && !path) return setError('The photo did not upload. Try a different picture.');
+        if (file && !path) return setError('Unable to upload this photo. Please choose another.');
         const res = await saveDealerPhoto({ profileId, path });
         if (!res.ok) setError(res.error);
       } catch {
-        setError('That did not save. Check the connection and try again.');
+        setError('Unable to save changes. Check your connection and try again.');
       }
     });
 
@@ -58,7 +58,7 @@ export function PhotoField({
               {busy ? 'Saving…' : src ? 'Change photo' : 'Add photo'}
             </Button>
             {src ? (
-              <ConfirmButton variant="ghost" size="sm" className="hit-44" disabled={busy} confirmLabel="Tap again to remove" onConfirm={() => save(null)}>
+              <ConfirmButton variant="ghost" size="sm" className="hit-44" disabled={busy} confirmLabel="Confirm removal" onConfirm={() => save(null)}>
                 Remove
               </ConfirmButton>
             ) : null}

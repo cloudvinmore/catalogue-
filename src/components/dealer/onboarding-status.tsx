@@ -20,9 +20,9 @@ export function PartnerIdCard({ code }: { code: string }) {
 }
 
 const STEPS = [
-  { waiting: 'Registration & verification completed', done: 'Registration & verification completed' },
-  { waiting: 'Waiting for INDFURN office approval', done: 'Approved by the INDFURN office' },
-  { waiting: 'Accept partner agreement & set password', done: 'Accept partner agreement & set password' },
+  { waiting: 'Registration complete', done: 'Registration complete' },
+  { waiting: 'Awaiting INDFURN approval', done: 'Approved by INDFURN' },
+  { waiting: 'Accept agreement and set password', done: 'Accept agreement and set password' },
 ];
 
 /** Where a new partner stands: registered, approved, activated. `current` is the step still open. */
@@ -95,7 +95,7 @@ export function OnboardingStatus({
       </div>
       <div className="door-in flex flex-col gap-2.5" style={later(seal ? 440 : 80)}>
         <PartnerIdCard code={code} />
-        {step === 2 ? <p className="text-[13px] text-pretty text-muted">Save your Partner ID — you will use it to sign in once approved.</p> : null}
+        {step === 2 ? <p className="text-[13px] text-pretty text-muted">Please keep your Partner ID. You will need it to sign in.</p> : null}
       </div>
       <div className="door-in border-t border-line pt-5" style={later(seal ? 560 : 160)}>
         <Journey current={step} />

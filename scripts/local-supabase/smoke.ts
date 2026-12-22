@@ -2886,7 +2886,7 @@ async function main() {
       const custPlus = await (await call('/customers?s=1', searchingFor(plus91))).text();
       check('U5 customer search accepts +91 and spaces in a mobile', custPlus.includes(rajesh.full_name), plus91);
       const custNone = await (await call('/customers?s=1', searchingFor('zzqx-nobody'))).text();
-      check('U5 customer zero results: Quick capture (30 sec) and New customer', custNone.includes('No customer found for') && custNone.includes('Quick capture (30 sec)') && custNone.includes('New customer'));
+      check('U5 customer zero results: Quick entry and Add customer', custNone.includes('No customer found for') && custNone.includes('Quick entry') && custNone.includes('Add customer'));
       const denied = await (await call('/?denied=manage_products', { cookie: salesCk })).text();
       check('U5 denied note names the switch and who controls it', denied.includes('is not enabled for your account') && denied.includes(PERMISSION_LABEL.manage_products.label) && denied.includes('Dismiss'));
       const ordersHtml = await (await call('/orders', { cookie: salesCk })).text();

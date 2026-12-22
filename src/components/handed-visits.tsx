@@ -34,7 +34,7 @@ export function HandedVisits({ visits }: { visits: HandedVisit[] }) {
   return (
     <section aria-labelledby="handed-h" className="rounded-card border border-primary/35 bg-surface p-4">
       <h2 id="handed-h" className="text-sm font-semibold text-ink">
-        Handed to you
+        Transferred to you
       </h2>
       <ul className="mt-1 divide-y divide-line">
         {visits.map((v) => (
