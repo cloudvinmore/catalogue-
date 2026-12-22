@@ -19,6 +19,13 @@ type HeroText = {
   /** The heading and picture names, where the view's own name would be wrong (a firm with two of the three brands). */
   title?: string;
   headingAs?: 'h1' | 'h2';
+  /**
+   * The top row of the same panel (the staff Home's brand portals). With it there is no bar under the stage: the header names the
+   * brands, the dots show at every width and the heading is for screen readers.
+   */
+  header?: React.ReactNode;
+  /** Told which pool the slide on screen belongs to, so the header can mark it. */
+  onSlideBrand?: (brand: BrandView | undefined) => void;
 };
 
 /** Previous / next in the desktop bar: a 36px hairline circle with a 44px hit area. */
@@ -50,11 +57,11 @@ export function HomeHero({ view, slides, delayMs = 4500, headroom = 0, ...text }
   const name = text.title ?? (view === 'BOTH' ? 'INDFURN' : BRAND_VIEW_LABEL[view]);
   const wordmark = view === 'BOTH' && !text.title;
   const Heading = text.headingAs ?? 'h1';
-  return (
+  const panel = (
     <section
       aria-labelledby="hero-h"
       data-brand-theme={themeForView(view)}
-      className="relative flex min-h-[240px] flex-col justify-end gap-8 overflow-hidden rounded-gallery bg-primary p-6 text-on-primary md:min-h-[300px] md:p-10 xl:min-h-[420px] xl:p-14"
+      className={cn('relative flex min-h-[240px] flex-col justify-end gap-8 overflow-hidden bg-primary p-6 text-on-primary md:min-h-[300px] md:p-10 xl:min-h-[420px] xl:p-14', !text.header && 'rounded-gallery')}
     >
       <div className="flex flex-col gap-3">
         <Heading id="hero-h" className="flex flex-col gap-3">
@@ -82,6 +89,13 @@ export function HomeHero({ view, slides, delayMs = 4500, headroom = 0, ...text }
       <HeroLink href={text.ctaHref ?? exploreHref(view)} label={text.ctaLabel ?? `Open the ${name} catalogue`} />
     </section>
   );
+  if (!text.header) return panel;
+  return (
+    <div className="overflow-hidden rounded-gallery border border-line bg-surface">
+      {text.header}
+      {panel}
+    </div>
+  );
 }
 
 /**
@@ -101,7 +115,7 @@ export function HomeHero({ view, slides, delayMs = 4500, headroom = 0, ...text }
  * is in the viewport of a visible tab, and never on mobile data / data saver or with reduced motion; those keep the posters,
  * which advance like pictures.
  */
-function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLabel, title, headingAs: Heading = 'h1' }: { view: BrandView; slides: HeroSlide[]; delayMs: number; headroom: number } & HeroText) {
+function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLabel, title, headingAs: Heading = 'h1', header, onSlideBrand }: { view: BrandView; slides: HeroSlide[]; delayMs: number; headroom: number } & HeroText) {
   // The links this carousel started with are kept while the files are the same: a new `?token=` on a later render would restart a
   // playing video and download it again.
   const mediaKey = latest.map((s) => [s.url.split('?')[0], s.posterUrl?.split('?')[0], s.w, s.h, s.fx, s.fy].join(' ')).join('|');
@@ -137,6 +151,8 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
 
   // Keep activeIndex valid if slides length shrinks (e.g., navigation or banner edit).
   const current = activeIndex >= total ? 0 : activeIndex;
+  const slideBrand = slides[current]?.brand;
+  useEffect(() => onSlideBrand?.(slideBrand), [slideBrand, onSlideBrand]);
   const isVideo = (i: number) => slides[i]?.kind === 'video' && !saveData && !reducedMotion && !brokenVideos.has(i);
   const currentIsVideo = isVideo(current);
   const onScreen = inView && !hiddenTab;
@@ -297,6 +313,7 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
       }}
       className="relative flex flex-col overflow-hidden rounded-gallery border border-line bg-surface"
     >
+      {header}
       {/* The stage: one fixed shape per screen size (see heroFrame) */}
       <div
         onTouchStart={onTouchStart}
@@ -372,9 +389,9 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
         {/* The whole stage opens the catalogue (no button). The dots below float above this link. */}
         <HeroLink href={ctaHref ?? exploreHref(view)} label={ctaLabel ?? `Open the ${name} catalogue`} />
 
-        {/* Phones only: the dots, centred at the foot of the media. */}
+        {/* Phones only, or every width under a header: the dots, centred at the foot of the media. */}
         {total > 1 ? (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-center p-3 md:hidden">
+          <div className={cn('pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-center p-3', !header && 'md:hidden')}>
             <div className="glass-scrim pointer-events-auto relative flex items-center rounded-full px-1" role="group" aria-label="Hero slides">
               {/* One pill glides over fixed-width dots: only its transform changes. */}
               <span aria-hidden className="pointer-events-none absolute top-1/2 left-2 -mt-[3px] h-1.5 w-4 rounded-full bg-on-scrim transition-transform duration-[280ms] ease-[var(--ease-arch)] motion-reduce:transition-none" style={{ transform: `translateX(${current * 24}px)` }} />
@@ -397,6 +414,12 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
         {/* Desktop: the media carries nothing at all. Controls and the brand name sit in the bar below it. */}
       </div>
 
+      {header ? (
+        <Heading id="hero-h" className="sr-only">
+          {name}
+        </Heading>
+      ) : (
+        <>
       {/* Bar under the stage from 768px (on phones only the heading stays, for screen readers). From 1280px it is a little airier and
           also holds the slide controls, so nothing ever sits on top of the desktop media. */}
       <div className="contents md:relative md:flex md:min-h-[60px] md:items-center md:justify-between md:gap-4 md:border-t md:border-line md:bg-surface md:py-2 md:pr-3 md:pl-6 xl:min-h-[76px] xl:gap-6 xl:py-4 xl:pr-7 xl:pl-7">
@@ -445,6 +468,8 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
           ) : null}
         </div>
       </div>
+        </>
+      )}
     </section>
   );
 }

@@ -1271,3 +1271,9 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Checked: the Bell's rows and badge computed by the real `inbox.ts` (database reads stubbed) for sales, manager, owner, Digital Marketing and Team; top bar, Bell panel, Present dialog, Workspace and dock on a temporary signed-out fixture with made-up users at 375, 768 and 1280px (removed afterwards).
 - [ ] Not verified on a signed-in Cloud session (any role, staff or dealer): real counts and alerts, the `/account` layout with the Sign out button, the `/catalogue` header with the Present button, starting Present mode from it, and the VESLA / Wonderwud marks in the slimmer bar.
 
+## Minimalist plan, Batch 2: one search, new Home (2026-12-22, zero SQL, zero new deps)
+- [x] `unified-search.tsx` + `caller-card.tsx` replace `global-search.tsx` and `phone-order-sheet.tsx`; `POST /api/search` (same checks as GET), so what is typed stays out of addresses.
+- [x] Staff Home: greeting, search, Today strip, actions, brand panel, New arrivals. Customer bar (`home-customer-bar.tsx`), Admin grid, quick and manage links, pending and blocked sign-in banners removed (the last two are in the Bell). Daily pulse lost "Old drafts".
+- [x] `/customers` has a Follow-ups pill (first) with the list moved from Home.
+- [x] Checked on a temporary signed-out fixture with made-up data and stubbed search answers (removed afterwards) at 375, 768 and 1280px: layout, brand panel, Present dialog, POST bodies only for a name and a mobile, products only in Present mode.
+- [ ] Not verified on a signed-in Cloud session: real counts and results, Start session / Repeat from the new search, `/customers?date=followups`, the Digital Marketing, Graphics and Team Homes, real banners.

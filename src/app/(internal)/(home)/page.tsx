@@ -1,32 +1,28 @@
 import Link from '@/components/app-link';
 import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
-import { Store, ArrowRight, Boxes, ClipboardList, Contact, ArrowRightFromLine, FileUp, IdCard, ImageIcon, Inbox, MonitorPlay, QrCode, ScanLine, Settings, ShieldAlert, Smartphone, MessageSquareWarning, PackageCheck, Trophy, UserPlus, Users, UsersRound } from 'lucide-react';
+import { Store, Boxes, ClipboardList, Contact, MonitorPlay, ScanLine, ShieldAlert, MessageSquareWarning, PackageCheck, UserPlus, UsersRound } from 'lucide-react';
 import { can, type Capability } from '@/lib/auth/roles';
-import { canAccess, getHomeRouteForUser, getStartScreenForUser, isDigitalMarketing, isGraphics, isOpsStaff, ownDealersOnly, PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
+import { canAccess, getHomeRouteForUser, getStartScreenForUser, isDigitalMarketing, isGraphics, isOpsStaff, PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
 import { getPendingCounts } from '@/lib/pending';
 import { NO_PENDING } from '@/lib/pending-shared';
 import { buttonVariants } from '@/components/ui/button';
-import { brandSwitchAllowed, getBrandView, getCategoryChips, getHeroBannerSlides, getViewer, listCatalogueInStock, type HeroSlide, type Viewer } from '@/lib/catalogue';
-import { BRAND_SWITCH_ITEMS, BRAND_VIEW_LABEL, categoryHref, type BrandView } from '@/lib/catalogue-shared';
-import { BrandLockBadge } from '@/components/brand-lock-badge';
-import { BrandSwitcher } from '@/components/brand-switcher';
+import { getBrandView, getCategoryChips, getHeroBannerSlides, getViewer, listCatalogueInStock, type Viewer } from '@/lib/catalogue';
+import { categoryHref, type BrandView } from '@/lib/catalogue-shared';
 import { getCustomerBarFacts, listHandedVisits } from '@/lib/customers';
-import { listTodayFollowups } from '@/lib/followups';
 import { getDailyPulse } from '@/lib/pulse';
 import { HandedVisits } from '@/components/handed-visits';
-import { canOpen, navPlacement, shortcutClass } from '@/lib/nav';
-import { ROLE_LABEL } from '@/lib/types';
-import { HomeCustomerBar, type ActiveBarCustomer } from '@/components/home-customer-bar';
-import { Avatar } from '@/components/avatar';
+import { canOpen, navPlacement, searchRights, shortcutClass } from '@/lib/nav';
 import { HomeHero } from '@/components/home-hero';
+import { TodayStrip, TodayStripSkeleton, todayPermissions } from '@/components/today-strip';
+import { UnifiedSearchField } from '@/components/unified-search';
 import { cn } from '@/lib/utils';
+import { BrandPanel } from './brand-panel';
 import { DailyPulseStrip } from './daily-pulse';
-import { BlockedSignInsBanner, GraphicsCards, PendingBanner } from './pending-home';
-import { countBlockedSignInsToday } from '@/lib/device/owner-reads';
+import { HomeActions, type ActiveCustomerCard } from './home-actions';
+import { GraphicsCards, PendingBanner } from './pending-home';
 import { RecentStrip } from './recent-strip';
-import { CustomerBarSkeleton, PulseSkeleton, RecentSkeleton } from './home-skeletons';
-import { TodayFollowupsCard } from './today-followups';
+import { PulseSkeleton, RecentSkeleton } from './home-skeletons';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,42 +38,9 @@ const tools: Action[] = [
   { href: '/pickup', label: 'Scan a return pickup', icon: PackageCheck, cap: 'pickup' },
 ];
 
-const manage: Action[] = [
-  { href: '/admin/scoreboard', label: 'Scoreboard & audit', icon: Trophy, cap: 'scoreboard' },
-  { href: '/pending', label: 'Pending', icon: Inbox, cap: 'pending' },
-  { href: '/admin/leads', label: 'Expo leads', icon: ArrowRightFromLine, cap: 'leads' },
-  { href: '/admin/products', label: 'Products', icon: Boxes, cap: 'manageMedia' },
-  { href: '/admin/products/import', label: 'Bulk import / update', icon: FileUp, cap: 'manageMedia' },
-  { href: '/admin/products/banners', label: 'Home banners', icon: ImageIcon, cap: 'manageMedia' },
-  { href: '/admin/qr-studio', label: 'QR stickers', icon: QrCode, cap: 'qrStudio' },
-  { href: '/admin/employees', label: 'Staff', icon: Users, cap: 'manageEmployees' },
-  { href: '/admin/staff-media', label: 'Staff photos & IDs', icon: IdCard, cap: 'staffPhotos' },
-  { href: '/admin/dealers', label: 'Dealers', icon: Store, cap: 'dealers' },
-  { href: '/admin/devices', label: 'Devices', icon: Smartphone, cap: 'manageSettings' },
-  { href: '/account#company', label: 'Settings', icon: Settings, cap: 'manageSettings' },
-];
+const dealers: Action = { href: '/admin/dealers', label: 'Dealers', icon: Store, cap: 'dealers' };
 
-/** The same rail, order and labels as the catalogue's switcher. */
-function HomeBrandSwitcher({ view }: { view: BrandView }) {
-  return (
-    <div className="max-w-full min-w-0">
-      <BrandSwitcher current={view} items={BRAND_SWITCH_ITEMS.map((b) => ({ view: b.view, label: BRAND_VIEW_LABEL[b.view], href: `/catalogue?brand=${b.view}`, dot: b.dot }))} />
-    </div>
-  );
-}
-
-/**
- * The hero's place on Home. From 1280px a banner hero leads the page (above the greeting, inside the same centred canvas) so that
- * it and its bar end above the floating dock; a "switched off" notice still comes first. Below 1280px the order is unchanged.
- */
-function HeroSlot({ view, hero, noticeFirst }: { view: BrandView; hero: { slides: HeroSlide[]; delayMs: number }; noticeFirst: boolean }) {
-  const stage = hero.slides.length > 0;
-  return (
-    <div className={cn(stage && !noticeFirst && 'xl:order-first')}>
-      <HomeHero view={view} slides={hero.slides} delayMs={hero.delayMs} />
-    </div>
-  );
-}
+const GREETING = 'font-display text-[26px] leading-tight font-medium tracking-[-0.01em] text-balance break-words text-ink sm:text-[32px]';
 
 function greeting(): string {
   const hour = Number(new Intl.DateTimeFormat('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date())) % 24;
@@ -99,7 +62,7 @@ async function latestStock(viewer: Viewer) {
  * never wait for the slowest of them.
  */
 async function RecentSection({ viewer }: { viewer: Viewer }) {
-  return <RecentStrip {...await latestStock(viewer)} />;
+  return <RecentStrip {...await latestStock(viewer)} title="New arrivals" />;
 }
 
 async function HandedSection({ userId, activeVisitId }: { userId: string; activeVisitId?: string }) {
@@ -108,48 +71,7 @@ async function HandedSection({ userId, activeVisitId }: { userId: string; active
 
 async function PulseSection({ viewer }: { viewer: Viewer }) {
   const pulse = await getDailyPulse(viewer);
-  const { profile } = viewer;
-  return pulse ? (
-    <DailyPulseStrip
-      pulse={pulse}
-      canCreateOrders={canAccess(profile, 'create_orders')}
-      canOpenOrders={canOpen(profile, '/orders')}
-    />
-  ) : null;
-}
-
-async function BlockedSignInsSection() {
-  return <BlockedSignInsBanner {...await countBlockedSignInsToday()} />;
-}
-
-async function FollowupsSection({ viewerId }: { viewerId: string }) {
-  const followups = await listTodayFollowups();
-  return <TodayFollowupsCard initialItems={followups.due} upcomingCount={followups.upcomingCount} viewerId={viewerId} />;
-}
-
-async function CustomerBarSection({ viewer, catalogueHref }: { viewer: Viewer; catalogueHref: string }) {
-  const { profile, customer } = viewer;
-  let active: ActiveBarCustomer | null = null;
-  if (customer) {
-    const facts = await getCustomerBarFacts(customer.customerId);
-    active = {
-      customerId: customer.customerId,
-      full_name: customer.full_name,
-      business_name: customer.business_name,
-      segment: customer.segment,
-      ...facts,
-    };
-  }
-  return (
-    <HomeCustomerBar
-      active={active}
-      catalogueHref={catalogueHref}
-      ordersPlacement={can(profile, 'orders') ? navPlacement(profile, '/orders') : 'none'}
-      canOpenCustomers={canOpen(profile, '/customers')}
-      canOpenOrders={canOpen(profile, '/orders')}
-      canCreateOrders={canAccess(profile, 'create_orders')}
-    />
-  );
+  return pulse ? <DailyPulseStrip pulse={pulse} /> : null;
 }
 
 function ToolPill({ action }: { action: Action }) {
@@ -174,7 +96,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   // INDFURN Team's Home is their own dashboard; a refused page's note travels with them.
   if (isOpsStaff(profile)) redirect(denied ? '/ops?denied=1' : getHomeRouteForUser(profile));
   const first = profile.full_name.split(/\s+/)[0];
-  const roleSubtitle = profile.designation ?? ROLE_LABEL[profile.role];
   const missing = PERMISSIONS.includes(denied as Permission) ? PERMISSION_LABEL[denied as Permission].label : null;
   // A refused page lands here. Name the switch, say who controls it, and offer the person's own start screen (always allowed).
   const homeRoute = getStartScreenForUser(profile);
@@ -219,33 +140,29 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   // The catalogue-and-media lobby: price-free viewers, and Digital Marketing even with "Show MRP" on (the strip then carries
   // MRP). No customer bar, follow-ups, pulse or sales tools.
   const marketing = isDigitalMarketing(profile);
-  if (!viewer.priced || marketing) {
+  if (marketing || (!viewer.priced && !can(profile, 'customers'))) {
     const browse = can(profile, 'catalogue');
     const view = await getBrandView();
     // Banners are photos and clips only (no product data), so the hero is the same price-free one everyone sees.
     const [waiting, categories, hero] = await Promise.all([pendingRead, browse ? getCategoryChips(view) : [], browse ? getHeroBannerSlides(view) : null]);
     const cards = placed([
       ...tools.filter((a) => can(profile, a.cap)),
-      // A manager without MRP still runs dealers: this branch has no Manage section of its own.
-      ...manage.filter((a) => a.cap === 'dealers' && can(profile, a.cap)),
+      // A manager without MRP still runs dealers.
+      ...(can(profile, dealers.cap) ? [dealers] : []),
       ...(browse && can(profile, 'showroom') ? [{ href: '/kiosk', label: 'Showroom Kiosk', icon: MonitorPlay, cap: 'showroom' as const }] : []),
     ]);
 
     return (
       <div className="flex flex-col gap-6 pb-24 lg:pb-10">
-        <div className="flex min-w-0 items-center gap-3">
-          <Avatar name={profile.full_name} src={profile.avatarUrl} className="size-11" />
-          <div className="min-w-0">
-            <h1 className="font-display text-2xl leading-tight font-medium tracking-[-0.01em] text-balance text-ink sm:text-[28px]">
-              {greeting()}, {first}
-            </h1>
-            <p className="text-xs text-muted">{roleSubtitle}</p>
-          </div>
-        </div>
+        <h1 className={GREETING}>
+          {greeting()}, {first}
+        </h1>
 
         {deniedNote}
 
-        {hero ? <HeroSlot view={view} hero={hero} noticeFirst={Boolean(denied)} /> : null}
+        {browse ? <UnifiedSearchField categories={categories} /> : null}
+
+        {hero ? <HomeHero view={view} slides={hero.slides} delayMs={hero.delayMs} headingAs="h2" /> : null}
 
         <PendingBanner counts={waiting} />
 
@@ -294,99 +211,76 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     );
   }
 
-  // Priced showroom lobby
-  const view = await getBrandView();
+  // Staff Home (docs/MINIMAL_UI_PLAN.md 1C): greeting, search, today, three actions, the brands, what is new. One order at every
+  // width; admin pages live on Settings and the Admin hub, anything waiting is in the Bell.
   const browse = can(profile, 'catalogue');
   const canCustomers = can(profile, 'customers');
-  const isOwner = profile.role === 'super_admin';
-  const showPulse = isOwner || profile.role === 'manager';
+  const rights = searchRights(profile);
+  const customer = viewer.customer;
+  // With nobody in session every brand is on show; a visit locks Home to its own catalogue.
+  const view: BrandView = customer ? await getBrandView() : 'BOTH';
+  const showPulse = profile.role === 'super_admin' || profile.role === 'manager';
 
-  const [waiting, hero] = await Promise.all([pendingRead, browse ? getHeroBannerSlides(view) : null]);
-
-  const catalogueHref = '/catalogue'; // an open visit's catalogue is locked to its own brand; with none, the chooser asks
-
-  // "Add customer" sits in the customer bar below the hero, so it is not repeated in the quick links.
-  const quickTools = placed(tools.filter((a) => can(profile, a.cap) && !(canCustomers && a.href === '/customers/new')));
-  // A salesperson waiting dealers are on the Pending banner above; they manage nothing else here.
-  const manageActions = graphics ? [] : placed(manage.filter((a) => can(profile, a.cap) && !(a.cap === 'pending' && ownDealersOnly(profile))));
-  const manageTitle = manageActions.some((a) => a.cap !== 'manageProducts' && a.cap !== 'manageMedia' && a.cap !== 'qrStudio') ? 'Manage the catalogue and team' : 'Manage the catalogue';
-  // The owner lands on Home too: their console is the first thing under the hero, every link one tap (never hidden by the nav).
-  const ownerConsole = isOwner ? manage.filter((a) => can(profile, a.cap) && canOpen(profile, a.href)) : [];
+  const [waiting, categories, hero, facts] = await Promise.all([
+    graphics ? pendingRead : NO_PENDING,
+    browse ? getCategoryChips(view) : [],
+    browse ? getHeroBannerSlides(view) : null,
+    customer ? getCustomerBarFacts(customer.customerId) : null,
+  ]);
+  const active: ActiveCustomerCard | null = customer
+    ? { customerId: customer.customerId, full_name: customer.full_name, business_name: customer.business_name, segment: customer.segment, visitCount: facts?.visitCount ?? 0 }
+    : null;
+  const today = todayPermissions(profile);
+  const hasToday = today.followups || today.drafts || today.complaints;
+  const actions = {
+    addCustomer: canCustomers,
+    newQuote: canCustomers && canAccess(profile, 'create_orders'),
+    present: browse && can(profile, 'showroom'),
+  };
+  const hasActions = Boolean(active) || actions.addCustomer || actions.newQuote || actions.present;
 
   return (
-    <div className="flex flex-col gap-6 pb-24 lg:gap-7 lg:pb-10">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <Avatar name={profile.full_name} src={profile.avatarUrl} className="size-11" />
-          <div className="min-w-0">
-            <p className="font-display text-2xl leading-tight font-medium tracking-[-0.01em] text-balance text-ink sm:text-[28px]">
-              {greeting()}, {first}
-            </p>
-            <p className="text-xs text-muted">{roleSubtitle}</p>
+    <div className="flex flex-col gap-5 pb-24 lg:gap-7 lg:pb-10">
+      <div className="flex flex-col gap-4 xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,34rem)] xl:items-start xl:gap-x-8">
+        <h1 className={cn(GREETING, 'xl:flex xl:min-h-12 xl:items-center')}>
+          {greeting()}, {first}
+        </h1>
+        {canCustomers ? (
+          <div className="empty:hidden xl:order-2 xl:col-span-2">
+            <Suspense fallback={null}>
+              <HandedSection userId={profile.id} activeVisitId={customer?.visitId} />
+            </Suspense>
           </div>
-        </div>
-
+        ) : null}
         {browse ? (
-          <div className="flex max-w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-            {brandSwitchAllowed(viewer) ? (
-              <HomeBrandSwitcher view={view} />
-            ) : viewer.customer ? (
-              <BrandLockBadge brand={view} customerName={viewer.customer.business_name || viewer.customer.full_name} />
-            ) : null}
-            <ToolPill action={{ href: '/kiosk', label: 'Showroom Kiosk', icon: MonitorPlay, cap: 'catalogue' }} />
+          <div className="min-w-0 xl:order-1">
+            <UnifiedSearchField categories={categories} customers={rights} />
           </div>
         ) : null}
       </div>
 
       {deniedNote}
 
-      {canCustomers ? (
-        <Suspense fallback={null}>
-          <HandedSection userId={profile.id} activeVisitId={viewer.customer?.visitId} />
-        </Suspense>
+      {hasToday || hasActions ? (
+        <div className={cn('grid gap-3', hasToday && hasActions && (active ? 'xl:grid-cols-3' : 'md:grid-cols-[3fr_2fr] xl:grid-cols-[2fr_1fr]'), active && 'xl:[&>:first-child]:col-span-2')}>
+          {hasToday ? (
+            <Suspense fallback={<TodayStripSkeleton />}>
+              <TodayStrip show={today} />
+            </Suspense>
+          ) : null}
+          {hasActions ? (
+            <HomeActions
+              active={active}
+              {...actions}
+              canPresentPrices={canAccess(profile, 'view_mrp')}
+              pool={view}
+              canOpenCustomers={canOpen(profile, '/customers')}
+            />
+          ) : null}
+        </div>
       ) : null}
 
-      {browse && hero ? (
-        <HeroSlot view={view} hero={hero} noticeFirst={Boolean(denied)} />
-      ) : (
-        <h1 className="page-title">{roleSubtitle}</h1>
-      )}
-
-      <PendingBanner counts={waiting} />
-
-      {isOwner ? (
-        <Suspense fallback={null}>
-          <BlockedSignInsSection />
-        </Suspense>
-      ) : null}
-
-      {ownerConsole.length ? (
-        <section aria-labelledby="console-h" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 sm:p-5">
-          <div className="flex items-center justify-between gap-3">
-            <h2 id="console-h" className="font-display text-lg font-bold tracking-[-0.02em] text-ink">
-              Admin console
-            </h2>
-            <Link href="/admin" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-ink-2 underline-offset-4 hover:text-ink hover:underline">
-              Open <ArrowRight className="size-3.5" aria-hidden />
-            </Link>
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-4">
-            {ownerConsole.map(({ href, label, icon: Icon }, i) => (
-              <Link
-                key={href}
-                href={href}
-                className={cn(
-                  'press flex min-h-14 items-center gap-2.5 rounded-panel border px-3 text-sm font-medium',
-                  i === 0 ? 'border-primary bg-primary text-on-primary hover:bg-primary-hover' : 'border-line bg-paper text-ink hover:bg-tint',
-                )}
-              >
-                <Icon className={cn('size-4 shrink-0', i > 0 && 'text-primary')} strokeWidth={1.7} aria-hidden />
-                <span className="min-w-0 leading-tight">{label}</span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      ) : null}
+      {hero ? <BrandPanel view={view} slides={hero.slides} delayMs={hero.delayMs} lockedTo={customer ? customer.business_name || customer.full_name : null} /> : null}
 
       {browse ? (
         <Suspense fallback={<RecentSkeleton />}>
@@ -402,43 +296,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       {graphics ? <GraphicsCards waiting={waiting.total} /> : null}
 
-      {canCustomers ? (
-        <Suspense fallback={<CustomerBarSkeleton />}>
-          <CustomerBarSection viewer={viewer} catalogueHref={catalogueHref} />
-        </Suspense>
-      ) : null}
-
-      {canCustomers ? (
-        <Suspense fallback={null}>
-          <FollowupsSection viewerId={profile.id} />
-        </Suspense>
-      ) : null}
-
-      {quickTools.length ? (
-        <section aria-labelledby="daily-h" className={cn('flex flex-col gap-3 border-t border-line pt-5', sideOnly(quickTools) && 'lg:hidden')}>
-          <h2 id="daily-h" className="micro text-muted">
-            Quick links
-          </h2>
-          <div className="flex flex-wrap gap-2">
-            {quickTools.map((a) => (
-              <ToolPill key={a.href} action={a} />
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {manageActions.length && !isOwner ? (
-        <section aria-labelledby="manage-h" className={cn('flex flex-col gap-3 border-t border-line pt-5', sideOnly(manageActions) && 'lg:hidden')}>
-          <h2 id="manage-h" className="font-display text-lg font-bold tracking-[-0.02em] text-ink">
-            {manageTitle}
-          </h2>
-          <div className="flex flex-wrap gap-2">
-            {manageActions.map((a) => (
-              <ToolPill key={a.href} action={a} />
-            ))}
-          </div>
-        </section>
-      ) : null}
+      {!browse && !hasToday && !hasActions ? <p className="text-muted">Nothing is switched on for your account yet. Ask your manager.</p> : null}
     </div>
   );
 }

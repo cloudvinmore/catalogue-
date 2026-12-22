@@ -1,6 +1,6 @@
 // Shared (client + server) customer constants and types. No server imports here.
 import { BRAND_VIEW_LABEL, type BrandView } from '@/lib/catalogue-shared';
-import type { GstHealth } from '@/lib/gst/types';
+import { GSTIN_RE, type GstHealth } from '@/lib/gst/types';
 
 export const SEGMENTS = ['B2B_REGISTERED', 'B2B_UNREGISTERED', 'RETAIL', 'ARCHITECT_DESIGNER'] as const;
 export type Segment = (typeof SEGMENTS)[number];
@@ -114,3 +114,13 @@ export type CallerSummary = { openDraft: { id: string; itemCount: number } | nul
 
 /** WhatsApp link for a stored 10-digit Indian mobile (wa.me needs the country code, no +). */
 export const whatsappHref = (mobile: string) => `https://wa.me/91${mobile.replace(/[^0-9]/g, '').slice(-10)}`;
+
+/** What was typed into a customer search: a mobile (+91, spaces and a leading 0 dropped), a GSTIN, or a name. */
+export function readCustomerQuery(query: string): { kind: 'mobile' | 'gstin' | 'name' | 'none'; value: string } {
+  const text = query.trim();
+  const compact = text.replace(/[\s-]/g, '');
+  const digits = compact.replace(/^\+91/, '').replace(/^0/, '');
+  if (/^\d{10}$/.test(digits)) return { kind: 'mobile', value: digits };
+  if (GSTIN_RE.test(compact.toUpperCase())) return { kind: 'gstin', value: compact.toUpperCase() };
+  return text.length >= 2 ? { kind: 'name', value: text.slice(0, 60) } : { kind: 'none', value: '' };
+}

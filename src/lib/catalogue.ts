@@ -678,7 +678,13 @@ export async function searchProducts(
 }
 
 /** `url` is the image, or the video for a video slide (then `posterUrl` is its still frame, or null if the poster went missing). */
-export type HeroSlide = { url: string; kind: 'image' | 'video'; posterUrl: string | null; w: number; h: number; fx: number; fy: number };
+export type HeroSlide = { url: string; kind: 'image' | 'video'; posterUrl: string | null; w: number; h: number; fx: number; fy: number; brand?: BrandView };
+
+/** Which pool a stored banner was uploaded for, read from its file name (`banners/<view>-…`). */
+function bannerBrand(path: string): BrandView | undefined {
+  const name = /^banners\/(westla|wonderwood|both|general)-/.exec(path)?.[1];
+  return name ? (name.toUpperCase() as BrandView) : undefined;
+}
 
 /** Signed URLs for stored slides: images and posters through the shared 5 h cache, videos from hero-videos (6 h). */
 export async function signHeroSlides<T extends { path: string; kind?: 'image' | 'video'; posterPath?: string }>(stored: T[]): Promise<(T & { url: string; posterUrl: string | null })[]> {
@@ -715,7 +721,7 @@ export async function getHeroBannerSlides(view: BrandView): Promise<{ slides: He
     stored = Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [a[i], b[i]]).flat().filter(Boolean).slice(0, MAX_HERO_SLIDES);
   }
   const slides: HeroSlide[] = stored.length
-    ? (await signHeroSlides(stored)).map(({ url, kind, posterUrl, w, h, fx, fy }) => ({ url, kind: kind ?? 'image', posterUrl, w, h, fx, fy }))
+    ? (await signHeroSlides(stored)).map(({ path, url, kind, posterUrl, w, h, fx, fy }) => ({ url, kind: kind ?? 'image', posterUrl, w, h, fx, fy, brand: bannerBrand(path) }))
     : [];
   return { slides, delayMs: normalized.delayMs };
 }

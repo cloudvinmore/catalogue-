@@ -49,22 +49,32 @@ function mapRows(rows: RawRow[]): FollowupRow[] {
 const SELECT_COLS =
   'id, customer_id, due_date, note, status, assigned_to, created_at, completed_at, customer:customers(id, full_name, business_name, mobile_number, whatsapp_number, segment), assignee:profiles!assigned_to(full_name)';
 
+/** Whose follow-ups "today's list" means: null = everyone (owner), else own, plus the direct team for a manager. */
+async function followupAssignees(): Promise<string[] | null> {
+  const [supabase, profile] = await Promise.all([createClient(), getSessionProfile()]);
+  if (!profile || profile.role === 'super_admin') return null;
+  if (profile.role !== 'manager') return [profile.id];
+  const { data: team } = await supabase.from('profiles').select('id').eq('manager_id', profile.id);
+  return [profile.id, ...(team ?? []).map((t) => t.id as string)];
+}
+
+/** How many open follow-ups are due today or overdue (Home and the Customers pill); null when the count could not be read. */
+export async function countDueFollowups(): Promise<number | null> {
+  const [supabase, assignees] = await Promise.all([createClient(), followupAssignees()]);
+  let query = supabase.from('customer_followups').select('id', { count: 'exact', head: true }).eq('status', 'OPEN').lte('due_date', todayIstDate());
+  if (assignees) query = query.in('assigned_to', assignees);
+  const { count, error } = await query;
+  return error ? null : (count ?? 0);
+}
+
 /**
  * Open follow-ups due today or overdue (IST), plus upcoming count.
  * Sales -> own; Managers -> own + direct team; Owner -> all; anyone else -> 0 rows (RLS). A manager may READ every follow-up
- * since 048 (the customer page), so their Home list is cut to their team here.
+ * since 048 (the customer page), so this list is cut to their team here.
  */
 export async function listTodayFollowups(): Promise<{ due: FollowupRow[]; upcomingCount: number }> {
-  const [supabase, profile] = await Promise.all([createClient(), getSessionProfile()]);
+  const [supabase, assignees] = await Promise.all([createClient(), followupAssignees()]);
   const today = todayIstDate();
-  let assignees: string[] | null = null;
-  if (profile && profile.role !== 'super_admin') {
-    assignees = [profile.id];
-    if (profile.role === 'manager') {
-      const { data: team } = await supabase.from('profiles').select('id').eq('manager_id', profile.id);
-      assignees.push(...(team ?? []).map((t) => t.id as string));
-    }
-  }
   let dueQuery = supabase.from('customer_followups').select(SELECT_COLS).eq('status', 'OPEN').lte('due_date', today);
   let laterQuery = supabase.from('customer_followups').select('id', { count: 'exact', head: true }).eq('status', 'OPEN').gt('due_date', today);
   if (assignees) {
@@ -72,7 +82,7 @@ export async function listTodayFollowups(): Promise<{ due: FollowupRow[]; upcomi
     laterQuery = laterQuery.in('assigned_to', assignees);
   }
   const [{ data, error }, { count }] = await Promise.all([
-    dueQuery.order('due_date', { ascending: true }).order('created_at', { ascending: true }).limit(25),
+    dueQuery.order('due_date', { ascending: true }).order('created_at', { ascending: true }).limit(100),
     laterQuery,
   ]);
   if (error) return { due: [], upcomingCount: 0 };

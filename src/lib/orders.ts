@@ -661,6 +661,15 @@ export const ORDER_GROUPS: Record<string, { label: string; statuses: OrderStatus
   cancelled: { label: 'Cancelled', statuses: ['CANCELLED'] },
 };
 
+/** Open drafts in this person's scope (their own unless owner or manager), for Home; null when the count could not be read. */
+export async function countDraftOrders(): Promise<number | null> {
+  const [supabase, scope] = await Promise.all([createClient(), orderScope()]);
+  let query = supabase.from('orders_quotes').select('id', { count: 'exact', head: true }).in('status', ORDER_GROUPS.draft.statuses);
+  if (scope) query = query.eq('created_by', scope);
+  const { count, error } = await query;
+  return error ? null : (count ?? 0);
+}
+
 /** `priceCheck` (people who create orders): flag drafts and quotations whose saved rates are no longer today's. */
 export async function listOrders(f: OrderFilters, priceCheck?: { canViewDp: boolean }): Promise<OrderListRow[]> {
   const [supabase, scope] = await Promise.all([createClient(), orderScope()]);

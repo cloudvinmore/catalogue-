@@ -41,7 +41,7 @@ function isFocusedFormControl(): boolean {
 }
 
 function hasOpenOverlay(): boolean {
-  return document.querySelector('dialog[open], [role="dialog"], [aria-modal="true"], #global-search-panel, [data-idle-warning]') !== null;
+  return document.querySelector('dialog[open], [role="dialog"], [aria-modal="true"], #unified-search-panel, [data-idle-warning]') !== null;
 }
 
 function isPaused(pathname: string): boolean {

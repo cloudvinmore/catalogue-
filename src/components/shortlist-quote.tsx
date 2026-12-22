@@ -9,7 +9,6 @@ import { startQuoteFromShortlist } from '@/app/(internal)/orders/actions';
 import { SegmentBadge } from '@/components/customer-badges';
 import { showFlash } from '@/components/flash';
 import { DialogActions, useFooterSlot } from '@/components/floating-dialog';
-import { readCustomerQuery } from '@/components/phone-order-sheet';
 import { Sheet } from '@/components/sheet';
 import { VisitLockPill } from '@/components/visit-lock';
 import { Button } from '@/components/ui/button';
@@ -17,7 +16,7 @@ import { Alert } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/form';
 import { runSafeAction } from '@/lib/net-action';
 import type { ShortlistItem } from '@/lib/catalogue-shared';
-import { SEGMENT_LABEL, SEGMENTS, SESSION_BRANDS, type CustomerMatch, type Segment, type SessionBrand, type VisitLock } from '@/lib/customer-shared';
+import { SEGMENT_LABEL, SEGMENTS, SESSION_BRANDS, type CustomerMatch, type Segment, type SessionBrand, type VisitLock, readCustomerQuery } from '@/lib/customer-shared';
 import { fetchJson } from '@/lib/net';
 import { cn } from '@/lib/utils';
 

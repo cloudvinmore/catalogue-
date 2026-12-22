@@ -1,18 +1,8 @@
 import 'server-only';
-import { canAccess } from '@/lib/auth/permissions';
 import type { Viewer } from '@/lib/catalogue';
 import { assertPriceFree } from '@/lib/price-guard';
 import { createClient } from '@/lib/supabase/server';
 import type { Brand } from '@/lib/types';
-
-export type IdleDraftPulse = {
-  id: string;
-  customerId: string;
-  customerName: string;
-  whatsappNumber: string | null;
-  daysIdle: number;
-  updatedAt: string;
-};
 
 export type TopProductPulse = {
   id: string;
@@ -27,7 +17,6 @@ export type DailyPulseData = {
   allowed: boolean;
   scope: 'all' | 'team' | 'none';
   visitsToday: { total: number; showroom: number; phone: number; expo: number; field: number };
-  idleDrafts: IdleDraftPulse[];
   topProducts: TopProductPulse[];
 };
 
@@ -37,13 +26,12 @@ export type DailyPulseData = {
  *   - Owner: all company activity
  *   - Managers: self + direct reports only
  *   - no money figure is passed on: the PI conversion numbers the RPC still returns are dropped (028 retired PIs)
- *   - idleDrafts are cleared unless caller holds create_orders
+ *   - the idle drafts the RPC also returns are not passed on (Home counts drafts itself)
  */
 export async function getDailyPulse(viewer: Viewer): Promise<DailyPulseData | null> {
   const { profile } = viewer;
   if (profile.role !== 'super_admin' && profile.role !== 'manager') return null;
 
-  const canOrders = profile.role === 'super_admin' || canAccess(profile, 'create_orders');
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('get_daily_pulse');
   if (error || !data || typeof data !== 'object') return null;
@@ -51,7 +39,6 @@ export async function getDailyPulse(viewer: Viewer): Promise<DailyPulseData | nu
   const raw = data as Partial<DailyPulseData>;
   if (!raw.allowed) return null;
 
-  const idleDrafts = canOrders && Array.isArray(raw.idleDrafts) ? raw.idleDrafts : [];
   const topProducts = Array.isArray(raw.topProducts) ? raw.topProducts : [];
   assertPriceFree(topProducts, 'pulse-top-products');
 
@@ -65,7 +52,6 @@ export async function getDailyPulse(viewer: Viewer): Promise<DailyPulseData | nu
       expo: Number(raw.visitsToday?.expo ?? 0),
       field: Number(raw.visitsToday?.field ?? 0),
     },
-    idleDrafts,
     topProducts,
   };
 }

@@ -15,7 +15,7 @@ import { whatsappLink } from '@/lib/money';
 import { cn } from '@/lib/utils';
 
 /**
- * Home card showing open follow-ups due today or overdue for `manage_customers` users, with 1-tap Call, WhatsApp, and Done.
+ * The Customers "Follow-ups" filter: open follow-ups due today or overdue for `manage_customers` users, with 1-tap Call, WhatsApp, and Done.
  */
 export function TodayFollowupsCard({
   initialItems,
@@ -55,11 +55,11 @@ export function TodayFollowupsCard({
   }
 
   return (
-    <section aria-labelledby="followups-home-h" className="rounded-card border border-line bg-surface p-4 sm:p-5">
+    <section aria-labelledby="followups-h" className="rounded-card border border-line bg-surface p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <CalendarCheck2 className="size-[18px] shrink-0 text-primary" strokeWidth={1.8} aria-hidden />
-          <h2 id="followups-home-h" className="font-display text-lg font-bold tracking-[-0.02em] text-ink">
+          <h2 id="followups-h" className="font-display text-lg font-bold tracking-[-0.02em] text-ink">
             Today&apos;s follow-ups
           </h2>
           {items.length > 0 ? <CountBadge n={items.length} className="h-6 min-w-6 px-2 text-xs" /> : null}
@@ -87,7 +87,7 @@ export function TodayFollowupsCard({
               <li key={item.id} className="flex flex-col justify-between gap-3 py-3 first:pt-3 last:pb-0 sm:flex-row sm:items-center">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Link href={`/customers/${item.customerId}`} className="truncate text-sm font-semibold text-ink hover:text-primary hover:underline">
+                    <Link href={`/customers/${item.customerId}`} className="hit-44 min-w-0 truncate text-sm font-semibold text-ink hover:text-primary hover:underline">
                       {label}
                     </Link>
                     <SegmentBadge segment={item.segment} short />
@@ -110,7 +110,7 @@ export function TodayFollowupsCard({
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                   <a
                     href={`tel:+91${item.mobileNumber}`}
-                    className="press-sm inline-flex h-10 items-center gap-1.5 rounded-full border border-line bg-paper px-3 text-xs font-semibold text-ink transition-colors hover:border-line-strong hover:bg-tint"
+                    className="press-sm inline-flex h-11 items-center gap-1.5 rounded-full border border-line bg-paper px-3 text-xs font-semibold text-ink transition-colors hover:border-line-strong hover:bg-tint"
                   >
                     <Phone className="size-3.5" aria-hidden /> Call
                   </a>
@@ -118,13 +118,14 @@ export function TodayFollowupsCard({
                     href={whatsappLink(wa, msg)}
                     target="_blank"
                     rel="noreferrer"
-                    className="press-sm inline-flex h-10 items-center gap-1.5 rounded-full border border-line bg-paper px-3 text-xs font-semibold text-ink transition-colors hover:border-primary hover:bg-tint"
+                    className="press-sm inline-flex h-11 items-center gap-1.5 rounded-full border border-line bg-paper px-3 text-xs font-semibold text-ink transition-colors hover:border-primary hover:bg-tint"
                   >
                     <MessageCircle className="size-3.5" aria-hidden /> WhatsApp
                   </a>
                   <Button
                     type="button"
                     size="sm"
+                    className="hit-44"
                     variant="outline"
                     disabled={pending && busyId === item.id}
                     onClick={() => markDone(item)}

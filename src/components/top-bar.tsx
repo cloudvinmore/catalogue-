@@ -3,11 +3,11 @@ import Link from '@/components/app-link';
 import { AccountLink } from '@/components/account-link';
 import { AlertsBell } from '@/components/alerts-bell';
 import { ShortlistCount } from '@/components/shortlist';
-import { GlobalSearch } from '@/components/global-search';
+import { UnifiedSearch } from '@/components/unified-search';
 import { PresentationControls } from '@/components/presentation-controls';
 import { ConnectionBadge } from '@/components/connection-badge';
 import { canAccess } from '@/lib/auth/permissions';
-import { canOpen } from '@/lib/nav';
+import { canOpen, searchRights } from '@/lib/nav';
 import { alertScope } from '@/lib/notifications/scope';
 import { TopBarMark } from '@/components/top-bar-mark';
 import type { CategoryChip, PriceMode } from '@/lib/catalogue-shared';
@@ -16,7 +16,7 @@ import type { SessionProfile } from '@/lib/types';
 
 /**
  * 56px glass header (photos scrolling beneath soften into colour), the same on every screen size: the brand mark on the left; on the
- * right only Search (left out on screens with their own, see GlobalSearch), the shortlist count while there is one, the Bell
+ * right only Search (left out on screens with their own, see UnifiedSearch), the shortlist count while there is one, the Bell
  * (alerts and whatever is waiting) and the round portrait, a link to Settings. Every other destination is on the dock or in the
  * Settings "Workspace" list; Present and the slideshow open from the catalogue. The brand mark alone carries the VESLA /
  * Wonderwud identity. When a customer visit is active, the slim customer strip sits below.
@@ -56,7 +56,7 @@ export function TopBar({
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <ConnectionBadge />
-          {profile.permissions.view_catalogue ? <GlobalSearch categories={categories} /> : null}
+          {profile.permissions.view_catalogue ? <UnifiedSearch categories={categories} customers={searchRights(profile)} /> : null}
           <ShortlistCount />
           <AlertsBell userId={profile.id} alerts={alertScope(profile).length > 0} note="Your phone tells you the moment something needs you." />
           {/* The portrait opens Settings (/account): Digital ID card, Sign out, Workspace pages. Present mode never renders this bar. */}

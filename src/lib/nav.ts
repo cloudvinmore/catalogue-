@@ -177,6 +177,12 @@ export function isActive(item: NavItem, pathname: string): boolean {
   return (item.prefixes ?? [item.href]).some((p) => pathname === p || pathname.startsWith(p.endsWith('/') ? p : `${p}/`));
 }
 
+/** The Customers half of the unified search: null (products only) without manage_customers. Present mode never asks for it. */
+export function searchRights(profile: SessionProfile): { canOpenOrders: boolean; canCreateOrders: boolean } | null {
+  if (!canAccess(profile, 'manage_customers') || !canOpen(profile, '/customers')) return null;
+  return { canOpenOrders: canOpen(profile, '/orders'), canCreateOrders: canAccess(profile, 'create_orders') };
+}
+
 /**
  * What each destination needs. Mirrors the page guards exactly (requirePermission / requireRole in each page, and ROLE_GATES in
  * src/middleware.ts): change them together. Used to decide whether an in-page link is shown at all, never as the security check.

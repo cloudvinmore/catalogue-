@@ -25,11 +25,3 @@ export function PulseSkeleton() {
     </LoadingRegion>
   );
 }
-
-export function CustomerBarSkeleton() {
-  return (
-    <LoadingRegion label="Loading customer">
-      <Skeleton className="h-28 w-full rounded-card" />
-    </LoadingRegion>
-  );
-}

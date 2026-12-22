@@ -3,7 +3,7 @@
 Approved by the owner on 2026-12-22. One batch per session, in order. Tick a batch here when it lands.
 
 - [x] Batch 1: top bar, Bell, Settings workspace
-- [ ] Batch 2: one search, new Home
+- [x] Batch 2: one search, new Home
 - [ ] Batch 3: product page, staff and dealer
 - [ ] Batch 4: words, specs, logo
 - [ ] Batch 5: remaining clean-up

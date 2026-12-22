@@ -22,13 +22,15 @@ import { readSearch } from '@/lib/search-cookie';
 import { cn, safeNextPath } from '@/lib/utils';
 import { searchCustomers } from './actions';
 import { CustomerRow } from './customer-row';
+import { TodayFollowupsCard } from './today-followups';
+import { countDueFollowups, listTodayFollowups } from '@/lib/followups';
 
 export const metadata: Metadata = { title: 'Customers' };
 
 const PAGE = 40;
 const MAX_ROWS = 400;
 type Search = { s?: string; segment?: string; date?: string; from?: string; to?: string; show?: string; find?: string; next?: string; incomplete?: string };
-type View = 'today' | 'week' | 'all' | 'incomplete' | 'range';
+type View = 'followups' | 'today' | 'week' | 'all' | 'incomplete' | 'range';
 type Days = { from: string; to: string };
 
 const isDate = (v: string | undefined): v is string => Boolean(v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)));
@@ -44,6 +46,7 @@ function askedDays(sp: Search): Days {
  * From and To both set to today is Today again (the inputs arrive filled in, so Show can be pressed unchanged).
  */
 function viewOf(sp: Search, searching: boolean, today: string): View {
+  if (sp.date === 'followups' && !searching) return 'followups'; // a search looks across customers
   if (sp.incomplete === '1') return 'incomplete';
   if (sp.date === 'today' || sp.date === 'week' || sp.date === 'all') return sp.date;
   const { from, to } = askedDays(sp);
@@ -83,10 +86,14 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const incomplete = view === 'incomplete';
   const filters = { q, segment: sp.segment };
 
-  const [{ rows, hasMore }, todayCount, activeDetail] = await Promise.all([
-    listCustomerRows({ ...filters, ...visitWindow(days), incomplete, limit }),
+  const followingUp = view === 'followups';
+
+  const [{ rows, hasMore }, todayCount, activeDetail, dueCount, followups] = await Promise.all([
+    followingUp ? { rows: [], hasMore: false } : listCustomerRows({ ...filters, ...visitWindow(days), incomplete, limit }),
     countCustomers({ ...filters, ...visitWindow({ from: today, to: today }) }),
     activeCustomer ? getCustomerDetail(activeCustomer.customerId) : Promise.resolve(null),
+    countDueFollowups(),
+    followingUp ? listTodayFollowups() : null,
   ]);
 
   const href = (patch: Partial<Search>) => {
@@ -109,6 +116,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const elsewhere = lookedUp && !lookedUp.own ? lookedUp : null;
   const inSession = activeCustomer ? { id: activeCustomer.customerId, name: activeCustomer.business_name || activeCustomer.full_name } : null;
   const pills: { id: View; label: string; href: string }[] = [
+    { id: 'followups', label: dueCount === null ? 'Follow-ups' : `Follow-ups (${dueCount})`, href: viewHref({ date: 'followups', segment: undefined, s: undefined }) },
     { id: 'today', label: `Today (${todayCount})`, href: viewHref({ date: 'today' }) },
     { id: 'week', label: 'This week', href: viewHref({ date: 'week' }) },
     { id: 'all', label: 'All', href: viewHref({ date: 'all' }) },
@@ -127,6 +135,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         </Link>
       </div>
 
+      {followingUp ? null : (
       <section aria-label="Visit dates" className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 rounded-panel border border-line bg-surface p-4 sm:p-5">
         <div className="min-w-0">
           <p className="micro text-muted">{view === 'week' ? 'This week' : view === 'range' ? 'Showing' : view === 'all' ? (q ? 'Search results' : 'Showing') : view === 'incomplete' ? 'Showing' : 'Today'}</p>
@@ -161,6 +170,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           ) : null}
         </form>
       </section>
+      )}
 
       {activeCustomer ? (
         <section aria-label="Currently attending" className="rounded-card border border-primary/35 bg-surface p-5 sm:p-6">
@@ -293,7 +303,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       ) : null}
 
       <div className="flex flex-col gap-2.5">
-        <div className="flex flex-wrap gap-1.5 sm:gap-2" role="group" aria-label="Last visit">
+        <div className="flex flex-wrap gap-1.5 sm:gap-2" role="group" aria-label="Customer list">
           {pills.map((p) => (
             <Link key={p.id} href={p.href} aria-current={view === p.id ? 'true' : undefined} className={cn(chip, view === p.id ? chipOn : chipOff)}>
               {p.label}
@@ -301,7 +311,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           ))}
         </div>
 
-        {rows.length || sp.segment ? (
+        {!followingUp && (rows.length || sp.segment) ? (
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 no-scrollbar md:mx-0 md:flex-wrap md:overflow-visible md:px-0" role="group" aria-label="Customer type">
             <Link href={href({ segment: undefined })} aria-current={!sp.segment ? 'true' : undefined} className={cn(chip, !sp.segment ? chipOn : chipOff)}>
               All types
@@ -315,7 +325,9 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         ) : null}
       </div>
 
-      {rows.length === 0 && elsewhere ? null : rows.length === 0 ? (
+      {followups ? (
+        <TodayFollowupsCard initialItems={followups.due} upcomingCount={followups.upcomingCount} viewerId={profile.id} />
+      ) : rows.length === 0 && elsewhere ? null : rows.length === 0 ? (
         q && exactMobile ? (
           <EmptyState
             icon={<SearchX />}

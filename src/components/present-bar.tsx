@@ -1,5 +1,5 @@
 import { ExitPresent, PresentExpiryGuard } from '@/components/exit-present';
-import { GlobalSearch } from '@/components/global-search';
+import { UnifiedSearch } from '@/components/unified-search';
 import { BrandMark } from '@/components/top-bar-mark';
 import { themeForView, type BrandView, type CategoryChip } from '@/lib/catalogue-shared';
 import type { PresentPrices } from '@/lib/present-shared';
@@ -31,7 +31,7 @@ export function PresentBar({ brand, prices, categories, expiresAt }: { brand: Br
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-          <GlobalSearch categories={categories} present />
+          <UnifiedSearch categories={categories} present />
           <ExitPresent />
         </div>
       </div>
