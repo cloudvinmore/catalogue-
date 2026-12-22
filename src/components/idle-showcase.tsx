@@ -4,10 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, m } from 'motion/react';
 import { loadShowcase } from '@/app/kiosk/actions';
+import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
 import { flushDrafts } from '@/components/draft-keeper';
 import { EASE_ARCH } from '@/components/motion/presets';
+import { ProductPhoto } from '@/components/product-photo';
 import { brandDot } from '@/components/ui/badge';
 import { BRAND_DISPLAY, themeForView, type BrandView } from '@/lib/catalogue-shared';
+import { useSlideLevelling } from '@/lib/images/use-slide-levelling';
 import {
   AUTO_KIOSK_CHANGE_EVENT,
   AUTO_KIOSK_MS,
@@ -17,13 +20,11 @@ import {
   type ShowcaseSlide,
 } from '@/lib/kiosk-shared';
 import { cn } from '@/lib/utils';
-import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
 
 /*
- * The 5-minute idle showcase. An overlay on the screen that went quiet, not a page of its own: nothing is navigated, so the
- * screen underneath, its forms and Present mode's cookie and lock stay exactly as they were, and a tap just lifts the overlay.
- * Which products it shows is decided on the server from the session (loadShowcase), never sent from here. Price-free for everyone.
- * The 30-minute security clock (IdleLock) is separate: a tap on this overlay does not reset it (data-showcase).
+ * The 5-minute idle showcase. An overlay on the screen that went quiet, not a page of its own:
+ * uses the exact same edge-to-edge frameless stage as `/kiosk`, with no slideshow filters applied
+ * (newest products of the current catalogue only). Price-free for everyone.
  */
 
 const EXEMPT_PREFIXES = ['/kiosk', '/login', '/owner/login', '/change-password', '/scan', '/admin', '/team', '/account', '/pending'] as const;
@@ -48,7 +49,7 @@ function isPaused(pathname: string): boolean {
   return isExemptPath(pathname) || document.visibilityState !== 'visible' || !navigator.onLine || isFocusedFormControl() || hasOpenOverlay();
 }
 
-/** Resolves true once the picture is downloaded and decoded (so a swap never flashes), false on an error or a slow link. */
+/** Resolves true once the picture is downloaded and decoded, false on an error or slow link. */
 function preload(url: string, timeoutMs = 5000): Promise<boolean> {
   return new Promise((resolve) => {
     const img = new window.Image();
@@ -69,7 +70,7 @@ function preload(url: string, timeoutMs = 5000): Promise<boolean> {
   });
 }
 
-/** Watches for 5 minutes without a touch, then opens the showcase over the current screen. Mounted only for people with view_catalogue. */
+/** Watches for 5 minutes without a touch, then opens the showcase over the current screen. */
 export function IdleShowcase() {
   const pathname = usePathname();
   const [payload, setPayload] = useState<ShowcasePayload | null>(null);
@@ -78,7 +79,7 @@ export function IdleShowcase() {
   const enabledRef = useRef(true);
   const idleMsRef = useRef(0);
   const lastTickRef = useRef(0);
-  const busyRef = useRef(false); // loading or open
+  const busyRef = useRef(false);
 
   useEffect(() => {
     pathRef.current = pathname;
@@ -95,14 +96,12 @@ export function IdleShowcase() {
 
   const open = useCallback(async () => {
     busyRef.current = true;
-    flushDrafts(); // forms write their latest values first, as the 30-minute lock does
+    flushDrafts();
     try {
       const res = await loadShowcase();
       if (!res.ok) throw new Error(res.error);
-      // Wait for the first picture so the overlay opens on a finished frame, never a blank one.
       const first = res.data.slides[0];
       if (first) await preload(first.url, 2500);
-      // Someone touched the screen while it loaded: stay where they are.
       if (idleMsRef.current < AUTO_KIOSK_MS - 1) throw new Error('active');
       setPayload(res.data);
     } catch {
@@ -161,9 +160,17 @@ export function IdleShowcase() {
 
 function ShowcaseOverlay({ payload, onWake }: { payload: ShowcasePayload; onWake: () => void }) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const [still, setStill] = useState(false);
   const theme = themeForView(payload.view);
 
-  // Take focus so a key press wakes the screen instead of reaching the page underneath, and hand it back afterwards.
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setStill(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
   useEffect(() => {
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     rootRef.current?.focus({ preventScroll: true });
@@ -182,7 +189,6 @@ function ShowcaseOverlay({ payload, onWake }: { payload: ShowcasePayload; onWake
     };
   }, [onWake]);
 
-  // Keep the screen awake while it plays (tablets and TVs).
   useEffect(() => {
     let sentinel: WakeLockSentinel | null = null;
     let gone = false;
@@ -214,25 +220,28 @@ function ShowcaseOverlay({ payload, onWake }: { payload: ShowcasePayload; onWake
       data-showcase
       data-cursor="explore"
       data-brand-theme={theme}
-      // click, not pointerdown: the touch that wakes the screen must not land on the page that appears under it.
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
         onWake();
       }}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1, transition: { duration: 0.6, ease: EASE_ARCH } }}
-      exit={{ opacity: 0, pointerEvents: 'none', transition: { duration: 0.28, ease: EASE_ARCH } }}
-      className="fixed inset-0 z-[55] cursor-pointer touch-none overflow-hidden bg-paper text-ink outline-none select-none overscroll-none"
+      initial={{ opacity: still ? 1 : 0 }}
+      animate={{ opacity: 1, transition: { duration: still ? 0 : 0.5, ease: EASE_ARCH } }}
+      exit={{ opacity: 0, pointerEvents: 'none', transition: { duration: still ? 0 : 0.25, ease: EASE_ARCH } }}
+      className="fixed inset-0 z-[55] cursor-pointer touch-none overflow-hidden overscroll-none bg-paper text-ink outline-none select-none"
     >
-      {payload.slides.length ? <Stage slides={payload.slides} view={payload.view} /> : <Ambient view={payload.view} />}
+      {payload.slides.length ? (
+        <Stage slides={payload.slides} view={payload.view} still={still} />
+      ) : (
+        <Ambient view={payload.view} />
+      )}
     </m.div>
   );
 }
 
 /* ---------------------------------------------------------------- product stage */
 
-function Stage({ slides, view }: { slides: ShowcaseSlide[]; view: BrandView }) {
+function Stage({ slides, view, still }: { slides: ShowcaseSlide[]; view: BrandView; still: boolean }) {
   const [index, setIndex] = useState(0);
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
   const slideStartRef = useRef(Date.now());
@@ -241,9 +250,7 @@ function Stage({ slides, view }: { slides: ShowcaseSlide[]; view: BrandView }) {
   const total = live.length;
   const slide = total ? live[index % total] : undefined;
   const next = total > 1 ? live[(index + 1) % total] : undefined;
-  const pos = total ? index % total : 0;
 
-  // Warm the next two pictures while this one plays.
   useEffect(() => {
     for (const offset of [1, 2]) {
       const s = live[(index + offset) % total];
@@ -251,7 +258,6 @@ function Stage({ slides, view }: { slides: ShowcaseSlide[]; view: BrandView }) {
     }
   }, [index, live, total]);
 
-  // The loop: 0 → 1 → … → n-1 → 0. It only swaps once the next picture is decoded; a picture that will not load is dropped.
   useEffect(() => {
     if (!next) return;
     let cancelled = false;
@@ -276,16 +282,17 @@ function Stage({ slides, view }: { slides: ShowcaseSlide[]; view: BrandView }) {
 
   return (
     <>
-      <AnimatePresence mode="sync">
+      <AnimatePresence initial={false} mode="sync">
         <SlideLayer
-          key={slide.key}
+          key={`${slide.key}-${index}`}
           slide={slide}
+          still={still}
           onBroken={() => setFailed((f) => new Set(f).add(slide.key))}
         />
       </AnimatePresence>
 
       {total > 1 ? (
-        <div className="absolute inset-x-0 top-0 z-10 h-0.5 bg-ink/10" aria-hidden>
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-[3px] bg-ink/10" aria-hidden>
           <span
             key={`${slide.key}-${index}`}
             className="showcase-progress block size-full bg-primary"
@@ -294,15 +301,11 @@ function Stage({ slides, view }: { slides: ShowcaseSlide[]; view: BrandView }) {
         </div>
       ) : null}
 
-      <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between px-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-8 lg:px-12">
-        <span translate="no" className="glass inline-flex h-9 items-center rounded-full border border-line/70 px-4 font-wordmark text-[13px] text-ink shadow-sheen">
+      {/* Minimal floating wordmark only (zero "01 / 12" counter) */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center px-4 pt-[max(0.875rem,env(safe-area-inset-top))] sm:px-8 sm:pt-5 lg:px-10">
+        <span translate="no" className="glass inline-flex h-9 items-center rounded-full border border-line/70 px-3.5 font-wordmark text-[12px] text-ink shadow-sheen sm:text-[13px]">
           INDFURN
         </span>
-        {total > 1 ? (
-          <span className="glass inline-flex h-9 items-center rounded-full border border-line/70 px-3.5 text-xs font-semibold tracking-[0.12em] text-ink tabular-nums shadow-sheen">
-            {String(pos + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
-          </span>
-        ) : null}
       </div>
 
       <TapPill>Tap anywhere to explore</TapPill>
@@ -312,7 +315,7 @@ function Stage({ slides, view }: { slides: ShowcaseSlide[]; view: BrandView }) {
 
 function TapPill({ children }: { children: string }) {
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-10 flex justify-center px-4">
+    <div className="pointer-events-none absolute inset-x-0 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-20 flex justify-center px-4">
       <span className="glass inline-flex h-11 items-center rounded-full border border-line/70 px-5 text-sm font-medium text-ink shadow-float">
         {children}
       </span>
@@ -320,95 +323,118 @@ function TapPill({ children }: { children: string }) {
   );
 }
 
-function SlideLayer({ slide, onBroken }: { slide: ShowcaseSlide; onBroken: () => void }) {
-  return (
-    <m.div
-      className="absolute inset-0"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1, transition: { duration: 0.9, ease: EASE_ARCH } }}
-      exit={{ opacity: 0, transition: { duration: 0.9, ease: EASE_ARCH } }}
-    >
-      {/* The photo again, soft and large: the room it stands in. A wash of the palette keeps it light and the text readable. */}
-      <img src={slide.url} alt="" aria-hidden width={1200} height={1200} draggable={false} className="absolute inset-0 size-full scale-125 object-cover blur-2xl saturate-[1.15]" />
-      <div className="absolute inset-0 bg-paper/65" aria-hidden />
+function SlideLayer({
+  slide,
+  still,
+  onBroken,
+}: {
+  slide: ShowcaseSlide;
+  still: boolean;
+  onBroken: () => void;
+}) {
+  const { transform: levellingTransform, inspectImage } = useSlideLevelling(slide.url);
 
-      <div
-        className={cn(
-          'relative grid size-full grid-rows-[minmax(0,1fr)_auto] gap-4 px-4 pt-[calc(env(safe-area-inset-top)+4rem)] pb-[calc(env(safe-area-inset-bottom)+4.75rem)] sm:px-8 lg:px-12',
-          'landscape:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] landscape:grid-rows-1 landscape:items-center landscape:gap-8',
-          'short:pt-14 short:pb-[calc(env(safe-area-inset-bottom)+4rem)]',
-        )}
-      >
-        <div className="min-h-0 min-w-0 landscape:h-full">
-          <img
+  return (
+    <m.figure
+      initial={{ opacity: still ? 1 : 0 }}
+      animate={{ opacity: 1, transition: { duration: still ? 0 : 0.65, ease: EASE_ARCH } }}
+      exit={{ opacity: 0, transition: { duration: still ? 0 : 0.65, ease: EASE_ARCH } }}
+      className={cn(
+        'absolute inset-0 grid grid-cols-1 grid-rows-[minmax(0,50fr)_minmax(0,50fr)] bg-paper',
+        'landscape:grid-cols-[minmax(0,62%)_minmax(0,38%)] landscape:grid-rows-1',
+        'xl:grid-cols-[minmax(0,62%)_minmax(0,38%)] xl:grid-rows-1',
+      )}
+    >
+      {/* Edge-to-edge frameless photo (identical to /kiosk) */}
+      <div className="relative min-h-0 min-w-0 overflow-hidden bg-tint/35">
+        <div
+          style={!still ? { ['--dwell' as string]: `${SHOWCASE_DWELL_MS}ms` } : undefined}
+          className="showcase-drift size-full will-change-transform"
+        >
+          <ProductPhoto
             src={slide.url}
             alt={slide.name}
-            width={1200}
-            height={1200}
-            draggable={false}
+            loading="eager"
             decoding="async"
             fetchPriority="high"
+            draggable={false}
+            imgStyle={levellingTransform !== 'none' ? { transform: levellingTransform } : undefined}
+            onImageReady={inspectImage}
             onError={onBroken}
-            style={{ ['--dwell' as string]: `${SHOWCASE_DWELL_MS + 1800}ms` }}
-            className="showcase-drift size-full object-contain will-change-transform"
+            className="size-full"
           />
         </div>
+      </div>
 
-        <m.aside
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0, transition: { duration: 0.75, delay: 0.35, ease: EASE_ARCH } }}
-          className="glass mx-auto flex w-full max-w-xl flex-col gap-3 rounded-panel border border-line/70 p-5 shadow-float sm:gap-4 sm:p-7 landscape:mx-0 landscape:max-w-[30rem]"
-        >
+      {/* Unboxed editorial info column, vertically centred cleanly even with zero specs */}
+      <figcaption
+        className={cn(
+          'flex min-h-0 flex-col overflow-hidden px-5 pt-5 pb-[max(4.5rem,calc(env(safe-area-inset-bottom)+4rem))] sm:px-8 sm:pt-7',
+          slide.highlights.length > 0 ? 'justify-start landscape:justify-center' : 'justify-center',
+          'landscape:px-8 landscape:py-12 landscape:pb-24 lg:landscape:px-12 xl:px-16 2xl:px-20',
+          'short:px-6 short:py-4 short:pb-16',
+        )}
+      >
+        <div className="flex max-w-xl flex-col gap-2.5 sm:gap-4 landscape:gap-5 2xl:gap-6">
           <BrandLine slide={slide} />
 
-          <h2 className="font-display line-clamp-3 text-[clamp(1.75rem,3.4vw,3.1rem)] leading-[1.03] font-semibold tracking-[-0.02em] text-balance text-ink">
+          <h2 className="font-display line-clamp-3 text-[clamp(1.85rem,4.5vw,4.25rem)] leading-[1.04] font-medium tracking-[-0.02em] text-balance text-ink">
             {slide.name}
           </h2>
 
-          {slide.description ? (
-            <p className="line-clamp-3 text-[15px] leading-relaxed text-pretty text-ink-2 short:hidden">{slide.description}</p>
+          {slide.colours.length > 0 ? (
+            <ul aria-label="Colours" className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              {slide.colours.slice(0, 6).map((c) => (
+                <li key={c.name} className="inline-flex items-center gap-2 text-xs font-medium text-ink-2 sm:text-sm">
+                  <span
+                    className="size-3.5 shrink-0 rounded-full ring-1 ring-ink/20 sm:size-4"
+                    style={{ backgroundColor: c.hex ?? 'var(--tint)' }}
+                    aria-hidden
+                  />
+                  <span className="max-w-[11rem] truncate">{c.name}</span>
+                </li>
+              ))}
+              {slide.colours.length > 6 ? (
+                <li className="text-xs font-medium text-muted tabular-nums sm:text-sm">
+                  +{slide.colours.length - 6} more
+                </li>
+              ) : null}
+            </ul>
           ) : null}
 
-          {slide.highlights.length ? (
-            <dl className="grid divide-y divide-line/70 border-y border-line/70">
-              {slide.highlights.slice(0, 4).map((spec, i) => (
-                <div key={spec.label} className={cn('flex items-baseline justify-between gap-4 py-2', i >= 3 && 'short:hidden', i >= 2 && 'max-sm:portrait:hidden')}>
-                  <dt className="shrink-0 text-xs text-ink-2">{spec.label}</dt>
-                  <dd className="line-clamp-2 text-right text-[13px] font-semibold text-ink">{spec.value}</dd>
+          {slide.highlights.length > 0 ? (
+            <dl className="mt-1 grid divide-y divide-line border-y border-line short:hidden">
+              {slide.highlights.slice(0, 4).map((spec, idx) => (
+                <div
+                  key={spec.label}
+                  className={cn(
+                    'flex items-baseline justify-between gap-4 py-2 sm:py-2.5',
+                    idx >= 2 && 'max-sm:portrait:hidden',
+                  )}
+                >
+                  <dt className="shrink-0 text-xs text-muted sm:text-[13px]">{spec.label}</dt>
+                  <dd className="line-clamp-2 text-right text-xs font-semibold text-ink sm:text-sm">
+                    {spec.value}
+                  </dd>
                 </div>
               ))}
             </dl>
           ) : null}
-
-          {slide.colours.length ? (
-            <ul aria-label="Colours" className="flex flex-wrap gap-x-4 gap-y-2 short:hidden">
-              {slide.colours.slice(0, 5).map((c) => (
-                <li key={c.name} className="inline-flex items-center gap-2 text-xs font-medium text-ink-2">
-                  <span className="size-4 shrink-0 rounded-full ring-1 ring-ink/20" style={{ background: c.hex ?? 'var(--tint)' }} aria-hidden />
-                  <span className="max-w-[10rem] truncate">{c.name}</span>
-                </li>
-              ))}
-              {slide.colours.length > 5 ? <li className="text-xs font-medium text-ink-2 tabular-nums">+{slide.colours.length - 5} more</li> : null}
-            </ul>
-          ) : null}
-        </m.aside>
-      </div>
-    </m.div>
+        </div>
+      </figcaption>
+    </m.figure>
   );
 }
 
-/** VESLA and Wonderwud in their official wordmarks (ink on the light card); General in the serif (DESIGN.md). */
+/** VESLA and Wonderwud in their official wordmarks; General in the display serif. */
 function BrandMark({ brand, className, large = false }: { brand: ShowcaseSlide['brand']; className?: string; large?: boolean }) {
   const name = BRAND_DISPLAY[brand].name;
   if (hasWordmark(brand)) {
-    const h = brand === 'WESTLA' ? (large ? '[--wm-h:26px] sm:[--wm-h:32px]' : '[--wm-h:13px]') : large ? '[--wm-h:34px] sm:[--wm-h:42px]' : '[--wm-h:17px]';
+    const h = brand === 'WESTLA' ? (large ? '[--wm-h:26px] sm:[--wm-h:32px]' : '[--wm-h:12px] xl:[--wm-h:14px]') : large ? '[--wm-h:34px] sm:[--wm-h:42px]' : '[--wm-h:15px] xl:[--wm-h:17px]';
     return <BrandWordmark brand={brand} align={large ? 'center' : 'left'} className={cn('text-ink', h)} />;
   }
   return (
-    <span
-      translate="no"
-      className={cn('font-display text-lg font-medium text-ink', className)}
-    >
+    <span translate="no" className={cn('font-display text-lg font-medium text-ink', className)}>
       {name}
     </span>
   );
@@ -422,7 +448,7 @@ function BrandLine({ slide }: { slide: ShowcaseSlide }) {
       {slide.category ? (
         <>
           <span className="h-3.5 w-px bg-line-strong" aria-hidden />
-          <span className="text-sm text-ink-2">{slide.category}</span>
+          <span className="text-sm font-medium text-ink-2">{slide.category}</span>
         </>
       ) : null}
     </p>
@@ -431,19 +457,12 @@ function BrandLine({ slide }: { slide: ShowcaseSlide }) {
 
 /* ---------------------------------------------------------------- brand ambient screen */
 
-/** A pool with no complete product: the brand's own calm screen. Never another brand's product, never a half-finished card. */
 function Ambient({ view }: { view: BrandView }) {
   const brand = view === 'WESTLA' ? 'WESTLA' : view === 'WONDERWOOD' ? 'WONDERWOOD' : view === 'GENERAL' ? 'GENERAL' : null;
   const tagline = brand ? BRAND_DISPLAY[brand].tagline : null;
   return (
-    <div
-      className="absolute inset-0 flex items-center justify-center px-6"
-      style={{
-        backgroundImage:
-          'radial-gradient(110% 70% at 88% -8%, color-mix(in srgb, var(--primary) 9%, transparent), transparent 60%), radial-gradient(85% 55% at 10% 105%, color-mix(in srgb, var(--gold) 12%, transparent), transparent 64%)',
-      }}
-    >
-      <div className="showcase-float glass flex w-full max-w-md flex-col items-center gap-5 rounded-panel border border-line/70 px-8 py-12 text-center shadow-float sm:max-w-lg sm:px-12 sm:py-16">
+    <div className="absolute inset-0 flex items-center justify-center bg-paper px-6">
+      <div className="flex w-full max-w-md flex-col items-center gap-5 px-8 py-12 text-center sm:max-w-lg">
         {brand ? (
           <BrandMark brand={brand} large className={brand === 'WESTLA' ? 'text-xl sm:text-2xl' : 'text-4xl sm:text-5xl'} />
         ) : (
@@ -452,7 +471,9 @@ function Ambient({ view }: { view: BrandView }) {
           </span>
         )}
         {tagline ? <p className="font-display text-lg text-ink-2 italic sm:text-xl">{tagline}</p> : null}
-        <span className="mt-1 inline-flex h-11 items-center rounded-full border border-line/70 bg-surface/70 px-5 text-sm font-medium text-ink">Tap anywhere to explore</span>
+        <span className="mt-1 inline-flex h-11 items-center rounded-full border border-line bg-surface px-5 text-sm font-medium text-ink shadow-contact">
+          Tap anywhere to explore
+        </span>
       </div>
     </div>
   );

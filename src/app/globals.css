@@ -886,21 +886,20 @@ html,
 
 @keyframes kiosk-ken-burns {
   from {
-    transform: scale(1.06);
+    transform: scale(1);
   }
   to {
-    transform: scale(1);
+    transform: scale(1.03);
   }
 }
 
-/* Idle showcase: a slow push-in on the photo (transform only, runs once per slide for the slide's length), a one-off progress
-   line, and a gentle float on the ambient glass card. --dwell is set inline. */
+/* Idle showcase: one calm slow push-in (100% to 103%, transform only, off under reduced motion) and hairline progress line. --dwell is set inline. */
 @keyframes showcase-drift {
   from {
-    transform: scale(1) translate3d(0, 0, 0);
+    transform: scale(1);
   }
   to {
-    transform: scale(1.055) translate3d(-0.6%, -0.5%, 0);
+    transform: scale(1.03);
   }
 }
 
@@ -1065,7 +1064,8 @@ html:has(.sheet-dialog[open]) {
   }
   .showcase-drift,
   .showcase-float {
-    animation: none;
+    animation: none !important;
+    transform: none !important;
   }
   .showcase-progress {
     animation: none;

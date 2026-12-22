@@ -103,6 +103,7 @@ Measured the local set the Cloud photos were made from: 341 files, 171 sampled f
 **New uploads** (`product-photo-editor.tsx`, `photo-edit.ts`): a square photo opens on Fill as now; any other shape opens on **Fit** with Auto edge, so accepting the default never cuts the product. Add a floor-line guide, on screen only. No forced editing, and nothing stored is rewritten.
 
 ## Batch 3: slideshow filters and stage
+- [x] Batch 3 written 2026-12-22 (no SQL, no new deps). Checked via `check-slideshow-filters.ts` (63), `check-framing.ts` (65), `typecheck`, `lint` (0 errors, 0 warnings), `build`, and headless Chrome against a temporary stand-in (deleted afterwards) at 375 / 768 / 1024 / 1280 / 1920×1080 (16/16 checks, clean console, zero overflow). Real Cloud photos/data and physical iPad / TV not yet tested.
 **Setup.** Present, then "Showroom slideshow", opens a `FloatingDialog` (`size="lg"`, full screen on phones) instead of starting at once. Home's slideshow link opens the same dialog.
 
 | Filter | Behaviour |

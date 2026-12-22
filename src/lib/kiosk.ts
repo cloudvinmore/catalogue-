@@ -1,187 +1,270 @@
 import 'server-only';
-import { brandsForView, parseBrand, type BrandView } from '@/lib/catalogue-shared';
-import type { KioskSpecHighlight, ShowcasePayload, ShowcaseSlide } from '@/lib/kiosk-shared';
-import { assertPriceFree } from '@/lib/price-guard';
+import { brandsForView, type BrandView } from '@/lib/catalogue-shared';
+import type { Viewer } from '@/lib/catalogue';
+import { lockedBrandView } from '@/lib/catalogue';
+import {
+  resolveSlideshowPool,
+  type RawProductForSlideshow,
+  type RawVariantForSlideshow,
+  type SlideshowMrpEntry,
+} from '@/lib/kiosk-resolve';
+import type {
+  ShowcasePayload,
+  ShowcaseSlide,
+  SlideshowFilter,
+  SlideshowPreviewPayload,
+} from '@/lib/kiosk-shared';
+import { assertNoDealerPrice, assertPriceFree } from '@/lib/price-guard';
 import { signImagePaths } from '@/lib/products';
-import { SPEC_DEFAULTS, isOutOfStock, specPriceProblem, specRows, type SpecKey } from '@/lib/specs';
 import { createClient } from '@/lib/supabase/server';
-import type { Brand } from '@/lib/types';
 
 /*
- * What the Showroom Kiosk shows. Price-free for EVERY role, the owner included: it never asks who is looking, reads only
- * products_public / product_variants_public (no price column), and passes assertPriceFree on the way out.
+ * What the showroom slideshow (/kiosk) and the idle showcase read.
+ *
+ * Price-free by construction for EVERY role on slide output (`products_public` / `product_variants_public`
+ * + `assertPriceFree`). For the setup dialog's optional MRP range filter ONLY:
+ *   1. Applied strictly when `viewer.priced` is true (already excludes missing `view_mrp` and Present without prices).
+ *   2. When unpriced, dropped before any query and NO `mrp` key exists in the preview payload.
+ *   3. Reads `products_mrp` + `product_variants.price_delta` only (`dp_price` and raw `products` are NEVER touched).
+ *   4. Only product IDs leave the MRP step; slides still come solely from the price-free views and pass `assertPriceFree`.
  */
 
-const KIOSK_SPEC_PRIORITY = ['dimensions', 'seat_height', 'frame_material', 'finish', 'availability', 'moq', 'packing', 'assembly', 'leg_base', 'weight', 'warranty', 'box_dimensions', 'care', 'manufacturer'] as const;
-const KIOSK_SPEC_LABEL: Record<string, string> = {
-  dimensions: 'Product dimensions',
-  frame_material: 'Material',
-  finish: 'Finish',
-  warranty: 'Warranty',
-  availability: 'Availability',
-  moq: 'MOQ',
-  packing: 'Packing',
-  manufacturer: 'Manufacturer',
-  leg_base: 'Base',
-  weight: 'Product weight',
-};
+const IDLE_SHOWCASE_LIMIT = 36;
+const PAGE_SIZE = 1000;
 
-function buildHighlights(specs: Record<string, unknown> | null | undefined, piecesPerSet: number): KioskSpecHighlight[] {
-  // The stock defaults (warranty label, Vinmore) say nothing on a display: only what the product itself records.
-  const safeRows = specRows(specs).filter((r) => !specPriceProblem(r.label, r.value) && r.value !== SPEC_DEFAULTS[r.key as SpecKey]);
-  const byKey = new Map(safeRows.map((r) => [r.key, r]));
-  const ordered: KioskSpecHighlight[] = [];
-  const used = new Set<string>();
-
-  for (const key of KIOSK_SPEC_PRIORITY) {
-    const row = byKey.get(key);
-    if (!row) continue;
-    used.add(key);
-    ordered.push({ label: KIOSK_SPEC_LABEL[key] ?? row.label, value: row.value });
-    if (ordered.length >= 4) return ordered;
-  }
-
-  for (const row of safeRows) {
-    if (used.has(row.key)) continue;
-    ordered.push({ label: row.label, value: row.value });
-    if (ordered.length >= 4) return ordered;
-  }
-
-  if (piecesPerSet > 1 && ordered.length < 4) {
-    ordered.push({ label: 'Set', value: `${piecesPerSet} pieces` });
-  }
-  return ordered;
-}
-
-/** A stored photo path that is a real file: not empty and not a stand-in picture. */
-function isRealImagePath(path: unknown): path is string {
-  if (typeof path !== 'string') return false;
-  const p = path.trim();
-  if (!p || /placeholder|no[-_ ]?image|dummy|coming[-_ ]?soon/i.test(p)) return false;
-  return /\.(webp|jpe?g|png|avif|gif)$/i.test(p);
-}
-
-/** Colour names that say nothing ("Default", "NA", "-"). A colour only counts as a detail when it names a real finish. */
-const GENERIC_COLOUR = /^(default|standard|std|na|n\/a|none|null|undefined|nil|colou?r|colou?rs|as shown|as per image|as in image|multi|multicolou?r|-+|\.+)$/i;
-
-/** One tidy sentence-sized line from a stored description, or null when it is too short to mean anything or looks like a price. */
-function describe(raw: string | null | undefined): string | null {
-  const text = (raw ?? '').replace(/\s+/g, ' ').trim();
-  if (text.length < 20 || specPriceProblem('Description', text)) return null;
-  if (text.length <= 150) return text;
-  const cut = text.slice(0, 150);
-  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), 100)).replace(/[\s,;:.-]+$/, '')}…`;
-}
-
-type ProductRow = {
-  id: string;
-  sku_code: string;
-  name: string;
-  brand: string;
-  sub_brand: string | null;
-  categories: string[] | null;
-  description: string | null;
-  specs: Record<string, unknown> | null;
-  pieces_per_set: number | null;
-};
-type VariantRow = { product_id: string; color_name: string | null; color_hex: string | null; images: string[] | null };
-
-const CANDIDATES = 120; // looked at, newest first, before the completeness filter
-const MAX_SLIDES = 36;
-
-/**
- * Complete products only: active and published (the views hold nothing else), in `view`'s pool (null = every brand), with a
- * real photo AND real details. A product with just a picture, or just a name, is never returned, nor one that is out of stock.
- *   details = a real description, OR at least two facts among: a recorded spec, a category, a real (non-generic) colour.
- * A single brand's pool holds only that brand (`brandsForView`). Price-free by construction.
- */
-async function completeProducts(view: BrandView | null, limit: number): Promise<ShowcaseSlide[]> {
+async function fetchPermittedCatalogRows(
+  lockedBrand: BrandView | null,
+): Promise<{ products: RawProductForSlideshow[]; variants: RawVariantForSlideshow[] }> {
   const supabase = await createClient();
-  let query = supabase
-    .from('products_public')
-    .select('id, sku_code, name, brand, sub_brand, categories, description, specs, pieces_per_set')
-    .order('updated_at', { ascending: false })
-    .order('id')
-    .limit(CANDIDATES);
-  if (view) query = query.in('brand', brandsForView(view));
-  const { data, error } = await query;
-  if (error) {
-    console.error('[kiosk] products', error.code, error.message);
-    return [];
-  }
-  const products = ((data ?? []) as ProductRow[]).filter((p) => p.name?.trim() && !isOutOfStock(p.specs?.availability));
-  if (!products.length) return [];
+  const products: RawProductForSlideshow[] = [];
 
-  const { data: variantRows } = await supabase
-    .from('product_variants_public')
-    .select('product_id, color_name, color_hex, images, is_hero')
-    .in('product_id', products.map((p) => p.id))
-    .order('is_hero', { ascending: false });
-  const byProduct = new Map<string, VariantRow[]>();
-  for (const v of (variantRows ?? []) as VariantRow[]) byProduct.set(v.product_id, [...(byProduct.get(v.product_id) ?? []), v]);
-
-  // The hero colour's first real photo, else the first real photo of any colour.
-  const photoOf = (id: string) => {
-    for (const v of byProduct.get(id) ?? []) {
-      const real = (v.images ?? []).find(isRealImagePath);
-      if (real) return real;
+  for (let from = 0; ; from += PAGE_SIZE) {
+    let query = supabase
+      .from('products_public')
+      .select('id, name, brand, sub_brand, categories, description, specs, pieces_per_set, tags, created_at, updated_at')
+      .order('updated_at', { ascending: false })
+      .order('id')
+      .range(from, from + PAGE_SIZE - 1);
+    if (lockedBrand) query = query.in('brand', brandsForView(lockedBrand));
+    const { data, error } = await query;
+    if (error) {
+      console.error('[kiosk] products_public', error.code, error.message);
+      return { products: [], variants: [] };
     }
-    return null;
-  };
+    const batch = (data ?? []) as RawProductForSlideshow[];
+    products.push(...batch);
+    if (batch.length < PAGE_SIZE) break;
+  }
 
-  const candidates = products.flatMap((p) => {
-    const photo = photoOf(p.id);
-    if (!photo) return [];
-    const colours = (byProduct.get(p.id) ?? [])
-      .filter((v) => v.color_name && v.color_name.trim() && !GENERIC_COLOUR.test(v.color_name.trim()))
-      .map((v) => ({ name: v.color_name!.trim(), hex: v.color_hex }))
-      .filter((c, i, all) => all.findIndex((o) => o.name.toLowerCase() === c.name.toLowerCase()) === i);
-    const description = describe(p.description);
-    const category = p.categories?.find((c) => c && c.trim())?.trim() ?? null;
-    const highlights = buildHighlights(p.specs, Number(p.pieces_per_set ?? 1));
-    const facts = highlights.length + (category ? 1 : 0) + (colours.length ? 1 : 0);
-    if (!description && facts < 2) return []; // a picture and a name only: nothing to say about it
-    return [{ p, photo, colours, description, category, highlights }];
-  });
-  if (!candidates.length) return [];
+  if (!products.length) return { products: [], variants: [] };
 
-  const urls = await signImagePaths(candidates.map((c) => c.photo));
-  return candidates
-    .flatMap((c): ShowcaseSlide[] => {
-      const url = urls[c.photo];
-      if (!url) return []; // could not be signed: nothing to look at
-      const brand: Brand = parseBrand(c.p.brand) ?? 'GENERAL';
-      return [
-        {
-          key: c.p.id,
-          name: c.p.name.trim(),
-          brand,
-          subBrand: c.p.sub_brand ?? null,
-          category: c.category,
-          description: c.description,
-          url,
-          colours: c.colours,
-          highlights: c.highlights,
-        },
-      ];
-    })
-    .slice(0, limit); // newest first
+  const permittedIds = new Set(products.map((p) => p.id));
+  const variants: RawVariantForSlideshow[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from('product_variants_public')
+      .select('id, product_id, color_name, color_hex, images, is_hero, is_active')
+      .order('is_hero', { ascending: false })
+      .order('id')
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) {
+      console.error('[kiosk] product_variants_public', error.code, error.message);
+      return { products: [], variants: [] };
+    }
+    const batch = (data ?? []) as RawVariantForSlideshow[];
+    for (const v of batch) {
+      if (permittedIds.has(v.product_id)) variants.push(v);
+    }
+    if (batch.length < PAGE_SIZE) break;
+  }
+
+  return { products, variants };
 }
 
 /**
- * The idle showcase for `view`: exactly the pool the screen is on (the caller reads it from getBrandView, which already honours
- * Present mode's locked pool). Nothing outside `brandsForView(view)` is ever selected, so the rival brand cannot leak.
+ * MRP Guard #1 & #3: ONLY runs when `viewer.priced === true`.
+ * Reads `products_mrp` (no `dp_price` column) and `product_variants.price_delta` only.
+ * Never touches `dp_price` or the base `products` table.
+ */
+async function fetchMrpMapForPricedViewer(
+  viewer: Viewer,
+  permittedIds: ReadonlySet<string>,
+): Promise<Map<string, SlideshowMrpEntry> | undefined> {
+  if (!viewer.priced) return undefined;
+  const supabase = await createClient();
+  const map = new Map<string, SlideshowMrpEntry>();
+
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from('products_mrp')
+      .select('id, mrp_price')
+      .order('id')
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) {
+      console.error('[kiosk] products_mrp', error.code, error.message);
+      return undefined;
+    }
+    const batch = (data ?? []) as { id: string; mrp_price: number | string | null }[];
+    for (const row of batch) {
+      if (!permittedIds.has(row.id) || row.mrp_price == null) continue;
+      const num = Number(row.mrp_price);
+      if (Number.isFinite(num)) {
+        map.set(row.id, { mrpPrice: num, variantDeltas: new Map() });
+      }
+    }
+    if (batch.length < PAGE_SIZE) break;
+  }
+
+  if (!map.size) return map;
+
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from('product_variants')
+      .select('id, product_id, price_delta')
+      .order('id')
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) {
+      console.error('[kiosk] product_variants delta', error.code, error.message);
+      return map;
+    }
+    const batch = (data ?? []) as { id: string; product_id: string; price_delta: number | string | null }[];
+    for (const v of batch) {
+      const entry = map.get(v.product_id);
+      if (!entry) continue;
+      const delta = Number(v.price_delta ?? 0);
+      if (Number.isFinite(delta)) entry.variantDeltas.set(v.id, delta);
+    }
+    if (batch.length < PAGE_SIZE) break;
+  }
+
+  return map;
+}
+
+/** Shared server resolver used by filter options, live count, Start validation, and /kiosk playback. */
+export async function resolveSlideshow(viewer: Viewer, rawFilter: unknown) {
+  const lockedBrand = lockedBrandView(viewer);
+  const { products, variants } = await fetchPermittedCatalogRows(lockedBrand);
+  const mrpMap =
+    viewer.priced && products.length > 0
+      ? await fetchMrpMapForPricedViewer(viewer, new Set(products.map((p) => p.id)))
+      : undefined;
+  return resolveSlideshowPool(
+    products,
+    variants,
+    rawFilter,
+    { lockedBrand, priced: viewer.priced },
+    mrpMap,
+  );
+}
+
+/** Options + exact live count for the slideshow setup dialog. Strictly omits `mrp` when unpriced. */
+export async function getSlideshowPreview(
+  viewer: Viewer,
+  rawFilter: unknown,
+): Promise<{ filter: SlideshowFilter; preview: SlideshowPreviewPayload }> {
+  const resolved = await resolveSlideshow(viewer, rawFilter);
+  const safePreview = viewer.priced
+    ? assertNoDealerPrice(resolved.preview, 'slideshow-preview')
+    : assertPriceFree(resolved.preview, 'slideshow-preview');
+  return { filter: resolved.filter, preview: safePreview };
+}
+
+export type KioskLoadResult = {
+  slides: ShowcaseSlide[];
+  total: number;
+  multiBrand: boolean;
+  hasActiveFilter: boolean;
+};
+
+function hasAnyFilterActive(f: SlideshowFilter): boolean {
+  return (
+    f.brand !== 'ALL' ||
+    f.categories.length > 0 ||
+    f.colour !== null ||
+    f.availability.length > 0 ||
+    f.recentlyAdded ||
+    f.tags.length > 0 ||
+    Boolean(f.mrp && (f.mrp.min != null || f.mrp.max != null))
+  );
+}
+
+/**
+ * Slideshow playback loader for `/kiosk`. Uses the exact same resolver as the setup preview,
+ * signs each selected product's chosen colour photo, and passes `assertPriceFree` unconditionally.
+ */
+export async function getKioskSlides(
+  viewer: Viewer,
+  rawFilter: unknown = null,
+): Promise<KioskLoadResult> {
+  const resolved = await resolveSlideshow(viewer, rawFilter);
+  if (!resolved.entries.length) {
+    return {
+      slides: [],
+      total: 0,
+      multiBrand: false,
+      hasActiveFilter: hasAnyFilterActive(resolved.filter),
+    };
+  }
+
+  const urls = await signImagePaths(resolved.entries.map((e) => e.photoPath));
+  const slides: ShowcaseSlide[] = [];
+  const signedBrands = new Set<string>();
+
+  for (const e of resolved.entries) {
+    const url = urls[e.photoPath];
+    if (!url) continue;
+    signedBrands.add(e.brand);
+    slides.push({
+      key: `${e.productId}:${e.variantId}`,
+      name: e.name,
+      brand: e.brand,
+      subBrand: e.subBrand,
+      category: e.category,
+      description: e.description,
+      url,
+      colours: e.colours,
+      highlights: e.highlights,
+    });
+  }
+
+  return {
+    slides: assertPriceFree(slides, 'kiosk'),
+    total: slides.length,
+    multiBrand: signedBrands.size > 1,
+    hasActiveFilter: hasAnyFilterActive(resolved.filter),
+  };
+}
+
+/**
+ * The idle showcase keeps its own rule intact: newest qualifying products of the current
+ * catalogue (`view`), with NO slideshow filters applied. Price-free for every role.
  */
 export async function getShowcase(view: BrandView): Promise<ShowcasePayload> {
-  const slides = await completeProducts(view, MAX_SLIDES);
+  const { products, variants } = await fetchPermittedCatalogRows(view);
+  const resolved = resolveSlideshowPool(
+    products,
+    variants,
+    null,
+    { lockedBrand: view, priced: false },
+  );
+  const entries = resolved.entries.slice(0, IDLE_SHOWCASE_LIMIT);
+  const urls = await signImagePaths(entries.map((e) => e.photoPath));
+  const slides: ShowcaseSlide[] = entries.flatMap((e): ShowcaseSlide[] => {
+    const url = urls[e.photoPath];
+    if (!url) return [];
+    return [
+      {
+        key: `${e.productId}:${e.variantId}`,
+        name: e.name,
+        brand: e.brand,
+        subBrand: e.subBrand,
+        category: e.category,
+        description: e.description,
+        url,
+        colours: e.colours,
+        highlights: e.highlights,
+      },
+    ];
+  });
   return assertPriceFree({ view, slides }, 'showcase');
-}
-
-/**
- * The kiosk's slides: products only, never a Home banner. `view` is the catalogue the screen is locked to (an open customer visit,
- * read by the page from the session through `lockedBrandView`): only that brand's products play. null = nothing is locked, so every
- * brand plays. The page passes a view, never the browser, so a kiosk cannot be asked for another brand.
- */
-export async function getKioskSlides(view: BrandView | null = null): Promise<ShowcaseSlide[]> {
-  return assertPriceFree(await completeProducts(view, 48), 'kiosk');
 }

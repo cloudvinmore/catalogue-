@@ -3,6 +3,7 @@ import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { sign, verifies } from '@/lib/cookie-sign';
 import { isHttpsRequest } from '@/lib/customer-session';
+import { clearSlideshowFilter } from '@/lib/kiosk-cookie';
 import type { BrandView } from '@/lib/catalogue-shared';
 import {
   PRESENT_COOKIE,
@@ -36,9 +37,11 @@ export async function startPresentMode(input: { uid: string; brand: BrandView; p
     path: '/',
     maxAge: PRESENT_COOKIE_MAX_AGE_S,
   });
+  await clearSlideshowFilter();
 }
 
 /** Stop presenting; also runs at every sign-in, sign-out and lock. Leaving Present mode by hand goes through `exitPresentMode` (password). */
 export async function clearPresentMode() {
   (await cookies()).delete(PRESENT_COOKIE);
+  await clearSlideshowFilter();
 }

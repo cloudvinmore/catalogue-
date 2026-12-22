@@ -2,13 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, ChevronRight, Maximize, Minimize, Pause, Play, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Maximize, Minimize, Pause, Play, SlidersHorizontal, X } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { lockSession } from '@/app/login/actions';
+import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
 import { EASE_ARCH, GLIDE } from '@/components/motion/presets';
+import { ProductPhoto } from '@/components/product-photo';
+import { SlideshowSetupDialog } from '@/components/slideshow-setup-dialog';
 import { brandDot } from '@/components/ui/badge';
-import { BRAND_DISPLAY, formatBrandLabel, type BrandTheme } from '@/lib/catalogue-shared';
+import { formatBrandLabel, type BrandTheme } from '@/lib/catalogue-shared';
 import { activityKey, IDLE_MS } from '@/lib/idle';
+import { useSlideLevelling } from '@/lib/images/use-slide-levelling';
 import {
   DEFAULT_KIOSK_SPEED_MS,
   KIOSK_RETURN_KEY,
@@ -18,56 +22,18 @@ import {
   type ShowcaseSlide,
 } from '@/lib/kiosk-shared';
 import { cn, safeNextPath } from '@/lib/utils';
-import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
 
-/** Refresh signed Supabase media links and session periodically while playing on a showroom TV. */
+/** Refresh signed Supabase media links and re-verify rights every 30 minutes while playing on a TV. */
 const REFRESH_MS = 30 * 60 * 1000;
 /** Fade out the floating glass control capsule after 3.5 seconds of inactivity. */
 const CONTROLS_HIDE_MS = 3500;
-/** Maximum story progress pills shown per chapter row so indicators stay legible on large decks. */
-const STORY_WINDOW = 12;
 
-const BRAND_FILTER_OPTIONS: { value: KioskBrandFilter; label: string; dotClass?: string }[] = [
-  { value: 'ALL', label: 'All' },
-  { value: 'WESTLA', label: 'VESLA', dotClass: 'bg-brand-vesla' },
-  { value: 'WONDERWOOD', label: 'Wonderwud', dotClass: 'bg-brand-wonderwud' },
-  { value: 'GENERAL', label: 'General', dotClass: 'bg-brand-general' },
-];
-
-const slideVariants = {
-  enter: (direction: number) => ({
-    x: direction >= 0 ? '100%' : '-100%',
-    opacity: 0,
-  }),
-  center: {
-    x: '0%',
-    opacity: 1,
-    transition: {
-      x: { duration: 0.52, ease: EASE_ARCH },
-      opacity: { duration: 0.36, ease: EASE_ARCH },
-    },
-  },
-  exit: (direction: number) => ({
-    x: direction >= 0 ? '-100%' : '100%',
-    opacity: 0,
-    transition: {
-      x: { duration: 0.52, ease: EASE_ARCH },
-      opacity: { duration: 0.3, ease: EASE_ARCH },
-    },
-  }),
-};
-
-const itemVariants = {
-  hidden: { opacity: 0, y: 14 },
-  visible: (step: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: {
-      duration: 0.42,
-      delay: 0.06 * step,
-      ease: EASE_ARCH,
-    },
-  }),
+const BRAND_ORDER: readonly KioskBrandFilter[] = ['ALL', 'WESTLA', 'WONDERWOOD', 'GENERAL'];
+const BRAND_LABEL: Record<KioskBrandFilter, string> = {
+  ALL: 'All',
+  WESTLA: 'VESLA',
+  WONDERWOOD: 'Wonderwud',
+  GENERAL: 'General',
 };
 
 function themeForSlide(slide: ShowcaseSlide | undefined, filter: KioskBrandFilter): BrandTheme {
@@ -81,8 +47,9 @@ function themeForSlide(slide: ShowcaseSlide | undefined, filter: KioskBrandFilte
 const fileKey = (url: string) => url.split('?')[0];
 
 /**
- * Every slide picture, fetched once into memory so the loop keeps playing when the Wi-Fi drops. Memory only: nothing goes to disk or
- * the service worker. A picture that is not in memory yet plays from its signed link. `retry` asks again for the ones that failed.
+ * Every slide picture, fetched once into memory so the loop keeps playing when the Wi-Fi drops.
+ * Memory only: nothing goes to disk or the service worker. Also enables same-origin canvas
+ * inspection for automatic large-view levelling with zero extra network requests.
  */
 function useMemoryImages(slides: ShowcaseSlide[]) {
   const cache = useRef(new Map<string, string>());
@@ -90,7 +57,6 @@ function useMemoryImages(slides: ShowcaseSlide[]) {
 
   useEffect(() => {
     const wanted = new Map(slides.map((s) => [fileKey(s.url), s.url]));
-    // Replaced or removed since the last refresh: let it go.
     for (const [key, held] of cache.current) {
       if (wanted.has(key)) continue;
       URL.revokeObjectURL(held);
@@ -129,11 +95,10 @@ function useMemoryImages(slides: ShowcaseSlide[]) {
   return { sourceOf, retry };
 }
 
-/** `navigator.onLine` is true on a Wi-Fi with no internet. A failed refresh would leave the browser's error page on the screen. */
+/** `navigator.onLine` is true on Wi-Fi with no internet. A failed refresh would leave an error screen. */
 async function serverReachable(): Promise<boolean> {
   if (!navigator.onLine) return false;
   try {
-    // The manifest is public, tiny and never cached by the service worker.
     const res = await fetch('/manifest.webmanifest', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
     return res.ok;
   } catch {
@@ -141,11 +106,32 @@ async function serverReachable(): Promise<boolean> {
   }
 }
 
-export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; slides: ShowcaseSlide[]; brandChoice: boolean }) {
+export function KioskPlayer({
+  userId,
+  slides,
+  multiBrand,
+}: {
+  userId: string;
+  slides: ShowcaseSlide[];
+  multiBrand: boolean;
+}) {
   const router = useRouter();
+
+  // Keep playing the current slides if a 30-minute refresh returns 0 slides.
+  // Direct open with 0 slides renders the empty state with "Change filters" and "Exit slideshow".
+  const [activeSlides, setActiveSlides] = useState<ShowcaseSlide[]>(slides);
+  const [activeMultiBrand, setActiveMultiBrand] = useState<boolean>(multiBrand);
+
+  useEffect(() => {
+    if (slides.length > 0) {
+      setActiveSlides(slides);
+      setActiveMultiBrand(multiBrand);
+    }
+  }, [slides, multiBrand]);
+
   const [brandFilter, setBrandFilter] = useState<KioskBrandFilter>('ALL');
   const [speedMs, setSpeedMs] = useState<KioskSpeedMs>(DEFAULT_KIOSK_SPEED_MS);
-  const [[rawIndex, direction], setSlideNav] = useState<[number, number]>([0, 1]);
+  const [rawIndex, setRawIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [controlsPinned, setControlsPinned] = useState(false);
@@ -154,24 +140,36 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
   const [leaving, setLeaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [progressEpoch, setProgressEpoch] = useState(0);
-  const { sourceOf, retry: retryImages } = useMemoryImages(slides);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const { sourceOf, retry: retryImages } = useMemoryImages(activeSlides);
+
+  const presentBrands = useMemo<KioskBrandFilter[]>(() => {
+    const set = new Set<KioskBrandFilter>(activeSlides.map((s) => s.brand));
+    return BRAND_ORDER.filter((b) => b === 'ALL' || set.has(b));
+  }, [activeSlides]);
+
+  const showBrandSwitcher = activeMultiBrand && presentBrands.length > 2; // 'ALL' + >= 2 brands
+
+  // If a refresh narrows available brands so the selected one disappears, fall back to ALL.
+  useEffect(() => {
+    if (brandFilter !== 'ALL' && !presentBrands.includes(brandFilter)) {
+      setBrandFilter('ALL');
+      setRawIndex(0);
+    }
+  }, [brandFilter, presentBrands]);
 
   const filteredSlides = useMemo(
-    () => (brandFilter === 'ALL' ? slides : slides.filter((s) => s.brand === brandFilter)),
-    [slides, brandFilter],
+    () => (brandFilter === 'ALL' ? activeSlides : activeSlides.filter((s) => s.brand === brandFilter)),
+    [activeSlides, brandFilter],
   );
 
   const total = filteredSlides.length;
   const current = total ? ((rawIndex % total) + total) % total : 0;
   const slide = filteredSlides[current];
-  // Only the Pause button or the space bar stops the show: a mouse left lying on the picture (a laptop mirrored to a TV) must not.
-  const effectivelyPaused = paused;
   const activeTheme = themeForSlide(slide, brandFilter);
 
   const hideTimerRef = useRef<number | null>(null);
   const touchStartRef = useRef<{ x: number; y: number; ignored: boolean } | null>(null);
-
-  // Sync remaining slide timeout cleanly across pause / hover interruptions.
   const timerStateRef = useRef<{
     signature: string;
     remaining: number;
@@ -181,35 +179,22 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
   const go = useCallback(
     (by: number) => {
       if (total < 1) return;
-      setSlideNav(([prev]) => [prev + by, by >= 0 ? 1 : -1]);
+      setRawIndex((prev) => prev + by);
       setProgressEpoch((e) => e + 1);
     },
     [total],
   );
 
-  const jumpTo = useCallback(
-    (target: number) => {
-      if (total < 1 || target === current) return;
-      const dir = target >= current ? 1 : -1;
-      setSlideNav([target, dir]);
-      setProgressEpoch((e) => e + 1);
-    },
-    [total, current],
-  );
-
   const selectBrand = useCallback((next: KioskBrandFilter) => {
     setBrandFilter(next);
-    setSlideNav([0, 1]);
+    setRawIndex(0);
     setProgressEpoch((e) => e + 1);
   }, []);
 
-  const selectSpeed = useCallback(
-    (next: KioskSpeedMs) => {
-      setSpeedMs(next);
-      setProgressEpoch((e) => e + 1);
-    },
-    [],
-  );
+  const selectSpeed = useCallback((next: KioskSpeedMs) => {
+    setSpeedMs(next);
+    setProgressEpoch((e) => e + 1);
+  }, []);
 
   const wakeControls = useCallback(() => {
     setControlsVisible(true);
@@ -225,7 +210,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
     }
   }, [controlsPinned]);
 
-  // Respect prefers-reduced-motion cleanly.
+  // Respect prefers-reduced-motion strictly.
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     const sync = () => setStill(mq.matches);
@@ -234,7 +219,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
     return () => mq.removeEventListener('change', sync);
   }, []);
 
-  // Sync brand theme attribute onto <html> while Kiosk is mounted so body / scrollbars match seamlessly.
+  // Sync brand theme attribute onto <html> while the slideshow plays.
   useEffect(() => {
     document.documentElement.setAttribute('data-brand-theme', activeTheme);
   }, [activeTheme]);
@@ -267,11 +252,11 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
     };
   }, [wakeControls]);
 
-  // Decode the neighbouring pictures ahead of the swipe.
+  // Decode neighbouring pictures ahead of the crossfade.
   useEffect(() => {
     if (total < 2) return;
     for (const offset of [1, 2, -1]) {
-      const url = filteredSlides[((current + offset) % total + total) % total]?.url;
+      const url = filteredSlides[(((current + offset) % total) + total) % total]?.url;
       if (!url) continue;
       const img = new window.Image();
       img.decoding = 'async';
@@ -280,15 +265,15 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
     }
   }, [current, total, filteredSlides, sourceOf]);
 
-  // Slide auto-advance timer synced to the exact speedMs and pause state.
   const slideSignature = `${slide?.key ?? 'none'}|${brandFilter}|${speedMs}|${progressEpoch}`;
-  // Picked once per showing, so a picture arriving in memory never swaps the one on screen.
   const imageSrc = useMemo(() => (slide ? sourceOf(slide.url) : ''), [slide, sourceOf]);
+
+  // Auto-advance timer synced to speedMs and pause state.
   useEffect(() => {
     if (timerStateRef.current.signature !== slideSignature) {
       timerStateRef.current = { signature: slideSignature, remaining: speedMs, startedAt: null };
     }
-    if (total < 2 || !slide || effectivelyPaused) {
+    if (total < 2 || !slide || paused) {
       if (timerStateRef.current.startedAt !== null) {
         const elapsed = Date.now() - timerStateRef.current.startedAt;
         timerStateRef.current.remaining = Math.max(120, timerStateRef.current.remaining - elapsed);
@@ -312,10 +297,9 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
         timerStateRef.current.startedAt = null;
       }
     };
-  }, [slideSignature, total, slide, effectivelyPaused, speedMs, go]);
+  }, [slideSignature, total, slide, paused, speedMs, go]);
 
-  // Refresh server payload / signed storage URLs every 30 minutes while running. Offline it is skipped and the loop plays on from
-  // memory; when the connection returns the screen catches up by itself.
+  // Refresh server payload / signed storage URLs every 30 minutes while running.
   useEffect(() => {
     let retryTimer: number | null = null;
     const resync = async () => {
@@ -362,7 +346,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
     };
   }, []);
 
-  // Preserve the 30-minute security clock from the user's last app activity (touches inside Kiosk do not reset it).
+  // Preserve the 30-minute security clock from the user's last app activity.
   useEffect(() => {
     const key = activityKey(userId);
     if (sessionStorage.getItem(key) === null) sessionStorage.setItem(key, String(Date.now()));
@@ -393,6 +377,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
 
   // Keyboard navigation: Left / Right / Space / Esc.
   useEffect(() => {
+    if (setupOpen) return;
     const onKey = (e: KeyboardEvent) => {
       wakeControls();
       if (e.key === 'ArrowLeft') {
@@ -414,7 +399,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [go, exit, wakeControls]);
+  }, [setupOpen, go, exit, wakeControls]);
 
   const onTouchStart = (e: React.TouchEvent<HTMLElement>) => {
     wakeControls();
@@ -435,22 +420,52 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
     }
   };
 
-  // Story-style segmented progress window (all slides when <= 12, else a clean 12-pill chapter).
-  const chapterStart = total > STORY_WINDOW ? Math.floor(current / STORY_WINDOW) * STORY_WINDOW : 0;
-  const chapterCount = total ? Math.min(STORY_WINDOW, total - chapterStart) : 0;
-
-  const tagline = slide ? BRAND_DISPLAY[slide.brand].tagline : null;
-  const slideCounter = total ? `${String(current + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}` : '00 / 00';
-  const kenBurnsStyle =
-    !still && total > 0
-      ? {
-          animationName: 'kiosk-ken-burns',
-          animationDuration: `${speedMs}ms`,
-          animationTimingFunction: 'linear',
-          animationFillMode: 'forwards',
-          animationPlayState: effectivelyPaused ? ('paused' as const) : ('running' as const),
-        }
-      : undefined;
+  // Direct open with zero matching slides: show calm empty state with "Change filters" and "Exit slideshow".
+  if (activeSlides.length === 0) {
+    return (
+      <main
+        data-brand-theme="default"
+        className="fixed inset-0 flex flex-col items-center justify-center gap-6 overflow-hidden bg-paper px-6 text-center text-ink"
+      >
+        <h1 className="sr-only">Showroom slideshow</h1>
+        <span translate="no" className="font-wordmark pl-[0.2em] text-base text-muted sm:text-lg">
+          INDFURN
+        </span>
+        <p className="font-display text-3xl leading-tight font-medium text-balance text-ink sm:text-4xl">
+          No products match these filters.
+        </p>
+        {problem ? (
+          <p role="alert" className="text-sm text-danger">
+            {problem}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => setSetupOpen(true)}
+            className="press-sm inline-flex h-11 items-center gap-2 rounded-full bg-primary px-6 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <SlidersHorizontal className="size-4" aria-hidden />
+            Change filters
+          </button>
+          <button
+            type="button"
+            onClick={() => void exit()}
+            disabled={leaving}
+            className="press-sm inline-flex h-11 items-center gap-2 rounded-full border border-line bg-surface px-6 text-sm font-semibold text-ink transition-colors hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
+          >
+            <X className="size-4" aria-hidden />
+            {leaving ? 'Leaving…' : 'Exit slideshow'}
+          </button>
+        </div>
+        <SlideshowSetupDialog
+          open={setupOpen}
+          onClose={() => setSetupOpen(false)}
+          onStarted={() => window.location.replace('/kiosk')}
+        />
+      </main>
+    );
+  }
 
   return (
     <main
@@ -458,272 +473,66 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
       onPointerDown={() => wakeControls()}
-      className="fixed inset-0 flex flex-col overflow-hidden bg-paper text-ink transition-colors duration-300 select-none"
-      style={{
-        backgroundImage:
-          'radial-gradient(110% 70% at 88% -8%, color-mix(in srgb, var(--primary) 7%, transparent), transparent 60%), radial-gradient(85% 55% at 10% 105%, color-mix(in srgb, var(--gold) 10%, transparent), transparent 64%)',
-      }}
+      className="fixed inset-0 overflow-hidden bg-paper text-ink transition-colors duration-300 select-none"
     >
       <h1 className="sr-only">Showroom slideshow</h1>
 
-      {/* Top 3px live hairline progress bar */}
-      <div className="relative z-30 h-[3px] w-full shrink-0 overflow-hidden bg-line/65" aria-hidden>
-        {total > 1 && slide ? (
+      {/* Single top hairline progress bar (respects reduced motion) */}
+      {total > 1 && slide ? (
+        <div className="pointer-events-none fixed inset-x-0 top-0 z-30 h-[3px] overflow-hidden bg-ink/10" aria-hidden>
           <span
             key={`top-${slideSignature}`}
             className="block size-full origin-left bg-primary"
             style={
               still
-                ? { transform: 'scaleX(1)', opacity: 0.45 }
+                ? { transform: 'scaleX(1)', opacity: 0.35 }
                 : {
                     animationName: 'hero-progress',
                     animationDuration: `${speedMs}ms`,
                     animationTimingFunction: 'linear',
                     animationFillMode: 'forwards',
-                    animationPlayState: effectivelyPaused ? 'paused' : 'running',
+                    animationPlayState: paused ? 'paused' : 'running',
                   }
             }
           />
-        ) : total === 1 ? (
-          <span className="block size-full bg-primary/50" />
-        ) : null}
-      </div>
-
-      {/* Top Masthead Rail */}
-      <header className="relative z-20 mx-auto flex w-full max-w-[1440px] shrink-0 items-center justify-between gap-3 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 sm:px-8 sm:pt-5 sm:pb-3 lg:px-12">
-        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-          <span translate="no" className="font-wordmark text-[15px] text-ink sm:text-[18px]">
-            INDFURN
-          </span>
-          <span className="h-3.5 w-px bg-line-strong" aria-hidden />
-          <span translate="no" className="micro text-muted">
-            Studio
-          </span>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          {slide ? (
-            <div
-              translate="no"
-              className="hidden items-center gap-2 rounded-full border border-line bg-surface/85 px-3.5 py-1.5 shadow-contact sm:inline-flex"
-            >
-              <span className={cn('size-2 rounded-full', brandDot[slide.brand])} aria-hidden />
-              {hasWordmark(slide.brand) ? <BrandWordmark brand={slide.brand} height={slide.brand === 'WESTLA' ? '10px' : '12px'} className="text-ink" /> : <span className="micro text-ink">{formatBrandLabel(slide.brand)}</span>}
-              {tagline ? <span className="micro hidden text-muted md:inline">· {tagline}</span> : null}
-            </div>
-          ) : null}
-
-          <span
-            aria-live="polite"
-            className="inline-flex h-8 items-center rounded-full border border-line bg-surface/85 px-3 text-xs font-semibold tracking-[0.12em] text-ink-2 tabular-nums shadow-contact"
-          >
-            {slideCounter}
-          </span>
-        </div>
-      </header>
-
-      {/* Main Editorial Stage */}
-      <div className="relative mx-auto flex min-h-0 w-full max-w-[1440px] flex-1 flex-col px-4 pt-1 pb-10 sm:px-8 sm:pb-12 lg:px-12 lg:pb-14">
-        <div className="relative min-h-0 flex-1 overflow-hidden">
-          {slide ? (
-            <AnimatePresence initial={false} mode="popLayout" custom={direction}>
-              <m.div
-                key={`${brandFilter}:${slide.key}`}
-                custom={direction}
-                variants={slideVariants}
-                initial="enter"
-                animate="center"
-                exit="exit"
-                className="absolute inset-0 flex flex-col"
-              >
-                <figure className="relative grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,58fr)_minmax(0,42fr)] gap-3 md:grid-cols-[minmax(0,1.42fr)_minmax(0,1fr)] md:grid-rows-1 md:items-center md:gap-8 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-12">
-                  {/* Hero Visual Stage (~60% wide on desktop/tablet, 58% tall on portrait phone) */}
-                  <div className="relative h-full min-h-0 w-full overflow-hidden rounded-gallery border border-line bg-surface p-3 shadow-lift sm:p-5 md:max-h-[min(78dvh,780px)] md:p-7 lg:p-9">
-                    <div className="size-full overflow-hidden rounded-[calc(var(--radius-gallery)-10px)] bg-tint/45">
-                      <img
-                        key={`kb-${slideSignature}`}
-                        src={imageSrc}
-                        alt={slide.name}
-                        width={1200}
-                        height={1200}
-                        fetchPriority="high"
-                        decoding="async"
-                        draggable={false}
-                        style={kenBurnsStyle}
-                        className="kiosk-ken-burns size-full object-contain p-2 will-change-transform sm:p-4"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Animated Editorial Info Panel (~40% wide on desktop/tablet, bottom editorial block on portrait phone) */}
-                  <figcaption className="flex min-h-0 flex-col md:h-full md:gap-3">
-                    <div className="flex min-h-0 flex-1 flex-col justify-start gap-2.5 overflow-hidden px-1 md:justify-center md:gap-5 md:px-0">
-                      {/* 1. Brand & Category eyebrow pill */}
-                      <m.div custom={0} variants={itemVariants} initial="hidden" animate="visible" className="flex flex-wrap items-center gap-2">
-                        <span
-                          translate="no"
-                          className="inline-flex w-fit items-center gap-2 rounded-full border border-line bg-surface/90 px-3 py-1 text-xs font-semibold text-ink-2 shadow-contact sm:px-3.5 sm:py-1.5"
-                        >
-                          <span className={cn('size-2 rounded-full', brandDot[slide.brand])} aria-hidden />
-                          {hasWordmark(slide.brand) ? <BrandWordmark brand={slide.brand} height={slide.brand === 'WESTLA' ? '10px' : '12px'} className="text-ink" /> : <span>{formatBrandLabel(slide.brand)}</span>}
-                          {slide.category ? <span className="text-muted">· {slide.category}</span> : null}
-                        </span>
-                        {slide.subBrand ? (
-                          <span translate="no" className="micro rounded-full border border-line bg-tint/70 px-2.5 py-1 text-muted">
-                            {slide.subBrand}
-                          </span>
-                        ) : null}
-                      </m.div>
-
-                      {/* 2. Product Name */}
-                      <m.h2
-                        custom={1}
-                        variants={itemVariants}
-                        initial="hidden"
-                        animate="visible"
-                        className="font-display line-clamp-2 text-3xl leading-[1.03] font-semibold tracking-[-0.03em] text-balance text-ink sm:text-5xl md:line-clamp-3 md:text-[clamp(2.25rem,3.8vw,3.75rem)]"
-                      >
-                        {slide.name}
-                      </m.h2>
-
-                      {/* 3. Tactile Available Finishes row (no SKU noise, no prices) */}
-                      {slide.colours.length > 0 ? (
-                        <m.div custom={2} variants={itemVariants} initial="hidden" animate="visible" className="flex flex-col gap-1.5 sm:gap-2">
-                          <p className="micro text-muted">
-                            Available colours{' '}
-                            <span className="text-ink-2 tabular-nums">({slide.colours.length})</span>
-                          </p>
-                          <ul aria-label="Available colours" className="flex flex-wrap gap-1.5 sm:gap-2">
-                            {slide.colours.slice(0, 6).map((c, i) => (
-                              <li
-                                key={`${c.name}-${i}`}
-                                className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface/90 px-2.5 py-1 text-xs font-medium text-ink-2 shadow-contact sm:gap-2 sm:px-3 sm:py-1.5 sm:text-[13px]"
-                              >
-                                <span
-                                  className="size-3.5 shrink-0 rounded-full ring-1 ring-ink/20 ring-offset-2 ring-offset-surface sm:size-4"
-                                  style={{ background: c.hex ?? 'var(--tint)' }}
-                                  aria-hidden
-                                />
-                                <span className="max-w-[11rem] truncate">{c.name}</span>
-                              </li>
-                            ))}
-                            {slide.colours.length > 6 ? (
-                              <li className="inline-flex items-center rounded-full border border-line bg-tint/70 px-2.5 py-1 text-xs font-medium text-muted tabular-nums">
-                                +{slide.colours.length - 6} more
-                              </li>
-                            ) : null}
-                          </ul>
-                        </m.div>
-                      ) : null}
-
-                      {/* 4. Crisp hairline Key Spec Chips (Dimensions, Material, Finish, Warranty — max 4) */}
-                      {slide.highlights.length > 0 ? (
-                        <m.dl
-                          custom={3}
-                          variants={itemVariants}
-                          initial="hidden"
-                          animate="visible"
-                          className="grid grid-cols-2 gap-2 border-t border-line pt-2.5 sm:gap-2.5 sm:pt-4"
-                        >
-                          {slide.highlights.slice(0, 4).map((spec, idx) => (
-                            <div
-                              key={spec.label}
-                              className={cn('rounded-card border border-line bg-surface/85 px-3 py-2 shadow-contact sm:px-3.5 sm:py-2.5', idx >= 2 && 'hidden sm:block')}
-                            >
-                              <dt className="micro truncate text-muted">{spec.label}</dt>
-                              <dd className="mt-0.5 line-clamp-1 text-xs font-semibold text-ink sm:line-clamp-2 sm:text-[13px]">
-                                {spec.value}
-                              </dd>
-                            </div>
-                          ))}
-                        </m.dl>
-                      ) : null}
-                    </div>
-                  </figcaption>
-                </figure>
-              </m.div>
-            </AnimatePresence>
-          ) : (
-            <div className="flex size-full flex-col items-center justify-center gap-4 rounded-gallery border border-line bg-surface/80 p-8 text-center shadow-contact">
-              <p className="font-display text-2xl font-medium text-ink sm:text-3xl">
-                {brandFilter === 'ALL' ? 'No product photos to show yet.' : `No ${formatBrandLabel(brandFilter)} photos to show yet.`}
-              </p>
-              {brandFilter !== 'ALL' ? (
-                <button
-                  type="button"
-                  onClick={() => selectBrand('ALL')}
-                  className="press-sm inline-flex h-11 items-center rounded-full bg-primary px-6 text-sm font-semibold text-on-primary hover:bg-primary-hover"
-                >
-                  Show all brands
-                </button>
-              ) : null}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Bottom segmented story-style progress pills */}
-      {total > 1 ? (
-        <div
-          role="tablist"
-          aria-label="Slide progress"
-          data-kiosk-controls
-          className="fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 mx-auto flex w-full max-w-md items-center gap-1.5 px-6 sm:max-w-lg"
-        >
-          {Array.from({ length: chapterCount }, (_, offset) => {
-            const idx = chapterStart + offset;
-            const completed = idx < current;
-            const active = idx === current;
-            return (
-              <button
-                key={idx}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                aria-label={`Show slide ${idx + 1} of ${total}`}
-                onClick={() => {
-                  wakeControls();
-                  jumpTo(idx);
-                }}
-                className="group flex h-7 flex-1 items-center rounded-full focus-visible:outline-2 focus-visible:outline-primary"
-              >
-                <span className="relative block h-1 w-full overflow-hidden rounded-full bg-line-strong/65 transition-colors group-hover:bg-line-strong">
-                  {completed ? (
-                    <span className="block size-full rounded-full bg-primary" />
-                  ) : active ? (
-                    <span
-                      key={`seg-${slideSignature}`}
-                      className="block size-full origin-left rounded-full bg-primary"
-                      style={
-                        still
-                          ? { transform: 'scaleX(1)' }
-                          : {
-                              animationName: 'hero-progress',
-                              animationDuration: `${speedMs}ms`,
-                              animationTimingFunction: 'linear',
-                              animationFillMode: 'forwards',
-                              animationPlayState: effectivelyPaused ? 'paused' : 'running',
-                            }
-                      }
-                    />
-                  ) : null}
-                </span>
-              </button>
-            );
-          })}
         </div>
       ) : null}
 
-      {/* Auto-hiding floating glass control capsule */}
+      {/* Minimal floating wordmark (no "Studio", no "01 / 12", no repeated brand pill) */}
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center px-4 pt-[max(0.875rem,env(safe-area-inset-top))] sm:px-8 sm:pt-5 lg:px-10">
+        <span
+          translate="no"
+          className="glass inline-flex h-9 items-center rounded-full border border-line/70 px-3.5 font-wordmark text-[12px] text-ink shadow-sheen sm:text-[13px]"
+        >
+          INDFURN
+        </span>
+      </header>
+
+      {/* Edge-to-edge frameless stage (no nested boxes) */}
+      <AnimatePresence initial={false} mode="sync">
+        {slide ? (
+          <KioskSlideView
+            key={`${brandFilter}:${slide.key}`}
+            slide={slide}
+            imageSrc={imageSrc}
+            slideSignature={slideSignature}
+            speedMs={speedMs}
+            paused={paused}
+            still={still}
+          />
+        ) : null}
+      </AnimatePresence>
+
+      {/* Auto-hiding floating glass control capsule (all targets >= 44px, zero filter form) */}
       <AnimatePresence>
         {controlsVisible ? (
           <m.div
             key="kiosk-dock"
             data-kiosk-controls
-            initial={{ opacity: 0, y: 12 }}
+            initial={{ opacity: 0, y: still ? 0 : 10 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 10 }}
-            transition={{ duration: 0.24, ease: EASE_ARCH }}
+            exit={{ opacity: 0, y: still ? 0 : 8 }}
+            transition={{ duration: still ? 0 : 0.22, ease: EASE_ARCH }}
             onPointerEnter={() => {
               setControlsPinned(true);
               if (hideTimerRef.current !== null) {
@@ -731,9 +540,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
                 hideTimerRef.current = null;
               }
             }}
-            onPointerLeave={() => {
-              setControlsPinned(false);
-            }}
+            onPointerLeave={() => setControlsPinned(false)}
             onFocusCapture={() => {
               setControlsPinned(true);
               if (hideTimerRef.current !== null) {
@@ -746,7 +553,7 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
                 setControlsPinned(false);
               }
             }}
-            className="fixed inset-x-0 bottom-[max(2.75rem,calc(env(safe-area-inset-bottom)+2.25rem))] z-40 mx-auto flex w-fit max-w-[calc(100vw-1.5rem)] flex-col items-center gap-2"
+            className="fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 mx-auto flex w-fit max-w-[calc(100vw-1.5rem)] flex-col items-center gap-2 sm:bottom-[max(1.25rem,env(safe-area-inset-bottom))]"
           >
             {problem ? (
               <p role="alert" className="glass rounded-full border border-danger/35 px-4 py-2 text-xs font-medium text-danger shadow-float">
@@ -757,35 +564,55 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
             <div
               role="group"
               aria-label="Slideshow controls"
-              className="glass flex flex-col items-center gap-1.5 rounded-gallery border border-line/80 p-1.5 shadow-float lg:flex-row lg:gap-2 lg:rounded-full"
+              className="glass flex flex-col items-center gap-1.5 rounded-panel border border-line/80 p-1.5 shadow-float lg:flex-row lg:gap-2 lg:rounded-full"
             >
-              {/* Row / Cluster 1: Brand filter + Speed preset */}
+              {/* Brand switcher (ONLY when active result holds > 1 brand) + Speed presets */}
               <div className="flex flex-wrap items-center justify-center gap-1.5">
-                {brandChoice ? (
+                {showBrandSwitcher ? (
                   <div role="group" aria-label="Brand filter" translate="no" className="flex items-center rounded-full bg-tint/75 p-0.5">
-                    {BRAND_FILTER_OPTIONS.map((opt) => {
-                      const active = brandFilter === opt.value;
+                    {presentBrands.map((opt) => {
+                      const active = brandFilter === opt;
                       return (
                         <button
-                          key={opt.value}
+                          key={opt}
                           type="button"
                           aria-pressed={active}
                           onClick={() => {
                             wakeControls();
-                            selectBrand(opt.value);
+                            selectBrand(opt);
                           }}
                           className={cn(
-                            'press-sm hit-44 relative isolate inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors sm:h-9 sm:px-3.5',
+                            'press-sm relative isolate inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary sm:px-4',
                             active ? 'text-on-primary' : 'text-ink-2 hover:text-ink',
                           )}
                         >
                           {active ? (
-                            <m.span layoutId="kiosk-brand-pill" transition={GLIDE} className="absolute inset-0 -z-10 rounded-full bg-primary shadow-sm" aria-hidden />
+                            <m.span
+                              layoutId="kiosk-brand-pill"
+                              transition={still ? { duration: 0 } : GLIDE}
+                              className="absolute inset-0 -z-10 rounded-full bg-primary shadow-sm"
+                              aria-hidden
+                            />
                           ) : null}
-                          {opt.dotClass ? (
-                            <span className={cn('size-1.5 rounded-full transition-opacity', opt.dotClass, active && 'opacity-0')} aria-hidden />
+                          {opt !== 'ALL' ? (
+                            <span
+                              className={cn(
+                                'size-1.5 rounded-full transition-opacity',
+                                brandDot[opt],
+                                active && 'opacity-0',
+                              )}
+                              aria-hidden
+                            />
                           ) : null}
-                          {hasWordmark(opt.value) ? <BrandWordmark brand={opt.value} height={opt.value === 'WESTLA' ? '10px' : '12px'} /> : opt.label}
+                          {hasWordmark(opt) ? (
+                            <BrandWordmark
+                              brand={opt}
+                              height={opt === 'WESTLA' ? '10px' : '12px'}
+                              className={active ? 'text-on-primary' : 'text-ink'}
+                            />
+                          ) : (
+                            BRAND_LABEL[opt]
+                          )}
                         </button>
                       );
                     })}
@@ -806,24 +633,28 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
                           selectSpeed(ms);
                         }}
                         className={cn(
-                          'press-sm hit-44 relative isolate inline-flex h-8 items-center rounded-full px-2.5 text-xs font-semibold tabular-nums transition-colors sm:h-9 sm:px-3',
+                          'press-sm relative isolate inline-flex h-11 min-w-11 items-center justify-center rounded-full px-3 text-xs font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary',
                           active ? 'text-on-primary' : 'text-ink-2 hover:text-ink',
                         )}
                       >
                         {active ? (
-                          <m.span layoutId="kiosk-speed-pill" transition={GLIDE} className="absolute inset-0 -z-10 rounded-full bg-primary shadow-sm" aria-hidden />
+                          <m.span
+                            layoutId="kiosk-speed-pill"
+                            transition={still ? { duration: 0 } : GLIDE}
+                            className="absolute inset-0 -z-10 rounded-full bg-primary shadow-sm"
+                            aria-hidden
+                          />
                         ) : null}
                         {ms / 1000}s
                       </button>
                     );
                   })}
                 </div>
-
               </div>
 
               <span className="hidden h-5 w-px bg-line-strong lg:block" aria-hidden />
 
-              {/* Row / Cluster 2: Transport + Fullscreen + Exit */}
+              {/* Transport + Fullscreen + Exit (every button >= 44px) */}
               <div className="flex items-center gap-1">
                 {total > 1 ? (
                   <>
@@ -834,9 +665,9 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
                         wakeControls();
                         go(-1);
                       }}
-                      className="press-sm flex size-10 items-center justify-center rounded-full text-ink transition-colors hover:bg-tint"
+                      className="press-sm flex size-11 items-center justify-center rounded-full text-ink transition-colors hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
                     >
-                      <ChevronLeft className="size-[18px]" aria-hidden />
+                      <ChevronLeft className="size-5" aria-hidden />
                     </button>
                     <button
                       type="button"
@@ -846,9 +677,9 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
                         wakeControls();
                         setPaused((p) => !p);
                       }}
-                      className="press-sm flex size-10 items-center justify-center rounded-full bg-tint/85 text-ink transition-colors hover:bg-soft"
+                      className="press-sm flex size-11 items-center justify-center rounded-full bg-tint/85 text-ink transition-colors hover:bg-soft focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
                     >
-                      {paused ? <Play className="size-[18px]" aria-hidden /> : <Pause className="size-[18px]" aria-hidden />}
+                      {paused ? <Play className="size-5" aria-hidden /> : <Pause className="size-5" aria-hidden />}
                     </button>
                     <button
                       type="button"
@@ -857,9 +688,9 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
                         wakeControls();
                         go(1);
                       }}
-                      className="press-sm flex size-10 items-center justify-center rounded-full text-ink transition-colors hover:bg-tint"
+                      className="press-sm flex size-11 items-center justify-center rounded-full text-ink transition-colors hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
                     >
-                      <ChevronRight className="size-[18px]" aria-hidden />
+                      <ChevronRight className="size-5" aria-hidden />
                     </button>
                   </>
                 ) : null}
@@ -873,16 +704,16 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
                     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
                     else void document.documentElement.requestFullscreen?.().catch(() => {});
                   }}
-                  className="press-sm flex size-10 items-center justify-center rounded-full text-ink transition-colors hover:bg-tint"
+                  className="press-sm flex size-11 items-center justify-center rounded-full text-ink transition-colors hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
                 >
-                  {isFullscreen ? <Minimize className="size-[18px]" aria-hidden /> : <Maximize className="size-[18px]" aria-hidden />}
+                  {isFullscreen ? <Minimize className="size-5" aria-hidden /> : <Maximize className="size-5" aria-hidden />}
                 </button>
 
                 <button
                   type="button"
                   onClick={() => void exit()}
                   disabled={leaving}
-                  className="press-sm ml-0.5 inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-4 text-xs font-semibold text-on-primary transition-colors hover:bg-primary-hover disabled:opacity-50"
+                  className="press-sm ml-0.5 inline-flex h-11 items-center gap-1.5 rounded-full bg-primary px-5 text-xs font-semibold text-on-primary transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
                 >
                   <X className="size-4" aria-hidden />
                   {leaving ? 'Leaving…' : 'Exit slideshow'}
@@ -893,5 +724,141 @@ export function KioskPlayer({ userId, slides, brandChoice }: { userId: string; s
         ) : null}
       </AnimatePresence>
     </main>
+  );
+}
+
+/** One edge-to-edge frameless slide with clean crossfade, slow 100%→103% push-in, and large-view levelling. */
+function KioskSlideView({
+  slide,
+  imageSrc,
+  slideSignature,
+  speedMs,
+  paused,
+  still,
+}: {
+  slide: ShowcaseSlide;
+  imageSrc: string;
+  slideSignature: string;
+  speedMs: KioskSpeedMs;
+  paused: boolean;
+  still: boolean;
+}) {
+  const { transform: levellingTransform, inspectImage } = useSlideLevelling(imageSrc);
+
+  const pushInStyle = !still
+    ? {
+        animationName: 'kiosk-ken-burns',
+        animationDuration: `${speedMs}ms`,
+        animationTimingFunction: 'linear',
+        animationFillMode: 'forwards',
+        animationPlayState: paused ? ('paused' as const) : ('running' as const),
+      }
+    : undefined;
+
+  return (
+    <m.figure
+      initial={{ opacity: still ? 1 : 0 }}
+      animate={{ opacity: 1, transition: { duration: still ? 0 : 0.65, ease: EASE_ARCH } }}
+      exit={{ opacity: 0, transition: { duration: still ? 0 : 0.65, ease: EASE_ARCH } }}
+      className={cn(
+        'absolute inset-0 grid grid-cols-1 grid-rows-[minmax(0,50fr)_minmax(0,50fr)] bg-paper',
+        'landscape:grid-cols-[minmax(0,62%)_minmax(0,38%)] landscape:grid-rows-1',
+        'xl:grid-cols-[minmax(0,62%)_minmax(0,38%)] xl:grid-rows-1',
+      )}
+    >
+      {/* Edge-to-edge photo (full height up to 62% width in landscape; full width on top in portrait) */}
+      <div className="relative min-h-0 min-w-0 overflow-hidden bg-tint/35">
+        <div
+          key={`kb-${slideSignature}`}
+          style={pushInStyle}
+          className="kiosk-ken-burns size-full will-change-transform"
+        >
+          <ProductPhoto
+            src={imageSrc}
+            alt={slide.name}
+            loading="eager"
+            decoding="async"
+            fetchPriority="high"
+            draggable={false}
+            imgStyle={levellingTransform !== 'none' ? { transform: levellingTransform } : undefined}
+            onImageReady={inspectImage}
+            className="size-full"
+          />
+        </div>
+      </div>
+
+      {/* Unboxed editorial info column, vertically centred cleanly even with zero specifications */}
+      <figcaption
+        className={cn(
+          'flex min-h-0 flex-col overflow-hidden px-5 pt-5 pb-[max(4rem,env(safe-area-inset-bottom))] sm:px-8 sm:pt-7',
+          slide.highlights.length > 0 ? 'justify-start landscape:justify-center' : 'justify-center',
+          'landscape:px-8 landscape:py-12 landscape:pb-24 lg:landscape:px-12 xl:px-16 2xl:px-20',
+          'short:px-6 short:py-4 short:pb-16',
+        )}
+      >
+        <div className="flex max-w-xl flex-col gap-2.5 sm:gap-4 landscape:gap-5 2xl:gap-6">
+          <div translate="no" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className={cn('size-2 shrink-0 rounded-full', brandDot[slide.brand])} aria-hidden />
+            {hasWordmark(slide.brand) ? (
+              <BrandWordmark
+                brand={slide.brand}
+                className={cn('text-ink', slide.brand === 'WESTLA' ? '[--wm-h:12px] xl:[--wm-h:14px]' : '[--wm-h:15px] xl:[--wm-h:17px]')}
+              />
+            ) : (
+              <span className="text-sm font-semibold text-ink">{formatBrandLabel(slide.brand)}</span>
+            )}
+            {slide.category ? (
+              <>
+                <span className="h-3.5 w-px bg-line-strong" aria-hidden />
+                <span className="text-sm font-medium text-ink-2">{slide.category}</span>
+              </>
+            ) : null}
+          </div>
+
+          <h2 className="font-display line-clamp-3 text-[clamp(1.85rem,4.5vw,4.25rem)] leading-[1.04] font-medium tracking-[-0.02em] text-balance text-ink">
+            {slide.name}
+          </h2>
+
+          {slide.colours.length > 0 ? (
+            <ul aria-label="Available colours" className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              {slide.colours.slice(0, 6).map((c) => (
+                <li key={c.name} className="inline-flex items-center gap-2 text-xs font-medium text-ink-2 sm:text-sm">
+                  <span
+                    className="size-3.5 shrink-0 rounded-full ring-1 ring-ink/20 sm:size-4"
+                    style={{ backgroundColor: c.hex ?? 'var(--tint)' }}
+                    aria-hidden
+                  />
+                  <span className="max-w-[11rem] truncate">{c.name}</span>
+                </li>
+              ))}
+              {slide.colours.length > 6 ? (
+                <li className="text-xs font-medium text-muted tabular-nums sm:text-sm">
+                  +{slide.colours.length - 6} more
+                </li>
+              ) : null}
+            </ul>
+          ) : null}
+
+          {slide.highlights.length > 0 ? (
+            <dl className="mt-1 grid divide-y divide-line border-y border-line short:hidden">
+              {slide.highlights.slice(0, 4).map((spec, idx) => (
+                <div
+                  key={spec.label}
+                  className={cn(
+                    'flex items-baseline justify-between gap-4 py-2 sm:py-2.5',
+                    idx >= 2 && 'max-sm:portrait:hidden',
+                  )}
+                >
+                  <dt className="shrink-0 text-xs text-muted sm:text-[13px]">{spec.label}</dt>
+                  <dd className="line-clamp-2 text-right text-xs font-semibold text-ink sm:text-sm">
+                    {spec.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
+        </div>
+      </figcaption>
+    </m.figure>
   );
 }

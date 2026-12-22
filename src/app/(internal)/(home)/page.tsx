@@ -1,7 +1,7 @@
 import Link from '@/components/app-link';
 import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
-import { Store, Boxes, ClipboardList, Contact, MonitorPlay, ScanLine, ShieldAlert, MessageSquareWarning, PackageCheck, UserPlus, UsersRound } from 'lucide-react';
+import { Store, Boxes, ClipboardList, Contact, ScanLine, ShieldAlert, MessageSquareWarning, PackageCheck, UserPlus, UsersRound } from 'lucide-react';
 import { can, type Capability } from '@/lib/auth/roles';
 import { canAccess, getHomeRouteForUser, getStartScreenForUser, isDigitalMarketing, isGraphics, isOpsStaff, PERMISSION_LABEL, PERMISSIONS, type Permission } from '@/lib/auth/permissions';
 import { getPendingCounts } from '@/lib/pending';
@@ -14,6 +14,7 @@ import { getDailyPulse } from '@/lib/pulse';
 import { HandedVisits } from '@/components/handed-visits';
 import { canOpen, navPlacement, searchRights, shortcutClass } from '@/lib/nav';
 import { HomeHero } from '@/components/home-hero';
+import { SlideshowSetupButton } from '@/components/present-dialog';
 import { TodayStrip, TodayStripSkeleton, todayPermissions } from '@/components/today-strip';
 import { UnifiedSearchField } from '@/components/unified-search';
 import { cn } from '@/lib/utils';
@@ -143,11 +144,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     const view = await getBrandView();
     // Banners are photos and clips only (no product data), so the hero is the same price-free one everyone sees.
     const [waiting, categories, hero] = await Promise.all([pendingRead, browse ? getCategoryChips(view) : [], browse ? getHeroBannerSlides(view) : null]);
+    const showSlideshowShortcut = browse && can(profile, 'showroom');
     const cards = placed([
       ...tools.filter((a) => can(profile, a.cap)),
       // A manager without MRP still runs dealers.
       ...(can(profile, dealers.cap) ? [dealers] : []),
-      ...(browse && can(profile, 'showroom') ? [{ href: '/kiosk', label: 'Showroom slideshow', icon: MonitorPlay, cap: 'showroom' as const }] : []),
     ]);
 
     return (
@@ -172,13 +173,14 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
         {graphics ? <GraphicsCards waiting={waiting.total} /> : null}
 
-        {cards.length ? (
-          <section className={cn(sideOnly(cards) && 'lg:hidden')}>
+        {cards.length || showSlideshowShortcut ? (
+          <section className={cn(!showSlideshowShortcut && sideOnly(cards) && 'lg:hidden')}>
             <p className="micro mb-2.5 text-muted">Quick links</p>
             <div className="flex flex-wrap gap-2">
               {cards.map((a) => (
                 <ToolPill key={a.href} action={a} />
               ))}
+              {showSlideshowShortcut ? <SlideshowSetupButton /> : null}
             </div>
           </section>
         ) : null}

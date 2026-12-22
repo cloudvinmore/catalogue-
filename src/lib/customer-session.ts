@@ -7,6 +7,7 @@ import { sessionIdOf } from '@/lib/device/device-key';
 import { BRAND_COOKIE, PRICE_MODE_COOKIE, parseBrandView, type BrandView } from '@/lib/catalogue-shared';
 import { VISIT_COOKIE, isB2B, type ActiveCustomer, type HealthStatus, type Segment } from '@/lib/customer-shared';
 import { sign, verifies } from '@/lib/cookie-sign';
+import { clearSlideshowFilter } from '@/lib/kiosk-cookie';
 
 /**
  * The active customer visit lives in an HttpOnly, signed, expiring cookie: `customerId.visitId.expiry.signature`.
@@ -91,10 +92,12 @@ export async function activateVisit(customerId: string, visitId: string, brand: 
   jar.set(BRAND_COOKIE, brand, { httpOnly: true, sameSite: 'lax', secure, path: '/', maxAge: MAX_AGE_S });
   if (isB2B(segment)) jar.delete(PRICE_MODE_COOKIE); // dealers start from DP + MRP
   else jar.set(PRICE_MODE_COOKIE, 'mrp', { httpOnly: true, sameSite: 'lax', secure, path: '/', maxAge: MAX_AGE_S });
+  await clearSlideshowFilter(); // a visit opening clears any earlier slideshow filter
 }
 
 export async function deactivateVisit() {
   const jar = await cookies();
   jar.delete(VISIT_COOKIE);
   jar.delete(PRICE_MODE_COOKIE);
+  await clearSlideshowFilter(); // cleared on sign-in, sign-out, lock, and visit close
 }

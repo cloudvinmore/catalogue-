@@ -21,6 +21,10 @@ export type ProductPhotoProps = {
   className?: string;
   /** Extra classes applied ONLY to the crisp foreground <img> (hover zoom, loupe zoom, etc.). */
   imgClassName?: string;
+  /** Optional inline styles merged onto the crisp foreground <img> (e.g. slideshow levelling transform). */
+  imgStyle?: CSSProperties;
+  /** Optional callback fired once the foreground image has loaded dimensions (used by slideshow levelling). */
+  onImageReady?: (img: HTMLImageElement) => void;
   onError?: ReactEventHandler<HTMLImageElement>;
 };
 
@@ -56,6 +60,8 @@ export function ProductPhoto({
   draggable,
   className,
   imgClassName,
+  imgStyle,
+  onImageReady,
   onError,
 }: ProductPhotoProps) {
   const wrapRef = useRef<HTMLSpanElement>(null);
@@ -64,6 +70,8 @@ export function ProductPhoto({
   // Keyed by `src` so switching photos never flashes stale natural dimensions from the previous URL.
   const [natural, setNatural] = useState<{ src: string; w: number; h: number } | null>(null);
   const [measuredAspect, setMeasuredAspect] = useState<number | null>(null);
+  const onImageReadyRef = useRef(onImageReady);
+  onImageReadyRef.current = onImageReady;
 
   // Catch browser-cached or pre-hydration completed images that already fired load before React attached onLoad.
   useEffect(() => {
@@ -74,6 +82,7 @@ export function ProductPhoto({
         ? prev
         : { src, w: el.naturalWidth, h: el.naturalHeight },
     );
+    onImageReadyRef.current?.(el);
   }, [src]);
 
   // Measure the live box only when the caller did not specify a fixed `frameAspect` (keeps dense grids observer-free).
@@ -124,12 +133,13 @@ export function ProductPhoto({
         loading={loading}
         decoding={decoding}
         fetchPriority={fetchPriority}
-        style={joinMask}
+        style={joinMask && imgStyle ? { ...joinMask, ...imgStyle } : (imgStyle ?? joinMask)}
         onLoad={(e) => {
           const el = e.currentTarget;
           if (el.naturalWidth > 0 && el.naturalHeight > 0) {
             setNatural({ src, w: el.naturalWidth, h: el.naturalHeight });
           }
+          onImageReadyRef.current?.(el);
         }}
         onError={onError}
         className={cn('relative z-[1] size-full object-contain object-center', imgClassName)}

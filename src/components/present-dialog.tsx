@@ -1,16 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import Link from '@/components/app-link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { EyeOff, Loader2, MonitorPlay, Presentation } from 'lucide-react';
 import { beginPresenting } from '@/app/(internal)/actions';
 import { showFlash } from '@/components/flash';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
+import { SlideshowSetupDialog } from '@/components/slideshow-setup-dialog';
 import { Button } from '@/components/ui/button';
 import { SettingsGroup, SettingsRow } from '@/components/ui/settings-list';
 import { parseBrandView, type BrandView } from '@/lib/catalogue-shared';
-import { autoKioskOn, KIOSK_RETURN_KEY, setAutoKiosk } from '@/lib/kiosk-shared';
+import { autoKioskOn, setAutoKiosk } from '@/lib/kiosk-shared';
 import { PRESENT_POOL_LABEL, type PresentPrices } from '@/lib/present-shared';
 import { cn } from '@/lib/utils';
 
@@ -23,34 +23,85 @@ type Props = {
   poolFixed: boolean;
 };
 
+/** Home lobby trigger that opens the same Slideshow setup dialog as Present. */
+export function SlideshowSetupButton({ className }: { className?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+        className={cn(
+          'press inline-flex h-11 items-center gap-2 rounded-full border border-line bg-surface px-4 text-sm font-medium text-ink hover:bg-tint',
+          className,
+        )}
+      >
+        <MonitorPlay className="size-4 text-muted" strokeWidth={1.6} aria-hidden />
+        <span>Showroom slideshow</span>
+      </button>
+      <SlideshowSetupDialog open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
 /** The button that opens the showroom choices. Only for people who may show the screen to a customer (`showroom`). */
 export function PresentButton({ className, ...props }: Props & { className?: string }) {
   const [open, setOpen] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
   return (
     <>
       <Button variant="outline" size="sm" aria-haspopup="dialog" onClick={() => setOpen(true)} className={cn('hit-44', className)}>
         <Presentation className="size-4" aria-hidden /> Present
       </Button>
-      <PresentDialog open={open} onClose={() => setOpen(false)} {...props} />
+      <PresentDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        onOpenSlideshowSetup={() => {
+          setOpen(false);
+          setSetupOpen(true);
+        }}
+        {...props}
+      />
+      <SlideshowSetupDialog open={setupOpen} onClose={() => setSetupOpen(false)} />
     </>
   );
 }
 
 /**
  * Turning the screen to a customer: Present mode with MRP or without prices (each confirmed once, naming the catalogue the screen
- * will be locked to), the slideshow, and this device's switch for starting it by itself.
+ * will be locked to), the slideshow setup dialog, and this device's switch for starting the idle showcase by itself.
  */
-export function PresentDialog({ open, onClose, canPresent, pool: remembered, poolFixed }: Props & { open: boolean; onClose: () => void }) {
+export function PresentDialog({
+  open,
+  onClose,
+  onOpenSlideshowSetup,
+  canPresent,
+  pool: remembered,
+  poolFixed,
+}: Props & { open: boolean; onClose: () => void; onOpenSlideshowSetup?: () => void }) {
   const pathname = usePathname();
   const params = useSearchParams();
   // The pool as the person sees it now: the catalogue's own ?brand= (the remembered cookie can lag a tap behind).
   const pool: BrandView = poolFixed ? remembered : (pathname === '/catalogue' ? parseBrandView(params.get('brand')) : null) ?? remembered;
   const [confirm, setConfirm] = useState<PresentPrices | null>(null);
   const [busy, setBusy] = useState(false);
+  const [fallbackSetupOpen, setFallbackSetupOpen] = useState(false);
 
   function close() {
     setConfirm(null);
     onClose();
+  }
+
+  function openSlideshow() {
+    if (onOpenSlideshowSetup) {
+      setConfirm(null);
+      onOpenSlideshowSetup();
+      return;
+    }
+    setConfirm(null);
+    onClose();
+    setFallbackSetupOpen(true);
   }
 
   // A full page load afterwards (to the catalogue, the only place a locked screen starts), so nothing loaded for staff stays in
@@ -68,38 +119,53 @@ export function PresentDialog({ open, onClose, canPresent, pool: remembered, poo
   }
 
   return (
-    <FloatingDialog
-      open={open}
-      onClose={close}
-      title={confirm ? `Start presentation: ${PRESENT_POOL_LABEL[pool]}` : 'Present'}
-      size="sm"
-      busy={busy}
-      focusSelector={null}
-      footer={
-        confirm ? (
-          <DialogActions>
-            <Button variant="ghost" onClick={() => setConfirm(null)} disabled={busy}>
-              Back
-            </Button>
-            <Button onClick={() => void start(confirm)} disabled={busy}>
-              {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Presentation aria-hidden />}
-              Start presentation
-            </Button>
-          </DialogActions>
-        ) : undefined
-      }
-    >
-      {confirm ? (
-        <p className="text-sm text-pretty text-ink-2">Only this catalogue is shown, {confirm === 'mrp' ? 'with MRP' : 'without prices'}. Your password is required to exit.</p>
-      ) : (
-        <Choices canPresent={canPresent} onPick={setConfirm} />
-      )}
-    </FloatingDialog>
+    <>
+      <FloatingDialog
+        open={open}
+        onClose={close}
+        title={confirm ? `Start presentation: ${PRESENT_POOL_LABEL[pool]}` : 'Present'}
+        size="sm"
+        busy={busy}
+        focusSelector={null}
+        footer={
+          confirm ? (
+            <DialogActions>
+              <Button variant="ghost" onClick={() => setConfirm(null)} disabled={busy}>
+                Back
+              </Button>
+              <Button onClick={() => void start(confirm)} disabled={busy}>
+                {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Presentation aria-hidden />}
+                Start presentation
+              </Button>
+            </DialogActions>
+          ) : undefined
+        }
+      >
+        {confirm ? (
+          <p className="text-sm text-pretty text-ink-2">
+            Only this catalogue is shown, {confirm === 'mrp' ? 'with MRP' : 'without prices'}. Your password is required to exit.
+          </p>
+        ) : (
+          <Choices canPresent={canPresent} onPick={setConfirm} onOpenSlideshow={openSlideshow} />
+        )}
+      </FloatingDialog>
+      {!onOpenSlideshowSetup ? (
+        <SlideshowSetupDialog open={fallbackSetupOpen} onClose={() => setFallbackSetupOpen(false)} />
+      ) : null}
+    </>
   );
 }
 
 /** Mounted only while the dialog is open (never on the server), so the stored switch can be read straight away. */
-function Choices({ canPresent, onPick }: { canPresent: boolean; onPick: (prices: PresentPrices) => void }) {
+function Choices({
+  canPresent,
+  onPick,
+  onOpenSlideshow,
+}: {
+  canPresent: boolean;
+  onPick: (prices: PresentPrices) => void;
+  onOpenSlideshow: () => void;
+}) {
   const [auto, setAuto] = useState(autoKioskOn);
   return (
     <SettingsGroup>
@@ -109,23 +175,12 @@ function Choices({ canPresent, onPick }: { canPresent: boolean; onPick: (prices:
           <SettingsRow icon={<EyeOff />} label="Without prices" value="Products are shown without prices." onClick={() => onPick('none')} />
         </>
       ) : null}
-      <Link
-        href="/kiosk"
-        onClick={() => {
-          try {
-            sessionStorage.setItem(KIOSK_RETURN_KEY, window.location.pathname + window.location.search);
-          } catch {
-            /* storage blocked */
-          }
-        }}
-        className="press flex min-h-14 items-center gap-3.5 px-4 py-3 transition-colors hover:bg-tint/55 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
-      >
-        <MonitorPlay className="size-6 shrink-0 p-0.5 text-ink-2" strokeWidth={1.5} aria-hidden />
-        <span className="min-w-0 flex-1">
-          <span className="block text-[15px] leading-snug font-medium text-ink">Showroom slideshow</span>
-          <span className="mt-0.5 block text-[13px] leading-snug text-muted">New arrivals, presented full screen.</span>
-        </span>
-      </Link>
+      <SettingsRow
+        icon={<MonitorPlay />}
+        label="Showroom slideshow"
+        value="Filter and play full screen."
+        onClick={onOpenSlideshow}
+      />
       <button
         type="button"
         role="switch"
