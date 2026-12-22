@@ -15,7 +15,8 @@ export function BrandThemeScope({ view, lockView = false, className, children }:
   const pathname = usePathname();
   const params = useSearchParams();
   const override = useBrandThemeOverride();
-  const fromUrl = !lockView && pathname.startsWith('/catalogue') ? parseBrandView(params.get('brand')) : null;
+  // `/catalogue` itself lists All brands when its address names none; the other screens follow the remembered pool.
+  const fromUrl = !lockView && pathname.startsWith('/catalogue') ? (parseBrandView(params.get('brand')) ?? (pathname === '/catalogue' ? 'BOTH' : null)) : null;
 
   const themed = isBrandThemedPath(pathname); // catalogue and product screens only; Home and every operational page stay default
   const baseline = themed ? themeForView(fromUrl ?? view) : 'default';

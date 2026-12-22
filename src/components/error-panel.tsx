@@ -42,7 +42,7 @@ export function ErrorPanel({ error, reset, homeHref }: { error: Error & { digest
     },
     server: {
       title: 'The server did not answer in time',
-      body: 'The showroom network or our server is slow right now. Your saved drafts and orders are safe. Tap Try again in a moment.',
+      body: 'The showroom network or our server is slow right now. Your saved drafts and quotations are safe. Tap Try again in a moment.',
     },
     client: {
       title: 'This screen could not be shown',

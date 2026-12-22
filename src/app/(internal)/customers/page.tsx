@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from '@/components/app-link';
-import { CheckCircle2, MessageCircle, Phone, Search, SearchX, UserPlus, UsersRound, Zap } from 'lucide-react';
+import { CheckCircle2, Search, SearchX, UserPlus, UsersRound, Zap, LayoutGrid } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { EndCustomerVisitButton } from '@/components/attending-actions';
 import { SegmentBadge } from '@/components/customer-badges';
@@ -8,13 +8,12 @@ import { groupByMonth, LedgerPanel } from '@/components/ledger';
 import { buttonVariants } from '@/components/ui/button';
 import { requirePermission } from '@/lib/auth/session';
 import { canWorkOrders, ownSalesScope } from '@/lib/auth/permissions';
-import { navPlacement } from '@/lib/nav';
 import { getActiveCustomer } from '@/lib/customer-session';
-import { countCustomers, findReturningCustomer, getCustomerDetail, listCustomerRows } from '@/lib/customers';
+import { countCustomers, findReturningCustomer, listCustomerRows, openDraftIds } from '@/lib/customers';
 import { gstinCompact, mobileDigits } from '@/lib/search-normalize';
 import { getVisitLocks } from '@/lib/visit-lock';
-import { formatDay, formatDayLong, formatDayRange, istDay, istDayEnd, istDayStart, weekStart } from '@/lib/ist-date';
-import { SEGMENTS, SEGMENT_LABEL, SESSION_BRANDS, SESSION_BRAND_LABEL, type Segment, type SessionBrand } from '@/lib/customer-shared';
+import { formatDayRange, istDay, istDayEnd, istDayStart, weekStart } from '@/lib/ist-date';
+import { SEGMENTS, SEGMENT_LABEL, SESSION_BRANDS } from '@/lib/customer-shared';
 import { VisitLockNotice } from '@/components/visit-lock';
 import { AddWithMobileButton } from './add-with-mobile';
 import { QuickStartButton } from './quick-start-button';
@@ -23,7 +22,8 @@ import { cn, safeNextPath } from '@/lib/utils';
 import { searchCustomers } from './actions';
 import { CustomerRow } from './customer-row';
 import { TodayFollowupsCard } from './today-followups';
-import { countDueFollowups, listTodayFollowups } from '@/lib/followups';
+import { countDueFollowups, listTodayFollowups, nextFollowupDates } from '@/lib/followups';
+import { ViewPills } from './view-pills';
 
 export const metadata: Metadata = { title: 'Customers' };
 
@@ -69,8 +69,6 @@ const chip = 'press hit-44 inline-flex h-10 shrink-0 items-center whitespace-now
 
 export default async function CustomersPage({ searchParams }: { searchParams: Promise<Search> }) {
   const profile = await requirePermission('manage_customers'); // warehouse is redirected home, never shown a customer
-  // "Their orders" only where the nav does not already offer Orders (bottom bar: never; sidebar only: until 1024px).
-  const ordersPlacement = canWorkOrders(profile) ? navPlacement(profile, '/orders') : 'bar';
   const sp = await searchParams;
   const limit = Math.min(Math.max(Number(sp.show) || PAGE, PAGE), MAX_ROWS);
   // The term itself is never in the URL (it can be a mobile number): `?s=1` says to read it back from this person's cookie.
@@ -82,16 +80,14 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const today = istDay();
   const view = viewOf(sp, Boolean(q), today);
   const days = daysOf(view, sp, today);
-  const spanned = view === 'week' || view === 'range';
   const incomplete = view === 'incomplete';
   const filters = { q, segment: sp.segment };
 
   const followingUp = view === 'followups';
 
-  const [{ rows, hasMore }, todayCount, activeDetail, dueCount, followups] = await Promise.all([
+  const [{ rows, hasMore }, todayCount, dueCount, followups] = await Promise.all([
     followingUp ? { rows: [], hasMore: false } : listCustomerRows({ ...filters, ...visitWindow(days), incomplete, limit }),
     countCustomers({ ...filters, ...visitWindow({ from: today, to: today }) }),
-    activeCustomer ? getCustomerDetail(activeCustomer.customerId) : Promise.resolve(null),
     countDueFollowups(),
     followingUp ? listTodayFollowups() : null,
   ]);
@@ -109,8 +105,12 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const ownOnly = ownSalesScope(profile) !== null;
   const exactMobile = q && /^[+()\d\s-]+$/.test(q) ? mobileDigits(q) : null;
   const exactGstin = q ? gstinCompact(q) : null;
-  const [locks, lookedUp] = await Promise.all([
-    getVisitLocks(rows.map((r) => r.id)),
+  // One read each for everything listed: never one per row.
+  const ids = rows.map((r) => r.id);
+  const [locks, followupDates, drafts, lookedUp] = await Promise.all([
+    getVisitLocks(ids),
+    nextFollowupDates(ids),
+    canWorkOrders(profile) ? openDraftIds(ids) : new Map<string, string>(),
     ownOnly && (exactMobile || exactGstin) ? findReturningCustomer({ mobile: exactMobile ?? undefined, gstin: exactGstin ?? undefined }) : Promise.resolve(null),
   ]);
   const elsewhere = lookedUp && !lookedUp.own ? lookedUp : null;
@@ -122,9 +122,11 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
     { id: 'all', label: 'All', href: viewHref({ date: 'all' }) },
     { id: 'incomplete', label: 'Incomplete', href: viewHref({ incomplete: '1' }) },
   ];
-  const attending = activeDetail?.customer ?? null;
-  const recentVisits = activeDetail?.visits.slice(0, 3) ?? [];
-  const seenProducts = [...new Map(recentVisits.flatMap((v) => v.products).map((p) => [p.id, p])).values()].slice(0, 6);
+  // What a new date range must not drop.
+  const keep: Record<string, string> = {};
+  if (q) keep.s = '1';
+  if (sp.segment) keep.segment = sp.segment;
+  if (next) keep.next = next;
 
   return (
     <div className="flex flex-col gap-6 pb-24 lg:pb-10">
@@ -135,121 +137,18 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         </Link>
       </div>
 
-      {followingUp ? null : (
-      <section aria-label="Visit dates" className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 rounded-panel border border-line bg-surface p-4 sm:p-5">
-        <div className="min-w-0">
-          <p className="micro text-muted">{view === 'week' ? 'This week' : view === 'range' ? 'Showing' : view === 'all' ? (q ? 'Search results' : 'Showing') : view === 'incomplete' ? 'Showing' : 'Today'}</p>
-          <p className="mt-1 font-display text-[28px] leading-tight font-semibold text-ink lining-nums tabular-nums sm:text-[34px]">
-            {view === 'all' ? (q ? 'Across all customers' : 'All customers') : view === 'incomplete' ? 'Incomplete profiles' : spanned ? formatDayRange(days.from, days.to) : formatDayLong(today)}
-          </p>
-          {spanned ? <p className="mt-1 text-[13px] text-muted tabular-nums">Today: {formatDay(today)}</p> : null}
-        </div>
-
-        <form action="/customers" key={`${view}:${days.from}:${days.to}`} aria-label="Last visit between two dates" className="grid w-full grid-cols-2 items-end gap-2 sm:flex sm:w-auto">
-          {(['from', 'to'] as const).map((side) => (
-            <label key={side} className="flex min-w-0 flex-col gap-1 text-xs font-medium text-muted sm:w-40">
-              {side === 'from' ? 'From' : 'To'}
-              <input
-                type="date"
-                name={side}
-                defaultValue={days[side]}
-                className="h-11 w-full min-w-0 rounded-field border border-field bg-surface px-3 text-sm text-ink tabular-nums focus-visible:border-primary focus-visible:outline-none"
-              />
-            </label>
-          ))}
-          {q ? <input type="hidden" name="s" value="1" /> : null}
-          {sp.segment ? <input type="hidden" name="segment" value={sp.segment} /> : null}
-          {next ? <input type="hidden" name="next" value={next} /> : null}
-          <button type="submit" className={cn(buttonVariants({ variant: 'outline' }), 'h-11', view !== 'range' && 'col-span-2')}>
-            Apply
-          </button>
-          {view === 'range' ? (
-            <Link href={viewHref({ date: 'today' })} className={cn(buttonVariants({ variant: 'ghost' }), 'h-11 px-3')}>
-              Reset to today
-            </Link>
-          ) : null}
-        </form>
-      </section>
-      )}
-
-      {activeCustomer ? (
-        <section aria-label="Currently attending" className="rounded-card border border-primary/35 bg-surface p-5 sm:p-6">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="micro text-primary">Currently attending</p>
-              <h2 className="mt-1 font-display text-2xl font-bold tracking-[-0.03em] text-ink break-words">
-                {activeCustomer.business_name || activeCustomer.full_name}
-              </h2>
-              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted tabular-nums">
-                {activeCustomer.business_name ? <span>{activeCustomer.full_name}</span> : null}
-                {attending?.mobile_number ? (
-                  <span className="inline-flex items-center gap-1">
-                    <Phone className="size-3.5" aria-hidden /> {attending.mobile_number}
-                  </span>
-                ) : null}
-                {attending?.whatsapp_number && attending.whatsapp_number !== attending.mobile_number ? (
-                  <span className="inline-flex items-center gap-1">
-                    <MessageCircle className="size-3.5" aria-hidden /> WhatsApp {attending.whatsapp_number}
-                  </span>
-                ) : null}
-                {attending ? (
-                  <span>
-                    {attending.visit_count} {attending.visit_count === 1 ? 'visit' : 'visits'}
-                  </span>
-                ) : null}
-              </div>
-              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                <SegmentBadge segment={activeCustomer.segment as Segment} />
-              </div>
-            </div>
-            <EndCustomerVisitButton customerName={activeCustomer.business_name || activeCustomer.full_name} />
-          </div>
-
-          {recentVisits.length || seenProducts.length ? (
-            <div className="mt-4 grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
-              {recentVisits.length ? (
-                <div>
-                  <p className="micro mb-2 text-muted">Past visits</p>
-                  <ul className="flex flex-col gap-1.5 text-xs text-ink-2">
-                    {recentVisits.map((v) => (
-                      <li key={v.id} className="flex flex-wrap items-baseline justify-between gap-2 tabular-nums">
-                        <span className="font-medium text-ink">{formatDay(istDay(new Date(v.visited_at)))}</span>
-                        <span className="text-muted">
-                          {v.brand_presented ? SESSION_BRAND_LABEL[v.brand_presented as SessionBrand] ?? v.brand_presented : 'Visit'}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-              {seenProducts.length ? (
-                <div>
-                  <p className="micro mb-2 text-muted">Interested products</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {seenProducts.map((p) => (
-                      <Link key={p.id} href={`/products/${p.id}`} className="rounded-full bg-tint px-3 py-1 text-xs font-medium text-ink transition-colors hover:bg-soft">
-                        {p.name}
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
-            <Link href="/catalogue" className={buttonVariants()}>
-              Open catalogue
-            </Link>
-            <Link href={`/customers/${activeCustomer.customerId}`} className={buttonVariants({ variant: 'outline' })}>
-              Open profile
-            </Link>
-            {ordersPlacement !== 'bar' ? (
-              <Link href="/orders" className={buttonVariants({ variant: 'outline' })}>
-                Their orders
-              </Link>
-            ) : null}
-          </div>
+      {inSession ? (
+        <section aria-label="Session in progress" className="flex items-center gap-2 rounded-full border border-primary/35 bg-surface py-1 pr-1 pl-4">
+          <Link href={`/customers/${inSession.id}`} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-sm">
+            <span className="size-2 shrink-0 rounded-full bg-ok" aria-hidden />
+            <span className="sr-only shrink-0 text-muted sm:not-sr-only">In session</span>
+            <span className="truncate font-semibold text-ink">{inSession.name}</span>
+          </Link>
+          <Link href="/catalogue" aria-label="Open catalogue" className={cn(buttonVariants({ variant: 'outline' }), 'min-w-11 shrink-0 px-3 sm:px-4')}>
+            <LayoutGrid aria-hidden className="sm:hidden" />
+            <span className="max-sm:sr-only">Open</span>
+          </Link>
+          <EndCustomerVisitButton customerName={inSession.name} />
         </section>
       ) : null}
 
@@ -303,13 +202,14 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       ) : null}
 
       <div className="flex flex-col gap-2.5">
-        <div className="flex flex-wrap gap-1.5 sm:gap-2" role="group" aria-label="Customer list">
-          {pills.map((p) => (
-            <Link key={p.id} href={p.href} aria-current={view === p.id ? 'true' : undefined} className={cn(chip, view === p.id ? chipOn : chipOff)}>
-              {p.label}
-            </Link>
-          ))}
-        </div>
+        <ViewPills
+          pills={pills}
+          current={view}
+          range={view === 'range' ? formatDayRange(days.from, days.to) : null}
+          days={days}
+          keep={keep}
+          todayHref={viewHref({ date: 'today' })}
+        />
 
         {!followingUp && (rows.length || sp.segment) ? (
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 no-scrollbar md:mx-0 md:flex-wrap md:overflow-visible md:px-0" role="group" aria-label="Customer type">
@@ -400,7 +300,9 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           label="Customers"
           groups={view === 'today' ? [{ key: 'today', label: '', rows }] : groupByMonth(rows, (c) => c.last_visited_at)}
           rowKey={(c) => c.id}
-          renderRow={(c) => <CustomerRow row={c} href={`/customers/${c.id}${nextQuery}`} lock={locks.get(c.id)} attending={inSession} next={next} />}
+          renderRow={(c) => (
+            <CustomerRow row={c} href={`/customers/${c.id}${nextQuery}`} lock={locks.get(c.id)} attending={inSession} next={next} followup={followupDates.get(c.id)} openDraft={drafts.has(c.id)} />
+          )}
         />
       )}
 

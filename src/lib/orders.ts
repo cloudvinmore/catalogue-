@@ -66,7 +66,7 @@ const orderScope = async () => ownSalesScope(await getSessionProfile());
 /** Postgres exceptions raised on purpose (P0001) carry a message meant for staff; anything else stays generic. */
 function dbFail(error: { code?: string; message: string }, fallback = 'Could not save that. Try again.'): OrderError {
   if (error.code === 'P0001') return new OrderError(error.message, 409);
-  if (error.code === 'P0002') return new OrderError('Order not found.', 404);
+  if (error.code === 'P0002') return new OrderError('Quotation not found.', 404);
   if (error.code === '42501') return new OrderError('You are not allowed to do that.', 403);
   return new OrderError(fallback, 500);
 }
@@ -165,7 +165,7 @@ export async function recalcOrder(supabase: Sb, orderId: string): Promise<void> 
     supabase.from('orders_quotes').select('gst_type, status, pricing_tier').eq('id', orderId).maybeSingle(),
     supabase.from('order_items').select('id, requested_qty, base_unit_price, net_unit_price, gst_rate, line_total').eq('order_id', orderId),
   ]);
-  if (!order) throw new OrderError('Order not found.', 404);
+  if (!order) throw new OrderError('Quotation not found.', 404);
   if (order.status !== 'DRAFT') return;
   const inclusive = isGstInclusiveTier(order.pricing_tier as Tier);
   const lines = ((items ?? []) as Row[]).map((i) => ({
@@ -285,7 +285,7 @@ export async function addItemToDraft(viewer: Viewer, raw: AddItemInput): Promise
 
   // Tier comes from the customer's segment, never from the client: retail and architects are MRP-only (dp_price is never selected for them).
   const tier: 'DP' | 'MRP' = isMrpOnlySegment(customer.segment) ? 'MRP' : 'DP';
-  if (!canAccess(viewer.profile, 'create_orders')) throw new OrderError('Your account cannot create orders.', 403);
+  if (!canAccess(viewer.profile, 'create_orders')) throw new OrderError('Your account cannot create quotations.', 403);
   if (tier === 'DP' && !canAccess(viewer.profile, 'view_dp')) throw new OrderError('Dealer price is not available for your account. Ask your manager.', 403);
   // DP orders read the base table (needs view_dp); MRP orders read products_mrp, which has no dp_price column at all.
   const productQuery =
@@ -434,7 +434,7 @@ export async function loadPriceDrift(order: OrderView, canViewDp: boolean): Prom
 export async function repriceDraftOrder(profile: SessionProfile, orderId: string): Promise<{ orderId: string; updated: number; unavailable: number }> {
   const canViewDp = canAccess(profile, 'view_dp');
   const order = await loadOrder(orderId);
-  if (!order) throw new OrderError('Order not found.', 404);
+  if (!order) throw new OrderError('Quotation not found.', 404);
   if (!PRE_LOCK_STATUSES.includes(order.status)) throw new OrderError('Only a draft or quotation can take new prices. A locked PI keeps its own.', 409);
   const tier = tierFor(order.customer.segment, order.pricingTier);
   if (tier === 'DP' && !canViewDp) throw new OrderError('Dealer price is not available for your account. Ask your manager.', 403);
@@ -751,7 +751,7 @@ export async function runOrderOp(profile: SessionProfile, orderId: string, op: O
 
   switch (op.op) {
     case 'update_item': {
-      if (!steps.canEdit) throw new OrderError('Items can only be changed while the order is a draft.', 409);
+      if (!steps.canEdit) throw new OrderError('Items can only be changed while the quotation is a draft.', 409);
       const { data: item } = await supabase.from('order_items').select('id, product_id, variant_id, requested_qty, base_unit_price, discount_type, discount_value, gst_rate').eq('id', op.item_id).eq('order_id', orderId).maybeSingle();
       if (!item) throw new OrderError('Item not found.', 404);
       // Inactive, removed and out-of-stock lines cannot grow (they can come down or be removed).
@@ -776,14 +776,14 @@ export async function runOrderOp(profile: SessionProfile, orderId: string, op: O
       return {};
     }
     case 'remove_item': {
-      if (!steps.canEdit) throw new OrderError('Items can only be removed while the order is a draft.', 409);
+      if (!steps.canEdit) throw new OrderError('Items can only be removed while the quotation is a draft.', 409);
       const { error } = await supabase.from('order_items').delete().eq('id', op.item_id).eq('order_id', orderId);
       if (error) throw dbFail(error);
       await recalcOrder(supabase, orderId);
       return {};
     }
     case 'set_gst': {
-      if (!steps.canEdit) throw new OrderError('The GST type can only be changed while the order is a draft.', 409);
+      if (!steps.canEdit) throw new OrderError('The GST type can only be changed while the quotation is a draft.', 409);
       const { error } = await supabase.from('orders_quotes').update({ gst_type: op.gst_type }).eq('id', orderId);
       if (error) throw dbFail(error);
       await recalcOrder(supabase, orderId);
@@ -817,7 +817,7 @@ export async function runOrderOp(profile: SessionProfile, orderId: string, op: O
       return { id: orderId, docNumber: (data as Row).doc_number as string };
     }
     case 'reopen': {
-      if (!steps.canReopen) throw new OrderError('This order is not in a stock check.', 409);
+      if (!steps.canReopen) throw new OrderError('This quotation is not in a stock check.', 409);
       const { error } = await supabase.rpc('reopen_draft', { p_order: orderId });
       if (error) throw dbFail(error);
       await recalcOrder(supabase, orderId);
@@ -840,7 +840,7 @@ export async function runOrderOp(profile: SessionProfile, orderId: string, op: O
         : { id: newId };
     }
     case 'cancel': {
-      if (!steps.canCancel) throw new OrderError('This order can no longer be cancelled.', 409);
+      if (!steps.canCancel) throw new OrderError('This quotation can no longer be cancelled.', 409);
       const { error } = await supabase.from('orders_quotes').update({ status: 'CANCELLED' }).eq('id', orderId);
       if (error) throw dbFail(error);
       return { id: orderId };
@@ -855,6 +855,6 @@ async function loadOrderRow(supabase: Sb, id: string): Promise<OrderRow> {
   let query = supabase.from('orders_quotes').select('id, status, pricing_tier').eq('id', id);
   if (scope) query = query.eq('created_by', scope);
   const { data } = await query.maybeSingle();
-  if (!data) throw new OrderError('Order not found.', 404);
+  if (!data) throw new OrderError('Quotation not found.', 404);
   return { id: data.id as string, status: data.status as OrderStatus, tier: data.pricing_tier as Tier };
 }

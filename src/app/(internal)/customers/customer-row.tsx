@@ -5,7 +5,7 @@ import { StatusDot } from '@/components/ledger';
 import { buttonVariants } from '@/components/ui/button';
 import { VisitLockPill } from '@/components/visit-lock';
 import type { CustomerRow as Row } from '@/lib/customers';
-import { istDay } from '@/lib/ist-date';
+import { formatDay, istDay } from '@/lib/ist-date';
 import { isB2B, SESSION_BRAND_LABEL, whatsappHref, type SessionBrand, type VisitChannel, type VisitLock } from '@/lib/customer-shared';
 import { cn } from '@/lib/utils';
 import { QuickStartButton } from './quick-start-button';
@@ -23,11 +23,38 @@ function visitTime(iso: string): string {
 
 const contactButton = 'press-sm relative z-10 flex size-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-ink-2 transition-colors hover:bg-tint hover:text-ink';
 
+const signal = 'inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap tabular-nums';
+
+/** "Overdue", "Follow-up · Today" or "Follow-up · 24 Dec". */
+function FollowupSignal({ date }: { date: string }) {
+  const today = istDay();
+  if (date < today) return <span className={cn(signal, 'bg-danger/10 text-danger')}>Overdue</span>;
+  const day = date === today ? 'Today' : formatDay(date).replace(/ \d{4}$/, '');
+  return <span className={cn(signal, 'bg-gold-soft text-gold-ink')}>Follow-up · {day}</span>;
+}
+
 /**
  * One ledger row: who, their type, how to reach them, the latest visit and Start. The whole row opens the customer through the
  * name's stretched link; Call, WhatsApp and Start sit above it as siblings (a button inside a link is not valid HTML).
  */
-export function CustomerRow({ row, href, lock, attending, next }: { row: Row; href: string; lock?: VisitLock; attending: { id: string; name: string } | null; next?: string }) {
+export function CustomerRow({
+  row,
+  href,
+  lock,
+  attending,
+  next,
+  followup,
+  openDraft,
+}: {
+  row: Row;
+  href: string;
+  lock?: VisitLock;
+  attending: { id: string; name: string } | null;
+  next?: string;
+  /** Earliest open follow-up date (YYYY-MM-DD). */
+  followup?: string;
+  openDraft?: boolean;
+}) {
   const business = isB2B(row.segment) ? row.business_name : null;
   const name = business || row.full_name;
   const visit = row.visits[0];
@@ -73,6 +100,8 @@ export function CustomerRow({ row, href, lock, attending, next }: { row: Row; hr
 
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 [grid-area:visit]">
         <p className="text-xs text-muted tabular-nums">{context}</p>
+        {followup ? <FollowupSignal date={followup} /> : null}
+        {openDraft ? <span className={cn(signal, 'bg-tint text-ink-2')}>Open draft</span> : null}
         {lock ? <VisitLockPill lock={lock} /> : null}
       </div>
 

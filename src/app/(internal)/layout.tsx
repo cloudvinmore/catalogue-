@@ -102,7 +102,7 @@ export default async function InternalLayout({ children }: { children: React.Rea
         </Suspense>
         <ShortlistProvider enabled={showroom} visitId={viewer.customer?.visitId ?? null}>
           <div className="flex min-h-dvh flex-col">
-            <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} customer={viewer.customer} brand={brand} priceLocked={viewer.priceLocked} draftCount={draftCount} ordersPlacement={ordersPlacement} />
+            <TopBar profile={profile} categories={categories} priceMode={viewer.priceMode} customer={viewer.customer} brand={brand} brandLocked={!brandSwitchAllowed(viewer)} priceLocked={viewer.priceLocked} draftCount={draftCount} ordersPlacement={ordersPlacement} />
             <main style={mainStyle} className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 lg:px-12 lg:pb-32">
               <OfflineStrip />
               <DraftKeeper userId={profile.id} role={profile.role}>

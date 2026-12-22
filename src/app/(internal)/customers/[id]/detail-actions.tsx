@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, Play } from 'lucide-react';
+import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { GstHealthCard } from '@/components/gst-health-card';
 import { Alert } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -12,47 +13,89 @@ import type { GstProfile } from '@/lib/gst/types';
 import { cn } from '@/lib/utils';
 import { refreshCustomerGst, startCustomerSession } from '../actions';
 
-/** Start a new visit: pick the catalogue for it (their last one is pre-selected). It stays locked until the session is closed. */
-export function StartVisitButton({ customerId, defaultBrand, next }: { customerId: string; defaultBrand: string; next?: string }) {
+/**
+ * Start a new visit from the page header: a small dialog picks the catalogue for it (their last one is pre-selected). It stays
+ * locked until the session is closed.
+ */
+export function StartVisitButton({
+  customerId,
+  defaultBrand,
+  next,
+  attendingName,
+  className,
+}: {
+  customerId: string;
+  defaultBrand: string;
+  next?: string;
+  /** Someone else this person is attending: starting here switches the session. */
+  attendingName?: string;
+  className?: string;
+}) {
   const router = useRouter();
+  const [open, setOpen] = useState(false);
   const [brand, setBrand] = useState<SessionBrand>(SESSION_BRANDS.includes(defaultBrand as SessionBrand) ? (defaultBrand as SessionBrand) : 'BOTH');
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+
+  const begin = () =>
+    start(async () => {
+      setError(null);
+      const res = await runSafeAction(() => startCustomerSession(customerId, brand, { next }));
+      if (res.ok) router.push(res.data.redirect);
+      else setError(res.error);
+    });
+
   return (
-    <div className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5 sm:p-6">
-      <h2 className="font-display text-xl leading-tight font-bold tracking-[-0.02em]">Start a new visit</h2>
-      <div role="radiogroup" aria-label="Catalogue to show" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {SESSION_BRANDS.map((b) => (
-          <button
-            key={b}
-            type="button"
-            role="radio"
-            aria-checked={brand === b}
-            onClick={() => setBrand(b)}
-            className={cn(
-              'min-h-10 rounded-full border px-3 py-2 text-xs font-semibold transition-colors sm:text-sm',
-              brand === b ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40',
-            )}
-          >
-            {SESSION_BRAND_LABEL[b]}
-          </button>
-        ))}
-      </div>
-      {error ? <Alert tone="error">{error}</Alert> : null}
-      <Button
-        disabled={pending}
-        className="self-start"
-        onClick={() =>
-          start(async () => {
-            const res = await runSafeAction(() => startCustomerSession(customerId, brand, { next }));
-            if (res.ok) router.push(res.data.redirect);
-            else setError(res.error);
-          })
+    <>
+      <Button aria-haspopup="dialog" className={className} onClick={() => setOpen(true)}>
+        <Play aria-hidden /> Start session
+      </Button>
+      <FloatingDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Start a new visit"
+        note="Choose the catalogue to show."
+        size="sm"
+        busy={pending}
+        focusSelector={null}
+        footer={
+          <DialogActions>
+            <Button variant="ghost" disabled={pending} onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button disabled={pending} onClick={begin}>
+              {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Play aria-hidden />} Start session
+            </Button>
+          </DialogActions>
         }
       >
-        {pending ? <Loader2 className="animate-spin" /> : <Play />} Start session
-      </Button>
-    </div>
+        <div className="flex flex-col gap-3">
+          {attendingName ? (
+            <p role="status" className="rounded-card border border-accent/35 bg-accent/[0.08] px-3 py-2.5 text-sm text-ink">
+              You are attending <span className="font-semibold">{attendingName}</span>. Starting here switches your session.
+            </p>
+          ) : null}
+          <div role="radiogroup" aria-label="Catalogue to show" className="grid grid-cols-2 gap-2">
+            {SESSION_BRANDS.map((b) => (
+              <button
+                key={b}
+                type="button"
+                role="radio"
+                aria-checked={brand === b}
+                onClick={() => setBrand(b)}
+                className={cn(
+                  'press-sm min-h-11 rounded-full border px-3 text-sm font-semibold transition-colors',
+                  brand === b ? 'border-primary bg-primary text-on-primary' : 'border-line-strong bg-surface text-ink hover:border-primary/50 hover:bg-tint/40',
+                )}
+              >
+                {SESSION_BRAND_LABEL[b]}
+              </button>
+            ))}
+          </div>
+          {error ? <Alert tone="error">{error}</Alert> : null}
+        </div>
+      </FloatingDialog>
+    </>
   );
 }
 

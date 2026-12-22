@@ -45,7 +45,7 @@ export async function repeatOrderToDraft(orderId: string): Promise<ActionResult<
   const auth = await authorizePermission('create_orders');
   if (!auth.ok) return auth;
   if (!canAccess(auth.profile, 'manage_customers')) return { ok: false, error: 'Your account cannot start customer visits.' };
-  if (!uuid.safeParse(orderId).success) return { ok: false, error: 'Unknown order.' };
+  if (!uuid.safeParse(orderId).success) return { ok: false, error: 'Unknown quotation.' };
 
   const supabase = await createClient();
   // RLS decides who reads the order and its customer; a salesperson repeats their own orders only (048).
@@ -53,14 +53,14 @@ export async function repeatOrderToDraft(orderId: string): Promise<ActionResult<
   let sourceQuery = supabase.from('orders_quotes').select('id, customer_id').eq('id', orderId);
   if (scope) sourceQuery = sourceQuery.eq('created_by', scope);
   const { data: source } = await sourceQuery.maybeSingle();
-  if (!source) return { ok: false, error: 'Order not found.' };
+  if (!source) return { ok: false, error: 'Quotation not found.' };
   const [{ data: customer }, { data: items }] = await Promise.all([
     supabase.from('customers').select('id, full_name, business_name, segment, gst_health_status, default_brand_view').eq('id', source.customer_id).maybeSingle(),
     supabase.from('order_items').select('product_id, variant_id, requested_qty').eq('order_id', orderId).order('created_at', { ascending: true }),
   ]);
   if (!customer) return { ok: false, error: 'Customer not found.' };
   const lines = ((items ?? []) as { product_id: string | null; variant_id: string | null; requested_qty: number }[]).filter((l) => l.product_id && l.variant_id);
-  if (!lines.length) return { ok: false, error: 'That order has no products that can be repeated.' };
+  if (!lines.length) return { ok: false, error: 'That quotation has no products that can be repeated.' };
   // (054) What can still be ordered is known before anything changes: no visit is switched for an order that cannot repeat.
   const [{ data: liveProducts, error: liveError }, { data: liveVariants }] = await Promise.all([
     supabase.from('products_public').select('id, is_active, availability:specs->>availability, out_of_stock_variants:specs->out_of_stock_variants').in('id', [...new Set(lines.map((l) => l.product_id!))]),
@@ -264,7 +264,7 @@ export async function repriceDraftOrderAction(orderId: unknown): Promise<ActionR
   const auth = await authorizePermission('create_orders');
   if (!auth.ok) return auth;
   const parsed = uuid.safeParse(orderId);
-  if (!parsed.success) return { ok: false, error: 'Unknown order.' };
+  if (!parsed.success) return { ok: false, error: 'Unknown quotation.' };
   try {
     const res = await repriceDraftOrder(auth.profile, parsed.data);
     revalidatePath(`/orders/${parsed.data}`);

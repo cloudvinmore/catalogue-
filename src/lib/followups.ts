@@ -103,3 +103,17 @@ export async function listCustomerFollowups(customerId: string): Promise<Followu
   const rows = mapRows((data ?? []) as unknown as RawRow[]);
   return rows.sort((a, b) => Number(b.status === 'OPEN') - Number(a.status === 'OPEN'));
 }
+
+/** Each listed customer's earliest open follow-up date, in one read. Scoped as the customer page's list is. */
+export async function nextFollowupDates(customerIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!customerIds.length) return out;
+  const [supabase, profile] = await Promise.all([createClient(), getSessionProfile()]);
+  const scope = ownSalesScope(profile);
+  let query = supabase.from('customer_followups').select('customer_id, due_date').eq('status', 'OPEN').in('customer_id', customerIds);
+  if (scope) query = query.eq('assigned_to', scope);
+  const { data, error } = await query.order('due_date', { ascending: true }).limit(1000);
+  if (error) console.error('[followups] next dates', error.message); // the rows just show no date
+  for (const r of (data ?? []) as { customer_id: string; due_date: string }[]) if (!out.has(r.customer_id)) out.set(r.customer_id, r.due_date);
+  return out;
+}

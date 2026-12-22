@@ -101,7 +101,7 @@ All three palettes were checked: `ink`, `ink-2`, `muted` and `gold-ink` reach 4.
 
 Two working families since the showroom overhaul (owner's brief, 2026-12-04; this replaces the earlier one-typeface rule):
 **Cormorant Garamond** (500 / 600 / 700, self-hosted by `next/font`, `--font-display`, utility `font-display`) for page titles, the
-hero headline, the chooser portals and tiles, and the VESLA / Wonderwud brand marks; **Plus Jakarta Sans** (variable 400 to 700)
+hero headline, and the VESLA / Wonderwud brand marks; **Plus Jakarta Sans** (variable 400 to 700)
 for every control, label, body line and number. Prices and quantities are always the sans, in `tabular-nums`. Sentence case everywhere
 ("Save product", "New customer visit"). The only uppercase is the `micro` caption utility (data captions, table heads, group labels),
 and the INDFURN and VESLA wordmarks. One exception, by the owner's brief: the
@@ -121,7 +121,7 @@ CSS mask filled with `currentColor`, so one file is `ink` on light surfaces and 
 sized by height (`height` prop or a `[--wm-h:…]` class, responsive allowed) and its width is computed from the artwork's ratio
 (`.brand-wordmark` in globals.css: `flex: none`, never `width: auto`), so no flex or inline parent can collapse it. Heights in use:
 top bar VESLA 11 / 13 / 16px and Wonderwud 11.5 / 14 / 19px (under 440, under 560, from 560px: measured to fit the top bar from 375 to 1280px); brand switcher and dealer pills 11 / 13px; `BrandBadge` and kiosk tags 10 / 12px; the
-Home hero bar 17 / 21px; the single-brand catalogue title (staff `/catalogue`, dealer `/dealer/catalogue` with a brand picked) VESLA 28 / 40px and Wonderwud 34 / 48px (phone / from 768px), the `h1` keeping the name for screen readers; the no-banner brand panel 34-68 / 42-82px; the catalogue chooser and idle showcase scale with the screen.
+Home hero bar 17 / 21px; the single-brand catalogue title (staff `/catalogue`, dealer `/dealer/catalogue` with a brand picked) VESLA 28 / 40px and Wonderwud 34 / 48px (phone / from 768px), the `h1` keeping the name for screen readers; the no-banner brand panel 34-68 / 42-82px; the idle showcase scales with the screen.
 Wonderwud is set ~20% taller than VESLA so the two read at the same weight. Where it stands for the name, the screen-reader text is
 the name (`sr-only`, or the link's `aria-label`). General, All brands and INDFURN stay text. The lookbook PDF draws both marks (the same PNGs filled
 with ink, on the cover and under each photo; `loadWordmarks` in `lib/pdf/lookbook-pdf.ts`). Plain text remains in `<option>`, the
@@ -134,7 +134,7 @@ contents keep their names. The price switch reads **B2C** / **B2B**. Sizes are *
 | Style | Spec | Use |
 | --- | --- | --- |
 | `page-title` | Serif 42px / 1, 500, -0.015em; 58px from 768px; lining figures; balanced | One per page |
-| Display (hero, portals) | Serif 44 to 64px, 500 / 600 | Home hero headline (desktop), chooser portal names |
+| Display (hero) | Serif 44 to 64px, 500 / 600 | Home hero headline (desktop) |
 | Section heading | 20 to 24px, 700, -0.03em | Card and section titles |
 | Body | 15px / 1.55, 400, -0.006em; `text-wrap: pretty` | Paragraphs |
 | Label | 13px, 600, `ink-2` | Form labels |
@@ -211,12 +211,7 @@ Each action has one obvious home per viewport:
 - **Buttons**: pill-shaped, `primary` fill or `surface` outline, 44px tall (36px `sm` only inside dense rows), press scales to 0.97 (0.98 for `lg`).
 - **Chips and filter pills**: pill-shaped; the active one carries the `primary` fill on a gliding indicator (one `layoutId` per row).
 - **Brand switcher**: one segmented rail (`surface`, hairline, `shadow-contact`) with a gliding `primary` pill; scrolls sideways on a phone and keeps the active segment centred. Home and the catalogue use the same rail, the same labels and order (`BRAND_SWITCH_ITEMS`); All brands and General in Plus Jakarta, VESLA and Wonderwud as their official wordmarks (ink at rest, white under the gliding pill).
-- **Catalogue chooser** (quick reference, no visit): three photographic portals, `gallery` radius, each in its own palette. VESLA and
-  Wonderwud stand side by side at every width, 375px included (270px tall, 380px from `sm`, 460px from `lg`); General lies full width
-  below (180 / 220 / 260px). No "All brands" tile. The photo is the collection's Home banner, else a product photo, else a light study in
-  the palette; a bottom scrim keeps the name and tagline at AA. VESLA and Wonderwud show their official wordmark in white (`public/brands/*-white.png`); General is set in the serif. A `glass-scrim`
-  piece count sits top left; there is no button, the whole card is the link (aria-label names the collection). Hover: lift 6px, accent glow, photo to 105% over 1.4s. Photo URLs and counts
-  only, never a price.
+- **Catalogue with no brand picked** (`/catalogue`): opens on All brands (default palette) with the brand switcher on top; there is no chooser screen, since Home's brand panel and the switcher already do that job.
 - **Sign-in doors**: the INDFURN wordmark, caption and card arrive once (`door-in`); the owner door's double mat is brass (`gold` 45% / 25%), the staff door's a neutral hairline. The staff, Team and Partner doors are two steps on one page. Step 1 is the ID alone
   (plus Scan ID card on the staff and Team doors) and Continue; a scan, or a password manager filling the ID, goes on by itself,
   typing and pasting do not. Step 2 is the greeting, the ID in a `tint` pill with **Change** (44px, back to step 1), Face ID /
@@ -258,8 +253,12 @@ Each action has one obvious home per viewport:
 - **Product cards** (`data-cursor="view"`): a square photo cropped low (`object-[50%_82%]`: brochure shots carry their headline at the top) on a `tint` mat with a neutral 10% black inset photo edge (gold on hover) and a clean top-left corner, then the footer: when `showBrand` is true, the brand name as pure typography (`BrandMark`) above the product name (two lines max), the price (with `Ref · …` beside it) and finish dots. No arrow chip. Hover: the tile lifts 6px, the photo
   zooms to 106% over 500ms and its shadow blooms from `contact` to `lift`.
 - **Ledgers** (orders, customers, claims; `LedgerPanel` in `src/components/ledger.tsx`): one `surface` panel, `panel` radius, a quiet `micro` month caption on a `tint` band over each group, rows split by `line` hairlines. The document number (customer name on Customers) is the anchor in bold; amounts sit right-aligned in `tabular-nums`; metadata is muted. Statuses are a small dot and the word (`StatusDot`); only **PI locked** and **Paid in full** are filled badges. Never a stack of separately bordered boxes.
-- **Date box** (`/customers`, under the title): one `surface` panel, a `micro` caption (Today / This week / Showing), the date or range in the display serif (28 / 34px, lining tabular figures), "Today: …" beneath a range, and From / To / Apply (plus Reset to today on a custom range). No auto-submit: a date typed by hand changes on every key.
-- **Customer rows** (`/customers`): name, type pill and Incomplete dot; mobile with two 44px round Call / WhatsApp buttons; one muted visit line; a 44px Start pill (Open for the customer in session, the lock pill when a colleague has them). The Today view has no month caption.
+- **List filters on Customers** (`/customers/view-pills.tsx`): one scrolling row of 44px pills (Follow-ups, Today, This week, All, Incomplete, Dates); no date panel. **Dates** opens a small `FloatingDialog` with From / To; while a range is on, the pill carries it in words and the `primary` fill. The customer in session is one rounded line (dot, name, Open, Close session).
+- **Customer rows** (`/customers`): name, type pill and Incomplete dot; mobile with two 44px round Call / WhatsApp buttons; one muted visit line, followed when present by a follow-up chip (`Overdue` in `danger`, `Follow-up · Today` or a date in `gold-soft`) and an `Open draft` chip on `tint`; a 44px Start pill (Open for the customer in session, the lock pill when a colleague has them). The Today view has no month caption.
+- **Customer page** (`/customers/[id]`): name, then Start session (or Open catalogue) with Call and WhatsApp (icon only below 640px); then Follow-ups, Quotations, Visits, and reference details last (Partner card, Contact, GST, visiting card). Start session opens a small dialog with the four catalogues.
+- **Quotations** is the visible word for the `/orders` screens (nav, headings, empty states, buttons); the address and the code keep "orders".
+- **Complaints**: title row with **Register**; the six counter tiles are the only filter (the active one is `primary` with `shadow-lift`; tapping it again shows everything).
+- **Product list lifecycle** (`/admin/products`): one trailing column per row: the stock Switch (or Retrieve on a hidden row) and, on an out-of-stock or hidden row only, `⋯` with Hide / Delete (Delete in `danger`, each still confirmed).
 - **Staff consoles** (`/admin/employees`, `/team`): one bordered `panel` per team, hairline rows; an opened row edits in place under a hairline, with no box of its own (feature switches and the card preview sit on a borderless `tint` well).
 - **List filters** (`SearchField` + `Pills`; Products, QR stickers, Pending): a search box with icon and one-tap clear, pill rows with
   counts, a "Showing x of y" line with Reset filters, and an `EmptyState` with a clear button. Products renders 40 rows at a time.
@@ -277,8 +276,8 @@ Each action has one obvious home per viewport:
 - **App icons**: the `any` icons (192 / 512, favicon and install prompts) are curved squircles with transparent corners and a faint inset hairline; iOS (`apple-180`) and Android maskable icons are full-bleed squares with the artwork inside the safe zone, so the OS mask never meets a transparent or double-clipped edge. Staff and Team share the emerald `team-*` set, Partner is coral, Admin matte black.
 - **Dealer home** (`/dealer`): one quiet header (partner line, firm name in the display serif, the Hide / Show prices pill), then
   the same hero as Home with the firm's own banners only (the hero links to the catalogue; a two-brand firm's bar names both brands). Below it:
-  airy brand cards with design counts (2+ brands), one row of category chips, a snapping New arrivals rail (a mouse keeps its
-  scrollbar), three equal tiles (Cart, Lookbook PDF, Complaints, with a `CountBadge`) and the "Your INDFURN contact" card with
+  airy brand cards with the official VESLA / Wonderwud wordmarks (General as text) and design counts, no arrows (2+ brands), one row of category chips, a snapping New arrivals rail (a mouse keeps its
+  scrollbar), the shortcut tiles (Lookbook PDF, and Complaints with a `CountBadge` for the firm owner only; the cart is in the dock, and a team login has Complaints there too) and the "Your INDFURN contact" card with
   Call and WhatsApp. Chips and rail scroll edge to edge inside themselves; the page never scrolls sideways.
 - **Dealer account** (`/dealer/account`): a read-only firm card (logo whole on white in a framed panel, firm name in the display
 - **Contextual `A–Z` letter jump** (`LetterJumpStrip` on `/catalogue` and `/dealer/catalogue`, 2026-12-21): no permanent right-edge rail over the gallery photos. Default order is **New arrivals** (`created_at`) with zero letter strip. Switching to **`A–Z`** (`?sort=name`) reveals a horizontal `scroll-fade-x` pill strip (`All · A · B … Z`, plus `#` when products start with digits/symbols; `h-9` + `py-1` = 44px unclipped `hit-44` tap height, gliding `primary` active pill, `prefetch={false}`) directly below the category chips and sort toggle; letters with 0 products in the current brand/category/search scope stay softly dimmed and disabled.
@@ -350,7 +349,6 @@ the keyframes, never into the curve. Only `transform`, `translate`, `scale`, `op
 | Hero headline | `mask-reveal` once per slide (re-keyed): rises 0.45em out of a `clip-path` mask, 640ms |
 | Product grid entrance | `card-rise`: y 24px + fade over 560ms, 45ms apart (8 steps max); tiles below the fold rise again on scroll where `animation-timeline: view()` exists. Other grids keep `stagger-in` (6px, 25ms apart, 12 steps max) |
 | Product card hover | Lift 6px and shadow bloom over 500ms, photo to 106% |
-| Chooser portal hover | Lift 6px + accent glow, photo to 105% over 1.4s, title rises 4px |
 | Dock (`lg`) hover | Icon lifts 4px and grows to 112% |
 | Finish (colour) change | Selection ring glides between swatches and thumbnails (`layoutId`); the new gallery springs in from x 14px and scale 1.04 while the old one fades (popLayout) |
 | Product gallery (mouse) | Hover zooms the photo to 160% around the pointer (CSS variables, no re-render); each slide clips its own zoom |

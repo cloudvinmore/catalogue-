@@ -31,7 +31,7 @@ type Action = { href: string; label: string; icon: typeof Boxes; cap: Capability
 const tools: Action[] = [
   { href: '/customers/new', label: 'Add customer', icon: UserPlus, cap: 'customers' },
   { href: '/scan', label: 'Scan QR', icon: ScanLine, cap: 'scan' },
-  { href: '/orders', label: 'Orders', icon: ClipboardList, cap: 'orders' },
+  { href: '/orders', label: 'Quotations', icon: ClipboardList, cap: 'orders' },
   { href: '/customers', label: 'Customers', icon: Contact, cap: 'customers' },
   { href: '/team', label: 'My team', icon: UsersRound, cap: 'team' },
   { href: '/complaints', label: 'Dealer complaints', icon: MessageSquareWarning, cap: 'complaints' },

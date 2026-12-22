@@ -12,7 +12,7 @@ import { dealerRequests } from '@/lib/dealer/requests';
 import { getCustomerDealerState } from '@/lib/dealer/customer-link';
 import { suggestedDealerBrands } from '@/lib/dealer/shared';
 import { requirePermission } from '@/lib/auth/session';
-import { canOpen, navPlacement } from '@/lib/nav';
+import { canOpen } from '@/lib/nav';
 import { getActiveCustomer } from '@/lib/customer-session';
 import { getCustomerDetail } from '@/lib/customers';
 import { getVisitLocks } from '@/lib/visit-lock';
@@ -20,14 +20,14 @@ import { EndActiveVisitButton, VisitLockNotice } from '@/components/visit-lock';
 import { listCustomerFollowups } from '@/lib/followups';
 import { isGstLookupOff, isGstMockMode, peekGstProfile } from '@/lib/gst/adapter';
 import type { OrderStatus } from '@/lib/orders-shared';
-import { CHANNEL_LABEL, SESSION_BRAND_LABEL, isB2B, type Segment, type SessionBrand } from '@/lib/customer-shared';
+import { CHANNEL_LABEL, SESSION_BRAND_LABEL, isB2B, whatsappHref, type Segment, type SessionBrand } from '@/lib/customer-shared';
 import { HandoverSheet } from '@/components/handover-sheet';
 import { OrderStatusBadge } from '@/components/order-status-badge';
 import { listSalesExecutives } from '@/lib/customers';
 import { CompleteProfileForm } from './complete-profile-form';
 import { EditCustomer } from './edit-customer';
 import { DealerPortalCard } from './invite-dealer';
-import { safeNextPath } from '@/lib/utils';
+import { cn, safeNextPath } from '@/lib/utils';
 import { CustomerGst, StartVisitButton } from './detail-actions';
 
 export const metadata: Metadata = { title: 'Customer' };
@@ -39,8 +39,6 @@ const fmt = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'n
 export default async function CustomerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ next?: string }> }) {
   const profile = await requirePermission('manage_customers');
   const showOrders = canWorkOrders(profile);
-  // The attending card links Orders only where the nav does not already have it (bottom bar: never; sidebar only: until 1024px).
-  const ordersPlacement = showOrders ? navPlacement(profile, '/orders') : 'bar';
   const canLookbook = canOpen(profile, '/catalogue/lookbook');
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const next = safeNextPath(sp.next, '') || undefined;
@@ -86,16 +84,52 @@ export default async function CustomerPage({ params, searchParams }: { params: P
             {scope ? ' with you' : visitCount >= 3 ? ', regular' : ''}
           </span>
         </div>
-      </div>
 
-      {dealer ? (
-        <DealerPortalCard
-          salespeople={dealerSalespeople}
-          defaultSalespersonId={c.assigned_salesman_id}
-          prefill={{ customerId: c.id, firm: c.business_name?.trim() ?? '', name: c.full_name, mobile: c.mobile_number, brands: suggestedDealerBrands(c.default_brand_view) }}
-          state={dealer.kind === 'invited' ? { kind: 'invited', expires: inviteExpiry.format(new Date(dealer.expiresAt)) } : dealer}
-        />
-      ) : null}
+        <div className="flex items-center gap-2">
+          {isAttendingThis ? (
+            <Link href="/catalogue" className={cn(buttonVariants(), 'flex-1 sm:flex-none')}>
+              Open catalogue
+            </Link>
+          ) : lock ? null : (
+            <StartVisitButton
+              customerId={c.id}
+              defaultBrand={c.default_brand_view}
+              next={next}
+              attendingName={attendingOther && activeCustomer ? activeCustomer.business_name || activeCustomer.full_name : undefined}
+              className="flex-1 sm:flex-none"
+            />
+          )}
+          <a href={`tel:+91${c.mobile_number}`} aria-label={`Call ${c.mobile_number}`} className={cn(buttonVariants({ variant: 'outline' }), 'min-w-11 shrink-0 px-3 sm:px-5')}>
+            <Phone aria-hidden /> <span className="max-sm:sr-only">Call</span>
+          </a>
+          <a href={whatsappHref(wa)} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${wa}`} className={cn(buttonVariants({ variant: 'outline' }), 'min-w-11 shrink-0 px-3 sm:px-5')}>
+            <MessageCircle aria-hidden /> <span className="max-sm:sr-only">WhatsApp</span>
+          </a>
+        </div>
+
+        {lock ? (
+          <VisitLockNotice lock={lock}>
+            {canReleaseVisit(profile) ? <EndActiveVisitButton lock={lock} customerId={c.id} customerName={c.business_name || c.full_name} /> : null}
+          </VisitLockNotice>
+        ) : null}
+
+        {isAttendingThis || canLookbook ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {isAttendingThis ? <span className="mr-1 text-sm font-semibold text-primary">In session</span> : null}
+            {canLookbook ? (
+              <Link href={`/catalogue/lookbook?customerId=${c.id}`} className={buttonVariants({ variant: 'outline' })}>
+                <BookOpen aria-hidden /> Lookbook PDF
+              </Link>
+            ) : null}
+            {isAttendingThis ? (
+              <>
+                <HandoverSheet customerName={c.business_name || c.full_name} className={buttonVariants({ variant: 'outline' })} />
+                <EndCustomerVisitButton customerName={c.business_name || c.full_name} />
+              </>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
 
       {c.profile_complete === false ? (
         <CompleteProfileForm
@@ -110,53 +144,80 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       ) : null}
       {notes ? <p className="rounded-card border border-line bg-surface px-4 py-3 text-sm whitespace-pre-line text-ink-2">{notes}</p> : null}
 
-      {isAttendingThis ? (
-        <section aria-label="Active visit" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-primary/35 bg-surface p-4 sm:p-5">
-          <div>
-            <p className="micro text-primary">Currently attending</p>
-            <p className="mt-1 text-sm font-medium text-ink">Active customer visit in progress.</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Link href="/catalogue" className={buttonVariants()}>
-              Open catalogue
-            </Link>
-            {canLookbook ? (
-              <Link href={`/catalogue/lookbook?customerId=${c.id}`} className={buttonVariants({ variant: 'outline' })}>
-                <BookOpen className="size-4" aria-hidden /> Share Shortlist Lookbook (PDF)
-              </Link>
-            ) : null}
-            {ordersPlacement !== 'bar' ? (
-              <Link href="/orders" className={buttonVariants({ variant: 'outline' })}>
-                Their orders
-              </Link>
-            ) : null}
-            <HandoverSheet customerName={c.business_name || c.full_name} className={buttonVariants({ variant: 'outline' })} />
-            <EndCustomerVisitButton customerName={c.business_name || c.full_name} />
-          </div>
+      <CustomerFollowupsPanel
+        customerId={c.id}
+        visitId={isAttendingThis ? activeCustomer?.visitId : null}
+        items={followups}
+        viewerId={profile.id}
+      />
+
+      {drafts.length ? (
+        <section className="overflow-hidden rounded-card border border-line bg-surface">
+          <h2 className="border-b border-line px-5 py-4 font-display text-[22px] leading-tight font-medium tracking-[-0.01em] sm:px-6">Quotations</h2>
+          <ul className="divide-y divide-line text-sm">
+            {drafts.map((d) => (
+              <li key={d.id}>
+                {showOrders ? (
+                  <Link href={`/orders/${d.id}`} className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-tint/40 sm:px-6">
+                    <span className="font-semibold text-ink tabular-nums">{d.doc_number ?? 'Draft'}</span>
+                    <OrderStatusBadge status={d.status as OrderStatus} />
+                  </Link>
+                ) : (
+                  <div className="flex items-center justify-between gap-3 px-5 py-3.5 sm:px-6">
+                    <span className="font-semibold text-ink tabular-nums">{d.doc_number ?? 'Draft'}</span>
+                    <OrderStatusBadge status={d.status as OrderStatus} />
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
         </section>
-      ) : (
-        <div className="flex flex-col gap-3">
-          {attendingOther && activeCustomer && !lock ? (
-            <p role="status" className="rounded-card border border-accent/35 bg-accent/[0.08] px-4 py-3 text-sm text-ink">
-              Currently attending <span className="font-semibold">{activeCustomer.business_name || activeCustomer.full_name}</span>. Starting a visit here will switch your active session.
-            </p>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-2.5">
-            {lock ? (
-              <VisitLockNotice lock={lock} className="w-full">
-                {canReleaseVisit(profile) ? <EndActiveVisitButton lock={lock} customerId={c.id} customerName={c.business_name || c.full_name} /> : null}
-              </VisitLockNotice>
-            ) : (
-              <StartVisitButton customerId={c.id} defaultBrand={c.default_brand_view} next={next} />
-            )}
-            {canLookbook ? (
-              <Link href={`/catalogue/lookbook?customerId=${c.id}`} className={buttonVariants({ variant: 'outline' })}>
-                <BookOpen className="size-4" aria-hidden /> Share Shortlist Lookbook (PDF)
-              </Link>
-            ) : null}
-          </div>
-        </div>
-      )}
+      ) : null}
+
+      <section className="overflow-hidden rounded-card border border-line bg-surface">
+        <h2 className="border-b border-line px-5 py-4 font-display text-[22px] leading-tight font-medium tracking-[-0.01em] sm:px-6">Visits</h2>
+        {visits.length ? null : <p className="px-5 py-4 text-sm text-muted sm:px-6">No visits yet.</p>}
+        <ol className="divide-y divide-line">
+          {visits.map((v) => (
+            <li key={v.id} className="px-5 py-4 sm:px-6">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="font-semibold text-ink tabular-nums">{fmt(v.visited_at)}</p>
+                <p className="text-xs text-muted">
+                  {CHANNEL_LABEL[v.channel]}.{' '}
+                  {v.brand_presented ? `Showed ${SESSION_BRAND_LABEL[v.brand_presented as SessionBrand] ?? v.brand_presented}` : 'Brand not recorded'}
+                  {v.handled_by_name ? `, by ${v.handled_by_name}` : ''}
+                </p>
+              </div>
+              {v.interested_categories.length || v.products.length ? (
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {v.interested_categories.map((cat) => (
+                    <span key={cat} className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs font-medium text-ink-2">
+                      {cat}
+                    </span>
+                  ))}
+                  {v.products.map((p) => (
+                    <Link key={p.id} href={`/products/${p.id}`} className="rounded-full bg-tint px-2.5 py-0.5 text-xs font-medium text-ink transition-colors hover:bg-soft">
+                      {p.name}
+                    </Link>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-1.5 text-sm text-muted">No products viewed.</p>
+              )}
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      {/* Reference details last. */}
+      {dealer ? (
+        <DealerPortalCard
+          salespeople={dealerSalespeople}
+          defaultSalespersonId={c.assigned_salesman_id}
+          prefill={{ customerId: c.id, firm: c.business_name?.trim() ?? '', name: c.full_name, mobile: c.mobile_number, brands: suggestedDealerBrands(c.default_brand_view) }}
+          state={dealer.kind === 'invited' ? { kind: 'invited', expires: inviteExpiry.format(new Date(dealer.expiresAt)) } : dealer}
+        />
+      ) : null}
 
       <section className="rounded-card border border-line bg-surface p-5 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -178,20 +239,11 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           />
         </div>
         <dl className="divide-y divide-line border-t border-line text-sm">
-          <div className="grid gap-1.5 py-3 sm:grid-cols-[11rem_1fr] sm:items-center sm:gap-4">
+          <div className="grid gap-1.5 py-3 sm:grid-cols-[11rem_1fr] sm:items-baseline sm:gap-4">
             <dt className="micro text-muted">Mobile</dt>
-            <dd className="flex flex-wrap items-center gap-2.5">
-              <a href={`tel:+91${c.mobile_number}`} className="inline-flex items-center gap-1.5 font-medium text-ink tabular-nums underline-offset-4 hover:text-primary hover:underline">
-                <Phone className="size-3.5" aria-hidden /> {c.mobile_number}
-              </a>
-              <a
-                href={`https://wa.me/91${wa}`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 py-1 text-xs font-semibold text-ink tabular-nums transition-colors hover:border-primary hover:bg-tint/50"
-              >
-                <MessageCircle className="size-3.5" aria-hidden /> WhatsApp {wa === c.mobile_number ? '' : wa}
-              </a>
+            <dd className="font-medium text-ink tabular-nums">
+              {c.mobile_number}
+              {wa === c.mobile_number ? null : <span className="block font-normal text-ink-2">WhatsApp {wa}</span>}
             </dd>
           </div>
           {c.gstin ? (
@@ -228,13 +280,6 @@ export default async function CustomerPage({ params, searchParams }: { params: P
         </section>
       ) : null}
 
-      <CustomerFollowupsPanel
-        customerId={c.id}
-        visitId={isAttendingThis ? activeCustomer?.visitId : null}
-        items={followups}
-        viewerId={profile.id}
-      />
-
       {cardFront || cardBack ? (
         <section className="rounded-card border border-line bg-surface p-5 sm:p-6">
           <h2 className="mb-4 font-display text-[22px] leading-tight font-medium tracking-[-0.01em]">Visiting card</h2>
@@ -255,64 +300,6 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           </div>
         </section>
       ) : null}
-
-      <section className="overflow-hidden rounded-card border border-line bg-surface">
-        <h2 className="border-b border-line px-5 py-4 font-display text-[22px] leading-tight font-medium tracking-[-0.01em] sm:px-6">Visits</h2>
-        <ol className="divide-y divide-line">
-          {visits.map((v) => (
-            <li key={v.id} className="px-5 py-4 sm:px-6">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="font-semibold text-ink tabular-nums">{fmt(v.visited_at)}</p>
-                <p className="text-xs text-muted">
-                  {CHANNEL_LABEL[v.channel]}.{' '}
-                  {v.brand_presented ? `Showed ${SESSION_BRAND_LABEL[v.brand_presented as SessionBrand] ?? v.brand_presented}` : 'Brand not recorded'}
-                  {v.handled_by_name ? `, by ${v.handled_by_name}` : ''}
-                </p>
-              </div>
-              {v.interested_categories.length || v.products.length ? (
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {v.interested_categories.map((cat) => (
-                    <span key={cat} className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs font-medium text-ink-2">
-                      {cat}
-                    </span>
-                  ))}
-                  {v.products.map((p) => (
-                    <Link key={p.id} href={`/products/${p.id}`} className="rounded-full bg-tint px-2.5 py-0.5 text-xs font-medium text-ink transition-colors hover:bg-soft">
-                      {p.name}
-                    </Link>
-                  ))}
-                </div>
-              ) : (
-                <p className="mt-1.5 text-sm text-muted">No products viewed.</p>
-              )}
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      {drafts.length ? (
-        <section className="overflow-hidden rounded-card border border-line bg-surface">
-          <h2 className="border-b border-line px-5 py-4 font-display text-[22px] leading-tight font-medium tracking-[-0.01em] sm:px-6">Drafts and quotations</h2>
-          <ul className="divide-y divide-line text-sm">
-            {drafts.map((d) => (
-              <li key={d.id}>
-                {showOrders ? (
-                  <Link href={`/orders/${d.id}`} className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-tint/40 sm:px-6">
-                    <span className="font-semibold text-ink tabular-nums">{d.doc_number ?? `${d.doc_type.toLowerCase()} draft`}</span>
-                    <OrderStatusBadge status={d.status as OrderStatus} />
-                  </Link>
-                ) : (
-                  <div className="flex items-center justify-between gap-3 px-5 py-3.5 sm:px-6">
-                    <span className="font-semibold text-ink tabular-nums">{d.doc_number ?? `${d.doc_type.toLowerCase()} draft`}</span>
-                    <OrderStatusBadge status={d.status as OrderStatus} />
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
     </div>
   );
 }

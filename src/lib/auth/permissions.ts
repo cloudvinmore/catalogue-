@@ -33,7 +33,7 @@ export const PERMISSION_LABEL: Record<Permission, { label: string; note: string 
   view_mrp: { label: 'See MRP', note: 'Retail prices on cards and product pages' },
   view_dp: { label: 'See dealer price', note: 'DP for B2B customers (needs MRP)' },
   manage_customers: { label: 'Customers and visits', note: 'Add customers, start visits, GST check' },
-  create_orders: { label: 'Create orders', note: 'Drafts and quotations (needs MRP)' },
+  create_orders: { label: 'Create quotations', note: 'Drafts and quotations (needs MRP)' },
   manage_products: { label: 'Manage products', note: 'Products, prices, photos, QR stickers and Home banners (needs dealer price)' },
   manage_team: { label: 'Manage team', note: 'Managers only: add and edit their own staff' },
   manage_media: { label: 'Product images & banners', note: 'Product photos and details, Home banners and staff ID photos. Never prices' },
@@ -342,12 +342,12 @@ export function sameDepartment(a: string | null | undefined, b: string | null | 
 }
 
 /** Shown once above the switches (not on every row) when a department or role ceiling removes the price, customer and order features. */
-export const PRICE_BLOCK_REASON = 'This role or department never sees prices, customers or orders';
+export const PRICE_BLOCK_REASON = 'This role or department never sees prices, customers or quotations';
 
 const MARKETING_BLOCKED: readonly Permission[] = ['view_dp', 'manage_customers', 'create_orders', 'manage_products'];
 const OWNER_ONLY_REASON = 'Only the owner can switch this on or off';
 /** The `view_mrp` switch reads differently on a Digital Marketing account, where only the owner may flip it (SQL: guard_profile_write). */
-export const MARKETING_MRP_LABEL = { label: 'Show MRP', note: 'MRP in the catalogue, view only. Never dealer price, GST, orders or customers' };
+export const MARKETING_MRP_LABEL = { label: 'Show MRP', note: 'MRP in the catalogue, view only. Never dealer price, GST, quotations or customers' };
 const MARKETING_BLOCK_REASON = 'Not available to Digital Marketing';
 const OPS_BLOCK_REASON = 'Not available to INDFURN Team';
 const DUTY_BLOCK_REASON = 'Only for the Team role';

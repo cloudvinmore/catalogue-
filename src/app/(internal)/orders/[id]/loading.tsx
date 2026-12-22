@@ -3,7 +3,7 @@ import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 /** Order: back link, document title + status, line items, then the summary cards. */
 export default function OrderLoading() {
   return (
-    <LoadingRegion label="Loading order" className="flex flex-col gap-6 pb-24 lg:pb-10">
+    <LoadingRegion label="Loading quotation" className="flex flex-col gap-6 pb-24 lg:pb-10">
       <Skeleton className="h-5 w-20 rounded-full" />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-col gap-2.5">

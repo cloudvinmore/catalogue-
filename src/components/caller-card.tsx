@@ -109,7 +109,7 @@ export function CustomerResults({ search, query, rights, onDone }: { search: Cus
   const [pending, start] = useTransition();
   const [doing, setDoing] = useState<'visit' | 'draft' | 'repeat'>('visit');
   const [channel, setChannel] = useState<SessionChannel>('SHOWROOM');
-  const openingLabel = useBusyLabel(pending, doing === 'repeat' ? 'Copying the order into a draft…' : doing === 'draft' ? 'Opening their draft…' : 'Starting the session…', '');
+  const openingLabel = useBusyLabel(pending, doing === 'repeat' ? 'Copying the quotation into a draft…' : doing === 'draft' ? 'Opening their draft…' : 'Starting the session…', '');
   const open = rows.length === 1 ? rows[0].id : picked;
 
   function go(href: string) {
@@ -324,7 +324,7 @@ function CallerCard({
 
       {recent.length ? (
         <div className="flex flex-col">
-          <p className="micro pb-1 text-muted">Recent orders</p>
+          <p className="micro pb-1 text-muted">Recent quotations</p>
           <ul className="divide-y divide-line border-t border-line">
             {recent.map((o) => (
               <li key={o.id} className="flex items-center justify-between gap-2 py-2.5">
@@ -346,7 +346,7 @@ function CallerCard({
                       type="button"
                       disabled={pending}
                       onClick={() => onRepeat(o.id)}
-                      aria-label={`Repeat ${o.doc_number ?? 'this order'} ${draft ? 'into the open draft' : 'into a new draft'}`}
+                      aria-label={`Repeat ${o.doc_number ?? 'this quotation'} ${draft ? 'into the open draft' : 'into a new draft'}`}
                       className={cn('hit-44 inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-sm font-medium text-ink hover:bg-tint disabled:opacity-50')}
                     >
                       <Repeat2 className="size-3.5" aria-hidden /> Repeat

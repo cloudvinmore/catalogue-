@@ -27,6 +27,7 @@ export function TopBar({
   priceMode,
   customer,
   brand,
+  brandLocked,
   draftCount = 0,
   ordersPlacement = null,
 }: {
@@ -35,6 +36,8 @@ export function TopBar({
   priceMode: PriceMode | null;
   customer: ActiveCustomer | null;
   brand: string;
+  /** A customer visit holds one catalogue. */
+  brandLocked: boolean;
   priceLocked: boolean;
   draftCount?: number;
   /** Where Orders already sits in the nav ('bar', 'side' or null); the customer strip only links it where the nav does not. */
@@ -51,7 +54,7 @@ export function TopBar({
               </Link>
             }
           >
-            <TopBarMark view={brand} />
+            <TopBarMark view={brand} locked={brandLocked} />
           </Suspense>
         </div>
         <div className="flex shrink-0 items-center gap-1">

@@ -140,7 +140,10 @@ export async function openDraftIds(customerIds: string[]): Promise<Map<string, s
   const out = new Map<string, string>();
   if (!customerIds.length) return out;
   const supabase = await createClient();
-  const { data } = await supabase.from('orders_quotes').select('id, customer_id').in('customer_id', customerIds).eq('status', 'DRAFT').order('updated_at', { ascending: false });
+  const scope = ownSalesScope(await getSessionProfile());
+  let query = supabase.from('orders_quotes').select('id, customer_id').in('customer_id', customerIds).eq('status', 'DRAFT');
+  if (scope) query = query.eq('created_by', scope);
+  const { data } = await query.order('updated_at', { ascending: false });
   for (const d of (data ?? []) as { id: string; customer_id: string }[]) if (!out.has(d.customer_id)) out.set(d.customer_id, d.id);
   return out;
 }

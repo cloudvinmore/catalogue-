@@ -1294,3 +1294,15 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Checked: spec, import and bulk round trips by a temporary script; sample lookbook PDFs; product specs, price switch, form fields and compare on a temporary signed-out fixture at 375, 768 and 1280px (all removed afterwards).
 - [ ] Wonderwud tree-in-W artwork still needed: replace `public/brands/wonderwud-white.png` (white on transparent, at least 1000 px wide), then set `WORDMARK_RATIO.WONDERWOOD` in `components/brand-wordmark.tsx` and Wonderwud's `--wm-ratio` in `globals.css` to its size. The lookbook reads the ratio from the file.
 - [ ] Not verified on a signed-in Cloud session: saving the new specs, a real bulk upload, the lookbook from both routes on the deployed site (wordmark files traced into the functions), printed tent cards.
+
+## Minimalist plan, Batch 5: remaining clean-up (2026-12-22, zero SQL, zero new deps)
+- [x] `/catalogue` opens on All brands; `CatalogueChooser`, the header Add customer link and the Lookbook button are gone.
+- [x] `/customers`: one pill row with a Dates dialog, a one-line session strip, next follow-up and Open draft on each row (one batched read each, own-scoped).
+- [x] `/customers/[id]`: Start session / Call / WhatsApp at the top, then Follow-ups, Quotations, Visits, reference details. "Their orders" link removed (the list is on the page).
+- [x] "Orders" reads "Quotations" in visible text; `/orders` unchanged. No Active customer card or Add products button there.
+- [x] `/complaints`: Register in the title row; the tiles alone filter.
+- [x] Dealer Home: no Cart tile, official wordmarks on the portals, Complaints tile for the firm owner only, no "Pickup QR ready" chip (the Bell carries it).
+- [x] `/admin/products`: the Switch alone handles stock; Hide / Delete under `⋯`, in the switch's column.
+- [x] Checked on `next dev` against a temporary stand-in server with made-up rows (no Cloud, no database; removed afterwards) at 375 / 768 / 1280px: the changed screens, no sideways scroll, All brands / VESLA / Wonderwud on the catalogue; MRP and DP figures absent from catalogue and Present (without prices) for the owner, and from catalogue / Products / Team pages for Digital Marketing and Team.
+- [ ] Not verified on a signed-in Cloud session (RLS, real data, any role): the two row chips against real follow-ups and drafts, starting a session from the dialog, the Dates range, Hide / Delete / Retrieve saves, a dealer with a 055 rule or a locked brand.
+

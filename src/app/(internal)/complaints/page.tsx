@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from '@/components/app-link';
+import { Plus } from 'lucide-react';
 import { ComplaintList } from '@/components/complaints/complaint-list';
 import { buttonVariants } from '@/components/ui/button';
 import { requirePermission } from '@/lib/auth/session';
@@ -20,28 +21,16 @@ export default async function ComplaintsPage({ searchParams }: { searchParams: P
   // A failed read must not look like "nothing registered".
   if (!rows) throw new Error('The complaints could not be loaded.');
   const shown = rows.filter((r) => matchesFilter(filter, r.status));
-  const closed = rows.filter((r) => r.status === 'CLOSED' || r.status === 'REJECTED').length;
   const tickets = await queueTickets(shown, profile.full_name);
 
   return (
     <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-5">
-      <header className="reveal">
-        <h1 className="page-title">Dealer complaints</h1>
-        <p className="mt-1.5 flex flex-wrap items-center gap-x-3 text-sm text-muted tabular-nums">
-          <span>
-            {rows.length - closed} open · {closed} closed
-          </span>
-          {stage ? (
-            <Link href="/complaints" className="inline-flex min-h-11 items-center font-semibold text-primary underline-offset-4 hover:underline">
-              Show all
-            </Link>
-          ) : null}
-        </p>
-        <Link href="/complaints/new" className={cn(buttonVariants({ variant: 'outline' }), 'mt-3')}>
-          Register for a dealer
+      <header className="reveal flex items-center justify-between gap-3">
+        <h1 className="page-title min-w-0">Complaints</h1>
+        <Link href="/complaints/new" aria-label="Register a complaint for a dealer" className={cn(buttonVariants(), 'shrink-0')}>
+          <Plus aria-hidden /> Register
         </Link>
       </header>
-
 
       {/* Complaint overview: the counts are the filter. Tap a stage to see it, tap it again for everything. */}
       <nav aria-label="Complaints by stage" className="grid grid-cols-3 gap-2 md:grid-cols-6">
@@ -55,7 +44,7 @@ export default async function ComplaintsPage({ searchParams }: { searchParams: P
               aria-current={active ? 'page' : undefined}
               className={cn(
                 'press-sm flex min-h-[4.5rem] min-w-0 flex-col justify-between gap-1 rounded-card border p-2.5',
-                active ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface hover:border-line-strong',
+                active ? 'border-primary bg-primary text-on-primary shadow-lift' : 'border-line bg-surface hover:border-line-strong',
               )}
             >
               <span className="font-display text-[28px] leading-none font-semibold lining-nums tabular-nums">{rows.filter((r) => matchesFilter(b, r.status)).length}</span>
@@ -69,7 +58,7 @@ export default async function ComplaintsPage({ searchParams }: { searchParams: P
         key={filter.key}
         tickets={tickets}
         emptyTitle={rows.length && stage ? `Nothing under ${stage.label}` : 'No complaints yet'}
-        emptyText={rows.length && stage ? 'Tap All to see every complaint.' : 'Complaints your dealers register show up here.'}
+        emptyText={rows.length && stage ? 'Tap the highlighted tile to see every complaint.' : 'Complaints your dealers register show up here.'}
       />
     </div>
   );

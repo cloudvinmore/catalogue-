@@ -137,7 +137,7 @@ export function lockedBrands(viewer: Viewer | null): Brand[] | undefined {
   return view ? brandsForView(view) : undefined;
 }
 
-/** Brand switchers (rail, chooser, Home pills) are offered only while nothing is locked. */
+/** Brand switchers (rail, menu, Home doors) are offered only while nothing is locked. */
 export function brandSwitchAllowed(viewer: Viewer): boolean {
   return lockedBrandView(viewer) === null;
 }
@@ -159,7 +159,6 @@ export async function getBrandView(param?: string): Promise<BrandView> {
  * while it stays the same.
  */
 export async function getCatalogueListing(viewer: Viewer, params: { brand?: string; q?: string; category?: string; sort?: string; letter?: string; colour?: string; stock?: string }) {
-  const view = await brandViewFor(viewer, params.brand);
   const locked = lockedBrandView(viewer);
   const q = params.q?.trim().slice(0, 60) || undefined;
   const category = params.category?.trim().slice(0, 60) || undefined;
@@ -168,17 +167,13 @@ export async function getCatalogueListing(viewer: Viewer, params: { brand?: stri
   const letter = sort === 'name' ? parseCatalogueLetter(params.letter) : undefined;
   const colour = parseColourParam(params.colour);
   const inStock = parseStockParam(params.stock);
-  const filtered = Boolean(params.sort || letter || colour || inStock);
-  // Quick-reference mode: nobody is being presented to and no catalogue was picked or searched yet, so ask which one to browse.
-  const choosing = !locked && !params.brand && !filtered && !q && !category;
-  // A search, a filter, the list under the chooser or "View all" must not hide new stock behind a remembered brand: all brands
-  // unless one is in the address. Never while locked: the locked catalogue is the only one there.
-  const listView: BrandView = !locked && !params.brand && (q || choosing || filtered) ? 'BOTH' : view;
+  // With nothing locked the address decides: no ?brand= means All brands, so a remembered pool never hides new stock.
+  const listView: BrandView = locked ?? parseBrandView(params.brand) ?? 'BOTH';
   const scope = createHash('sha256')
     .update(JSON.stringify(['availability', viewer.profile.id, payloadAccess(viewer), listView, locked, viewer.customer?.visitId ?? null, viewer.present !== null, q ?? '', category ?? '', sort, letter ?? '', colour?.toLowerCase() ?? '', inStock]))
     .digest('base64url')
     .slice(0, 22);
-  return { view, listView, locked, choosing, q, category, sort, letter, colour, inStock, scope };
+  return { listView, locked, q, category, sort, letter, colour, inStock, scope };
 }
 
 /** What the staff catalogue may order by: price orders only while a price is on this screen; Recently updated always. */
@@ -706,7 +701,7 @@ export async function signHeroSlides<T extends { path: string; kind?: 'image' | 
   });
 }
 
-/** One read per render: the catalogue chooser asks for two collections' banners. */
+/** One read per render. */
 const readHeroSetting = cache(async (): Promise<unknown> => {
   const supabase = await createClient();
   const { data } = await supabase.from('app_settings').select('value').eq('key', HERO_BANNERS_KEY).maybeSingle();
@@ -730,10 +725,4 @@ export async function getHeroBannerSlides(view: BrandView): Promise<{ slides: He
     ? (await signHeroSlides(stored)).map(({ path, url, kind, posterUrl, w, h, fx, fy }) => ({ url, kind: kind ?? 'image', posterUrl, w, h, fx, fy, brand: bannerBrand(path) }))
     : [];
   return { slides, delayMs: normalized.delayMs };
-}
-
-/** The first banner as a still picture, or null when the pool has none. */
-export async function getHeroBannerUrl(view: BrandView): Promise<string | null> {
-  const first = (await getHeroBannerSlides(view)).slides[0];
-  return first ? (first.kind === 'video' ? first.posterUrl : first.url) : null;
 }

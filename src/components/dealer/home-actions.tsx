@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { FileText, Loader2, MessageSquareWarning, ShoppingBag } from 'lucide-react';
+import { FileText, Loader2, MessageSquareWarning } from 'lucide-react';
 import { useCartLines } from '@/components/dealer/use-cart';
 import { CountBadge } from '@/components/count-badge';
 import { fetchLookbookPdf } from '@/lib/lookbook-client';
@@ -12,7 +12,8 @@ const TILE = 'press flex min-h-24 w-full min-w-0 flex-col items-center justify-c
 
 /**
  * Home's shortcuts. The lookbook is the price-free PDF: of the cart when it holds something, else of the new arrivals
- * on the screen. `openComplaints` is null while complaints are closed for the firm (044): there is no tile then.
+ * on the screen. `openComplaints` is null while complaints are
+ * closed for the firm (044) and for team logins, whose dock has a Complaints tab: there is no tile then. The cart is in the dock.
  */
 export function HomeActions({ openComplaints, arrivalIds }: { openComplaints: number | null; arrivalIds: string[] }) {
   const lines = useCartLines();
@@ -41,15 +42,7 @@ export function HomeActions({ openComplaints, arrivalIds }: { openComplaints: nu
 
   return (
     <div className="flex flex-col gap-2">
-      <ul className={`grid gap-2 sm:gap-3 ${openComplaints === null ? 'grid-cols-2' : 'grid-cols-3'}`}>
-        <li className="min-w-0">
-          <Link href="/dealer/enquiry" className={TILE}>
-            <Icon count={lines.length}>
-              <ShoppingBag />
-            </Icon>
-            <Label name="Cart" note={fromCart ? `${lines.length} ${lines.length === 1 ? 'item' : 'items'}` : 'Empty'} />
-          </Link>
-        </li>
+      <ul className={`grid gap-2 sm:gap-3 ${openComplaints === null ? 'grid-cols-1' : 'grid-cols-2'}`}>
         <li className="min-w-0">
           <button type="button" onClick={() => void lookbook()} disabled={busy || ids.length === 0} className={`${TILE} disabled:opacity-50`}>
             <Icon>{busy ? <Loader2 className="animate-spin" /> : <FileText />}</Icon>

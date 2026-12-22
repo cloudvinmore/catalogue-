@@ -23,7 +23,7 @@ import { PriceDriftBanner } from './price-drift';
 import { ShareButtons } from './share-buttons';
 import { SettleValue } from '@/components/motion/settle-value';
 
-export const metadata: Metadata = { title: 'Order' };
+export const metadata: Metadata = { title: 'Quotation' };
 
 export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
   const profile = await requirePermission('create_orders'); // everyone else is sent home before anything is read
@@ -38,7 +38,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const c = order.customer;
   const kind = order.docType === 'PI' ? 'PI' : 'QUOTATION';
   const b2b = isB2B(c.segment);
-  const title = order.docNumber ?? (order.status === 'CANCELLED' ? 'Cancelled draft' : 'Draft order');
+  const title = order.docNumber ?? (order.status === 'CANCELLED' ? 'Cancelled draft' : 'Draft quotation');
 
   const activeName = activeCustomer ? activeCustomer.business_name || activeCustomer.full_name : null;
   const mismatch = Boolean(activeCustomer && activeCustomer.customerId !== c.id);
@@ -68,7 +68,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       ) : null}
 
       <header className="flex flex-col gap-2.5">
-        <PageBackLink href="/orders" label="Orders" className="mb-0" />
+        <PageBackLink href="/orders" label="Quotations" className="mb-0" />
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="page-title tabular-nums">{title}</h1>
           {order.status !== 'DRAFT' ? <OrderStatusBadge status={order.status} /> : null}
@@ -139,7 +139,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                   {steps.canRevise || steps.canCancel ? <DocActions orderId={order.id} canRevise={steps.canRevise} canCancel={steps.canCancel} /> : null}
                 </section>
               ) : null}
-              {order.status === 'CANCELLED' ? <p className="rounded-card border border-line bg-tint/50 p-5 text-sm text-muted">This order was cancelled. It stays here for the record.</p> : null}
+              {order.status === 'CANCELLED' ? <p className="rounded-card border border-line bg-tint/50 p-5 text-sm text-muted">This quotation was cancelled. It stays here for the record.</p> : null}
             </>
           )}
         </div>

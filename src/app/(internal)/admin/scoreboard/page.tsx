@@ -170,7 +170,7 @@ function Board({ board, split }: { board: Scoreboard; split: DaySplit | null }) 
             </ol>
           ) : (
             <EmptyState icon={<Trophy />} title="No sales staff yet">
-              Active sales staff and managers who handle customers or orders are ranked here.
+              Active sales staff and managers who handle customers or quotations are ranked here.
             </EmptyState>
           )}
         </section>

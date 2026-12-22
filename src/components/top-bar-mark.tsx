@@ -47,11 +47,12 @@ export function BrandMark({ theme, locked = false }: { theme: BrandTheme; locked
  * Brand mark for the top bar: follows the screen's own brand theme (every screen size: there is no sidebar logo).
  * The staff top bar only; a presented screen draws `BrandMark` straight from its locked pool.
  */
-export function TopBarMark({ view }: { view: string }) {
+export function TopBarMark({ view, locked = false }: { view: string; /** A visit holds one catalogue: the address has no say. */ locked?: boolean }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const override = useBrandThemeOverride();
-  const fromUrl = pathname.startsWith('/catalogue') ? parseBrandView(params.get('brand')) : null;
+  // `/catalogue` itself lists All brands when its address names none (and nothing is locked).
+  const fromUrl = !locked && pathname.startsWith('/catalogue') ? (parseBrandView(params.get('brand')) ?? (pathname === '/catalogue' ? 'BOTH' : null)) : null;
 
   const themed = isBrandThemedPath(pathname);
   const effectiveTheme = !themed

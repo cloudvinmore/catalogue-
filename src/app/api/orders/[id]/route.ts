@@ -7,7 +7,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const g = await guardSalesRoute(req, { bucket: 'order-op', limit: 120 });
   if (!g.ok) return g.res;
   const { id } = await params;
-  if (!UUID_RE.test(id)) return json({ ok: false, error: 'Order not found.' }, 404);
+  if (!UUID_RE.test(id)) return json({ ok: false, error: 'Quotation not found.' }, 404);
   const parsed = orderOpSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return json({ ok: false, error: 'That request was not valid. Check the numbers and try again.' }, 400);
   try {

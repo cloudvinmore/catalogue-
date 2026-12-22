@@ -14,6 +14,8 @@ export type ActionMenuItem = {
   /** Drawn instead of `label` (a brand wordmark); `label` stays the accessible name. */
   content?: React.ReactNode;
   icon?: React.ReactNode;
+  /** A destructive entry: drawn in the danger colour. It still opens its own confirmation. */
+  tone?: 'danger';
   /** A trailing count (`CountBadge`). */
   badge?: React.ReactNode;
   /** Single-choice menus (an order, a brand): the item is a `menuitemradio` and the chosen one carries a check. */
@@ -167,7 +169,7 @@ export function ActionMenu({
                 const role = radio ? 'menuitemradio' : 'menuitem';
                 const checked = radio ? Boolean(it.selected) : undefined;
                 return it.href !== undefined ? (
-                  <Link key={it.key} href={it.href} replace={it.replace} scroll={it.scroll} role={role} aria-checked={checked} aria-label={it.content ? it.label : undefined} tabIndex={-1} className={ITEM} onClick={() => setOpen(false)}>
+                  <Link key={it.key} href={it.href} replace={it.replace} scroll={it.scroll} role={role} aria-checked={checked} aria-label={it.content ? it.label : undefined} tabIndex={-1} className={cn(ITEM, it.tone === 'danger' && 'text-danger [&_svg]:text-danger')} onClick={() => setOpen(false)}>
                     {body}
                   </Link>
                 ) : (
@@ -178,7 +180,7 @@ export function ActionMenu({
                     aria-checked={checked}
                     aria-label={it.content ? it.label : undefined}
                     tabIndex={-1}
-                    className={ITEM}
+                    className={cn(ITEM, it.tone === 'danger' && 'text-danger [&_svg]:text-danger')}
                     onClick={() => {
                       setOpen(false);
                       it.onSelect();

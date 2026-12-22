@@ -71,7 +71,7 @@ export function FollowupScheduler({
             aria-checked={preset === o.key}
             onClick={() => pickPreset(o.key)}
             className={cn(
-              'press-sm inline-flex h-10 items-center rounded-full border px-3.5 text-xs font-semibold transition-colors',
+              'press-sm hit-44 inline-flex h-10 items-center rounded-full border px-3.5 text-xs font-semibold transition-colors',
               preset === o.key
                 ? 'border-primary bg-primary text-on-primary'
                 : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
@@ -154,8 +154,6 @@ export function CustomerFollowupsPanel({
         <p className="mt-1 text-xs text-muted">Reminders appear on your Home screen on the morning they fall due.</p>
       </div>
 
-      <FollowupScheduler customerId={customerId} visitId={visitId} />
-
       {error ? <Alert tone="error">{error}</Alert> : null}
 
       {items.length ? (
@@ -192,6 +190,7 @@ export function CustomerFollowupsPanel({
                     <Button
                       type="button"
                       size="sm"
+                      className="hit-44"
                       variant="outline"
                       disabled={pending && busyId === item.id}
                       onClick={() => act(item.id, 'DONE')}
@@ -203,7 +202,7 @@ export function CustomerFollowupsPanel({
                       disabled={pending && busyId === item.id}
                       onClick={() => act(item.id, 'DISMISSED')}
                       aria-label="Dismiss follow-up"
-                      className="press-sm flex size-10 items-center justify-center rounded-full text-muted hover:bg-tint hover:text-ink disabled:opacity-50"
+                      className="press-sm flex size-11 items-center justify-center rounded-full text-muted hover:bg-tint hover:text-ink disabled:opacity-50"
                     >
                       <X className="size-4" aria-hidden />
                     </button>
@@ -214,6 +213,8 @@ export function CustomerFollowupsPanel({
           })}
         </ul>
       ) : null}
+
+      <FollowupScheduler customerId={customerId} visitId={visitId} />
     </section>
   );
 }

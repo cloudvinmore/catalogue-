@@ -207,13 +207,13 @@ export function OldStockCheck({ orderId }: { orderId: string }) {
   const { run, busy, error, failedOp } = useOp(orderId);
   return (
     <section className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5 sm:p-6">
-      <p className="text-sm leading-relaxed text-ink-2">This order was waiting for a stock check, which the app no longer does. Take it back to draft to finish it as a quotation, or cancel it.</p>
+      <p className="text-sm leading-relaxed text-ink-2">This quotation was waiting for a stock check, which the app no longer does. Take it back to draft to finish it as a quotation, or cancel it.</p>
       <ErrorLine error={error} op={failedOp} />
       <div className="flex flex-wrap gap-2.5">
         <Button disabled={busy !== null} onClick={() => run('reopen', { op: 'reopen' })}>
           <Undo2 /> Back to draft
         </Button>
-        <ConfirmButton variant="ghost" confirmLabel="Tap again to cancel this order" busy={busy === 'cancel'} onConfirm={() => run('cancel', { op: 'cancel' })}>
+        <ConfirmButton variant="ghost" confirmLabel="Tap again to cancel this quotation" busy={busy === 'cancel'} onConfirm={() => run('cancel', { op: 'cancel' })}>
           Cancel order
         </ConfirmButton>
       </div>

@@ -1,24 +1,21 @@
 import Link from 'next/link';
-import { ArrowRight, MessageCircle, Phone, QrCode } from 'lucide-react';
+import { MessageCircle, Phone } from 'lucide-react';
 import { DealerProductCard } from '@/components/dealer/dealer-card';
 import { HomeActions } from '@/components/dealer/home-actions';
 import { PriceToggle } from '@/components/dealer/price-toggle';
 import { DealerWatermark } from '@/components/dealer/watermark';
 import { HomeHero } from '@/components/home-hero';
-import { brandDot } from '@/components/ui/badge';
+import { BrandWordmark } from '@/components/brand-wordmark';
 import { buttonVariants } from '@/components/ui/button';
 import { BRAND_DISPLAY, type BrandView } from '@/lib/catalogue-shared';
-import { needsPickup, type ComplaintDecision, type ComplaintStatus } from '@/lib/complaints/shared';
 import { dealerBrandCounts, dealerCategories, listDealerCatalogueInStock } from '@/lib/dealer/catalogue';
 import { dealerComplaintsOpen } from '@/lib/dealer/features';
 import { getDealerHero } from '@/lib/dealer/hero';
-import { dealerPickupTokens } from '@/lib/dealer/pickup-tokens';
 import { DEALER_BRANDS } from '@/lib/dealer/shared';
 import { getDealerViewer } from '@/lib/dealer/viewer';
 import { whatsappLink } from '@/lib/money';
 import { createClient } from '@/lib/supabase/server';
 import { cn } from '@/lib/utils';
-import { TicketNo } from '@/components/complaints/ticket-no';
 
 /** What sits above the banner on a desktop screen (the firm's name), so the banner and its bar still end above the dock. */
 const HEADROOM = 100;
@@ -26,13 +23,6 @@ const HEADROOM = 100;
 const list = new Intl.ListFormat('en-GB', { style: 'long', type: 'conjunction' });
 /** "VESLA", "VESLA & Wonderwud", "VESLA, Wonderwud & General". */
 const brandLine = (names: string[]) => list.format(names).replace(' and ', ' & ');
-
-type OpenComplaint = { id: string; token_no: string; status: ComplaintStatus; decision: ComplaintDecision | null };
-
-/** The one ticket whose return pickup QR is waiting, if any. (A decision is carried by the Bell, not a banner.) */
-function pickupChip(open: OpenComplaint[], tokens: Map<string, string> | null): OpenComplaint | null {
-  return open.find((c) => c.status === 'APPROVED' && needsPickup(c.decision) && Boolean(tokens?.has(c.id))) ?? null;
-}
 
 export default async function DealerHomePage() {
   const viewer = await getDealerViewer();
@@ -42,17 +32,18 @@ export default async function DealerHomePage() {
   const isOwner = me.role === 'dealer_owner';
   const [supabase, complaintsOpen] = await Promise.all([createClient(), dealerComplaintsOpen()]);
 
-  const [hero, cards, categories, counts, complaints, pickupTokens, firmOwner] = await Promise.all([
+  // Firm owners only: a team login has Complaints in its dock. Waiting pickup QRs are carried by the Bell.
+  const complaintTile = complaintsOpen && isOwner;
+
+  const [hero, cards, categories, counts, complaints, firmOwner] = await Promise.all([
     getDealerHero(viewer),
     listDealerCatalogueInStock(viewer, { limit: 10 }),
     dealerCategories(),
     brands.length > 1 ? dealerBrandCounts(brands.map((b) => b.value)) : null,
-    complaintsOpen ? supabase.from('dealer_complaints').select('id, token_no, status, decision', { count: 'exact' }).not('status', 'in', '(CLOSED,REJECTED)').order('created_at', { ascending: false }).limit(100) : null,
-    complaintsOpen ? dealerPickupTokens() : null,
+    complaintTile ? supabase.from('dealer_complaints').select('id', { count: 'exact', head: true }).not('status', 'in', '(CLOSED,REJECTED)') : null,
     // A team login sends its cart to the firm's owner. Row security limits this to its own firm; the name only.
     isOwner ? null : supabase.from('profiles').select('full_name').eq('role', 'dealer_owner').eq('is_active', true).limit(1).maybeSingle(),
   ]);
-  const chip = complaintsOpen ? pickupChip((complaints?.data ?? []) as OpenComplaint[], pickupTokens) : null;
 
   const portalBrands = brands.length > 1 ? brands.filter((b) => (counts?.[b.value] ?? 0) > 0) : [];
   const view: BrandView = brands.length === 1 ? brands[0].value : 'BOTH';
@@ -79,16 +70,6 @@ export default async function DealerHomePage() {
         <h1 className="col-span-2 min-w-0 font-display text-[30px] leading-[1.08] font-medium tracking-[-0.01em] text-balance break-words md:col-span-1 md:col-start-1 md:text-[42px]">{org.firm}</h1>
       </header>
 
-      {chip ? (
-        <Link href={`/dealer/complaints/${chip.id}`} className="press -mt-2 flex min-h-11 items-center gap-2 self-start rounded-full border border-primary/40 bg-surface px-4 text-sm font-semibold md:-mt-4">
-          <QrCode className="size-4 shrink-0 text-primary" aria-hidden />
-          <span className="min-w-0 truncate">
-            <TicketNo no={chip.token_no} className="tabular-nums" /> · Pickup QR ready
-          </span>
-        </Link>
-      ) : null}
-
-
       <HomeHero view={view} title={twoBrands} slides={hero.slides} delayMs={hero.delayMs} headroom={HEADROOM} headingAs="h2" ctaHref="/dealer/catalogue" ctaLabel={twoBrands ? `Open the ${twoBrands} catalogue` : undefined} />
 
       {portalBrands.length > 1 || categories.length ? (
@@ -101,18 +82,19 @@ export default async function DealerHomePage() {
                   href={`/dealer/catalogue?brand=${b.value}`}
                   className="press flex min-h-32 min-w-0 flex-col justify-between gap-4 rounded-panel border border-line bg-surface p-4 shadow-contact hover:border-line-strong sm:p-5 [&:nth-child(3)]:col-span-2 sm:[&:nth-child(3)]:col-span-1"
                 >
-                  <span className="flex flex-col gap-1">
-                    <span className="flex items-center gap-2">
-                      <span className={cn('size-2 shrink-0 rounded-full', brandDot[b.value])} aria-hidden />
-                      <span className="min-w-0 font-display text-[22px] leading-none font-medium break-words min-[390px]:text-[26px] md:text-[32px]" translate="no">
-                        {b.label}
-                      </span>
-                    </span>
+                  <span className="flex min-w-0 flex-col gap-2">
+                    {b.value === 'GENERAL' ? (
+                      <span className="face-general text-[22px] leading-none break-words min-[390px]:text-[26px] md:text-[32px]">{b.label}</span>
+                    ) : (
+                      <BrandWordmark
+                        brand={b.value}
+                        className={b.value === 'WESTLA' ? '[--wm-h:17px] md:[--wm-h:25px]' : '[--wm-h:22px] md:[--wm-h:30px]'}
+                      />
+                    )}
                     {BRAND_DISPLAY[b.value].tagline ? <span className="text-xs leading-snug text-pretty text-muted md:text-sm">{BRAND_DISPLAY[b.value].tagline}</span> : null}
                   </span>
-                  <span className="flex items-center justify-between gap-2 text-sm font-semibold text-ink-2 tabular-nums">
+                  <span className="text-sm font-semibold text-ink-2 tabular-nums">
                     {counts?.[b.value] ?? 0} {counts?.[b.value] === 1 ? 'design' : 'designs'}
-                    <ArrowRight className="size-4 shrink-0" aria-hidden />
                   </span>
                 </Link>
               ))}
@@ -138,7 +120,7 @@ export default async function DealerHomePage() {
           </h2>
           {cards.length ? (
             <Link href="/dealer/catalogue" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary">
-              View all <ArrowRight className="size-4" aria-hidden />
+              View all
             </Link>
           ) : null}
         </div>
@@ -156,7 +138,7 @@ export default async function DealerHomePage() {
         )}
       </section>
 
-      <HomeActions openComplaints={complaintsOpen ? (complaints?.count ?? 0) : null} arrivalIds={cards.map((c) => c.id)} />
+      <HomeActions openComplaints={complaintTile ? (complaints?.count ?? 0) : null} arrivalIds={cards.map((c) => c.id)} />
 
       {salesperson || ownerName ? (
         <section aria-labelledby="contact-h" className="flex flex-col gap-4 rounded-panel border border-line bg-surface p-5 shadow-contact md:flex-row md:items-center md:justify-between md:p-6">

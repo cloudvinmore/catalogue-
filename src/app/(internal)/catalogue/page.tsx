@@ -1,19 +1,18 @@
 import type { Metadata } from 'next';
 import Link from '@/components/app-link';
 import { redirect } from 'next/navigation';
-import { BookOpen, PackageOpen, ScanLine, SearchX } from 'lucide-react';
+import { PackageOpen, ScanLine, SearchX } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
-import { getCatalogueColours, getCatalogueLetters, getCatalogueListing, getCategoryChips, getHeroBannerUrl, getViewer, listCatalogue, lockedBrandView, staffSortAccess, type Viewer } from '@/lib/catalogue';
+import { getCatalogueColours, getCatalogueLetters, getCatalogueListing, getCategoryChips, getViewer, listCatalogue, lockedBrandView, staffSortAccess } from '@/lib/catalogue';
 import { canAccess } from '@/lib/auth/permissions';
 import { can } from '@/lib/auth/roles';
 import { canOpen } from '@/lib/nav';
-import { BRAND_SWITCH_ITEMS, BRAND_VIEW_LABEL, CATALOGUE_ALPHA, brandsForView, sortChoices, themeForView, type BrandView, type CatalogueLetter } from '@/lib/catalogue-shared';
+import { BRAND_SWITCH_ITEMS, BRAND_VIEW_LABEL, CATALOGUE_ALPHA, brandsForView, sortChoices, themeForView, type CatalogueLetter } from '@/lib/catalogue-shared';
 import { RecentlyViewed } from '@/components/recently-viewed';
 import { CATALOGUE_MAX_FIRST, CATALOGUE_PAGE, firstBatchSize } from '@/lib/load-more';
 import { BrandLockBadge } from '@/components/brand-lock-badge';
 import { BrandSwitcher } from '@/components/brand-switcher';
 import { BrandThemeSync } from '@/components/brand-theme-sync';
-import { CatalogueChooser, type ChooserPreview } from '@/components/catalogue-chooser';
 import { CatalogueGrid } from '@/components/catalogue-grid';
 import { CatalogueToolbar } from '@/components/catalogue-toolbar';
 import { CategoryChipRow } from '@/components/category-chips';
@@ -29,31 +28,13 @@ export const dynamic = 'force-dynamic';
 
 type Search = { brand?: string; q?: string; cat?: string; show?: string; sort?: string; letter?: string; colour?: string; stock?: string };
 
-const CHOOSER_VIEWS = ['WESTLA', 'WONDERWOOD', 'GENERAL'] as const satisfies readonly BrandView[];
-
-/**
- * Photos and counts for the chooser's three portals: the pool's own Home banner when one is set, else its first product photo;
- * piece counts from the category RPC. Only image URLs and counts leave this function (listCatalogue already runs the price
- * guard; no price is passed on).
- */
-async function chooserPreviews(viewer: Viewer): Promise<Record<(typeof CHOOSER_VIEWS)[number], ChooserPreview>> {
-  const entries = await Promise.all(
-    CHOOSER_VIEWS.map(async (v) => {
-      const [banner, list, chips] = await Promise.all([getHeroBannerUrl(v), listCatalogue(viewer, { view: v, limit: 4 }), getCategoryChips(v)]);
-      const image = banner ?? list.cards.find((c) => c.heroUrl)?.heroUrl ?? null;
-      return [v, { image, count: chips.reduce((n, c) => n + c.products, 0) }] as const;
-    }),
-  );
-  return Object.fromEntries(entries) as Record<(typeof CHOOSER_VIEWS)[number], ChooserPreview>;
-}
-
 export default async function CataloguePage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
   const viewer = await getViewer();
   if (!viewer) redirect('/login');
   if (!canAccess(viewer.profile, 'view_catalogue')) redirect('/?denied=1');
 
-  // An open customer visit or Present mode locks the catalogue (the listing already holds that pool). No chooser, no brand rail,
+  // An open customer visit or Present mode locks the catalogue (the listing already holds that pool). No brand rail,
   // and a ?brand= in the address is dropped (a redirect), so the URL never claims another brand than the one on screen.
   if (lockedBrandView(viewer) && sp.brand) {
     const keep = new URLSearchParams();
@@ -62,7 +43,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
     redirect(rest ? `/catalogue?${rest}` : '/catalogue');
   }
   // Which pool this address lists, and under what name "Show more" appends to it (the same rule the server action uses).
-  const { view, listView, locked, choosing, q, category: cat, sort, letter, colour, inStock, scope } = await getCatalogueListing(viewer, {
+  const { listView, locked, q, category: cat, sort, letter, colour, inStock, scope } = await getCatalogueListing(viewer, {
     brand: sp.brand,
     q: sp.q,
     category: sp.cat,
@@ -73,18 +54,16 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
   });
   const presenting = viewer.present !== null;
   const split = !locked;
-  const [{ cards, hasMore, total }, categories, previews, availableLetters, colours] = await Promise.all([
+  const [{ cards, hasMore, total }, categories, availableLetters, colours] = await Promise.all([
     // `?show=` is what an earlier "Show more" reached: a reload (or a Back the router could not serve itself) draws that far.
     listCatalogue(viewer, { view: listView, q, category: cat, limit: firstBatchSize(sp.show, CATALOGUE_PAGE, CATALOGUE_MAX_FIRST), sort, letter, colour, inStock, withTotal: true }),
     getCategoryChips(listView),
-    choosing ? chooserPreviews(viewer) : null,
     sort === 'name' ? getCatalogueLetters(viewer, { view: listView, q, category: cat, colour, inStock }) : ([] as CatalogueLetter[]),
     // Colour names and swatches only (price-free views), for the Colour filter of this pool and category.
     getCatalogueColours(viewer, { view: listView, category: cat }),
   ]);
   const showPriceToggle = Boolean(!presenting && viewer.priced && viewer.priceMode && canAccess(viewer.profile, 'view_dp'));
-  const showVisitHint = Boolean(!presenting && !viewer.customer && canOpen(viewer.profile, '/customers/new'));
-  const heading = locked ? (listView === 'BOTH' ? 'All products' : BRAND_VIEW_LABEL[listView]) : choosing ? 'Catalogue' : BRAND_VIEW_LABEL[listView];
+  const heading = listView === 'BOTH' && locked ? 'All products' : BRAND_VIEW_LABEL[listView];
   const customerName = viewer.customer ? viewer.customer.business_name || viewer.customer.full_name : null;
 
   // The address as it stands (New arrivals is the default order, so it is left out), for every link that changes one filter.
@@ -111,30 +90,15 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
               heading
             )}
           </h1>
-          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
-            <span className="tabular-nums">
-              {total} {total === 1 ? 'piece' : 'pieces'}
-            </span>
-            {showVisitHint ? (
-              <Link href="/customers/new" className="hit-44 font-medium underline underline-offset-4 transition-colors hover:text-ink">
-                Add customer
-              </Link>
-            ) : null}
-          </div>
+          <p className="mt-2 text-xs text-muted tabular-nums">
+            {total} {total === 1 ? 'piece' : 'pieces'}
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {/* Never on a screen that is already presenting, nor for Digital Marketing or the Team (no `showroom`). */}
           {!presenting && can(viewer.profile, 'showroom') ? (
-            <PresentButton canPresent={canAccess(viewer.profile, 'view_mrp')} pool={view} poolFixed={viewer.customer !== null} />
+            <PresentButton canPresent={canAccess(viewer.profile, 'view_mrp')} pool={listView} poolFixed={viewer.customer !== null} />
           ) : null}
-          {presenting || !canOpen(viewer.profile, '/catalogue/lookbook') ? null : (
-            <Link
-              href={viewer.customer ? `/catalogue/lookbook?customerId=${viewer.customer.customerId}` : '/catalogue/lookbook'}
-              className={buttonVariants({ variant: 'outline', size: 'sm' })}
-            >
-              <BookOpen className="size-4" aria-hidden /> Lookbook PDF
-            </Link>
-          )}
           {showPriceToggle && viewer.priceMode ? (
             <PriceModeToggle mode={viewer.priceMode} lockReason={viewer.lockReason} segment={viewer.customer?.segment} />
           ) : null}
@@ -143,8 +107,6 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
 
       {locked ? (
         customerName && !presenting ? <BrandLockBadge brand={locked} customerName={customerName} /> : null
-      ) : choosing ? (
-        <CatalogueChooser current={view} previews={previews} />
       ) : (
         <div className="hidden md:block">
           <BrandSwitcher current={listView} items={BRAND_SWITCH_ITEMS.map((v) => ({ view: v.view, label: BRAND_VIEW_LABEL[v.view], href: href({ brand: v.view, letter: undefined, colour: undefined, show: undefined }), dot: v.dot }))} />

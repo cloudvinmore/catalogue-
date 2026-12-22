@@ -4,10 +4,11 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { flushSync } from 'react-dom';
 import Link from '@/components/app-link';
 import { useSearchParams } from 'next/navigation';
-import { EyeOff, ImageOff, RotateCcw, SearchX, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { EyeOff, ImageOff, SearchX, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { DialogActions, FloatingDialog } from '@/components/floating-dialog';
 import { showFlash } from '@/components/flash';
 import { StatusDot } from '@/components/ledger';
+import { ActionMenu } from '@/components/ui/action-menu';
 import { SearchField } from '@/components/search-field';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -210,7 +211,7 @@ function RowStockControl({
   const statusLabel = fullOut ? 'Out' : partialOut ? `${outCount}/${total} out` : control === 'overlay' ? `${total} colours` : 'In stock';
 
   return (
-    <div className="flex w-[4.75rem] shrink-0 flex-col items-center justify-center py-2 pr-2.5 pl-1">
+    <div className="flex flex-col items-center justify-center py-1">
       <div className="flex h-8 items-center justify-center">
         <Switch
           checked={!fullOut}
@@ -650,6 +651,12 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
     setLifecycle(null);
   }
 
+  function askLifecycle(id: string, kind: LifecycleKind) {
+    if (inFlight.current.has(id)) return;
+    setLifecycleError(null);
+    setLifecycle({ id, kind });
+  }
+
   const lifecycleRow = lifecycle ? (rows.find((r) => r.id === lifecycle.id) ?? null) : null;
   const overlayRow = overlayId ? (rows.find((r) => r.id === overlayId) ?? null) : null;
 
@@ -721,7 +728,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
                   {p.sku_code} · {formatBrandLabel(p.brand)}
                 </span>
                 {p.prices ? (
-                  <span className="inline-flex shrink-0 items-baseline gap-x-1.5 whitespace-nowrap">
+                  <span className="inline-flex min-w-0 flex-wrap items-baseline gap-x-1.5 whitespace-nowrap">
                     <span className="font-semibold text-ink">DP {formatINR(p.prices.dp, { whole: true })}</span>
                     <span className="text-muted">MRP {formatINR(p.prices.mrp, { whole: true })}</span>
                   </span>
@@ -781,73 +788,48 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
             </span>
           </Link>
 
-          {full && !waiting && !hiddenRow ? (
-            <RowStockControl
-              name={p.name}
-              summary={summary}
-              outCount={outCount}
-              total={variants.length}
-              control={control}
-              saving={isSaving}
-              onToggleWhole={(inStock) => {
-                if (control === 'overlay') {
-                  setOverlayId(p.id);
-                  setOverlayOpen(true);
-                } else setWholeStock(p, inStock);
-              }}
-            />
+          {/* One trailing column, the same width on every row, so ⋯ never squeezes the name and price line on a phone.
+              Hide and Delete live under ⋯, only on an out-of-stock or hidden row: an in-stock one is opened to do either. */}
+          {full && !waiting ? (
+            <div className="flex w-[4.75rem] shrink-0 flex-col items-center justify-center gap-0.5 py-1.5 pr-2">
+              {hiddenRow ? (
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => void retrieveRow(p)}
+                  aria-label={`Retrieve ${p.name} to In stock`}
+                  className="press-sm inline-flex min-h-11 w-full items-center justify-center rounded-full bg-primary text-xs font-semibold text-on-primary transition-colors hover:bg-primary-hover disabled:opacity-50"
+                >
+                  Retrieve
+                </button>
+              ) : (
+                <RowStockControl
+                  name={p.name}
+                  summary={summary}
+                  outCount={outCount}
+                  total={variants.length}
+                  control={control}
+                  saving={isSaving}
+                  onToggleWhole={(inStock) => {
+                    if (control === 'overlay') {
+                      setOverlayId(p.id);
+                      setOverlayOpen(true);
+                    } else setWholeStock(p, inStock);
+                  }}
+                />
+              )}
+              {fullOut || hiddenRow ? (
+                <ActionMenu
+                  label={`More actions for ${p.name}`}
+                  items={[
+                    ...(hiddenRow ? [] : [{ key: 'hide', label: 'Hide', icon: <EyeOff aria-hidden />, onSelect: () => askLifecycle(p.id, 'hide') }]),
+                    { key: 'delete', label: 'Delete', tone: 'danger' as const, icon: <Trash2 aria-hidden />, onSelect: () => askLifecycle(p.id, 'delete') },
+                  ]}
+                />
+              ) : null}
+            </div>
           ) : null}
         </div>
-
-        {/* Lifecycle: only an out-of-stock product can be hidden or deleted from here; a hidden one can be retrieved or deleted.
-            An in-stock product has no delete on the row (open it to hide or delete). */}
-        {full && !waiting && (fullOut || hiddenRow) ? (
-          <div className="flex flex-wrap items-center gap-1.5 border-t border-line/70 px-3 py-1.5">
-            {hiddenRow ? (
-              <button
-                type="button"
-                disabled={isSaving}
-                onClick={() => void retrieveRow(p)}
-                className="press-sm hit-44 inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-3.5 text-xs font-semibold text-on-primary transition-colors hover:bg-primary-hover disabled:opacity-50"
-              >
-                <RotateCcw aria-hidden className="size-3.5" /> Retrieve to In stock
-              </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  disabled={isSaving}
-                  onClick={() => setWholeStock(p, true)}
-                  className="press-sm hit-44 inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:bg-tint disabled:opacity-50"
-                >
-                  <RotateCcw aria-hidden className="size-3.5" /> Mark in stock
-                </button>
-                <button
-                  type="button"
-                  disabled={isSaving}
-                  onClick={() => {
-                    setLifecycleError(null);
-                    setLifecycle({ id: p.id, kind: 'hide' });
-                  }}
-                  className="press-sm hit-44 inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:bg-tint disabled:opacity-50"
-                >
-                  <EyeOff aria-hidden className="size-3.5" /> Hide
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              disabled={isSaving}
-              onClick={() => {
-                setLifecycleError(null);
-                setLifecycle({ id: p.id, kind: 'delete' });
-              }}
-              className="press-sm hit-44 ml-auto inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-danger transition-colors hover:bg-danger/10 disabled:opacity-50"
-            >
-              <Trash2 aria-hidden className="size-3.5" /> Delete
-            </button>
-          </div>
-        ) : null}
 
         {problem ? (
           <p role="alert" className="px-3 pb-2.5 text-xs text-danger">
