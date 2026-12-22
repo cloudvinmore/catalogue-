@@ -120,7 +120,7 @@ async function variantMatches(supabase: Awaited<ReturnType<typeof createClient>>
 }
 
 /** `offset` / `withTotal`: "Show more" reads only the next batch, and how many there are in all. */
-export type DealerQuery = { brand?: Brand | null; /** Leave this product out ("Similar products"). */ excludeId?: string; q?: string; category?: string; sort?: CatalogueSort; letter?: CatalogueLetter; colour?: string; inStock?: boolean; limit: number; offset?: number; withTotal?: boolean };
+export type DealerQuery = { brand?: Brand | null; /** Only these (the wishlist). */ ids?: string[]; /** Leave this product out ("Similar products"). */ excludeId?: string; q?: string; category?: string; sort?: CatalogueSort; letter?: CatalogueLetter; colour?: string; inStock?: boolean; limit: number; offset?: number; withTotal?: boolean };
 
 /**
  * What `/dealer/catalogue` lists for its address, for the page and for "Show more". A brand outside the firm's list is dropped.
@@ -190,6 +190,7 @@ export async function listDealerCatalogue(viewer: DealerViewer, query: DealerQue
       let q = supabase.from('dealer_products').select(cols, options);
       if (query.brand) q = q.eq('brand', query.brand);
       if (query.excludeId) q = q.neq('id', query.excludeId);
+      if (query.ids) q = q.in('id', query.ids.length ? query.ids : [NO_PRODUCT]);
       if (query.category) q = q.contains('categories', [query.category]);
       if (query.letter) q = query.letter === '#' ? q.not('name', 'imatch', '^[a-z]') : q.ilike('name', `${query.letter}%`);
       if (colourIds) q = q.in('id', colourIds.length ? colourIds : [NO_PRODUCT]);

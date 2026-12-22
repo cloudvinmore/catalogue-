@@ -797,3 +797,13 @@ The check row at the end of the file expects: 3 tables with RLS, 0 table policie
 | `app.loose_piece_charge(uuid, int, numeric, text)` | The formula. Not executable by `anon` or `authenticated` |
 | Trigger `order_items_loose_piece` | Before insert / update. Drafts: recalculated, client values overwritten. Otherwise the stored values stay |
 | `app.quote_blockers` | Also refuses a charge that differs from today's rule, and counts it in the total check. Re-running 054 brings back the old one: run 058 again |
+
+## 059: wishlist, demand, view counts
+
+| Object | What it is |
+| --- | --- |
+| `dealer_wishlists` | `(profile_id, product_id)` primary key, `dealer_org_id`, `created_at`. A login selects only its own rows; no write grant |
+| `dealer_set_wishlist(uuid, boolean)` | The only writer. The design must be in the caller's `dealer_products`; 200 per login. Returns `{saved, total}` |
+| `list_wishlist_demand(uuid, text, int, int)` | Owner and dealer approvers: all firms. Sales / Manager with `manage_customers`: assigned firms. Everyone else 42501. No price column |
+| `product_view_daily` | `(product_id, day, audience)` with `views`; no person or firm. No client grant |
+| `bump_product_view(uuid)` | Adds one view; audience comes from the caller's role |

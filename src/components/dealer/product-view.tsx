@@ -4,6 +4,7 @@ import { DealerSimilarProducts } from '@/components/dealer/similar-products';
 import { SimilarSkeleton } from '@/components/similar-strip';
 import { DealerWatermark } from '@/components/dealer/watermark';
 import { PageBackLink } from '@/components/page-back-link';
+import { OpenAtTop } from '@/components/open-at-top';
 import { PriceToggle } from '@/components/dealer/price-toggle';
 import { RefTag } from '@/components/dealer/ref-tag';
 import { ProductShowcase } from '@/components/product-showcase';
@@ -14,6 +15,7 @@ import { getSessionProfile } from '@/lib/auth/session';
 import type { DealerProduct } from '@/lib/dealer/catalogue';
 import { dealerComplaintsOpen } from '@/lib/dealer/features';
 import { dealerProductRef } from '@/lib/dealer/trace-code';
+import { recordProductView } from '@/lib/product-views';
 import type { DealerViewer } from '@/lib/dealer/viewer';
 import { stockSummary } from '@/lib/specs';
 
@@ -34,14 +36,17 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
   const extras = product.extras;
   const hero = (product.variants.find((v) => v.is_hero && v.images.length) ?? product.variants.find((v) => v.images.length))?.images[0] ?? null;
   const [complaintsOpen, profile] = await Promise.all([dealerComplaintsOpen(), getSessionProfile()]);
+  // An anonymous daily count (059), sent after the response.
+  await recordProductView(product.id);
 
   return (
     <div className="flex flex-col gap-8">
+      <OpenAtTop key={`top-${product.id}`} />
       <DealerWatermark viewer={viewer} />
       {profile ? <RecordRecentView userId={profile.id} scope="dealer" id={product.id} sku={product.sku_code} name={product.name} brand={product.brand} /> : null}
       {/* Phones: the row sits closer to the top bar and the photo, so the colour picker under it fits the first screen. */}
       <div className="-mt-2 -mb-4 flex items-center justify-between gap-3 md:m-0">
-        <PageBackLink href="/dealer/catalogue" label="Catalogue" preferHistoryBack className="mb-0 self-center" />
+        <PageBackLink href="/dealer/catalogue" label="Catalogue" preferHistoryBack throughProducts className="mb-0 self-center" />
         {viewer.hasPrices ? <PriceToggle hidden={viewer.hidden} /> : null}
       </div>
 

@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { FileText, Loader2, MessageSquareWarning } from 'lucide-react';
+import { FileText, Heart, Loader2, MessageSquareWarning } from 'lucide-react';
 import { useCartLines } from '@/components/dealer/use-cart';
+import { useWishlist } from '@/components/dealer/wishlist';
 import { CountBadge } from '@/components/count-badge';
 import { fetchLookbookPdf } from '@/lib/lookbook-client';
 import { LOOKBOOK_MAX_PRODUCTS } from '@/lib/lookbook-shared';
@@ -17,9 +18,11 @@ const TILE = 'press flex min-h-24 w-full min-w-0 flex-col items-center justify-c
  */
 export function HomeActions({ openComplaints, arrivalIds }: { openComplaints: number | null; arrivalIds: string[] }) {
   const lines = useCartLines();
+  const wishlist = useWishlist();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fromCart = lines.length > 0;
+  const tiles = 1 + (wishlist ? 1 : 0) + (openComplaints === null ? 0 : 1);
   const ids = [...new Set(fromCart ? lines.map((l) => l.productId) : arrivalIds)].slice(0, LOOKBOOK_MAX_PRODUCTS);
 
   const lookbook = async () => {
@@ -42,13 +45,23 @@ export function HomeActions({ openComplaints, arrivalIds }: { openComplaints: nu
 
   return (
     <div className="flex flex-col gap-2">
-      <ul className={`grid gap-2 sm:gap-3 ${openComplaints === null ? 'grid-cols-1' : 'grid-cols-2'}`}>
+      <ul className={`grid gap-2 sm:gap-3 ${tiles === 3 ? 'grid-cols-3' : tiles === 2 ? 'grid-cols-2' : 'grid-cols-1'}`}>
         <li className="min-w-0">
           <button type="button" onClick={() => void lookbook()} disabled={busy || ids.length === 0} className={`${TILE} disabled:opacity-50`}>
             <Icon>{busy ? <Loader2 className="animate-spin" /> : <FileText />}</Icon>
             <Label name="Lookbook PDF" note={busy ? 'Preparing…' : fromCart ? 'Your cart' : 'New arrivals'} />
           </button>
         </li>
+        {wishlist ? (
+          <li className="min-w-0">
+            <Link href="/dealer/wishlist" className={TILE}>
+              <Icon>
+                <Heart />
+              </Icon>
+              <Label name="Wishlist" note="Saved designs" />
+            </Link>
+          </li>
+        ) : null}
         {openComplaints === null ? null : (
           <li className="min-w-0">
             <Link href="/dealer/complaints" className={TILE}>

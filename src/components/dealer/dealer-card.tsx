@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ImageOff } from 'lucide-react';
 import { ColourAvailability } from '@/components/colour-availability';
 import { DealerPriceLine } from '@/components/dealer/dealer-price';
+import { WishlistHeart } from '@/components/dealer/wishlist';
 import { OutOfStockCardOverlay } from '@/components/out-of-stock-mark';
 import { BrandMark } from '@/components/ui/badge';
 import type { DealerCard } from '@/lib/dealer/catalogue';
@@ -29,13 +30,12 @@ export function DealerProductCard({
 }) {
   const soldOut = card.stockState === 'out_of_stock' || isOutOfStock(card.availability);
   return (
-    <Link
-      href={`/dealer/products/${card.id}`}
-      prefetch={prefetch}
-      draggable={false}
-      className={cn('press group flex w-full flex-col', virtualize && '[contain-intrinsic-size:auto_300px] [content-visibility:auto]', rise !== undefined && 'card-rise')}
+    // The heart sits on the photo's corner as a sibling of the link: a button is never nested in a link.
+    <div
+      className={cn('relative flex w-full flex-col', virtualize && '[contain-intrinsic-size:auto_300px] [content-visibility:auto]', rise !== undefined && 'card-rise')}
       style={rise === undefined ? undefined : ({ '--i': rise } as React.CSSProperties)}
     >
+    <Link href={`/dealer/products/${card.id}`} prefetch={prefetch} draggable={false} className="press group flex w-full flex-1 flex-col">
       <span className="relative block aspect-square overflow-hidden rounded-panel bg-tint shadow-contact after:pointer-events-none after:absolute after:inset-0 after:rounded-panel after:ring-1 after:ring-black/10 after:ring-inset">
         {card.heroUrl ? (
           <img src={card.heroUrl} alt="" draggable={false} loading={eager ? 'eager' : 'lazy'} decoding="async" className="size-full object-cover object-[50%_82%]" />
@@ -62,6 +62,8 @@ export function DealerProductCard({
         <ColourAvailability swatches={card.swatches} />
       </span>
     </Link>
+    <WishlistHeart variant="card" productId={card.id} name={card.name} />
+    </div>
   );
 }
 

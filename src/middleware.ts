@@ -54,6 +54,8 @@ const ROLE_GATES: Gate[] = [
   { prefix: '/admin/scoreboard', roles: ['super_admin'] },
   { prefix: '/admin', roles: ['super_admin'] },
   { prefix: '/team', roles: ['super_admin', 'manager'] },
+  // What dealers are saving (059): the owner and anyone who handles customers. The page and the function check again.
+  { prefix: '/demand', roles: ['super_admin'], permission: ['manage_customers'] },
   // INDFURN Team app (045). Its door and manifest are public and never reach the gate.
   { prefix: '/ops', roles: ['super_admin', 'ops_staff'] },
 ];

@@ -10,7 +10,7 @@ Approved by the owner on 2026-12-22. One batch per session, in order. Tick a bat
 - [x] Batch 6: multi-angle rollout
 - [x] Batch 7: migration 057
 - [x] Batch 8: migration 058
-- [ ] Batch 9: migration 059
+- [x] Batch 9: migration 059
 
 ## Context
 

@@ -12,6 +12,9 @@ import { PendingCountProvider, PendingSeed } from '@/components/pending-count';
 import { DealerAvatar } from '@/components/dealer/dealer-avatar';
 import { DealerDock } from '@/components/dealer/dock';
 import { DealerShield } from '@/components/dealer/shield';
+import { WishlistProvider } from '@/components/dealer/wishlist';
+import { Flash } from '@/components/flash';
+import { dealerWishlistIds } from '@/lib/dealer/wishlist';
 import { NavProgress } from '@/components/nav-progress';
 import { NotificationBridge } from '@/components/notification-bridge';
 import { Button } from '@/components/ui/button';
@@ -32,9 +35,11 @@ export default async function DealerAppLayout({ children }: { children: React.Re
   const photoPath = context?.me.role === 'dealer_staff' ? context.me.avatar_url : null;
   const logoPath = context?.org.firm_logo_path;
   // The header's Bell is for the complaint loop, so both dealer roles get it only while complaints are open for the firm.
-  const [urls, complaints] = await Promise.all([
+  const [urls, complaints, saved] = await Promise.all([
     ready ? signMediaPaths(STAFF_AVATAR_BUCKET, [photoPath, logoPath].filter((p): p is string => !!p)) : ({} as Record<string, string>),
     ready ? dealerComplaintsOpen() : false,
+    // This login's hearts, once for every screen.
+    ready ? dealerWishlistIds() : null,
   ]);
   // A count with the dealer's own session: unread alerts plus pickup codes waiting (never a code or text from a ticket).
   const bell = ready && complaints ? await dealerBellCount(profile.id) : 0;
@@ -75,7 +80,7 @@ export default async function DealerAppLayout({ children }: { children: React.Re
         </header>
         <main id="main" className="mx-auto w-full max-w-5xl overflow-x-clip px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8">
           {context ? (
-            children
+            <WishlistProvider initial={saved}>{children}</WishlistProvider>
           ) : (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <h1 className="font-display text-[32px] leading-tight font-medium">Access is not available</h1>
@@ -84,6 +89,7 @@ export default async function DealerAppLayout({ children }: { children: React.Re
           )}
         </main>
         {ready && context ? <DealerDock owner={context.me.role === 'dealer_owner'} complaints={complaints && context.me.role === 'dealer_staff'} /> : null}
+        <Flash />
       </PendingCountProvider>
     </div>
   );

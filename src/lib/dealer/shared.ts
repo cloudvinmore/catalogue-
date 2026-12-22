@@ -7,7 +7,7 @@ import type { CatalogueAccess } from './catalogue-access';
  * The version of the legal documents (./legal-documents). Bump it when their wording changes: every dealer is then asked
  * to accept again before using the app. dealer_accept_terms (041) stores the number and takes 1 to 1000.
  */
-export const DEALER_TERMS_VERSION = 3;
+export const DEALER_TERMS_VERSION = 4;
 
 /** No I, O, 0 or 1: codes are read off one screen and typed on another. */
 export const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

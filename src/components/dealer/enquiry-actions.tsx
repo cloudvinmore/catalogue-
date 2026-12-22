@@ -10,6 +10,7 @@ import { logAndOpenWhatsApp, type EnquirySender } from '@/components/dealer/enqu
 import { QtyStepper } from '@/components/dealer/qty-stepper';
 import { removeCartLine, setCartQty, useCartLines } from '@/components/dealer/use-cart';
 import { usePhotoShare } from '@/components/dealer/use-photo-share';
+import { WishlistHeart } from '@/components/dealer/wishlist';
 import { IconSwap } from '@/components/motion/icon-swap';
 import { addToEnquiry, lineKey, MAX_ENQUIRY_QTY, type EnquiryLine } from '@/lib/dealer/enquiry-storage';
 import { photoFile } from '@/lib/dealer/share-files';
@@ -143,14 +144,16 @@ export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [],
 
       <div className="flex items-center gap-2 empty:hidden">
         {!blocked ? (
-          <Button size="lg" variant="outline" onClick={send} disabled={pending} className="min-w-0 flex-1 px-4 sm:w-56 sm:flex-none">
+          <Button size="lg" variant="outline" onClick={send} disabled={pending} className="min-w-0 flex-1 px-4 sm:max-w-56">
             <MessageCircle aria-hidden /> {pending ? 'Sending…' : 'Enquire on WhatsApp'}
           </Button>
         ) : tel ? (
-          <a href={tel} className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'min-w-0 flex-1 px-4 sm:w-56 sm:flex-none')}>
+          <a href={tel} className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'min-w-0 flex-1 px-4 sm:max-w-56')}>
             <Phone aria-hidden /> Call salesperson
           </a>
         ) : null}
+        {/* Stays when the colour is unavailable: saving a design is interest, not an order. */}
+        <WishlistHeart variant="button" productId={product.id} name={product.name} />
         {more.length ? (
           <ActionMenu items={more} label="More actions" trigger={{ className: cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'w-12 px-0'), content: <MoreHorizontal aria-hidden /> }} />
         ) : null}

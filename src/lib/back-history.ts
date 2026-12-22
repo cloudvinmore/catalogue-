@@ -7,6 +7,19 @@
  */
 const KEY = '__backFrom';
 
+/** The path the last forward step opened, until it is claimed or the person goes back or forward. */
+let opened: string | null = null;
+
+/**
+ * True once, for a page that was opened by going forward (a link, router.push), never for one reached by Back or Forward,
+ * whose scroll position belongs to the browser.
+ */
+export function claimForwardArrival(): boolean {
+  if (opened !== window.location.pathname) return false;
+  opened = null;
+  return true;
+}
+
 export function previousPath(): string | null {
   const from: unknown = window.history.state?.[KEY];
   return typeof from === 'string' ? from : null;
@@ -27,6 +40,11 @@ export function entryBehind(): string | null {
 export function trackBackHistory() {
   const push = window.history.pushState.bind(window.history);
   const replace = window.history.replaceState.bind(window.history);
-  window.history.pushState = (data, unused, url) => push({ ...data, [KEY]: window.location.pathname }, unused, url);
+  window.history.pushState = (data, unused, url) => {
+    const from = window.location.pathname;
+    push({ ...data, [KEY]: from }, unused, url);
+    if (window.location.pathname !== from) opened = window.location.pathname;
+  };
+  window.addEventListener('popstate', () => (opened = null));
   window.history.replaceState = (data, unused, url) => replace({ ...data, [KEY]: previousPath() }, unused, url);
 }

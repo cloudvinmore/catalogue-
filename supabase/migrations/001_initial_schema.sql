@@ -15314,3 +15314,26 @@ begin
 end $$;
 revoke all on function app.quote_blockers(uuid) from public, anon, authenticated;
 -- <<< 058:schema
+
+-- >>> 059:schema
+-- One row per saved design per dealer login. A dealer reads their own rows only (002); every write goes through
+-- dealer_set_wishlist. INDFURN reads demand through list_wishlist_demand, never the table.
+create table if not exists public.dealer_wishlists (
+  profile_id    uuid not null references public.profiles(id) on delete cascade,
+  product_id    uuid not null references public.products(id) on delete cascade,
+  dealer_org_id uuid not null references public.dealer_orgs(id) on delete cascade,
+  created_at    timestamptz not null default now(),
+  primary key (profile_id, product_id)
+);
+create index if not exists dealer_wishlists_product_idx on public.dealer_wishlists (product_id, created_at desc);
+create index if not exists dealer_wishlists_org_idx on public.dealer_wishlists (dealer_org_id, created_at desc);
+
+-- Product page opens, counted per product, day (IST) and audience. No person, profile, customer or firm is recorded.
+create table if not exists public.product_view_daily (
+  product_id uuid not null references public.products(id) on delete cascade,
+  day        date not null default (now() at time zone 'Asia/Kolkata')::date,
+  audience   text not null check (audience in ('STAFF','DEALER')),
+  views      integer not null default 1 check (views > 0),
+  primary key (product_id, day, audience)
+);
+-- <<< 059:schema

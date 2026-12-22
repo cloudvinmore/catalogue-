@@ -3,7 +3,7 @@ import { OPS_DUTIES, MEDIA_ACCESS, canAccess, isPickupOnly, canApproveDealers, c
 import type { SessionProfile } from '@/lib/types';
 import { tempMarketingMediaNav } from '@/lib/temp-marketing-media/access'; // TEMP_MARKETING_MEDIA
 
-export type IconKey = 'home' | 'shades' | 'catalogue' | 'scan' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders' | 'idcard' | 'pending' | 'banners' | 'scoreboard' | 'devices' | 'dealers' | 'complaints' | 'jobs' | 'account';
+export type IconKey = 'home' | 'shades' | 'catalogue' | 'scan' | 'admin' | 'products' | 'import' | 'qr' | 'staff' | 'settings' | 'customers' | 'leads' | 'orders' | 'idcard' | 'pending' | 'banners' | 'scoreboard' | 'devices' | 'dealers' | 'complaints' | 'jobs' | 'account' | 'demand';
 
 export type NavItem = {
   href: string;
@@ -30,6 +30,8 @@ const DEALERS: NavItem = { href: '/admin/dealers', label: 'Dealers', icon: 'deal
 const PICKUP: NavItem = { href: '/pickup', label: 'Pickup', icon: 'scan', prefixes: ['/pickup'] };
 const COMPLAINTS: NavItem = { href: '/complaints', label: 'Complaints', icon: 'complaints', prefixes: ['/complaints'] };
 const TEAM: NavItem = { href: '/team', label: 'Team', icon: 'staff', prefixes: ['/team'] };
+/** What dealers are saving (059): anyone who handles customers. The database narrows a salesperson to their own firms. */
+const DEMAND: NavItem = { href: '/demand', label: 'Wishlist demand', icon: 'demand', prefixes: ['/demand'] };
 /** INDFURN Team (045): their app opens on /ops, and Account is a dock tab. */
 const OPS_HOME: NavItem = { href: '/ops', label: 'Home', icon: 'home', exact: true };
 const OPS_JOBS: NavItem = { href: '/ops/jobs', label: 'Jobs', icon: 'jobs', prefixes: ['/ops/jobs'] };
@@ -96,6 +98,7 @@ export function sideExtraNav(profile: NavProfile): NavItem[] {
     if (can(profile, 'team')) candidates.push(TEAM);
     if (can(profile, 'customers')) candidates.push(CUSTOMERS);
     if (can(profile, 'orders')) candidates.push(ORDERS);
+    if (can(profile, 'customers')) candidates.push(DEMAND);
   }
   if (can(profile, 'complaints')) candidates.push(COMPLAINTS);
   return candidates.filter((i) => !shown.has(i.href));
@@ -151,6 +154,7 @@ export const ADMIN_HUB: { title: string; items: AdminHubItem[] }[] = [
   {
     title: 'Sales',
     items: [
+      { href: '/demand', label: 'Wishlist demand', icon: 'demand', note: 'What dealers are saving' },
       { href: '/admin/scoreboard', label: 'Scoreboard & audit', icon: 'scoreboard', note: 'Expo day results and the B2B price log' },
       { href: '/admin/leads', label: 'Expo leads', icon: 'leads', note: 'Visitors saved at the expo, with export' },
     ],
@@ -198,6 +202,7 @@ export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Per
   { prefix: '/customers', need: 'manage_customers' },
   { prefix: '/orders', need: 'create_orders' },
   { prefix: '/complaints', need: 'manage_customers' },
+  { prefix: '/demand', need: 'manage_customers' },
   { prefix: '/admin/products/import', need: MEDIA_ACCESS },
   { prefix: '/admin/products/shades', need: 'manage_products' },
   { prefix: '/admin/products', need: MEDIA_ACCESS },
@@ -213,7 +218,7 @@ export const ROUTE_PERMISSION: { prefix: string; need: Permission | readonly Per
 ];
 
 /** Customer-facing and sales pages a Digital Marketing login never opens, whatever its flags (the pages refuse it too). */
-const MARKETING_CLOSED = ['/orders', '/customers', '/complaints', '/kiosk', '/catalogue/lookbook'];
+const MARKETING_CLOSED = ['/orders', '/customers', '/complaints', '/demand', '/kiosk', '/catalogue/lookbook'];
 /** The same for INDFURN Team. Orders, customers and complaints are already closed by its flags. */
 const SHOWROOM_CLOSED = ['/kiosk', '/catalogue/lookbook'];
 

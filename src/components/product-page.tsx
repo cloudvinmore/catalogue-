@@ -3,6 +3,7 @@ import { EyeOff } from 'lucide-react';
 import { payloadAccess, type Viewer } from '@/lib/catalogue';
 import type { ProductDetail } from '@/lib/catalogue-shared';
 import { PageBackLink } from '@/components/page-back-link';
+import { OpenAtTop } from '@/components/open-at-top';
 import { InterestTracker } from '@/components/interest-tracker';
 import { RecordRecentView } from '@/components/recently-viewed';
 import type { QuoteTarget } from '@/components/add-to-quote';
@@ -17,6 +18,7 @@ import { Alert } from '@/components/ui/card';
 import { isMrpOnlySegment } from '@/lib/customer-shared';
 import { draftLinesFor } from '@/lib/orders';
 import { guardPricePayload } from '@/lib/price-guard';
+import { recordProductView } from '@/lib/product-views';
 import { canAccess } from '@/lib/auth/permissions';
 import { canUseTempMarketingMedia } from '@/lib/temp-marketing-media/access'; // TEMP_MARKETING_MEDIA
 import { TempPhotoEditButton } from '@/components/temp-marketing-media/product-photo-edit-button'; // TEMP_MARKETING_MEDIA
@@ -59,6 +61,8 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
   const soldOut = stockSummary({ availability: detail.specs.availability, out_of_stock_variants: oosIds }, detail.variants.map((v) => v.id)) === 'out_of_stock';
   // Out of stock items cannot be quoted: the showcase also hides the quote button for the whole product or the chosen colour.
   const quote = soldOut ? undefined : await quoteTargetFor(viewer, detail.id);
+  // An anonymous daily count (059). A presented screen is the customer looking, not counted.
+  if (!presenting && detail.is_active) await recordProductView(detail.id);
   // Everyone but the owner (Present mode included): `ref` is set by the catalogue read for exactly those logins.
   const ref = detail.ref ?? '';
   const marked = ref !== '';
@@ -71,9 +75,10 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-8">
+      <OpenAtTop key={`top-${detail.id}`} />
       {/* Phones: the row sits closer to the top bar and the photo, so the colour picker under it fits the first screen. */}
       <div className="-mt-2 -mb-4 flex items-center justify-between gap-3 md:m-0">
-        <PageBackLink href="/catalogue" label="Catalogue" preferHistoryBack className="mb-0 self-center" />
+        <PageBackLink href="/catalogue" label="Catalogue" preferHistoryBack throughProducts className="mb-0 self-center" />
         {showPriceToggle && viewer.priceMode ? (
           <PriceModeToggle mode={viewer.priceMode} lockReason={viewer.lockReason} segment={viewer.customer?.segment} />
         ) : null}

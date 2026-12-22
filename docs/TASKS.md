@@ -1328,3 +1328,13 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] `scripts/check-loose-pieces.ts`, `cloud:sql`, typecheck, lint and build pass. Screens checked against a temporary stand-in with made-up data (no Cloud, no database; removed afterwards).
 - [ ] 058 is not run anywhere: paste it in the Cloud SQL Editor and read its check row. Run it again after any re-run of 054.
 - [ ] Not verified on Cloud: the SQL itself (trigger, policies, issuing a quotation with loose pieces, older documents unchanged).
+
+## Minimalist plan, Batch 9: migration 059 (2026-12-22, one SQL file, zero new deps)
+- [x] 059: wishlist table and RPC, demand RPC, anonymous view counts; mirrored into 001 / 002.
+- [x] Dealer hearts (cards, product page), `/dealer/wishlist`, Home tile; agreement version 4.
+- [x] `/demand` for the owner, managers and salespeople with customer access; no prices.
+- [x] Back walks product to product; opening a product starts at the top (staff and dealer).
+- [x] `cloud:sql`, typecheck, lint and build pass. Screens checked against a temporary stand-in with made-up data (no Cloud, no database; removed afterwards).
+- [ ] 059 is not run anywhere: paste it in the Cloud SQL Editor, read its check row, then run `npm run dealer:probe`.
+- [ ] Not verified on Cloud: the SQL itself (RLS, RPC refusals, sales scoping) and real view counting.
+- [ ] Owner: the agreement still shows its effective date as 14 December 2026; confirm whether version 4 needs a new one.
