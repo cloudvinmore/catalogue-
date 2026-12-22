@@ -15,6 +15,7 @@ export function DealerProductCard({
   showBrand = false,
   virtualize = true,
   rise,
+  prefetch,
 }: {
   card: DealerCard;
   eager?: boolean;
@@ -23,11 +24,14 @@ export function DealerProductCard({
   virtualize?: boolean;
   /** Position in its batch: the tile rises into place, staggered. */
   rise?: number;
+  /** False where the card is rarely followed (the Similar products strip). */
+  prefetch?: boolean;
 }) {
   const soldOut = card.stockState === 'out_of_stock' || isOutOfStock(card.availability);
   return (
     <Link
       href={`/dealer/products/${card.id}`}
+      prefetch={prefetch}
       draggable={false}
       className={cn('press group flex w-full flex-col', virtualize && '[contain-intrinsic-size:auto_300px] [content-visibility:auto]', rise !== undefined && 'card-rise')}
       style={rise === undefined ? undefined : ({ '--i': rise } as React.CSSProperties)}
@@ -40,7 +44,7 @@ export function DealerProductCard({
             <ImageOff className="size-6" strokeWidth={1.5} aria-label="No photo yet" />
           </span>
         )}
-        {soldOut ? <OutOfStockCardOverlay size="compact" /> : null}
+        {soldOut ? <OutOfStockCardOverlay /> : null}
       </span>
       <span className="flex min-w-0 flex-col gap-1.5 px-0.5 pt-3">
         <span className="flex min-w-0 flex-col gap-0.5">

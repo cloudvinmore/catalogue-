@@ -43,7 +43,7 @@ export type DealerCard = {
   swatches: Swatch[];
   /** This login's catalogue reference for the product (`trace-code.ts`), priced or not. */
   ref: string;
-  /** `specs.availability`, only when the product records one. "Out of stock" mutes the photo and shows a quiet micro-pill (`OutOfStockCardOverlay`). */
+  /** `specs.availability`, only when the product records one. "Out of stock" puts the veil and placard on the tile (`OutOfStockCardOverlay`). */
   availability?: string;
   /** Per-colour stock state across active variants (omitted when `'in_stock'`). */
   stockState?: StockSummary;
@@ -117,7 +117,7 @@ async function variantMatches(supabase: Awaited<ReturnType<typeof createClient>>
 }
 
 /** `offset` / `withTotal`: "Show more" reads only the next batch, and how many there are in all. */
-export type DealerQuery = { brand?: Brand | null; q?: string; category?: string; sort?: CatalogueSort; letter?: CatalogueLetter; colour?: string; inStock?: boolean; limit: number; offset?: number; withTotal?: boolean };
+export type DealerQuery = { brand?: Brand | null; /** Leave this product out ("Similar products"). */ excludeId?: string; q?: string; category?: string; sort?: CatalogueSort; letter?: CatalogueLetter; colour?: string; inStock?: boolean; limit: number; offset?: number; withTotal?: boolean };
 
 /**
  * What `/dealer/catalogue` lists for its address, for the page and for "Show more". A brand outside the firm's list is dropped.
@@ -186,6 +186,7 @@ export async function listDealerCatalogue(viewer: DealerViewer, query: DealerQue
     const matching = (cols: string, options?: { count: 'exact'; head: true }) => {
       let q = supabase.from('dealer_products').select(cols, options);
       if (query.brand) q = q.eq('brand', query.brand);
+      if (query.excludeId) q = q.neq('id', query.excludeId);
       if (query.category) q = q.contains('categories', [query.category]);
       if (query.letter) q = query.letter === '#' ? q.not('name', 'imatch', '^[a-z]') : q.ilike('name', `${query.letter}%`);
       if (colourIds) q = q.in('id', colourIds.length ? colourIds : [NO_PRODUCT]);
@@ -250,12 +251,12 @@ export async function listDealerCatalogue(viewer: DealerViewer, query: DealerQue
  * active colour variant is marked out of stock (`stockState === 'out_of_stock'`). Partial-OOS products stay included (hero already
  * prefers an in-stock colour). Over-fetches and loops so the shelf fills cleanly to `limit` without empty slots.
  */
-export async function listDealerCatalogueInStock(viewer: DealerViewer, opts: { limit: number; sort?: CatalogueSort }): Promise<DealerCard[]> {
+export async function listDealerCatalogueInStock(viewer: DealerViewer, opts: Pick<DealerQuery, 'brand' | 'category' | 'excludeId' | 'sort' | 'limit'>): Promise<DealerCard[]> {
   const picked: DealerCard[] = [];
   const batchSize = Math.max(opts.limit + 4, 16);
   let offset = 0;
   for (let round = 0; round < 5 && picked.length < opts.limit; round++) {
-    const { cards, hasMore } = await listDealerCatalogue(viewer, { sort: opts.sort, inStock: true, limit: batchSize, offset });
+    const { cards, hasMore } = await listDealerCatalogue(viewer, { ...opts, inStock: true, limit: batchSize, offset });
     for (const c of cards) {
       if (c.stockState !== 'out_of_stock' && !isOutOfStock(c.availability)) picked.push(c);
       if (picked.length >= opts.limit) break;

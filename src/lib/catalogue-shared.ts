@@ -290,7 +290,7 @@ export type CatalogueCard = {
   heroUrl: string | null;
   swatches: Swatch[];
   price?: Price;
-  /** `specs.availability`, only when the product records one. "Out of stock" mutes the photo and shows a quiet micro-pill (`OutOfStockCardOverlay`). */
+  /** `specs.availability`, only when the product records one. "Out of stock" puts the veil and placard on the tile (`OutOfStockCardOverlay`). */
   availability?: string;
   /** Per-colour stock state across active variants (omitted when `'in_stock'`). */
   stockState?: StockSummary;

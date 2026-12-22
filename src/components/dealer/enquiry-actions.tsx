@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
-import { ArrowRight, Check, MessageCircle, Phone, Share2, ShoppingBag } from 'lucide-react';
+import { Check, MessageCircle, MessageSquareWarning, MoreHorizontal, Phone, Share2, ShoppingBag } from 'lucide-react';
+import { ActionMenu, type ActionMenuItem } from '@/components/ui/action-menu';
 import { buttonVariants, Button } from '@/components/ui/button';
 import { logAndOpenWhatsApp, type EnquirySender } from '@/components/dealer/enquiry-send';
 import { QtyStepper } from '@/components/dealer/qty-stepper';
@@ -25,13 +26,19 @@ type Props = {
   salespersonPhone: string | null;
   /** A team login's enquiry goes to its own firm's owner. */
   toOwner: boolean;
+  /** Where to report a problem with this product; null while complaints are closed to the firm. */
+  complaintHref?: string | null;
 };
 
 /** How long "Added" shows before the button becomes the quantity stepper. */
 const ADDED_MS = 900;
 
-/** Product page actions: Add to cart (then its quantity, in place), Enquire on WhatsApp, Share photo, Call salesperson. Price-free. */
-export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [], soldOut = false, sender, salespersonPhone, toOwner }: Props) {
+/**
+ * Product page actions. Two stand out: Add to cart (then its quantity, in place) and Enquire on WhatsApp. Share photo, Call
+ * salesperson and New complaint sit under `⋯`. An out-of-stock colour closes the cart and enquiries, so Call comes forward.
+ * Price-free.
+ */
+export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [], soldOut = false, sender, salespersonPhone, toOwner, complaintHref = null }: Props) {
   const params = useSearchParams();
   const sku = (params.get('color') ?? initialSku ?? '').toUpperCase();
   const oosSet = new Set(outOfStockVariantIds.map((id) => id.trim().toLowerCase()));
@@ -98,6 +105,15 @@ export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [],
     });
   };
 
+  const tel = salespersonPhone ? `tel:${salespersonPhone.replace(/[^\d+]/g, '')}` : null;
+  // Once a share is under way, or waits for a second tap, its button is on the page: a closed menu could not say so.
+  const sharing = canSharePhoto && (photo.busy || photo.needsTap);
+  const more: ActionMenuItem[] = [
+    ...(canSharePhoto && !sharing ? [{ key: 'share', label: 'Share photo', icon: <Share2 aria-hidden />, onSelect: () => void photo.share() }] : []),
+    ...(tel && !blocked ? [{ key: 'call', label: 'Call salesperson', icon: <Phone aria-hidden />, href: tel }] : []),
+    ...(complaintHref ? [{ key: 'complaint', label: 'New complaint', icon: <MessageSquareWarning aria-hidden />, href: complaintHref }] : []),
+  ];
+
   return (
     <div className="flex w-full flex-col gap-3">
       {blocked ? null : <div className="min-h-12">
@@ -107,7 +123,7 @@ export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [],
             <ViewCartLink count={lines.length} />
           </div>
         ) : (
-          <Button size="lg" onClick={add} aria-disabled={flashing || undefined} className={cn('w-full sm:w-auto sm:min-w-56', flashing && 'pointer-events-none bg-ok hover:bg-ok')}>
+          <Button size="lg" onClick={add} aria-disabled={flashing || undefined} className={cn('w-full sm:w-56', flashing && 'pointer-events-none bg-ok hover:bg-ok')}>
             <IconSwap swapKey={flashing ? 'added' : 'cart'}>{flashing ? <Check /> : <ShoppingBag />}</IconSwap>
             {flashing ? 'Added' : 'Add to cart'}
           </Button>
@@ -117,21 +133,24 @@ export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [],
         {flashing ? 'Added to cart' : ''}
       </p>
 
-      <div className="flex flex-wrap gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
-        {blocked ? null : (
-          <Button size="lg" variant="outline" onClick={send} disabled={pending} className="basis-full sm:basis-auto">
+      {sharing ? (
+        <Button size="lg" variant="outline" onClick={() => void photo.share()} disabled={photo.busy} className="w-full sm:w-56">
+          <Share2 aria-hidden /> {photo.busy ? 'Preparing…' : 'Share now'}
+        </Button>
+      ) : null}
+
+      <div className="flex items-center gap-2 empty:hidden">
+        {!blocked ? (
+          <Button size="lg" variant="outline" onClick={send} disabled={pending} className="min-w-0 flex-1 px-4 sm:w-56 sm:flex-none">
             <MessageCircle aria-hidden /> {pending ? 'Sending…' : 'Enquire on WhatsApp'}
           </Button>
-        )}
-        {canSharePhoto ? (
-          <Button size="lg" variant="outline" onClick={() => void photo.share()} disabled={photo.busy} className="px-3 sm:px-7">
-            <Share2 aria-hidden /> {photo.busy ? 'Preparing…' : photo.needsTap ? 'Share now' : 'Share photo'}
-          </Button>
-        ) : null}
-        {salespersonPhone ? (
-          <a href={`tel:${salespersonPhone.replace(/[^\d+]/g, '')}`} className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'px-3 sm:px-7')}>
+        ) : tel ? (
+          <a href={tel} className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'min-w-0 flex-1 px-4 sm:w-56 sm:flex-none')}>
             <Phone aria-hidden /> Call salesperson
           </a>
+        ) : null}
+        {more.length ? (
+          <ActionMenu items={more} label="More actions" trigger={{ className: cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'w-12 px-0'), content: <MoreHorizontal aria-hidden /> }} />
         ) : null}
       </div>
 
@@ -158,7 +177,7 @@ export function EnquiryActions({ product, initialSku, outOfStockVariantIds = [],
 function ViewCartLink({ count }: { count: number }) {
   return (
     <Link href="/dealer/enquiry" className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'px-5 tabular-nums')}>
-      View cart ({count}) <ArrowRight aria-hidden />
+      View cart ({count})
     </Link>
   );
 }

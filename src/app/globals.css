@@ -1379,8 +1379,8 @@ html[data-nav='done'] .nav-progress {
 
 /*
   Out of stock (2026-12-21, softened): the photo gets a light 1.75px frost and soft radial scrim (24% centre to 38% edge) so the
-  furniture shape, finish and details stay instantly recognizable behind the ivory-crimson placard. Detail galleries use
-  `.oos-veil-light` (no blur); catalogue tiles stay static. Under reduced motion nothing animates. Corner chrome stays crisp at z-20.
+  furniture shape, finish and details stay instantly recognizable behind the ivory-crimson placard. Catalogue tiles only: the
+  product page keeps its photos clear. Corner chrome stays crisp at z-20.
 */
 .oos-veil {
   background: radial-gradient(
@@ -1410,64 +1410,4 @@ html[data-nav='done'] .nav-progress {
     0 0 8px 3px color-mix(in srgb, var(--danger) 68%, var(--ink)),
     0 0 18px 4px color-mix(in srgb, var(--danger) 52%, var(--ink)),
     0 5px 14px 0 color-mix(in srgb, var(--danger) 42%, var(--ink));
-}
-/* Product page gallery (2026-12-21): no blur, only a very light scrim so the furniture stays recognisable; the placard
-   (`oos-placard`) carries its own ivory surface. */
-.oos-veil-light {
-  background: radial-gradient(
-    ellipse at 50% 46%,
-    color-mix(in srgb, var(--scrim) 12%, transparent) 0%,
-    color-mix(in srgb, var(--scrim) 24%, transparent) 100%
-  );
-}
-
-
-/* Out-of-stock colour swatch ring (2026-12-21, steady pass): a tight deep-crimson ring (--danger deepened with --ink) hugging the
-   colour circle (true fill stays visible) plus a strong crimson glow on ::before. The glow only oscillates between 0.78 and 1
-   opacity, so it never fades out; reduced motion keeps the same strong static glow. A selected one adds an --ink frame on ::after
-   (2px --paper gap, then 2px --ink) outside the ring, painted over the glow, so "out of stock" and "selected" both read at once. */
-.oos-swatch-ring {
-  position: absolute;
-  inset: 4px;
-  border-radius: 9999px;
-  border: 2px solid color-mix(in srgb, var(--danger) 82%, var(--ink));
-  pointer-events: none;
-}
-.oos-swatch-ring::before {
-  content: '';
-  position: absolute;
-  inset: -2px;
-  border-radius: 9999px;
-  box-shadow:
-    0 0 6px 1px color-mix(in srgb, var(--danger) 80%, transparent),
-    0 0 12px 2px color-mix(in srgb, var(--danger) 38%, transparent);
-  opacity: 1;
-}
-.oos-swatch-ring[data-selected='true']::after {
-  content: '';
-  position: absolute;
-  inset: -2px;
-  border-radius: 9999px;
-  box-shadow:
-    0 0 0 2px var(--paper),
-    0 0 0 4px var(--ink);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .oos-swatch-ring::before {
-    animation: oos-ring-breathe 2.4s ease-in-out infinite alternate;
-  }
-}
-@keyframes oos-ring-breathe {
-  from {
-    opacity: 0.78;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .oos-settle {
-    animation: fade-in 320ms var(--ease-arch) both;
-  }
 }

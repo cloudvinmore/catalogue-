@@ -262,6 +262,10 @@ export async function getCatalogueLetters(viewer: Viewer, opts: { view: BrandVie
 /** `sort` defaults to newest first (added or changed most recently), so new stock is seen; 'name' is A to Z. */
 export type CatalogueQuery = {
   view: BrandView;
+  /** One brand inside the view. It only narrows: a locked screen keeps its own catalogue. */
+  brand?: Brand;
+  /** Leave this product out ("Similar products" never lists the one on screen). */
+  excludeId?: string;
   q?: string;
   category?: string;
   limit: number;
@@ -299,6 +303,8 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
       if (source !== 'products_public') q = q.eq('is_active', true);
       // The views already hold only published rows (018); the base table also holds products still waiting on /pending.
       if (source === 'products') q = q.eq('publish_status', 'PUBLISHED');
+      if (query.brand) q = q.eq('brand', query.brand);
+      if (query.excludeId) q = q.neq('id', query.excludeId);
       if (query.category) q = q.contains('categories', [query.category]);
       if (query.letter) q = query.letter === '#' ? q.not('name', 'imatch', '^[a-z]') : q.ilike('name', `${query.letter}%`);
       if (colourIds) q = q.in('id', colourIds.length ? colourIds : [NO_PRODUCT]);
@@ -391,12 +397,12 @@ export async function listCatalogue(viewer: Viewer, query: CatalogueQuery): Prom
  * active colour variant is marked out of stock (`stockState === 'out_of_stock'`). Partial-OOS products stay included (hero already
  * prefers an in-stock colour). Over-fetches and loops so the shelf fills cleanly to `limit` without empty slots.
  */
-export async function listCatalogueInStock(viewer: Viewer, opts: { view: BrandView; limit: number; sort?: CatalogueSort }): Promise<CatalogueCard[]> {
+export async function listCatalogueInStock(viewer: Viewer, opts: Pick<CatalogueQuery, 'view' | 'brand' | 'category' | 'excludeId' | 'sort' | 'limit'>): Promise<CatalogueCard[]> {
   const picked: CatalogueCard[] = [];
   const batchSize = Math.max(opts.limit + 4, 16);
   let offset = 0;
   for (let round = 0; round < 5 && picked.length < opts.limit; round++) {
-    const { cards, hasMore } = await listCatalogue(viewer, { view: opts.view, sort: opts.sort, inStock: true, limit: batchSize, offset });
+    const { cards, hasMore } = await listCatalogue(viewer, { ...opts, inStock: true, limit: batchSize, offset });
     for (const c of cards) {
       if (c.stockState !== 'out_of_stock' && !isOutOfStock(c.availability)) picked.push(c);
       if (picked.length >= opts.limit) break;

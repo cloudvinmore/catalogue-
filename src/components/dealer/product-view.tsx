@@ -1,6 +1,7 @@
-import Link from 'next/link';
+import { Suspense } from 'react';
 import { EnquiryActions } from '@/components/dealer/enquiry-actions';
-import { COLOUR_OUT_OF_STOCK_NOTE_DEALER, OUT_OF_STOCK_NOTE_DEALER } from '@/components/out-of-stock-mark';
+import { DealerSimilarProducts } from '@/components/dealer/similar-products';
+import { SimilarSkeleton } from '@/components/similar-strip';
 import { DealerWatermark } from '@/components/dealer/watermark';
 import { PageBackLink } from '@/components/page-back-link';
 import { PriceToggle } from '@/components/dealer/price-toggle';
@@ -55,8 +56,6 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
         mode="sales"
         outOfStock={soldOut}
         {...(oosIds.length ? { outOfStockVariantIds: oosIds } : {})}
-        outOfStockNote={OUT_OF_STOCK_NOTE_DEALER}
-        colourOutOfStockNote={COLOUR_OUT_OF_STOCK_NOTE_DEALER}
         protectPhotos
         priceNote={viewer.showPrices ? { traceRef: ref, firm: org.firm } : undefined}
         photoTag={<RefTag code={ref} />}
@@ -78,18 +77,10 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
             sender={{ firm: org.firm, name: me.full_name, code: me.code }}
             salespersonPhone={phone}
             toOwner={me.role !== 'dealer_owner'}
+            complaintHref={complaintsOpen ? `/dealer/complaints/new?product=${product.id}` : null}
           />
         }
       />
-
-      {complaintsOpen ? (
-        <p className="-mt-3 text-sm text-muted">
-          Something wrong with this product?{' '}
-          <Link href={`/dealer/complaints/new?product=${product.id}`} className="inline-flex min-h-11 items-center font-semibold text-primary">
-            New complaint
-          </Link>
-        </p>
-      ) : null}
 
       <ProductSpecsSection
         audience="dealer"
@@ -99,6 +90,10 @@ export async function DealerProductView({ viewer, product, initialSku }: { viewe
         description={product.description}
         manufacturerInfo={product.manufacturer_info}
       />
+
+      <Suspense key={product.id} fallback={<SimilarSkeleton />}>
+        <DealerSimilarProducts viewer={viewer} productId={product.id} brand={product.brand} category={product.categories[0]} />
+      </Suspense>
     </div>
   );
 }

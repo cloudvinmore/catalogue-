@@ -7,24 +7,15 @@ import { AnimatePresence, m } from 'motion/react';
 import { DealerPriceFigure, type DealerPriceNote } from '@/components/dealer/dealer-price';
 import { AddToQuote, type QuoteTarget } from '@/components/add-to-quote';
 import { EASE_ARCH, GLIDE } from '@/components/motion/presets';
-import {
-  COLOUR_OUT_OF_STOCK_NOTE,
-  COLOUR_OUT_OF_STOCK_NOTE_PRESENT,
-  COLOUR_OUT_OF_STOCK_TITLE,
-  COLOUR_OUT_OF_STOCK_TITLE_PRESENT,
-  OUT_OF_STOCK_NOTE,
-  OutOfStockGalleryOverlay,
-  OutOfStockNotice,
-} from '@/components/out-of-stock-mark';
 import { ProductLightbox } from '@/components/product-lightbox';
 import { ShortlistToggle } from '@/components/shortlist';
 import { PhotoMark } from '@/components/staff/photo-mark';
 import { formatBrandLabel, type DetailVariant, type DisplayPrice, type Price, type ProductDetail } from '@/lib/catalogue-shared';
 import { formatINR, gstBasisLabel } from '@/lib/money';
 import { revealGallery } from '@/lib/reveal-gallery';
-import { COLOUR_OUT_OF_STOCK, OUT_OF_STOCK } from '@/lib/specs';
 import { useScrollFade } from '@/lib/use-scroll-fade';
 import { buttonVariants } from '@/components/ui/button';
+import { ColourSwatch } from '@/components/ui/colour-swatch';
 import { cn } from '@/lib/utils';
 
 /** Most colours that wrap as a plain row of swatches; one more and a phone gets a single sideways-scrolling row instead. */
@@ -52,10 +43,6 @@ type Props = {
   outOfStock?: boolean;
   /** Individual variant UUIDs marked out of stock (`specs.out_of_stock_variants`). */
   outOfStockVariantIds?: readonly string[];
-  /** Second line of the whole-product out-of-stock notice (dealer portal passes enquiry copy). `null` leaves only the title. */
-  outOfStockNote?: string | null;
-  /** Second line of the single-colour out-of-stock notice (dealer portal passes enquiry copy). `null` leaves only the title. */
-  colourOutOfStockNote?: string | null;
   /** Replaces the shortlist, quote and edit row (the dealer portal has none of them). */
   actions?: ReactNode;
   /** Drawn over the full-screen photos (the dealer watermark and reference): a modal dialog sits above anything on the page. */
@@ -95,8 +82,6 @@ export function ProductShowcase({
   presenting = false,
   outOfStock = false,
   outOfStockVariantIds = [],
-  outOfStockNote,
-  colourOutOfStockNote,
   actions,
   overlay,
   photoTag,
@@ -109,7 +94,8 @@ export function ProductShowcase({
   const oosSet = new Set(outOfStockVariantIds.map((id) => id.trim().toLowerCase()));
   const isVariantOos = (v: ShowcaseVariant | undefined) => Boolean(v && oosSet.has(v.id.toLowerCase()));
   const allColoursOos = outOfStock || (product.variants.length > 0 && product.variants.every((v) => oosSet.has(v.id.toLowerCase())));
-  const inStockCount = allColoursOos ? 0 : product.variants.filter((v) => !oosSet.has(v.id.toLowerCase())).length;
+  // Some colour is unavailable: the status line keeps its height on every colour, so the swatches never move under a finger.
+  const anyOos = allColoursOos || product.variants.some(isVariantOos);
 
   // Respect explicit ?color= / initialSku even if OOS; otherwise default to the first in-stock colour.
   const matchedInitial = initialSku ? product.variants.findIndex((v) => v.variant_sku === initialSku) : -1;
@@ -125,12 +111,9 @@ export function ProductShowcase({
   const active: ShowcaseVariant | undefined = product.variants[index];
   const sku = active?.variant_sku ?? product.sku_code;
   const activeOos = allColoursOos || isVariantOos(active);
-  const partialOos = activeOos && !allColoursOos && inStockCount > 0;
-  const pillLabel = partialOos ? COLOUR_OUT_OF_STOCK : OUT_OF_STOCK;
 
-  const colourTotal = product.variants.length;
   // Seven or more colours would wrap to a second row of swatches under the photo on a phone: they scroll sideways instead.
-  const swatchRail = colourTotal > SWATCH_ROW_MAX;
+  const swatchRail = product.variants.length > SWATCH_ROW_MAX;
   useScrollFade(railRef);
 
   // On a phone the swatch row scrolls sideways when it holds many colours: the chosen one is kept centred (not on first paint).
@@ -175,8 +158,6 @@ export function ProductShowcase({
                 photoTag={photoTag}
                 protectPhotos={protectPhotos}
                 photoMark={photoMark}
-                outOfStock={activeOos}
-                outOfStockLabel={pillLabel}
                 resetKey={photoReset}
               />
             </m.div>
@@ -190,24 +171,16 @@ export function ProductShowcase({
               {presenting ? formatBrandLabel(product.brand) : `${formatBrandLabel(product.brand)} · ${sku}`}
             </p>
             <h1 className="font-display text-[1.75rem] leading-[1.05] font-bold tracking-[-0.03em] text-ink sm:text-4xl sm:leading-[1.02]">{product.name}</h1>
-            {/* Facing a customer only the calm status shows: no staff wording about shortlists or quotations. */}
-            {allColoursOos ? (
-              <OutOfStockNotice note={presenting ? null : (outOfStockNote ?? OUT_OF_STOCK_NOTE)} className="mt-1 self-start" />
-            ) : partialOos ? (
-              <OutOfStockNotice
-                title={presenting ? COLOUR_OUT_OF_STOCK_TITLE_PRESENT : COLOUR_OUT_OF_STOCK_TITLE}
-                note={presenting ? COLOUR_OUT_OF_STOCK_NOTE_PRESENT : (colourOutOfStockNote ?? COLOUR_OUT_OF_STOCK_NOTE)}
-                className="mt-1 self-start"
-              />
-            ) : null}
+            {/* A product with no colour rows has no picker to carry the status line. */}
+            {allColoursOos && product.variants.length === 0 ? <p className="text-sm font-medium text-ink-2">Currently unavailable</p> : null}
           </div>
 
           {active?.price ? <PriceBlock key={active.id} price={active.price} gstRate={product.gst_rate} note={priceNote} staffRef={priceRef} className="order-3 md:order-2" /> : null}
 
           {product.variants.length > 0 ? (
             <div className="order-1 flex flex-col gap-1.5 md:order-3 md:gap-3">
-              {/* One header line: the active colour's name once, and the quiet availability on the right. */}
-              <div className="flex items-center justify-between gap-3">
+              {/* The active colour's name once and, directly under it, the one place the product page says a colour is out. */}
+              <div className="flex flex-col gap-0.5">
                 <p aria-live="polite" className="flex min-w-0 items-center gap-2 text-sm text-muted">
                   <Palette className="size-4 shrink-0" strokeWidth={1.5} aria-hidden />
                   <span className="shrink-0">Colour</span>
@@ -215,13 +188,15 @@ export function ProductShowcase({
                     {active?.color_name}
                   </span>
                 </p>
-                <p className={cn('shrink-0 text-xs font-medium tabular-nums', activeOos ? 'text-danger' : 'text-muted')}>
-                  {activeOos ? 'Out of stock' : colourTotal > 1 ? `${inStockCount} of ${colourTotal} available` : null}
-                </p>
+                {anyOos ? (
+                  <p role="status" className="min-h-5 text-sm leading-5 font-medium text-ink-2">
+                    {activeOos ? 'Currently unavailable' : null}
+                  </p>
+                ) : null}
               </div>
-              {/* Pure circles: the true colour, always. The selected one is lifted and framed; an out-of-stock one wears a steady deep-crimson glowing ring (`.oos-swatch-ring`), selected or not. */}
+              {/* Rounded-square finish samples in their true colour. The selected one is lifted and framed; an unavailable one carries a slash. */}
               {/* Up to six colours wrap as before. More than six: one row on a phone that runs to the screen edges and fades there while there
-                  is more to scroll; the padding keeps the selected lift and the crimson glow of an out-of-stock circle from being clipped. */}
+                  is more to scroll; the padding keeps the selected lift from being clipped. */}
               <div
                 ref={railRef}
                 role="radiogroup"
@@ -241,30 +216,19 @@ export function ProductShowcase({
                       type="button"
                       role="radio"
                       aria-checked={selected}
-                      aria-label={vOut ? `${baseLabel}, out of stock` : baseLabel}
+                      aria-label={vOut ? `${baseLabel}, currently unavailable` : baseLabel}
                       title={v.color_name}
                       onClick={() => pick(i)}
-                      className="press-sm relative flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      className="press-sm relative flex size-11 shrink-0 items-center justify-center rounded-field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
-                      {/* Out of stock: tight deep-crimson ring + steady glow around the circle; selected adds the ink frame (paper gap) outside it. */}
-                      {vOut ? (
-                        <span
-                          aria-hidden
-                          data-selected={selected}
-                          className="oos-swatch-ring"
-                        />
-                      ) : null}
-                      <span
-                        aria-hidden
+                      <ColourSwatch
+                        hex={v.color_hex}
+                        unavailable={vOut}
+                        size="tile"
                         className={cn(
-                          'block size-8 rounded-full transition-[box-shadow,scale] duration-300 ease-[var(--ease-arch)] motion-reduce:transition-none',
-                          selected
-                            ? vOut
-                              ? 'scale-[1.06] shadow-[0_6px_14px_-2px_color-mix(in_srgb,var(--ink)_35%,transparent)]'
-                              : 'scale-[1.06] shadow-[0_0_0_3px_var(--paper),0_0_0_4.5px_var(--ink),0_6px_14px_-2px_color-mix(in_srgb,var(--ink)_35%,transparent)]'
-                            : 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ink)_15%,transparent)]',
+                          'transition-[box-shadow,scale] duration-300 ease-[var(--ease-arch)] motion-reduce:transition-none',
+                          selected && 'scale-[1.06] shadow-[0_0_0_3px_var(--paper),0_0_0_4.5px_var(--ink),0_6px_14px_-2px_color-mix(in_srgb,var(--ink)_35%,transparent)]',
                         )}
-                        style={{ background: v.color_hex ?? 'var(--tint)' }}
                       />
                     </button>
                   );
@@ -308,6 +272,8 @@ export function ProductShowcase({
               </>
             )}
           </div>
+
+          <p className="order-6 text-xs text-pretty text-muted">Images are for illustrative purposes; actual colours may vary slightly.</p>
         </div>
       </div>
 
@@ -369,8 +335,6 @@ function Gallery({
   photoTag,
   protectPhotos,
   photoMark,
-  outOfStock,
-  outOfStockLabel = OUT_OF_STOCK,
   resetKey = 0,
 }: {
   images: string[];
@@ -381,8 +345,6 @@ function Gallery({
   photoTag?: ReactNode;
   protectPhotos: boolean;
   photoMark: boolean;
-  outOfStock: boolean;
-  outOfStockLabel?: string;
   /** Changes when the colour on show is tapped again: the strip glides back to the first photo. A new colour mounts a new gallery, which starts there. */
   resetKey?: number;
 }) {
@@ -402,7 +364,6 @@ function Gallery({
         <span className="flex flex-col items-center gap-2">
           <ImageOff className="size-8" strokeWidth={1.5} /> No photo for this colour yet
         </span>
-        {outOfStock ? <OutOfStockGalleryOverlay label={outOfStockLabel} /> : null}
         {photoTag ? <span className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center">{photoTag}</span> : null}
       </div>
     );
@@ -456,8 +417,6 @@ function Gallery({
             </button>
           ))}
         </div>
-        {/* Out of stock: light blur-free scrim + centred mark (z-10, no pointer events: the photo still opens full screen). */}
-        {outOfStock ? <OutOfStockGalleryOverlay label={outOfStockLabel} className="rounded-gallery" /> : null}
         {/* The forensic mark sits outside the scrolling track so it stays put while photos swipe. */}
         {photoMark ? <PhotoMark className="z-20 rounded-gallery" /> : null}
         {photoTag || images.length > 1 ? (
@@ -497,8 +456,6 @@ function Gallery({
           images={images}
           alt={alt}
           start={open}
-          outOfStock={outOfStock}
-          outOfStockLabel={outOfStockLabel}
           overlay={overlay}
           onClose={(i) => {
             setOpen(null);

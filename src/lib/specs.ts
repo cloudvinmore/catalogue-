@@ -3,7 +3,6 @@
 // internal role, price-free ones included, so they must never carry a price: `specPriceProblem` refuses anything that looks like one.
 
 export const OUT_OF_STOCK = 'Out of stock';
-export const COLOUR_OUT_OF_STOCK = 'Colour out of stock';
 export const AVAILABILITY_OPTIONS = ['Ready stock', 'Made to order', 'Limited stock', OUT_OF_STOCK] as const;
 
 /** Internal JSONB key inside `products.specs` holding variant UUIDs that are individually out of stock (zero SQL migration). */

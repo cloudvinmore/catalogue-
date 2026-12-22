@@ -1277,3 +1277,12 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] `/customers` has a Follow-ups pill (first) with the list moved from Home.
 - [x] Checked on a temporary signed-out fixture with made-up data and stubbed search answers (removed afterwards) at 375, 768 and 1280px: layout, brand panel, Present dialog, POST bodies only for a name and a mobile, products only in Present mode.
 - [ ] Not verified on a signed-in Cloud session: real counts and results, Start session / Repeat from the new search, `/customers?date=followups`, the Digital Marketing, Graphics and Team Homes, real banners.
+
+## Minimalist plan, Batch 3: product page, staff and dealer (2026-12-22, zero SQL, zero new deps)
+- [x] `components/ui/colour-swatch.tsx` (rounded square, slash when unavailable) on the product page picker, catalogue tile squares and the colour filter.
+- [x] Product page: one line, "Currently unavailable", under the colour name; photo and lightbox clear; "N of M available", `OutOfStockNotice`, `OutOfStockGalleryOverlay`, the lightbox label and their CSS removed; illustrative-images line added. Sold-out catalogue tiles keep the placard; ordering stays blocked.
+- [x] Similar products strip on staff and dealer product pages (`lib/similar.ts`, `similar-strip.tsx`, `similar-products.tsx`, `dealer/similar-products.tsx`); the two `…InStock` readers take `brand`, `category`, `excludeId`.
+- [x] Dealer actions: Add to cart, Enquire on WhatsApp, `⋯` (Share photo, Call salesperson, New complaint); `ActionMenu` opens upwards near the bottom of the screen.
+- [x] Checked on a temporary signed-out fixture with made-up data (removed afterwards): showcase, dealer actions and menu, add-to-cart stepper, lightbox, tiles and strip at 375 / 768 / 1280px across Default, VESLA and Wonderwud; no sideways scroll.
+- [ ] Not verified on a signed-in Cloud session (any role, staff or dealer): Similar products with real data (brand lock, Present without prices, a dealer with a 055 rule, price-free logins' page data), watermarks and refs over real photos, Share photo from the menu on a phone.
+

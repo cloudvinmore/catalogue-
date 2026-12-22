@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X, ZoomIn, ZoomOut } from 'lucide-react';
-import { OutOfStockLabel } from '@/components/out-of-stock-mark';
 import { cn } from '@/lib/utils';
 
 const TAP_ZOOM = 2.5;
@@ -31,16 +30,10 @@ export function ProductLightbox({
   start,
   onClose,
   overlay,
-  outOfStock = false,
-  outOfStockLabel,
 }: {
   images: string[];
   alt: string;
   start: number;
-  /** The product or selected colour is out of stock: its badge sits in the top bar, between the counter and the controls. */
-  outOfStock?: boolean;
-  /** Override pill label when only the selected colour is out of stock. */
-  outOfStockLabel?: string;
   /** The photo that was on screen, so the gallery underneath can follow. */
   onClose: (index: number) => void;
   /** Drawn over the photos, inside the dialog (the dealer watermark). Never takes a touch. */
@@ -208,8 +201,6 @@ export function ProductLightbox({
           <p aria-live="polite" className="pl-2 text-sm font-semibold tabular-nums">
             {index + 1} / {images.length}
           </p>
-          {/* The photo stays sharp; the status lives in the chrome, never over the furniture. */}
-          {outOfStock ? <OutOfStockLabel label={outOfStockLabel} tone="scrim" className="min-w-0 flex-1 justify-center" /> : null}
           <div className="flex items-center gap-1">
             <button type="button" aria-label={zoomed ? 'Zoom out' : 'Zoom in'} onClick={() => toggleZoom({ x: 0, y: 0 })} className={control}>
               {zoomed ? <ZoomOut className="size-5" aria-hidden /> : <ZoomIn className="size-5" aria-hidden />}
@@ -257,7 +248,6 @@ export function ProductLightbox({
               </div>
             ))}
           </div>
-          {/* Dead-center veil + plaque over the photo stage only; pointer-events-none preserves pinch-zoom, pan, and swipe. */}
         </div>
 
         {images.length > 1 ? (

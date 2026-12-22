@@ -28,9 +28,13 @@ const ITEM =
   'press-sm flex min-h-11 w-full items-center gap-3 rounded-field px-3 text-left text-sm font-semibold text-ink transition-colors hover:bg-tint focus-visible:bg-tint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-ink-2';
 const MENU_W = 256;
 const GAP = 8;
+/** A row (`min-h-11`), the menu's padding and border, and its tallest height (`max-h` below). */
+const ROW_H = 44;
+const MENU_PAD = 14;
+const MENU_MAX = 448;
 
 /**
- * A small menu under a button. By default the `⋯` overflow of a page header (the page keeps one primary action beside its title and
+ * A small menu under a button (above it when the screen has no room below). By default the `⋯` overflow of a page header (the page keeps one primary action beside its title and
  * everything secondary sits here); with `trigger` any pill (the catalogue's order and brand menus). The menu is drawn in a portal
  * with a fixed position under the trigger, so a scrolling row never clips it; it takes focus, moves with the arrow keys, Home and End,
  * and closes on Escape (focus returns to the trigger), a tap outside, a pick, a scroll of the page or a resize.
@@ -62,8 +66,12 @@ export function ActionMenu({
     const width = Math.min(MENU_W, window.innerWidth - 2 * GAP);
     // Right-aligned to a `⋯` (it sits at a header's end), left-aligned to a pill; always kept on screen.
     const wanted = trigger ? r.left : r.right - width;
-    setPos({ top: r.bottom + GAP, left: Math.max(GAP, Math.min(wanted, window.innerWidth - width - GAP)) });
-  }, [open, trigger]);
+    // Opens upwards when there is no room below (a trigger low on a phone): a scroll closes the menu, so it could not be reached.
+    const height = Math.min(items.length * ROW_H + MENU_PAD, window.innerHeight * 0.7, MENU_MAX);
+    const below = r.bottom + GAP;
+    const up = below + height > window.innerHeight - GAP && r.top - GAP - height >= GAP;
+    setPos({ top: up ? r.top - GAP - height : below, left: Math.max(GAP, Math.min(wanted, window.innerWidth - width - GAP)) });
+  }, [open, trigger, items.length]);
 
   useEffect(() => {
     if (!open || !pos) return;

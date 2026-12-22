@@ -7,6 +7,7 @@ import { ArrowDownUp, Check, ChevronDown, Palette, X } from 'lucide-react';
 import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
 import { FloatingDialog } from '@/components/floating-dialog';
 import { ActionMenu } from '@/components/ui/action-menu';
+import { ColourSwatch } from '@/components/ui/colour-swatch';
 import { SORT_LABEL, type CatalogueSort, type ColourOption } from '@/lib/catalogue-shared';
 import { cn } from '@/lib/utils';
 
@@ -24,11 +25,6 @@ const isAll = (b: ToolbarBrand) => !b.value || b.view === 'BOTH';
 
 const QUIET = 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink';
 const ON = 'border-transparent bg-primary font-semibold text-on-primary';
-
-/** A colour dot: always the true colour with a hairline ring, never a stock mark. */
-function Swatch({ hex, className }: { hex: string | null; className?: string }) {
-  return <span aria-hidden className={cn('inline-block shrink-0 rounded-full ring-1 ring-ink/20', className)} style={{ background: hex ?? 'var(--tint)' }} />;
-}
 
 /**
  * The catalogue's "ledger line": one quiet row under the category chips, shared by `/catalogue` and `/dealer/catalogue`.
@@ -128,7 +124,7 @@ export function CatalogueToolbar({
 
         {colours.length || chosenColour ? (
           <button type="button" aria-haspopup="dialog" onClick={() => setColourOpen(true)} className={cn(PILL, chosenColour ? ON : QUIET)}>
-            {chosenColour ? <Swatch hex={chosenColour.hex} className="size-3.5 ring-on-primary/60" /> : <Palette aria-hidden className="size-3.5 text-ink-2" strokeWidth={1.75} />}
+            {chosenColour ? <ColourSwatch hex={chosenColour.hex} className="size-3.5 ring-on-primary/60" /> : <Palette aria-hidden className="size-3.5 text-ink-2" strokeWidth={1.75} />}
             <span className="max-w-28 truncate">{chosenColour ? chosenColour.name : 'Colour'}</span>
             <ChevronDown aria-hidden className="size-3.5 opacity-70" />
           </button>
@@ -179,7 +175,7 @@ export function CatalogueToolbar({
                   aria-current={on ? 'true' : undefined}
                   className={cn('press-sm flex min-h-12 items-center gap-2.5 rounded-field border px-3 text-sm', on ? 'border-primary bg-tint font-semibold text-ink' : 'border-line bg-surface font-medium text-ink-2 hover:border-line-strong')}
                 >
-                  <Swatch hex={c.hex} className="size-5" />
+                  <ColourSwatch hex={c.hex} size="chip" />
                   <span className="min-w-0 flex-1 truncate">{c.name}</span>
                   <span className="text-xs text-muted tabular-nums">{c.products}</span>
                 </Link>

@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { EyeOff } from 'lucide-react';
 import { payloadAccess, type Viewer } from '@/lib/catalogue';
 import type { ProductDetail } from '@/lib/catalogue-shared';
@@ -19,6 +20,8 @@ import { canUseTempMarketingMedia } from '@/lib/temp-marketing-media/access'; //
 import { TempPhotoEditButton } from '@/components/temp-marketing-media/product-photo-edit-button'; // TEMP_MARKETING_MEDIA
 import { stockSummary } from '@/lib/specs';
 import { ProductSpecsSection } from '@/components/product-specs-section';
+import { SimilarProducts } from '@/components/similar-products';
+import { SimilarSkeleton } from '@/components/similar-strip';
 
 /**
  * Where "Add to quote" would write. Order handlers with a customer in session only: everyone else gets nothing, not even a
@@ -122,6 +125,11 @@ export async function ProductPage({ viewer, detail, initialSku }: { viewer: View
         manufacturerInfo={detail.manufacturer_info}
         categories={detail.categories}
       />
+
+      {/* Below everything, and streamed: the product itself never waits for it. */}
+      <Suspense key={detail.id} fallback={<SimilarSkeleton />}>
+        <SimilarProducts viewer={viewer} productId={detail.id} brand={detail.brand} category={detail.categories[0]} />
+      </Suspense>
     </div>
   );
 }

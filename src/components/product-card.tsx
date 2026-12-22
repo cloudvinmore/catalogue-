@@ -25,6 +25,7 @@ export function ProductCard({
   showRecency = false,
   virtualize = true,
   shortlist = true,
+  prefetch,
 }: {
   card: CatalogueCard;
   eager?: boolean;
@@ -34,6 +35,8 @@ export function ProductCard({
   virtualize?: boolean;
   /** False where the shortlist is closed to the viewer (the Team app). */
   shortlist?: boolean;
+  /** False where the card is rarely followed (the Similar products strip). */
+  prefetch?: boolean;
 }) {
   const price = card.price;
   const soldOut = card.stockState === 'out_of_stock' || isOutOfStock(card.availability);
@@ -54,11 +57,7 @@ export function ProductCard({
             className="absolute top-2.5 right-2.5 z-20"
           />
         )}
-        <Link
-          href={`/products/${card.id}`}
-          data-cursor="view"
-          className="press block"
-        >
+        <Link href={`/products/${card.id}`} prefetch={prefetch} data-cursor="view" className="press block">
           <span className="relative block aspect-square overflow-hidden rounded-panel bg-tint shadow-contact transition-shadow duration-500 ease-[var(--ease-arch)] group-hover:shadow-lift after:pointer-events-none after:absolute after:inset-0 after:rounded-panel after:ring-1 after:ring-black/10 after:ring-inset after:transition-[box-shadow] after:duration-300 group-hover:after:ring-gold/45">
             {card.heroUrl ? (
               <img
@@ -74,7 +73,7 @@ export function ProductCard({
               </span>
             )}
             {/* Full-product out of stock: light blur veil + hairline mark (tiles only); corner chrome stays crisp at z-20. */}
-            {soldOut ? <OutOfStockCardOverlay size="compact" /> : null}
+            {soldOut ? <OutOfStockCardOverlay /> : null}
             {/* Everyone but the owner: keep watermark and RefTag crisp at z-20 above the veil. */}
             {card.ref ? <PhotoMark className="z-20" /> : null}
             {!soldOut && showRecency && card.recency ? (
@@ -86,7 +85,7 @@ export function ProductCard({
         </Link>
       </div>
 
-      <Link href={`/products/${card.id}`} data-cursor="view" className="flex min-w-0 flex-1 flex-col gap-1.5 px-0.5 pt-3">
+      <Link href={`/products/${card.id}`} prefetch={prefetch} data-cursor="view" className="flex min-w-0 flex-1 flex-col gap-1.5 px-0.5 pt-3">
         <span className="flex min-w-0 flex-col gap-0.5">
           {showBrand ? <BrandMark brand={card.brand} /> : null}
           <span className="line-clamp-2 text-[15px] leading-[1.3] font-semibold tracking-[-0.01em] break-words text-ink transition-colors group-hover:text-primary">{card.name}</span>

@@ -1,0 +1,46 @@
+import { cn } from '@/lib/utils';
+
+/** Tile size and corner. The corners stay square enough to read as a finish sample at every size, never as a dot. */
+const SIZE = {
+  /** Catalogue tile finish hints (12px). */
+  dot: 'size-3 rounded-[calc(var(--radius-tag)-5px)]',
+  /** Colour filter chips (20px). */
+  chip: 'size-5 rounded-[calc(var(--radius-tag)-2px)]',
+  /** The product page picker (32px, inside a 44px button). */
+  tile: 'size-8 rounded-tag',
+} as const;
+
+/**
+ * One finish sample, the same everywhere a colour is shown: a rounded square in its true colour. Never blurred, dimmed or
+ * washed out. `unavailable` draws one corner-to-corner slash, dark with a light edge so it reads on black and on white alike.
+ * Decorative: whoever places it names the colour (and says "unavailable") in words. Colours only, safe for every role.
+ * Server-safe.
+ */
+export function ColourSwatch({
+  hex,
+  unavailable = false,
+  size = 'dot',
+  className,
+}: {
+  hex: string | null;
+  unavailable?: boolean;
+  size?: keyof typeof SIZE;
+  className?: string;
+}) {
+  const small = size === 'dot';
+  return (
+    <span
+      aria-hidden
+      data-unavailable={unavailable || undefined}
+      className={cn('relative inline-block shrink-0 overflow-hidden ring-1 ring-ink/20 ring-inset', SIZE[size], className)}
+      style={{ background: hex ?? 'var(--tint)' }}
+    >
+      {unavailable ? (
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false" className="absolute inset-0 size-full">
+          <path d="M0 100L100 0" fill="none" stroke="var(--surface)" strokeWidth={small ? 3 : 4} vectorEffect="non-scaling-stroke" />
+          <path d="M0 100L100 0" fill="none" stroke="var(--ink)" strokeWidth={small ? 1.25 : 1.75} vectorEffect="non-scaling-stroke" />
+        </svg>
+      ) : null}
+    </span>
+  );
+}
