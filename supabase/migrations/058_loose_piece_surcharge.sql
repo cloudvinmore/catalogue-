@@ -131,7 +131,7 @@ begin
   end if;
   return null;
 end $$;
-revoke all on function app.quote_blockers(uuid) from public, anon, authenticated;
+revoke all on function app.quote_blockers(uuid) from public, anon;
 -- <<< 058:schema
 
 -- >>> 058:access

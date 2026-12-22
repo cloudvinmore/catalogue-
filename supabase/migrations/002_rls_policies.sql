@@ -2788,7 +2788,7 @@ grant execute on function public.staff_card_scan_summary() to authenticated;
 revoke all on function app.revision_source_line(uuid, uuid, uuid, numeric, text, numeric) from public, anon, authenticated;
 revoke all on function app.product_unorderable(uuid, uuid) from public, anon, authenticated;
 revoke all on function app.guard_item_discount_cap() from public, anon, authenticated;
-revoke all on function app.quote_blockers(uuid) from public, anon, authenticated;
+revoke all on function app.quote_blockers(uuid) from public, anon;
 revoke all on function app.stamp_price_author() from public, anon, authenticated;
 revoke all on function app.check_publish_floor() from public, anon, authenticated;
 revoke all on function public.finalize_quotation(uuid) from public, anon;
@@ -3591,3 +3591,11 @@ end $$;
 revoke all on function public.bump_product_view(uuid) from public, anon;
 grant execute on function public.bump_product_view(uuid) to authenticated;
 -- <<< 059:access
+
+-- >>> 060:access
+-- The colour check stays private: only definer functions call it.
+revoke all on function app.product_unorderable(uuid, uuid) from public, anon, authenticated;
+-- finalize_quotation is security invoker, so the person issuing the quotation must be able to run the check.
+revoke all on function app.quote_blockers(uuid) from public, anon;
+grant execute on function app.quote_blockers(uuid) to authenticated;
+-- <<< 060:access

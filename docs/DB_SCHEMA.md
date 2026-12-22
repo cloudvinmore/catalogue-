@@ -807,3 +807,15 @@ The check row at the end of the file expects: 3 tables with RLS, 0 table policie
 | `list_wishlist_demand(uuid, text, int, int)` | Owner and dealer approvers: all firms. Sales / Manager with `manage_customers`: assigned firms. Everyone else 42501. No price column |
 | `product_view_daily` | `(product_id, day, audience)` with `views`; no person or firm. No client grant |
 | `bump_product_view(uuid)` | Adds one view; audience comes from the caller's role |
+
+## 060_quotation_fix.sql
+
+Run after 059, as one query. **Run it again after re-running 054** (054 restores the older `app.product_unorderable`). `001` carries the `060:schema` block and `002` the `060:access` block, verbatim. No app change goes with it.
+
+| Object | What it is |
+| --- | --- |
+| `app.quote_blockers(uuid)` | Executable by `authenticated` (not `public` / `anon`): `finalize_quotation` is `security invoker` and calls it. 054 and 058 had revoked this, so no login could create a quotation; their revoke lines now name `public, anon` only. The `app` schema is not exposed by the Data API |
+| `app.product_unorderable(uuid, uuid)` | 054 rules, plus a colour listed in `products.specs.out_of_stock_variants`. Used by the order line trigger and `quote_blockers`. Not executable by clients |
+| `customer_followups_created_by_idx`, `customer_followups_visit_idx` | The two missing indexes |
+
+A `security invoker` function in `public` may only call `app.*` helpers that `authenticated` can execute. The check row at the end of 060 expects: quote check runnable by `authenticated` and not by `anon`, 0 blocked invoker functions, 2 indexes, the colour check present.

@@ -15312,7 +15312,7 @@ begin
   end if;
   return null;
 end $$;
-revoke all on function app.quote_blockers(uuid) from public, anon, authenticated;
+revoke all on function app.quote_blockers(uuid) from public, anon;
 -- <<< 058:schema
 
 -- >>> 059:schema
@@ -15337,3 +15337,27 @@ create table if not exists public.product_view_daily (
   primary key (product_id, day, audience)
 );
 -- <<< 059:schema
+
+-- >>> 060:schema
+-- 054 body + (060) a colour marked unavailable. Ids are compared as src/lib/specs.ts reads them (trimmed, any case).
+create or replace function app.product_unorderable(p_product uuid, p_variant uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select p_product is null
+      or not exists (
+           select 1 from public.products p
+            where p.id = p_product and p.is_active and p.publish_status::text = 'PUBLISHED'
+              and coalesce(p.specs ->> 'availability', '') <> 'Out of stock')
+      or (p_variant is not null and not exists (
+           select 1 from public.product_variants v where v.id = p_variant and v.product_id = p_product and v.is_active))
+      or (p_variant is not null and exists (
+           select 1
+             from public.products p
+            cross join lateral jsonb_array_elements_text(
+                    case when jsonb_typeof(p.specs -> 'out_of_stock_variants') = 'array'
+                         then p.specs -> 'out_of_stock_variants' else '[]'::jsonb end) as oos(variant_id)
+            where p.id = p_product and lower(btrim(oos.variant_id)) = p_variant::text))
+$$;
+
+create index if not exists customer_followups_created_by_idx on public.customer_followups (created_by);
+create index if not exists customer_followups_visit_idx on public.customer_followups (visit_id);
+-- <<< 060:schema

@@ -3,6 +3,7 @@
 -- Idempotent. Run after 053, as one query. Safe before or after deploying the code that goes with it.
 -- Run 054 again after re-running 007, 025, 039, 042, 046, 047, 050, 051, 052 or 053 (they restore older bodies of the
 -- functions below).
+-- Run 060 again after re-running 054 (054 restores the app.product_unorderable that ignores unavailable colours).
 -- 001 carries `>>> 054:schema` and 002 carries `>>> 054:access`, verbatim.
 --
 -- QA audit fixes (docs/qa/audit-antigravity.md, docs/qa/audit-part2.md):
@@ -637,7 +638,7 @@ end $$;
 revoke all on function app.revision_source_line(uuid, uuid, uuid, numeric, text, numeric) from public, anon, authenticated;
 revoke all on function app.product_unorderable(uuid, uuid) from public, anon, authenticated;
 revoke all on function app.guard_item_discount_cap() from public, anon, authenticated;
-revoke all on function app.quote_blockers(uuid) from public, anon, authenticated;
+revoke all on function app.quote_blockers(uuid) from public, anon;
 revoke all on function app.stamp_price_author() from public, anon, authenticated;
 revoke all on function app.check_publish_floor() from public, anon, authenticated;
 revoke all on function public.finalize_quotation(uuid) from public, anon;

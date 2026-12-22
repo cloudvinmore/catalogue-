@@ -1353,3 +1353,10 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Batch B: customers, quotations, PDFs, WhatsApp and partner portal wording (`lib/carton.ts` says carton; no SQL, no new deps).
 - [ ] Batch B not checked signed in on Cloud.
 - [x] Batch C: complaints, Operations, admin, notifications, system states, installed app names (`Indfurn Team`, `Indfurn Admin`, `Indfurn Partner`; no Operations app); handover voucher reads Partner; `lib/db-messages.ts` (step C2) is the one mapper for database errors. No SQL, no new deps.
+
+## UX elevation, Batch 0: migration 060 (2026-12-22, `docs/DEC22_UX_ELEVATION_PLAN.md`; one SQL file, no app change)
+- [x] 060: `quote_blockers` runnable by `authenticated` again, unavailable colours refused in Postgres, two `customer_followups` indexes; mirrored into 001 / 002.
+- [x] Revoke lines in 054, 058 and their mirrors narrowed, so a re-run cannot bring the fault back.
+- [x] `cloud:sql`, typecheck, lint and build pass.
+- [ ] 060 is not run anywhere: paste it in the Cloud SQL Editor and read its check row.
+- [ ] Not verified on Cloud: a salesperson turning a test draft into a quotation, and a draft with an unavailable colour being refused.

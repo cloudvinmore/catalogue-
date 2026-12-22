@@ -60,6 +60,7 @@ Measured the local set the Cloud photos were made from: 341 files, 171 sampled f
 - **Automatic subject detection is not safe for most photos.** I tested it on all 341: in 276 the detected box ran into the picture's edge, mostly because of room backgrounds. Only about 1 in 5 sampled photos has a plain backdrop. The plan therefore shapes the frame to the photo and zooms only when it is certain.
 
 ## Batch 0: SQL, quotations (first, on its own)
+- [x] Batch 0 written 2026-12-22 (`060_quotation_fix.sql`). Not yet run on Cloud or verified there.
 - New `supabase/migrations/060_quotation_fix.sql`, one query, idempotent, run after 059:
   - `grant execute on function app.quote_blockers(uuid) to authenticated` (the `app` schema is not exposed by the Data API).
   - `app.product_unorderable` also refuses a colour listed in `out_of_stock_variants`.
