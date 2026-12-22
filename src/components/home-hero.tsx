@@ -3,15 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { BRAND_VIEW_HERO, BRAND_VIEW_LABEL, clampBannerDelay, focalPosition, heroFrame, heroFrameVars, themeForView, type BrandView } from '@/lib/catalogue-shared';
-import { bannerShowsWhole, getPhotoFrameMode } from '@/lib/images/framing';
+import { BRAND_VIEW_HERO, BRAND_VIEW_LABEL, clampBannerDelay, focalPosition, heroFrameVars, themeForView, type BrandView } from '@/lib/catalogue-shared';
 import type { HeroSlide } from '@/lib/catalogue';
 import { cn } from '@/lib/utils';
 import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
 
 const exploreHref = (view: BrandView) => `/catalogue?brand=${view}`;
 
-/** What another Home may change. The staff Home passes none of it. */
+/** What another Home may change. */
 type HeroText = {
   /** Where a tap on the hero goes. */
   ctaHref?: string;
@@ -20,12 +19,9 @@ type HeroText = {
   /** The heading and picture names, where the view's own name would be wrong (a firm with two of the three brands). */
   title?: string;
   headingAs?: 'h1' | 'h2';
-  /**
-   * The top row of the same panel (the staff Home's brand portals). With it there is no bar under the stage: the header names the
-   * brands, the dots show at every width and the heading is for screen readers.
-   */
+  /** Optional header slot when a caller places chrome above the stage (omits the footer bar). */
   header?: React.ReactNode;
-  /** Told which pool the slide on screen belongs to, so the header can mark it. */
+  /** Told which pool the slide on screen belongs to. */
   onSlideBrand?: (brand: BrandView | undefined) => void;
 };
 
@@ -35,7 +31,7 @@ const SLIDE_BUTTON =
 
 /**
  * The hero has no button: this empty link covers it (the stage of the carousel, the whole typographic panel) so a tap or click
- * anywhere opens the catalogue. The slide dots sit above it (z-10, their own pointer events), so they never nest in the link.
+ * anywhere opens the catalogue. Slide dots sit above it (z-10, their own pointer events), so they never nest in the link.
  */
 function HeroLink({ href, label }: { href: string; label: string }) {
   return (
@@ -49,8 +45,8 @@ function HeroLink({ href, label }: { href: string; label: string }) {
 }
 
 /**
- * Home hero. With banners: the carousel below. Without: the brand's name set large in its own palette. Another pool's photo,
- * or a stock one, never stands in.
+ * Home hero (dealer, marketing and Operations Homes). With banners: crisp full-bleed carousel below. Without: the brand's name
+ * set large in its own palette. Another pool's photo, or a stock one, never stands in.
  */
 export function HomeHero({ view, slides, delayMs = 4500, headroom = 0, ...text }: { view: BrandView; slides: HeroSlide[]; delayMs?: number; headroom?: number } & HeroText) {
   if (slides.length) return <HeroCarousel view={view} slides={slides} delayMs={delayMs} headroom={headroom} {...text} />;
@@ -67,7 +63,6 @@ export function HomeHero({ view, slides, delayMs = 4500, headroom = 0, ...text }
       <div className="flex flex-col gap-3">
         <Heading id="hero-h" className="flex flex-col gap-3">
           {!text.title && hasWordmark(view) ? (
-            // The official wordmark, white (on-primary) on the brand's own panel.
             <BrandWordmark
               brand={view}
               className={view === 'WESTLA' ? '[--wm-h:34px] md:[--wm-h:50px] xl:[--wm-h:68px]' : '[--wm-h:42px] md:[--wm-h:60px] xl:[--wm-h:82px]'}
@@ -100,25 +95,13 @@ export function HomeHero({ view, slides, delayMs = 4500, headroom = 0, ...text }
 }
 
 /**
- * Banner carousel: images and muted looping videos, mixed per view.
- * The stage has one fixed shape per screen size (`heroFrame`: phone 4/3, tablet 16/9, desktop a cinema height tied to the screen,
- * through CSS variables), whatever the photos are, so nothing is measured until after hydration and Home never shifts. Slides use
- * the shared 75% visibility rule (`bannerShowsWhole`): fill around their saved focal point if at least 75% stays visible, otherwise
- * show whole centred over a softly blurred copy with a softened join. There is no Explore button: an empty link covers the stage, so
- * a tap or click on the picture opens the catalogue. Phones get the dots, centred on the media; from 768px a slim bar under the
- * stage holds the brand name, with a hairline of progress along its top edge.
- * From 1280px the media carries nothing at all (no copy, scrim or controls): slides dissolve, a photo settles from 1.03 to 1, and
- * the bar below also holds previous / 01 / 04 / next for mice and trackpads. Touch screens of any width swipe and never see arrows.
- * The desktop height is capped so the hero and its bar end above the floating dock.
- * Images advance every `delayMs`. A video plays to its end and then advances (a single video loops). Touch, drag and hover
- * pause auto-advance.
- * Data: every slide is its picture (a video's is its WebP poster). A <video> exists only for the slide on screen, once the hero
- * is in the viewport of a visible tab, and never on mobile data / data saver or with reduced motion; those keep the posters,
- * which advance like pictures.
+ * Full-bleed banner carousel: images and muted looping videos, mixed per view.
+ * Renders crisp `object-cover` respecting each slide's saved `focalPosition` — zero blurred side-fill on desktop or mobile.
+ * Keeps the existing wide-screen footer bar under dealer and marketing banners untouched.
+ * Only one `<video>` exists at a time (for the active slide while in view, visible tab, not data-saver, not reduced motion).
  */
 function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLabel, title, headingAs: Heading = 'h1', header, onSlideBrand }: { view: BrandView; slides: HeroSlide[]; delayMs: number; headroom: number } & HeroText) {
-  // The links this carousel started with are kept while the files are the same: a new `?token=` on a later render would restart a
-  // playing video and download it again.
+  // Preserve signed URLs while the underlying files stay identical so later renders never restart a playing video.
   const mediaKey = latest.map((s) => [s.url.split('?')[0], s.posterUrl?.split('?')[0], s.w, s.h, s.fx, s.fy].join(' ')).join('|');
   const [held, setHeld] = useState({ key: mediaKey, slides: latest });
   if (held.key !== mediaKey) setHeld({ key: mediaKey, slides: latest });
@@ -134,7 +117,7 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
   const [touching, setTouching] = useState(false);
   const [draggingX, setDraggingX] = useState(false);
   const [dragOffset, setDragOffset] = useState(0);
-  // Off screen until the browser says otherwise, so the server's HTML never carries a <video>.
+  // Off screen until the browser confirms visibility, so SSR HTML never carries a <video>.
   const [hiddenTab, setHiddenTab] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [saveData, setSaveData] = useState(false);
@@ -144,23 +127,18 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
   const [brokenVideos, setBrokenVideos] = useState<Set<number>>(() => new Set());
 
   const sectionRef = useRef<HTMLElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [stageAspect, setStageAspect] = useState<number | null>(null);
   const startXRef = useRef(0);
   const startYRef = useRef(0);
   const axisRef = useRef<'x' | 'y' | null>(null);
   const dragOffsetRef = useRef(0);
 
-  // Keep activeIndex valid if slides length shrinks (e.g., navigation or banner edit).
   const current = activeIndex >= total ? 0 : activeIndex;
   const slideBrand = slides[current]?.brand;
   useEffect(() => onSlideBrand?.(slideBrand), [slideBrand, onSlideBrand]);
   const isVideo = (i: number) => slides[i]?.kind === 'video' && !saveData && !reducedMotion && !brokenVideos.has(i);
   const currentIsVideo = isVideo(current);
   const onScreen = inView && !hiddenTab;
-  // Mounted when its slide is first on screen; kept (paused) while it stays the current slide, so scrolling away and back does not
-  // fetch it again.
   const videoAt = currentIsVideo && (onScreen || mountedVideo === current) ? current : null;
   if (videoAt !== mountedVideo) setMountedVideo(videoAt);
 
@@ -179,7 +157,6 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
     return () => mq.removeEventListener('change', sync);
   }, []);
 
-  // Data saver or a mobile network: posters only. (Safari does not report this.)
   useEffect(() => {
     const connection = (navigator as Navigator & { connection?: EventTarget & { saveData?: boolean; type?: string; effectiveType?: string } }).connection;
     if (!connection) return;
@@ -201,20 +178,6 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
     return () => io.disconnect();
   }, []);
 
-  // Measure the live hero stage so unusual/short/wide viewports follow the exact 75% visibility rule.
-  useEffect(() => {
-    const el = stageRef.current;
-    if (!el) return;
-    const measure = () => {
-      if (el.clientWidth > 0 && el.clientHeight > 0) setStageAspect(el.clientWidth / el.clientHeight);
-    };
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
   const canPlay = inView && !hiddenTab && !reducedMotion;
   const interacting = hovered || touching;
   const paused = interacting || hiddenTab || reducedMotion || !inView || total <= 1;
@@ -229,12 +192,10 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
       return;
     }
     void v.play().catch((error: unknown) => {
-      // Autoplay refused (power saving): show the poster and move on by the timer. A play() cut short by pause() is not that.
       if (error instanceof DOMException && error.name === 'NotAllowedError') markBroken(videoAt);
     });
   }, [videoAt, canPlay, markBroken]);
 
-  // Images advance on a timer; a video advances when it ends (see onEnded). A video that will not play falls back to the timer.
   useEffect(() => {
     if (paused || currentIsVideo) return;
     const t = window.setTimeout(() => setActiveIndex((prev) => (prev + 1) % total), safeDelay);
@@ -257,7 +218,7 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
     if (i !== current || total <= 1) return;
     const v = videoRef.current;
     if (interacting && v) {
-      v.currentTime = 0; // someone is looking: replay instead of moving on
+      v.currentTime = 0;
       void v.play().catch(() => undefined);
       return;
     }
@@ -328,12 +289,10 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
         if (e.key === 'ArrowLeft') goTo(current - 1);
         else if (e.key === 'ArrowRight') goTo(current + 1);
       }}
-      className="relative flex flex-col overflow-hidden rounded-gallery border border-line bg-surface"
+      className="relative flex flex-col overflow-hidden rounded-gallery border border-line bg-surface shadow-contact"
     >
       {header}
-      {/* The stage: one fixed shape per screen size (see heroFrame) */}
       <div
-        ref={stageRef}
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={endTouch}
@@ -349,71 +308,23 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
           )}
         >
           {slides.map((slide, i) => {
-            const phoneWhole = bannerShowsWhole(slide, heroFrame('phone').aspect);
-            const tabletWhole = bannerShowsWhole(slide, heroFrame('tablet').aspect);
-            const desktopWhole = bannerShowsWhole(slide, heroFrame('desktop').aspect);
-            const liveWhole = stageAspect !== null ? bannerShowsWhole(slide, stageAspect) : null;
-            const showBackdrop = liveWhole !== null ? liveWhole : phoneWhole || tabletWhole || desktopWhole;
-            const backdrop = slide.kind === 'video' ? slide.posterUrl : slide.url;
             const focal = { '--focal': focalPosition(slide) } as React.CSSProperties;
-            const exposeAxis =
-              liveWhole && stageAspect !== null
-                ? getPhotoFrameMode(slide.w, slide.h, stageAspect, 1).exposeAxis
-                : null;
-            const joinMask: React.CSSProperties | undefined =
-              exposeAxis === 'x'
-                ? {
-                    WebkitMaskImage: 'linear-gradient(to right, transparent 0%, #000 3%, #000 97%, transparent 100%)',
-                    maskImage: 'linear-gradient(to right, transparent 0%, #000 3%, #000 97%, transparent 100%)',
-                  }
-                : exposeAxis === 'y'
-                  ? {
-                      WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, #000 3%, #000 97%, transparent 100%)',
-                      maskImage: 'linear-gradient(to bottom, transparent 0%, #000 3%, #000 97%, transparent 100%)',
-                    }
-                  : undefined;
-            const fit =
-              liveWhole !== null
-                ? liveWhole
-                  ? 'object-contain object-center animate-none!'
-                  : 'object-cover [object-position:var(--focal)]'
-                : cn(
-                    phoneWhole ? 'max-md:object-contain max-md:object-center max-md:animate-none!' : 'max-md:object-cover max-md:[object-position:var(--focal)]',
-                    tabletWhole ? 'md:max-xl:object-contain md:max-xl:object-center md:max-xl:animate-none!' : 'md:max-xl:object-cover md:max-xl:[object-position:var(--focal)]',
-                    desktopWhole ? 'xl:object-contain xl:object-center xl:animate-none!' : 'xl:object-cover xl:[object-position:var(--focal)]',
-                  );
-            const backdropVis =
-              liveWhole !== null
-                ? ''
-                : cn(phoneWhole ? 'block' : 'hidden', tabletWhole ? 'md:block' : 'md:hidden', desktopWhole ? 'xl:block' : 'xl:hidden');
             const picture = slide.kind === 'video' ? slide.posterUrl : slide.url;
             const playing = videoAt === i;
             return (
               <div key={`${slide.url.split('?')[0]}-${i}`} data-active={i === current} className="hero-slide relative h-full w-full shrink-0 overflow-hidden bg-tint">
-                {showBackdrop && backdrop ? (
-                  <img
-                    src={backdrop}
-                    alt=""
-                    aria-hidden
-                    draggable={false}
-                    loading={i === 0 ? 'eager' : 'lazy'}
-                    decoding="async"
-                    data-photo-backdrop="blur"
-                    className={cn('pointer-events-none absolute inset-0 size-full scale-[1.18] object-cover opacity-60 blur-2xl saturate-[1.08] select-none', backdropVis)}
-                  />
-                ) : null}
                 {picture ? (
                   <img
                     src={picture}
                     alt={playing ? '' : alt(i)}
                     width={slide.w}
                     height={slide.h}
-                    style={{ ...focal, ...joinMask }}
+                    style={focal}
                     draggable={false}
                     loading={i === 0 ? 'eager' : 'lazy'}
                     decoding="async"
                     fetchPriority={i === 0 ? 'high' : 'auto'}
-                    className={cn('relative size-full', slide.kind !== 'video' && 'hero-settle', fit)}
+                    className={cn('relative size-full object-cover [object-position:var(--focal)]', slide.kind !== 'video' && 'hero-settle')}
                   />
                 ) : playing ? null : (
                   <div className="size-full bg-tint" role="img" aria-label={alt(i)} />
@@ -435,10 +346,9 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
                       if (v.duration > 0) setVideoProgress(v.currentTime / v.duration);
                     }}
                     onEnded={() => onVideoEnded(i)}
-                    // An expired link first gets the newest one the server sent; only then is the clip given up.
                     onError={() => (latest[i] && latest[i].url !== slide.url ? setHeld({ key: mediaKey, slides: latest }) : markBroken(i))}
-                    style={{ ...focal, ...joinMask }}
-                    className={cn('absolute inset-0 size-full', fit)}
+                    style={focal}
+                    className="absolute inset-0 size-full object-cover [object-position:var(--focal)]"
                   />
                 ) : null}
               </div>
@@ -446,14 +356,11 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
           })}
         </div>
 
-        {/* The whole stage opens the catalogue (no button). The dots below float above this link. */}
         <HeroLink href={ctaHref ?? exploreHref(view)} label={ctaLabel ?? `Open the ${name} catalogue`} />
 
-        {/* Phones only, or every width under a header: the dots, centred at the foot of the media. */}
         {total > 1 ? (
           <div className={cn('pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-center p-3', !header && 'md:hidden')}>
             <div className="glass-scrim pointer-events-auto relative flex items-center rounded-full px-1" role="group" aria-label="Hero slides">
-              {/* One pill glides over fixed-width dots: only its transform changes. */}
               <span aria-hidden className="pointer-events-none absolute top-1/2 left-2 -mt-[3px] h-1.5 w-4 rounded-full bg-on-scrim transition-transform duration-[280ms] ease-[var(--ease-arch)] motion-reduce:transition-none" style={{ transform: `translateX(${current * 24}px)` }} />
               {slides.map((_, i) => (
                 <button
@@ -470,8 +377,6 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
             </div>
           </div>
         ) : null}
-
-        {/* Desktop: the media carries nothing at all. Controls and the brand name sit in the bar below it. */}
       </div>
 
       {header ? (
@@ -479,56 +384,50 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
           {name}
         </Heading>
       ) : (
-        <>
-      {/* Bar under the stage from 768px (on phones only the heading stays, for screen readers). From 1280px it is a little airier and
-          also holds the slide controls, so nothing ever sits on top of the desktop media. */}
-      <div className="contents md:relative md:flex md:min-h-[60px] md:items-center md:justify-between md:gap-4 md:border-t md:border-line md:bg-surface md:py-2 md:pr-3 md:pl-6 xl:min-h-[76px] xl:gap-6 xl:py-4 xl:pr-7 xl:pl-7">
-        {total > 1 ? (
-          <span aria-hidden className="absolute inset-x-0 -top-px hidden h-0.5 overflow-hidden bg-line md:block">
-            {currentIsVideo ? (
-              <span style={{ transform: `scaleX(${videoProgress})` }} className="block size-full origin-left bg-primary transition-transform duration-300 ease-linear" />
-            ) : (
-              <span
-                key={`${current}-${interactionTick}-${safeDelay}`}
-                style={
-                  reducedMotion
-                    ? undefined
-                    : {
-                        animationName: 'hero-progress',
-                        animationDuration: `${safeDelay}ms`,
-                        animationTimingFunction: 'linear',
-                        animationFillMode: 'forwards',
-                        animationPlayState: paused ? 'paused' : 'running',
-                      }
-                }
-                className="block size-full origin-left bg-primary"
-              />
-            )}
-          </span>
-        ) : null}
-        <Heading id="hero-h" translate="no" className="sr-only min-w-0 font-display font-semibold tracking-[-0.01em] text-ink md:not-sr-only md:truncate md:text-[22px] md:leading-none">
-          {!title && hasWordmark(view) ? <BrandWordmark brand={view} height={view === 'WESTLA' ? '17px' : '21px'} /> : name}
-          {view === 'BOTH' && !title ? <span className="hidden xl:inline"> Collection</span> : null}
-        </Heading>
-        {/* Below 1280px this wrapper is `contents`: the bar lays out exactly as if it were not there. */}
-        <div className="contents xl:flex xl:shrink-0 xl:items-center xl:gap-5">
-          {/* Desktop with a mouse or trackpad only (1280px and up, hover and fine pointer). Touch screens swipe. */}
+        <div className="contents md:relative md:flex md:min-h-[60px] md:items-center md:justify-between md:gap-4 md:border-t md:border-line md:bg-surface md:py-2 md:pr-3 md:pl-6 xl:min-h-[76px] xl:gap-6 xl:py-4 xl:pr-7 xl:pl-7">
           {total > 1 ? (
-            <div role="group" aria-label="Slide controls" className="hidden items-center gap-2 [@media(min-width:1280px)_and_(hover:hover)_and_(pointer:fine)]:flex">
-              <button type="button" aria-label="Previous slide" onClick={() => goTo(current - 1)} className={SLIDE_BUTTON}>
-                <ChevronLeft className="size-4" aria-hidden />
-              </button>
-              <span className="min-w-[4.25rem] text-center text-xs font-semibold text-ink-2 tabular-nums">
-                {String(current + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
-              </span>
-              <button type="button" aria-label="Next slide" onClick={() => goTo(current + 1)} className={SLIDE_BUTTON}>
-                <ChevronRight className="size-4" aria-hidden />
-              </button>
-            </div>
+            <span aria-hidden className="absolute inset-x-0 -top-px hidden h-0.5 overflow-hidden bg-line md:block">
+              {currentIsVideo ? (
+                <span style={{ transform: `scaleX(${videoProgress})` }} className="block size-full origin-left bg-primary transition-transform duration-300 ease-linear" />
+              ) : (
+                <span
+                  key={`${current}-${interactionTick}-${safeDelay}`}
+                  style={
+                    reducedMotion
+                      ? undefined
+                      : {
+                          animationName: 'hero-progress',
+                          animationDuration: `${safeDelay}ms`,
+                          animationTimingFunction: 'linear',
+                          animationFillMode: 'forwards',
+                          animationPlayState: paused ? 'paused' : 'running',
+                        }
+                  }
+                  className="block size-full origin-left bg-primary"
+                />
+              )}
+            </span>
           ) : null}
+          <Heading id="hero-h" translate="no" className="sr-only min-w-0 font-display font-semibold tracking-[-0.01em] text-ink md:not-sr-only md:truncate md:text-[22px] md:leading-none">
+            {!title && hasWordmark(view) ? <BrandWordmark brand={view} height={view === 'WESTLA' ? '17px' : '21px'} /> : name}
+            {view === 'BOTH' && !title ? <span className="hidden xl:inline"> Collection</span> : null}
+          </Heading>
+          <div className="contents xl:flex xl:shrink-0 xl:items-center xl:gap-5">
+            {total > 1 ? (
+              <div role="group" aria-label="Slide controls" className="hidden items-center gap-2 [@media(min-width:1280px)_and_(hover:hover)_and_(pointer:fine)]:flex">
+                <button type="button" aria-label="Previous slide" onClick={() => goTo(current - 1)} className={SLIDE_BUTTON}>
+                  <ChevronLeft className="size-4" aria-hidden />
+                </button>
+                <span className="min-w-[4.25rem] text-center text-xs font-semibold text-ink-2 tabular-nums">
+                  {String(current + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
+                </span>
+                <button type="button" aria-label="Next slide" onClick={() => goTo(current + 1)} className={SLIDE_BUTTON}>
+                  <ChevronRight className="size-4" aria-hidden />
+                </button>
+              </div>
+            ) : null}
+          </div>
         </div>
-      </div>
-        </>
       )}
     </section>
   );

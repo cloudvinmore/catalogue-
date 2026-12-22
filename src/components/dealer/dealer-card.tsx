@@ -39,7 +39,7 @@ export function DealerProductCard({
     <Link href={`/dealer/products/${card.id}`} prefetch={prefetch} draggable={false} className="press group flex w-full flex-1 flex-col">
       <span className="relative block aspect-square overflow-hidden rounded-panel bg-tint shadow-contact after:pointer-events-none after:absolute after:inset-0 after:z-[15] after:rounded-panel after:ring-1 after:ring-black/10 after:ring-inset">
         {card.heroUrl ? (
-          <ProductPhoto src={card.heroUrl} alt="" frameAspect={1} draggable={false} loading={eager ? 'eager' : 'lazy'} decoding="async" />
+          <ProductPhoto src={card.heroUrl} alt="" frameAspect={1} draggable={false} loading={eager ? 'eager' : 'lazy'} decoding="async" imgClassName={soldOut ? 'saturate-[0.42] opacity-90' : undefined} />
         ) : (
           <span className="flex size-full items-center justify-center text-muted">
             <ImageOff className="size-6" aria-label="No photo yet" />

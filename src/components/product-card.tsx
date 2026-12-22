@@ -67,7 +67,10 @@ export function ProductCard({
                 frameAspect={1}
                 loading={eager ? 'eager' : 'lazy'}
                 decoding="async"
-                imgClassName="transition-transform duration-500 ease-[var(--ease-out)] group-hover:scale-[1.06] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                imgClassName={cn(
+                  'transition-transform duration-500 ease-[var(--ease-out)] group-hover:scale-[1.06] motion-reduce:transition-none motion-reduce:group-hover:scale-100',
+                  soldOut && 'saturate-[0.42] opacity-90',
+                )}
               />
             ) : (
               <span className="flex size-full items-center justify-center text-muted">

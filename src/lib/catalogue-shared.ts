@@ -140,23 +140,22 @@ export const HERO_RECOMMENDED = { w: 2400, h: 1350 } as const;
 export type HeroBreakpoint = 'phone' | 'tablet' | 'desktop';
 /**
  * The hero frame is fixed per screen size and never follows the photo, so every shape (portrait, square, panorama) sits
- * in the same stage and Home never jumps. Slides fill around the saved focal point only when at least 75% of the slide stays
- * visible; otherwise they show whole over a softened blurred copy (see `bannerShowsWhole` in `@/lib/images/framing`).
+ * cleanly full-bleed (`object-cover`) around its saved focal point with zero blurred side wings, and Home never jumps.
  * Phone < 768 px, tablet 768 to 1279 px, desktop 1280 px and up.
  */
 const FRAMES: Record<HeroBreakpoint, { aspect: number; minH: number; maxH: number; maxHUnit: 'vh' | 'px' }> = {
-  phone: { aspect: 4 / 3, minH: 220, maxH: 52, maxHUnit: 'vh' },
-  tablet: { aspect: 16 / 9, minH: 300, maxH: 54, maxHUnit: 'vh' },
-  // The 1440 x 900 shape (1344 px canvas, 594 px stage). Its real height follows the screen: see DESKTOP_FIT.
-  desktop: { aspect: 1344 / 594, minH: 440, maxH: 600, maxHUnit: 'px' },
+  phone: { aspect: 1, minH: 260, maxH: 52, maxHUnit: 'vh' },
+  tablet: { aspect: 3 / 2, minH: 320, maxH: 56, maxHUnit: 'vh' },
+  // Full-width architectural stage on dealer and marketing Homes, capped above the floating dock.
+  desktop: { aspect: 16 / 9, minH: 420, maxH: 600, maxHUnit: 'px' },
 };
 
 /**
- * Desktop is a cinema stage as wide as the page canvas, its height tied to the screen: `share` of the viewport, within the frame's
+ * Desktop is a full-width stage whose height follows the screen: `share` of the viewport, within the frame's
  * `minH` and `maxH`, and never so tall that it and its bar reach the floating dock. `reserve` is everything else on that first
  * screen: top bar 57 + page padding 32 + the bar under the stage 79 + the dock's 92 + a little air.
  */
-const DESKTOP_FIT = { share: 66, reserve: 272 } as const;
+const DESKTOP_FIT = { share: 66, reserve: 264 } as const;
 
 /** The hero frame for a screen size. Pure: server, client and the banner preview share it. */
 export function heroFrame(bp: HeroBreakpoint): { aspect: number; minH: number; maxH: string; maxHUnit: 'vh' | 'px'; maxHValue: number } {

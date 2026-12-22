@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Grid3x3, Loader2, Move } from 'lucide-react';
 import { focalPosition, heroStageHeight, type HeroBreakpoint } from '@/lib/catalogue-shared';
-import { bannerShowsWhole, getPhotoFrameMode } from '@/lib/images/framing';
 import { cn } from '@/lib/utils';
 import type { BannerSlideItem } from './banner-manager';
 import { OFFLINE_ERROR } from '@/lib/net-action';
@@ -116,20 +115,7 @@ export function BannerPreview({
     timer.current = window.setTimeout(() => void flush(), SAVE_DELAY_MS);
   }
 
-  const listFmt = new Intl.ListFormat('en-GB', { style: 'long', type: 'conjunction' });
-  const bps: HeroBreakpoint[] = ['phone', 'tablet', 'desktop'];
-  const wholeLabels = bps
-    .filter((bp) => bannerShowsWhole(slide, SCREENS[bp].width / heroStageHeight(bp, SCREENS[bp].width, SCREENS[bp].viewportH)))
-    .map((bp) => SCREENS[bp].label.toLowerCase());
-  const cropLabels = bps
-    .filter((bp) => !bannerShowsWhole(slide, SCREENS[bp].width / heroStageHeight(bp, SCREENS[bp].width, SCREENS[bp].viewportH)))
-    .map((bp) => SCREENS[bp].label.toLowerCase());
-  const pinHint =
-    cropLabels.length === 0
-      ? 'Shown whole at every size so nothing is cut.'
-      : wholeLabels.length === 0
-        ? 'Drag the pin, or tap the photo, to choose what stays in view.'
-        : `${listFmt.format(wholeLabels).replace(/^./, (c) => c.toUpperCase())} ${wholeLabels.length === 1 ? 'shows' : 'show'} this banner whole. Drag the pin to frame ${listFmt.format(cropLabels)}.`;
+  const pinHint = 'Drag the pin, or tap the photo, to choose what stays in view.';
   const frame = (bp: HeroBreakpoint) => <Framer key={bp} slide={slide} name={name} index={index} total={total} bp={bp} pos={pos} guides={guides} onPlace={place} onRelease={schedule} />;
 
   return (
@@ -235,22 +221,7 @@ function Framer({
   const stageRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
 
-  // Same shared 75% visibility rule as HomeHero across phone, tablet, and desktop.
-  const whole = bannerShowsWhole(slide, screen.width / height);
-  const exposeAxis = whole ? getPhotoFrameMode(slide.w, slide.h, screen.width / height, 1).exposeAxis : null;
-  const joinMask: React.CSSProperties | undefined =
-    exposeAxis === 'x'
-      ? {
-          WebkitMaskImage: 'linear-gradient(to right, transparent 0%, #000 3%, #000 97%, transparent 100%)',
-          maskImage: 'linear-gradient(to right, transparent 0%, #000 3%, #000 97%, transparent 100%)',
-        }
-      : exposeAxis === 'y'
-        ? {
-            WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, #000 3%, #000 97%, transparent 100%)',
-            maskImage: 'linear-gradient(to bottom, transparent 0%, #000 3%, #000 97%, transparent 100%)',
-          }
-        : undefined;
-
+  // Live full-bleed framing: matches HomeHero across phone, tablet and desktop with zero blurred side-fill.
   function pointTo(e: React.PointerEvent<HTMLDivElement>) {
     const r = stageRef.current?.getBoundingClientRect();
     if (!r?.width || !r.height) return;
@@ -258,64 +229,60 @@ function Framer({
   }
 
   const url = slide.kind === 'video' ? slide.posterUrl : slide.url;
-  const media = cn('pointer-events-none relative size-full', whole ? 'object-contain object-center' : 'object-cover');
-  const position = whole ? joinMask : { objectPosition: focalPosition(pos) };
+  const media = 'pointer-events-none relative size-full object-cover';
+  const position = { objectPosition: focalPosition(pos) };
 
-  const pinProps = whole
-    ? { 'aria-hidden': true as const }
-    : {
-        role: 'slider' as const,
-        tabIndex: 0,
-        'aria-label': `Visible area on ${screen.label.toLowerCase()}`,
-        'aria-orientation': 'vertical' as const,
-        'aria-valuemin': 0,
-        'aria-valuemax': 100,
-        'aria-valuenow': pos.fy,
-        'aria-valuetext': `${pos.fx}% across, ${pos.fy}% down`,
-        onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
-          if (e.pointerType === 'mouse' && e.button !== 0) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          setDragging(true);
-          pointTo(e);
-        },
-        onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
-          if (dragging) pointTo(e);
-        },
-        onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => {
-          if (!dragging) return;
-          if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-          setDragging(false);
-          pointTo(e);
-          onRelease();
-        },
-        onPointerCancel: () => {
-          if (!dragging) return;
-          setDragging(false);
-          onRelease();
-        },
-        onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {
-          const move = { ArrowLeft: [-STEP, 0], ArrowRight: [STEP, 0], ArrowUp: [0, -STEP], ArrowDown: [0, STEP] }[e.key];
-          if (!move) return;
-          e.preventDefault();
-          onPlace(clamp(pos.fx + move[0]), clamp(pos.fy + move[1]));
-          onRelease();
-        },
-      };
+  const pinProps = {
+    role: 'slider' as const,
+    tabIndex: 0,
+    'aria-label': `Visible area on ${screen.label.toLowerCase()}`,
+    'aria-orientation': 'vertical' as const,
+    'aria-valuemin': 0,
+    'aria-valuemax': 100,
+    'aria-valuenow': pos.fy,
+    'aria-valuetext': `${pos.fx}% across, ${pos.fy}% down`,
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setDragging(true);
+      pointTo(e);
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (dragging) pointTo(e);
+    },
+    onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!dragging) return;
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+      setDragging(false);
+      pointTo(e);
+      onRelease();
+    },
+    onPointerCancel: () => {
+      if (!dragging) return;
+      setDragging(false);
+      onRelease();
+    },
+    onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {
+      const move = { ArrowLeft: [-STEP, 0], ArrowRight: [STEP, 0], ArrowUp: [0, -STEP], ArrowDown: [0, STEP] }[e.key];
+      if (!move) return;
+      e.preventDefault();
+      onPlace(clamp(pos.fx + move[0]), clamp(pos.fy + move[1]));
+      onRelease();
+    },
+  };
 
   return (
     <figure className={cn('flex min-w-0 flex-col gap-1.5', bp === 'phone' && 'mx-auto w-full max-w-[300px]')}>
       <figcaption className="flex items-center justify-between gap-2 px-0.5">
         <span className="text-[13px] font-semibold text-ink">{screen.label}</span>
-        {whole ? <span className="rounded-full bg-tint px-2.5 py-0.5 text-xs font-medium text-ink-2">Shown whole</span> : null}
       </figcaption>
       <div className="overflow-hidden rounded-panel border border-line bg-surface [container-type:inline-size]" style={{ '--u': `calc(100cqw / ${screen.width})` } as React.CSSProperties}>
         <div
           ref={stageRef}
           {...pinProps}
           style={{ aspectRatio: `${screen.width} / ${height}` }}
-          className={cn('relative w-full overflow-hidden bg-tint select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary', !whole && 'cursor-crosshair touch-none')}
+          className="relative w-full cursor-crosshair touch-none overflow-hidden bg-tint select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
         >
-          {whole && url ? <img src={url} alt="" aria-hidden draggable={false} className="pointer-events-none absolute inset-0 size-full scale-[1.18] object-cover opacity-60 blur-2xl saturate-[1.08] select-none" /> : null}
           {url ? (
             <img src={url} alt="" width={slide.w} height={slide.h} draggable={false} className={media} style={position} />
           ) : (
@@ -338,19 +305,17 @@ function Framer({
             </div>
           ) : null}
 
-          {whole ? null : (
-            <span
-              aria-hidden
-              className={cn(
-                'pointer-events-none absolute z-10 grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-surface bg-surface/45 text-ink shadow-float ring-1 ring-ink/40 backdrop-blur-md',
-                'transition-[left,top,scale] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none',
-                dragging && 'scale-110 transition-[scale] duration-150',
-              )}
-              style={{ left: `${pos.fx}%`, top: `${pos.fy}%` }}
-            >
-              <Move className="icon-strong size-4" />
-            </span>
-          )}
+          <span
+            aria-hidden
+            className={cn(
+              'pointer-events-none absolute z-10 grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-surface bg-surface/45 text-ink shadow-float ring-1 ring-ink/40 backdrop-blur-md',
+              'transition-[left,top,scale] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none',
+              dragging && 'scale-110 transition-[scale] duration-150',
+            )}
+            style={{ left: `${pos.fx}%`, top: `${pos.fy}%` }}
+          >
+            <Move className="icon-strong size-4" />
+          </span>
         </div>
 
         {showBar ? (

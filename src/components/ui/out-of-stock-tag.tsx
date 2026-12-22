@@ -2,9 +2,8 @@ import { OUT_OF_STOCK } from '@/lib/specs';
 import { cn } from '@/lib/utils';
 
 /**
- * High-contrast hairline label used inline inside cart rows and pickers.
- * Uses semantic tokens (`--ink`, `--danger`) so contrast stays >= 11:1 across Default, VESLA and Wonderwud
- * themes on light and dark backgrounds.
+ * Quiet monochrome pill used inline inside cart rows, demand lists and pickers.
+ * Sentence case, hairline neutral border, high contrast across Default, VESLA and Wonderwud themes.
  */
 export function OutOfStockTag({
   label = OUT_OF_STOCK,
@@ -12,15 +11,17 @@ export function OutOfStockTag({
   className,
 }: {
   label?: string;
-  /** Enable backdrop blur when floating over a photograph. */
+  /** Use frosted alabaster elevation when floating over a photograph. */
   blurred?: boolean;
   className?: string;
 }) {
   return (
     <span
       className={cn(
-        'face-editorial inline-flex items-center border-y border-ink/30 py-0.5 text-[11px] leading-none font-bold tracking-[0.16em] whitespace-nowrap text-ink uppercase',
-        blurred && 'backdrop-blur-md',
+        'inline-flex items-center rounded-full text-[11px] leading-none font-medium tracking-[0.02em] whitespace-nowrap',
+        blurred
+          ? 'oos-placard px-3 py-1.5'
+          : 'border border-line-strong bg-tint/75 px-2.5 py-1 text-ink-2',
         className,
       )}
     >
@@ -30,15 +31,29 @@ export function OutOfStockTag({
 }
 
 /**
- * Dead-center placard inside the full-frame out-of-stock veil (`OutOfStockCardOverlay`). Set in Cormorant Garamond (`face-editorial`,
- * pinned: it never follows the VESLA / Wonderwud display faces), bold, tracked capitals on an ivory `--surface` placard
- * (`.oos-placard`) with crimson `--danger` rules above and below; the lettering is `--danger` mixed into `--ink` (about 11:1 on the
- * placard) in every palette. It scales its type with the tile's width (`cqw` of the overlay, which is a size container), so
- * `OUT OF STOCK` never wraps or meets a corner on a 2-up 375px phone. No dot, no pill.
+ * Quiet architectural alabaster pill anchored on the product detail gallery stage when the product or selected colour is
+ * out of stock. Zero red shadow, zero blur over the furniture photo itself.
+ */
+export function OutOfStockPill({ label = OUT_OF_STOCK, className }: { label?: string; className?: string }) {
+  return (
+    <span
+      className={cn(
+        'oos-placard inline-flex items-center rounded-full px-3 py-1.5 text-[12px] leading-none font-medium tracking-[0.02em] whitespace-nowrap',
+        className,
+      )}
+    >
+      {label}
+    </span>
+  );
+}
+
+/**
+ * Centred architectural pill inside the soft alabaster out-of-stock veil (`OutOfStockCardOverlay`) on catalogue tiles.
+ * Scales smoothly with tile width (`cqw`) so it stays balanced and unobstructed from 2-up 375px phones to 1280px desktops.
  */
 export function OutOfStockCenterBadge({ label = OUT_OF_STOCK }: { label?: string }) {
   return (
-    <span className="oos-placard face-editorial inline-flex max-w-full items-center justify-center px-[clamp(0.25rem,3cqw,0.625rem)] py-[clamp(0.3125rem,3cqw,0.5rem)] text-[length:clamp(11px,7.4cqw,14px)] leading-none font-bold tracking-[0.12em] whitespace-nowrap uppercase">
+    <span className="oos-placard inline-flex max-w-full items-center justify-center rounded-full px-[clamp(0.625rem,5cqw,0.875rem)] py-[clamp(0.3125rem,2.8cqw,0.4375rem)] text-[length:clamp(11px,6.8cqw,12px)] leading-none font-medium tracking-[0.02em] whitespace-nowrap">
       <span className="min-w-0 truncate">{label}</span>
     </span>
   );

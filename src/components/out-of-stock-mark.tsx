@@ -1,13 +1,13 @@
-import { OutOfStockCenterBadge, OutOfStockTag } from '@/components/ui/out-of-stock-tag';
+import { OutOfStockCenterBadge, OutOfStockPill, OutOfStockTag } from '@/components/ui/out-of-stock-tag';
 import { OUT_OF_STOCK } from '@/lib/specs';
 
-export { OutOfStockTag };
+export { OutOfStockPill, OutOfStockTag };
 
 /**
- * Veil and centred mark for a catalogue tile whose whole product is out of stock: a subtle blur under a light dark vignette with
- * the ivory `.oos-placard` mark over it, so the furniture stays recognisable. `pointer-events-none`, `z-10`, a size container so
- * the mark scales with the tile. Tiles only: the product page keeps its photos clear and says "Currently unavailable" under the
- * colour name. Price-free and customer-free: safe for every role.
+ * Veil and centred monochrome alabaster pill for a catalogue tile whose whole product is out of stock. Keeps furniture silhouettes
+ * sharp and dignified without dark wash, blur haze or red shadow. `pointer-events-none`, `z-10`, size container so the pill
+ * scales cleanly with tile width and never collides with corner chrome (`PhotoMark`, `Ref ·`, shortlist / wishlist at `z-20`).
+ * Price-free and customer-free: safe for every role.
  */
 export function OutOfStockCardOverlay({ label = OUT_OF_STOCK }: { label?: string }) {
   return (

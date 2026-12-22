@@ -13,12 +13,12 @@ import { cn } from '@/lib/utils';
 
 export type ActiveCustomerCard = { customerId: string; full_name: string; business_name: string | null; segment: Segment; visitCount: number };
 
-/** Icon over label, equal widths: the three things a salesperson starts from Home. */
-const TILE =
-  'press flex h-full min-h-[72px] w-full min-w-0 flex-col items-center justify-center gap-1.5 rounded-card border px-2 py-2.5 text-center text-[13px] leading-tight font-semibold whitespace-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&_svg]:size-5';
-const QUIET = 'border-line bg-surface text-ink hover:bg-tint';
-/** PresentButton brings its own pill radius; the tile's corners have to win over it. */
-const PRESENT = cn(TILE, QUIET, 'rounded-card!');
+/** Compact architectural action controls beneath the Home top panel: stacked on phones, crisp inline row from 640px up. */
+const ACTION =
+  'press flex h-full min-h-[60px] w-full min-w-0 flex-col items-center justify-center gap-1.5 rounded-card border px-2 py-2.5 text-center text-[12px] leading-tight font-semibold whitespace-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-12 sm:flex-row sm:gap-2 sm:rounded-full sm:px-5 sm:py-2.5 sm:text-sm sm:whitespace-nowrap [&_svg]:size-4';
+const QUIET = 'border-line bg-surface text-ink shadow-contact hover:bg-tint';
+/** PresentButton brings its own pill radius; on phones it aligns with the stacked row tiles. */
+const PRESENT = cn(ACTION, QUIET, 'max-sm:rounded-card!');
 
 type Props = {
   active: ActiveCustomerCard | null;
@@ -31,25 +31,28 @@ type Props = {
   canOpenCustomers: boolean;
 };
 
-/** The action row, or the current customer in its place. */
+/** Primary Home actions sitting cleanly beneath the unified top panel, or the current customer in their place. */
 export function HomeActions({ active, addCustomer, newQuote, present, canPresentPrices, pool, canOpenCustomers }: Props) {
   const [ending, setEnding] = useState(false);
 
   if (active) {
     const name = active.business_name || active.full_name;
     return (
-      <section aria-label="Current customer" className="flex min-w-0 flex-col justify-between gap-3 rounded-card border border-primary/35 bg-surface p-4">
+      <section
+        aria-label="Current customer"
+        className="flex min-w-0 flex-col justify-between gap-3 rounded-panel border border-primary/30 bg-surface px-4 py-3.5 shadow-contact sm:px-6 xl:flex-row xl:items-center xl:gap-6 xl:px-7"
+      >
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="min-w-0 text-base font-semibold break-words text-ink">{name}</h2>
             <SegmentBadge segment={active.segment} short />
           </div>
-          <p className="mt-0.5 text-xs text-muted">
+          <p className="mt-0.5 text-xs text-muted tabular-nums">
             {active.business_name ? `${active.full_name} · ` : ''}
             {active.visitCount} {active.visitCount === 1 ? 'visit' : 'visits'}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 xl:shrink-0 xl:justify-end">
           <Link href="/catalogue" className={cn(buttonVariants({ size: 'sm' }), 'hit-44')}>
             Catalogue
           </Link>
@@ -62,7 +65,11 @@ export function HomeActions({ active, addCustomer, newQuote, present, canPresent
               Profile
             </Link>
           ) : null}
-          <button type="button" onClick={() => setEnding(true)} className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-muted underline-offset-4 hover:text-danger hover:underline">
+          <button
+            type="button"
+            onClick={() => setEnding(true)}
+            className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-muted underline-offset-4 hover:text-danger hover:underline focus-visible:rounded-full focus-visible:outline-2 focus-visible:outline-primary"
+          >
             Close visit
           </button>
         </div>
@@ -72,19 +79,19 @@ export function HomeActions({ active, addCustomer, newQuote, present, canPresent
   }
 
   return (
-    <nav aria-label="Start" className="grid min-w-0 auto-cols-fr grid-flow-col gap-2">
+    <nav aria-label="Start" className="grid min-w-0 auto-cols-fr grid-flow-col gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
       {addCustomer ? (
-        <Link href="/customers/new" className={cn(TILE, 'border-primary bg-primary text-on-primary hover:bg-primary-hover')}>
+        <Link href="/customers/new" className={cn(ACTION, 'border-primary bg-primary text-on-primary shadow-contact hover:bg-primary-hover sm:w-auto')}>
           <UserPlus aria-hidden /> Add customer
         </Link>
       ) : null}
       {newQuote ? (
-        // Pick the customer first; "Start" there opens the catalogue with their session.
-        <Link href="/customers?find=1&next=/catalogue" className={cn(TILE, QUIET)}>
+        // Pick the customer first; "Start" there opens the catalogue with their visit.
+        <Link href="/customers?find=1&next=/catalogue" className={cn(ACTION, QUIET, 'sm:w-auto')}>
           <FilePlus2 aria-hidden /> New quotation
         </Link>
       ) : null}
-      {present ? <PresentButton canPresent={canPresentPrices} pool={pool} poolFixed={false} className={PRESENT} /> : null}
+      {present ? <PresentButton canPresent={canPresentPrices} pool={pool} poolFixed={false} className={cn(PRESENT, 'sm:w-auto')} /> : null}
     </nav>
   );
 }

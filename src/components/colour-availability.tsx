@@ -22,13 +22,13 @@ export function ColourAvailability({
   const extra = swatches.length - shown.length;
   const total = swatches.length;
   const gone = swatches.filter((s) => s.outOfStock).length;
-  const spoken = `${total === 1 ? '1 colour' : `${total} colours`}${gone ? `, ${gone} unavailable` : ''}`;
+  const spoken = `${total === 1 ? '1 colour' : `${total} colours`}${gone ? `, ${gone} out of stock` : ''}`;
 
   return (
     <span className={cn('mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-muted', className)} role="img" aria-label={spoken}>
       <span className="flex shrink-0 items-center gap-1" aria-hidden>
         {shown.map((s, i) => (
-          <span key={`${s.name}-${i}`} title={s.outOfStock ? `${s.name}, unavailable` : s.name} className="flex">
+          <span key={`${s.name}-${i}`} title={s.outOfStock ? `${s.name}, out of stock` : s.name} className="flex">
             <ColourSwatch hex={s.hex} unavailable={s.outOfStock} className={markFirst && i === 0 ? 'ring-gold' : undefined} />
           </span>
         ))}

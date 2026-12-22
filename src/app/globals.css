@@ -1394,36 +1394,27 @@ html[data-nav='done'] .nav-progress {
 }
 
 /*
-  Out of stock (2026-12-21, softened): the photo gets a light 1.75px frost and soft radial scrim (24% centre to 38% edge) so the
-  furniture shape, finish and details stay instantly recognizable behind the ivory-crimson placard. Catalogue tiles only: the
-  product page keeps its photos clear. Corner chrome stays crisp at z-20.
+  Out of stock (Batch 5, quiet luxury refinement): soft gallery alabaster veil with calm chroma muting so furniture
+  silhouettes, timber grain and upholstery stay crisp and dignified. No dark wash, no blur haze, no red tint.
+  Catalogue tiles only: the product detail page keeps its main photo completely clear and unobstructed.
 */
 .oos-veil {
-  background: radial-gradient(
-    ellipse at 50% 46%,
-    color-mix(in srgb, var(--scrim) 24%, transparent) 0%,
-    color-mix(in srgb, var(--scrim) 38%, transparent) 100%
-  );
-  -webkit-backdrop-filter: blur(1.75px) saturate(0.96);
-  backdrop-filter: blur(1.75px) saturate(0.96);
+  background-color: color-mix(in srgb, var(--surface) 34%, transparent);
+  -webkit-backdrop-filter: saturate(0.32);
+  backdrop-filter: saturate(0.32);
 }
-/* Out-of-stock placard (2026-12-21, high-contrast pass): a luminous ivory museum placard (--surface, so it follows each palette's
-   own warm white) that separates unmistakably from the dark blurred veil on both pale and dark furniture photos. Crimson hairline
-   rules above and below (--danger), a quiet 1px hairline at the sides, crisp 4px corners, and the lettering in a deep crimson-ink
-   (--danger mixed into --ink: about 11:1 on --surface in Default, VESLA and Wonderwud). Shadow is mixed from --shadow-tint. */
+/*
+  Quiet architectural out-of-stock mark: warm alabaster (--surface) with monochrome --ink lettering, a crisp hairline
+  border and palette-matched elevation (--shadow-tint). Zero crimson glow or harsh shadow across all three themes.
+*/
 .oos-placard {
-  background-color: color-mix(in srgb, var(--surface) 96%, transparent);
-  color: color-mix(in oklab, var(--danger) 62%, var(--ink));
-  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
-  border-block: 2px solid var(--danger);
-  border-radius: calc(var(--radius-tag) - 4px);
-  /* Full-perimeter deep-crimson shadow (2026-12-21): --danger deepened with --ink, wrapped evenly round all four sides. A 1px crimson
-     line hugs the edge, a 3px-spread glow and a wider soft bloom (both zero-offset, so left = right = top = bottom) carry the colour, and a
-     low, tight drop grounds it on the veil. The reach is about 22px, inside the margin a compact placard keeps on a 2-up 375px tile. */
+  background-color: color-mix(in srgb, var(--surface) 94%, transparent);
+  color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   box-shadow:
     inset 0 1px 0 var(--highlight),
-    0 0 0 1px color-mix(in srgb, var(--danger) 70%, var(--ink)),
-    0 0 8px 3px color-mix(in srgb, var(--danger) 68%, var(--ink)),
-    0 0 18px 4px color-mix(in srgb, var(--danger) 52%, var(--ink)),
-    0 5px 14px 0 color-mix(in srgb, var(--danger) 42%, var(--ink));
+    0 1px 2px color-mix(in srgb, var(--shadow-tint) 8%, transparent),
+    0 8px 20px -8px color-mix(in srgb, var(--shadow-tint) 16%, transparent);
 }

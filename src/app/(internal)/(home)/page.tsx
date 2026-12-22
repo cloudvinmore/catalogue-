@@ -7,7 +7,7 @@ import { canAccess, getHomeRouteForUser, getStartScreenForUser, isDigitalMarketi
 import { getPendingCounts } from '@/lib/pending';
 import { NO_PENDING } from '@/lib/pending-shared';
 import { buttonVariants } from '@/components/ui/button';
-import { getBrandView, getCategoryChips, getHeroBannerSlides, getViewer, listCatalogueInStock, type Viewer } from '@/lib/catalogue';
+import { getBrandView, getCategoryChips, getHeroBannerSlides, getViewer, listCatalogueInStock, type HeroSlide, type Viewer } from '@/lib/catalogue';
 import { categoryHref, type BrandView } from '@/lib/catalogue-shared';
 import { getCustomerBarFacts, listHandedVisits } from '@/lib/customers';
 import { getDailyPulse } from '@/lib/pulse';
@@ -41,7 +41,7 @@ const tools: Action[] = [
 
 const dealers: Action = { href: '/admin/dealers', label: 'Dealers', icon: Store, cap: 'dealers' };
 
-const GREETING = 'font-display text-[26px] leading-tight font-medium tracking-[-0.01em] text-balance break-words text-ink sm:text-[32px]';
+const GREETING = 'font-display text-[26px] leading-[1.1] font-medium tracking-[-0.01em] text-balance break-words text-ink sm:text-[32px]';
 
 function greeting(): string {
   const hour = Number(new Intl.DateTimeFormat('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date())) % 24;
@@ -58,10 +58,6 @@ async function latestStock(viewer: Viewer) {
   return { cards, view };
 }
 
-/*
- * The slower cards, each read on its own and streamed in under its own <Suspense>: the greeting, hero and Pending banner
- * never wait for the slowest of them.
- */
 async function RecentSection({ viewer }: { viewer: Viewer }) {
   return <RecentStrip {...await latestStock(viewer)} title="New arrivals" />;
 }
@@ -91,14 +87,11 @@ function ToolPill({ action }: { action: Action }) {
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {
   const [{ denied }, viewer] = await Promise.all([searchParams, getViewer()]);
   if (!viewer) redirect('/login');
-  // A presented screen has no Home: it is locked to its catalogue (middleware sends it there; this is the second lock).
   if (viewer.present) redirect('/catalogue');
   const { profile } = viewer;
-  // INDFURN Team's Home is their own dashboard; a refused page's note travels with them.
   if (isOpsStaff(profile)) redirect(denied ? '/ops?denied=1' : getHomeRouteForUser(profile));
   const first = profile.full_name.split(/\s+/)[0];
   const missing = PERMISSIONS.includes(denied as Permission) ? PERMISSION_LABEL[denied as Permission].label : null;
-  // A refused page lands here. Name the switch, say who controls it, and offer the person's own start screen (always allowed).
   const homeRoute = getStartScreenForUser(profile);
   const deniedNote = denied ? (
     <div role="alert" className="flex flex-col gap-3 rounded-card border border-gold/40 bg-gold-soft/50 p-4 sm:flex-row sm:items-center">
@@ -106,9 +99,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <ShieldAlert className="mt-0.5 size-[18px] shrink-0 text-gold-ink" aria-hidden />
         <div className="min-w-0 text-sm">
           <p className="font-semibold text-ink">{missing ? `“${missing}” is not enabled for your account` : 'This page is not available to your account'}</p>
-          <p className="mt-0.5 text-[13px] text-ink-2">
-            Contact your manager if you require access.
-          </p>
+          <p className="mt-0.5 text-[13px] text-ink-2">Contact your manager if you require access.</p>
         </div>
       </div>
       <div className="flex flex-wrap gap-2 sm:shrink-0">
@@ -123,7 +114,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </div>
     </div>
   ) : null;
-  // Shortcuts never repeat the nav: left out when the bottom bar has the page, hidden from 1024px when only the sidebar has it.
+
   const placed = (list: Action[]) =>
     list.flatMap((a) => {
       const cls = shortcutClass(navPlacement(profile, a.href));
@@ -131,35 +122,41 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     });
   const sideOnly = (list: Action[]) => list.length > 0 && list.every((a) => a.className === 'lg:hidden');
 
-  // What is waiting for this person (0 for anyone without a queue); started here, awaited with the hero.
   const pendingRead = can(profile, 'pending') ? getPendingCounts(profile) : Promise.resolve(NO_PENDING);
   const graphics = isGraphics(profile);
-  // Waiting complaints are counted in the Bell, not on Home.
 
-  // The catalogue-and-media lobby: price-free viewers, and Digital Marketing even with "Show MRP" on (the strip then carries
-  // MRP). No customer bar, follow-ups, pulse or sales tools.
+  // Price-free and Digital Marketing lobby: unified greeting + search surface panel, then standard wide-screen HomeHero footer bar untouched.
   const marketing = isDigitalMarketing(profile);
   if (marketing || (!viewer.priced && !can(profile, 'customers'))) {
     const browse = can(profile, 'catalogue');
     const view = await getBrandView();
-    // Banners are photos and clips only (no product data), so the hero is the same price-free one everyone sees.
     const [waiting, categories, hero] = await Promise.all([pendingRead, browse ? getCategoryChips(view) : [], browse ? getHeroBannerSlides(view) : null]);
     const showSlideshowShortcut = browse && can(profile, 'showroom');
     const cards = placed([
       ...tools.filter((a) => can(profile, a.cap)),
-      // A manager without MRP still runs dealers.
       ...(can(profile, dealers.cap) ? [dealers] : []),
     ]);
 
     return (
       <div className="flex flex-col gap-6 pb-24 lg:pb-10">
-        <h1 className={GREETING}>
-          {greeting()}, {first}
-        </h1>
+        <section className="rounded-panel border border-line bg-surface shadow-contact">
+          <div className={cn('flex flex-col', browse && 'xl:grid xl:grid-cols-2 xl:divide-x xl:divide-line')}>
+            <div className="flex items-center px-5 py-4 sm:px-6 sm:py-5 xl:px-7 xl:py-6">
+              <h1 className={GREETING}>
+                {greeting()}, {first}
+              </h1>
+            </div>
+            {browse ? (
+              <div className="flex min-w-0 items-center border-t border-line px-4 py-3 sm:px-6 sm:py-3.5 xl:border-t-0 xl:px-7 xl:py-5">
+                <div className="min-w-0 flex-1">
+                  <UnifiedSearchField categories={categories} />
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </section>
 
         {deniedNote}
-
-        {browse ? <UnifiedSearchField categories={categories} /> : null}
 
         {hero ? <HomeHero view={view} slides={hero.slides} delayMs={hero.delayMs} headingAs="h2" /> : null}
 
@@ -211,20 +208,30 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     );
   }
 
-  // Staff Home (docs/MINIMAL_UI_PLAN.md 1C): greeting, search, today, three actions, the brands, what is new. One order at every
-  // width; admin pages live on Settings and the Admin hub, anything waiting is in the Bell.
+  // Staff Home (Batch 5): ONE refined surface panel (greeting, search, compact Today hairline strip), primary actions cleanly
+  // beneath (two balanced columns inside the panel from 1280px up), then single-focus editorial BrandPanel and New arrivals.
   const browse = can(profile, 'catalogue');
   const canCustomers = can(profile, 'customers');
   const rights = searchRights(profile);
   const customer = viewer.customer;
-  // With nobody in session every brand is on show; a visit locks Home to its own catalogue.
   const view: BrandView = customer ? await getBrandView() : 'BOTH';
   const showPulse = profile.role === 'super_admin' || profile.role === 'manager';
 
-  const [waiting, categories, hero, facts] = await Promise.all([
+  const [waiting, categories, heroData, facts] = await Promise.all([
     graphics ? pendingRead : NO_PENDING,
     browse ? getCategoryChips(view) : [],
-    browse ? getHeroBannerSlides(view) : null,
+    browse
+      ? customer
+        ? getHeroBannerSlides(view).then((res) => ({ delayMs: res.delayMs, slidesByView: { [view]: res.slides } as Partial<Record<BrandView, HeroSlide[]>> }))
+        : Promise.all([getHeroBannerSlides('BOTH'), getHeroBannerSlides('WESTLA'), getHeroBannerSlides('WONDERWOOD')]).then(([both, vesla, wonderwud]) => ({
+            delayMs: both.delayMs,
+            slidesByView: {
+              BOTH: both.slides,
+              WESTLA: vesla.slides,
+              WONDERWOOD: wonderwud.slides,
+            } as Partial<Record<BrandView, HeroSlide[]>>,
+          }))
+      : null,
     customer ? getCustomerBarFacts(customer.customerId) : null,
   ]);
   const active: ActiveCustomerCard | null = customer
@@ -241,46 +248,58 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   return (
     <div className="flex flex-col gap-5 pb-24 lg:gap-7 lg:pb-10">
-      <div className="flex flex-col gap-4 xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,34rem)] xl:items-start xl:gap-x-8">
-        <h1 className={cn(GREETING, 'xl:flex xl:min-h-12 xl:items-center')}>
-          {greeting()}, {first}
-        </h1>
-        {canCustomers ? (
-          <div className="empty:hidden xl:order-2 xl:col-span-2">
-            <Suspense fallback={null}>
-              <HandedSection userId={profile.id} activeVisitId={customer?.visitId} />
-            </Suspense>
+      <section className="rounded-panel border border-line bg-surface shadow-contact">
+        <div className={cn('flex flex-col', browse && 'xl:grid xl:grid-cols-2 xl:divide-x xl:divide-line')}>
+          <div className="flex items-center px-5 py-4 sm:px-6 sm:py-5 xl:px-7 xl:py-6">
+            <h1 className={GREETING}>
+              {greeting()}, {first}
+            </h1>
           </div>
-        ) : null}
-        {browse ? (
-          <div className="min-w-0 xl:order-1">
-            <UnifiedSearchField categories={categories} customers={rights} />
-          </div>
-        ) : null}
-      </div>
-
-      {deniedNote}
-
-      {hasToday || hasActions ? (
-        <div className={cn('grid gap-3', hasToday && hasActions && (active ? 'xl:grid-cols-3' : 'md:grid-cols-[3fr_2fr] xl:grid-cols-[2fr_1fr]'), active && 'xl:[&>:first-child]:col-span-2')}>
-          {hasToday ? (
+          {browse ? (
+            <div className="flex min-w-0 items-center border-t border-line px-4 py-3 sm:px-6 sm:py-3.5 xl:border-t-0 xl:px-7 xl:py-5">
+              <div className="min-w-0 flex-1">
+                <UnifiedSearchField categories={categories} customers={rights} />
+              </div>
+            </div>
+          ) : null}
+        </div>
+        {hasToday ? (
+          <div className="border-t border-line">
             <Suspense fallback={<TodayStripSkeleton />}>
               <TodayStrip show={today} />
             </Suspense>
-          ) : null}
-          {hasActions ? (
-            <HomeActions
-              active={active}
-              {...actions}
-              canPresentPrices={canAccess(profile, 'view_mrp')}
-              pool={view}
-              canOpenCustomers={canOpen(profile, '/customers')}
-            />
-          ) : null}
+          </div>
+        ) : null}
+      </section>
+
+      {deniedNote}
+
+      {canCustomers ? (
+        <div className="empty:hidden">
+          <Suspense fallback={null}>
+            <HandedSection userId={profile.id} activeVisitId={customer?.visitId} />
+          </Suspense>
         </div>
       ) : null}
 
-      {hero ? <BrandPanel view={view} slides={hero.slides} delayMs={hero.delayMs} lockedTo={customer ? customer.business_name || customer.full_name : null} /> : null}
+      {hasActions ? (
+        <HomeActions
+          active={active}
+          {...actions}
+          canPresentPrices={canAccess(profile, 'view_mrp')}
+          pool={view}
+          canOpenCustomers={canOpen(profile, '/customers')}
+        />
+      ) : null}
+
+      {heroData ? (
+        <BrandPanel
+          initialView={view}
+          slidesByView={heroData.slidesByView}
+          delayMs={heroData.delayMs}
+          lockedTo={customer ? customer.business_name || customer.full_name : null}
+        />
+      ) : null}
 
       {browse ? (
         <Suspense fallback={<RecentSkeleton />}>

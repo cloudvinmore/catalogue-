@@ -13,10 +13,10 @@ const SIZE = {
 } as const;
 
 /**
- * One finish sample, the same everywhere a colour is shown: a rounded square in its true colour. Never blurred, dimmed or
- * washed out. `unavailable` draws one corner-to-corner slash, dark with a light edge so it reads on black and on white alike.
- * Decorative: whoever places it names the colour (and says "unavailable") in words. Colours only, safe for every role.
- * Server-safe.
+ * One finish sample, the same everywhere a colour is shown: a rounded square in its true unblurred colour.
+ * `unavailable` draws a crisp corner-to-corner diagonal slash with a surface halo and ink core so it reads unmistakably on
+ * light, mid-tone and dark pigments alike, alongside a slightly quieter frame. Decorative: whoever places it names the colour
+ * (and says "out of stock") for assistive tech. Colours only, safe for every role. Server-safe.
  */
 export function ColourSwatch({
   hex,
@@ -37,7 +37,12 @@ export function ColourSwatch({
     <span
       aria-hidden
       data-unavailable={unavailable || undefined}
-      className={cn('relative inline-block shrink-0 overflow-hidden ring-1 ring-ink/20 ring-inset', SIZE[size], className)}
+      className={cn(
+        'relative inline-block shrink-0 overflow-hidden ring-1 ring-inset',
+        unavailable ? 'ring-ink/15' : 'ring-ink/22',
+        SIZE[size],
+        className,
+      )}
       style={{ background: hex ?? 'var(--tint)' }}
     >
       {image ? (
@@ -45,8 +50,8 @@ export function ColourSwatch({
       ) : null}
       {unavailable ? (
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false" className="absolute inset-0 size-full">
-          <path d="M0 100L100 0" fill="none" stroke="var(--surface)" strokeWidth={small ? 3 : 4} vectorEffect="non-scaling-stroke" />
-          <path d="M0 100L100 0" fill="none" stroke="var(--ink)" strokeWidth={small ? 1.25 : 1.75} vectorEffect="non-scaling-stroke" />
+          <path d="M-2 102L102 -2" fill="none" stroke="var(--surface)" strokeOpacity={0.95} strokeWidth={small ? 3.5 : 5} vectorEffect="non-scaling-stroke" />
+          <path d="M-2 102L102 -2" fill="none" stroke="var(--ink)" strokeWidth={small ? 1.25 : 1.75} vectorEffect="non-scaling-stroke" />
         </svg>
       ) : null}
     </span>
