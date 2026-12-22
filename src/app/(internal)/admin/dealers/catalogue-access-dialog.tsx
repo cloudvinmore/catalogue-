@@ -123,7 +123,7 @@ export function CatalogueAccessDialog({
       ) : !index || loading ? (
         <div className="flex flex-col gap-4">
           <SkeletonChips count={3} />
-          <SkeletonRows count={5} thumb label="Loading catalogue models" />
+          <SkeletonRows count={5} thumb label="Loading catalogue products" />
         </div>
       ) : (
         <DealerCatalogueAccessPicker index={index} draft={draft} onChange={setDraft} onPriceErrorChange={setPriceError} />

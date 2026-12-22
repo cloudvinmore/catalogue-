@@ -194,7 +194,7 @@ function Review({ open, request: r, holder, onClose, onDone }: { open: boolean; 
               ))}
             </Select>
           </Field>
-          <Disclosure label="Customize permissions (defaults applied)">
+          <Disclosure label="Customise permissions">
             <PermissionSwitches role={role} department={r.department} stored={flags} holder={holder} onChange={setFlags} />
           </Disclosure>
           <Field label="Initial password" error={passwordError} hint="8+ characters with a letter and a number. They change it at first sign-in.">

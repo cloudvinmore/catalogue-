@@ -49,9 +49,9 @@ export function PhotoPicker({ value, onChange, disabled, label = 'Add photo', ma
         } else failed = true;
       }
       onChange(next);
-      if (failed) setError('That photo could not be read. Try another.');
+      if (failed) setError('Unable to read this photo. Please choose another.');
     } catch {
-      setError('That photo could not be read. Try another.');
+      setError('Unable to read this photo. Please choose another.');
     } finally {
       setBusy(false);
       if (input.current) input.current.value = '';
@@ -92,7 +92,7 @@ export function PhotoPicker({ value, onChange, disabled, label = 'Add photo', ma
       <p className="text-xs text-muted">{max === 1 ? 'One photo. No videos.' : `Up to ${max} photos. No videos.`}</p>
       {max > 1 ? (
         <FieldCheck
-          error={over && value.length >= max ? `Only ${max} photos can be attached. The first ${max} were kept.` : null}
+          error={over && value.length >= max ? `Maximum ${max} photos. The first ${max} were kept.` : null}
           ok={value.length ? `${value.length} of ${max} ${max === 1 ? 'photo' : 'photos'} added` : null}
         />
       ) : null}

@@ -97,7 +97,7 @@ export function buildVoucherPdf(data: VoucherData, opts: { qty?: number; size?: 
     y += 4.4 * used + 3.6;
   };
 
-  row('Dealer', scrubAmounts(data.firm));
+  row('Partner', scrubAmounts(data.firm));
   const where = [data.dealer_code, scrubAmounts(data.city)].filter(Boolean).join(', ');
   if (where) row('Partner ID', where);
   row('Product or item', scrubAmounts(data.item));
@@ -119,7 +119,7 @@ export function buildVoucherPdf(data: VoucherData, opts: { qty?: number; size?: 
   const boxW = (RIGHT - M - gap) / 2;
   box(M, y, boxW, 33);
   box(M + boxW + gap, y, boxW, 33);
-  text('Dealer signature', M + 3, y + 29.5, { size: 8, color: MUTED });
+  text('Partner signature', M + 3, y + 29.5, { size: 8, color: MUTED });
   text('Company seal', M + boxW + gap + 3, y + 29.5, { size: 8, color: MUTED });
 
   text(`${ticketLabel(data.token_no)}. Please return this copy to INDFURN, signed and sealed.`, M, 201, { size: 7.5, color: MUTED });

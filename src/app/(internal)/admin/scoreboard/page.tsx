@@ -26,7 +26,7 @@ import {
 import { cn } from '@/lib/utils';
 import { DateControls } from './date-controls';
 
-export const metadata: Metadata = { title: 'Scoreboard & Audit' };
+export const metadata: Metadata = { title: 'Sales performance & price audit' };
 export const dynamic = 'force-dynamic';
 
 const dayName = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' });
@@ -51,8 +51,8 @@ export default async function ScoreboardPage({ searchParams }: { searchParams: P
         layoutId="scoreboard-tab"
         current={tab}
         items={[
-          { key: 'board', label: 'Live Expo Scoreboard', href: '/admin/scoreboard' },
-          { key: 'audit', label: 'B2B Price Audit Log', href: '/admin/scoreboard?tab=audit' },
+          { key: 'board', label: 'Expo performance', href: '/admin/scoreboard' },
+          { key: 'audit', label: 'B2B price audit', href: '/admin/scoreboard?tab=audit' },
         ]}
       />
       {tab === 'audit' ? <AuditTab filters={sp} /> : <BoardTab asked={sp.date} />}
@@ -60,7 +60,7 @@ export default async function ScoreboardPage({ searchParams }: { searchParams: P
   );
 }
 
-const NOT_LOADED = 'If migration 026 has not been run in the Supabase SQL Editor yet, run it, then reload this page.';
+const NOT_LOADED = 'This feature is awaiting a system update. Contact technical support.';
 
 async function BoardTab({ asked }: { asked?: string }) {
   const { today, yesterday } = istDays();
@@ -73,7 +73,7 @@ async function BoardTab({ asked }: { asked?: string }) {
     <div className="flex flex-col gap-5">
       <DateControls date={date} today={today} yesterday={yesterday} />
       <p className="text-sm text-muted">{day}, India time</p>
-      {board ? <Board board={board} split={split} /> : <ErrorNotice title="The scoreboard could not be loaded">{NOT_LOADED}</ErrorNotice>}
+      {board ? <Board board={board} split={split} /> : <ErrorNotice title="Unable to load sales performance">{NOT_LOADED}</ErrorNotice>}
     </div>
   );
 }
@@ -137,13 +137,13 @@ function Board({ board, split }: { board: Scoreboard; split: DaySplit | null }) 
           </div>
         </section>
       ) : (
-        <ErrorNotice title="The visit split could not be loaded">Reload this page to try again.</ErrorNotice>
+        <ErrorNotice title="Unable to load the visit summary">Reload this page to try again.</ErrorNotice>
       )}
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <section aria-labelledby="leaders-h" className="flex flex-col gap-3">
           <h2 id="leaders-h" className="font-display text-xl font-bold tracking-[-0.02em] text-ink">
-            Sales Leaderboard
+            Sales team ranking
           </h2>
           {board.leaderboard.length ? (
             <ol className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
@@ -201,7 +201,7 @@ function Board({ board, split }: { board: Scoreboard; split: DaySplit | null }) 
               ))}
             </ol>
           ) : (
-            <p className="rounded-panel border border-line bg-surface px-5 py-8 text-center text-sm text-muted">No product was viewed with a customer or quoted on this day.</p>
+            <p className="rounded-panel border border-line bg-surface px-5 py-8 text-center text-sm text-muted">No product activity on this day.</p>
           )}
         </section>
       </div>
@@ -261,7 +261,7 @@ async function AuditTab({ filters }: { filters: Search }) {
       </form>
 
       {!log ? (
-        <ErrorNotice title="The audit log could not be loaded">{NOT_LOADED}</ErrorNotice>
+        <ErrorNotice title="Unable to load the audit log">{NOT_LOADED}</ErrorNotice>
       ) : log.rows.length ? (
         <>
           <LedgerPanel
@@ -297,7 +297,7 @@ async function AuditTab({ filters }: { filters: Search }) {
           ) : null}
         </>
       ) : (
-        <EmptyState icon={<ScrollText />} title={filtered ? 'No entry matches these filters' : 'Nothing logged yet'}>
+        <EmptyState icon={<ScrollText />} title={filtered ? 'No entries match these filters' : 'No entries logged'}>
           {filtered ? 'Change or clear the filters.' : 'Staff switching to B2B prices or opening a product with dealer price are listed here.'}
         </EmptyState>
       )}

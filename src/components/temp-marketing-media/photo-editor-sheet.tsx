@@ -228,7 +228,7 @@ export function TempPhotoEditorSheet({
             </div>
           </div>
         ) : loadError ? (
-          <ErrorNotice title="Could not load product photos" onRetry={() => setReloadKey((k) => k + 1)}>
+          <ErrorNotice title="Unable to load product photos" onRetry={() => setReloadKey((k) => k + 1)}>
             {loadError}
           </ErrorNotice>
         ) : product ? (

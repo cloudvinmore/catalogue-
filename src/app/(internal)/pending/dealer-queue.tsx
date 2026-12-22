@@ -14,8 +14,9 @@ import type { ActionResult } from '@/lib/utils';
 import { decideDealer, decideSeatRequest } from '../admin/dealers/actions';
 import { ApproveDealerDialog } from '../admin/dealers/dealers-view';
 import { DealerNotice, PendingStaffList, firmApproved, useStaffDecision, type DealerMessage } from '../admin/dealers/staff-approval';
+import { OFFLINE_ERROR } from '@/lib/net-action';
 
-const OFFLINE = { ok: false as const, error: 'No connection. Check the network and try again.' };
+const OFFLINE = { ok: false as const, error: OFFLINE_ERROR };
 
 /** Dealer registrations, team logins and seat requests, decided right here. Everything else about a firm is on /admin/dealers. */
 export function DealerQueue({ requests, isOwner }: { requests: DealerRequests; isOwner: boolean }) {
@@ -67,7 +68,7 @@ export function DealerQueue({ requests, isOwner }: { requests: DealerRequests; i
                 <Button size="sm" className="hit-44" disabled={busy} onClick={() => setApproving((prev) => ({ dealer: d, open: true, n: (prev?.n ?? 0) + 1 }))}>
                   Approve
                 </Button>
-                <ConfirmButton size="sm" variant="outline" className="hit-44" disabled={busy} confirmLabel="Tap again to reject" onConfirm={() => run(() => decideDealer({ approve: false, orgId: d.id }), `${d.firm} was rejected.`, `new-${d.id}`)}>
+                <ConfirmButton size="sm" variant="outline" className="hit-44" disabled={busy} confirmLabel="Confirm rejection" onConfirm={() => run(() => decideDealer({ approve: false, orgId: d.id }), `${d.firm} was rejected.`, `new-${d.id}`)}>
                   Reject
                 </ConfirmButton>
               </div>

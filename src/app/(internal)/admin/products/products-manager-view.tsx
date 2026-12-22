@@ -634,7 +634,7 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
     if (res.ok) {
       setActiveOverrides((prev) => ({ ...prev, [p.id]: true }));
       setOverrides((prev) => ({ ...prev, [p.id]: { availability: res.data.availability, outOfStockVariantIds: [] } }));
-      showFlash(`${p.name} is back in stock and in the catalogue`);
+      showFlash(`${p.name} restored to the catalogue`);
     } else setFailed((prev) => ({ ...prev, [p.id]: res.error }));
   }
 
@@ -810,10 +810,10 @@ export function ProductsManagerView({ rows: saved, full }: { rows: ProductListRo
                   type="button"
                   disabled={isSaving}
                   onClick={() => void retrieveRow(p)}
-                  aria-label={`Retrieve ${p.name} to In stock`}
+                  aria-label={`Restore ${p.name} to stock`}
                   className="press-sm inline-flex min-h-11 w-full items-center justify-center rounded-full bg-primary text-xs font-semibold text-on-primary transition-colors hover:bg-primary-hover disabled:opacity-50"
                 >
-                  Retrieve
+                  Restore
                 </button>
               ) : (
                 <RowStockControl

@@ -455,7 +455,7 @@ One calm, formal voice and one term per concept. British Indian English, sentenc
 | Extra dealer logins | **Team logins** | The legal agreement uses "team login" |
 | Sales contact | **Salesperson** | The Excel export heading "Assigned salesman" is unchanged |
 | INDFURN employee | **Staff** · **Staff ID** | "Employee" only on the public ID card |
-| `ops_staff` role | **Operations** | "Team" then means only a manager's or a dealer's team, and the staff app's installed name, INDFURN Team |
+| `ops_staff` role | **Operations** | "Team" then means only a manager's or a dealer's team, and the staff app's installed name, Indfurn Team. There is no Operations app: the installed apps are Indfurn Team, Indfurn Admin and Indfurn Partner (short name Indfurn) |
 | Media people | **Graphics team** (the queue) · **Digital Marketing** (the role) | Internal |
 | People who approve | **Management** inside, **INDFURN** outside |  |
 | Dealer problem | **Complaint** · **Ticket # {no}** only for its number | All |

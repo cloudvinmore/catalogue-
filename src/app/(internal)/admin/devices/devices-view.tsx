@@ -19,8 +19,8 @@ export type BlockItem = { id: number; who: string; what: string; uaSummary: stri
 
 const MODES: { value: DeviceLockMode; label: string; note: string }[] = [
   { value: 'off', label: 'Off', note: 'Anyone with an ID and password can sign in on any device. Each person’s first device is noted.' },
-  { value: 'audit', label: 'Audit', note: 'Nobody is stopped. Sign-ins from a second device are listed below, so you can see who Enforce would stop.' },
-  { value: 'enforce', label: 'Enforce', note: 'A second device is refused. Anyone signed in before the lock was set up has to sign in once more.' },
+  { value: 'audit', label: 'Monitor', note: 'No sign-in is blocked. Sign-ins from a second device are listed below.' },
+  { value: 'enforce', label: 'Enforce', note: 'Sign-ins from a second device are blocked. Existing users sign in once more.' },
 ];
 
 type Message = { tone: 'ok' | 'error'; text: string } | null;
@@ -59,7 +59,7 @@ export function DevicesView({ mode, personalCount, tablets, events }: { mode: De
             {MODES.map((m) =>
               m.value === 'enforce' && mode !== 'enforce' ? (
                 // Enforce signs people out, so it takes two taps.
-                <ConfirmButton key={m.value} aria-pressed={false} variant="ghost" size="sm" className="h-10 px-4 text-sm" confirmLabel="Tap again to enforce" disabled={pending} onConfirm={() => changeMode('enforce')}>
+                <ConfirmButton key={m.value} aria-pressed={false} variant="ghost" size="sm" className="h-10 px-4 text-sm" confirmLabel="Confirm Enforce" disabled={pending} onConfirm={() => changeMode('enforce')}>
                   {m.label}
                 </ConfirmButton>
               ) : (
@@ -103,7 +103,7 @@ export function DevicesView({ mode, personalCount, tablets, events }: { mode: De
                     variant="outline"
                     size="sm"
                     className="hit-44"
-                    confirmLabel="Tap again to remove"
+                    confirmLabel="Confirm removal"
                     disabled={pending}
                     onConfirm={() =>
                       run(async () => {
@@ -166,7 +166,7 @@ export function DevicesView({ mode, personalCount, tablets, events }: { mode: De
       <Card>
         <CardHeader>
           <CardTitle>Blocked sign-ins, last 30 days</CardTitle>
-          {mode === 'audit' ? <p className="text-sm text-muted">In Audit these people were let in.</p> : null}
+          {mode === 'audit' ? <p className="text-sm text-muted">In Monitor mode these sign-ins were allowed.</p> : null}
         </CardHeader>
         <CardContent>
           {events.length ? (
@@ -180,7 +180,7 @@ export function DevicesView({ mode, personalCount, tablets, events }: { mode: De
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-muted">Nothing in the last 30 days.</p>
+            <p className="text-sm text-muted">No sign-ins blocked in the last 30 days.</p>
           )}
         </CardContent>
       </Card>
@@ -191,17 +191,17 @@ export function DevicesView({ mode, personalCount, tablets, events }: { mode: De
         </CardHeader>
         <CardContent className="flex flex-col items-start gap-3">
           <p className="text-sm text-pretty text-ink-2">
-            For a lost tablet or a leaked password. Everyone except you has to sign in again.
-            {mode === 'enforce' ? '' : ' This works only while the lock is set to Enforce.'}
+            Use if a device is lost or a password is exposed. Everyone except you will be signed out.
+            {mode === 'enforce' ? '' : ' Available only while the lock is set to Enforce.'}
           </p>
           <ConfirmButton
             variant="destructive"
-            confirmLabel="Tap again to sign out everyone"
+            confirmLabel="Confirm sign-out"
             disabled={pending || mode !== 'enforce'}
             onConfirm={() =>
               run(async () => {
                 const res = await signOutEveryone();
-                return res.ok ? { tone: 'ok', text: `Done. ${res.data.count} ${res.data.count === 1 ? 'session' : 'sessions'} ended.` } : { tone: 'error', text: res.error };
+                return res.ok ? { tone: 'ok', text: `${res.data.count} ${res.data.count === 1 ? 'sign-in' : 'sign-ins'} ended.` } : { tone: 'error', text: res.error };
               })
             }
           >

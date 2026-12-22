@@ -40,14 +40,14 @@ export default async function DemandPage({ searchParams }: { searchParams: Promi
       </header>
 
       {!demand?.entries ? (
-        <EmptyState icon={<Heart />} title={demand ? 'Nothing saved yet' : 'Wishlists are not set up yet'}>
-          {demand ? 'Designs your dealers save in their app appear here.' : 'They appear once the latest database update is applied.'}
+        <EmptyState icon={<Heart />} title={demand ? 'No saved products' : 'Wishlists are not available'}>
+          {demand ? 'Products saved by your dealers will appear here.' : 'This feature is awaiting a system update. Contact technical support.'}
         </EmptyState>
       ) : (
         <>
           <section aria-labelledby="top-h" className="flex min-w-0 flex-col gap-3">
             <h2 id="top-h" className="font-display text-2xl font-bold tracking-[-0.02em]">
-              Most wanted
+              Most saved
             </h2>
             <ul className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pt-1 pb-3 pointer-coarse:no-scrollbar md:-mx-8 md:scroll-px-8 md:px-8 lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0">
               {demand.top.map((p) => (
@@ -117,10 +117,10 @@ export default async function DemandPage({ searchParams }: { searchParams: Promi
             ) : (
               <EmptyState
                 icon={<SearchX />}
-                title="Nothing matches"
+                title="No results match"
                 actions={
                   <Link href="/demand" className={buttonVariants({ variant: 'outline' })}>
-                    Show everything
+                    Show all
                   </Link>
                 }
               >

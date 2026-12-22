@@ -31,9 +31,9 @@ const androidPhonePwa = buildClientDeviceInfo({
 });
 assert.equal(androidPhonePwa.formFactor, 'phone');
 assert.equal(androidPhonePwa.isPwa, true);
-assert.equal(androidPhonePwa.browser, 'Installed App (PWA)');
-assert.equal(androidPhonePwa.label, 'Android Phone · Installed App (PWA)');
-assert.equal(androidPhonePwa.storedSummary, 'Android 14 Phone · Installed App (PWA) · SM-S918B');
+assert.equal(androidPhonePwa.browser, 'Installed app');
+assert.equal(androidPhonePwa.label, 'Android Phone · Installed app');
+assert.equal(androidPhonePwa.storedSummary, 'Android 14 Phone · Installed app · SM-S918B');
 
 // 3. Android Tablet Chrome
 const androidTablet = buildClientDeviceInfo({
@@ -105,7 +105,7 @@ assert.equal(reparsedPwa.formFactor, 'phone');
 assert.equal(reparsedPwa.os, 'Android Phone');
 assert.equal(reparsedPwa.osVersion, '14');
 assert.equal(reparsedPwa.isPwa, true);
-assert.equal(reparsedPwa.browser, 'Installed App (PWA)');
+assert.equal(reparsedPwa.browser, 'Installed app');
 assert.equal(reparsedPwa.model, 'SM-S918B');
 
 // 9. Backward-compatible parsing of legacy stored summaries
@@ -127,7 +127,7 @@ assert.equal(parseDeviceInfo('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac O
 // 11. Sanitization & summarizeUserAgent preference
 assert.equal(sanitizeDeviceHint('Mozilla/5.0 (Windows NT 10.0)'), null);
 assert.equal(sanitizeDeviceHint('x'), null);
-assert.equal(summarizeUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', 'iPad (iPadOS 18) · Installed App (PWA)'), 'iPad (iPadOS 18) · Installed App (PWA)');
+assert.equal(summarizeUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', 'iPad (iPadOS 18) · Installed app'), 'iPad (iPadOS 18) · Installed app');
 assert.ok(androidPhonePwa.storedSummary.length <= 120);
 
 console.log('ALL 11 DEVICE INFO CHECKS PASSED');

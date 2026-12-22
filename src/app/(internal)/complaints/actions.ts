@@ -8,6 +8,7 @@ import { CHARGE_MODES, COMPLAINT_DECISIONS, MAX_COMPLAINT_PHOTOS, PRIORITIES, RE
 import { notifyComplaintDecided, notifyComplaintInspected, notifyComplaintRegistered, notifyOpsTasks } from '@/lib/notifications/complaints';
 import { createClient } from '@/lib/supabase/server';
 import type { ActionResult } from '@/lib/utils';
+import { dbMessage } from '@/lib/db-messages';
 
 /**
  * Staff side of a complaint. Who may do what is decided in Postgres (the firm's own salesperson or an approver inspects;
@@ -28,7 +29,7 @@ const Registration = z
     voicePath: media('m4a|webm').nullable(),
     photos: z.array(media('webp')).max(MAX_COMPLAINT_PHOTOS),
   })
-  .refine((v) => v.productId || v.productText, 'Pick the product or type its name.')
+  .refine((v) => v.productId || v.productText, 'Select the product or enter its name.')
   .refine((v) => v.description || v.voicePath, 'Describe the problem in words or record a voice note.');
 
 /** Stage 1: a colleague registers a complaint for a dealer. Postgres checks that the dealer is theirs to work. */
@@ -47,9 +48,7 @@ export async function registerComplaintForDealer(input: z.input<typeof Registrat
     p_photos: p.data.photos,
   });
   if (error) {
-    if (['42501', '22023'].includes(error.code ?? '')) return { ok: false, error: `${error.message.replace(/\.$/, '')}.` };
-    console.error('[complaints] sales_register_complaint', error.message);
-    return { ok: false, error: 'Could not register the complaint. Try again.' };
+    return { ok: false, error: dbMessage(error, 'Unable to register the complaint. Please try again.', 'complaints sales_register_complaint') };
   }
   const newId = (data as { id: string }).id;
   after(() => notifyComplaintRegistered(newId, auth.profile.id));
@@ -62,9 +61,7 @@ export async function registerComplaintForDealer(input: z.input<typeof Registrat
 async function call(fn: string, args: Record<string, unknown>): Promise<ActionResult> {
   const { error } = await (await createClient()).rpc(fn, args);
   if (error) {
-    if (['42501', '22023'].includes(error.code ?? '')) return { ok: false, error: `${error.message}.` };
-    console.error(`[complaints] ${fn}`, error.message);
-    return { ok: false, error: 'Could not save that. Try again.' };
+    return { ok: false, error: dbMessage(error, undefined, `complaints ${fn}`) };
   }
   revalidatePath('/complaints');
   revalidatePath('/pending');
@@ -75,7 +72,7 @@ async function call(fn: string, args: Record<string, unknown>): Promise<ActionRe
 export async function acknowledgeComplaint(complaintId: string): Promise<ActionResult> {
   const auth = await authorizePermission('manage_customers');
   if (!auth.ok) return auth;
-  if (!id.safeParse(complaintId).success) return { ok: false, error: 'That complaint was not found.' };
+  if (!id.safeParse(complaintId).success) return { ok: false, error: 'This complaint could not be found. Refresh the page and try again.' };
   return call('sales_acknowledge_complaint', { p_id: complaintId });
 }
 
@@ -99,7 +96,7 @@ export async function submitInspection(input: z.input<typeof Inspection>): Promi
 
 const overrides = {
   priority,
-  officeNote: z.string().trim().max(1000, 'Keep the office note under 1,000 characters.'),
+  officeNote: z.string().trim().max(1000, 'Keep the management note under 1,000 characters.'),
 };
 const Decision = z.discriminatedUnion('outcome', [
   z
@@ -114,8 +111,8 @@ const Decision = z.discriminatedUnion('outcome', [
       creditRequired: z.boolean(),
       ...overrides,
     })
-    .refine((v) => v.decision !== 'REPAIR_SERVICE' || v.serviceMode, 'Pick On-site or Off-site.')
-    .refine((v) => (v.decision !== 'REPAIR_SERVICE' && v.decision !== 'SPARE_SUPPLY') || v.chargeMode, 'Pick FOC (Free of Charge) or Paid.'),
+    .refine((v) => v.decision !== 'REPAIR_SERVICE' || v.serviceMode, 'Select On-site or Off-site.')
+    .refine((v) => (v.decision !== 'REPAIR_SERVICE' && v.decision !== 'SPARE_SUPPLY') || v.chargeMode, 'Select FOC (Free of Charge) or Paid.'),
   z.object({ id, outcome: z.literal('REJECT'), message, ...overrides }),
 ]);
 export async function decideComplaint(input: z.input<typeof Decision>): Promise<ActionResult> {

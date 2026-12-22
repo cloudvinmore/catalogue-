@@ -13,7 +13,7 @@ const REASON = {
   other_device: 'Tried from another device',
   no_key: 'Tried from a browser that is not registered',
   shared_not_allowed: 'Tried from a tablet that was removed',
-  unregistered_session: 'Old session ended',
+  unregistered_session: 'Previous sign-in ended',
 } as const;
 
 const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
@@ -29,7 +29,7 @@ export default async function DevicesPage() {
       id: d.id,
       label: d.label ?? 'Showroom tablet',
       uaSummary: d.ua_summary,
-      meta: [`bound ${shortDay(d.bound_at)}`, d.last_seen_at ? `seen ${shortDay(d.last_seen_at)}` : null].filter(Boolean).join(' · '),
+      meta: [`registered ${shortDay(d.bound_at)}`, d.last_seen_at ? `last used ${shortDay(d.last_seen_at)}` : null].filter(Boolean).join(' · '),
     }));
   const personal = (overview?.devices ?? []).filter((d) => d.kind === 'personal').length;
   const events: BlockItem[] = blocks.map((b) => ({
@@ -51,7 +51,7 @@ export default async function DevicesPage() {
       {overview ? (
         <DevicesView mode={overview.mode} personalCount={personal} tablets={tablets} events={events} />
       ) : (
-        <Alert tone="error">The device lock is not set up in the database yet. Run supabase/migrations/029_single_device_lock.sql in the Supabase SQL Editor, then reload.</Alert>
+        <Alert tone="error">This feature is awaiting a system update. Contact technical support.</Alert>
       )}
     </div>
   );

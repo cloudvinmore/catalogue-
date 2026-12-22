@@ -92,7 +92,7 @@ export function useInstallState() {
  * `variant="card"` wraps the pill in a titled card (the /account page).
  */
 export function InstallAppButton({
-  label = 'Install App',
+  label = 'Install app',
   iosLabel = 'Add to Home Screen',
   variant = 'pill',
   title,
@@ -131,7 +131,7 @@ export function InstallAppButton({
 
   const androidHint = android && mode === 'prompt' ? (
     <p className={cn('text-xs text-pretty text-muted', variant === 'pill' && 'text-center')}>
-      {"Choose 'Install', not 'Create shortcut', for full-screen app mode"}
+      Select Install, not Create shortcut.
     </p>
   ) : null;
 

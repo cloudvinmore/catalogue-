@@ -66,7 +66,7 @@ export function VoiceRecorder({ value, onChange, disabled }: { value: VoiceNote 
         setRecording(false);
         const bare = bareMime(rec.mimeType || mime);
         const blob = new Blob(chunks.current, { type: bare ?? mime });
-        if (!bare || blob.size === 0) return setError('That recording could not be saved. Try again.');
+        if (!bare || blob.size === 0) return setError('Unable to save that recording. Please try again.');
         if (blob.size > VOICE_MAX_BYTES) return setError('That voice note is too large. Record a shorter one.');
         onChange({ blob, mime: bare });
       };
@@ -82,7 +82,7 @@ export function VoiceRecorder({ value, onChange, disabled }: { value: VoiceNote 
       }, 1000);
     } catch {
       release();
-      setError('The microphone is blocked. Allow it for this app in your browser settings, or type the problem instead.');
+      setError('Microphone access is required. Allow it in your browser settings, or describe the issue in writing.');
     }
   }
 

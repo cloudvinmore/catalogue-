@@ -33,7 +33,7 @@ export type MediaMode = 'edit' | 'confirm';
 type NextStep = { label: string; done: string };
 /** `approval`: this person cannot publish, so the photos send it to a Manager instead. */
 const nextStep = (approval: boolean): NextStep =>
-  approval ? { label: 'Send for Manager Approval', done: SENT_FOR_APPROVAL } : { label: 'Save & publish', done: 'Live in Catalogue!' };
+  approval ? { label: 'Send for approval', done: SENT_FOR_APPROVAL } : { label: 'Save & publish', done: 'Published to the catalogue' };
 
 type Colour = { color_name: string; color_hex: string; images: string[]; is_hero: boolean };
 type Values = Details & { tags: string[]; colours: Record<string, Colour> };
@@ -145,7 +145,7 @@ export function MediaForm({
           if (approval) {
             router.push(backHref === '/pending' ? '/pending?tab=mine' : backHref);
           } else {
-            // Published: this page now renders the "Live in Catalogue!" panel with the link to the product.
+            // Published: this page now renders the "Published to the catalogue" panel with the link to the product.
             router.refresh();
             window.scrollTo({ top: 0 });
           }
@@ -323,7 +323,7 @@ function SaveBar({
           <span className="text-danger">{error}</span>
         ) : saved ? (
           <span role="status" className="text-ok">
-            Saved ✓
+            Saved
           </span>
         ) : next && !hasPhoto ? (
           <span className="text-muted">Add at least one photo first.</span>

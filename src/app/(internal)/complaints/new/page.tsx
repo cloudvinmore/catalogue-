@@ -19,12 +19,12 @@ export default async function RegisterComplaintPage() {
       <header className="reveal">
         <PageBackLink href="/complaints" label="Complaints" preferHistoryBack />
         <h1 className="page-title">Register a complaint</h1>
-        <p className="mt-2 text-sm text-pretty text-muted">For a dealer who called or told you in person. They see it in their app like one of their own.</p>
+        <p className="mt-2 text-sm text-pretty text-muted">Register on behalf of a dealer. It will appear in their app.</p>
       </header>
       {firms.length ? (
         <RegisterForm firms={firms} />
       ) : (
-        <p className="rounded-card border border-line bg-surface p-5 text-sm text-ink-2 shadow-contact">No active dealer is assigned to you. Ask your manager to assign the dealer to you, or to register the complaint.</p>
+        <p className="rounded-card border border-line bg-surface p-5 text-sm text-ink-2 shadow-contact">No active dealer is assigned to you. Contact your manager to assign one or to register the complaint.</p>
       )}
     </div>
   );

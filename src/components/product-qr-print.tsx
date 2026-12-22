@@ -56,7 +56,7 @@ export function ProductQrPrint({
 
   async function generate() {
     setError(null);
-    if (!chosen.length) return setError('Tick at least one item to print.');
+    if (!chosen.length) return setError('Select at least one item to print.');
     setBusy(true);
     try {
       const stickers = chosen.flatMap((i) => Array.from({ length: countFor(i) }, () => productLabelSticker(i.label)));
@@ -64,7 +64,7 @@ export function ProductQrPrint({
       downloadBlob(blob, `indfurn-qr-${fileStem.toLowerCase().replace(/[^a-z0-9-]+/g, '-')}-${layout.toLowerCase()}.pdf`);
       setOpen(false);
     } catch {
-      setError('The QR sheet could not be built on this device. Try again, or use the QR studio on a computer.');
+      setError('Unable to create the QR sheet on this device. Please try again, or use the QR studio on a computer.');
     } finally {
       setBusy(false);
     }

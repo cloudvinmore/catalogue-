@@ -21,8 +21,8 @@ export default async function ImportPage() {
         <h1 className="page-title">{full ? 'Bulk import / update' : 'Bulk submit for approval'}</h1>
         <p className="mt-1.5 text-pretty max-w-prose text-sm text-muted">
           {full
-            ? 'Download the current catalogue, edit it in Excel and upload it again. A blank cell keeps what is stored, and photos are never touched. New codes wait for their photos before they go live.'
-            : 'Download the current products, fill in details or proposed prices and upload the sheet. Nothing goes live until a Manager approves it, and live prices are never shown to you.'}
+            ? 'Download the catalogue, edit it in Excel and upload it. Blank cells and photos remain unchanged. New codes are published once photographed.'
+            : 'Download the current products, fill in details or proposed prices and upload the sheet. Changes are published once approved. Published prices are not shown to you.'}
         </p>
       </div>
       <ImportView full={full} />

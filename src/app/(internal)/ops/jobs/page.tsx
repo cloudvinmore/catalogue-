@@ -17,7 +17,7 @@ import { BUCKET_LABEL, isOverdue, type PendingReturn, type TriagedReturn } from 
 import { cn } from '@/lib/utils';
 import { TicketNo } from '@/components/complaints/ticket-no';
 
-export const metadata: Metadata = { title: 'Jobs' };
+export const metadata: Metadata = { title: 'Tasks' };
 export const dynamic = 'force-dynamic';
 
 /** How each duty's tasks are split on its board. A kind no section names lands in the last one. */
@@ -25,7 +25,7 @@ const SECTIONS: Partial<Record<OpsDuty, { title: string; kinds: string[] }[]>> =
   ops_dispatch: [
     { title: 'Pickups', kinds: ['PICKUP'] },
     { title: 'Replacements and spare parts to deliver', kinds: ['REPLACEMENT_DELIVERY', 'SPARE_DELIVERY'] },
-    { title: 'Repair jobs, for vehicle planning', kinds: ['COORDINATE'] },
+    { title: 'Repair tasks, for vehicle planning', kinds: ['COORDINATE'] },
   ],
   ops_service: [
     { title: 'Repair & Service', kinds: ['REPAIR'] },
@@ -68,7 +68,7 @@ function doneTaskRow(t: OpsTask): Row {
     ...taskRow(t),
     meta: (
       <>
-        <TicketNo no={t.token_no} /> · Done {t.done_at ? complaintStamp(t.done_at) : ''}
+        <TicketNo no={t.token_no} /> · Completed {t.done_at ? complaintStamp(t.done_at) : ''}
         {t.done_by_name ? ` · ${t.done_by_name}` : ''}
       </>
     ),
@@ -83,7 +83,7 @@ function pendingRow(r: PendingReturn, now: number): Row {
     key: r.complaint_id,
     href: `/ops/returns/${r.complaint_id}`,
     title: [r.firm, r.item].filter(Boolean).join(' · '),
-    who: r.recommended_bucket ? `Recommended: ${BUCKET_LABEL[r.recommended_bucket].label}` : 'Not checked in yet',
+    who: r.recommended_bucket ? `Recommended: ${BUCKET_LABEL[r.recommended_bucket].label}` : 'Awaiting check-in',
     meta: (
       <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
         <TicketNo no={r.token_no} />
@@ -118,7 +118,7 @@ async function openSections(queue: Queue, now: number): Promise<{ sections: Sect
     return {
       sections: [
         { title: 'To check in', rows: pending.filter((r) => !r.recommended_bucket).map((r) => pendingRow(r, now)) },
-        { title: 'With the warehouse manager', rows: pending.filter((r) => r.recommended_bucket).map((r) => pendingRow(r, now)), counts: false },
+        { title: 'With warehouse manager', rows: pending.filter((r) => r.recommended_bucket).map((r) => pendingRow(r, now)), counts: false },
       ],
       history,
     };
@@ -128,7 +128,7 @@ async function openSections(queue: Queue, now: number): Promise<{ sections: Sect
     return {
       sections: [
         { title: 'To confirm', rows: pending.filter((r) => r.recommended_bucket).map((r) => pendingRow(r, now)) },
-        { title: 'Picked up, not checked in yet', rows: pending.filter((r) => !r.recommended_bucket).map((r) => pendingRow(r, now)) },
+        { title: 'Picked up, awaiting check-in', rows: pending.filter((r) => !r.recommended_bucket).map((r) => pendingRow(r, now)) },
         { title: 'On their way', rows: tasks.filter((t) => t.kind === 'COORDINATE' && t.complaint_status === 'APPROVED').map(taskRow), counts: false },
       ],
       history,
@@ -190,12 +190,12 @@ export default async function OpsJobsPage({ searchParams }: { searchParams: Prom
     } else if (returnsQueue) {
       const rows = history.filter((h) => h.confirmed_at >= sinceFor(range)).map(historyRow);
       sections = [{ title: 'Completed', rows }];
-      note = 'Shows the last 20 confirmed returns.';
+      note = 'Last 20 confirmed returns.';
     } else {
       const done = await listDoneOpsTasks(sinceFor(range), queue.key, DONE_LIMIT);
       failed = !done.ok;
       sections = [{ title: 'Completed', rows: done.tasks.map(doneTaskRow) }];
-      if (done.tasks.length >= DONE_LIMIT) note = `Showing the last ${DONE_LIMIT} finished jobs.`;
+      if (done.tasks.length >= DONE_LIMIT) note = `Last ${DONE_LIMIT} completed tasks.`;
     }
     sections = sections.filter((s) => s.rows.length);
   }
@@ -205,7 +205,7 @@ export default async function OpsJobsPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 pb-24 lg:pb-10">
-      <h1 className="page-title">Jobs</h1>
+      <h1 className="page-title">Tasks</h1>
       {queues.length > 1 ? (
         <nav aria-label="Queues">
           <ul className="flex flex-wrap gap-2">
@@ -231,7 +231,7 @@ export default async function OpsJobsPage({ searchParams }: { searchParams: Prom
                 [
                   ['Open today', strip.openToday],
                   ['Open in all', strip.openAll],
-                  ['Done today', strip.doneToday],
+                  ['Completed today', strip.doneToday],
                 ] as const
               ).map(([label, n]) => (
                 <div key={label} className="min-w-0">
@@ -273,7 +273,7 @@ export default async function OpsJobsPage({ searchParams }: { searchParams: Prom
 
       {failed ? (
         <p role="alert" className="rounded-field bg-tint p-3.5 text-sm text-ink-2">
-          Finished jobs could not be loaded.
+          Unable to load completed tasks.
         </p>
       ) : null}
 
@@ -305,7 +305,7 @@ export default async function OpsJobsPage({ searchParams }: { searchParams: Prom
         <EmptyState
           as="section"
           icon={queue?.key === 'pickup' ? <QrCode /> : <ClipboardCheck />}
-          title={show === 'done' && queue?.key !== 'pickup' ? 'Nothing finished in this period' : (queue?.emptyTitle ?? 'No jobs for your account')}
+          title={show === 'done' && queue?.key !== 'pickup' ? 'No completed tasks in this period' : (queue?.emptyTitle ?? 'No tasks assigned')}
           actions={
             queue?.key === 'pickup' ? (
               <Link href="/pickup" className={buttonVariants()}>
@@ -314,7 +314,7 @@ export default async function OpsJobsPage({ searchParams }: { searchParams: Prom
             ) : undefined
           }
         >
-          {show === 'done' && queue?.key !== 'pickup' ? 'Try Last 7 days.' : (queue?.emptyText ?? 'If you should be receiving jobs here, ask the owner.')}
+          {show === 'done' && queue?.key !== 'pickup' ? 'Try Last 7 days.' : (queue?.emptyText ?? 'Contact the owner if you expect tasks here.')}
         </EmptyState>
       )}
       {note ? <p className="text-xs text-muted">{note}</p> : null}

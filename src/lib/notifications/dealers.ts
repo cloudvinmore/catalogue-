@@ -12,8 +12,8 @@ export async function notifyDealerApproved(profileId: string, partnerId: string)
   await notifyUsers({
     profileIds: [profileId],
     kind: 'DEALER_APPROVED',
-    title: 'Access Approved · INDFURN Partner Portal',
-    body: `Your Partner ID ${partnerId} is ready. Tap to accept the agreement and set your password.`,
+    title: 'Partner access approved',
+    body: `Your Partner ID is ${partnerId}. Please accept the agreement and set your password.`,
     href: '/dealer/login',
     entityId: profileId,
   });

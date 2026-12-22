@@ -71,7 +71,7 @@ export function ProductQrCard({
       const blob = await res.blob();
       downloadBlob(blob, `indfurn-qr-${activeSku.toLowerCase()}.png`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not download PNG.');
+      setError(e instanceof Error ? e.message : 'Unable to download the PNG.');
     } finally {
       setBusy(null);
     }
@@ -85,7 +85,7 @@ export function ProductQrCard({
       const blob = await buildStickerPdf([sticker], 'T50x50');
       downloadBlob(blob, `indfurn-label-${activeSku.toLowerCase()}.pdf`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not create label PDF.');
+      setError(e instanceof Error ? e.message : 'Unable to create the label PDF.');
     } finally {
       setBusy(null);
     }

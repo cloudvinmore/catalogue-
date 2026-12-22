@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/form';
+import { OFFLINE_ERROR } from '@/lib/net-action';
 
 /**
  * Downloads the price-free handover voucher of a ticket (047). Fetched with the page's own session, so it also works in an
@@ -24,7 +25,7 @@ export function VoucherButton({ complaintId, tokenNo, quiet = false }: { complai
       const res = await fetch(`/api/complaints/${complaintId}/voucher?qty=${n}`, { cache: 'no-store' });
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { error?: string } | null;
-        return setError(body?.error ?? 'The voucher could not be made. Try again.');
+        return setError(body?.error ?? 'Unable to prepare the voucher. Please try again.');
       }
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement('a');
@@ -33,7 +34,7 @@ export function VoucherButton({ complaintId, tokenNo, quiet = false }: { complai
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch {
-      setError('No connection. Check the network and try again.');
+      setError(OFFLINE_ERROR);
     } finally {
       setBusy(false);
     }

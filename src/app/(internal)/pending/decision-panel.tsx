@@ -137,7 +137,7 @@ export function DecisionPanel(props: Props) {
 
       <div className="flex flex-wrap gap-2">
         <Button size="lg" className="max-sm:w-full" disabled={busy} onClick={approve}>
-          {editing ? 'Approve with my edits' : 'Approve & Publish'}
+          {editing ? 'Approve with my edits' : 'Approve and publish'}
         </Button>
         <Button variant="outline" size="lg" className="max-sm:w-full" disabled={busy} aria-pressed={editing} onClick={() => setEditing((v) => !v)}>
           <PencilLine aria-hidden /> {editing ? 'Discard my edits' : 'Edit before approving'}
@@ -155,7 +155,7 @@ export function DecisionPanel(props: Props) {
               setAskOpen(true);
             }}
           >
-            Send Back for Changes
+            Request changes
           </Button>
         ) : null}
         <Button
@@ -200,7 +200,7 @@ export function DecisionPanel(props: Props) {
           </div>
         }
       >
-        <Field label={asking === 'back' ? 'What needs changing?' : 'Why is it rejected? (optional)'} htmlFor="decision-note">
+        <Field label={asking === 'back' ? 'What needs changing?' : 'Reason (optional)'} htmlFor="decision-note">
           <Textarea id="decision-note" rows={3} maxLength={500} placeholder={asking === 'back' ? 'Check DP price' : undefined} value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
       </FloatingDialog>

@@ -999,7 +999,7 @@ async function main() {
       return !next.view_mrp && !next.view_dp && !next.create_orders && next.view_catalogue;
     })());
     const noDp = permissionStates('sales_staff', 'Sales & Marketing', { view_catalogue: true, view_mrp: true }, { ...defaultPermissions('manager'), view_dp: false });
-    check('switches: a manager without dealer price cannot switch it on for staff, but can switch on what they hold', noDp.view_dp.disabled && !noDp.view_mrp.disabled && noDp.view_dp.reason === 'You do not have this yourself');
+    check('switches: a manager without dealer price cannot switch it on for staff, but can switch on what they hold', noDp.view_dp.disabled && !noDp.view_mrp.disabled && noDp.view_dp.reason === 'Not included in your own permissions');
   }
 
   // IN1026 (warehouse manager, no prices) and VN1004 (sales manager, full flags) exactly as on the real roster

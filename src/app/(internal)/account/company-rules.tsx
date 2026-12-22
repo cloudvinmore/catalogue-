@@ -82,16 +82,16 @@ export async function CompanyRules() {
         icon={<Percent />}
         label="Discount limits"
         value={`Sales ${caps.salesMaxPct}% · Manager ${caps.managerMaxPct}%`}
-        note="The most each person can discount a line. A bigger one is refused when it is added. You have no limit."
+        note="Maximum discount per line for each role. The owner has no limit."
         size="md"
       >
         <DiscountCapsForm initial={{ sales_max_pct: caps.salesMaxPct, manager_max_pct: caps.managerMaxPct }} />
       </SettingsDialogRow>
       <SettingsDialogRow
         icon={<PackageOpen />}
-        label="Loose-piece surcharge"
+        label="Loose-piece charge"
         value={`${loosePct}%`}
-        note="Applied only to dealer-price loose pieces outside full cartons. Never applies to MRP customers or already-issued quotations/PIs."
+        note="Applies to loose pieces at dealer price. MRP and issued quotations are unaffected."
         size="sm"
         focusSelector="input"
       >
@@ -111,9 +111,9 @@ export async function CompanyRules() {
       </SettingsDialogRow>
       <SettingsDialogRow
         icon={<Timer />}
-        label="Return SLA"
+        label="Return time limit"
         value={`${slaHours} ${slaHours === 1 ? 'hour' : 'hours'}`}
-        note="If the warehouse has not confirmed a picked-up return in this time, the warehouse manager is alerted once."
+        note="The warehouse manager is notified if a return is not confirmed in time."
         size="sm"
         focusSelector="input"
       >

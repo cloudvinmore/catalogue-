@@ -68,7 +68,7 @@ export function DealerLogos({ firms, queue = false }: { firms: DealerBrandingFir
       {queue ? null : (
         <div className="flex flex-col gap-2">
           <div className="max-w-xl">
-            <SearchField name="dealer-search" label="Search by firm, Dealer ID or city" placeholder="Firm, Dealer ID or city…" value={q} onChange={setQ} />
+            <SearchField name="dealer-search" label="Search by firm, Partner ID or city" placeholder="Firm, Partner ID or city…" value={q} onChange={setQ} />
           </div>
           <Pills label="Logo" value={filter} options={FILTERS} counts={counts} onChange={setFilter} />
         </div>

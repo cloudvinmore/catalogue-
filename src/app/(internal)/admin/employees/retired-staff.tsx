@@ -13,6 +13,7 @@ import { OPS_DUTIES, PERMISSION_LABEL, type OpsDuty } from '@/lib/auth/permissio
 import { ROLE_LABEL, type UserRole } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { activateAsTeam } from './actions';
+import { OFFLINE_ERROR } from '@/lib/net-action';
 
 /** A switched-off roster account from before the lean core (028): a retired role, or the manager of a retired department. */
 export type RetiredPerson = {
@@ -37,7 +38,7 @@ export function RetiredStaff({ people }: { people: RetiredPerson[] }) {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-pretty text-muted">
-        Switched off when the old departments were retired. Activating one brings them back as Team, with the same staff ID, photo and ID card.
+        Inactive accounts from former departments. Activating restores the same Staff ID and ID card.
       </p>
       {notice ? <Alert tone={notice.tone}>{notice.text}</Alert> : null}
       {people.length ? (
@@ -76,14 +77,14 @@ export function RetiredStaff({ people }: { people: RetiredPerson[] }) {
                   setChoosing((prev) => ({ person: p, open: true, n: (prev?.n ?? 0) + 1 }));
                 }}
               >
-                <UserCheck aria-hidden /> Activate as Team
+                <UserCheck aria-hidden /> Activate for Operations
               </Button>
             </li>
           ))}
         </ul>
       ) : (
         <p className="rounded-panel border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-muted">
-          {people.length ? 'Nobody matches. Clear the search.' : 'Nobody is waiting here.'}
+          {people.length ? 'No results match. Clear the search.' : 'No retired accounts.'}
         </p>
       )}
 
@@ -137,7 +138,7 @@ function ActivateDialog({
     <FloatingDialog
       open={open}
       onClose={onClose}
-      title="Activate as Team"
+      title="Activate for Operations"
       note={[person.full_name, person.employee_code].filter(Boolean).join(', ')}
       size="md"
       busy={pending}
@@ -170,7 +171,7 @@ function ActivateDialog({
           start(async () => {
             const res = await activateAsTeam({ id: person.id, duties: driver ? [] : duties, password }).catch(() => ({
               ok: false as const,
-              error: 'No connection. Check the network and try again.',
+              error: OFFLINE_ERROR,
             }));
             if (!res.ok) return setError(res.error);
             onDone(res.data.warning);
@@ -179,7 +180,7 @@ function ActivateDialog({
         }}
       >
         <fieldset disabled={pending}>
-          <legend className="mb-2 text-[13px] font-semibold text-ink-2">What do they do?</legend>
+          <legend className="mb-2 text-[13px] font-semibold text-ink-2">Assigned duties</legend>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -217,8 +218,7 @@ function ActivateDialog({
           <ul className="flex flex-col gap-1.5 text-xs text-muted">
             {driver ? (
               <li>
-                No desk duty. In Warehouse &amp; Logistics they open on the pickup scanner and are listed first when dispatch picks a driver. In any other
-                department they have no pickup scanner.
+                No desk duties. Warehouse &amp; Logistics drivers have access to the pickup scanner.
               </li>
             ) : null}
             {duties.map((d) => (

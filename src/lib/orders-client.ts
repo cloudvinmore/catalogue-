@@ -7,7 +7,7 @@ export async function callApi<T = Record<string, unknown>>(url: string, method: 
   try {
     const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string } & T;
-    if (!res.ok || data.ok === false) return { ok: false, error: data.error ?? 'Could not do that. Try again.' };
+    if (!res.ok || data.ok === false) return { ok: false, error: data.error ?? 'Unable to complete the request. Please try again.' };
     return { ok: true, data };
   } catch {
     return { ok: false, error: OFFLINE_ERROR };

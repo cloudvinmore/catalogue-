@@ -38,16 +38,16 @@ export const metadata: Metadata = { title: 'Pending' };
 export const dynamic = 'force-dynamic';
 
 const TAB: Record<PendingTab, { label: string; heading: string; count: (c: PendingCounts) => number }> = {
-  approvals: { label: 'Product Approvals', heading: 'Product Approvals', count: (c) => c.productApprovals },
-  photos: { label: 'Needs Photos', heading: 'Waiting for Photos', count: (c) => c.productsNeedMedia + c.dealerLogos },
-  pricing: { label: 'To Price', heading: 'Products Awaiting Pricing', count: (c) => c.productsNeedPricing },
-  'staff-photo': { label: 'Staff Photos', heading: 'Staff Awaiting ID Photo', count: (c) => c.staffNeedPhoto },
-  'staff-verify': { label: 'Staff Requests', heading: 'New Staff to Verify', count: (c) => c.staffToVerify },
-  details: { label: 'Needs details', heading: 'Live products missing details', count: (c) => c.productsNeedDetails },
-  waiting: { label: 'Waiting on Graphics', heading: 'Waiting on Graphics', count: (c) => c.waitingOnGraphics },
-  mine: { label: 'My Submissions', heading: 'My Submissions', count: (c) => c.mySubmissions },
-  dealers: { label: 'Dealers', heading: 'Dealer Requests', count: (c) => c.dealerApprovals + c.dealerStaff + c.dealerSeats },
-  complaints: { label: 'Complaints', heading: 'Dealer Complaints', count: (c) => c.complaints },
+  approvals: { label: 'Product approvals', heading: 'Product approvals', count: (c) => c.productApprovals },
+  photos: { label: 'Photos required', heading: 'Photos required', count: (c) => c.productsNeedMedia + c.dealerLogos },
+  pricing: { label: 'Pricing required', heading: 'Pricing required', count: (c) => c.productsNeedPricing },
+  'staff-photo': { label: 'ID photos required', heading: 'ID photos required', count: (c) => c.staffNeedPhoto },
+  'staff-verify': { label: 'Staff requests', heading: 'Staff requests', count: (c) => c.staffToVerify },
+  details: { label: 'Needs details', heading: 'Published products missing details', count: (c) => c.productsNeedDetails },
+  waiting: { label: 'With Graphics team', heading: 'With Graphics team', count: (c) => c.waitingOnGraphics },
+  mine: { label: 'My submissions', heading: 'My submissions', count: (c) => c.mySubmissions },
+  dealers: { label: 'Dealers', heading: 'Dealer requests', count: (c) => c.dealerApprovals + c.dealerStaff + c.dealerSeats },
+  complaints: { label: 'Complaints', heading: 'Dealer complaints', count: (c) => c.complaints },
 };
 
 /**
@@ -111,13 +111,13 @@ async function productList(filter: (p: MediaListItem) => boolean, pendingOnly = 
 async function Queue({ tab, profile }: { tab: PendingTab; profile: SessionProfile }) {
   if (tab === 'approvals') {
     const { rows, urls } = await listApprovals();
-    return rows.length ? <ApprovalQueue rows={rows} urls={urls} /> : <Done title="No product is waiting for approval">Products and price changes sent for approval appear here.</Done>;
+    return rows.length ? <ApprovalQueue rows={rows} urls={urls} /> : <Done title="No products awaiting approval">Products and price changes sent for approval appear here.</Done>;
   }
 
   if (tab === 'photos') {
     const [{ products, urls }, firms] = await Promise.all([productList(awaitsPhotos), listDealerBranding()]);
     const logos = await withLogoUrls((firms ?? []).filter(needsLogo));
-    if (!products.length && !logos.length) return <Done title="Nothing is waiting for photos" />;
+    if (!products.length && !logos.length) return <Done title="No photos required" />;
     return (
       <div className="flex flex-col gap-5">
         {logos.length ? (
@@ -167,7 +167,7 @@ async function Queue({ tab, profile }: { tab: PendingTab; profile: SessionProfil
         <p className="text-sm text-muted">
           {canAccess(profile, 'manage_products')
             ? 'Already in the catalogue. Open one to add its colour photos, MOQ, packing or availability.'
-            : 'Already in the catalogue. Open one to add colour photos, or to send MOQ, packing and availability for Manager approval.'}
+            : 'Already in the catalogue. Open one to add colour photos, or to send MOQ, packing and availability for approval.'}
         </p>
         <PendingInbox key={tab} kind="products" products={products.map((p) => ({ ...p, missing: missing.get(p.id) }))} urls={urls} />
       </div>
@@ -193,7 +193,7 @@ async function Queue({ tab, profile }: { tab: PendingTab; profile: SessionProfil
     ]);
     const teamMissing = (teamRes.data ?? []) as { id: string; employee_code: string | null; full_name: string; designation: string | null; role: UserRole }[];
     if (!products.length && !teamMissing.length) {
-      return <Done title="Nothing is waiting on Graphics">Products and team ID photo requests waiting on Graphics appear here.</Done>;
+      return <Done title="Nothing with the Graphics team">Products and ID photo requests with the Graphics team appear here.</Done>;
     }
     return (
       <div className="flex flex-col gap-5">
@@ -238,7 +238,7 @@ async function Queue({ tab, profile }: { tab: PendingTab; profile: SessionProfil
 
   if (tab === 'pricing') {
     const { products, urls } = await productList((p) => p.publish_status === 'PENDING_PRICING');
-    return products.length ? <PendingInbox key={tab} kind="products" products={products} urls={urls} /> : <Done title="No product is waiting for a price" />;
+    return products.length ? <PendingInbox key={tab} kind="products" products={products} urls={urls} /> : <Done title="No pricing required" />;
   }
 
   if (tab === 'staff-photo') {
@@ -246,7 +246,7 @@ async function Queue({ tab, profile }: { tab: PendingTab; profile: SessionProfil
     const { data, error } = await supabase.rpc('list_staff_for_media');
     if (error) throw new Error('The staff list could not be loaded.');
     const staff = ((data ?? []) as Omit<MediaStaff, 'avatarUrl'>[]).filter((p) => p.is_active && !p.avatar_path).map((p) => ({ ...p, avatarUrl: null }));
-    return staff.length ? <PendingInbox key={tab} kind="staff-photo" staff={staff} /> : <Done title="Everyone has an ID photo" />;
+    return staff.length ? <PendingInbox key={tab} kind="staff-photo" staff={staff} /> : <Done title="All ID photos complete" />;
   }
 
   if (tab === 'staff-verify') {
@@ -338,7 +338,7 @@ async function Mine({ profile }: { profile: SessionProfile }) {
           </Link>
         ) : null}
       </div>
-      {nothing ? <Done title="Nothing sent yet">What you send for approval is listed here with where it stands.</Done> : null}
+      {nothing ? <Done title="No submissions yet">What you send for approval is listed here with where it stands.</Done> : null}
       <MySubmissions products={products} urls={urls} updates={updates} names={new Map(all.map((p) => [p.id, p]))} />
       {requests?.length ? <PendingInbox key="mine" kind="mine" requests={requests as SentStaffRequest[]} /> : null}
     </div>

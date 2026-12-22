@@ -7,6 +7,7 @@ import { Switch } from '@/components/ui/switch';
 import { AVAILABILITY_OPTIONS, OUT_OF_STOCK, isOutOfStock } from '@/lib/specs';
 import { cn } from '@/lib/utils';
 import { setProductStockState } from './actions';
+import { OFFLINE_ERROR } from '@/lib/net-action';
 
 export type StockVariantItem = {
   id: string;
@@ -100,7 +101,7 @@ export function StockVariantDialog({
         id: productId,
         availability: nextAvailability,
         outOfStockVariantIds: nextOosList,
-      }).catch(() => ({ ok: false as const, error: 'No connection. Check the network and try again.' }));
+      }).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
       if (!res.ok) {
         setError(res.error);
         return;

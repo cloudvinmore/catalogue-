@@ -19,7 +19,7 @@ export default async function ComplaintsPage({ searchParams }: { searchParams: P
   const stage = filter.key === 'all' ? null : filter;
   const rows = await listComplaintQueue('all');
   // A failed read must not look like "nothing registered".
-  if (!rows) throw new Error('The complaints could not be loaded.');
+  if (!rows) throw new Error('Unable to load the complaints.');
   const shown = rows.filter((r) => matchesFilter(filter, r.status));
   const tickets = await queueTickets(shown, profile.full_name);
 
@@ -28,7 +28,7 @@ export default async function ComplaintsPage({ searchParams }: { searchParams: P
       <header className="reveal flex items-center justify-between gap-3">
         <h1 className="page-title min-w-0">Complaints</h1>
         <Link href="/complaints/new" aria-label="Register a complaint for a dealer" className={cn(buttonVariants(), 'shrink-0')}>
-          <Plus aria-hidden /> Register
+          <Plus aria-hidden /> Register complaint
         </Link>
       </header>
 
@@ -57,8 +57,8 @@ export default async function ComplaintsPage({ searchParams }: { searchParams: P
       <ComplaintList
         key={filter.key}
         tickets={tickets}
-        emptyTitle={rows.length && stage ? `Nothing under ${stage.label}` : 'No complaints yet'}
-        emptyText={rows.length && stage ? 'Tap the highlighted tile to see every complaint.' : 'Complaints your dealers register show up here.'}
+        emptyTitle={rows.length && stage ? `No complaints at ${stage.label}` : 'No complaints'}
+        emptyText={rows.length && stage ? 'Select the highlighted stage to view all complaints.' : 'Complaints registered by your dealers appear here.'}
       />
     </div>
   );

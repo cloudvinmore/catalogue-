@@ -2,7 +2,7 @@
 import { parseDeviceInfo, sanitizeDeviceHint } from '@/lib/device-info';
 
 /**
- * Clean human-readable device summary ("Android Phone · Chrome", "iPhone (iOS) · Installed App (PWA)").
+ * Clean human-readable device summary ("Android Phone · Chrome", "iPhone (iOS) · Installed app").
  * Prefers a sanitized client-captured hint (which distinguishes iPadOS desktop-mode UAs, PWA standalone mode, and models),
  * otherwise parses the raw User-Agent header. Display only: proves nothing about identity.
  */
@@ -24,11 +24,11 @@ export function shortDay(iso: string, now: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: IST }).format(d);
 }
 
-/** "Android Phone · Chrome · bound 3 Dec · seen today". */
+/** "Android Phone · Chrome · registered 3 Dec · last used today". */
 export function deviceSummary(d: { ua_summary: string | null; bound_at: string; last_seen_at: string | null }, now: Date = new Date()): string {
   const info = parseDeviceInfo(d.ua_summary);
   const headline = info.model ? `${info.label} · ${info.model}` : info.label;
-  return [headline, `bound ${shortDay(d.bound_at, now)}`, d.last_seen_at ? `seen ${shortDay(d.last_seen_at, now)}` : null]
+  return [headline, `registered ${shortDay(d.bound_at, now)}`, d.last_seen_at ? `last used ${shortDay(d.last_seen_at, now)}` : null]
     .filter(Boolean)
     .join(' · ');
 }

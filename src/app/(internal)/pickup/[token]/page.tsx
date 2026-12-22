@@ -29,8 +29,8 @@ export default async function PickupTokenPage({ params }: { params: Promise<{ to
       {!info ? (
         <Card>
           <CardContent className="flex flex-col gap-3 pt-5">
-            <p className="text-sm font-semibold">This pickup code is not valid.</p>
-            <p className="text-sm text-muted">Ask the dealer to open the complaint and show the pickup QR again.</p>
+            <p className="text-sm font-semibold">Pickup code not recognised.</p>
+            <p className="text-sm text-muted">Ask the dealer to reopen the pickup QR from the complaint.</p>
           </CardContent>
         </Card>
       ) : (
@@ -48,7 +48,7 @@ export default async function PickupTokenPage({ params }: { params: Promise<{ to
               <dd>{DECISION_LABEL[info.decision]}</dd>
             </dl>
             {/* always rendered: confirming re-renders this page, which must not replace the "Pickup confirmed" screen */}
-            <ConfirmPickup token={token} open={ready} closedNote={info.picked_up_at ? 'This pickup was already confirmed. A code works once.' : 'This code is not active.'} />
+            <ConfirmPickup token={token} open={ready} closedNote={info.picked_up_at ? 'This pickup has already been confirmed.' : 'This code is not active.'} />
           </CardContent>
         </Card>
       )}

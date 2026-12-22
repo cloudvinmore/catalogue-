@@ -51,7 +51,7 @@ export function AssignForm({ complaintId, drivers, driverName, vehicleNo }: { co
     e.preventDefault();
     setError(null);
     setSaved(false);
-    if (!driverId && !name.trim()) return setError('Pick a driver or type their name.');
+    if (!driverId && !name.trim()) return setError('Select a driver or enter a name.');
     if (!vehicle.trim()) return setError('Enter the vehicle number.');
     start(async () => {
       const r = await runSafeAction(() => assignPickup({ complaintId, driverId: driverId || null, driverName: name, vehicleNo: vehicle }));
@@ -68,7 +68,7 @@ export function AssignForm({ complaintId, drivers, driverName, vehicleNo }: { co
       </h2>
       <Field label="Driver">
         <Select value={driverId} onChange={(e) => setDriverId(e.target.value)} disabled={pending} name="driver">
-          <option value="">Someone not on this list</option>
+          <option value="">Other driver</option>
           {groups.map((g) => (
             <optgroup key={g.label} label={g.label}>
               {g.people.map((d) => (
@@ -121,15 +121,15 @@ export function CompleteForm({ id }: { id: string }) {
   return (
     <form onSubmit={save} aria-labelledby="task-finish" className={card}>
       <h2 id="task-finish" className={heading}>
-        Finish this job
+        Complete task
       </h2>
-      <Field label="Note" hint="Optional. What was done.">
+      <Field label="Note" hint="Optional. Work completed.">
         <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={500} disabled={pending} className="rounded-field py-3" />
       </Field>
       <Err text={error} />
       <div>
         <Button type="submit" size="lg" disabled={pending}>
-          {pending ? 'Saving…' : 'Mark as done'}
+          {pending ? 'Saving…' : 'Mark complete'}
         </Button>
       </div>
     </form>

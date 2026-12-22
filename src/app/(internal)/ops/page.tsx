@@ -14,14 +14,14 @@ import { listOpsTasks } from '@/lib/ops/tasks';
 import { isOverdue, type PendingReturn } from '@/lib/ops/triage';
 import { OpsShowcase } from './ops-showcase';
 
-export const metadata: Metadata = { title: 'Team' };
+export const metadata: Metadata = { title: 'Operations' };
 
 function greeting(): string {
   const hour = Number(new Intl.DateTimeFormat('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date())) % 24;
   return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 }
 
-/** Home of the INDFURN Team app: the pickup scanner for whoever handles return pickups, then one row per queue the person works from. No price or customer read. */
+/** Home of the Indfurn Team app: the pickup scanner for whoever handles return pickups, then one row per queue the person works from. No price or customer read. */
 export default async function OpsHomePage({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {
   const [profile, { denied }] = await Promise.all([requireRole(['super_admin', 'ops_staff']), searchParams]);
   const queues = queuesFor(profile);
@@ -73,7 +73,7 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
           <h1 className="font-display text-2xl leading-tight font-medium tracking-[-0.01em] text-balance text-ink sm:text-[28px]">
             {greeting()}, {profile.full_name.split(/\s+/)[0]}
           </h1>
-          <p className="text-xs text-muted">{profile.designation ?? (opsFunctions(profile.role, profile.department, profile.permissions)[0] === 'Driver' ? 'Driver' : 'INDFURN Team')}</p>
+          <p className="text-xs text-muted">{profile.designation ?? (opsFunctions(profile.role, profile.department, profile.permissions)[0] === 'Driver' ? 'Driver' : 'Operations')}</p>
         </div>
       </div>
 
@@ -82,8 +82,8 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
           <div className="flex min-w-0 flex-1 items-start gap-2.5">
             <ShieldAlert className="mt-0.5 size-[18px] shrink-0 text-gold-ink" aria-hidden />
             <div className="min-w-0 text-sm">
-              <p className="font-semibold text-ink">That page is not part of your account</p>
-              <p className="mt-0.5 text-[13px] text-ink-2">Ask the owner if you need it.</p>
+              <p className="font-semibold text-ink">This page is not available to your account</p>
+              <p className="mt-0.5 text-[13px] text-ink-2">Contact the owner if you require access.</p>
             </div>
           </div>
           <Link href="/ops" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'self-start sm:self-auto' })}>
@@ -93,18 +93,18 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
       ) : null}
 
       {urgent > 0 && urgentTarget ? (
-        <section aria-label="Urgent jobs" className="flex flex-col gap-3 rounded-card border border-danger/30 bg-danger/8 p-4 sm:flex-row sm:items-center">
+        <section aria-label="Urgent tasks" className="flex flex-col gap-3 rounded-card border border-danger/30 bg-danger/8 p-4 sm:flex-row sm:items-center">
           <div className="flex min-w-0 flex-1 items-start gap-3">
             <AlertTriangle className="mt-0.5 size-5 shrink-0 text-danger" aria-hidden />
             <div className="min-w-0">
               <p className="text-[15px] font-semibold text-ink">
-                {urgent} urgent {urgent === 1 ? 'job' : 'jobs'}
+                {urgent} urgent {urgent === 1 ? 'task' : 'tasks'}
               </p>
-              <p className="text-[13px] text-ink-2">High priority or past due</p>
+              <p className="text-[13px] text-ink-2">High priority or overdue</p>
             </div>
           </div>
           <Link href={`/ops/jobs?duty=${urgentTarget.slug}&range=all`} className={buttonVariants({ variant: 'outline', className: 'self-start sm:self-auto' })}>
-            Open jobs
+            Open tasks
           </Link>
         </section>
       ) : null}
@@ -129,15 +129,15 @@ export default async function OpsHomePage({ searchParams }: { searchParams: Prom
       ) : null}
 
       {!queues.length ? (
-        <EmptyState as="section" icon={<ClipboardCheck />} title="No jobs for your account">
-          If you should be receiving jobs here, ask the owner.
+        <EmptyState as="section" icon={<ClipboardCheck />} title="No tasks assigned">
+          Contact the owner if you expect tasks here.
         </EmptyState>
       ) : null}
 
       {noDuty ? null : (
         <section aria-labelledby="ops-queues" className="flex flex-col gap-3">
           <h2 id="ops-queues" className="text-sm font-semibold text-ink">
-            Your queues
+            Your tasks
           </h2>
           <ul className="divide-y divide-line/80 overflow-hidden rounded-panel border border-line bg-surface shadow-sm">
             {duties.map((queue) => (

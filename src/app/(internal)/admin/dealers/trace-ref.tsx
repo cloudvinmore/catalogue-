@@ -8,6 +8,7 @@ import { Alert } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/form';
 import type { TracedAccount } from '@/lib/dealer/shared';
 import { traceRefCode } from './actions';
+import { OFFLINE_ERROR } from '@/lib/net-action';
 
 /**
  * Reads the "Ref · XXXXXX-YYYY" off a photo of a screen back to the login it was shown to and the product. The owner's search covers
@@ -21,13 +22,13 @@ export function TraceRefCode({ owner = false, open: controlled, onClose }: { own
     <>
       {controlled === undefined ? (
         <Button variant="outline" onClick={() => setOwn(true)}>
-          <SearchCheck aria-hidden /> Trace ref code
+          <SearchCheck aria-hidden /> Trace reference code
         </Button>
       ) : null}
       <Sheet
         open={open}
         onClose={close}
-        title="Trace ref code"
+        title="Trace reference code"
         note={
           owner
             ? 'The code after “Ref” in a photo of a staff or dealer screen (Ref · XXXXXX-YYYY, or just XXXXXX). The first 6 characters name the login, the last 4 the product.'
@@ -61,13 +62,13 @@ function TraceForm({ owner }: { owner: boolean }) {
           setError(null);
           setFound(null);
           start(async () => {
-            const res = await traceRefCode(code).catch(() => ({ ok: false as const, error: 'No connection. Check the network and try again.' }));
+            const res = await traceRefCode(code).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
             if (res.ok) setFound(res.data);
             else setError(res.error);
           });
         }}
       >
-        <Field label="Ref code">
+        <Field label="Reference code">
           <Input name="ref" value={code} onChange={(e) => setCode(e.target.value)} required maxLength={24} placeholder="8K4M2P-7QXA" autoComplete="off" autoCapitalize="characters" spellCheck={false} className="uppercase" />
         </Field>
         <Button type="submit" disabled={busy}>
@@ -77,7 +78,7 @@ function TraceForm({ owner }: { owner: boolean }) {
 
       <div aria-live="polite" className="flex flex-col gap-3">
         {error ? <Alert tone="error">{error}</Alert> : null}
-        {found && found.length === 0 ? <Alert tone="error">{owner ? 'No staff or dealer login has that code.' : 'No matching dealer code found.'}</Alert> : null}
+        {found && found.length === 0 ? <Alert tone="error">{owner ? 'No matching login found.' : 'No matching login found.'}</Alert> : null}
         {found?.map((a) => (
           <div key={`${a.kind}:${a.code}`} className="flex flex-col gap-4 rounded-card border border-line p-4 text-sm">
             <p className="micro text-muted">{a.kind === 'staff' ? 'Staff login' : 'Dealer login'}</p>
@@ -117,7 +118,7 @@ function TraceForm({ owner }: { owner: boolean }) {
                     ['Status', a.status],
                   ] as const)
                 : ([
-                    ['Dealer ID', a.code],
+                    ['Partner ID', a.code],
                     ['Name', a.name],
                     ['Firm', a.firm],
                     ['Mobile', a.mobile],

@@ -26,7 +26,7 @@ export async function loadCardScansAction(
   }
 
   const parsed = querySchema.safeParse(input ?? {});
-  if (!parsed.success) return { ok: false, error: 'Invalid scan query.' };
+  if (!parsed.success) return { ok: false, error: 'Unable to process this request. Please try again.' };
 
   const [{ scans, error }, summary] = await Promise.all([
     listCardScans({ limit: parsed.data.limit, onlyRevoked: parsed.data.onlyRevoked }),

@@ -10,6 +10,7 @@ import { dealerComplaintsOpen } from '@/lib/dealer/features';
 import { rateLimit } from '@/lib/rate-limit';
 import { createClient } from '@/lib/supabase/server';
 import type { ActionResult } from '@/lib/utils';
+import { dbMessage } from '@/lib/db-messages';
 
 const PATH = (ext: string) => new RegExp(`^complaints/[0-9a-f-]{36}/[0-9a-f-]{36}\\.${ext}$`);
 
@@ -45,9 +46,7 @@ export async function submitComplaint(input: z.input<typeof Complaint>): Promise
     p_photos: v.photos,
   });
   if (error) {
-    if (['42501', '22023'].includes(error.code ?? '')) return { ok: false, error: `${error.message}.` };
-    console.error('[dealer complaint]', error.message);
-    return { ok: false, error: 'Unable to register the complaint. Please try again.' };
+    return { ok: false, error: dbMessage(error, 'Unable to register the complaint. Please try again.', 'dealer complaint') };
   }
   revalidatePath('/dealer/complaints');
   const r = data as { id: string; token_no: string };

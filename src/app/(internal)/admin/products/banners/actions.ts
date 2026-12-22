@@ -23,6 +23,7 @@ import {
 } from '@/lib/catalogue-shared';
 import { heroFocusSchema, heroSlideSchema } from '@/lib/validation/hero';
 import type { ActionResult } from '@/lib/utils';
+import { dbMessage } from '@/lib/db-messages';
 
 /*
  * Home hero banners: up to 6 optional slides per catalogue view + auto-slide delay (`delayMs`),
@@ -72,7 +73,7 @@ export async function saveHeroBanner(view: unknown, slide: unknown): Promise<Act
   const auth = await authorizePermission(MEDIA_ACCESS);
   if (!auth.ok) return auth;
   const v = viewSchema.safeParse(view);
-  if (!v.success) return { ok: false, error: 'Unknown banner.' };
+  if (!v.success) return { ok: false, error: 'This banner could not be found. Refresh the page and try again.' };
   const parsed = heroSlideSchema.safeParse(slide);
   if (!parsed.success || !validPathFor(v.data, parsed.data.path) || (parsed.data.kind === 'video' && !validPathFor(v.data, parsed.data.posterPath))) {
     return { ok: false, error: 'That file is not valid. Use a photo or video between 100 and 12000 px, not thinner than 1:4 or wider than 6:1.' };
@@ -93,7 +94,7 @@ export async function saveHeroBanner(view: unknown, slide: unknown): Promise<Act
   const { error } = await writeBanners(supabase, next);
   if (error) {
     await removeSlideFiles(supabase, [meta]); // avoid orphaned upload on DB failure
-    return { ok: false, error: error.message };
+    return { ok: false, error: dbMessage(error) };
   }
 
   revalidatePath('/admin/products/banners');
@@ -110,12 +111,12 @@ export async function replaceHeroBannerSlide(view: unknown, oldPath: unknown, sl
   const auth = await authorizePermission(MEDIA_ACCESS);
   if (!auth.ok) return auth;
   const v = viewSchema.safeParse(view);
-  if (!v.success) return { ok: false, error: 'Unknown banner.' };
+  if (!v.success) return { ok: false, error: 'This banner could not be found. Refresh the page and try again.' };
   const parsed = heroSlideSchema.safeParse(slide);
   const supabase = await createClient();
   if (!parsed.success || parsed.data.kind === 'video' || !validPathFor(v.data, parsed.data.path) || !validPathFor(v.data, oldPath) || parsed.data.path === oldPath) {
     if (parsed.success && validPathFor(v.data, parsed.data.path) && parsed.data.kind !== 'video') await removeSlideFiles(supabase, [parsed.data]);
-    return { ok: false, error: 'That photo is not valid. Try again.' };
+    return { ok: false, error: 'That photo is not valid. Please choose another.' };
   }
   const meta: HeroSlideMeta = { ...parsed.data, fx: 50, fy: 50 };
 
@@ -130,7 +131,7 @@ export async function replaceHeroBannerSlide(view: unknown, oldPath: unknown, sl
   const { error } = await writeBanners(supabase, { ...banners, [v.data]: slides });
   if (error) {
     await removeSlideFiles(supabase, [meta]);
-    return { ok: false, error: error.message };
+    return { ok: false, error: dbMessage(error) };
   }
 
   await removeSlideFiles(supabase, [old]);
@@ -144,9 +145,9 @@ export async function reorderHeroBanners(view: unknown, orderedPaths: unknown): 
   const auth = await authorizePermission(MEDIA_ACCESS);
   if (!auth.ok) return auth;
   const v = viewSchema.safeParse(view);
-  if (!v.success) return { ok: false, error: 'Unknown banner.' };
+  if (!v.success) return { ok: false, error: 'This banner could not be found. Refresh the page and try again.' };
   const list = z.array(z.string()).max(MAX_HERO_SLIDES).safeParse(orderedPaths);
-  if (!list.success) return { ok: false, error: 'Invalid slide order.' };
+  if (!list.success) return { ok: false, error: 'Unable to process this request. Please try again.' };
 
   const supabase = await createClient();
   const banners = await currentBanners(supabase);
@@ -161,7 +162,7 @@ export async function reorderHeroBanners(view: unknown, orderedPaths: unknown): 
   if (unique.length !== current.length) return { ok: false, error: 'All existing slides must be included.' };
 
   const { error } = await writeBanners(supabase, { ...banners, [v.data]: unique });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
 
   revalidatePath('/admin/products/banners');
   revalidatePath('/');
@@ -173,15 +174,15 @@ export async function removeHeroBannerSlide(view: unknown, path: unknown): Promi
   const auth = await authorizePermission(MEDIA_ACCESS);
   if (!auth.ok) return auth;
   const v = viewSchema.safeParse(view);
-  if (!v.success) return { ok: false, error: 'Unknown banner.' };
-  if (!validPathFor(v.data, path)) return { ok: false, error: 'Invalid slide path.' };
+  if (!v.success) return { ok: false, error: 'This banner could not be found. Refresh the page and try again.' };
+  if (!validPathFor(v.data, path)) return { ok: false, error: 'Unable to process this request. Please try again.' };
 
   const supabase = await createClient();
   const banners = await currentBanners(supabase);
   const removed = banners[v.data].filter((s) => s.path === path);
   const remaining = banners[v.data].filter((s) => s.path !== path);
   const { error } = await writeBanners(supabase, { ...banners, [v.data]: remaining });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
 
   await removeSlideFiles(supabase, removed.length ? removed : [{ path }]);
   revalidatePath('/admin/products/banners');
@@ -194,13 +195,13 @@ export async function removeHeroBanner(view: unknown): Promise<ActionResult> {
   const auth = await authorizePermission(MEDIA_ACCESS);
   if (!auth.ok) return auth;
   const v = viewSchema.safeParse(view);
-  if (!v.success) return { ok: false, error: 'Unknown banner.' };
+  if (!v.success) return { ok: false, error: 'This banner could not be found. Refresh the page and try again.' };
 
   const supabase = await createClient();
   const banners = await currentBanners(supabase);
   const previous = banners[v.data];
   const { error } = await writeBanners(supabase, { ...banners, [v.data]: [] });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
 
   if (previous.length > 0) await removeSlideFiles(supabase, previous);
   revalidatePath('/admin/products/banners');
@@ -214,14 +215,14 @@ export async function setBannerFocus(view: unknown, path: unknown, fx: unknown, 
   if (!auth.ok) return auth;
   const v = viewSchema.safeParse(view);
   const parsed = heroFocusSchema.safeParse({ path, fx, fy });
-  if (!v.success || !parsed.success || !validPathFor(v.data, parsed.data.path)) return { ok: false, error: 'Invalid focal point.' };
+  if (!v.success || !parsed.success || !validPathFor(v.data, parsed.data.path)) return { ok: false, error: 'Unable to process this request. Please try again.' };
 
   const supabase = await createClient();
   const banners = await currentBanners(supabase);
   if (!banners[v.data].some((s) => s.path === parsed.data.path)) return { ok: false, error: 'That slide is no longer there.' };
   const slides = banners[v.data].map((s) => (s.path === parsed.data.path ? { ...s, fx: parsed.data.fx, fy: parsed.data.fy } : s));
   const { error } = await writeBanners(supabase, { ...banners, [v.data]: slides });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
 
   revalidatePath('/admin/products/banners');
   revalidatePath('/');
@@ -238,7 +239,7 @@ export async function saveBannerDelay(delayMs: unknown): Promise<ActionResult> {
   const supabase = await createClient();
   const banners = await currentBanners(supabase);
   const { error } = await writeBanners(supabase, { ...banners, delayMs: parsed.data });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
 
   revalidatePath('/admin/products/banners');
   revalidatePath('/');

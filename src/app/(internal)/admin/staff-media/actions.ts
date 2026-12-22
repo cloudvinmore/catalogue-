@@ -8,6 +8,7 @@ import { STAFF_AVATAR_BUCKET } from '@/lib/staff-card';
 import { createClient } from '@/lib/supabase/server';
 import { staffMediaSchema } from '@/lib/validation/employee';
 import type { ActionResult } from '@/lib/utils';
+import { dbMessage } from '@/lib/db-messages';
 
 /**
  * Photo and card details for one non-owner person, with the caller's own session: update_staff_media_profile (016) is the
@@ -17,7 +18,7 @@ export async function saveStaffMedia(input: unknown): Promise<ActionResult> {
   const auth = await authorizeStaffPhotos();
   if (!auth.ok) return auth;
   const parsed = staffMediaSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the form.' };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Review the highlighted fields.' };
   const s = parsed.data;
   if (s.avatar_path && !s.avatar_path.startsWith(`${s.id}/`)) return { ok: false, error: 'That photo is not valid.' };
 
@@ -38,7 +39,7 @@ export async function saveStaffMedia(input: unknown): Promise<ActionResult> {
       const current = (list as { id: string; avatar_path: string | null }[] | null)?.find((r) => r.id === s.id);
       if (current && current.avatar_path !== s.avatar_path) await removeMedia(supabase, STAFF_AVATAR_BUCKET, [s.avatar_path]);
     }
-    return { ok: false, error: error.code === '22023' ? error.message : 'Those details were not saved.' };
+    return { ok: false, error: dbMessage(error, 'Unable to save these details. Please try again.', 'staff media') };
   }
   const old = previous as string | null;
   if (old && old !== s.avatar_path) await removeMedia(supabase, STAFF_AVATAR_BUCKET, [old]);
@@ -78,14 +79,13 @@ export async function saveDealerBranding(input: z.input<typeof Branding>): Promi
     p_address: b.address,
   });
   if (error) {
-    console.error('[dealer logos] save', error.message);
     // The browser uploads before saving: a refused save must not leave a new file behind. The current logo stays.
     if (b.logoPath) {
       const { data: list } = await supabase.rpc('marketing_list_dealer_firms');
       const current = (list as { id: string; logo_path: string | null }[] | null)?.find((f) => f.id === b.orgId);
       if (current && current.logo_path !== b.logoPath) await removeMedia(supabase, STAFF_AVATAR_BUCKET, [b.logoPath]);
     }
-    return { ok: false, error: error.code === '22023' ? `${error.message}.` : 'Those details were not saved.' };
+    return { ok: false, error: dbMessage(error, 'Unable to save these details. Please try again.', 'dealer logos') };
   }
   const old = previous as string | null;
   if (old && old !== b.logoPath) await removeMedia(supabase, STAFF_AVATAR_BUCKET, [old]);

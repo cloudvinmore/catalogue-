@@ -152,7 +152,7 @@ function Editor({
     try {
       await printIdCards([cardOf(person)], `indfurn-id-card-${person.employee_code}.pdf`);
     } catch {
-      setError('The card PDF was not made. Try again.');
+      setError('Unable to create the card PDF. Please try again.');
     } finally {
       setPrinting(false);
     }

@@ -45,7 +45,7 @@ export function SettingsForm({ initial, section }: { initial: SettingsInput; sec
           (errors) => {
             const nested = [errors.company_profile, errors.company_bank_details].flatMap((g) => (g ? Object.values(g) : [])).map((x) => (x && typeof x === 'object' && 'message' in x ? String(x.message ?? '') : ''));
             const first = [...nested, errors.quotation_disclaimer?.message, errors.pi_terms?.message].find((t) => t);
-            setMsg({ ok: false, text: first ?? 'Check the form.' });
+            setMsg({ ok: false, text: first ?? 'Review the highlighted fields.' });
           },
         )}
       >

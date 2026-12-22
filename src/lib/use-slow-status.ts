@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 /** After this long a busy action says so: expo Wi-Fi is slow, and a frozen label reads as broken. */
 export const SLOW_AFTER_MS = 3000;
 
-export const SLOW_NOTE = 'Taking longer than usual on this network… still working';
+export const SLOW_NOTE = 'Still working. This is taking longer than usual.';
 
 /** True once `busy` has stayed true for `after` ms; resets the moment it ends. */
 export function useSlowStatus(busy: boolean, after = SLOW_AFTER_MS): boolean {
@@ -22,13 +22,13 @@ export function useSlowStatus(busy: boolean, after = SLOW_AFTER_MS): boolean {
 }
 
 /**
- * The text a busy button or status line shows: the exact step ("Checking GST filing history…"), and after 3 s the
+ * The text a busy button or status line shows: the exact step ("Verifying GST…"), and after 3 s the
  * reassurance that it is still going. Pass `idle` for the resting label.
  */
 export function useBusyLabel(busy: boolean, step: string, idle: string): string {
   const slow = useSlowStatus(busy);
   if (!busy) return idle;
-  return slow ? `${step.replace(/…$/, '')}: ${SLOW_NOTE.toLowerCase()}` : step;
+  return slow ? `${step.replace(/…$/, '')}. ${SLOW_NOTE}` : step;
 }
 
 /** Phase text for multi-file uploads: "Preparing photo 2 of 4…", "Uploading (62%)…", "Saving…". */

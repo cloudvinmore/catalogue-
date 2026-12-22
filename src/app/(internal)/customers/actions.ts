@@ -21,6 +21,7 @@ import type { BrandView } from '@/lib/catalogue-shared';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { safeNextPath, type ActionResult } from '@/lib/utils';
+import { dbMessage } from '@/lib/db-messages';
 
 const uuid = z.string().uuid();
 const CLOSE_FAILED = 'Unable to close the visit. Please try again.';
@@ -410,7 +411,7 @@ export async function handOverVisit(toProfileId: string): Promise<ActionResult> 
   if (!active) return { ok: false, error: 'There is no active visit to hand over.' };
   const supabase = await createClient();
   const { error } = await supabase.rpc('handover_customer_visit', { p_visit: active.visitId, p_to: toProfileId });
-  if (error) return { ok: false, error: error.code === 'P0001' ? error.message : 'Unable to hand over the visit. Please try again.' };
+  if (error) return { ok: false, error: dbMessage(error, 'Unable to hand over the visit. Please try again.', 'hand over visit') };
   await deactivateVisit();
   revalidatePath('/', 'layout');
   return { ok: true };
@@ -429,7 +430,7 @@ export async function resumeHandedVisit(visitId: string): Promise<ActionResult> 
   if (!owner) return { ok: false, error: 'Customer not found.' };
   // Claims it for this device (037): refused once it was closed, ran out, or is already open on another of theirs.
   const { error } = await supabase.rpc('resume_handed_visit', { p_visit: visit.id });
-  if (error) return { ok: false, error: visitLockMessage(error) ?? (error.code === 'P0001' ? `${error.message}.` : 'Unable to continue the visit. Please try again.') };
+  if (error) return { ok: false, error: visitLockMessage(error) ?? dbMessage(error, 'Unable to continue the visit. Please try again.', 'resume visit') };
   await activateVisit(visit.customer_id, visit.id, (visit.brand_presented as BrandView | null) ?? 'BOTH', owner.segment as Segment);
   revalidatePath('/', 'layout');
   return { ok: true };

@@ -30,8 +30,8 @@ export type PermissionSet = Record<Permission, boolean>;
 /** Sentence-case labels and one-line notes for the /team and /admin/employees permission pickers. */
 export const PERMISSION_LABEL: Record<Permission, { label: string; note: string }> = {
   view_catalogue: { label: 'Browse catalogue', note: 'Catalogue, brands and categories' },
-  view_mrp: { label: 'See MRP', note: 'Retail prices on cards and product pages' },
-  view_dp: { label: 'See dealer price', note: 'DP for B2B customers (needs MRP)' },
+  view_mrp: { label: 'View MRP', note: 'Retail prices on cards and product pages' },
+  view_dp: { label: 'View dealer price', note: 'DP for B2B customers (needs MRP)' },
   manage_customers: { label: 'Customers and visits', note: 'Add customers, start visits, GST check' },
   create_orders: { label: 'Create quotations', note: 'Drafts and quotations (needs MRP)' },
   manage_products: { label: 'Manage products', note: 'Products, prices, photos, QR stickers and Home banners (needs dealer price)' },
@@ -349,7 +349,7 @@ const OWNER_ONLY_REASON = 'Only the owner can switch this on or off';
 /** The `view_mrp` switch reads differently on a Digital Marketing account, where only the owner may flip it (SQL: guard_profile_write). */
 export const MARKETING_MRP_LABEL = { label: 'Show MRP', note: 'MRP in the catalogue, view only. Never dealer price, GST, quotations or customers' };
 const MARKETING_BLOCK_REASON = 'Not available to Digital Marketing';
-const OPS_BLOCK_REASON = 'Not available to INDFURN Team';
+const OPS_BLOCK_REASON = 'Not available to Operations';
 const DUTY_BLOCK_REASON = 'Only for the Team role';
 export type PermissionState = { checked: boolean; disabled: boolean; reason?: string };
 
@@ -374,11 +374,11 @@ export function permissionStates(
     else if (role !== 'ops_staff' && role !== 'super_admin' && isOpsDuty(key)) reason = DUTY_BLOCK_REASON;
     else if (blocked && PRICE_DEPENDENT.includes(key)) reason = PRICE_BLOCK_REASON;
     else if (role === 'marketing_staff' && MARKETING_BLOCKED.includes(key)) reason = MARKETING_BLOCK_REASON;
-    else if ((key === 'view_dp' || key === 'create_orders') && !eff.view_mrp) reason = 'Switch on "See MRP" first';
-    else if (key === 'manage_products' && !eff.view_dp) reason = 'Switch on "See dealer price" first';
+    else if ((key === 'view_dp' || key === 'create_orders') && !eff.view_mrp) reason = 'Switch on "View MRP" first';
+    else if (key === 'manage_products' && !eff.view_dp) reason = 'Switch on "View dealer price" first';
     else if (key === 'manage_team' && role !== 'manager') reason = 'Only managers can manage a team';
     else if (key === 'manage_media' && !eff.view_catalogue) reason = 'Switch on "Browse catalogue" first';
-    else if (holder && !holder[key] && !(key === 'manage_media' && holder.manage_products)) reason = 'You do not have this yourself';
+    else if (holder && !holder[key] && !(key === 'manage_media' && holder.manage_products)) reason = 'Not included in your own permissions';
     // Manage products includes media rights, so the switch reads as on and cannot be turned off on its own.
     if (key === 'manage_media' && eff.manage_products) out[key] = { checked: true, disabled: true, reason: 'Included with "Manage products"' };
     // "Show MRP" on Digital Marketing: locked for a manager both ways, on and off.

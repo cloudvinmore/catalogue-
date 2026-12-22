@@ -8,6 +8,7 @@ import { isDealerDevice, readDeviceKey, setDeviceCookie } from '@/lib/device/loc
 import { summarizeUserAgent } from '@/lib/device/ua';
 import { hashInviteCode, hashInviteToken } from './invites';
 import type { InviteKind } from './shared';
+import { dbMessage } from '@/lib/db-messages';
 
 /**
  * Everything a dealer does before they have a session. All of it runs with the service role, so each function proves what it
@@ -126,9 +127,7 @@ export async function redeemInvite(input: { code: string; token: string; mobile:
     if (outcome.error) await admin.auth.admin.deleteUser(created.user.id);
   }
   if (outcome.error) {
-    console.error('[dealer] registration', outcome.error.message);
-    // P0001 = a message written for the person (see register_dealer_from_invite).
-    return { ok: false, error: outcome.error.code === 'P0001' ? `${outcome.error.message}.` : FAILED };
+    return { ok: false, error: dbMessage(outcome.error, FAILED, 'dealer registration') };
   }
 
   const result = outcome.data as { dealer_code: string; org_status: string };

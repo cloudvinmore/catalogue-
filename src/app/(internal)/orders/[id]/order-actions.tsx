@@ -29,7 +29,7 @@ const FAILED: Record<string, string> = {
   revise: 'Revision was not created',
   reopen: 'Not reopened',
   gst: 'GST type was not changed',
-  notes: 'Notes were not saved',
+  notes: 'Unable to save the notes',
 };
 
 /** One operation against the order; refreshes the server-rendered page when it succeeds. */

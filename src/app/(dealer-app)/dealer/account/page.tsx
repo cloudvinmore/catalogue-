@@ -80,7 +80,7 @@ export default async function DealerAccountPage() {
         </SettingsDialogRow>
         {complaintsOpen ? <NotificationsRow userId={profile.id} scope={DEALER_ALERTS} /> : null}
         <SettingsRow icon={<FileText />} label="Agreement & terms" value={me.terms_accepted_at ? `Accepted ${accepted.format(new Date(me.terms_accepted_at))}` : 'Read, print or save as PDF'} href={legalPath('account')} prefetch={false} />
-        <InstallRow appName="INDFURN Partner app" />
+        <InstallRow appName="Indfurn Partner app" />
       </SettingsGroup>
 
       <form action={dealerSignOut}>

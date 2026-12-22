@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import { fetchImageBlob } from '@/lib/images/cors-fetch';
 import type { CompareVariant } from '@/components/products/product-photo-editor';
 import { ANGLES } from './angles';
+import { OFFLINE_ERROR } from '@/lib/net-action';
 
 // The studio loads the first time someone picks or edits a photo, not with the form.
 const ProductPhotoEditor = dynamic(() => import('@/components/products/product-photo-editor').then((m) => m.ProductPhotoEditor), { ssr: false });
@@ -134,7 +135,7 @@ export const VariantImages = memo(function VariantImages({
   async function editSaved(path: string, idx: number) {
     const own = sent.current.get(path);
     const src = signedUrls[path];
-    if (!own && !src) return setError('This photo is still loading. Try again in a moment.');
+    if (!own && !src) return setError('This photo is still loading. Please try again shortly.');
     setError(null);
     setOpening(path);
     try {
@@ -145,7 +146,7 @@ export const VariantImages = memo(function VariantImages({
       if (!blob.size) throw new Error('empty');
       setEditor({ files: [new File([blob], `photo-${idx + 1}.webp`, { type: blob.type || 'image/webp' })], replace: path, compareVariants: getCompareVariants?.() ?? [] });
     } catch {
-      setError(navigator.onLine ? 'This photo could not be opened for editing (the storage server did not allow the download). You can remove it and add it again.' : 'No connection. Try again when you are back online.');
+      setError(navigator.onLine ? 'Unable to edit this photo. Remove it and add it again.' : OFFLINE_ERROR);
     } finally {
       setOpening(null);
     }

@@ -276,7 +276,7 @@ check('sameAccess treats two locked limits as equal', sameAccess(baseDraft({ pri
 
 const rich = baseDraft({ brands: ['WESTLA'], categories: ['Sofa', 'Chair'], price: { basis: 'MRP', min: null, max: 25000 }, hidden_product_ids: [P1, P2], hidden_variant_ids: [V1, V2, V3] });
 check('accessChips format', accessChips(rich).join(' | ') === 'VESLA | 2 categories | ≤ ₹25,000 MRP | 2 hidden | 3 colours hidden', accessChips(rich));
-check('accessSummary default', accessSummary(baseDraft({ brands: ['WESTLA', 'GENERAL'] })) === 'All models · VESLA, General', accessSummary(baseDraft({ brands: ['WESTLA', 'GENERAL'] })));
+check('accessSummary default', accessSummary(baseDraft({ brands: ['WESTLA', 'GENERAL'] })) === 'All products · VESLA, General', accessSummary(baseDraft({ brands: ['WESTLA', 'GENERAL'] })));
 check('accessSummary custom', accessSummary(rich) === 'VESLA · 2 categories · ≤ ₹25,000 MRP · 2 hidden · 3 colours hidden', accessSummary(rich));
 check('accessTag default is null', accessTag({ catalogue_access: undefined }) === null && accessTag({ catalogue_access: { categories: null, mode: 'EXCLUDE', hidden_product_ids: [], allowed_product_ids: [], hidden_variant_ids: [], price: null, updated_at: null } }) === null);
 check('accessTag max MRP', accessTag({ catalogue_access: { categories: null, mode: 'EXCLUDE', hidden_product_ids: [], allowed_product_ids: [], hidden_variant_ids: [], price: { basis: 'MRP', min: null, max: 25000 }, updated_at: null } }) === 'Custom · ≤ ₹25k');

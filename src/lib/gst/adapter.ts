@@ -70,7 +70,7 @@ async function fetchSandbox(gstin: string, retried = false): Promise<GstProfile>
     token = null;
     return fetchSandbox(gstin, true);
   }
-  if (!searchRes.ok || !info) throw new GstProviderError(searchRes.status === 404 ? 'No GST registration found for this GSTIN.' : 'GST provider could not look up this GSTIN.');
+  if (!searchRes.ok || !info) throw new GstProviderError(searchRes.status === 404 ? 'No GST registration found for this GSTIN.' : 'Unable to look up this GSTIN. Please try again.');
 
   const stsRaw = String(info.sts ?? '').toLowerCase();
   const status: GstStatus = stsRaw.startsWith('active') ? 'Active' : stsRaw.startsWith('cancel') ? 'Cancelled' : stsRaw.startsWith('susp') ? 'Suspended' : 'Inactive';
@@ -86,7 +86,7 @@ async function fetchSandbox(gstin: string, retried = false): Promise<GstProfile>
     // A year that did not load would read as 12 missed returns and be cached as High risk for 30 days: give up instead,
     // nothing is rated or saved, and the next lookup asks again (QA P1-16).
     if (res.status === 401 || res.status === 403) token = null;
-    if (!res.ok) throw new GstProviderError('GST returns could not be read right now. Try again in a few minutes.');
+    if (!res.ok) throw new GstProviderError('Unable to read GST returns. Please try again in a few minutes.');
     const body = (await res.json().catch(() => ({}))) as SandboxEnvelope<{ EFiledlist?: { rtntype?: string; ret_prd?: string; dof?: string; status?: string }[] }>;
     for (const e of unwrap(body)?.EFiledlist ?? []) {
       if ((e.rtntype === 'GSTR1' || e.rtntype === 'GSTR3B') && e.ret_prd && /filed/i.test(e.status ?? 'Filed')) filed.set(`${e.rtntype}:${e.ret_prd}`, e.dof);
@@ -166,7 +166,7 @@ export async function getGstProfile(gstin: string, opts: { refresh?: boolean } =
     },
     { onConflict: 'gstin' },
   );
-  if (error) throw new GstProviderError('Could not save the GST result.');
+  if (error) throw new GstProviderError('Unable to save the GST result.');
   return { cached: false, fetchedAt: now.toISOString(), profile };
 }
 

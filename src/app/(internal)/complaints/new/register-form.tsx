@@ -79,8 +79,8 @@ export function RegisterForm({ firms }: { firms: FirmOption[] }) {
   function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!orgId) return setError('Pick the dealer.');
-    if (!product) return setError('Pick the product or type its name.');
+    if (!orgId) return setError('Select the dealer.');
+    if (!product) return setError('Select the product or enter its name.');
     if (!description.trim() && !voice) {
       words.current?.focus();
       return setError('Describe the problem in words or record a voice note.');
@@ -90,13 +90,13 @@ export function RegisterForm({ firms }: { firms: FirmOption[] }) {
       const items: UploadItem[] = [];
       if (voice) items.push({ folder: 'complaints', blob: voice.blob, ext: voiceExtension(voice.mime), contentType: voice.mime });
       for (const p of photos) items.push({ folder: 'complaints', blob: p.blob, ext: 'webp', contentType: 'image/webp' });
-      const steps = items.length ? [`Uploading evidence (0/${items.length})…`, 'Registering ticket…'] : ['Registering ticket…'];
+      const steps = items.length ? [`Uploading files (0/${items.length})…`, 'Registering ticket…'] : ['Registering ticket…'];
       setTicker({ steps, index: 0 });
       const res = await runSafeAction(async () => {
         let voicePath: string | null = null;
         let photoPaths: string[] = [];
         if (items.length) {
-          const up = await uploadComplaintFiles(items, (n, total) => setTicker({ steps: [`Uploading evidence (${n}/${total})…`, 'Registering ticket…'], index: 0 }));
+          const up = await uploadComplaintFiles(items, (n, total) => setTicker({ steps: [`Uploading files (${n}/${total})…`, 'Registering ticket…'], index: 0 }));
           if (!up.ok) {
             uploaded = up.uploaded;
             return up;
@@ -134,7 +134,7 @@ export function RegisterForm({ firms }: { firms: FirmOption[] }) {
       <section className={card}>
         <Field label="Dealer">
           <Select value={orgId} onChange={(e) => setOrgId(e.target.value)} disabled={pending} name="dealer" required>
-            <option value="">Pick a dealer</option>
+            <option value="">Select a dealer</option>
             {firms.map((f) => (
               <option key={f.id} value={f.id}>
                 {f.code ? `${f.firm} (${f.code})` : f.firm}
@@ -168,8 +168,8 @@ export function RegisterForm({ firms }: { firms: FirmOption[] }) {
                 onChange={(e) => void search(e.target.value)}
                 // Enter here picks nothing: it must not submit the whole complaint.
                 onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
-                placeholder="Name or model…"
-                aria-label="Search the catalogue or type a model name"
+                placeholder="Product name…"
+                aria-label="Search the catalogue or enter a product name"
                 name="product-search"
                 className="pl-10"
                 autoComplete="off"

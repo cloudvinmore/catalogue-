@@ -47,7 +47,7 @@ export default async function OpsLoginPage({ searchParams }: { searchParams: Pro
         <div className="door-in rounded-gallery border border-line/70 bg-surface p-6 shadow-float sm:p-7" style={{ '--d': '200ms' } as React.CSSProperties}>
           <LoginForm next={next ? safeNextPath(next, '') : ''} />
         </div>
-        <p className="mt-4 text-center text-xs text-muted">Forgot password? Ask the owner to reset it.</p>
+        <p className="mt-4 text-center text-xs text-muted">Forgot your password? Contact your manager to reset it.</p>
         <p className="mt-1.5 text-center text-xs text-pretty text-muted">{IOS_INSTALL_NOTE}</p>
       </div>
       <div className="relative flex flex-col items-center px-6 pb-8">

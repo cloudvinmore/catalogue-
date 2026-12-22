@@ -44,7 +44,7 @@ export function UpdateRequest({ productId, categorySuggestions, pending }: { pro
       ) : null}
       <p className="text-sm text-ink-2">
         {pending
-          ? 'Your change request is waiting for a Manager. Open it to change what you asked for.'
+          ? 'Your change request is awaiting approval. Open it to revise your request.'
           : 'Prices, name and details of a live product change after a Manager approves them.'}
       </p>
       {error ? <Alert tone="error">{error}</Alert> : null}
@@ -125,7 +125,7 @@ function RequestForm({
     clearErrors();
     const values = getValues();
     const changes = changedFields(hidden ? { ...product, gst_rate: null } : product, values);
-    if (!Object.keys(changes).length) return setError('Nothing has changed yet.');
+    if (!Object.keys(changes).length) return setError('No changes made yet.');
     if (hidden && (changes.mrp_price === undefined) !== (changes.dp_price === undefined)) {
       setFieldError(changes.mrp_price === undefined ? 'mrp_price' : 'dp_price', { message: 'Enter this too' });
       focusFirstInvalid(formEl);
@@ -144,7 +144,7 @@ function RequestForm({
       try {
         const res = await requestProductUpdate({ product_id: product.id, changes, note: values.note });
         if (!res.ok) return setError(res.error);
-        showFlash('Sent for Manager approval. The live product changes once approved.');
+        showFlash('Sent for approval. The published product changes once approved.');
         refreshPendingCounts();
         onClose();
         router.refresh();
@@ -159,7 +159,7 @@ function RequestForm({
       open={open}
       onClose={onClose}
       title="Request price / detail update"
-      note="Nothing changes on the live product until a Manager or the owner approves it."
+      note="The published product changes only after approval."
       size="lg"
       busy={sending}
       focusSelector={null}
@@ -175,7 +175,7 @@ function RequestForm({
               Cancel
             </Button>
             <Button type="submit" form={formId} disabled={sending}>
-              {sending ? 'Sending…' : 'Send for Manager Approval'}
+              {sending ? 'Sending…' : 'Send for approval'}
             </Button>
           </DialogActions>
         </div>

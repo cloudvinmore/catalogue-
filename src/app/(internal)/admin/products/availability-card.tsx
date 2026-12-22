@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { setProductAvailability } from './actions';
 import { PillRadio } from './details-fields';
 import { StockVariantDialog, type StockVariantItem } from './stock-variant-dialog';
+import { OFFLINE_ERROR } from '@/lib/net-action';
 
 /** Sent when the card below has saved, so the open product form takes the new value and a later "Save product" keeps it. */
 export const AVAILABILITY_EVENT = 'indfurn:availability';
@@ -57,7 +58,7 @@ export function AvailabilityCard({
     if (pending) return;
     setError(null);
     start(async () => {
-      const res = await setProductAvailability({ id: productId, availability: next }).catch(() => ({ ok: false as const, error: 'No connection. Check the network and try again.' }));
+      const res = await setProductAvailability({ id: productId, availability: next }).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
       if (!res.ok) return setError(res.error);
       setValue(next);
       setOosIds([]);

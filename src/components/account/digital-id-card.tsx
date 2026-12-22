@@ -8,6 +8,7 @@ import { Avatar } from '@/components/avatar';
 import type { CardLink } from '@/components/my-card-sheet';
 import { entityOf } from '@/lib/entities';
 import { cn } from '@/lib/utils';
+import { OFFLINE_ERROR } from '@/lib/net-action';
 
 const loadSheet = () => import('@/components/my-card-sheet');
 const MyCardSheet = dynamic(() => loadSheet().then((mod) => mod.MyCardSheet), { ssr: false });
@@ -44,7 +45,7 @@ export function DigitalIdCard({ fullName, role, designation, department, organis
     void loadSheet();
     getMyCardLink()
       .then((res) => setCard(res.ok ? { url: res.data.url, organisation: res.data.organisation, error: null } : { url: null, error: res.error }))
-      .catch(() => setCard((c) => (c.url ? c : { url: null, error: navigator.onLine ? 'Your card could not be loaded. Try again.' : 'You appear offline. Your card needs a connection.' })));
+      .catch(() => setCard((c) => (c.url ? c : { url: null, error: navigator.onLine ? 'Unable to load your card. Please try again.' : OFFLINE_ERROR })));
   }, [canShowQr]);
 
   useEffect(() => {

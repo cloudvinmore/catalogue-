@@ -21,6 +21,6 @@ export async function loadShowcase(): Promise<{ ok: true; data: ShowcasePayload 
     return { ok: true, data: await getShowcase(await getBrandView()) };
   } catch (e) {
     console.error('[showcase]', e instanceof Error ? e.message : e);
-    return { ok: false, error: 'The showcase could not load.' };
+    return { ok: false, error: 'Unable to load the showroom slideshow.' };
   }
 }

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Field, Textarea } from '@/components/ui/form';
 import { BUCKET_LABEL, TRIAGE_BUCKETS, type TriageBucket } from '@/lib/ops/triage';
 import { confirmTriage, recommendTriage } from '../../actions';
+import { OFFLINE_ERROR } from '@/lib/net-action';
 
 /**
  * Receiving recommends one of the four buckets; the warehouse manager confirms one, the recommended one already picked.
@@ -24,9 +25,9 @@ export function TriageForm({ complaintId, mode, initial, initialNote }: { compla
     e.preventDefault();
     setError(null);
     setSaved(false);
-    if (!bucket) return setError(confirm ? 'Pick what happens to the item.' : 'Pick what should happen to the item.');
+    if (!bucket) return setError(confirm ? 'Select the outcome.' : 'Select the recommended outcome.');
     start(async () => {
-      const r = await (confirm ? confirmTriage : recommendTriage)({ complaintId, bucket, note }).catch(() => ({ ok: false as const, error: 'No connection. Check the network and try again.' }));
+      const r = await (confirm ? confirmTriage : recommendTriage)({ complaintId, bucket, note }).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
       if (!r.ok) return setError(r.error);
       setSaved(true);
       router.refresh();
@@ -37,14 +38,14 @@ export function TriageForm({ complaintId, mode, initial, initialNote }: { compla
     <form onSubmit={save} noValidate aria-labelledby={`triage-${mode}`} className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4 shadow-contact sm:p-5">
       <div>
         <h2 id={`triage-${mode}`} className="font-display text-xl font-bold tracking-[-0.02em]">
-          {confirm ? 'Confirm what happens to it' : 'Check it in'}
+          {confirm ? 'Confirm outcome' : 'Check in return'}
         </h2>
         <p className="mt-1 text-sm text-pretty text-muted">
-          {confirm ? 'This is final. The dealer is shown only that the item was received.' : 'Look at the item, then recommend what should happen to it. The warehouse manager confirms.'}
+          {confirm ? 'This is final. The dealer is shown only that the item was received.' : 'Inspect the item and recommend an outcome for the warehouse manager.'}
         </p>
       </div>
       <fieldset disabled={pending} className="grid gap-2 sm:grid-cols-2">
-        <legend className="sr-only">{confirm ? 'What happens to the item' : 'What should happen to the item'}</legend>
+        <legend className="sr-only">{confirm ? 'Outcome' : 'Recommended outcome'}</legend>
         {TRIAGE_BUCKETS.map((b) => (
           <label
             key={b}

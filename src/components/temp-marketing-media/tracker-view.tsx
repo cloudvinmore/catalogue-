@@ -24,7 +24,7 @@ const TempPhotoEditorSheet = dynamic(
 );
 
 const PAGE_SIZE = 40;
-const FILTER_OPTIONS = ['All', 'Photo pending', 'Details pending', 'Done'] as const;
+const FILTER_OPTIONS = ['All', 'Photo pending', 'Details pending', 'Completed'] as const;
 type FilterOption = (typeof FILTER_OPTIONS)[number];
 
 type RowOverride = Partial<Pick<TempMediaProductRow, 'photoDone' | 'detailsPending'>>;
@@ -100,7 +100,7 @@ export function TempMediaTrackerView({
       All: counts.total,
       'Photo pending': counts.photoPending,
       'Details pending': counts.detailsPending,
-      Done: counts.done,
+      Completed: counts.done,
     }),
     [counts],
   );
@@ -111,7 +111,7 @@ export function TempMediaTrackerView({
       if (words.length && !matchesWords(p.key, words)) return false;
       if (filter === 'Photo pending') return !p.photoDone;
       if (filter === 'Details pending') return p.detailsPending;
-      if (filter === 'Done') return p.photoDone && !p.detailsPending;
+      if (filter === 'Completed') return p.photoDone && !p.detailsPending;
       return true;
     });
   }, [items, deferredQuery, filter]);
@@ -127,7 +127,7 @@ export function TempMediaTrackerView({
 
   async function toggleFlag(product: TempMediaProductRow, flag: TempMediaFlag, nextValue: boolean) {
     if (!trackerTableReady) {
-      showFlash('Apply migration 056 in Cloud Supabase SQL Editor to save tracking toggles.');
+      showFlash('This feature is awaiting a system update. Contact technical support.');
       return;
     }
     const flightKey = `${product.id}:${flag}`;
@@ -173,7 +173,7 @@ export function TempMediaTrackerView({
         <Alert tone="info" className="flex items-start gap-2.5">
           <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
           <span>
-            Status tracking is paused until migration <code className="rounded-tag bg-surface px-1.5 py-0.5 font-mono text-xs text-ink">056_temp_marketing_media_tracker.sql</code> is run in Cloud Supabase SQL Editor. You can still tap any product thumbnail to upload and edit photos.
+            Status tracking is awaiting a system update. Contact technical support. You can still tap a product thumbnail to upload and edit photos.
           </span>
         </Alert>
       ) : null}
@@ -325,7 +325,7 @@ export function TempMediaTrackerView({
                                 : 'border-gold/30 bg-gold-soft text-gold-ink',
                           )}
                         >
-                          {p.photoDone ? 'Photo done' : 'Photo pending'}
+                          {p.photoDone ? 'Photo complete' : 'Photo pending'}
                         </Badge>
                         <Badge
                           className={cn(
@@ -335,7 +335,7 @@ export function TempMediaTrackerView({
                               : 'border-ok/25 bg-ok/[0.08] text-ok',
                           )}
                         >
-                          {p.detailsPending ? 'Details pending' : 'Details ok'}
+                          {p.detailsPending ? 'Details pending' : 'Details complete'}
                         </Badge>
                         {locked ? (
                           <Badge className="px-2 py-0.5 text-[11px] text-muted">
@@ -351,7 +351,7 @@ export function TempMediaTrackerView({
                       <span className="min-w-0">
                         <span className="block text-[11px] leading-tight font-medium text-muted">Photo</span>
                         <span className="block text-xs leading-tight font-semibold text-ink">
-                          {p.photoDone ? 'Done' : 'Pending'}
+                          {p.photoDone ? 'Completed' : 'Pending'}
                         </span>
                       </span>
                       <Switch

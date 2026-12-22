@@ -34,7 +34,7 @@ export async function sweepEscalations(): Promise<SweepResult> {
           profileIds: recipient_ids,
           kind: 'RETURN_SLA_ESCALATED',
           title: `Return overdue · ${ticketLabel(item.token_no)}`,
-          body: `${item.firm}. It is past the time allowed for receiving and still needs your confirmation.`,
+          body: `${item.firm}. The time limit has passed. Your confirmation is required.`,
           href: '/ops/jobs?duty=warehouse',
           entityId: item.complaint_id,
         }),

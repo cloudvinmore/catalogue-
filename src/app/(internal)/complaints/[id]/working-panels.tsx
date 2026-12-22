@@ -80,7 +80,7 @@ export function AcknowledgeButton({ id }: { id: string }) {
             })
           }
         >
-          {pending ? 'Saving…' : 'I’m on it'}
+          {pending ? 'Saving…' : 'Accept complaint'}
         </Button>
       </div>
       <Err text={error} />
@@ -89,8 +89,8 @@ export function AcknowledgeButton({ id }: { id: string }) {
 }
 
 /**
- * The Assessment card body. REGISTERED: only the "I'm on it" button (no form yet). AWAITING_INSPECTION: a button that opens
- * the form in a floating dialog. `defaultOpen` (the page saw `?assess=1`, set right after "I'm on it") opens the dialog at
+ * The Assessment card body. REGISTERED: only the "Accept complaint" button (no form yet). AWAITING_INSPECTION: a button that opens
+ * the form in a floating dialog. `defaultOpen` (the page saw `?assess=1`, set right after "Accept complaint") opens the dialog at
  * once and the parameter is removed from the address with `replaceState`.
  */
 export function AssessmentPanel({ id, status, defaultOpen = false }: { id: string; status: 'REGISTERED' | 'AWAITING_INSPECTION'; defaultOpen?: boolean }) {
@@ -108,16 +108,16 @@ export function AssessmentPanel({ id, status, defaultOpen = false }: { id: strin
   if (status === 'REGISTERED') {
     return (
       <>
-        <p className="text-sm text-ink-2">Tell the office you have this ticket. The assessment form opens next.</p>
+        <p className="text-sm text-ink-2">Confirms you are handling this complaint. The assessment form opens next.</p>
         <AcknowledgeButton id={id} />
       </>
     );
   }
   return (
     <>
-      <p className="text-sm text-ink-2">Assessment in progress. Submit the report when you have looked at the item.</p>
+      <p className="text-sm text-ink-2">Assessment in progress. Complete the report after inspecting the item.</p>
       <div>
-        <Button onClick={() => setOpen(true)}>Submit assessment</Button>
+        <Button onClick={() => setOpen(true)}>Complete assessment</Button>
       </div>
       <FloatingDialog open={open} onClose={() => setOpen(false)} title="Assessment" busy={busy} focusSelector="[data-no-autofocus]">
         <InspectionForm id={id} onDone={() => setOpen(false)} onBusyChange={setBusy} />
@@ -157,7 +157,7 @@ export function InspectionForm({ id, onDone, onBusyChange }: { id: string; onDon
   function save(e: React.FormEvent) {
     e.preventDefault();
     if (compressing) return;
-    if (!recommendation) return setError('Pick a recommendation.');
+    if (!recommendation) return setError('Select a recommendation.');
     const cost = parseCost(estimate);
     if (!cost.ok) return setError('Enter the estimated cost in rupees, or leave it empty.');
     setError(null);
@@ -191,10 +191,10 @@ export function InspectionForm({ id, onDone, onBusyChange }: { id: string; onDon
     <form onSubmit={save} noValidate className="flex flex-col gap-4">
       <Choices legend="Recommendation" name="recommendation" options={RECOMMENDATIONS} labels={RECOMMENDATION_LABEL} value={recommendation} onChange={setRecommendation} disabled={pending} />
       <Choices legend="Priority" name="priority" options={PRIORITIES} labels={PRIORITY_LABEL} value={priority} onChange={setPriority} disabled={pending} />
-      <Field label="Estimated cost (₹)" hint="Optional. Only the office and you see this.">
+      <Field label="Estimated cost (₹)" hint="Optional. Visible only to you and management.">
         <Input value={estimate} onChange={(e) => setEstimate(e.target.value)} inputMode="decimal" autoComplete="off" name="estimated-cost" maxLength={12} disabled={pending} />
       </Field>
-      <Field label="Assessment notes" hint="What you found.">
+      <Field label="Assessment notes" hint="Observations">
         <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={4} maxLength={2000} disabled={pending} className="rounded-field py-3" />
       </Field>
       <PhotoPicker value={photos} onChange={setPhotos} disabled={pending} label="Add assessment photo" onBusyChange={setCompressing} />
@@ -202,7 +202,7 @@ export function InspectionForm({ id, onDone, onBusyChange }: { id: string; onDon
         <Err text={error} />
         {pending && ticker ? <SubmitTicker steps={ticker.steps} index={ticker.index} done={ticker.done} /> : null}
         <Button type="submit" size="lg" disabled={pending || compressing} className="w-full">
-          {compressing ? 'Preparing photos…' : pending ? 'Saving…' : 'Submit assessment'}
+          {compressing ? 'Preparing photos…' : pending ? 'Saving…' : 'Complete assessment'}
         </Button>
       </div>
     </form>
@@ -213,11 +213,11 @@ export function InspectionForm({ id, onDone, onBusyChange }: { id: string; onDon
 type Answer = ComplaintDecision | 'REJECT';
 
 const AFTER_APPROVAL: Record<(typeof COMPLAINT_DECISIONS)[number], string> = {
-  RETURN: 'The dealer gets a pickup QR. Dispatch collects it, and the warehouse is told.',
-  REPLACEMENT: 'The dealer gets a pickup QR. Dispatch collects the old piece and delivers the new one, and the warehouse is told.',
-  REPAIR_SERVICE: 'The service team owns the job. Dispatch sees it to plan a vehicle.',
-  TECHNICAL_GUIDANCE: 'The service team gets the job. Nothing is collected.',
-  SPARE_SUPPLY: 'The service team identifies the part and dispatch delivers it.',
+  RETURN: 'The dealer receives a pickup QR. Dispatch arranges collection and the warehouse is notified.',
+  REPLACEMENT: 'The dealer receives a pickup QR. Dispatch collects the old piece, delivers the new one, and the warehouse is notified.',
+  REPAIR_SERVICE: 'Assigned to Service. Dispatch is informed for vehicle planning.',
+  TECHNICAL_GUIDANCE: 'Assigned to Service. No collection required.',
+  SPARE_SUPPLY: 'Assigned to Service to identify the part. Dispatch delivers it.',
 };
 
 export function DecisionPanel({ id, inspection }: { id: string; inspection: ComplaintDetail['inspection'] }) {
@@ -247,9 +247,9 @@ export function DecisionPanel({ id, inspection }: { id: string; inspection: Comp
   function ask(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!answer) return setError('Pick a decision.');
-    if (needsMode && !serviceMode) return setError('Pick On-site or Off-site.');
-    if (needsCharge && !chargeMode) return setError('Pick FOC (Free of Charge) or Paid.');
+    if (!answer) return setError('Select a decision.');
+    if (needsMode && !serviceMode) return setError('Select On-site or Off-site.');
+    if (needsCharge && !chargeMode) return setError('Select FOC (Free of Charge) or Paid.');
     if (paid && (!cost.ok || cost.value === null || cost.value <= 0)) return setError('Enter the charge in rupees.');
     if (!rejecting && !cost.ok) return setError('Enter the approved cost in rupees, or leave it empty.');
     setAsking(true);
@@ -294,11 +294,11 @@ export function DecisionPanel({ id, inspection }: { id: string; inspection: Comp
         }}
         disabled={pending}
       />
-      {needsMode ? <Choices legend="Where the work is done" name="service-mode" options={SERVICE_MODES} labels={SERVICE_MODE_LABEL} value={serviceMode} onChange={setServiceMode} disabled={pending} /> : null}
+      {needsMode ? <Choices legend="Service type" name="service-mode" options={SERVICE_MODES} labels={SERVICE_MODE_LABEL} value={serviceMode} onChange={setServiceMode} disabled={pending} /> : null}
       {needsCharge ? (
         <Choices
-          legend="Charge to the dealer"
-          hint="The dealer sees FOC or Paid, without an amount."
+          legend="Charges"
+          hint="The dealer sees FOC or Paid only, not the amount."
           name="charge-mode"
           options={CHARGE_MODES}
           labels={CHARGE_MODE_LABEL}
@@ -320,14 +320,14 @@ export function DecisionPanel({ id, inspection }: { id: string; inspection: Comp
             className="overflow-hidden"
           >
             <div className="p-0.5">
-              <Field label="Charge to the dealer (₹)" hint="Required. This is the amount the dealer pays.">
+              <Field label="Charge to the dealer (₹)" hint="Required. Amount payable by the dealer.">
                 <Input value={approvedCost} onChange={(e) => setApprovedCost(e.target.value)} inputMode="decimal" autoComplete="off" name="charge-amount" maxLength={12} disabled={pending} aria-required />
               </Field>
             </div>
           </m.div>
         ) : null}
       </AnimatePresence>
-      <Field label="Message to the dealer" hint="Optional. The dealer reads this.">
+      <Field label="Message to the dealer" hint="Optional. Visible to the dealer.">
         <Textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={3} maxLength={500} disabled={pending} className="rounded-field py-3" />
       </Field>
 
@@ -346,7 +346,7 @@ export function DecisionPanel({ id, inspection }: { id: string; inspection: Comp
             <Checkbox checked={creditRequired} onChange={(e) => setCredit(e.target.checked)} disabled={pending} label="A credit note is needed" />
           </>
         )}
-        <Field label="Office note" hint="Optional. Not sent to the dealer or the Team app.">
+        <Field label="Management note" hint="Optional. Visible only to management.">
           <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={1000} disabled={pending} className="rounded-field bg-surface py-3" />
         </Field>
       </div>
@@ -361,18 +361,18 @@ export function DecisionPanel({ id, inspection }: { id: string; inspection: Comp
       <FloatingDialog
         open={asking}
         onClose={() => setAsking(false)}
-        title={rejecting ? 'Do not approve this complaint?' : 'Approve this complaint?'}
-        note="The dealer sees the result at once. It cannot be changed afterwards."
+        title={rejecting ? 'Decline this complaint?' : 'Approve this complaint?'}
+        note="The dealer is notified immediately. This decision is final."
         size="sm"
         busy={pending}
         focusSelector={null}
         footer={
           <DialogActions>
             <Button type="button" variant="ghost" onClick={() => setAsking(false)}>
-              Go back
+              Back
             </Button>
             <Button type="button" variant={rejecting ? 'destructive' : 'default'} onClick={run}>
-              {rejecting ? 'Yes, do not approve' : 'Yes, approve'}
+              {rejecting ? 'Decline complaint' : 'Approve complaint'}
             </Button>
           </DialogActions>
         }

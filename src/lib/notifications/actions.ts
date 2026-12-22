@@ -10,7 +10,7 @@ import { getPresentMode } from '@/lib/present';
 import { createClient } from '@/lib/supabase/server';
 import { INTERNAL_ROLES } from '@/lib/types';
 
-const NOT_LOADED = 'Could not load your alerts. Check the connection and try again.';
+const NOT_LOADED = 'Unable to load your notifications. Check your connection and try again.';
 
 /** The Bell, read when it is opened and never before. No input: everything comes from the signed-in person. */
 export async function loadInbox(): Promise<{ ok: true; inbox: Inbox } | { ok: false; error: string }> {

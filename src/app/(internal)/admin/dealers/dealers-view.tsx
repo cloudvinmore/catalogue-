@@ -71,7 +71,7 @@ const REASON: Record<DealerBlock['reason'], string> = {
   other_device: 'Sign-in from another phone refused',
   no_key: 'Sign-in from an unregistered browser refused',
   shared_not_allowed: 'Sign-in from a showroom tablet refused',
-  unregistered_session: 'Old session ended',
+  unregistered_session: 'Previous sign-in ended',
 };
 
 type PriceForm = { policy: PricePolicy; markup: string };
@@ -224,7 +224,7 @@ export function DealersView({
   const suspendAsk = (d: DealerRecord): Ask => ({
     title: 'Suspend this dealer?',
     note: `${d.firm}, ${d.dealer_code}`,
-    body: 'They are signed out at once and cannot sign in until you choose Resume access. Their linked device and password remain saved.',
+    body: 'They will be signed out immediately. Access can be resumed later.',
     label: 'Suspend dealer',
     action: () => setDealerStatus(d.id, 'SUSPENDED'),
     done: `${d.firm} is suspended and signed out.`,
@@ -233,7 +233,7 @@ export function DealersView({
   const revokeAsk = (d: DealerRecord): Ask => ({
     title: 'Revoke this dealer for good?',
     note: `${d.firm}, ${d.dealer_code}`,
-    body: 'All access ends immediately and their linked phone and team logins stop working. This cannot be undone from here.',
+    body: 'All access ends immediately, including team logins. This cannot be undone.',
     label: 'Revoke dealer',
     destructive: true,
     action: () => setDealerStatus(d.id, 'REVOKED'),
@@ -400,7 +400,7 @@ export function DealersView({
                           <span className="rounded-full border border-accent/40 bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-ink">Unassigned</span>
                         )}
                         <span className="tabular-nums">
-                          {seatsUsed(d)}/{d.max_sub_users} seats
+                          {seatsUsed(d)}/{d.max_sub_users} logins
                         </span>
                         {device ? (
                           <DeviceInfoLabel uaSummary={device.ua_summary} compact />
@@ -444,7 +444,7 @@ export function DealersView({
           })}
         </ul>
       ) : (
-        <EmptyState icon={<Store />} title={needle ? `No dealers match “${query.trim()}”` : unassignedOnly ? 'Every dealer has a salesperson' : `No ${filter === ALL ? '' : `${filter.toLowerCase()} `}dealers`}>
+        <EmptyState icon={<Store />} title={needle ? `No dealers match “${query.trim()}”` : unassignedOnly ? 'All dealers have a salesperson' : `No ${filter === ALL ? '' : `${filter.toLowerCase()} `}dealers`}>
           {filter === DEALER_STATUS_LABEL.PENDING && !needle ? 'A registration appears here after a dealer uses an invite.' : null}
         </EmptyState>
       )}
@@ -722,7 +722,7 @@ function ResetDeviceDialog({
       }
     >
       <p className="text-sm text-pretty text-ink-2">
-        Unbinds the current phone so this dealer/staff member can sign in on a new or reinstalled phone. Active sessions end right away; their password stays as it is.
+        Signs this login out and allows a new phone to be registered. The password is unchanged.
       </p>
       {target.canIssueLink ? (
         <label
@@ -988,10 +988,10 @@ export function ApproveDealerDialog({
   const lockedLimit = index ? isLockedPrice(draft.price) || (draft.price !== null && !priceVisible(draft.price, index.can)) : isLockedPrice(draft.price);
 
   const catalogueRowValue = (() => {
-    if (!index || visCount === null) return 'All models in the chosen brands';
-    if (isDefault) return `All ${visCount} models`;
+    if (!index || visCount === null) return 'All products in the chosen brands';
+    if (isDefault) return `All ${visCount} products`;
     const filterChips = accessChips(draft).slice(draft.brands.length);
-    const countLabel = lockedLimit ? `Up to ${visCount} of ${index.products.length} models` : `${visCount} of ${index.products.length} models`;
+    const countLabel = lockedLimit ? `Up to ${visCount} of ${index.products.length} products` : `${visCount} of ${index.products.length} products`;
     return filterChips.length ? `${countLabel}, ${filterChips.join(', ')}` : countLabel;
   })();
 
@@ -1087,7 +1087,7 @@ export function ApproveDealerDialog({
           }
           if (zeroVisible) {
             setTab('catalogue');
-            return setError('No model would be visible. Widen the filter.');
+            return setError('No product would be visible. Widen the filter.');
           }
           start(async () => {
             const keepPrice = price.policy === 'DP' && !isOwner;
@@ -1170,7 +1170,7 @@ export function ApproveDealerDialog({
           ) : !index || indexLoading ? (
             <div className="flex flex-col gap-4">
               <SkeletonChips count={4} />
-              <SkeletonRows count={5} thumb label="Loading catalogue models" />
+              <SkeletonRows count={5} thumb label="Loading catalogue products" />
             </div>
           ) : (
             <DealerCatalogueAccessPicker index={index} draft={draft} onChange={setDraft} showBrands={false} onPriceErrorChange={setPriceError} />

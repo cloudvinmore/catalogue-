@@ -10,6 +10,7 @@ import { DEALER_BRANDS, PRICE_POLICY_LABEL, brandNames, type OwnPendingDealer } 
 import type { Brand } from '@/lib/types';
 import { approveOwnDealer } from '../admin/dealers/actions';
 import { DealerNotice, firmApproved, type DealerMessage } from '../admin/dealers/staff-approval';
+import { OFFLINE_ERROR } from '@/lib/net-action';
 
 /**
  * A salesperson's own waiting registrations (043). They pick the brands and approve; the price option is fixed at MRP
@@ -115,7 +116,7 @@ function OwnApproveDialog({ open, dealer, onClose, onDone }: { open: boolean; de
           e.preventDefault();
           setError(null);
           start(async () => {
-            const res = await approveOwnDealer({ orgId: dealer.id, brands }).catch(() => ({ ok: false as const, error: 'No connection. Check the network and try again.' }));
+            const res = await approveOwnDealer({ orgId: dealer.id, brands }).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
             if (res.ok) onDone();
             else setError(res.error);
           });

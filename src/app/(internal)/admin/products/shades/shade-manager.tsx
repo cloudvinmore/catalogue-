@@ -43,7 +43,7 @@ export function ShadeManager({ shades }: { shades: LibraryShade[] }) {
                 <ColourSwatch hex={s.hex} image={s.swatchUrl} size="large" />
                 <span className="w-full text-sm font-semibold break-words">{s.name}</span>
                 <span className="text-xs text-muted tabular-nums">
-                  {s.isActive ? '' : 'Switched off · '}
+                  {s.isActive ? '' : 'Inactive · '}
                   {s.products === 1 ? '1 product' : `${s.products} products`}
                 </span>
               </button>
@@ -52,7 +52,7 @@ export function ShadeManager({ shades }: { shades: LibraryShade[] }) {
         </ul>
       ) : (
         <EmptyState icon={<Plus />} title="No shades yet" actions={add}>
-          Add the colours you can make to order. You choose them per product.
+          Add colours available to order, then assign them to products.
         </EmptyState>
       )}
       {editing ? <ShadeDialog key={editing === 'new' ? 'new' : editing.id} shade={editing === 'new' ? null : editing} onClose={() => setEditing(null)} /> : null}
@@ -171,7 +171,7 @@ function ShadeDialog({ shade, onClose }: { shade: LibraryShade | null; onClose: 
         </div>
         <div className="flex min-h-11 items-center justify-between gap-3">
           <span id={activeId} className="text-sm font-semibold">
-            Offer this shade
+            Available to order
           </span>
           <Switch checked={isActive} onCheckedChange={setActive} aria-labelledby={activeId} />
         </div>

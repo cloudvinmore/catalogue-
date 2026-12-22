@@ -3,10 +3,10 @@ export const TRIAGE_BUCKETS = ['DIRECT_TO_STOCK', 'REPAIR_TO_STOCK', 'REPAIR_TO_
 export type TriageBucket = (typeof TRIAGE_BUCKETS)[number];
 
 export const BUCKET_LABEL: Record<TriageBucket, { label: string; description: string }> = {
-  DIRECT_TO_STOCK: { label: 'Back to stock', description: 'Good as it is.' },
-  REPAIR_TO_STOCK: { label: 'Repair, then stock', description: 'Sells as normal stock once it is fixed.' },
-  REPAIR_TO_PROMO: { label: 'Repair, then promotion', description: 'Sells as a promotion piece once it is fixed.' },
-  SCRAP: { label: 'Scrap', description: 'Cannot be sold.' },
+  DIRECT_TO_STOCK: { label: 'Back to stock', description: 'Suitable for resale.' },
+  REPAIR_TO_STOCK: { label: 'Repair, then stock', description: 'Returns to stock after repair.' },
+  REPAIR_TO_PROMO: { label: 'Repair, then promotion', description: 'Sold on promotion after repair.' },
+  SCRAP: { label: 'Scrap', description: 'Not suitable for resale.' },
 };
 
 /** A return that was picked up and is not confirmed yet. */

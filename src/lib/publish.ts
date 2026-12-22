@@ -5,7 +5,7 @@ export const PUBLISH_STATUSES = ['PUBLISHED', 'PENDING_MEDIA', 'PENDING_PRICING'
 export type PublishStatus = (typeof PUBLISH_STATUSES)[number];
 
 export const PUBLISH_LABEL: Record<PublishStatus, string> = {
-  PUBLISHED: 'Live',
+  PUBLISHED: 'Published',
   PENDING_MEDIA: 'Needs photos',
   PENDING_PRICING: 'Needs pricing',
   CHANGES_REQUESTED: 'Changes requested',

@@ -22,10 +22,10 @@ export async function guardSalesRoute(
   const auth = await authorizePermission(opts.permissions ?? ['create_orders']);
   if (!auth.ok) return { ok: false, res: json({ ok: false, error: auth.error }, authErrorStatus(auth.error)) };
   if (opts.needsJson !== false && !(req.headers.get('content-type') ?? '').includes('application/json')) {
-    return { ok: false, res: json({ ok: false, error: 'Send JSON.' }, 415) };
+    return { ok: false, res: json({ ok: false, error: 'Unable to process this request. Please try again.' }, 415) };
   }
   if (!rateLimit(`${opts.bucket}:${auth.profile.id}:${clientIp(req.headers)}`, opts.limit, opts.windowMs ?? 60_000).ok) {
-    return { ok: false, res: json({ ok: false, error: 'Too many requests. Wait a moment.' }, 429) };
+    return { ok: false, res: json({ ok: false, error: 'Too many attempts. Please wait a moment.' }, 429) };
   }
   return { ok: true, profile: auth.profile };
 }
@@ -33,7 +33,7 @@ export async function guardSalesRoute(
 export function failure(e: unknown): NextResponse {
   if (e instanceof OrderError) return json({ ok: false, error: e.message }, e.status);
   console.error('[orders]', e);
-  return json({ ok: false, error: 'Something went wrong. Try again.' }, 500);
+  return json({ ok: false, error: 'Unable to complete the request. Please try again.' }, 500);
 }
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

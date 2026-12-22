@@ -68,7 +68,7 @@ export default async function ComplaintPage({ params, searchParams }: { params: 
         <ComplaintFlags className="mt-2.5" priority={(c.office ?? c.inspection)?.priority} />
         {now ? (
           <p className="mt-2.5 text-sm text-ink-2">
-            <span className="font-semibold text-ink">Now with</span> · {now}
+            <span className="font-semibold text-ink">Currently with</span> · {now}
           </p>
         ) : null}
       </header>
@@ -79,7 +79,7 @@ export default async function ComplaintPage({ params, searchParams }: { params: 
             <p className="text-sm break-words">
               <span className="font-bold">{contact.name ?? 'Dealer'}</span> <span className="text-ink-2 tabular-nums">· {contact.mobile}</span>
             </p>
-            {toInspect ? <p className="mt-0.5 text-[13px] text-muted">Call the dealer first, or assess now.</p> : null}
+            {toInspect ? <p className="mt-0.5 text-[13px] text-muted">Contact the dealer or begin the assessment.</p> : null}
           </div>
           <div className="flex gap-2 sm:w-64 sm:shrink-0">
             <ContactButtons contact={contact} tokenNo={c.token_no} />
@@ -151,12 +151,12 @@ export default async function ComplaintPage({ params, searchParams }: { params: 
 
       {c.office ? (
         <InternalCard
-          title="Office record"
+          title="Management record"
           summary={
             <>
               <span className="font-semibold text-ink">{c.decision ? DECISION_LABEL[c.decision] : c.status === 'REJECTED' ? 'Not approved' : 'Decided'}</span>
               <span className="text-xs text-muted">
-                {[`${c.office.decided_by_name ? `${c.office.decided_by_name}, ` : ''}${complaintStamp(c.office.decided_at)}`, openTasks ? `${plural(openTasks, 'team task')} open` : null].filter(Boolean).join(' · ')}
+                {[`${c.office.decided_by_name ? `${c.office.decided_by_name}, ` : ''}${complaintStamp(c.office.decided_at)}`, openTasks ? `${plural(openTasks, 'Operations task')} open` : null].filter(Boolean).join(' · ')}
               </span>
             </>
           }
@@ -170,7 +170,7 @@ export default async function ComplaintPage({ params, searchParams }: { params: 
           <h2 id="cmp-decide" className="font-display text-xl font-bold tracking-[-0.02em]">
             Approval
           </h2>
-          {approver ? <DecisionPanel id={c.id} inspection={c.inspection} /> : <p className="text-sm text-muted">Waiting for the office to approve.</p>}
+          {approver ? <DecisionPanel id={c.id} inspection={c.inspection} /> : <p className="text-sm text-muted">Awaiting management approval.</p>}
         </section>
       ) : null}
 
@@ -183,11 +183,11 @@ export default async function ComplaintPage({ params, searchParams }: { params: 
             {waiting.length ? (
               waiting.map((t) => (
                 <p key={t.duty + t.kind}>
-                  Waiting on <span className="font-semibold text-ink">{dutyName(t.duty)}</span> to finish <span className="font-semibold text-ink">{TASK_LABEL[t.kind] ?? t.kind}</span> before this ticket can be closed.
+                  Awaiting <span className="font-semibold text-ink">{dutyName(t.duty)}</span> to complete <span className="font-semibold text-ink">{TASK_LABEL[t.kind] ?? t.kind}</span> before closure.
                 </p>
               ))
             ) : (
-              <p>Waiting on the Team before this ticket can be closed.</p>
+              <p>Awaiting Operations before closure.</p>
             )}
           </div>
         </div>

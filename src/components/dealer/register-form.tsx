@@ -12,6 +12,7 @@ import { registerFromInvite, type Registered } from '@/app/(dealer-public)/deale
 import { upperCaseInput } from '@/lib/utils';
 import { captureClientDeviceHint } from '@/lib/device-info';
 import type { InviteKind } from '@/lib/dealer/shared';
+import { OFFLINE_ERROR } from '@/lib/net-action';
 
 const TITLE: Record<InviteKind, string> = { OWNER: 'Register your firm', STAFF: 'Join your firm', REINSTALL: 'Register this phone' };
 
@@ -100,7 +101,7 @@ export function RegisterForm({
         setError(null);
         start(async () => {
           const deviceHint = await captureClientDeviceHint();
-          const res = await registerFromInvite({ code, ...form, ...(deviceHint ? { deviceHint } : {}) }).catch(() => ({ ok: false as const, error: 'No connection. Check the network and try again.' }));
+          const res = await registerFromInvite({ code, ...form, ...(deviceHint ? { deviceHint } : {}) }).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
           if (res.ok) setDone(res.data);
           else setError(res.error);
         });

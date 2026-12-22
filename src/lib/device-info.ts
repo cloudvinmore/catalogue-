@@ -9,13 +9,13 @@ export type DeviceInfo = {
   os: string;
   /** Major OS version when known (e.g. "18", "14"), else null. */
   osVersion: string | null;
-  /** Browser or app shell, e.g. "Chrome", "Safari", "Edge", "Firefox", "Samsung Internet", "Installed App (PWA)". */
+  /** Browser or app shell, e.g. "Chrome", "Safari", "Edge", "Firefox", "Samsung Internet", "Installed app". */
   browser: string | null;
   /** True when launched from an installed Home Screen / standalone PWA shell. */
   isPwa: boolean;
   /** Optional device model (e.g. "Pixel 8", "SM-S918B"), omitted for generic names. */
   model: string | null;
-  /** Concise primary label: "Android Phone · Chrome", "iPhone · Installed App (PWA)", "iPad (iPadOS) · Safari". */
+  /** Concise primary label: "Android Phone · Chrome", "iPhone · Installed app", "iPad (iPadOS) · Safari". */
   label: string;
   /** Enriched summary suitable for storing in `ua_summary` (≤ 120 chars). */
   storedSummary: string;
@@ -96,7 +96,7 @@ function extractAndroidModelFromUa(ua: string): string | null {
 }
 
 function buildLabel(os: string, browser: string | null, isPwa: boolean): string {
-  const mode = isPwa ? 'Installed App (PWA)' : browser;
+  const mode = isPwa ? 'Installed app' : browser;
   return mode ? `${os} · ${mode}` : os;
 }
 
@@ -165,7 +165,7 @@ function parseRawUserAgent(ua: string): DeviceInfo {
 
 function parseSummaryBrowser(text: string): { browser: string | null; isPwa: boolean } {
   const isPwa = /\b(installed app|pwa|standalone)\b/i.test(text);
-  if (isPwa) return { browser: 'Installed App (PWA)', isPwa: true };
+  if (isPwa) return { browser: 'Installed app', isPwa: true };
   if (/\bsamsung internet\b/i.test(text)) return { browser: 'Samsung Internet', isPwa: false };
   if (/\bedge\b/i.test(text)) return { browser: 'Edge', isPwa: false };
   if (/\bopera\b/i.test(text)) return { browser: 'Opera', isPwa: false };
@@ -249,7 +249,7 @@ export function parseDeviceInfo(raw: string | null | undefined): DeviceInfo {
   // Extract optional trailing model segment (anything not matching browser/PWA keywords or timestamp notes).
   const modelSeg = rest.find(
     (s) =>
-      !/\b(installed app|pwa|standalone|chrome|safari|edge|firefox|samsung internet|opera|brave|webview|registered|bound|seen|since)\b/i.test(s) &&
+      !/\b(installed app|pwa|standalone|chrome|safari|edge|firefox|samsung internet|opera|brave|webview|registered|bound|seen|since|last used)\b/i.test(s) &&
       s.length >= 2 &&
       s.length <= 40,
   );
@@ -323,7 +323,7 @@ export function buildClientDeviceInfo(signals: ClientDeviceSignals): DeviceInfo 
     formFactor,
     os,
     osVersion,
-    browser: isPwa ? 'Installed App (PWA)' : browser,
+    browser: isPwa ? 'Installed app' : browser,
     isPwa,
     model,
     label,

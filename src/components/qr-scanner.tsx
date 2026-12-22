@@ -40,7 +40,7 @@ const ERROR_COPY: Record<ErrorKind, { title: string; body: string }> = {
   },
   'no-camera': { title: 'No camera found', body: 'This device has no usable camera. Scan from a photo or screenshot instead.' },
   busy: { title: 'Camera is in use', body: 'Close the other app or browser tab that is using the camera, then tap Retry camera.' },
-  unknown: { title: 'Camera could not start', body: 'Tap Retry camera, or scan from a photo or screenshot.' },
+  unknown: { title: 'Unable to start the camera', body: 'Tap Retry camera, or scan from a photo or screenshot.' },
 };
 
 function classify(e: unknown): ErrorKind {
@@ -354,7 +354,7 @@ export function QrScanner({
         setPhotoMessage(mode === 'id' ? 'No QR code or barcode found in this image' : 'No QR code found in this image');
       }
     } catch {
-      setPhotoMessage('That file could not be opened as an image. Try a photo or a screenshot.');
+      setPhotoMessage('Unable to open that file. Please choose a photo or screenshot.');
     } finally {
       photoRunning.current = false;
       setPhotoBusy(false);

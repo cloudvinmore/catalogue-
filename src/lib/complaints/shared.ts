@@ -33,7 +33,7 @@ export const COMPLAINT_BUCKET = 'complaint-media';
 export const DEALER_STATUS_TEXT: Record<ComplaintStatus, string> = {
   REGISTERED: 'Registered',
   AWAITING_INSPECTION: 'Awaiting assessment',
-  INSPECTED: 'Assessment done',
+  INSPECTED: 'Assessment complete',
   APPROVED: 'Approved',
   REJECTED: 'Not approved',
   PICKED_UP: 'Picked up',
@@ -42,18 +42,18 @@ export const DEALER_STATUS_TEXT: Record<ComplaintStatus, string> = {
 /** Staff wording. */
 export const STAFF_STATUS_TEXT: Record<ComplaintStatus, string> = {
   ...DEALER_STATUS_TEXT,
-  INSPECTED: 'Assessment done · needs approval',
+  INSPECTED: 'Assessment complete · awaiting approval',
 };
 export const DECISION_LABEL: Record<ComplaintDecision, string> = {
   RETURN: 'Return',
   REPLACEMENT: 'Replacement',
-  REPAIR_SERVICE: 'Repair & Service',
-  TECHNICAL_GUIDANCE: 'Technical Guidance',
-  SPARE_SUPPLY: 'Spare Parts Supply',
-  SERVICE: 'Repair & Service', // 033's wording for the same work, read-only since 046
+  REPAIR_SERVICE: 'Repair & service',
+  TECHNICAL_GUIDANCE: 'Technical guidance',
+  SPARE_SUPPLY: 'Spare parts supply',
+  SERVICE: 'Repair & service', // 033's wording for the same work, read-only since 046
   CREDIT_NOTE: 'Credit note',
 };
-export const RECOMMENDATION_LABEL: Record<Recommendation, string> = { ...DECISION_LABEL, REJECT: 'Reject' };
+export const RECOMMENDATION_LABEL: Record<Recommendation, string> = { ...DECISION_LABEL, REJECT: 'Decline' };
 /** These approvals need something collected, so they get a pickup QR. */
 export const needsPickup = (decision: string | null) => decision === 'RETURN' || decision === 'REPLACEMENT' || decision === 'SERVICE';
 
@@ -65,13 +65,13 @@ export const hasVoucher = (status: ComplaintStatus, decision: ComplaintDecision 
 export const CARD_STATUS_TEXT: Record<ComplaintStatus, string> = {
   REGISTERED: 'Registered',
   AWAITING_INSPECTION: 'Assessment',
-  INSPECTED: 'Assessment done',
+  INSPECTED: 'Assessment complete',
   APPROVED: 'Approved',
   REJECTED: 'Not approved',
   PICKED_UP: 'Picked up',
   CLOSED: 'Closed',
 };
-export const STAFF_CARD_STATUS_TEXT: Record<ComplaintStatus, string> = { ...CARD_STATUS_TEXT, INSPECTED: 'Needs approval' };
+export const STAFF_CARD_STATUS_TEXT: Record<ComplaintStatus, string> = { ...CARD_STATUS_TEXT, INSPECTED: 'Awaiting approval' };
 
 /** The five stages of a complaint, on the stepper, the dealer's list filters and the staff overview strip. */
 export const COMPLAINT_STAGES = [
@@ -226,8 +226,8 @@ export const TASK_LABEL: Record<string, string> = {
   REPLACEMENT_DELIVERY: 'Deliver the replacement',
   SPARE_DELIVERY: 'Deliver the spare part',
   PART_ID: 'Identify the part',
-  REPAIR: 'Repair & Service',
-  GUIDANCE: 'Technical Guidance',
+  REPAIR: 'Repair & service',
+  GUIDANCE: 'Technical guidance',
   COORDINATE: 'Coordination only',
   RECEIVE: 'Check in the return',
   TRIAGE: 'Confirm the return',
@@ -245,11 +245,11 @@ export const dutyName = (duty: string) => PERMISSION_LABEL[duty as OpsDuty]?.lab
 export function nowWith(c: { status: ComplaintStatus; inspectorName?: string | null; tasks: TaskLine[] }): string | null {
   switch (c.status) {
     case 'REGISTERED':
-      return 'Waiting for the firm’s salesperson';
+      return 'Awaiting salesperson';
     case 'AWAITING_INSPECTION':
       return c.inspectorName ? `Assessment: ${c.inspectorName}` : 'Assessment in progress';
     case 'INSPECTED':
-      return 'Office approval';
+      return 'Management approval';
     case 'APPROVED':
     case 'PICKED_UP': {
       const duties = [...new Set(openOwnerTasks(c.tasks).map((t) => dutyName(t.duty)))];

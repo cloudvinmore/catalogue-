@@ -10,6 +10,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { approveStaffRequestSchema, rejectStaffRequestSchema, staffRequestSchema } from '@/lib/validation/employee';
 import type { ActionResult } from '@/lib/utils';
+import { dbMessage } from '@/lib/db-messages';
 
 /*
  * New staff, two ways round (migration 018). Graphics submits a person with a photo: nothing but a row and a file. The manager
@@ -20,7 +21,7 @@ import type { ActionResult } from '@/lib/utils';
 
 /** The migration's own refusals are sentences people can read; anything else is not. */
 function readable(error: { code?: string; message: string }, fallback: string): string {
-  return ['22023', '23505', '42501'].includes(error.code ?? '') ? error.message : fallback;
+  return dbMessage(error, fallback, 'staff requests');
 }
 
 export async function submitStaffRequest(input: unknown): Promise<ActionResult> {
@@ -28,7 +29,7 @@ export async function submitStaffRequest(input: unknown): Promise<ActionResult> 
   if (!auth.ok) return auth;
   if (!canSubmitStaffRequests(auth.profile)) return { ok: false, error: 'New staff requests are sent by Graphics or the owner.' };
   const parsed = staffRequestSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the form.' };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Review the highlighted fields.' };
 
   const supabase = await createClient();
   const { error } = await supabase.rpc('submit_staff_request', { p_request: parsed.data });
@@ -36,7 +37,7 @@ export async function submitStaffRequest(input: unknown): Promise<ActionResult> 
     // The browser uploads first, so a refused request must not leave its portrait behind. Never remove one a stored request uses.
     const { data: stored } = await supabase.from('staff_requests').select('id').eq('id', parsed.data.id).maybeSingle();
     if (!stored) await removeMedia(supabase, STAFF_AVATAR_BUCKET, [parsed.data.avatar_path]);
-    return { ok: false, error: readable(error, 'The request was not sent.') };
+    return { ok: false, error: readable(error, 'Unable to send the request.') };
   }
   revalidatePath('/', 'layout');
   return { ok: true };
@@ -48,7 +49,7 @@ export async function approveStaffRequest(input: unknown): Promise<ActionResult<
   if (!auth.ok) return auth;
   if (!canManageTeam(auth.profile)) return { ok: false, error: 'Your account cannot manage a team.' };
   const parsed = approveStaffRequestSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the form.' };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Review the highlighted fields.' };
   const { id, role, password, permissions } = parsed.data;
   const asManager = auth.profile.role === 'manager';
 
@@ -67,7 +68,7 @@ export async function approveStaffRequest(input: unknown): Promise<ActionResult<
 
   const admin = createAdminClient();
   const { data: created, error } = await admin.auth.admin.createUser({ email: employeeEmail(code), password, email_confirm: true, user_metadata: { employee_code: code } });
-  if (error || !created.user) return { ok: false, error: error?.message ?? 'Could not create the login.' };
+  if (error || !created.user) return { ok: false, error: error?.message ?? 'Unable to create the login.' };
   const uid = created.user.id;
   const undo = async (message: string) => {
     await admin.auth.admin.deleteUser(uid);
@@ -91,9 +92,9 @@ export async function approveStaffRequest(input: unknown): Promise<ActionResult<
   });
   if (profileError) return undo(profileError.message);
   const { error: flagError } = await admin.from('profiles').update({ must_change_password: true }).eq('id', uid);
-  if (flagError) return undo('Could not create the login. Try again.');
+  if (flagError) return undo('Unable to create the login. Please try again.');
   const { error: closeError } = await supabase.rpc('complete_staff_request', { p_id: id, p_profile_id: uid });
-  if (closeError) return undo(readable(closeError, 'The request was not closed. Try again.'));
+  if (closeError) return undo(readable(closeError, 'Unable to close the request. Please try again.'));
 
   // The account stands even if the portrait does not copy: the person then shows on the Graphics list again.
   let warning: string | null = null;

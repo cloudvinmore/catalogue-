@@ -44,7 +44,7 @@ function telHref(raw: string): string {
 }
 
 function deviceMeta(device: DealerDevice): string {
-  return [`bound ${shortDay(device.bound_at)}`, device.last_seen_at ? `seen ${shortDay(device.last_seen_at)}` : null].filter(Boolean).join(' · ');
+  return [`registered ${shortDay(device.bound_at)}`, device.last_seen_at ? `last used ${shortDay(device.last_seen_at)}` : null].filter(Boolean).join(' · ');
 }
 
 /** Framed firm logo (when uploaded and reachable) or crisp architectural monogram avatar. */
@@ -166,7 +166,7 @@ export function DealerManageDialog({
       footer={
         <DialogActions>
           <Button onClick={onClose} disabled={busy}>
-            Done
+            Close
           </Button>
         </DialogActions>
       }
@@ -299,7 +299,7 @@ export function DealerManageDialog({
               {device ? (
                 <DeviceInfoLabel uaSummary={device.ua_summary} meta={deviceMeta(device)} />
               ) : (
-                <p className="text-[13px] text-muted">No device is currently bound to this account.</p>
+                <p className="text-[13px] text-muted">No registered device.</p>
               )}
             </div>
           ) : null}
@@ -307,7 +307,7 @@ export function DealerManageDialog({
             <SettingsRow
               icon={<RotateCcw />}
               label="Reset device lock"
-              value="Unbinds the current phone and signs them out right away"
+              value="Signs them out and allows a new phone to be registered"
               onClick={actions.resetDevice}
               disabled={busy}
             />
@@ -434,17 +434,17 @@ function TeamRow({
         {pending ? (
           <>
             {canApprove ? (
-              <ConfirmButton size="sm" className="hit-44" disabled={busy} confirmLabel="Tap again to approve" onConfirm={() => onDecide('APPROVE')}>
+              <ConfirmButton size="sm" className="hit-44" disabled={busy} confirmLabel="Confirm approval" onConfirm={() => onDecide('APPROVE')}>
                 Approve
               </ConfirmButton>
             ) : null}
-            <ConfirmButton size="sm" variant="outline" className="hit-44" disabled={busy} confirmLabel="Tap again to reject" onConfirm={() => onDecide('REJECT')}>
+            <ConfirmButton size="sm" variant="outline" className="hit-44" disabled={busy} confirmLabel="Confirm rejection" onConfirm={() => onDecide('REJECT')}>
               Reject
             </ConfirmButton>
           </>
         ) : null}
         {pending && s.is_active ? null : s.is_active ? (
-          <ConfirmButton size="sm" variant="outline" className="hit-44" disabled={busy} confirmLabel="Tap again to switch off" onConfirm={() => onActive(false)}>
+          <ConfirmButton size="sm" variant="outline" className="hit-44" disabled={busy} confirmLabel="Confirm switch off" onConfirm={() => onActive(false)}>
             Switch off
           </ConfirmButton>
         ) : (

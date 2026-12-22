@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/form';
 import { creditNoteRefProblem } from '@/lib/ops/credit-note';
 import { recordCreditNote } from '../../actions';
+import { OFFLINE_ERROR } from '@/lib/net-action';
 
 /** Accounts enters the credit note's number and nothing else: there is no amount field on purpose (047). */
 export function CreditNoteForm({ complaintId }: { complaintId: string }) {
@@ -20,7 +21,7 @@ export function CreditNoteForm({ complaintId }: { complaintId: string }) {
     const problem = creditNoteRefProblem(ref);
     if (problem) return setError(problem);
     start(async () => {
-      const r = await recordCreditNote({ complaintId, reference: ref }).catch(() => ({ ok: false as const, error: 'No connection. Check the network and try again.' }));
+      const r = await recordCreditNote({ complaintId, reference: ref }).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
       if (!r.ok) return setError(r.error);
       router.refresh();
     });
@@ -41,7 +42,7 @@ export function CreditNoteForm({ complaintId }: { complaintId: string }) {
       ) : null}
       <div>
         <Button type="submit" size="lg" disabled={pending}>
-          {pending ? 'Saving…' : 'Record credit note & close'}
+          {pending ? 'Saving…' : 'Record credit note and close'}
         </Button>
       </div>
     </form>

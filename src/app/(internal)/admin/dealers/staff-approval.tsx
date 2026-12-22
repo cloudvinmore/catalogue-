@@ -14,6 +14,7 @@ import type { DealerRecord } from '@/lib/dealer/shared';
 import { whatsappLink } from '@/lib/money';
 import { getQrBaseUrl } from '@/lib/qr/base-url';
 import { decideDealerStaff } from './actions';
+import { OFFLINE_ERROR } from '@/lib/net-action';
 
 export type DealerMessage = {
   tone: 'ok' | 'error';
@@ -80,7 +81,7 @@ export function useStaffDecision(notify: (message: DealerMessage) => void) {
   const decide = ({ firm, member }: PendingDealerStaff, decision: 'APPROVE' | 'REJECT') =>
     start(async () => {
       notify(null);
-      const res = await decideDealerStaff(member.id, decision).catch(() => ({ ok: false as const, error: 'No connection. Check the network and try again.' }));
+      const res = await decideDealerStaff(member.id, decision).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
       if (!res.ok) return notify({ tone: 'error', text: res.error });
       setDecided((prev) => new Set(prev).add(member.id));
       refreshPendingCounts();
@@ -133,10 +134,10 @@ export function PendingStaffList({ people, busy, decide }: { people: PendingDeal
               </dl>
             </div>
             <div className="flex gap-2">
-              <ConfirmButton size="sm" className="hit-44" disabled={busy} confirmLabel="Tap again to approve" onConfirm={() => decide(p, 'APPROVE')}>
+              <ConfirmButton size="sm" className="hit-44" disabled={busy} confirmLabel="Confirm approval" onConfirm={() => decide(p, 'APPROVE')}>
                 Approve
               </ConfirmButton>
-              <ConfirmButton size="sm" variant="outline" className="hit-44" disabled={busy} confirmLabel="Tap again to reject" onConfirm={() => decide(p, 'REJECT')}>
+              <ConfirmButton size="sm" variant="outline" className="hit-44" disabled={busy} confirmLabel="Confirm rejection" onConfirm={() => decide(p, 'REJECT')}>
                 Reject
               </ConfirmButton>
             </div>

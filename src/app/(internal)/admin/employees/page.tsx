@@ -44,7 +44,7 @@ export default async function EmployeesPage() {
             e.id,
             {
               uaSummary: bound?.ua_summary ?? null,
-              meta: bound ? [`bound ${shortDay(bound.bound_at)}`, bound.last_seen_at ? `seen ${shortDay(bound.last_seen_at)}` : null].filter(Boolean).join(' · ') : null,
+              meta: bound ? [`registered ${shortDay(bound.bound_at)}`, bound.last_seen_at ? `last used ${shortDay(bound.last_seen_at)}` : null].filter(Boolean).join(' · ') : null,
               locked: !overview.unlocked.includes(e.id),
             },
           ];

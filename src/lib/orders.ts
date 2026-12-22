@@ -38,6 +38,7 @@ import type { AddItemInput, OrderOp } from '@/lib/validation/order';
 import { addItemSchema } from '@/lib/validation/order';
 import { isVariantOutOfStock } from '@/lib/specs';
 import type { SessionProfile } from '@/lib/types';
+import { dbMessage, NO_PERMISSION } from '@/lib/db-messages';
 
 /*
  * Drafts and quotations for sales, managers and the owner ONLY (earlier PIs are read-only) (every caller runs authorize/requireRole first; RLS also limits these tables to sales/admin).
@@ -67,9 +68,9 @@ const orderScope = async () => ownSalesScope(await getSessionProfile());
 
 /** Postgres exceptions raised on purpose (P0001) carry a message meant for staff; anything else stays generic. */
 function dbFail(error: { code?: string; message: string }, fallback = 'Unable to save changes. Check your connection and try again.'): OrderError {
-  if (error.code === 'P0001') return new OrderError(error.message, 409);
+  if (error.code === 'P0001') return new OrderError(dbMessage(error, fallback, 'orders'), 409);
   if (error.code === 'P0002') return new OrderError('Quotation not found.', 404);
-  if (error.code === '42501') return new OrderError('You are not allowed to do that.', 403);
+  if (error.code === '42501') return new OrderError(NO_PERMISSION, 403);
   return new OrderError(fallback, 500);
 }
 

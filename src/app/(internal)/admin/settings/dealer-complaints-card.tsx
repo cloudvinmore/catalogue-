@@ -68,7 +68,7 @@ export function DealerComplaintsCard({ initial, firms }: { initial: ComplaintsGa
           </div>
           {gate.enabled ? <p className="text-xs text-pretty text-muted">Every dealer has complaints while this is on. The pilot list is kept for later.</p> : null}
           {firms === null ? (
-            <p className="text-sm text-danger">The dealer list could not be loaded. Reload the page to choose pilot firms.</p>
+            <p className="text-sm text-danger">Unable to load the dealer list. Reload the page to choose pilot firms.</p>
           ) : firms.length === 0 ? (
             <p className="text-sm text-muted">No active dealer firms yet.</p>
           ) : (

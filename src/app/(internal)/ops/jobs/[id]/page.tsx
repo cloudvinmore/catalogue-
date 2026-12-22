@@ -15,7 +15,7 @@ import { CreditNoteForm } from './credit-form';
 import { AssignForm, CompleteForm } from './task-panels';
 import { TicketNo } from '@/components/complaints/ticket-no';
 
-export const metadata: Metadata = { title: 'Job' };
+export const metadata: Metadata = { title: 'Task' };
 export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -64,12 +64,12 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
       </header>
 
       {t.role === 'VIEW' && open ? (
-        <p className="rounded-field bg-tint p-3.5 text-sm text-ink-2">For planning only. Another team does this job and marks it done.</p>
+        <p className="rounded-field bg-tint p-3.5 text-sm text-ink-2">For planning only. Another team is responsible for this task.</p>
       ) : null}
       {!open ? (
         <div role="status" className="rounded-field bg-tint p-3.5 text-sm text-ink-2">
           <p className="font-semibold text-ink">
-            {t.status === 'CANCELLED' ? 'The complaint was closed, so this job was cancelled.' : `Done${t.done_at ? ` on ${complaintStamp(t.done_at)}` : ''}${t.done_by_name ? ` by ${t.done_by_name}` : ''}.`}
+            {t.status === 'CANCELLED' ? 'Cancelled because the complaint was closed.' : `Completed${t.done_at ? ` on ${complaintStamp(t.done_at)}` : ''}${t.done_by_name ? ` by ${t.done_by_name}` : ''}.`}
           </p>
           {creditDone && t.credit_note_ref ? (
             <p className="mt-1">
@@ -113,7 +113,7 @@ export default async function OpsTaskPage({ params }: { params: Promise<{ id: st
 
       {owns && t.kind === 'PICKUP' ? (
         <div className={`${card} flex flex-col gap-3`}>
-          <p className="text-sm text-ink-2">This job finishes by itself when the collector scans the dealer’s pickup QR.</p>
+          <p className="text-sm text-ink-2">Completes automatically when the pickup QR is scanned.</p>
           <div>
             <Link href="/pickup" className={buttonVariants({ size: 'lg' })}>
               <QrCode aria-hidden /> Scan pickup QR

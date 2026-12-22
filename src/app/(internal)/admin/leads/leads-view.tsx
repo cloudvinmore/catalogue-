@@ -121,7 +121,7 @@ export function LeadsView({ rows, truncated }: { rows: LeadRow[]; truncated: boo
                   <th className="px-3 py-3 font-medium">GST</th>
                   <th className="px-3 py-3 font-medium">Visits</th>
                   <th className="px-3 py-3 font-medium">Last visit</th>
-                  <th className="px-3 py-3 font-medium">Salesman</th>
+                  <th className="px-3 py-3 font-medium">Salesperson</th>
                   <th className="px-3 py-3 font-medium">Interested in</th>
                   <th className="px-3 py-3 font-medium">Channel</th>
                   <th className="px-3 py-3 font-medium">Profile</th>

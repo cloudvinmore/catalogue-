@@ -98,7 +98,7 @@ export function ApprovalQueue({ rows, urls }: { rows: ApprovalRow[]; urls: Recor
       const { approved, failed }: BulkApproval = res.data;
       setProblems(Object.fromEntries(failed.map((f) => [f.key, f.reason])));
       setPicked(new Set());
-      setSummary(failed.length ? `${plural(failed.length, 'item', 'items')} could not be approved. They stay in the list with the reason.` : null);
+      setSummary(failed.length ? `Unable to approve ${plural(failed.length, 'item', 'items')}. The reason is shown on each.` : null);
       showFlash(`Approved ${approved} of ${batch.length} ${batch.length === 1 ? 'item' : 'items'}`);
       refreshPendingCounts();
       router.refresh();
@@ -148,7 +148,7 @@ export function ApprovalQueue({ rows, urls }: { rows: ApprovalRow[]; urls: Recor
         {visible.length > MAX_AT_ONCE ? <p className="text-xs text-muted">Select all takes the first {MAX_AT_ONCE}. Approve those, then the rest.</p> : null}
       </div>
 
-      {summary ? <Alert tone={/could not be approved/.test(summary) ? 'error' : 'info'}>{summary}</Alert> : null}
+      {summary ? <Alert tone={/^Unable to approve/.test(summary) ? 'error' : 'info'}>{summary}</Alert> : null}
 
       <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
         {visible.map((r) => {
@@ -219,7 +219,7 @@ export function ApprovalQueue({ rows, urls }: { rows: ApprovalRow[]; urls: Recor
                 <span className="block font-semibold">Approve and publish {plural(selected.length, 'item', 'items')} now?</span>
                 {flagged > 0 ? (
                   <span className="mt-1 block text-danger">
-                    ⚠ {plural(flagged, 'selected item has', 'selected items have')} DP + GST above MRP. Uncheck {flagged === 1 ? 'it' : 'them'} or confirm if intentional.
+                    {plural(flagged, 'selected item has', 'selected items have')} DP + GST above MRP. Review before approving.
                   </span>
                 ) : null}
               </>
@@ -231,7 +231,7 @@ export function ApprovalQueue({ rows, urls }: { rows: ApprovalRow[]; urls: Recor
           {confirming ? (
             <>
               <Button onClick={approve} disabled={busy}>
-                Confirm &amp; Approve ({selected.length})
+                Approve {plural(selected.length, 'item', 'items')}
               </Button>
               <Button variant="ghost" className="mr-auto" onClick={() => setConfirming(false)} disabled={busy}>
                 Back

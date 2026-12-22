@@ -76,7 +76,7 @@ export function ActivateFlow({ code, firm, documentHash, activated }: { code: st
         <div role="status" className="flex flex-col items-center gap-4 text-center">
           <SealCheck />
           <h1 ref={heading} tabIndex={-1} className="font-display text-[32px] leading-tight font-medium text-balance focus:outline-none">
-            Account activated <span aria-hidden>✓</span>
+            Account activated
           </h1>
           <p className="text-sm text-muted">Opening your catalogue…</p>
           <Link href="/dealer" className="inline-flex min-h-11 items-center rounded-field px-3 text-sm font-semibold text-primary underline underline-offset-4">

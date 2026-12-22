@@ -18,10 +18,11 @@ import { requiredMobile } from '@/lib/validation/customer';
 import { isB2B, type Segment } from '@/lib/customer-shared';
 import { INTERNAL_ROLES, RETIRED_ROLES, ROLE_LABEL, type Brand, type SessionProfile, type UserRole } from '@/lib/types';
 import type { ActionResult } from '@/lib/utils';
+import { dbMessage } from '@/lib/db-messages';
 
 // Every write is an RPC with the person's own session: the database re-checks who may do it.
 
-const FAILED = 'Could not save that. Try again.';
+const FAILED = 'Unable to save changes. Check your connection and try again.';
 const NOT_ALLOWED = 'You cannot manage dealers.';
 const brand = z.enum(DEALER_BRANDS.map((b) => b.value) as [Brand, ...Brand[]]);
 
@@ -29,10 +30,7 @@ type Issued = { code: string; token: string; expiresAt: string };
 
 /** Messages raised by the 030 / 031 / 055 functions are written for people; anything else stays in the server log. */
 function dbError(error: { code?: string; message: string }): string {
-  if (error.code === 'PGRST202') return 'This is not set up in the database yet. Run the latest dealer migrations (030, 031, 038, then 055) in the Supabase SQL Editor.';
-  if (['42501', '22023', 'P0001', '23505'].includes(error.code ?? '')) return `${error.message}.`;
-  console.error('[dealers]', error.message);
-  return FAILED;
+  return dbMessage(error, FAILED, 'dealers');
 }
 
 async function approver(): Promise<{ ok: true; profile: SessionProfile } | { ok: false; error: string }> {
@@ -352,7 +350,7 @@ export async function traceRefCode(code: string): Promise<ActionResult<TracedAcc
       .neq('role', 'super_admin');
     if (staffError) {
       console.error('[dealers] trace staff', staffError.message);
-      return { ok: false, error: 'Could not read the staff list. Try again.' };
+      return { ok: false, error: 'Unable to read the staff list. Please try again.' };
     }
     for (const p of (people ?? []) as StaffTraceRow[]) {
       if (!p.employee_code || staffTraceCode(p.employee_code) !== wanted.login) continue;
@@ -382,7 +380,7 @@ export async function traceRefCode(code: string): Promise<ActionResult<TracedAcc
     return { ok: true, data: found.map((a) => ({ ...a, products: products.get(traceKey(a)) ?? [] })) };
   } catch (e) {
     console.error('[dealers] trace products', e);
-    return { ok: false, error: 'Found the login, but could not read the products. Try again, or search with the first 6 characters.' };
+    return { ok: false, error: 'Login found, but products could not be read. Please try again, or search with the first 6 characters.' };
   }
 }
 

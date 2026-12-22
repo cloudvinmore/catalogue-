@@ -8,14 +8,13 @@ import { notifyCreditNoteDone, notifyCreditNoteNeeded, notifyPickupAssigned, not
 import { TRIAGE_BUCKETS } from '@/lib/ops/triage';
 import { createClient } from '@/lib/supabase/server';
 import type { ActionResult } from '@/lib/utils';
+import { dbMessage } from '@/lib/db-messages';
 
-/** The Team's writes (046, 047). Which duty may do what is decided in Postgres; these validate and call with the person's session. */
+/** Operations writes (046, 047). Which duty may do what is decided in Postgres; these validate and call with the person's session. */
 const id = z.string().uuid();
 
 function refusal(fn: string, error: { code?: string; message: string }): { ok: false; error: string } {
-  if (['42501', '22023'].includes(error.code ?? '')) return { ok: false, error: `${error.message}.` };
-  console.error(`[ops] ${fn}`, error.message);
-  return { ok: false, error: 'Could not save that. Try again.' };
+  return { ok: false, error: dbMessage(error, undefined, `ops ${fn}`) };
 }
 
 function refresh() {
@@ -48,7 +47,7 @@ const Assignment = z
     driverName: z.string().trim().max(120, 'Keep the name under 120 characters.'),
     vehicleNo: z.string().trim().min(1, 'Enter the vehicle number.').max(20, 'Keep the vehicle number under 20 characters.'),
   })
-  .refine((v) => v.driverId || v.driverName, 'Pick a driver or type their name.');
+  .refine((v) => v.driverId || v.driverName, 'Select a driver or enter a name.');
 export async function assignPickup(input: z.input<typeof Assignment>): Promise<ActionResult> {
   const auth = await authorize(['super_admin', 'ops_staff']);
   if (!auth.ok) return auth;
@@ -68,7 +67,7 @@ export async function assignPickup(input: z.input<typeof Assignment>): Promise<A
 
 const Triage = z.object({
   complaintId: id,
-  bucket: z.enum(TRIAGE_BUCKETS, { message: 'Pick what happens to the item.' }),
+  bucket: z.enum(TRIAGE_BUCKETS, { message: 'Select the outcome.' }),
   note: z.string().trim().max(500, 'Keep the note under 500 characters.'),
 });
 

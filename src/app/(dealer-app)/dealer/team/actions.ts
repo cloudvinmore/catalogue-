@@ -8,6 +8,7 @@ import { MARKUP_LIMITS, MAX_SEATS, PRICE_POLICIES, type IssuedInvite } from '@/l
 import { createClient } from '@/lib/supabase/server';
 import { requiredMobile } from '@/lib/validation/customer';
 import type { ActionResult } from '@/lib/utils';
+import { dbMessage } from '@/lib/db-messages';
 
 // The firm's own team. Every write is an RPC with the dealer's session: the database re-checks the firm, the seat cap and
 // the price ceiling.
@@ -22,9 +23,7 @@ async function firmOwner(): Promise<{ ok: true } | { ok: false; error: string }>
 
 /** Messages raised by the 031 functions are written for people; anything else stays in the server log. */
 function dbError(error: { code?: string; message: string }): string {
-  if (['42501', '22023', 'P0001', '23505'].includes(error.code ?? '')) return `${error.message}.`;
-  console.error('[dealer team]', error.message);
-  return FAILED;
+  return dbMessage(error, FAILED, 'dealer team');
 }
 
 async function write(fn: string, args: Record<string, unknown>): Promise<ActionResult> {

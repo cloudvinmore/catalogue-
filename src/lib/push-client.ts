@@ -29,7 +29,7 @@ export async function readyRegistration(timeoutMs = 4000): Promise<ServiceWorker
 /** Subscribes this browser (permission already granted) and saves it for the signed-in person. Returns an error to show. */
 export async function subscribeThisBrowser(): Promise<string | null> {
   const registration = await readyRegistration(8000);
-  if (!registration) return 'Alerts need the app to finish loading. Reload the page and try again.';
+  if (!registration) return 'Notifications need the app to finish loading. Reload the page and try again.';
   const key = keyBytes(PUSH_PUBLIC_KEY);
   let subscription = await registration.pushManager.getSubscription();
   // Made under an older key pair: it could never be sent to again.
@@ -42,7 +42,7 @@ export async function subscribeThisBrowser(): Promise<string | null> {
   const res = await call('POST', subscription.toJSON());
   if (res.ok) return null;
   if (res.status === 409) await subscription.unsubscribe(); // a shared showroom tablet: nothing is left behind on it
-  return ((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? 'Could not turn alerts on. Try again.';
+  return ((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? 'Unable to turn on notifications. Please try again.';
 }
 
 /** Removes this browser's subscription for the signed-in person and from the browser. Returns an error to show. */
@@ -51,7 +51,7 @@ export async function unsubscribeThisBrowser(): Promise<string | null> {
   const subscription = registration ? await registration.pushManager.getSubscription() : null;
   if (!subscription) return null;
   const res = await call('DELETE', { endpoint: subscription.endpoint });
-  if (!res.ok) return ((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? 'Could not turn alerts off. Try again.';
+  if (!res.ok) return ((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? 'Unable to turn off notifications. Please try again.';
   await subscription.unsubscribe();
   return null;
 }

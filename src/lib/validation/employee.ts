@@ -42,7 +42,7 @@ const isoDate = z
   .string()
   .trim()
   .default('')
-  .refine((v) => v === '' || (/^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))), 'Pick a valid date');
+  .refine((v) => v === '' || (/^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))), 'Select a valid date');
 
 const bloodGroup = z
   .string()

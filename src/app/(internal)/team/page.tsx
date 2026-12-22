@@ -68,8 +68,8 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
         summary={scanSummary}
         scopeLabel={
           me.role === 'super_admin'
-            ? 'Live scans, contact taps, and revoked ID alerts across all staff.'
-            : 'Live scans, contact taps, and revoked ID alerts for your card and your direct team.'
+            ? 'Scans, contact taps and revoked-card activity across all staff.'
+            : 'Scans, contact taps and revoked-card activity for your card and your direct team.'
         }
       />
 

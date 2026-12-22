@@ -51,7 +51,7 @@ export function StaffPhotoQueue({ staff }: { staff: MediaStaff[] }) {
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-semibold break-words">{p.full_name}</span>
                   <Badge className="border-accent/35 bg-accent/[0.08] text-accent-strong">
-                    <Clock3 className="size-3" aria-hidden /> Photo Request Pending
+                    <Clock3 className="size-3" aria-hidden /> Photo requested
                   </Badge>
                 </span>
                 <span className="block text-xs break-words text-muted">
@@ -65,13 +65,13 @@ export function StaffPhotoQueue({ staff }: { staff: MediaStaff[] }) {
                 <span className="block text-xs break-words text-muted">{[p.department, p.organisation, p.phone].filter(Boolean).join(' · ')}</span>
               </span>
               <Button variant="outline" className="w-full sm:w-auto" aria-haspopup="dialog" aria-label={`Upload photo for ${p.full_name}`} onClick={() => setEditing(p.id)}>
-                <Camera aria-hidden /> Upload Photo
+                <Camera aria-hidden /> Upload photo
               </Button>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="rounded-panel border border-line bg-surface px-4 py-6 text-center text-sm text-muted">All pending ID photos have been updated.</p>
+        <p className="rounded-panel border border-line bg-surface px-4 py-6 text-center text-sm text-muted">All ID photos are complete.</p>
       )}
       <StaffMediaSheet
         confirm

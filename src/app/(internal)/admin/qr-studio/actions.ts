@@ -18,6 +18,6 @@ export async function getTentCardFacts(input: z.input<typeof Input>): Promise<Ac
     return { ok: true, data: await loadTentFacts(parsed.data.productIds) };
   } catch (e) {
     console.error('[qr-studio]', e instanceof Error ? e.message : e);
-    return { ok: false, error: 'Could not load the product details. Try again.' };
+    return { ok: false, error: 'Unable to load the product details. Please try again.' };
   }
 }

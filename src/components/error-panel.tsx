@@ -19,7 +19,7 @@ function homeFor(path: string): string {
 }
 
 /**
- * What a route error boundary shows. It names the likely cause in plain words (no connection / the server did not answer /
+ * What a route error boundary shows. It names the likely cause in plain words (no connection / a slow answer /
  * this screen failed to draw) and never the error text itself: messages can carry SQL, stack frames or record ids, so they
  * are only logged to this device's console. "Back to Home" goes to `homeHref`, or to the home of the app being used.
  */
@@ -37,16 +37,16 @@ export function ErrorPanel({ error, reset, homeHref }: { error: Error & { digest
 
   const copy: Record<Cause, { title: string; body: string }> = {
     offline: {
-      title: 'This screen needs a connection',
-      body: 'The tablet lost Wi-Fi while loading. Nothing you saved earlier is lost. Reconnect, then tap Try again.',
+      title: 'Connection unavailable',
+      body: 'Your saved work is secure. Reconnect, then try again.',
     },
     server: {
-      title: 'The server did not answer in time',
-      body: 'The showroom network or our server is slow right now. Your saved drafts and quotations are safe. Tap Try again in a moment.',
+      title: 'This is taking longer than expected',
+      body: 'Your saved work is secure. Please try again shortly.',
     },
     client: {
-      title: 'This screen could not be shown',
-      body: 'Something on this page failed to load. Try again; if it keeps happening, go back to Home and open it from there.',
+      title: 'This page is unavailable',
+      body: 'Please try again, or return to Home.',
     },
   };
   const { title, body } = copy[cause];

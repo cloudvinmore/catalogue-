@@ -19,7 +19,7 @@ export default async function ShadesPage() {
       ) : (
         <>
           <h1 className="page-title">Shades</h1>
-          <Alert>The shade library is not set up yet. Run migration 057 in the database, then reload.</Alert>
+          <Alert>This feature is awaiting a system update. Contact technical support.</Alert>
         </>
       )}
     </div>

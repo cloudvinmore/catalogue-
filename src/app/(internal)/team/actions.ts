@@ -13,6 +13,7 @@ import { createClient } from '@/lib/supabase/server';
 import { password, permissionsSchema, teamMemberSchema } from '@/lib/validation/employee';
 import type { ActionResult } from '@/lib/utils';
 import type { SessionProfile } from '@/lib/types';
+import { dbMessage } from '@/lib/db-messages';
 
 /**
  * Team console writes. Who may do what is decided in Postgres (profiles_insert_manager / profiles_update_manager RLS plus the
@@ -51,7 +52,7 @@ const addSchema = teamMemberSchema.extend({ permissions: permissionsSchema.optio
 
 export async function addTeamMember(input: unknown): Promise<ActionResult<{ id: string }>> {
   const parsed = addSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the form.' };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Review the highlighted fields.' };
   const g = await gate(parsed.data.leaderId);
   if (!g.ok) return g;
   const e = parsed.data;
@@ -73,7 +74,7 @@ export async function addTeamMember(input: unknown): Promise<ActionResult<{ id: 
     email_confirm: true,
     user_metadata: { employee_code: e.employee_code },
   });
-  if (error || !created.user) return { ok: false, error: error?.message ?? 'Could not create the login.' };
+  if (error || !created.user) return { ok: false, error: error?.message ?? 'Unable to create the login.' };
 
   // The caller's session writes the profile, so RLS and the guard trigger decide (a manager cannot hand out a flag they lack).
   const { error: profileError } = await supabase.from('profiles').insert({
@@ -101,7 +102,7 @@ export async function addTeamMember(input: unknown): Promise<ActionResult<{ id: 
   const { error: flagError } = await admin.from('profiles').update({ must_change_password: true }).eq('id', created.user.id);
   if (flagError) {
     await admin.auth.admin.deleteUser(created.user.id);
-    return { ok: false, error: 'Could not create the login. Try again.' };
+    return { ok: false, error: 'Unable to create the login. Please try again.' };
   }
 
   revalidatePath('/team');
@@ -119,7 +120,7 @@ export async function setMemberActive(id: string, active: boolean, leaderId?: st
 
   const supabase = await createClient();
   const { data, error } = await supabase.from('profiles').update({ is_active: active }).eq('id', id).eq('manager_id', g.leaderId).select('id');
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
   if (!data?.length) return { ok: false, error: 'That person is not on your team.' };
 
   // Ban also revokes refresh tokens, so a deactivated phone is signed out at its next refresh.
@@ -180,10 +181,10 @@ export async function resetMemberPassword(id: string, newPassword: string, leade
 
   const admin = createAdminClient();
   const { error } = await admin.auth.admin.updateUserById(id, { password: pw.data });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
   // Service role, only after loadMember proved the person is on this team.
   const { data: person, error: flagError } = await admin.from('profiles').update({ must_change_password: true }).eq('id', id).select('employee_code').maybeSingle();
-  if (flagError) return { ok: false, error: 'The password was reset, but the account was not marked. Try again.' };
+  if (flagError) return { ok: false, error: 'The password was reset, but a new-password prompt was not set. Please try again.' };
   if (person?.employee_code) await clearFailures(signInKey(person.employee_code));
   return { ok: true };
 }
@@ -214,14 +215,14 @@ export async function setMemberPermissions(id: string, permissions: unknown, lea
   const g = await gate(leaderId);
   if (!g.ok) return g;
   const parsed = permissionsSchema.safeParse(permissions);
-  if (!parsed.success) return { ok: false, error: 'Unknown feature.' };
+  if (!parsed.success) return { ok: false, error: 'This permission could not be found. Refresh the page and try again.' };
   const member = await loadMember(id, g.leaderId);
   if (!member) return { ok: false, error: 'That person is not on your team.' };
 
   const complete = Object.fromEntries(PERMISSIONS.map((k) => [k, parsed.data[k] === true])) as PermissionSet;
   const supabase = await createClient();
   const { data, error } = await supabase.from('profiles').update({ permissions: complete }).eq('id', id).eq('manager_id', g.leaderId).select('id');
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
   if (!data?.length) return { ok: false, error: 'That person is not on your team.' };
 
   revalidatePath('/team');

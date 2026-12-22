@@ -12,6 +12,7 @@ import { cardFields, employeeSchema, managerId, mobile, password, permissionsSch
 import { OPS_DUTIES } from '@/lib/auth/permissions';
 import { INTERNAL_ROLES } from '@/lib/types';
 import type { ActionResult } from '@/lib/utils';
+import { dbMessage } from '@/lib/db-messages';
 
 const uuid = z.string().uuid();
 const BAN_FOREVER = '876000h'; // ~100 years
@@ -22,7 +23,7 @@ export async function createEmployee(input: unknown): Promise<ActionResult> {
   const auth = await authorize(['super_admin']);
   if (!auth.ok) return auth;
   const parsed = createSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the form.' };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Review the highlighted fields.' };
   const e = parsed.data;
 
   const admin = createAdminClient();
@@ -35,7 +36,7 @@ export async function createEmployee(input: unknown): Promise<ActionResult> {
     email_confirm: true,
     user_metadata: { employee_code: e.employee_code },
   });
-  if (error || !created.user) return { ok: false, error: error?.message ?? 'Could not create the login.' };
+  if (error || !created.user) return { ok: false, error: error?.message ?? 'Unable to create the login.' };
 
   const { error: profileError } = await admin.from('profiles').insert({
     id: created.user.id,
@@ -82,7 +83,7 @@ export async function updateEmployee(input: unknown): Promise<ActionResult> {
   const auth = await authorize(['super_admin']);
   if (!auth.ok) return auth;
   const parsed = updateSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the form.' };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Review the highlighted fields.' };
   const u = parsed.data;
   if (u.id === auth.profile.id && u.role !== 'super_admin') return { ok: false, error: 'You cannot remove your own admin role.' };
 
@@ -104,7 +105,7 @@ export async function updateEmployee(input: unknown): Promise<ActionResult> {
       ...(u.permissions ? { permissions: u.permissions } : {}),
     })
     .eq('id', u.id);
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
   revalidatePath('/admin/employees');
   return { ok: true };
 }
@@ -113,14 +114,14 @@ export async function updateEmployee(input: unknown): Promise<ActionResult> {
 export async function setEmployeePermissions(id: string, permissions: unknown): Promise<ActionResult> {
   const auth = await authorize(['super_admin']);
   if (!auth.ok) return auth;
-  if (!uuid.safeParse(id).success) return { ok: false, error: 'Unknown employee.' };
+  if (!uuid.safeParse(id).success) return { ok: false, error: 'This person could not be found. Refresh the page and try again.' };
   const parsed = permissionsSchema.safeParse(permissions);
-  if (!parsed.success) return { ok: false, error: 'Unknown feature.' };
+  if (!parsed.success) return { ok: false, error: 'This permission could not be found. Refresh the page and try again.' };
 
   const supabase = await createClient();
   const { data, error } = await supabase.from('profiles').update({ permissions: parsed.data }).eq('id', id).select('id');
-  if (error) return { ok: false, error: error.message };
-  if (!data?.length) return { ok: false, error: 'Unknown employee.' };
+  if (error) return { ok: false, error: dbMessage(error) };
+  if (!data?.length) return { ok: false, error: 'This person could not be found. Refresh the page and try again.' };
   revalidatePath('/admin/employees');
   return { ok: true };
 }
@@ -146,12 +147,12 @@ export async function renewEmployeeCard(id: string): Promise<ActionResult> {
 export async function setEmployeeActive(id: string, active: boolean): Promise<ActionResult> {
   const auth = await authorize(['super_admin']);
   if (!auth.ok) return auth;
-  if (!uuid.safeParse(id).success) return { ok: false, error: 'Unknown employee.' };
+  if (!uuid.safeParse(id).success) return { ok: false, error: 'This person could not be found. Refresh the page and try again.' };
   if (id === auth.profile.id && !active) return { ok: false, error: 'You cannot deactivate your own account.' };
 
   const supabase = await createClient();
   const { error } = await supabase.from('profiles').update({ is_active: active }).eq('id', id);
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
   // Ban also revokes refresh tokens, so a deactivated phone is signed out at next refresh.
   const { error: banError } = await createAdminClient().auth.admin.updateUserById(id, { ban_duration: active ? 'none' : BAN_FOREVER });
   if (banError) return { ok: false, error: banError.message };
@@ -177,13 +178,13 @@ export async function activateAsTeam(input: unknown): Promise<ActionResult<{ war
   const auth = await authorize(['super_admin']);
   if (!auth.ok) return auth;
   const parsed = activateSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the form.' };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Review the highlighted fields.' };
   const { id, duties, password: temporary } = parsed.data;
 
   const { data: code, error } = await (await createClient()).rpc('owner_activate_as_team', { p_profile: id, p_duties: duties });
   if (error) {
-    if (error.code === 'PGRST202') return { ok: false, error: 'This is not set up in the database yet. Run migration 049 in the Supabase SQL Editor.' };
-    return { ok: false, error: error.message };
+    if (error.code === 'PGRST202') return { ok: false, error: 'This feature is awaiting a system update. Contact technical support.' };
+    return { ok: false, error: dbMessage(error) };
   }
 
   const admin = createAdminClient();
@@ -194,7 +195,10 @@ export async function activateAsTeam(input: unknown): Promise<ActionResult<{ war
     if (flagError) warning = 'They are active, but the password was not changed. Set it from their row.';
   }
   const { error: authError } = await admin.auth.admin.updateUserById(id, { ban_duration: 'none', ...(temporary && !warning ? { password: temporary } : {}) });
-  if (authError) warning = `They are active, but their sign-in could not be opened: ${authError.message}. Switch them off and on again, then set a password.`;
+  if (authError) {
+    console.error('[staff] activate sign-in', authError.message);
+    warning = 'They are active, but their sign-in could not be opened. Switch them off and on again, then set a password.';
+  }
   if (typeof code === 'string') await clearFailures(signInKey(code));
 
   revalidatePath('/', 'layout');
@@ -205,17 +209,17 @@ export async function activateAsTeam(input: unknown): Promise<ActionResult<{ war
 export async function resetStaffDevice(id: string, removePasskeys: boolean): Promise<ActionResult> {
   const auth = await authorize(['super_admin']);
   if (!auth.ok) return auth;
-  if (!uuid.safeParse(id).success || typeof removePasskeys !== 'boolean') return { ok: false, error: 'Unknown employee.' };
+  if (!uuid.safeParse(id).success || typeof removePasskeys !== 'boolean') return { ok: false, error: 'This person could not be found. Refresh the page and try again.' };
 
   const supabase = await createClient();
   const { error } = await supabase.rpc('admin_reset_staff_device', { p_profile: id });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
 
   // Service role: passkey rows are readable and removable only by their owner under RLS.
   const admin = createAdminClient();
   if (removePasskeys) {
     const { error: passkeyError } = await admin.from('user_passkeys').delete().eq('user_id', id);
-    if (passkeyError) return { ok: false, error: 'The device was reset, but Face ID / fingerprint sign-ins were not removed. Try again.' };
+    if (passkeyError) return { ok: false, error: 'The device was reset, but Face ID and fingerprint sign-ins were not removed. Please try again.' };
   }
   const { data: person } = await admin.from('profiles').select('employee_code').eq('id', id).maybeSingle();
   if (person?.employee_code) await clearFailures(signInKey(person.employee_code));
@@ -226,10 +230,10 @@ export async function resetStaffDevice(id: string, removePasskeys: boolean): Pro
 export async function setStaffDeviceLock(id: string, enabled: boolean): Promise<ActionResult> {
   const auth = await authorize(['super_admin']);
   if (!auth.ok) return auth;
-  if (!uuid.safeParse(id).success || typeof enabled !== 'boolean') return { ok: false, error: 'Unknown employee.' };
+  if (!uuid.safeParse(id).success || typeof enabled !== 'boolean') return { ok: false, error: 'This person could not be found. Refresh the page and try again.' };
   const supabase = await createClient();
   const { error } = await supabase.rpc('admin_set_device_lock', { p_profile: id, p_enabled: enabled });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
   revalidatePath('/admin/employees');
   return { ok: true };
 }
@@ -237,13 +241,13 @@ export async function setStaffDeviceLock(id: string, enabled: boolean): Promise<
 export async function resetEmployeePassword(id: string, newPassword: string): Promise<ActionResult> {
   const auth = await authorize(['super_admin']);
   if (!auth.ok) return auth;
-  if (!uuid.safeParse(id).success) return { ok: false, error: 'Unknown employee.' };
+  if (!uuid.safeParse(id).success) return { ok: false, error: 'This person could not be found. Refresh the page and try again.' };
   const pw = password.safeParse(newPassword);
   if (!pw.success) return { ok: false, error: pw.error.issues[0]?.message ?? 'Weak password.' };
 
   const admin = createAdminClient();
   const { error } = await admin.auth.admin.updateUserById(id, { password: pw.data });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
   const { data: person, error: flagError } = await admin
     .from('profiles')
     // Resetting your own password is choosing it; anyone else's is temporary.
@@ -251,7 +255,7 @@ export async function resetEmployeePassword(id: string, newPassword: string): Pr
     .eq('id', id)
     .select('employee_code')
     .maybeSingle();
-  if (flagError) return { ok: false, error: 'The password was reset, but the account was not marked. Try again.' };
+  if (flagError) return { ok: false, error: 'The password was reset, but a new-password prompt was not set. Please try again.' };
   // Expo-day rescue: a locked-out person can sign in with the new password at once.
   if (person?.employee_code) await clearFailures(signInKey(person.employee_code));
   return { ok: true };

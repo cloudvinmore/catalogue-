@@ -62,14 +62,11 @@ export function LifecycleDialog({
         </p>
         {deleting ? (
           <p className="text-pretty">
-            This is permanent. The product, its colours and its photos are removed from every catalogue and list and cannot be
-            brought back. Past quotations and complaints keep their own copy of the name and code. To keep it for later, hide it
-            instead.
+            This permanently removes the product, its colours and photos. Past quotations and complaints are unaffected.
           </p>
         ) : (
           <p className="text-pretty">
-            It disappears from the staff and dealer catalogues, search, lookbooks and the kiosk, and cannot be quoted or enquired.
-            Photos, colours, specs and prices are kept, so you can retrieve it to In stock whenever it is back.
+            The product will be removed from all catalogues. Its details are kept and it can be restored at any time.
           </p>
         )}
       </div>

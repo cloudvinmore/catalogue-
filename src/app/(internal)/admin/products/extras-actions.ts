@@ -8,6 +8,7 @@ import { MAX_SHADES_PER_PRODUCT, PRODUCT_FILES_BUCKET } from '@/lib/product-extr
 import { removeMedia } from '@/lib/storage-urls';
 import { createClient } from '@/lib/supabase/server';
 import type { ActionResult } from '@/lib/utils';
+import { dbMessage } from '@/lib/db-messages';
 
 /*
  * Migration 057. save_product_extras decides what the caller may change (media rights alone: the video and the guide only),
@@ -56,8 +57,7 @@ export async function saveProductExtras(input: unknown): Promise<ActionResult> {
     p_payload: { moq_qty: moqQty, pack_qty: packQty, made_to_order: madeToOrder, shade_ids: shadeIds, video_path: videoPath, manual_path: guidePath },
   });
   if (error) {
-    const known = ['22023', '42501', 'P0002'].includes(error.code ?? '');
-    return { ok: false, error: known ? error.message : 'The order details and files were not saved. Try again.' };
+    return { ok: false, error: dbMessage(error, 'Unable to save the order details and files. Please try again.', 'product extras') };
   }
 
   const replaced = [videoPath !== undefined ? old.video_path : null, guidePath !== undefined ? old.manual_path : null];

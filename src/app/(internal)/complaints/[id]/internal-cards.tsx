@@ -74,7 +74,7 @@ function Facts({ rows }: { rows: [string, string | null][] }) {
   );
 }
 
-const TASK_STATUS: Record<ComplaintDetail['tasks'][number]['status'], string> = { OPEN: 'Open', DONE: 'Done', CANCELLED: 'Cancelled' };
+const TASK_STATUS: Record<ComplaintDetail['tasks'][number]['status'], string> = { OPEN: 'Open', DONE: 'Completed', CANCELLED: 'Cancelled' };
 
 export function OfficeSummary({ office, tasks }: { office: NonNullable<ComplaintDetail['office']>; tasks: ComplaintDetail['tasks'] }) {
   return (
@@ -90,7 +90,7 @@ export function OfficeSummary({ office, tasks }: { office: NonNullable<Complaint
       {office.office_note ? <p className="text-sm leading-relaxed break-words whitespace-pre-line">{office.office_note}</p> : null}
       {tasks.length ? (
         <div>
-          <h3 className="text-xs font-semibold text-muted">Team tasks</h3>
+          <h3 className="text-xs font-semibold text-muted">Operations tasks</h3>
           <ul className="mt-1.5 divide-y divide-line rounded-field border border-line">
             {tasks.map((t) => (
               <li key={t.duty + t.kind} className="flex items-baseline justify-between gap-3 px-3 py-2 text-sm">
@@ -98,7 +98,7 @@ export function OfficeSummary({ office, tasks }: { office: NonNullable<Complaint
                   <span className="font-semibold">{PERMISSION_LABEL[t.duty as OpsDuty]?.label ?? t.duty}</span>
                   <span className="text-ink-2"> · {TASK_LABEL[t.kind] ?? t.kind}</span>
                 </span>
-                <span className="shrink-0 text-xs text-muted">{t.role === 'VIEW' && t.status === 'OPEN' ? 'Watching' : TASK_STATUS[t.status]}</span>
+                <span className="shrink-0 text-xs text-muted">{t.role === 'VIEW' && t.status === 'OPEN' ? 'For information' : TASK_STATUS[t.status]}</span>
               </li>
             ))}
           </ul>

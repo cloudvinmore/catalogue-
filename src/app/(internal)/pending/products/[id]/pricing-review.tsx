@@ -42,7 +42,7 @@ export function PricingReview({ productId, gstRate, hasPhoto }: { productId: str
       try {
         const res = await priceAndPublishProduct(parsed.data);
         if (!res.ok) return setErrors({ form: res.error });
-        showFlash(res.data.status === 'PUBLISHED' ? 'Published to the catalogue' : 'Price saved. Sent to Graphics for photos.');
+        showFlash(res.data.status === 'PUBLISHED' ? 'Published to the catalogue' : 'Price saved. Sent to the Graphics team for photos.');
         refreshPendingCounts();
         router.push('/pending');
       } catch {
@@ -100,10 +100,10 @@ export function PricingReview({ productId, gstRate, hasPhoto }: { productId: str
           {errors.form && !returning ? <Alert tone="error">{errors.form}</Alert> : null}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" size="lg" disabled={busy}>
-              {hasPhoto ? 'Verify & Publish' : 'Save price and send for photos'}
+              {hasPhoto ? 'Publish' : 'Save price and send for photos'}
             </Button>
             <Button variant="outline" size="lg" onClick={() => setReturning(true)} disabled={busy}>
-              Send Back
+              Request changes
             </Button>
           </div>
         </form>
@@ -158,7 +158,7 @@ export function DeleteDraft({ productId }: { productId: string }) {
         size="sm"
         className="text-danger"
         busy={busy}
-        confirmLabel="Tap again to delete for good"
+        confirmLabel="Confirm deletion"
         onConfirm={() =>
           start(async () => {
             try {

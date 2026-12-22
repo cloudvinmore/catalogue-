@@ -22,7 +22,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       <div>
         <PageBackLink href="/admin" label="Admin" />
         <h1 className="page-title">Expo leads</h1>
-        <p className="mt-1.5 text-pretty text-muted">Every visitor saved at the expo. Filter, then export the rows you see.</p>
+        <p className="mt-1.5 text-pretty text-muted">Expo visitors. Filter and export the list.</p>
       </div>
 
       <form method="get" className="grid gap-3 rounded-card border border-line bg-surface p-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -62,7 +62,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
             ))}
           </Select>
         </Field>
-        <Field label="Assigned salesman">
+        <Field label="Assigned salesperson">
           <Select name="salesman" defaultValue={sp.salesman ?? ''}>
             <option value="">Anyone</option>
             {salesmen.map((s) => (

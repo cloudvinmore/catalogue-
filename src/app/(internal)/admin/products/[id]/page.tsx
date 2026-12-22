@@ -82,12 +82,12 @@ export default async function EditProductPage({
       {product.publish_status !== 'PUBLISHED' ? (
         <Alert>{PUBLISH_LABEL[product.publish_status]}: Graphics has this on their Pending list. It is not in the catalogue yet.</Alert>
       ) : !product.is_active ? (
-        <Alert tone="error">Hidden from the catalogue and search. Use Retrieve to In stock below to put it back on sale.</Alert>
+        <Alert tone="error">Hidden from the catalogue and search. Use Restore to stock below to put it back on sale.</Alert>
       ) : created === '1' ? (
         <Alert>
-          Live in Catalogue!{' '}
+          Published to the catalogue.{' '}
           <Link href={`/products/${product.id}`} className="hit-44 font-semibold underline underline-offset-4">
-            View in Catalogue →
+            View in catalogue
           </Link>
         </Alert>
       ) : null}

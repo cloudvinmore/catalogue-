@@ -253,7 +253,7 @@ function CropperBody({ ref, file, initial, onConfirm, onState }: { ref: React.Re
     try {
       onConfirm(await renderPortraitCrop(p.img, p.dims, v, file.name), framingOf(v, p.dims));
     } catch {
-      setFailed('The photo could not be cropped. Try a different picture.');
+      setFailed('Unable to crop the photo. Please try another picture.');
       setBusy(false);
     }
   }

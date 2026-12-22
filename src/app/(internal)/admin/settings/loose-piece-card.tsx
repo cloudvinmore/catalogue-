@@ -33,7 +33,7 @@ export function LoosePieceCard({ initial }: { initial: number }) {
           start(async () => {
             const res = await runSafeAction(() => saveLoosePieceRule(Number(pct)));
             if (!res.ok) return setMsg({ ok: false, text: res.error });
-            showFlash('Loose-piece surcharge saved');
+            showFlash('Loose-piece charge saved');
             router.refresh();
             close();
           });

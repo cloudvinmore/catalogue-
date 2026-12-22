@@ -34,7 +34,7 @@ const TEAM: NavItem = { href: '/team', label: 'Team', icon: 'staff', prefixes: [
 const DEMAND: NavItem = { href: '/demand', label: 'Wishlist demand', icon: 'demand', prefixes: ['/demand'] };
 /** INDFURN Team (045): their app opens on /ops, and Account is a dock tab. */
 const OPS_HOME: NavItem = { href: '/ops', label: 'Home', icon: 'home', exact: true };
-const OPS_JOBS: NavItem = { href: '/ops/jobs', label: 'Jobs', icon: 'jobs', prefixes: ['/ops/jobs'] };
+const OPS_JOBS: NavItem = { href: '/ops/jobs', label: 'Tasks', icon: 'jobs', prefixes: ['/ops/jobs'] };
 const ACCOUNT: NavItem = { href: '/account', label: 'Settings', icon: 'settings', prefixes: ['/account'] };
 /** A catalogue editor's way into the product pages (bottom bar); the owner reaches them through the Admin tab. */
 const PRODUCTS_EDITOR: NavItem = { href: '/admin/products', label: 'Products', icon: 'products', prefixes: ['/admin/products', '/admin/qr-studio'] };
@@ -50,7 +50,7 @@ const GRAPHICS_JOBS: NavItem[] = [
  * permissions. Customers and Orders need their flags, which Digital Marketing can never hold.
  * Graphics: Home, Pending, Products, Banners, Staff IDs. Anyone else with a Pending list (owner, managers, catalogue editors)
  * gets Pending as the second tab, and what no longer fits moves to the Settings page's Workspace list.
- * INDFURN Team: Home, Catalogue, Scan, Jobs, Account. With the catalogue switched off, Scan opens the pickup scanner for those
+ * INDFURN Team: Home, Catalogue, Scan, Tasks, Account. With the catalogue switched off, Scan opens the pickup scanner for those
  * who handle return pickups and is left out for everyone else.
  */
 export function primaryNav(profile: NavProfile): NavItem[] {

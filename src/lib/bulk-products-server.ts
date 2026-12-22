@@ -13,6 +13,7 @@ import {
 } from '@/lib/bulk-products';
 import { getProductForMedia, listProductsForMedia } from '@/lib/products';
 import type { Brand } from '@/lib/types';
+import { dbMessage } from '@/lib/db-messages';
 
 /*
  * Reading what exists and writing what the plan decided (migration 051). Every call is made with the caller's own session, so RLS
@@ -221,10 +222,7 @@ export type Failure = { sku: string; reason: string };
 
 /** The migrations' own refusals are sentences people can read; anything else is not. */
 function reasonOf(error: { code?: string; message: string }, fallback: string): string {
-  if (/products_sku_code_key/.test(error.message)) return 'Another product already uses this product code.';
-  if (/product_variants_variant_sku_key/.test(error.message)) return 'One of the colour codes is already used by another product.';
-  if (/product_variants_one_hero/.test(error.message)) return 'Only one colour can be the main colour.';
-  return ['22023', '23505', '42501', 'P0002', 'P0001'].includes(error.code ?? '') && !/^duplicate key|^new row for relation/.test(error.message) ? error.message : fallback;
+  return dbMessage(error, fallback, 'bulk sheet');
 }
 
 /**
@@ -245,7 +243,7 @@ export async function applyUpserts(products: UpsertProduct[]): Promise<{ saved: 
     }
     for (const p of batch) {
       const one = await send([p]);
-      if (one.error) failed.push({ sku: p.sku_code, reason: reasonOf(one.error, 'This product was not saved.') });
+      if (one.error) failed.push({ sku: p.sku_code, reason: reasonOf(one.error, 'Unable to save this product.') });
       else saved.push(p.sku_code);
     }
   }
@@ -261,13 +259,13 @@ export async function applyDrafts(drafts: DraftProduct[]): Promise<{ saved: stri
     const batch = drafts.slice(i, i + 100);
     const { data, error } = await supabase.rpc('bulk_submit_product_drafts', { p_products: batch });
     if (error) {
-      for (const d of batch) failed.push({ sku: d.sku_code, reason: reasonOf(error, 'These products were not saved.') });
+      for (const d of batch) failed.push({ sku: d.sku_code, reason: reasonOf(error, 'Unable to save these products.') });
       continue;
     }
     const results = ((data as { results?: { sku: string; ok: boolean; error?: string }[] } | null)?.results ?? []);
     for (const r of results) {
       if (r.ok) saved.push(r.sku);
-      else failed.push({ sku: r.sku, reason: r.error ?? 'This product was not saved.' });
+      else failed.push({ sku: r.sku, reason: r.error ?? 'Unable to save this product.' });
     }
   }
   return { saved, failed };
@@ -280,7 +278,7 @@ export async function applyRequests(requests: { sku: string; productId: string; 
   const failed: Failure[] = [];
   for (const r of requests) {
     const { error } = await supabase.rpc('submit_product_update_request', { p_product_id: r.productId, p_changes: r.changes, p_note: note || null });
-    if (error) failed.push({ sku: r.sku, reason: reasonOf(error, 'The request was not sent.') });
+    if (error) failed.push({ sku: r.sku, reason: reasonOf(error, 'Unable to send the request.') });
     else saved.push(r.sku);
   }
   return { saved, failed };

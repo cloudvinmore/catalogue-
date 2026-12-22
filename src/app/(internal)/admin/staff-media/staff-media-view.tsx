@@ -152,7 +152,7 @@ export function StaffMediaView({ staff, managers, canRequest }: { staff: MediaSt
       ) : (
         <EmptyState
           icon={<UserSearch aria-hidden />}
-          title="Nobody matches these filters"
+          title="No results match these filters"
           actions={
             <Button
               variant="outline"

@@ -263,7 +263,7 @@ export function accessChips(draft: AccessDraft): string[] {
 
 /** Manage-dialog row text (no count, so it never implies hidden-limit counts). */
 export function accessSummary(draft: AccessDraft): string {
-  if (isDefaultAccess(draft)) return `All models · ${brandNames(draft.brands) || 'None'}`;
+  if (isDefaultAccess(draft)) return `All products · ${brandNames(draft.brands) || 'None'}`;
   return accessChips(draft).join(' · ');
 }
 
@@ -318,8 +318,8 @@ export const catalogueAccessInput = z
       .max(ACCESS_CAPS.categories, 'Too many categories selected')
       .nullable(),
     mode: z.enum(['EXCLUDE', 'INCLUDE']),
-    hidden_product_ids: z.array(uuidString).max(ACCESS_CAPS.hiddenProducts, 'Too many models selected'),
-    allowed_product_ids: z.array(uuidString).max(ACCESS_CAPS.allowedProducts, 'Too many models selected'),
+    hidden_product_ids: z.array(uuidString).max(ACCESS_CAPS.hiddenProducts, 'Too many products selected'),
+    allowed_product_ids: z.array(uuidString).max(ACCESS_CAPS.allowedProducts, 'Too many products selected'),
     hidden_variant_ids: z.array(uuidString).max(ACCESS_CAPS.hiddenVariants, 'Too many colours selected'),
     price: priceLimitSchema.nullable().optional(),
   })

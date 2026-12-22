@@ -38,7 +38,7 @@ function InstallBody({ mode, install }: { mode: InstallMode; install: () => Prom
             </span>
           </li>
         </ol>
-        <DialogFooterActions noSubmit cancelLabel="Done" />
+        <DialogFooterActions noSubmit cancelLabel="Close" />
       </>
     );
   }
@@ -53,7 +53,7 @@ function InstallBody({ mode, install }: { mode: InstallMode; install: () => Prom
         }}
       >
         <p className="text-sm text-pretty text-ink-2">Open the catalogue from your home screen, full screen, without the browser bar.</p>
-        <p className="mt-2 text-xs text-pretty text-muted">{"On Android, choose 'Install', not 'Create shortcut'."}</p>
+        <p className="mt-2 text-xs text-pretty text-muted">On Android, select Install, not Create shortcut.</p>
       </form>
       <DialogFooterActions submitLabel="Install app" />
     </>

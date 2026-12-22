@@ -7,8 +7,8 @@ import { whatsappHref } from '@/lib/customer-shared';
 /** The pickups dispatch gave this person, above the QR scanner. With none it is one quiet line. */
 export async function AssignedPickups() {
   const pickups = await listMyAssignedPickups();
-  if (!pickups) return <p className="text-xs text-muted">Your assigned pickups could not be loaded. You can still scan.</p>;
-  if (!pickups.length) return <p className="text-xs text-muted">No pickups are assigned to you right now.</p>;
+  if (!pickups) return <p className="text-xs text-muted">Unable to load your assigned pickups. You can still scan.</p>;
+  if (!pickups.length) return <p className="text-xs text-muted">No pickups assigned.</p>;
 
   return (
     <section aria-labelledby="my-pickups" className="flex flex-col gap-3">

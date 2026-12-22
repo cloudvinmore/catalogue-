@@ -198,9 +198,9 @@ export function EmployeesView({
     <div className="flex flex-col gap-4">
       <CardScansHeader
         title="Staff"
-        subtitle="Managers, their teams and what each person can use. Staff sign in with their ID card or staff ID and their own password."
+        subtitle="Managers, teams and permissions."
         summary={scanSummary}
-        scopeLabel="Live scans, contact taps, and revoked ID alerts across all staff."
+        scopeLabel="Scans, contact taps and revoked-card activity across all staff."
         back={<PageBackLink href="/admin" label="Admin" />}
         primary={
           <Button onClick={() => setAdding({ mode: 'staff' })} className="max-sm:px-4">
@@ -209,7 +209,7 @@ export function EmployeesView({
         }
         menu={[
           { key: 'manager', label: 'Add manager', icon: <UserPlus aria-hidden />, onSelect: () => setAdding({ mode: 'manager' }) },
-          { key: 'trace', label: 'Trace ref code', icon: <SearchCheck aria-hidden />, onSelect: () => setTool('trace') },
+          { key: 'trace', label: 'Trace reference code', icon: <SearchCheck aria-hidden />, onSelect: () => setTool('trace') },
           { key: 'inspect', label: 'Inspect screenshot', icon: <ScanSearch aria-hidden />, onSelect: () => setTool('inspect') },
         ]}
       />
@@ -296,7 +296,7 @@ export function EmployeesView({
         visible.length ? (
           <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">{visible.map((e) => row(e))}</ul>
         ) : (
-          <p className="rounded-panel border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-muted">Nobody matches. Clear a filter or the search.</p>
+          <p className="rounded-panel border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-muted">No results match. Clear a filter or the search.</p>
         )
       ) : (
         <div className="flex flex-col gap-3">
@@ -346,7 +346,7 @@ export function EmployeesView({
                         {shown.map((e) => row(e))}
                       </ul>
                     ) : (
-                      <p className="border-t border-line px-4 py-3 text-sm text-muted">{team.length ? 'Nobody in this team matches the filters.' : 'No one reports to this manager yet.'}</p>
+                      <p className="border-t border-line px-4 py-3 text-sm text-muted">{team.length ? 'No team members match the filters.' : 'No team members assigned.'}</p>
                     )}
                     <div className="border-t border-line p-3">
                       <Button
@@ -369,7 +369,7 @@ export function EmployeesView({
             </section>
           ) : null}
           {!teams.length && !direct.length ? (
-            <p className="rounded-panel border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-muted">Nobody matches. Clear a filter.</p>
+            <p className="rounded-panel border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-muted">No results match. Clear a filter or the search.</p>
           ) : null}
         </div>
       )}
@@ -584,7 +584,7 @@ function CreateEmployee({ adding, leaders, onDone }: { adding: Adding; leaders: 
               </Field>
             </div>
           </Disclosure>
-          <Disclosure label="Customize permissions (defaults applied)">
+          <Disclosure label="Customise permissions">
             <PermissionSwitches role={role} department={department} stored={flags} onChange={setFlags} />
           </Disclosure>
         </form>
@@ -697,7 +697,7 @@ function EmployeeItem({
       <Expand open={open}>
         <div className="mt-3 flex flex-col gap-4 border-t border-line pt-4 pb-1 sm:pl-11">
           <div>
-            <p className="mb-2 text-sm font-medium">Features</p>
+            <p className="mb-2 text-sm font-medium">Permissions</p>
             <PermissionSwitches
               role={e.role}
               department={e.department}
@@ -855,8 +855,8 @@ function DeviceControls({
         title="Reset device lock"
         note={
           isSelf
-            ? 'Unbinds your current device and signs you out so you can sign in on a new or reinstalled device.'
-            : `Unbinds the current device so ${e.full_name} can sign in on a new or reinstalled device.`
+            ? 'Signs you out and allows a new device to be registered.'
+            : `Signs ${e.full_name} out and allows a new device to be registered.`
         }
         footer={
           <DialogActions>

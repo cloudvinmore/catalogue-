@@ -28,6 +28,7 @@ import {
 import type { PublishStatus } from '@/lib/publish';
 import { AVAILABILITY_OPTIONS, OUT_OF_STOCK, OUT_OF_STOCK_VARIANTS_KEY, isOutOfStock, outOfStockVariantIds, structuredFieldFor } from '@/lib/specs';
 import type { ActionResult } from '@/lib/utils';
+import { dbMessage } from '@/lib/db-messages';
 
 /*
  * Product writes for the owner and catalogue editors (manage_products: needs dealer price, never warehouse / production).
@@ -38,18 +39,6 @@ import type { ActionResult } from '@/lib/utils';
  * direct writes stay photos, colours and the main colour.
  */
 
-function friendlyDbError(message: string): string {
-  if (/products_sku_code_key/.test(message)) return 'Another product already uses this product code.';
-  if (/product_variants_variant_sku_key/.test(message)) return 'One of the colour codes is already used by another product.';
-  if (/product_variants_one_hero/.test(message)) return 'Only one colour can be the main colour.';
-  if (/products_prices_vs_status/.test(message)) return 'Set a DP and MRP above ₹0 before publishing.';
-  return message;
-}
-
-/** The migration's own refusals (access, input, duplicate, not found) are sentences people can read; anything else is not. */
-function rpcMessage(error: { code?: string; message: string }, fallback: string): string {
-  return ['22023', '23505', '42501', 'P0002'].includes(error.code ?? '') ? error.message : fallback;
-}
 
 /** Pages and the Pending badge (it lives in the shell) all move with a product's status. */
 const refresh = (id?: string) => {
@@ -114,7 +103,7 @@ export async function saveProduct(input: unknown): Promise<ActionResult<{ id: st
     p_products: [{ ...rpcProduct, specs: finalSpecs }],
     p_prune_variants: true,
   });
-  if (error) return { ok: false, error: friendlyDbError(error.message) };
+  if (error) return { ok: false, error: dbMessage(error) };
 
   const id = (data as { ids: string[] }).ids[0];
 
@@ -166,7 +155,7 @@ export async function setProductAvailability(input: unknown): Promise<ActionResu
     .eq('id', id)
     .select('id')
     .maybeSingle();
-  if (error || !saved) return { ok: false, error: 'The availability was not saved. Try again.' };
+  if (error || !saved) return { ok: false, error: 'Unable to save the availability. Please try again.' };
 
   refresh(id);
   return { ok: true };
@@ -193,7 +182,7 @@ export async function setProductStockState(
     supabase.from('product_variants').select('id').eq('product_id', id).eq('is_active', true),
   ]);
   if (readError || !row) return { ok: false, error: 'Product not found.' };
-  if (variantsError) return { ok: false, error: 'Could not verify product colours. Try again.' };
+  if (variantsError) return { ok: false, error: 'Unable to verify the product colours. Please try again.' };
 
   const activeIds = ((variants ?? []) as { id: string }[]).map((v) => v.id.toLowerCase());
   const activeSet = new Set(activeIds);
@@ -233,7 +222,7 @@ export async function setProductStockState(
     .eq('id', id)
     .select('id')
     .maybeSingle();
-  if (error || !saved) return { ok: false, error: 'The stock status was not saved. Try again.' };
+  if (error || !saved) return { ok: false, error: 'Unable to save the stock status. Please try again.' };
 
   refresh(id);
   return { ok: true, data: { availability: nextAvailability, outOfStockVariantIds: nextOosIds } };
@@ -242,7 +231,7 @@ export async function setProductStockState(
 export async function deleteProduct(id: string): Promise<ActionResult> {
   const auth = await authorizePermission('manage_products');
   if (!auth.ok) return auth;
-  if (!z.string().uuid().safeParse(id).success) return { ok: false, error: 'Unknown product.' };
+  if (!z.string().uuid().safeParse(id).success) return { ok: false, error: 'This product could not be found. Refresh the page and try again.' };
 
   const supabase = await createClient();
   const images = await existingImages(supabase, [id]);
@@ -253,10 +242,10 @@ export async function deleteProduct(id: string): Promise<ActionResult> {
   if (error) {
     // A foreign key still holding the product: never a raw Postgres message, and Hide keeps everything.
     if (error.code === '23503') return { ok: false, error: 'This product is still referenced by other records, so it cannot be deleted. Hide it instead.' };
-    return { ok: false, error: 'The product was not deleted. Try again, or hide it instead.' };
+    return { ok: false, error: 'Unable to delete the product. Please try again, or hide it instead.' };
   }
   // RLS answers a refused delete with zero rows, not an error.
-  if (!gone?.length) return { ok: false, error: 'The product was not deleted. It may already be gone, or you may not have access.' };
+  if (!gone?.length) return { ok: false, error: 'Unable to delete the product. It may already be removed, or you may not have permission.' };
   if (images.length) await removeMedia(supabase, PRODUCT_IMAGES_BUCKET, images);
   if (files.length) await removeMedia(supabase, 'product-files', files);
 
@@ -281,7 +270,7 @@ export async function hideProduct(input: unknown): Promise<ActionResult<{ id: st
   const auth = await authorizePermission('manage_products');
   if (!auth.ok) return auth;
   const parsed = hideSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: 'Unknown product.' };
+  if (!parsed.success) return { ok: false, error: 'This product could not be found. Refresh the page and try again.' };
 
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -291,7 +280,7 @@ export async function hideProduct(input: unknown): Promise<ActionResult<{ id: st
     .eq('publish_status', 'PUBLISHED')
     .select('id')
     .maybeSingle();
-  if (error || !data) return { ok: false, error: 'The product was not hidden. Only a live product can be hidden.' };
+  if (error || !data) return { ok: false, error: 'Unable to hide the product. Only a published product can be hidden.' };
 
   refresh(data.id);
   revalidateCatalogues();
@@ -306,7 +295,7 @@ export async function restoreProductToInStock(input: unknown): Promise<ActionRes
   const auth = await authorizePermission('manage_products');
   if (!auth.ok) return auth;
   const parsed = hideSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: 'Unknown product.' };
+  if (!parsed.success) return { ok: false, error: 'This product could not be found. Refresh the page and try again.' };
 
   const supabase = await createClient();
   const { data: row } = await supabase
@@ -314,7 +303,7 @@ export async function restoreProductToInStock(input: unknown): Promise<ActionRes
     .select('specs, publish_status')
     .eq('id', parsed.data.id)
     .maybeSingle();
-  if (!row || row.publish_status !== 'PUBLISHED') return { ok: false, error: 'Only a hidden live product can be retrieved.' };
+  if (!row || row.publish_status !== 'PUBLISHED') return { ok: false, error: 'Only a hidden published product can be restored.' };
 
   const specs = (row.specs ?? {}) as Record<string, unknown>;
   const availability = previousInStockChoice(specs);
@@ -324,7 +313,7 @@ export async function restoreProductToInStock(input: unknown): Promise<ActionRes
     .eq('id', parsed.data.id)
     .select('id')
     .maybeSingle();
-  if (error || !data) return { ok: false, error: 'The product was not brought back. Try again.' };
+  if (error || !data) return { ok: false, error: 'Unable to restore the product. Please try again.' };
 
   refresh(data.id);
   revalidateCatalogues();
@@ -340,10 +329,10 @@ async function saveColours(supabase: Client, variants: MediaColours): Promise<Ac
   for (const v of variants) {
     if (v.color_name !== undefined) {
       const named = await supabase.rpc('update_variant_details', { p_variant_id: v.id, p_color_name: v.color_name, p_color_hex: v.color_hex ?? '' });
-      if (named.error) return { ok: false, error: rpcMessage(named.error, 'The colour name was not saved.') };
+      if (named.error) return { ok: false, error: dbMessage(named.error, 'Unable to save the colour name. Please try again.') };
     }
     const res = await supabase.rpc('update_variant_media', { p_variant_id: v.id, p_images: v.images, p_is_hero: v.is_hero });
-    if (res.error) return { ok: false, error: rpcMessage(res.error, 'The photos were not saved.') };
+    if (res.error) return { ok: false, error: dbMessage(res.error, 'Unable to save the photos. Please try again.') };
     orphans.push(...((res.data as string[] | null) ?? []));
   }
   if (orphans.length) await removeMedia(supabase, PRODUCT_IMAGES_BUCKET, orphans);
@@ -371,7 +360,7 @@ export async function saveProductMedia(input: unknown): Promise<ActionResult> {
   const mergedSpecs: Record<string, unknown> = keptOos.length ? { ...flatSpecs, [OUT_OF_STOCK_VARIANTS_KEY]: keptOos } : flatSpecs;
   const details = { name, brand, categories, description, specs: mergedSpecs, ...(tags ? { tags } : {}) };
   const { error } = await supabase.rpc('update_product_details', { p_product_id: id, p_details: details });
-  if (error) return { ok: false, error: rpcMessage(error, 'The details were not saved.') };
+  if (error) return { ok: false, error: dbMessage(error, 'Unable to save the details. Please try again.') };
   const colours = await saveColours(supabase, variants);
   if (!colours.ok) return colours;
 
@@ -403,7 +392,7 @@ export async function addProductColour(input: unknown): Promise<ActionResult> {
 
   const supabase = await createClient();
   const { error } = await supabase.rpc('add_product_colour', { p_product_id: product_id, p_variant_sku: variant_sku, p_color_name: color_name, p_color_hex: color_hex });
-  if (error) return { ok: false, error: rpcMessage(error, 'The colour was not added.') };
+  if (error) return { ok: false, error: dbMessage(error, 'Unable to add the colour. Please try again.') };
   refresh(product_id);
   return { ok: true };
 }
@@ -421,7 +410,7 @@ export async function submitProductForApproval(input: unknown): Promise<ActionRe
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('submit_product_for_approval', { p_product: toRpcProduct(parsed.data) });
-  if (error) return { ok: false, error: rpcMessage(error, friendlyDbError(error.message)) };
+  if (error) return { ok: false, error: dbMessage(error) };
   const { id, orphans } = data as { id: string; orphans: string[] };
   if (orphans.length) await removeMedia(supabase, PRODUCT_IMAGES_BUCKET, orphans);
   refresh(id);
@@ -432,7 +421,7 @@ export async function submitProductForApproval(input: unknown): Promise<ActionRe
 export async function loadProductForRequest(id: string): Promise<ActionResult<{ product: ProductSubmission }>> {
   const auth = await authorizePermission(MEDIA_ACCESS);
   if (!auth.ok) return auth;
-  if (!uuid.safeParse(id).success) return { ok: false, error: 'Unknown product.' };
+  if (!uuid.safeParse(id).success) return { ok: false, error: 'This product could not be found. Refresh the page and try again.' };
   const product = await getProductSubmission(id).catch(() => null);
   if (!product || product.publish_status !== 'PUBLISHED') return { ok: false, error: 'This product cannot take a change request.' };
   return { ok: true, data: { product } };
@@ -448,7 +437,7 @@ export async function requestProductUpdate(input: unknown): Promise<ActionResult
 
   const supabase = await createClient();
   const { error } = await supabase.rpc('submit_product_update_request', { p_product_id: product_id, p_changes: changesToJson(changes), p_note: note || null });
-  if (error) return { ok: false, error: rpcMessage(error, 'The request was not sent.') };
+  if (error) return { ok: false, error: dbMessage(error, 'Unable to send the request. Please try again.') };
   refresh(product_id);
   return { ok: true };
 }
@@ -464,7 +453,7 @@ export async function approveSubmission(input: unknown): Promise<ActionResult> {
 
   const supabase = await createClient();
   const { error } = await supabase.rpc('approve_product_submission', { p_product_id: id, p_seen: seen, p_edits: edits ? changesToJson(edits) : null });
-  if (error) return { ok: false, error: rpcMessage(error, friendlyDbError(error.message)) };
+  if (error) return { ok: false, error: dbMessage(error) };
   refresh(id);
   return { ok: true };
 }
@@ -476,7 +465,7 @@ export async function requestSubmissionChanges(input: unknown): Promise<ActionRe
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Say what needs changing.' };
   const supabase = await createClient();
   const { error } = await supabase.rpc('request_product_changes', { p_product_id: parsed.data.id, p_review_note: parsed.data.note });
-  if (error) return { ok: false, error: rpcMessage(error, 'The product was not sent back.') };
+  if (error) return { ok: false, error: dbMessage(error, 'Unable to request changes. Please try again.') };
   refresh(parsed.data.id);
   return { ok: true };
 }
@@ -488,7 +477,7 @@ export async function rejectSubmission(input: unknown): Promise<ActionResult> {
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the note.' };
   const supabase = await createClient();
   const { error } = await supabase.rpc('reject_product_submission', { p_product_id: parsed.data.id, p_review_note: parsed.data.note || null });
-  if (error) return { ok: false, error: rpcMessage(error, 'The product was not rejected.') };
+  if (error) return { ok: false, error: dbMessage(error, 'Unable to reject the product. Please try again.') };
   refresh(parsed.data.id);
   return { ok: true };
 }
@@ -501,7 +490,7 @@ export async function approveUpdateRequest(input: unknown): Promise<ActionResult
   const { id, overrides } = parsed.data;
   const supabase = await createClient();
   const { error } = await supabase.rpc('approve_product_update_request', { p_request_id: id, p_overrides: overrides ? changesToJson(overrides) : null });
-  if (error) return { ok: false, error: rpcMessage(error, friendlyDbError(error.message)) };
+  if (error) return { ok: false, error: dbMessage(error) };
   refresh();
   return { ok: true };
 }
@@ -513,7 +502,7 @@ export async function rejectUpdateRequest(input: unknown): Promise<ActionResult>
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the note.' };
   const supabase = await createClient();
   const { error } = await supabase.rpc('reject_product_update_request', { p_request_id: parsed.data.id, p_review_note: parsed.data.note || null });
-  if (error) return { ok: false, error: rpcMessage(error, 'The request was not rejected.') };
+  if (error) return { ok: false, error: dbMessage(error, 'Unable to reject the request. Please try again.') };
   refresh();
   return { ok: true };
 }
@@ -525,10 +514,10 @@ export async function rejectUpdateRequest(input: unknown): Promise<ActionResult>
 export async function confirmProductMedia(id: string): Promise<ActionResult<{ status: PublishStatus | null }>> {
   const auth = await authorizePermission(MEDIA_ACCESS);
   if (!auth.ok) return auth;
-  if (!uuid.safeParse(id).success) return { ok: false, error: 'Unknown product.' };
+  if (!uuid.safeParse(id).success) return { ok: false, error: 'This product could not be found. Refresh the page and try again.' };
   const supabase = await createClient();
   const { error } = await supabase.rpc('confirm_product_media', { p_product_id: id });
-  if (error) return { ok: false, error: rpcMessage(error, 'The product was not added to the catalogue.') };
+  if (error) return { ok: false, error: dbMessage(error, 'Unable to publish the product. Please try again.') };
   // Where it went (051): a draft with no price waits for a Manager to price it, a priced one waits for approval. Read through
   // the price-free function, so the answer carries a status and never a price.
   const after = await getProductForMedia(id).catch(() => null);
@@ -551,7 +540,7 @@ export async function priceAndPublishProduct(input: unknown): Promise<ActionResu
 
   const supabase = await createClient();
   const { data: colours, error: colourError } = await supabase.from('product_variants').select('images, price_delta, color_name').eq('product_id', id).eq('is_active', true);
-  if (colourError) return { ok: false, error: friendlyDbError(colourError.message) };
+  if (colourError) return { ok: false, error: dbMessage(colourError) };
   // A colour price change must not take any price to zero or below (QA P1-13; Postgres repeats it at publish, 054).
   const floor = Math.min(prices.mrp_price, prices.dp_price);
   const below = (colours ?? []).find((v) => floor + Number(v.price_delta ?? 0) <= 0);
@@ -564,7 +553,7 @@ export async function priceAndPublishProduct(input: unknown): Promise<ActionResu
     .eq('id', id)
     .eq('publish_status', 'PENDING_PRICING')
     .select('id');
-  if (error) return { ok: false, error: friendlyDbError(error.message) };
+  if (error) return { ok: false, error: dbMessage(error) };
   if (!data?.length) return { ok: false, error: HANDLED };
   refresh(id);
   return { ok: true, data: { status } };
@@ -584,7 +573,7 @@ export async function sendBackProduct(input: unknown): Promise<ActionResult> {
     .eq('id', parsed.data.id)
     .eq('publish_status', 'PENDING_PRICING')
     .select('id');
-  if (error) return { ok: false, error: friendlyDbError(error.message) };
+  if (error) return { ok: false, error: dbMessage(error) };
   if (!data?.length) return { ok: false, error: HANDLED };
   refresh(parsed.data.id);
   return { ok: true };
@@ -600,7 +589,7 @@ export async function discardUploads(paths: string[]): Promise<ActionResult> {
   const supabase = await createClient();
   // Never delete a path that a saved variant still references (hidden colours included, which media editors cannot read).
   const { data, error } = await supabase.rpc('unreferenced_product_images', { p_paths: safe.data });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
   const removable = (data as string[] | null) ?? [];
   if (removable.length) await removeMedia(supabase, PRODUCT_IMAGES_BUCKET, removable);
   return { ok: true };
@@ -633,7 +622,7 @@ export async function exportProductsForBulkEdit(): Promise<ActionResult<BulkExpo
     const rows = exportRows(await loadExportProducts(access), access);
     return { ok: true, data: { access, rows: access === 'media' ? assertPriceFree(rows, 'bulk export') : rows } };
   } catch (e) {
-    return { ok: false, error: e instanceof Error && !/price/i.test(e.message) ? e.message : 'The products could not be exported.' };
+    return { ok: false, error: e instanceof Error && !/price/i.test(e.message) ? e.message : 'Unable to export the products. Please try again.' };
   }
 }
 
@@ -650,7 +639,7 @@ export async function previewBulkProductSheet(input: unknown): Promise<ActionRes
     const items = (await planAll(access, parsed.data)).map((o) => o.item);
     return { ok: true, data: { access, items: access === 'media' ? assertPriceFree(items, 'bulk preview') : items, counts: countPlan(items) } };
   } catch (e) {
-    return { ok: false, error: e instanceof Error && !/price/i.test(e.message) ? e.message : 'The sheet could not be checked.' };
+    return { ok: false, error: e instanceof Error && !/price/i.test(e.message) ? e.message : 'Unable to check the sheet. Please try again.' };
   }
 }
 
@@ -670,7 +659,7 @@ export async function bulkUpdateProducts(input: unknown): Promise<ActionResult<B
     const kindOf = new Map<string, string>();
     let unchanged = 0;
     for (const o of outcomes) {
-      if (o.item.kind === 'error') failed.push({ sku: o.item.sku, reason: o.item.error ?? 'This product was not saved.' });
+      if (o.item.kind === 'error') failed.push({ sku: o.item.sku, reason: o.item.error ?? 'Unable to save this product.' });
       else if (!o.write || o.item.kind === 'unchanged') unchanged += 1;
       else if (o.write.kind === 'upsert') {
         upserts.push(o.write.product);
@@ -691,7 +680,7 @@ export async function bulkUpdateProducts(input: unknown): Promise<ActionResult<B
       },
     };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : 'The sheet could not be saved.' };
+    return { ok: false, error: e instanceof Error ? e.message : 'Unable to save the sheet. Please try again.' };
   }
 }
 
@@ -711,7 +700,7 @@ export async function bulkSubmitForApproval(input: unknown, note: unknown): Prom
     const requests: { sku: string; productId: string; changes: object }[] = [];
     let unchanged = 0;
     for (const o of outcomes) {
-      if (o.item.kind === 'error') failed.push({ sku: o.item.sku, reason: o.item.error ?? 'This product was not sent.' });
+      if (o.item.kind === 'error') failed.push({ sku: o.item.sku, reason: o.item.error ?? 'Unable to send this product.' });
       else if (!o.write || o.item.kind === 'unchanged') unchanged += 1;
       else if (o.write.kind === 'draft') drafts.push(o.write.product);
       else if (o.write.kind === 'request') requests.push({ sku: o.item.sku, productId: o.write.productId, changes: o.write.changes });
@@ -721,7 +710,7 @@ export async function bulkSubmitForApproval(input: unknown, note: unknown): Prom
     if (made.saved.length || asked.saved.length) refresh();
     return { ok: true, data: { created: made.saved.length, updated: 0, requested: asked.saved.length, unchanged, failed } };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : 'The sheet could not be sent.' };
+    return { ok: false, error: e instanceof Error ? e.message : 'Unable to send the sheet. Please try again.' };
   }
 }
 
@@ -761,8 +750,7 @@ export async function bulkApproveProducts(input: unknown): Promise<ActionResult<
         ? await supabase.rpc('approve_product_submission', { p_product_id: item.id, p_seen: item.seen, p_edits: null })
         : await supabase.rpc('approve_product_update_request', { p_request_id: item.id, p_overrides: null });
     if (!error) return void (approved += 1);
-    const friendly = friendlyDbError(error.message);
-    failed.push({ key: item.id, sku: item.sku, name: item.name, reason: rpcMessage(error, friendly !== error.message ? friendly : 'It was not approved. Open it to see why.') });
+    failed.push({ key: item.id, sku: item.sku, name: item.name, reason: dbMessage(error, 'Unable to approve. Open it to review.') });
   };
   // A few at a time: each approval is its own transaction, and the database serialises them anyway.
   for (let i = 0; i < items.length; i += 4) await Promise.all(items.slice(i, i + 4).map(approve));

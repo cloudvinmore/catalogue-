@@ -25,7 +25,7 @@ export function ScreenshotInspector({ open: controlled, onClose }: { /** Opened 
           <ScanSearch aria-hidden /> Inspect screenshot
         </Button>
       ) : null}
-      <Sheet open={open} onClose={close} title="Inspect screenshot" note="Runs on this device. The picture is not uploaded or saved." focusField={false} footer={footer.slot} className="max-h-[92dvh] lg:w-[min(52rem,92vw)]">
+      <Sheet open={open} onClose={close} title="Inspect screenshot" note="Processed on this device only. Nothing is uploaded." focusField={false} footer={footer.slot} className="max-h-[92dvh] lg:w-[min(52rem,92vw)]">
         <Inspector footerEl={footer.el} onClose={close} />
       </Sheet>
     </>
@@ -140,7 +140,7 @@ function Inspector({ footerEl, onClose }: { footerEl: HTMLElement | null; onClos
       setPicture({ ...next, name: file.name, fine: average(next, 1), wide: average(next, Math.max(8, Math.round(next.width / 80))) });
       setBrightness(0);
     } catch {
-      if (turn === latest.current) setError('This browser could not open that file. Use a JPG, PNG or WebP picture.');
+      if (turn === latest.current) setError('Unable to open that file. Use a JPG, PNG or WebP picture.');
     } finally {
       if (turn === latest.current) setBusy(false);
     }
@@ -194,7 +194,7 @@ function Inspector({ footerEl, onClose }: { footerEl: HTMLElement | null; onClos
               {mode === 'Auto reveal' ? null : <Slider label="Brightness" min={-96} max={96} value={brightness} onChange={setBrightness} />}
             </div>
           )}
-          <p className="text-sm text-pretty text-muted">A dealer’s mark reads Dealer ID · Firm · Mobile · Date and a staff member’s reads Staff ID · Name · Department · Date, on a slant. If it is not clear, move Contrast or try another view.</p>
+          <p className="text-sm text-pretty text-muted">A dealer’s mark reads Partner ID · Firm · Mobile · Date and a staff member’s reads Staff ID · Name · Department · Date, on a slant. If it is not clear, move Contrast or try another view.</p>
           <div className="max-h-[52dvh] overflow-auto overscroll-contain rounded-card border border-line bg-tint">
             <canvas ref={canvas} role="img" aria-label={`${mode} view of ${picture.name}`} className={actualSize ? 'max-w-none' : 'h-auto w-full'} />
           </div>

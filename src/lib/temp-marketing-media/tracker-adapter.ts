@@ -64,13 +64,13 @@ export async function upsertTempMediaStatus(
       return {
         ok: false,
         missingTable: true,
-        error: 'Tracking table is not set up yet. Apply migration 056 in Cloud Supabase SQL Editor.',
+        error: 'This feature is awaiting a system update. Contact technical support.',
       };
     }
     if (error.code === '42501') {
       return { ok: false, error: 'Your account is not allowed to update media tracking.' };
     }
-    return { ok: false, error: 'Status was not saved. Try again.' };
+    return { ok: false, error: 'Unable to save the status. Please try again.' };
   }
 
   return { ok: true };

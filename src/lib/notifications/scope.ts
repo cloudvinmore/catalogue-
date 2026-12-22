@@ -14,10 +14,10 @@ export function alertScope(profile: Who): string[] {
 
   if (isOpsStaff(profile)) {
     const p = profile.permissions;
-    if (p.ops_dispatch) lines.push('New dispatch work when a complaint is approved');
-    if (p.ops_receiving) lines.push('A return is picked up and ready to check in');
-    if (p.ops_warehouse) lines.push('A return is checked in and waits for your confirmation', 'A return is running past its time limit');
-    if (p.ops_service) lines.push('New repair and service jobs');
+    if (p.ops_dispatch) lines.push('A new dispatch task when a complaint is approved');
+    if (p.ops_receiving) lines.push('A return is picked up and awaiting check-in');
+    if (p.ops_warehouse) lines.push('A return is checked in and awaiting your confirmation', 'A return is past its time limit');
+    if (p.ops_service) lines.push('New repair and service tasks');
     if (p.ops_accounts) lines.push('A credit note is ready to record');
     // A driver is a Team login with no duty in Warehouse & Logistics (Production and Support never get a pickup assigned).
     if (isOpsDriver(profile) && canHandleReturnPickup(profile)) lines.push('A pickup is assigned to you');
@@ -27,11 +27,11 @@ export function alertScope(profile: Who): string[] {
   // Dealer complaints: the firm's salesperson hears about them, the approvers decide them (`can(…, 'complaints')` = manage_customers).
   if (!can(profile, 'complaints')) return lines;
   if (profile.role === 'sales_staff') {
-    lines.push('A dealer assigned to you registers a complaint', 'The office decides on one of your dealers’ complaints', 'A credit note is issued on one of your dealers’ complaints');
+    lines.push('A dealer assigned to you registers a complaint', 'Management decides on one of your dealers’ complaints', 'A credit note is issued on one of your dealers’ complaints');
   }
   if (canApproveDealers(profile)) {
-    lines.push('A complaint has been assessed and waits for your decision', 'A dealer with no salesperson registers a complaint');
+    lines.push('A complaint is assessed and awaiting your decision', 'A dealer with no salesperson registers a complaint');
   }
-  if (profile.role === 'super_admin') lines.push('A return is running past its time limit and no one holds the warehouse duty');
+  if (profile.role === 'super_admin') lines.push('A return is past its time limit and no one holds the warehouse duty');
   return lines;
 }

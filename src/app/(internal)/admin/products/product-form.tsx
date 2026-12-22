@@ -90,7 +90,7 @@ export function ProductForm(props: Props) {
           ) : (
             <>
               <span className="font-semibold text-ok">Saved {added.name}.</span>{' '}
-              {added.status === 'PENDING_MEDIA' ? 'It is waiting for photos in Pending.' : 'It is live in the catalogue.'}{' '}
+              {added.status === 'PENDING_MEDIA' ? 'Photos are required. See Pending.' : 'It is published to the catalogue.'}{' '}
             </>
           )}
           <Link href={added.status === 'PENDING_APPROVAL' ? `/pending/products/${added.id}` : `/admin/products/${added.id}`} className="hit-44 font-semibold underline underline-offset-4">
@@ -245,12 +245,12 @@ function ProductEditor({
         if (isNew) {
           // A new product moves to its own page, which would drop the note under the buttons.
           if (res.data.status === 'PENDING_MEDIA') showFlash('Sent for photos. Track it in Pending.');
-          if (res.data.status === 'PUBLISHED') showFlash('Live in Catalogue!');
+          if (res.data.status === 'PUBLISHED') showFlash('Published to the catalogue');
           router.replace(`/admin/products/${res.data.id}?created=1`);
           return;
         }
         if (res.data.status === 'PENDING_MEDIA') showFlash('Saved. It is in the Pending list for photos.');
-        else if (waiting && res.data.status === 'PUBLISHED') showFlash('Live in Catalogue!');
+        else if (waiting && res.data.status === 'PUBLISHED') showFlash('Published to the catalogue');
         else if (!getValues('is_active')) showFlash('Saved, and hidden from the catalogue.');
         else showFlash(`Saved ${data.name}`);
         router.push(backHref);
@@ -456,9 +456,9 @@ function ProductEditor({
                     'Saved. It is in the Pending list for photos and goes live when they are added.'
                   ) : saved.active ? (
                     <>
-                      Saved ✓ Live in Catalogue.{' '}
+                      Saved. Published to the catalogue.{' '}
                       <Link href={`/products/${initial?.id}`} className="hit-44 font-semibold underline underline-offset-4">
-                        View in Catalogue
+                        View in catalogue
                       </Link>
                     </>
                   ) : (
@@ -565,7 +565,7 @@ function Visibility({ isNew, waiting, saving, onSendForPhotos }: { isNew: boolea
   const { register } = useFormContext<ProductInput>();
   const hasPhoto = useHasPhoto();
   if (waiting) return null;
-  if (isNew && !hasPhoto) return <Alert>No photo yet. Saving sends this product to Graphics: it stays hidden and goes live when they add one.</Alert>;
+  if (isNew && !hasPhoto) return <Alert>No photo added. The product will be sent to the Graphics team and published once photographed.</Alert>;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 px-1">
       <Checkbox label="Show this product in the catalogue" className="min-h-11" {...register('is_active')} />
@@ -599,7 +599,7 @@ function SaveBar({
   const publish = waiting && hasPhoto;
   const forPhotos = isNew && !hasPhoto;
   const label = useBusyLabel(saving, 'Saving…', 'Save product');
-  const sending = useBusyLabel(saving, 'Sending…', 'Send for Manager Approval');
+  const sending = useBusyLabel(saving, 'Sending…', 'Send for approval');
   if (approval) {
     return (
       <ActionBar status={status ?? (hasPhoto ? null : <span className="text-muted">Add at least one photo first.</span>)}>
@@ -633,12 +633,12 @@ function SaveBar({
       </Button>
       {isNew ? (
         <Button type="submit" variant="outline" disabled={saving} onClick={() => onIntent(undefined, true)}>
-          <span className="sm:hidden">Save + new</span>
+          <span className="sm:hidden">Save and add another</span>
           <span className="max-sm:hidden">Save &amp; add another</span>
         </Button>
       ) : publish ? (
         <Button type="submit" variant="outline" disabled={saving} onClick={() => onIntent(undefined, false)}>
-          Keep waiting
+          Continue waiting
         </Button>
       ) : null}
       <CancelButton onClick={onCancel} disabled={saving} />

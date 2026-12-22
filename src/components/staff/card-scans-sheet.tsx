@@ -227,7 +227,7 @@ export function CardScansSheet({
         </div>
 
         <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-muted">Newest events first · visitor IPs hashed daily</p>
+          <p className="text-xs text-muted">Newest activity first</p>
           <Button
             variant="ghost"
             size="sm"
@@ -342,7 +342,7 @@ export function CardScansSheet({
           >
             {filter === 'Revoked alerts'
               ? 'No inactive or revoked ID cards have been scanned.'
-              : 'Scans and button taps on public ID cards appear here in real time.'}
+              : 'Activity on public ID cards appears here.'}
           </EmptyState>
         )}
       </div>

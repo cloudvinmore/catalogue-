@@ -38,7 +38,7 @@ export async function setTempMediaFlag(input: unknown): Promise<ActionResult> {
   if (!auth.ok) return auth;
 
   const parsed = flagSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: 'Invalid tracking update.' };
+  if (!parsed.success) return { ok: false, error: 'Unable to process this request. Please try again.' };
 
   const supabase = await createClient();
   const res = await upsertTempMediaStatus(supabase, {
@@ -58,11 +58,11 @@ export async function loadTempMediaProductPhotos(productId: string): Promise<Act
   const auth = await guard();
   if (!auth.ok) return auth;
   if (!z.string().uuid().safeParse(productId).success) {
-    return { ok: false, error: 'Unknown product.' };
+    return { ok: false, error: 'This product could not be found. Refresh the page and try again.' };
   }
 
   const product = await getProductForMedia(productId).catch(() => null);
-  if (!product) return { ok: false, error: 'This product could not be opened.' };
+  if (!product) return { ok: false, error: 'Unable to open this product.' };
 
   const activeVariants = product.variants.filter((v) => v.is_active !== false);
   const signedUrls = await signImagePaths(activeVariants.flatMap((v) => v.images));

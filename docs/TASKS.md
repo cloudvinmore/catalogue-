@@ -1351,5 +1351,5 @@ Deadline: Phase 1 live before **2026-12-10**. Tick items (`- [x]`) as they land.
 - [x] Code step C1: `SIGNED_OUT_ERROR` / `authErrorStatus()` decide 401 or 403; code step A1: the made-to-order note mentions pricing only where prices are on screen.
 - [x] One offline sentence (`OFFLINE_ERROR`); offline page rewritten, offline cache `indfurn-offline-v6`.
 - [x] Batch B: customers, quotations, PDFs, WhatsApp and partner portal wording (`lib/carton.ts` says carton; no SQL, no new deps).
-- [ ] Batch B not checked signed in on Cloud; database trigger messages keep the old wording until Batch C step C2.
-- [ ] Batch C: complaints, Operations, admin, notifications, system states, installed app names.
+- [ ] Batch B not checked signed in on Cloud.
+- [x] Batch C: complaints, Operations, admin, notifications, system states, installed app names (`Indfurn Team`, `Indfurn Admin`, `Indfurn Partner`; no Operations app); handover voucher reads Partner; `lib/db-messages.ts` (step C2) is the one mapper for database errors. No SQL, no new deps.

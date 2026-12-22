@@ -19,7 +19,7 @@ export function PickupScanner() {
     const token = parsePickupQr(text, hosts());
     if (!token) {
       if (fromCamera) setRejected(true);
-      else setError('That is not an INDFURN pickup code.');
+      else setError('Pickup code not recognised.');
       return;
     }
     router.push(`/pickup/${token}`);
@@ -28,8 +28,8 @@ export function PickupScanner() {
   return (
     <>
       {rejected ? (
-        <QrRejectNotice title="Not a pickup QR code" onScanAgain={() => setRejected(false)}>
-          This code is not an INDFURN return pickup. Ask the dealer to open the complaint and show its pickup QR.
+        <QrRejectNotice title="Pickup code not recognised" onScanAgain={() => setRejected(false)}>
+          This is not an INDFURN return pickup code. Ask the dealer to open the complaint and show its pickup QR.
         </QrRejectNotice>
       ) : (
         <QrScanner onResult={(t) => open(t, true)} />
@@ -42,7 +42,7 @@ export function PickupScanner() {
           open(typed, false);
         }}
       >
-        <Field label="Or paste the pickup link" hint="Use Scan from photo / screenshot if the camera won't open, or paste a pickup link shared by the office." error={error ?? undefined}>
+        <Field label="Or enter the pickup link" hint="If the camera is unavailable, scan a photo or enter the pickup link." error={error ?? undefined}>
           <Input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} />
         </Field>
         <div>

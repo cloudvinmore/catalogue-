@@ -102,7 +102,7 @@ export function PendingInbox(queue: Queue) {
           Showing {found} of {total}
         </p>
       ) : null}
-      {words.length && !found ? <EmptyState icon={<SearchX />} title="Nothing matches" actions={<Button onClick={() => setQ('')}>Clear search</Button>} /> : list}
+      {words.length && !found ? <EmptyState icon={<SearchX />} title="No results match" actions={<Button onClick={() => setQ('')}>Clear search</Button>} /> : list}
     </div>
   );
 }

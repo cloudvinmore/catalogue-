@@ -48,7 +48,7 @@ export function SecurityTools({ owner, className }: { owner: boolean; className?
       {menu ? (
         <div id={menuId} role="menu" aria-label="Security tools" className="fade-in absolute right-0 z-30 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-card border border-line bg-surface p-1.5 shadow-float">
           <button type="button" role="menuitem" className={item} onClick={() => pick('trace')}>
-            <SearchCheck aria-hidden /> Trace ref code
+            <SearchCheck aria-hidden /> Trace reference code
           </button>
           <button type="button" role="menuitem" className={item} onClick={() => pick('inspect')}>
             <ScanSearch aria-hidden /> Inspect screenshot

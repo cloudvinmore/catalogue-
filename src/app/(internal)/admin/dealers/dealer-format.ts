@@ -1,4 +1,5 @@
 import { DEALER_BRANDS, PRICE_POLICY_LABEL, type DealerRecord, type DealerStatus, type PricePolicy } from '@/lib/dealer/shared';
+import { OFFLINE_ERROR } from '@/lib/net-action';
 
 /** The wording of /admin/dealers rows and the Manage dialog, in one place (pure, no price figures: a policy name only). */
 
@@ -7,7 +8,7 @@ export type DealerBrandingMap = Record<string, { logoUrl: string | null; city: s
 export const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 export const day = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 
-export const OFFLINE = { ok: false as const, error: 'No connection. Check the network and try again.' };
+export const OFFLINE = { ok: false as const, error: OFFLINE_ERROR };
 
 export const STATUS_DOT: Record<DealerStatus, string> = { PENDING: 'bg-accent', ACTIVE: 'bg-ok', SUSPENDED: 'bg-muted', REVOKED: 'bg-danger' };
 

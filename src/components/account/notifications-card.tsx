@@ -22,9 +22,9 @@ const BADGE: Record<PushStatus, { label: string; dot: string; short: string }> =
 
 const HELP: Partial<Record<PushStatus, string>> = {
   blocked: 'Notifications are blocked for this site. Allow them in your browser’s site settings, then open this page again.',
-  'ios-install': 'Install the app to your Home Screen to enable alerts on iPhone.',
-  unsupported: 'This browser cannot show instant alerts.',
-  unavailable: 'Instant alerts are not set up yet. Ask the owner.',
+  'ios-install': 'Install the app to your Home Screen to enable notifications on iPhone.',
+  unsupported: 'This browser does not support notifications.',
+  unavailable: 'Notifications are not set up yet. Contact the owner.',
 };
 
 /** The dialog's content for a given state (kept apart from the browser checks so every state can be drawn on its own). */
@@ -54,7 +54,7 @@ export function NotificationsPanel({
       {switchable ? (
         <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
           <span id="notifications-switch-label">
-            Instant alerts on this device
+            Notifications on this device
             <span className="block text-xs text-muted">Shown on this phone or computer, even when the app is closed.</span>
           </span>
           <Switch checked={status === 'on'} disabled={busy} aria-labelledby="notifications-switch-label" onCheckedChange={onToggle} />
@@ -64,7 +64,7 @@ export function NotificationsPanel({
       <div aria-live="polite">{note ? <Alert tone={note.tone}>{note.text}</Alert> : null}</div>
 
       <div className="border-t border-line pt-3">
-        <h3 className="text-xs font-semibold text-ink-2">You get an alert when</h3>
+        <h3 className="text-xs font-semibold text-ink-2">You will be notified when</h3>
         {scope.length ? (
           <ul className="mt-1.5 flex flex-col gap-1 text-sm text-pretty text-ink-2">
             {scope.map((line) => (
@@ -75,7 +75,7 @@ export function NotificationsPanel({
             ))}
           </ul>
         ) : (
-          <p className="mt-1.5 text-sm text-pretty text-muted">Nothing needs an alert for your role right now.</p>
+          <p className="mt-1.5 text-sm text-pretty text-muted">No notifications apply to your role.</p>
         )}
       </div>
     </div>
@@ -118,21 +118,21 @@ export function usePushToggle(userId: string) {
         // The browser only asks in answer to a tap, so this is the first thing that happens.
         const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
         if (permission === 'denied') return setStatus('blocked');
-        if (permission !== 'granted') return setNote({ tone: 'error', text: 'Alerts were not allowed. Turn the switch on again and choose Allow.' });
+        if (permission !== 'granted') return setNote({ tone: 'error', text: 'Notifications were not allowed. Turn the switch on again and choose Allow.' });
         const problem = await subscribeThisBrowser();
         if (problem) return setNote({ tone: 'error', text: problem });
         setPushChosenOff(userId, false);
         setStatus('on');
-        setNote({ tone: 'ok', text: 'Alerts are on for this device.' });
+        setNote({ tone: 'ok', text: 'Notifications are on for this device.' });
       } else {
         const problem = await unsubscribeThisBrowser();
         if (problem) return setNote({ tone: 'error', text: problem });
         setPushChosenOff(userId, true);
         setStatus('off');
-        setNote({ tone: 'ok', text: 'Alerts are off for this device.' });
+        setNote({ tone: 'ok', text: 'Notifications are off for this device.' });
       }
     } catch {
-      setNote({ tone: 'error', text: next ? 'Could not turn alerts on. Check the connection and try again.' : 'Could not turn alerts off. Check the connection and try again.' });
+      setNote({ tone: 'error', text: next ? 'Unable to turn on notifications. Check your connection and try again.' : 'Unable to turn off notifications. Check your connection and try again.' });
     } finally {
       setBusy(false);
     }
@@ -147,7 +147,7 @@ export function NotificationsRow({ userId, scope }: { userId: string; scope: str
   return (
     <SettingsDialogRow icon={status === 'on' ? <Bell /> : <BellOff />} label="Notifications" value={BADGE[status].short} title="Notifications" size="md">
       <NotificationsPanel status={status} busy={busy} note={note} scope={scope} onToggle={toggle} />
-      <DialogFooterActions noSubmit cancelLabel="Done" pending={busy} />
+      <DialogFooterActions noSubmit cancelLabel="Close" pending={busy} />
     </SettingsDialogRow>
   );
 }

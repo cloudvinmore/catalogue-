@@ -125,7 +125,7 @@ async function handle(request: NextRequest): Promise<NextResponse> {
   if (isPublicCardPath(request.nextUrl.pathname)) {
     const limit = rateLimit(`id-card:${clientIp(request.headers)}`, 30, 60_000);
     if (!limit.ok) {
-      return new NextResponse('Too many requests. Try again in a minute.', {
+      return new NextResponse('Too many attempts. Please wait a minute.', {
         status: 429,
         headers: { 'Retry-After': String(limit.retryAfterSec), 'Cache-Control': 'private, no-store', 'Content-Type': 'text/plain; charset=utf-8' },
       });
@@ -156,7 +156,8 @@ async function handle(request: NextRequest): Promise<NextResponse> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) {
-    return new NextResponse('Supabase environment variables are missing. See .env.example.', { status: 500 });
+    console.error('Supabase environment variables are missing. See .env.example.');
+    return new NextResponse('The service is not configured. Contact technical support.', { status: 500 });
   }
 
   const supabase = createServerClient(url, key, {
@@ -203,13 +204,13 @@ async function handle(request: NextRequest): Promise<NextResponse> {
     const answersJson = pathname.startsWith('/api/') || request.headers.has('next-action');
     if (presented.expiry <= Date.now() / 1000 && pathname !== PRESENT_EXPIRED_PATH) {
       // Fail closed: a presentation past its 4 hours ends the session (the handler signs out) instead of unlocking the staff screens.
-      if (answersJson) return NextResponse.json({ error: 'Present mode ended. Sign in again.' }, { status: 401 });
+      if (answersJson) return NextResponse.json({ error: 'The presentation has ended. Please sign in again.' }, { status: 401 });
       const redirect = redirectTo(request, PRESENT_EXPIRED_PATH);
       response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
       return redirect;
     }
     if (!presentAllows(pathname)) {
-      if (answersJson) return NextResponse.json({ error: 'Exit Present mode to use this.' }, { status: 403 });
+      if (answersJson) return NextResponse.json({ error: 'End the presentation to continue.' }, { status: 403 });
       const redirect = redirectTo(request, '/catalogue');
       response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
       return redirect;

@@ -144,7 +144,7 @@ export function TeamView({ team, devices, leaderId,leaderDepartment, leaderOrgan
       ) : (
         <EmptyState
           icon={<UsersRound />}
-          title={asOwner ? 'Nobody reports to this manager yet' : 'Nobody reports to you yet'}
+          title={asOwner ? 'No team members assigned' : 'No one reports to you yet'}
           actions={
             showAdd ? null : (
               <Button onClick={() => setShowAdd(true)}>
@@ -187,7 +187,6 @@ function AddMember({
   const [error, setError] = useState<string | null>(null);
   const [photoBlob, setPhotoBlob] = useState<Blob | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
-  const [photoKb, setPhotoKb] = useState<number | null>(null);
   const [compressing, setCompressing] = useState(false);
   const firstRole = DEFAULT_TEAM_ROLE;
   const { register, handleSubmit, formState, reset, watch, setValue } = useForm<TeamMemberInput>({
@@ -224,7 +223,6 @@ function AddMember({
     if (photoPreview) URL.revokeObjectURL(photoPreview);
     setPhotoBlob(null);
     setPhotoPreview(null);
-    setPhotoKb(null);
     crop.forget();
     if (fileRef.current) fileRef.current.value = '';
   }
@@ -239,16 +237,15 @@ function AddMember({
       if (photoPreview) URL.revokeObjectURL(photoPreview);
       setPhotoBlob(compressed);
       setPhotoPreview(URL.createObjectURL(compressed));
-      setPhotoKb(Math.max(1, Math.round(compressed.size / 1024)));
     } catch {
-      setError('Could not process that photo. Try another image.');
+      setError('Unable to process that photo. Please try another image.');
     } finally {
       setCompressing(false);
     }
   }
 
   const note = `They join ${department ?? 'your department'} and report to ${asOwner ? 'this manager' : 'you'}. Share the starting password in person.`;
-  const submitLabel = photoBlob ? 'Create & Assign Staff' : 'Assign Staff & Send Photo Request';
+  const submitLabel = photoBlob ? 'Create and assign' : 'Add and request photo';
 
   const form = (
         <form
@@ -321,13 +318,13 @@ function AddMember({
                 <p className="text-sm font-semibold text-ink">ID Photo (Optional)</p>
                 <p className="mt-0.5 text-xs text-pretty text-muted">
                   {photoPreview
-                    ? `Ready (${photoKb ?? '—'} KB WebP). Photo will be saved with the staff profile.`
-                    : 'No photo uploaded — staff will be assigned to your team immediately, and an ID photo request will be sent to Graphics as Pending.'}
+                    ? 'Photo ready.'
+                    : 'No photo added. The Graphics team will be asked to provide one.'}
                 </p>
                 <div className="mt-2.5 flex flex-wrap items-center gap-2">
                   <Button type="button" variant="outline" size="sm" disabled={compressing || pending} onClick={() => fileRef.current?.click()}>
                     {compressing ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Camera className="size-3.5" aria-hidden />}
-                    {photoPreview ? 'Replace Photo' : 'Upload Photo (Optional)'}
+                    {photoPreview ? 'Replace photo' : 'Upload photo (optional)'}
                   </Button>
                   {photoPreview && crop.canAdjust ? (
                     <Button type="button" variant="outline" size="sm" disabled={compressing || pending} onClick={crop.adjust}>
@@ -336,7 +333,7 @@ function AddMember({
                   ) : null}
                   {photoPreview ? (
                     <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={clearPhoto} className="text-muted hover:text-danger">
-                      <Trash2 className="size-3.5" aria-hidden /> Send Photo Request to Graphics instead
+                      <Trash2 className="size-3.5" aria-hidden /> Request photo instead
                     </Button>
                   ) : null}
                 </div>
@@ -380,7 +377,7 @@ function AddMember({
               </Field>
             </div>
           </Disclosure>
-          <Disclosure label="Customize permissions (defaults applied)">
+          <Disclosure label="Customise permissions">
             <PermissionSwitches role={role} department={department} stored={flags} holder={holder} onChange={setFlags} />
           </Disclosure>
           {dialog ? null : (
@@ -452,7 +449,7 @@ function MemberDevice({ name, device, pending, onReset }: { name: string; device
     setConfirming(false);
     setPasskeys(false);
   };
-  const meta = [`bound ${shortDay(device.bound_at)}`, device.last_seen_at ? `seen ${shortDay(device.last_seen_at)}` : null].filter(Boolean).join(' · ');
+  const meta = [`registered ${shortDay(device.bound_at)}`, device.last_seen_at ? `last used ${shortDay(device.last_seen_at)}` : null].filter(Boolean).join(' · ');
 
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-card bg-tint/60 p-3.5">
@@ -470,7 +467,7 @@ function MemberDevice({ name, device, pending, onReset }: { name: string; device
         focusSelector={null}
         size="sm"
         title="Reset device lock"
-        note={`Unbinds the current device so ${name} can sign in on a new or reinstalled device.`}
+        note={`Signs ${name} out and allows a new device to be registered.`}
         footer={
           <DialogActions>
             <Button variant="ghost" onClick={close}>
@@ -491,7 +488,7 @@ function MemberDevice({ name, device, pending, onReset }: { name: string; device
       >
         <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
           <input type="checkbox" checked={passkeys} onChange={(ev) => setPasskeys(ev.target.checked)} className="mt-0.5 size-[18px] accent-primary" />
-          <span>Also remove Face ID / Fingerprint passkeys (for a lost phone)</span>
+          <span>Also remove Face ID and fingerprint sign-ins (for a lost phone)</span>
         </label>
       </FloatingDialog>
     </div>
@@ -543,9 +540,9 @@ function Member({
             {device !== undefined ? (
               <span className="mt-1 block">
                 {device ? (
-                  <DeviceInfoLabel uaSummary={device.ua_summary} meta={[`bound ${shortDay(device.bound_at)}`, device.last_seen_at ? `seen ${shortDay(device.last_seen_at)}` : null].filter(Boolean).join(' · ')} compact />
+                  <DeviceInfoLabel uaSummary={device.ua_summary} meta={[`registered ${shortDay(device.bound_at)}`, device.last_seen_at ? `last used ${shortDay(device.last_seen_at)}` : null].filter(Boolean).join(' · ')} compact />
                 ) : (
-                  <span className="text-xs text-muted">No device bound yet</span>
+                  <span className="text-xs text-muted">No registered device</span>
                 )}
               </span>
             ) : null}
@@ -581,7 +578,7 @@ function Member({
             />
           ) : null}
           <div>
-            <p className="mb-2 text-sm font-medium">Features</p>
+            <p className="mb-2 text-sm font-medium">Permissions</p>
             <PermissionSwitches
               role={m.role}
               department={m.department}

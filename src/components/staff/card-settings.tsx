@@ -80,7 +80,7 @@ export function CardSettings({ person, save, renew, photo = false }: { person: E
             {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Camera aria-hidden />} {person.avatar_path ? 'Replace photo' : 'Add photo'}
           </Button>
           {person.avatar_path ? (
-            <ConfirmButton variant="ghost" disabled={pending} confirmLabel="Tap again to remove" onConfirm={() => run(() => save({ avatar_path: null }))}>
+            <ConfirmButton variant="ghost" disabled={pending} confirmLabel="Confirm removal" onConfirm={() => run(() => save({ avatar_path: null }))}>
               Remove photo
             </ConfirmButton>
           ) : null}
@@ -89,7 +89,7 @@ export function CardSettings({ person, save, renew, photo = false }: { person: E
       <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
         <span>
           Show work phone on public ID card
-          <span className="block text-xs text-muted">{person.phone ? `Anyone who scans the card can see ${person.phone}.` : 'No mobile number saved yet.'}</span>
+          <span className="block text-xs text-muted">{person.phone ? `${person.phone} is visible to anyone who scans the card.` : 'No mobile number saved yet.'}</span>
         </span>
         <Switch
           checked={person.show_phone_on_card}
@@ -111,7 +111,7 @@ export function CardSettings({ person, save, renew, photo = false }: { person: E
         />
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <ConfirmButton variant="outline" disabled={pending} confirmLabel="Tap again to replace" onConfirm={() => run(renew)}>
+        <ConfirmButton variant="outline" disabled={pending} confirmLabel="Confirm replacement" onConfirm={() => run(renew)}>
           <RefreshCw aria-hidden /> Regenerate QR
         </ConfirmButton>
         <span className="text-xs text-muted">The printed card’s QR stops working. Print a new card.</span>

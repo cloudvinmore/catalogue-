@@ -213,8 +213,8 @@ export async function listCardScans({ limit = 120, onlyRevoked = false }: { limi
     p_only_revoked: onlyRevoked,
   });
   if (error) {
-    if (error.code === 'PGRST202') return { scans: [], error: 'Run migration 053 in Supabase SQL Editor to enable scan logs.' };
-    return { scans: [], error: 'Scan history could not be loaded.' };
+    if (error.code === 'PGRST202') return { scans: [], error: 'This feature is awaiting a system update. Contact technical support.' };
+    return { scans: [], error: 'Unable to load the scan history.' };
   }
   return { scans: (data ?? []) as CardScanRow[] };
 }

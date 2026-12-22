@@ -77,7 +77,7 @@ export default async function DealersPage() {
             {tools}
           </div>
           <Alert tone="error">
-            Dealers could not be loaded. If this is the first time, run supabase/migrations/030_dealer_onboarding.sql and then 031_dealer_pricing_catalogue_team.sql in the Supabase SQL Editor, then reload.
+            Unable to load dealers. This feature may be awaiting a system update. Contact technical support.
           </Alert>
         </>
       ) : (

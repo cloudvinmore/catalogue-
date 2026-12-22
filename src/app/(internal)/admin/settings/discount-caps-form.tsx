@@ -37,10 +37,10 @@ export function DiscountCapsForm({ initial }: { initial: DiscountCapsInput }) {
           }),
         )}
       >
-        <Field label="Sales staff max discount (%)" error={e.sales_max_pct?.message}>
+        <Field label="Sales staff limit (%)" error={e.sales_max_pct?.message}>
           <Input type="number" inputMode="decimal" autoComplete="off" step="0.5" min="0" max="100" {...register('sales_max_pct', { valueAsNumber: true })} />
         </Field>
-        <Field label="Manager max discount (%)" error={e.manager_max_pct?.message}>
+        <Field label="Manager limit (%)" error={e.manager_max_pct?.message}>
           <Input type="number" inputMode="decimal" autoComplete="off" step="0.5" min="0" max="100" {...register('manager_max_pct', { valueAsNumber: true })} />
         </Field>
       </form>

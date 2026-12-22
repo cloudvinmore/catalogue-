@@ -5,6 +5,7 @@ import { Check, ChevronLeft, ChevronRight, Grid3x3, Loader2, Move } from 'lucide
 import { focalPosition, heroShowsWhole, heroStageHeight, type HeroBreakpoint } from '@/lib/catalogue-shared';
 import { cn } from '@/lib/utils';
 import type { BannerSlideItem } from './banner-manager';
+import { OFFLINE_ERROR } from '@/lib/net-action';
 
 /**
  * A typical screen per size: the hero's width there and the viewport height its `vh` limits read from.
@@ -19,7 +20,7 @@ const SCREENS: Record<HeroBreakpoint, { label: string; width: number; viewportH:
 const BAR_PX = { tablet: 60, desktop: 76 } as const;
 const QUICK: { label: string; fy: number }[] = [
   { label: 'Top', fy: 20 },
-  { label: 'Center', fy: 50 },
+  { label: 'Centre', fy: 50 },
   { label: 'Bottom', fy: 80 },
 ];
 const STEP = 5;
@@ -94,7 +95,7 @@ export function BannerPreview({
         break;
       }
       setStatus({ state: 'saving' });
-      const res = await onSaveRef.current(slide.path, fx, fy).catch((): SaveResult => ({ ok: false, error: 'No connection. Try again.' }));
+      const res = await onSaveRef.current(slide.path, fx, fy).catch((): SaveResult => ({ ok: false, error: OFFLINE_ERROR }));
       if (res.ok) {
         savedRef.current = { fx, fy };
         if (!again.current) setStatus({ state: 'saved' });

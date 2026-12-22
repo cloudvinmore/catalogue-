@@ -11,7 +11,7 @@ const ICON: Record<DeviceFormFactor, typeof Smartphone> = {
 
 /**
  * Renders any stored device string (enriched client hint, legacy summary, or raw UA) as a clean icon + human-readable
- * label ("Android Phone · Chrome", "iPhone (iOS) · Installed App (PWA)") with optional model and timestamp line.
+ * label ("Android Phone · Chrome", "iPhone (iOS) · Installed app") with optional model and timestamp line.
  */
 export function DeviceInfoLabel({
   uaSummary,
@@ -20,7 +20,7 @@ export function DeviceInfoLabel({
   className,
 }: {
   uaSummary: string | null | undefined;
-  /** Optional timing or context line shown beneath (or beside in compact mode), e.g. "bound 3 Dec · seen today". */
+  /** Optional timing or context line shown beneath (or beside in compact mode), e.g. "registered 3 Dec · last used today". */
   meta?: string | null;
   compact?: boolean;
   className?: string;

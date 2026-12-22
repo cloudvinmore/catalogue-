@@ -92,7 +92,7 @@ export function useLoadMore<T extends Card>({
       kept.set(scope, next);
       setList(next);
     } catch {
-      setError('Could not load more products. Check your connection and try again.');
+      setError('Unable to load more products. Check your connection and try again.');
     } finally {
       busy.current = false;
       setPending(false);

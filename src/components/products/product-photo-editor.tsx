@@ -503,7 +503,7 @@ function Studio({
     try {
       onApply(await renderPhotoEdit(l.full, l.dims, editRef.current, l.edge, file.name));
     } catch {
-      setFailed('The photo could not be exported. Try “Use original”, or a different picture.');
+      setFailed('Unable to export the photo. Select “Use original” or another picture.');
       setBusy(false);
     }
   }
@@ -638,7 +638,7 @@ function Studio({
                     {refLoadFailed ? (
                       <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4">
                         <span className="glass-scrim rounded-tag px-3 py-1.5 text-center text-xs font-semibold text-on-scrim">
-                          Reference photo could not load
+                          Unable to load the reference photo
                         </span>
                       </div>
                     ) : (
@@ -730,10 +730,10 @@ function Studio({
             {note ? <p className="mb-2 w-fit max-w-full rounded-full bg-tint px-3 py-1 text-xs font-medium text-ink-2 [overflow-wrap:anywhere]">{note}</p> : null}
             <div role="tablist" aria-label="Photo tools" className="grid grid-cols-3 gap-1 rounded-full bg-tint p-1">
               <TabButton id="crop" tab={tab} onTab={setTab} icon={<Crop aria-hidden />}>
-                Crop & Fit
+                Crop and fit
               </TabButton>
               <TabButton id="turn" tab={tab} onTab={setTab} icon={<RotateCw aria-hidden />}>
-                Rotate & Flip
+                Rotate and flip
               </TabButton>
               <TabButton id="adjust" tab={tab} onTab={setTab} icon={<SlidersHorizontal aria-hidden />}>
                 Adjust
@@ -761,7 +761,7 @@ function Studio({
       <footer className="grid grid-cols-2 gap-2 border-t border-line bg-surface px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:flex sm:items-center sm:justify-end">
         <Button className="col-span-2 sm:order-3 sm:min-w-44" disabled={!ready || busy} onClick={apply}>
           {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Check aria-hidden />}
-          {busy ? 'Working…' : replacing ? 'Apply & replace' : last ? 'Apply & Upload' : 'Apply & Next'}
+          {busy ? 'Working…' : replacing ? 'Apply and replace' : last ? 'Apply and upload' : 'Apply and next'}
         </Button>
         {replacing ? null : (
           <>
@@ -1034,7 +1034,7 @@ function CropPanel({ aspects, edit, edge, disabled, onReframe, onBackdrop, onZoo
           <Slider label="Zoom" value={edit.zoom} min={ZOOM_MIN} max={ZOOM_MAX} step={0.01} format={(v) => `${v.toFixed(1)}×`} disabled={disabled} onChange={onZoom} />
         </div>
         <Button variant="outline" disabled={disabled} onClick={onCentre} aria-label="Centre the photo and reset the zoom">
-          <Crosshair aria-hidden /> Center
+          <Crosshair aria-hidden /> Centre
         </Button>
       </div>
     </div>

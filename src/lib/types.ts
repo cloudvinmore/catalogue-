@@ -19,7 +19,7 @@ export const ROLE_LABEL: Record<UserRole, string> = {
   manager: 'Manager',
   sales_staff: 'Sales',
   marketing_staff: 'Digital Marketing',
-  ops_staff: 'Team',
+  ops_staff: 'Operations',
   warehouse_staff: 'Warehouse (retired)',
   accounts_staff: 'Accounts (retired)',
   production_staff: 'Production (retired)',

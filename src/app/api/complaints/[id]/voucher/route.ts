@@ -38,7 +38,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (error) {
     if (error.code === '42501') return json({ ok: false, error: REFUSED }, 403);
     console.error('[voucher]', error.message);
-    return json({ ok: false, error: 'The voucher could not be made. Try again.' }, 500);
+    return json({ ok: false, error: 'Unable to create the voucher. Please try again.' }, 500);
   }
   if (!data) return json({ ok: false, error: 'This ticket has nothing to hand over.' }, 404);
 

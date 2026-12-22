@@ -77,8 +77,8 @@ export function ProductLifecycleCard({
           <h2 className="font-semibold">{hidden ? 'Hidden product' : 'Hide or delete'}</h2>
           <p className="mt-1 text-sm text-pretty text-muted">
             {hidden
-              ? 'Not in any catalogue, search, lookbook or the kiosk. Everything is kept. Retrieve it to put it back in stock and on sale.'
-              : 'Hide a product that will not be back for a while: it leaves every catalogue but keeps its photos, colours and prices. Delete removes it for good.'}
+              ? 'Removed from every catalogue. All details are kept. Restore it to put it back on sale.'
+              : 'Hiding removes a product from every catalogue and keeps its details. Deleting is permanent.'}
           </p>
         </div>
 
@@ -91,7 +91,7 @@ export function ProductLifecycleCard({
         <div className="flex flex-wrap items-center gap-2">
           {hidden ? (
             <Button onClick={retrieve} disabled={pending}>
-              <RotateCcw aria-hidden /> {pending ? 'Bringing back…' : 'Retrieve to In stock'}
+              <RotateCcw aria-hidden /> {pending ? 'Restoring…' : 'Restore to stock'}
             </Button>
           ) : (
             <Button variant="outline" onClick={() => setAsk('hide')} disabled={pending}>

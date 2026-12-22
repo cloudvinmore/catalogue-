@@ -23,6 +23,7 @@ import { getBrowserClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 import { BANNER_ASPECTS } from '@/lib/images/photo-edit';
 import { removeHeroBannerSlide, reorderHeroBanners, replaceHeroBannerSlide, saveBannerDelay, saveHeroBanner, setBannerFocus } from './actions';
+import { OFFLINE_ERROR } from '@/lib/net-action';
 
 // The photo studio (zoom, pan, turn, straighten, Fill / Fit, light): loaded only when a photo is being framed.
 const PhotoStudio = dynamic(() => import('@/components/products/product-photo-editor').then((m) => m.ProductPhotoEditor), { ssr: false });
@@ -113,7 +114,7 @@ export function BannerManager({
     const prev = delayMs;
     setDelayMs(ms);
     setDelayBusy(true);
-    const res = await saveBannerDelay(ms).catch(() => ({ ok: false as const, error: 'No connection. Try again.' }));
+    const res = await saveBannerDelay(ms).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
     setDelayBusy(false);
     if (!res.ok) {
       setDelayMs(prev);
@@ -157,7 +158,7 @@ export function BannerManager({
       const name = slide.path.split('/').pop() ?? 'banner.webp';
       setStudio({ files: [new File([blob], name, { type: blob.type || 'image/webp' })], videos: [], view, replace: slide.path });
     } catch {
-      setMessage({ view, ok: false, text: 'This photo could not be opened for editing here. Upload it again to frame it.' });
+      setMessage({ view, ok: false, text: 'Unable to edit this photo here. Upload it again to frame it.' });
     } finally {
       setBusy(null);
     }
@@ -205,15 +206,15 @@ export function BannerManager({
       const slide = await uploadPhoto(at, framed, `banners/${at.toLowerCase()}-${Date.now().toString(36)}`, '');
       setBusy({ view: at, label: 'Saving…' });
       const { url, ...meta } = slide;
-      const res = await replaceHeroBannerSlide(at, oldPath, meta).catch(() => ({ ok: false as const, error: 'No connection. Try again.' }));
+      const res = await replaceHeroBannerSlide(at, oldPath, meta).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
       if (!res.ok) throw new Error(res.error);
       originals.current.delete(oldPath);
       originals.current.set(slide.path, source);
       setSlidesByView((prev) => ({ ...prev, [at]: prev[at].map((s) => (s.path === oldPath ? { ...meta, url } : s)) }));
       setSelected((prev) => ({ ...prev, [at]: slide.path }));
-      setMessage({ view: at, ok: true, text: 'Slide updated. Home shows it now.' });
+      setMessage({ view: at, ok: true, text: 'Slide updated.' });
     } catch (e) {
-      setMessage({ view: at, ok: false, text: e instanceof Error ? e.message : 'The slide could not be updated. Try again.' });
+      setMessage({ view: at, ok: false, text: e instanceof Error ? e.message : 'Unable to update the slide. Please try again.' });
     } finally {
       setBusy(null);
     }
@@ -248,7 +249,7 @@ export function BannerManager({
       }
       if (uploaded.length > 0) setMessage({ view: at, ok: true, text: uploaded.length === 1 ? 'Added. Home shows it now.' : `${uploaded.length} slides added. Home shows them now.` });
     } catch (e) {
-      setMessage({ view: at, ok: false, text: e instanceof Error ? e.message : 'Upload failed. Try again.' });
+      setMessage({ view: at, ok: false, text: e instanceof Error ? e.message : 'Unable to upload. Please try again.' });
     } finally {
       if (uploaded.length > 0) {
         setSlidesByView((prev) => ({ ...prev, [at]: [...prev[at], ...uploaded] }));
@@ -273,7 +274,7 @@ export function BannerManager({
     const path = `${stem}.${ext}`;
     const posterPath = `${stem}.webp`;
     const storage = getBrowserClient().storage;
-    const failed = () => new Error(navigator.onLine ? 'The video did not upload. Try again.' : 'The connection dropped. Reconnect and try again.');
+    const failed = () => new Error(navigator.onLine ? 'Unable to upload the video. Please try again.' : OFFLINE_ERROR);
 
     setBusy({ view: at, label: `${prefix}Uploading video…` });
     const up = await storage.from(HERO_VIDEO_BUCKET).upload(path, file, { contentType: file.type, cacheControl: '31536000', upsert: false });
@@ -303,7 +304,7 @@ export function BannerManager({
     setSlidesByView((prev) => ({ ...prev, [view]: reordered }));
     setMessage(null);
     setBusy({ view, label: 'Saving order…' });
-    const res = await reorderHeroBanners(view, reordered.map((s) => s.path)).catch(() => ({ ok: false as const, error: 'No connection. Try again.' }));
+    const res = await reorderHeroBanners(view, reordered.map((s) => s.path)).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
     setBusy(null);
     if (!res.ok) {
       setSlidesByView((prev) => ({ ...prev, [view]: list }));
@@ -319,7 +320,7 @@ export function BannerManager({
     setConfirmingPath(null);
     setMessage(null);
     setBusy({ view, label: 'Deleting…' });
-    const res = await removeHeroBannerSlide(view, path).catch(() => ({ ok: false as const, error: 'No connection. Try again.' }));
+    const res = await removeHeroBannerSlide(view, path).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
     setBusy(null);
     if (res.ok) {
       setSlidesByView((prev) => ({ ...prev, [view]: prev[view].filter((s) => s.path !== path) }));
@@ -335,7 +336,7 @@ export function BannerManager({
     if (!before) return { ok: false, error: 'That slide is no longer there.' };
     const place = (x: number, y: number) => setSlidesByView((prev) => ({ ...prev, [at]: prev[at].map((s) => (s.path === path ? { ...s, fx: x, fy: y } : s)) }));
     place(fx, fy);
-    const res = await setBannerFocus(at, path, fx, fy).catch(() => ({ ok: false as const, error: 'No connection. Try again.' }));
+    const res = await setBannerFocus(at, path, fx, fy).catch(() => ({ ok: false as const, error: OFFLINE_ERROR }));
     if (!res.ok) place(before.fx, before.fy);
     return res;
   }
@@ -400,7 +401,7 @@ export function BannerManager({
           <BannerPreview key={current.path} slide={current} name={view === 'BOTH' ? 'INDFURN' : label} index={selectedIndex} total={slides.length} onSave={saveFocus} />
         ) : (
           <p className="rounded-panel bg-tint px-4 py-6 text-center text-sm text-ink-2">
-            {view === 'BOTH' ? 'No slides yet. Home alternates the VESLA and Wonderwud banners.' : 'No slides yet. Home shows a lettered panel in this brand’s colours.'}
+            {view === 'BOTH' ? 'No slides added. The VESLA and Wonderwud banners alternate instead.' : 'No slides added. The brand panel is shown instead.'}
           </p>
         )}
 

@@ -7,6 +7,7 @@ import { MAX_LOOSE_PCT, round2 } from '@/lib/money';
 import { createClient } from '@/lib/supabase/server';
 import { discountCapsSchema, settingsSchema } from '@/lib/validation/employee';
 import type { ActionResult } from '@/lib/utils';
+import { dbMessage } from '@/lib/db-messages';
 
 /**
  * Owner only: company profile, bank details and terms (RLS: settings_admin_write).
@@ -16,12 +17,12 @@ export async function saveSettings(input: unknown): Promise<ActionResult> {
   const auth = await authorize(['super_admin']);
   if (!auth.ok) return auth;
   const parsed = settingsSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the form.' };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Review the highlighted fields.' };
 
   const rows = Object.entries(parsed.data).map(([key, value]) => ({ key, value }));
   const supabase = await createClient();
   const { error } = await supabase.from('app_settings').upsert(rows, { onConflict: 'key' });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
   revalidatePath('/admin/settings');
   return { ok: true };
 }
@@ -38,7 +39,7 @@ export async function saveSalespersonDealerApproval(enabled: boolean): Promise<A
 
   const supabase = await createClient();
   const { error } = await supabase.from('app_settings').upsert({ key: 'salesperson_dealer_approval', value: { enabled: parsed.data } }, { onConflict: 'key' });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
   // The whole shell: Home, Pending and its badge all follow this switch.
   revalidatePath('/', 'layout');
   return { ok: true };
@@ -62,7 +63,7 @@ export async function saveDealerComplaintsGate(input: unknown): Promise<ActionRe
   const value = { enabled: parsed.data.enabled, pilot_org_ids: [...new Set(parsed.data.pilotIds)] };
   const supabase = await createClient();
   const { error } = await supabase.from('app_settings').upsert({ key: 'dealer_complaints', value }, { onConflict: 'key' });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
   revalidatePath('/admin/settings');
   return { ok: true };
 }
@@ -76,7 +77,7 @@ export async function saveReturnSla(hours: number): Promise<ActionResult> {
 
   const supabase = await createClient();
   const { error } = await supabase.from('app_settings').upsert({ key: 'return_sla', value: { hours: parsed.data } }, { onConflict: 'key' });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
   revalidatePath('/admin/settings');
   return { ok: true };
 }
@@ -90,7 +91,7 @@ export async function saveLoosePieceRule(pct: number): Promise<ActionResult> {
 
   const supabase = await createClient();
   const { error } = await supabase.from('app_settings').upsert({ key: 'loose_piece_rule', value: { pct: round2(parsed.data) } }, { onConflict: 'key' });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
   revalidatePath('/admin/settings');
   revalidatePath('/orders', 'layout');
   return { ok: true };
@@ -105,7 +106,7 @@ export async function saveDiscountCaps(input: unknown): Promise<ActionResult> {
 
   const supabase = await createClient();
   const { error } = await supabase.from('app_settings').upsert({ key: 'discount_caps', value: parsed.data }, { onConflict: 'key' });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
   revalidatePath('/admin/settings');
   revalidatePath('/orders', 'layout');
   return { ok: true };

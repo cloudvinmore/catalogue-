@@ -4,12 +4,12 @@
 
 - [x] **Batch A**: showroom, navigation, catalogue, product, sign-in, public staff ID card
 - [x] **Batch B**: customers, quotations, PDFs, WhatsApp, partner portal
-- [ ] **Batch C**: complaints, Operations, admin, notifications, system states, installed app names
+- [x] **Batch C**: complaints, Operations, admin, notifications, system states, installed app names
 
 **Owner decisions**
 
 - [x] Sections 1 to 5 approved as proposed, with one refinement: the made-to-order note has a priced and a price-free version (section 5.3)
-- [x] 6.1 Installed app names: **YES**, in Batch C: `INDFURN Team` (staff), `INDFURN Operations`, `INDFURN Admin`, `INDFURN Partner` (short name `INDFURN`)
+- [x] 6.1 Installed app names: **YES**, in Batch C, **overridden by the owner**: three apps only, with a first-letter capital: `Indfurn Team`, `Indfurn Admin`, `Indfurn Partner` (short name `Indfurn`). There is no Operations app
 - [x] 6.2 Partner Agreement: **NO**, `legal-documents.ts` and `DEALER_TERMS_VERSION` stay untouched
 - [x] 6.3 Public staff ID card: **YES**, all four refinements, in Batch A, with no app name or internal link
 - [x] 6.4 Printed expo QR message: **NO**, untouched
@@ -469,12 +469,12 @@ None of the price-free messages gains a price. "Dear Customer," replaces "Hello 
 
 | Where | Current | Approved | Impact |
 |---|---|---|---|
-| `app/manifest.webmanifest/route.ts` and `app/layout.tsx:41` | Indfurn Team | INDFURN Team | Installed phones may show the new name later, or only after reinstalling. No sign-in is lost |
-| `app/ops/manifest.webmanifest/route.ts`, `lib/ops/metadata.ts` | Indfurn Team | INDFURN Operations | Today it has the same name **and** icon as the staff app, so the two cannot be told apart |
-| `app/owner/manifest.webmanifest/route.ts`, `owner/login/layout.tsx:14` | indfurn admin | INDFURN Admin | Brand capitals. Still never named on `/login` |
-| `app/dealer/manifest.webmanifest/route.ts` | indfurn partner / short name indfurn | INDFURN Partner / INDFURN | Brand capitals |
+| `app/manifest.webmanifest/route.ts` and `app/layout.tsx:41` | Indfurn Team | Indfurn Team (unchanged) | |
+| `app/ops/manifest.webmanifest/route.ts`, `lib/ops/metadata.ts` | Indfurn Team | Indfurn Team (unchanged) | One Team app: the same name and icons on purpose |
+| `app/owner/manifest.webmanifest/route.ts`, `owner/login/layout.tsx:14` | indfurn admin | Indfurn Admin | Still never named on `/login`. Installed phones may show the new name later, or only after reinstalling |
+| `app/dealer/manifest.webmanifest/route.ts` | indfurn partner / short name indfurn | Indfurn Partner / Indfurn | First-letter capital |
 
-**Decision: YES, in Batch C.** Manifest `id`, `start_url`, icons and colours must not change. The iOS titles, the `/account` install row ("Install Indfurn Team app") and any other screen naming the app change with the manifests. CLAUDE.md already describes the last two in capitals, so the code has drifted from it.
+**Decision (owner override): three apps only, `Indfurn` with a first-letter capital, no Operations app.** Manifest `id`, `start_url`, icons and colours must not change. The iOS titles, the `/account` install row ("Install Indfurn Team app") and any other screen naming the app change with the manifests.
 
 ### 6.2 Partner Agreement (`lib/dealer/legal-documents.ts`)
 
@@ -543,7 +543,7 @@ Sections 5.4, 5.5, 5.6, 5.10 and the partner side of 5.2.
 - `lib/carton.ts` changes together with `scripts/check-loose-pieces.ts:48-53`.
 - Message builders keep their signatures and link checks: `lookbookMessage`, `buildEnquiryText`, `inviteMessage`, `approvalMessage`, `complaintGreeting`.
 
-### [ ] Batch C: complaints, Operations, admin, notifications, system states, app names
+### [x] Batch C: complaints, Operations, admin, notifications, system states, app names
 Sections 5.7, 5.8, 5.9, 6.1 and Rules 9 and 17, then Rules 1 to 16 on every file not yet covered.
 - **Code step C2.** One mapper, `lib/db-messages.ts`, turns raw database messages into approved wording. Called from the existing helpers (`dbError` in both dealer action files, `friendlyDbError` / `rpcMessage` in `admin/products/actions.ts`) and wherever `error.message` is returned directly. Unmapped messages that already read well pass through; the original is always logged on the server.
 - `lib/dealer/catalogue-access.ts` wording changes together with `scripts/check-catalogue-access.ts:279`.

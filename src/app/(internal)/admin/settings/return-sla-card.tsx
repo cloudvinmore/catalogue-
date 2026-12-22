@@ -29,7 +29,7 @@ export function ReturnSlaCard({ initial }: { initial: number }) {
           start(async () => {
             const res = await runSafeAction(() => saveReturnSla(n));
             if (!res.ok) return setMsg({ ok: false, text: res.error });
-            showFlash('Return SLA saved');
+            showFlash('Return time limit saved');
             router.refresh();
             close();
           });

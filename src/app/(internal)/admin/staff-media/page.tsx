@@ -39,7 +39,7 @@ export default async function StaffMediaPage({ searchParams }: { searchParams: P
         {back}
         {tabs}
         <h1 className="page-title">Dealer logos</h1>
-        {firms ? <DealerLogos firms={await withLogoUrls(firms)} /> : <Alert tone="error">The dealer firms could not be loaded. Try again.</Alert>}
+        {firms ? <DealerLogos firms={await withLogoUrls(firms)} /> : <Alert tone="error">Unable to load the dealer firms. Please try again.</Alert>}
       </div>
     );
   }

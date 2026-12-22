@@ -32,7 +32,7 @@ function ownEmergencyCopy(bloodGroup: string | null, emergencyPhone: string | nu
   if (bg && em) return `Shows ${bg} & emergency contact (${em}) on the back of the ID card.`;
   if (bg) return `Shows ${bg} on the back of the ID card.`;
   if (em) return `Shows emergency contact (${em}) on the back of the ID card.`;
-  return 'Ask your manager or admin to add your blood group or emergency phone.';
+  return 'Contact your manager to add your blood group or emergency phone.';
 }
 
 /**
@@ -97,7 +97,7 @@ function ProfileBody({ me }: { me: OwnProfile }) {
               </>
             }
           />
-          <figcaption className="text-center text-xs text-pretty text-muted">What anyone who scans your ID card sees. Tap the pass to flip it. ID photos are managed by Graphics & Digital Marketing.</figcaption>
+          <figcaption className="text-center text-xs text-pretty text-muted">This is shown when your ID card is scanned. Tap to flip.</figcaption>
         </figure>
       ) : (
         <div className="flex items-center gap-4">
@@ -128,7 +128,7 @@ function ProfileBody({ me }: { me: OwnProfile }) {
           <div className="flex min-h-11 items-center justify-between gap-3 py-3 text-sm">
             <span id="show-phone-label">
               Show my number on my public ID card
-              <span className="block text-xs text-muted">{me.phone ? 'Anyone who scans the card can see it.' : 'Save a mobile number first.'}</span>
+              <span className="block text-xs text-muted">{me.phone ? 'Visible to anyone who scans the card.' : 'Save a mobile number first.'}</span>
             </span>
             {/* switching on needs the number behind it; switching off always works (054 repeats it) */}
             <Switch checked={me.showPhone} disabled={pending || (!me.showPhone && !me.phone)} aria-labelledby="show-phone-label" onCheckedChange={(on) => run(() => updateOwnCard({ show_phone_on_card: on }), 'Card updated')} />

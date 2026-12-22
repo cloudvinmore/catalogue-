@@ -9,6 +9,7 @@ import { PRODUCT_IMAGES_BUCKET } from '@/lib/products';
 import { removeMedia } from '@/lib/storage-urls';
 import { createClient } from '@/lib/supabase/server';
 import type { ActionResult } from '@/lib/utils';
+import { dbMessage } from '@/lib/db-messages';
 
 const swatchPath = z.string().regex(/^products\/shades\/[0-9a-f-]{36}\.webp$/);
 
@@ -39,8 +40,7 @@ export async function saveShade(input: unknown): Promise<ActionResult<{ id: stri
     p_is_active: s.isActive,
   });
   if (error) {
-    const known = ['22023', '23505', '42501', 'P0002'].includes(error.code ?? '');
-    return { ok: false, error: known ? error.message : 'The shade was not saved. Try again.' };
+    return { ok: false, error: dbMessage(error, 'Unable to save the shade. Please try again.', 'shades') };
   }
   if (s.replaced && s.replaced !== s.swatchPath) await removeMedia(supabase, PRODUCT_IMAGES_BUCKET, [s.replaced]);
 
@@ -53,5 +53,5 @@ export async function refreshShades(): Promise<ActionResult<LibraryShade[]>> {
   const auth = await authorizePermission('manage_products');
   if (!auth.ok) return auth;
   const shades = await loadShadeLibrary();
-  return shades ? { ok: true, data: shades } : { ok: false, error: 'The shade library could not be loaded.' };
+  return shades ? { ok: true, data: shades } : { ok: false, error: 'Unable to load the shade library.' };
 }

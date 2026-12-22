@@ -14,7 +14,7 @@ export default async function PickupPage() {
     <div className="mx-auto flex max-w-md flex-col gap-5">
       <div>
         <h1 className="page-title">Return pickup</h1>
-        <p className="mt-1.5 text-pretty text-muted">Scan the QR on the dealer’s phone to confirm you collected the item.</p>
+        <p className="mt-1.5 text-pretty text-muted">Scan the dealer’s pickup QR to confirm collection.</p>
       </div>
       {profile.role === 'ops_staff' ? <AssignedPickups /> : null}
       <PickupScanner />

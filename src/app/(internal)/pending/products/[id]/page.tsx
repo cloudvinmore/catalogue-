@@ -87,7 +87,7 @@ export default async function PendingProductPage({
     return page(
       <>
         <p className="text-sm text-muted">
-          {approver ? 'Add the photos, check the details, then publish it to the catalogue.' : 'Add the photos, check the details, then send it for Manager approval.'}
+          {approver ? 'Add the photos, check the details, then publish it to the catalogue.' : 'Add the photos, check the details, then send it for approval.'}
         </p>
         <MediaForm
           productId={product.id}
@@ -189,12 +189,12 @@ function Published({ id, name, live, canBrowse, fromProducts }: { id: string; na
     <div className="mx-auto w-full max-w-2xl">
       <EmptyState
         icon={live ? <CheckCheck /> : <EyeOff />}
-        title={live ? 'Live in Catalogue!' : 'Published, but switched off'}
+        title={live ? 'Published to the catalogue' : 'Published, but hidden'}
         actions={
           <>
             {live && canBrowse ? (
               <Link href={`/products/${id}`} className={buttonVariants()}>
-                View in Catalogue →
+                View in catalogue
               </Link>
             ) : (
               <Link href={fromProducts ? withAdminProductsReturn(`/admin/products/${id}`, fromProducts) : `/admin/products/${id}`} className={buttonVariants()}>

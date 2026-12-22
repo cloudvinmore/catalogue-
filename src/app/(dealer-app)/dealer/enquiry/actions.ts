@@ -9,6 +9,7 @@ import { authorizeDealerViewer } from '@/lib/dealer/viewer';
 import { rateLimit } from '@/lib/rate-limit';
 import { createClient } from '@/lib/supabase/server';
 import type { ActionResult } from '@/lib/utils';
+import { dbMessage } from '@/lib/db-messages';
 
 const Items = z
   .array(
@@ -68,9 +69,7 @@ export async function sendDealerEnquiry(input: z.input<typeof Items>): Promise<A
     p_items: parsed.data.map((l) => ({ product_id: l.productId, variant_id: l.variantId, qty: l.qty })),
   });
   if (error) {
-    if (['42501', '22023'].includes(error.code ?? '')) return { ok: false, error: `${error.message}.` };
-    console.error('[dealer enquiry]', error.message);
-    return { ok: false, error: 'Unable to send. Check your connection and try again.' };
+    return { ok: false, error: dbMessage(error, 'Unable to send. Check your connection and try again.', 'dealer enquiry') };
   }
   const r = data as {
     id: string;

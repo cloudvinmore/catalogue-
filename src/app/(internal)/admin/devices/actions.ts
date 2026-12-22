@@ -8,6 +8,7 @@ import { readDeviceKey, sessionMatchesCookie } from '@/lib/device/lock';
 import { generatePairingCode, hashPairingCode } from '@/lib/device/pairing';
 import { createClient } from '@/lib/supabase/server';
 import type { ActionResult } from '@/lib/utils';
+import { dbMessage } from '@/lib/db-messages';
 
 /** Owner only. Every write is an owner RPC made with the owner's own session, so Postgres checks again. */
 
@@ -27,12 +28,12 @@ export async function setLockMode(mode: unknown): Promise<ActionResult> {
     if (!sessionId || !(await sessionMatchesCookie(sessionId, auth.profile.id, await readDeviceKey()))) {
       return {
         ok: false,
-        error: 'This browser is not your registered device, so Enforce would lock you out. Sign out and sign in again; if it still refuses, reset your device under Staff, sign in again, then switch.',
+        error: 'This browser is not your registered device, so Enforce would lock you out. Sign out and sign in again. If this continues, reset your device under Staff, sign in and switch again.',
       };
     }
   }
   const { error } = await supabase.rpc('admin_set_device_lock_mode', { p_mode: parsed.data });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
   // The mode is shown on this page and in Home's blocked-sign-ins card; no shell data (customer strip, badges, nav) depends on it.
   revalidatePath('/admin/devices');
   revalidatePath('/');
@@ -48,7 +49,7 @@ export async function createTabletCode(label: unknown): Promise<ActionResult<{ c
   const code = generatePairingCode();
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('admin_create_pairing_code', { p_label: parsed.data, p_code_hash: hashPairingCode(code) });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
   return { ok: true, data: { code, expiresAt: String(data) } };
 }
 
@@ -56,10 +57,10 @@ export async function revokeSharedTablet(id: unknown): Promise<ActionResult> {
   const auth = await authorize(['super_admin']);
   if (!auth.ok) return auth;
   const parsed = z.string().uuid().safeParse(id);
-  if (!parsed.success) return { ok: false, error: 'Unknown tablet.' };
+  if (!parsed.success) return { ok: false, error: 'This tablet could not be found. Refresh the page and try again.' };
   const supabase = await createClient();
   const { error } = await supabase.rpc('admin_revoke_shared_device', { p_id: parsed.data });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
   revalidatePath('/admin/devices');
   return { ok: true };
 }
@@ -69,7 +70,7 @@ export async function signOutEveryone(): Promise<ActionResult<{ count: number }>
   if (!auth.ok) return auth;
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('admin_sign_out_everyone');
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: dbMessage(error) };
   revalidatePath('/admin/devices');
   return { ok: true, data: { count: Number(data ?? 0) } };
 }

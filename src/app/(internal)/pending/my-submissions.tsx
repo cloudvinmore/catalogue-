@@ -41,7 +41,7 @@ export function MySubmissions({ products, urls, updates, names }: { products: Me
                 </p>
               ) : null}
               <Link href={`/pending/products/${p.id}`} className={buttonVariants({ className: 'self-start max-sm:w-full' })}>
-                <PencilLine aria-hidden /> Edit &amp; Resubmit
+                <PencilLine aria-hidden /> Revise and resend
               </Link>
             </li>
           ))}

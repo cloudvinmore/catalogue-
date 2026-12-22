@@ -334,14 +334,14 @@ function mergeFields(into: SheetFields, add: SheetFields, warn: (field: string, 
     const incoming = add[key];
     if (incoming === undefined) continue;
     if (into[key] === undefined) (into as Record<string, unknown>)[key] = incoming;
-    else if (!same(into[key], incoming)) warn(key, 'Differs from the first row of this code');
+    else if (!same(into[key], incoming)) warn(key, 'Does not match the first row for this product code');
   }
   if (add.specs) {
     const specs = (into.specs ??= {}) as Record<string, string | undefined>;
     for (const [key, incoming] of Object.entries(add.specs as Record<string, string | undefined>)) {
       if (incoming === undefined) continue;
       if (specs[key] === undefined) specs[key] = incoming;
-      else if (specs[key] !== incoming) warn(key, 'Differs from the first row of this code');
+      else if (specs[key] !== incoming) warn(key, 'Does not match the first row for this product code');
     }
   }
 }
@@ -449,10 +449,10 @@ export type PlanWrite =
 export type PlanOutcome = { item: PlanItem; write: PlanWrite | null };
 
 const STATUS_NOTE: Record<string, string> = {
-  PENDING_MEDIA: 'is already waiting for photos (Pending, Needs Photos)',
-  PENDING_PRICING: 'is waiting for a price (Pending, To Price)',
-  CHANGES_REQUESTED: 'was sent back for changes (Pending, My Submissions)',
-  PENDING_APPROVAL: 'is waiting for approval (Pending, Product Approvals)',
+  PENDING_MEDIA: 'is already waiting for photos (Pending, Photos required)',
+  PENDING_PRICING: 'is waiting for a price (Pending, Pricing required)',
+  CHANGES_REQUESTED: 'was sent back for changes (Pending, My submissions)',
+  PENDING_APPROVAL: 'is waiting for approval (Pending, Product approvals)',
   REJECTED: 'was rejected earlier. Delete it from Products before importing it again',
 };
 
@@ -505,7 +505,7 @@ function planNew(sheet: SheetProduct, access: BulkAccess, taken: Taken, base: Ba
   for (const v of sheet.variants) {
     if (!v.color_name) return fail(`Row ${v.row}: every colour needs a color_name.`);
     const sku = v.variant_sku ?? autoVariantSku(sheet.sku_code, v.color_name);
-    if (!VARIANT_SKU_RE.test(sku)) return fail(`Row ${v.row}: colour SKU ${sku} is not valid. Give a variant_sku.`);
+    if (!VARIANT_SKU_RE.test(sku)) return fail(`Row ${v.row}: colour code ${sku} is not valid. Enter it in the variant_sku column.`);
     if (seen.has(sku)) return fail(`Colour code ${sku} appears twice. Give each colour its own variant_sku.`);
     seen.add(sku);
     if (taken.has(sku)) return fail(`Colour code ${sku} is already used by another product.`);
@@ -699,7 +699,7 @@ function planUpdate(sheet: SheetProduct, ex: ExistingProduct, taken: Taken, base
     } else {
       if (!v.color_name) return fail(`Row ${v.row}: a new colour needs a color_name.`);
       const sku = v.variant_sku ?? autoVariantSku(sheet.sku_code, v.color_name);
-      if (!VARIANT_SKU_RE.test(sku)) return fail(`Row ${v.row}: colour SKU ${sku} is not valid. Give a variant_sku.`);
+      if (!VARIANT_SKU_RE.test(sku)) return fail(`Row ${v.row}: colour code ${sku} is not valid. Enter it in the variant_sku column.`);
       const owner = taken.get(sku);
       if (owner && owner !== ex.id) return fail(`Colour code ${sku} is already used by another product.`);
       if (ex.variants.some((c) => c.variant_sku.toUpperCase() === sku)) return fail(`Colour code ${sku} already belongs to another colour of this product. Name that colour instead.`);

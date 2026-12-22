@@ -140,7 +140,7 @@ export function QrStudio({ products, companyPhone = '' }: { products: StudioProd
       const blob = await buildTentCardsPdf(cards, tentFormat, target);
       downloadBlob(blob, `indfurn-${tentFormat === 'A5_TENT' ? 'tent-cards-a5' : 'cards-a6'}-${new Date().toISOString().slice(0, 10)}.pdf`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not create the PDF.');
+      setError(e instanceof Error ? e.message : 'Unable to create the PDF.');
     } finally {
       setBusy(false);
     }
@@ -155,7 +155,7 @@ export function QrStudio({ products, companyPhone = '' }: { products: StudioProd
       const blob = await buildStickerPdf(stickers, layout);
       downloadBlob(blob, `indfurn-stickers-${layout.toLowerCase()}-${new Date().toISOString().slice(0, 10)}.pdf`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not create the PDF.');
+      setError(e instanceof Error ? e.message : 'Unable to create the PDF.');
     } finally {
       setBusy(false);
     }

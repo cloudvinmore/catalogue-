@@ -19,7 +19,7 @@ export async function uploadComplaintFile(folder: UploadFolder, blob: Blob, ext:
   if (!data.user) return { ok: false, error: SIGNED_OUT_ERROR };
   const path = `${folder}/${data.user.id}/${crypto.randomUUID()}.${ext}`;
   const { error } = await supabase.storage.from(COMPLAINT_BUCKET).upload(path, blob, { contentType, cacheControl: '3600', upsert: false });
-  if (error) return { ok: false, error: 'A file could not be uploaded. Check the connection and try again.' };
+  if (error) return { ok: false, error: 'Unable to upload a file. Check your connection and try again.' };
   return { ok: true, path };
 }
 
@@ -45,6 +45,6 @@ export async function uploadComplaintFiles(items: UploadItem[], onProgress?: (do
   );
   const uploaded = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
   const failed = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
-  if (failed) return { ok: false, error: failed.reason instanceof Error ? failed.reason.message : 'A file could not be uploaded. Check the connection and try again.', uploaded };
+  if (failed) return { ok: false, error: failed.reason instanceof Error ? failed.reason.message : 'Unable to upload a file. Check your connection and try again.', uploaded };
   return { ok: true, paths: uploaded };
 }

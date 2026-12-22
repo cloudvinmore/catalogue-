@@ -1,5 +1,5 @@
 /**
- * The work queues of the INDFURN Team app (045): return pickups for whoever handles them, then one queue per duty the person
+ * The work queues of the Indfurn Team app (045): return pickups for whoever handles them, then one queue per duty the person
  * holds. Client-safe: names and wording only. The tasks in the duty queues come from complaint_tasks (046).
  */
 import { OPS_DUTIES, PERMISSION_LABEL, canHandleReturnPickup, type OpsDuty } from '@/lib/auth/permissions';
@@ -21,14 +21,14 @@ const PICKUP: Queue = {
   slug: 'pickup',
   title: 'Return pickups',
   emptyTitle: 'No pickups assigned',
-  emptyText: 'When you reach the dealer to collect a return, scan the pickup QR on their phone.',
+  emptyText: 'Scan the pickup QR on the dealer’s phone at collection.',
 };
 
 const DUTY_COPY: Record<OpsDuty, { emptyTitle: string; emptyText: string }> = {
-  ops_dispatch: { emptyTitle: 'Nothing to dispatch', emptyText: 'Pickups to arrange, replacements and spare parts to send out will be listed here.' },
-  ops_receiving: { emptyTitle: 'Nothing to receive', emptyText: 'Returns are listed here as soon as the collector scans the dealer’s pickup QR.' },
-  ops_warehouse: { emptyTitle: 'No returns waiting for you', emptyText: 'Returns are listed here once they are picked up, the ones due first at the top.' },
-  ops_service: { emptyTitle: 'No service jobs', emptyText: 'Repairs, spare parts to identify and technical guidance requests will be listed here.' },
+  ops_dispatch: { emptyTitle: 'No dispatch tasks', emptyText: 'Pickups to arrange, replacements and spare parts to send out will be listed here.' },
+  ops_receiving: { emptyTitle: 'No returns to receive', emptyText: 'Returns are listed here as soon as the collector scans the dealer’s pickup QR.' },
+  ops_warehouse: { emptyTitle: 'No returns awaiting confirmation', emptyText: 'Returns are listed here once they are picked up, the ones due first at the top.' },
+  ops_service: { emptyTitle: 'No service tasks', emptyText: 'Repairs, spare parts to identify and technical guidance requests will be listed here.' },
   ops_accounts: { emptyTitle: 'No credit notes to record', emptyText: 'Returns that need a credit note number will be listed here.' },
 };
 

@@ -44,7 +44,7 @@ export async function resetPersonalDevice(profileId: string, removePasskeys: boo
   const admin = createAdminClient();
   const failed = (step: string, message: string) => {
     console.error(`[device] team reset: ${step}`, message);
-    return 'Could not reset the device. Try again.';
+    return 'Unable to reset the device. Please try again.';
   };
   // Revoked first: if a later step fails, the old device already counts for nothing while the lock is enforced.
   const { error: deviceError } = await admin
@@ -60,7 +60,7 @@ export async function resetPersonalDevice(profileId: string, removePasskeys: boo
     const { error } = await admin.from('user_passkeys').delete().eq('user_id', profileId);
     if (error) {
       console.error('[device] team reset: passkeys', error.message);
-      return 'The device was reset, but Face ID / fingerprint sign-ins were not removed. Try again.';
+      return 'The device was reset, but Face ID and fingerprint sign-ins were not removed. Please try again.';
     }
   }
   return null;

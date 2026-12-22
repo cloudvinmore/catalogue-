@@ -64,7 +64,7 @@ export function StockOverlay({
       focusSelector={null}
       footer={
         <DialogActions>
-          <Button onClick={onClose}>Done</Button>
+          <Button onClick={onClose}>Close</Button>
         </DialogActions>
       }
     >

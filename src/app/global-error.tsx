@@ -8,7 +8,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
   return (
     <html lang="en-IN" suppressHydrationWarning>
       <body className="min-h-dvh bg-paper px-4 py-10 antialiased">
-        <title>Something did not load · INDFURN</title>
+        <title>Page unavailable · INDFURN</title>
         <ErrorPanel error={error} reset={reset} />
       </body>
     </html>

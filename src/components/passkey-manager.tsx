@@ -44,7 +44,7 @@ export function PasskeyManager({
     setBusy(false);
     if (res.ok) {
       setHere(true);
-      setMsg({ tone: 'ok', text: 'Done. Next time, unlock with Face ID or your fingerprint.' });
+      setMsg({ tone: 'ok', text: 'Enabled. Use Face ID or your fingerprint at next sign-in.' });
       router.refresh();
     } else setMsg({ tone: 'error', text: res.error });
   }
@@ -79,7 +79,7 @@ export function PasskeyManager({
           <h2 className="border-b border-line px-5 py-3 font-semibold">Your devices</h2>
         )}
         {items.length === 0 ? (
-          <p className={embedded ? 'text-sm text-muted' : 'px-5 py-4 text-sm text-muted'}>No devices yet. You always have your password.</p>
+          <p className={embedded ? 'text-sm text-muted' : 'px-5 py-4 text-sm text-muted'}>No devices registered. Your password remains available.</p>
         ) : (
           <ul className="divide-y divide-line">
             {items.map((p) => (
@@ -96,7 +96,7 @@ export function PasskeyManager({
                   onClick={() =>
                     start(async () => {
                       const res = await runSafeAction(() => remove(p.id));
-                      setMsg(res.ok ? { tone: 'ok', text: 'Device removed.' } : { tone: 'error', text: res.error ?? 'Could not remove it.' });
+                      setMsg(res.ok ? { tone: 'ok', text: 'Device removed.' } : { tone: 'error', text: res.error ?? 'Unable to remove the device. Please try again.' });
                       if (res.ok) router.refresh();
                     })
                   }

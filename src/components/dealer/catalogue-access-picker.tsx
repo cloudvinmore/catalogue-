@@ -34,8 +34,9 @@ import { formatRupees, round2 } from '@/lib/money';
 import { isOutOfStock } from '@/lib/specs';
 import type { Brand } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { OFFLINE_ERROR } from '@/lib/net-action';
 
-const OFFLINE_INDEX_ERROR = 'No connection. Check the network and try again.';
+const OFFLINE_INDEX_ERROR = OFFLINE_ERROR;
 const PRICE_PRESETS = [
   { label: 'No limit', max: null },
   { label: '≤ ₹10k', max: 10_000 },
@@ -229,7 +230,7 @@ export function BrandPills({
               </span>
               {count !== undefined ? (
                 <span className={cn('relative z-10 text-[11px] leading-none font-medium tabular-nums', active ? 'text-on-primary/80' : 'text-muted')}>
-                  {count} {count === 1 ? 'model' : 'models'}
+                  {count} {count === 1 ? 'product' : 'products'}
                 </span>
               ) : null}
             </button>
@@ -238,7 +239,7 @@ export function BrandPills({
       </div>
       {emptySelected.map((b) => (
         <p key={b.value} className="text-xs text-muted">
-          No {b.label} model is visible with these filters.
+          No {b.label} product is visible with these filters.
         </p>
       ))}
     </div>
@@ -268,9 +269,9 @@ export function AccessImpactBar({
     <div aria-live="polite" className="flex flex-wrap items-center justify-between gap-2 pb-1">
       <div className="min-w-0">
         <p className={cn('text-sm font-semibold tabular-nums', zero ? 'text-danger' : 'text-ink')}>
-          {locked ? `Up to ${vis.products.size} of ${total} models visible` : `${vis.products.size} of ${total} models visible`}
+          {locked ? `Up to ${vis.products.size} of ${total} products visible` : `${vis.products.size} of ${total} products visible`}
         </p>
-        {zero ? <p className="text-xs font-medium text-danger">Widen the filter so at least one model stays visible.</p> : null}
+        {zero ? <p className="text-xs font-medium text-danger">Widen the filter so at least one product stays visible.</p> : null}
       </div>
       {canReset ? (
         <Button variant="ghost" size="sm" className="hit-44 -mr-2 text-xs text-muted hover:text-ink" onClick={onReset}>
@@ -454,7 +455,7 @@ export function DealerCatalogueAccessPicker({
       <div className="flex flex-col gap-2 border-b border-line pb-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <p className={cn('text-base font-semibold tabular-nums', vis.products.size === 0 ? 'text-danger' : 'text-ink')}>
-            {locked ? `Up to ${vis.products.size} of ${index.products.length} models visible` : `${vis.products.size} of ${index.products.length} models visible`}
+            {locked ? `Up to ${vis.products.size} of ${index.products.length} products visible` : `${vis.products.size} of ${index.products.length} products visible`}
           </p>
           <span className="text-xs text-muted">{isDefaultAccess(draft) ? 'Full brand access' : 'Custom rules active'}</span>
         </div>
@@ -694,12 +695,12 @@ export function DealerCatalogueAccessPicker({
       <section className="flex flex-col gap-3.5 border-t border-line pt-5">
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-ink">Model overrides</h3>
+            <h3 className="text-sm font-semibold text-ink">Product exceptions</h3>
             <p className="mt-0.5 text-xs text-muted">
-              {draft.mode === 'EXCLUDE' ? 'New matching products appear automatically unless turned off.' : 'Only models switched on here appear. New products stay hidden.'}
+              {draft.mode === 'EXCLUDE' ? 'New matching products appear automatically unless turned off.' : 'Only products switched on here appear. New products stay hidden.'}
             </p>
           </div>
-          <div role="radiogroup" aria-label="Model selection mode" className="grid shrink-0 grid-cols-2 gap-1 rounded-full bg-tint p-1">
+          <div role="radiogroup" aria-label="Product selection mode" className="grid shrink-0 grid-cols-2 gap-1 rounded-full bg-tint p-1">
             {(
               [
                 { mode: 'EXCLUDE', label: 'Include all' },
@@ -737,7 +738,7 @@ export function DealerCatalogueAccessPicker({
             <Input
               type="search"
               autoComplete="off"
-              aria-label="Search models"
+              aria-label="Search products"
               placeholder="Search name, code, colour or category"
               value={search}
               onChange={(e) => {
@@ -817,12 +818,12 @@ export function DealerCatalogueAccessPicker({
           <div className="rounded-card border border-line bg-tint/35 px-4 py-8 text-center">
             <p className="text-sm font-medium text-ink">
               {needle
-                ? `No models match “${search.trim()}”.`
+                ? `No products match “${search.trim()}”.`
                 : listView === 'marked'
                   ? draft.mode === 'INCLUDE'
-                    ? 'No models selected yet.'
-                    : 'No models hidden.'
-                  : 'No models match these brands, categories or price limit.'}
+                    ? 'No products selected yet.'
+                    : 'No products hidden.'
+                  : 'No products match these brands, categories or price limit.'}
             </p>
             {needle || listView === 'marked' ? (
               <Button
@@ -834,7 +835,7 @@ export function DealerCatalogueAccessPicker({
                   setListView('all');
                 }}
               >
-                Show matching models
+                Show matching products
               </Button>
             ) : null}
           </div>
@@ -848,7 +849,7 @@ export function DealerCatalogueAccessPicker({
 
         {listView === 'all' && outsidePoolCount > 0 ? (
           <p className="text-xs text-muted tabular-nums">
-            {outsidePoolCount} more {outsidePoolCount === 1 ? 'model is' : 'models are'} outside the selected brands, categories or price limit.
+            {outsidePoolCount} more {outsidePoolCount === 1 ? 'product is' : 'products are'} outside the selected brands, categories or price limit.
           </p>
         ) : null}
       </section>
@@ -906,7 +907,7 @@ function ModelRow({
             {p.mrp_price != null ? <span>MRP {formatRupees(p.mrp_price)}</span> : null}
             {index.can.dp && p.dp_price != null ? <span>DP {formatRupees(p.dp_price)}</span> : null}
           </p>
-          {noColourLeft ? <p className="mt-1 text-xs font-medium text-danger">No colour visible, so this model stays hidden.</p> : null}
+          {noColourLeft ? <p className="mt-1 text-xs font-medium text-danger">No colour visible, so this product stays hidden.</p> : null}
 
           {p.variants.length > 0 ? (
             <button
@@ -940,7 +941,7 @@ function ModelRow({
               const vPrice = base != null ? round2(base + (v.price_delta ?? 0)) : null;
               if (vPrice === null) statusLabel = 'No price';
               else if (activeLimit.max !== null && vPrice > activeLimit.max) statusLabel = 'Over limit';
-              else statusLabel = 'Under min';
+              else statusLabel = 'Below minimum';
             }
             return (
               <button

@@ -119,7 +119,7 @@ export function ImportView({ full }: { full: boolean }) {
       XLSX.writeFile(wb, `indfurn-products-${today()}.xlsx`);
       showFlash(`Downloaded ${res.data.rows.length} rows`);
     } catch {
-      setError('The file could not be made. Try again.');
+      setError('Unable to create the file. Please try again.');
     } finally {
       setBusy(null);
     }
@@ -163,7 +163,7 @@ export function ImportView({ full }: { full: boolean }) {
       products.current = new Map(sheet.products.map((p) => [p.sku_code, p]));
       await check(sheet.products);
     } catch (e) {
-      setError(`Could not read this file: ${e instanceof Error ? e.message : 'unknown error'}`);
+      setError(`Unable to read this file: ${e instanceof Error ? e.message : 'unknown error'}`);
     }
   }
 
@@ -253,7 +253,7 @@ export function ImportView({ full }: { full: boolean }) {
       {!full ? (
         <Alert>
           Prices are blank in your download on purpose. Leave them blank to change details only, or fill DP and MRP together to propose
-          new prices. Every new product and every change waits for a Manager on the Product Approvals list.
+          new prices. Every new product and every change awaits approval on the Product approvals list.
         </Alert>
       ) : null}
 
@@ -337,7 +337,7 @@ export function ImportView({ full }: { full: boolean }) {
                       ))}
                     </li>
                   ))}
-                  {!shown.length ? <li className="px-4 py-6 text-center text-sm text-muted">Nothing here.</li> : null}
+                  {!shown.length ? <li className="px-4 py-6 text-center text-sm text-muted">No rows</li> : null}
                 </ul>
                 {shown.length > SHOWN ? <p className="text-xs text-muted">Showing the first {SHOWN} of {shown.length}. All of them are saved.</p> : null}
               </div>
@@ -358,9 +358,9 @@ export function ImportView({ full }: { full: boolean }) {
                     {full ? 'Bulk import & update' : 'Bulk submit for approval'} ({changed})
                   </Button>
                   <Button variant="ghost" onClick={reset} disabled={!!busy}>
-                    Start over
+                    Choose another file
                   </Button>
-                  {!changed ? <span className="text-sm text-muted">Nothing to save from this sheet.</span> : null}
+                  {!changed ? <span className="text-sm text-muted">No changes found in this sheet.</span> : null}
                 </div>
               </div>
             )}
@@ -393,7 +393,7 @@ function ResultPanel({ full, result, onAgain }: { full: boolean; result: BulkApp
         ) : (
           <>
             Sent {result.created} new {result.created === 1 ? 'product' : 'products'} and {result.requested} change {result.requested === 1 ? 'request' : 'requests'} for approval.
-            {result.created ? ' Add photos to the new ones from Pending, Needs Photos.' : ''}
+            {result.created ? ' Add photos to the new ones from Pending, Photos required.' : ''}
           </>
         )}
         {result.failed.length ? <span className="mt-2 block font-semibold">{result.failed.length} not saved:</span> : null}
