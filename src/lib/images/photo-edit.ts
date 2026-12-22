@@ -15,6 +15,7 @@
  * (turned) picture inside the frame with an inset, over a backdrop. The offset is clamped by the same rule the matrix implies,
  * and `editMatrix` is the one place both the screen and the export read, so what is on screen is what is exported.
  */
+import { isOddShape } from './framing';
 
 export const ZOOM_MIN = 1;
 export const ZOOM_MAX = 3;
@@ -73,6 +74,20 @@ export const DEFAULT_INSET = 0.06;
 
 export function defaultEdit(aspect: Aspect = 'square'): PhotoEdit {
   return { aspect, mode: 'fill', backdrop: 'white', quarter: 0, straighten: 0, flipH: false, flipV: false, zoom: 1, inset: DEFAULT_INSET, ox: 0, oy: 0, brightness: 100, contrast: 100, saturation: 100 };
+}
+
+/**
+ * Starting edit when the photo studio opens on a loaded picture.
+ * Square product photos (within the 3% threshold) open on Fill as before; any non-square photo
+ * opens on Fit with Auto edge so accepting the default never cuts off furniture legs or backs.
+ * Banner frames keep their Fill default around the focal point.
+ */
+export function initialEditForPhoto(dims: Dims, aspect: Aspect = 'square'): PhotoEdit {
+  const base = defaultEdit(aspect);
+  if (isBannerAspect(aspect)) return clampEdit(base, dims);
+  const f = FRAMES[aspect];
+  if (!isOddShape(dims.w, dims.h, f.w, f.h)) return clampEdit(base, dims);
+  return clampEdit({ ...base, mode: 'fit', backdrop: 'edge' }, dims);
 }
 
 /** The gentle "balanced" preset of the Adjust tab. */

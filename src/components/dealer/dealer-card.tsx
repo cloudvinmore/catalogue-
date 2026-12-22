@@ -4,6 +4,7 @@ import { ColourAvailability } from '@/components/colour-availability';
 import { DealerPriceLine } from '@/components/dealer/dealer-price';
 import { WishlistHeart } from '@/components/dealer/wishlist';
 import { OutOfStockCardOverlay } from '@/components/out-of-stock-mark';
+import { ProductPhoto } from '@/components/product-photo';
 import { BrandMark } from '@/components/ui/badge';
 import type { DealerCard } from '@/lib/dealer/catalogue';
 import { isOutOfStock } from '@/lib/specs';
@@ -36,9 +37,9 @@ export function DealerProductCard({
       style={rise === undefined ? undefined : ({ '--i': rise } as React.CSSProperties)}
     >
     <Link href={`/dealer/products/${card.id}`} prefetch={prefetch} draggable={false} className="press group flex w-full flex-1 flex-col">
-      <span className="relative block aspect-square overflow-hidden rounded-panel bg-tint shadow-contact after:pointer-events-none after:absolute after:inset-0 after:rounded-panel after:ring-1 after:ring-black/10 after:ring-inset">
+      <span className="relative block aspect-square overflow-hidden rounded-panel bg-tint shadow-contact after:pointer-events-none after:absolute after:inset-0 after:z-[15] after:rounded-panel after:ring-1 after:ring-black/10 after:ring-inset">
         {card.heroUrl ? (
-          <img src={card.heroUrl} alt="" draggable={false} loading={eager ? 'eager' : 'lazy'} decoding="async" className="size-full object-cover object-[50%_82%]" />
+          <ProductPhoto src={card.heroUrl} alt="" frameAspect={1} draggable={false} loading={eager ? 'eager' : 'lazy'} decoding="async" />
         ) : (
           <span className="flex size-full items-center justify-center text-muted">
             <ImageOff className="size-6" strokeWidth={1.5} aria-label="No photo yet" />

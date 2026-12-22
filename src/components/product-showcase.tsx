@@ -8,6 +8,7 @@ import { DealerPriceFigure, type DealerPriceNote } from '@/components/dealer/dea
 import { AddToQuote, type QuoteTarget } from '@/components/add-to-quote';
 import { EASE_ARCH, GLIDE } from '@/components/motion/presets';
 import { ProductLightbox } from '@/components/product-lightbox';
+import { ProductPhoto } from '@/components/product-photo';
 import { ShortlistToggle } from '@/components/shortlist';
 import { PhotoMark } from '@/components/staff/photo-mark';
 import { formatBrandLabel, type DetailVariant, type DisplayPrice, type Price, type ProductDetail } from '@/lib/catalogue-shared';
@@ -365,7 +366,7 @@ function Gallery({
 
   if (images.length === 0) {
     return (
-      <div data-gallery-stage className={cn('relative flex items-center justify-center overflow-hidden rounded-gallery bg-tint text-sm text-muted', STAGE_PHONE)}>
+      <div data-gallery-stage className={cn('relative flex items-center justify-center overflow-hidden rounded-gallery bg-tint text-sm text-muted after:pointer-events-none after:absolute after:inset-0 after:z-[15] after:rounded-gallery after:ring-1 after:ring-black/10 after:ring-inset', STAGE_PHONE)}>
         <span className="flex flex-col items-center gap-2">
           <ImageOff className="size-8" strokeWidth={1.5} /> Photo of this colour not available
         </span>
@@ -381,7 +382,7 @@ function Gallery({
 
   return (
     <div className="flex flex-col gap-2 md:gap-3">
-      <div data-gallery-stage className="relative">
+      <div data-gallery-stage className="relative after:pointer-events-none after:absolute after:inset-0 after:z-[15] after:rounded-gallery after:ring-1 after:ring-black/10 after:ring-inset">
         <div
           ref={trackRef}
           onScroll={(e) => {
@@ -411,13 +412,13 @@ function Gallery({
               aria-haspopup="dialog"
               className="group/slide size-full shrink-0 cursor-zoom-in snap-center overflow-hidden focus-visible:-outline-offset-4"
             >
-              <img
+              <ProductPhoto
                 src={src}
                 alt={`${alt}, photo ${i + 1} of ${images.length}`}
                 draggable={!protectPhotos}
                 loading={i === 0 ? 'eager' : 'lazy'}
                 decoding="async"
-                className="size-full origin-[var(--zx,50%)_var(--zy,50%)] object-contain transition-transform duration-500 ease-[var(--ease-arch)] motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover/slide:scale-[1.6]"
+                imgClassName="origin-[var(--zx,50%)_var(--zy,50%)] transition-transform duration-500 ease-[var(--ease-arch)] motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover/slide:scale-[1.6]"
               />
             </button>
           ))}

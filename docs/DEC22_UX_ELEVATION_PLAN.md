@@ -85,6 +85,7 @@ Measured the local set the Cloud photos were made from: 341 files, 171 sampled f
 - Revalidate `/p/*` and the dealer product pages in `saveProductExtras`.
 
 ## Batch 2: automatic photo framing (no re-editing)
+- [x] Batch 2 written 2026-12-22 (no SQL, no new deps). Checked via `check-framing.ts` (65), `check-photo-edit.ts` (9,481), `lint`, `typecheck`, `build`, and headless Chrome at 375 / 768 / 1024 / 1280px on generated 1:1, 4:5, and 16:9 samples; real Cloud photos and physical phones/tablets not yet tested.
 **One shared component**, `src/components/product-photo.tsx`, with its rules in `src/lib/images/framing.ts` (pure functions, checked by `scripts/check-framing.ts`).
 
 - **Whole photo by default** (`object-contain`). A square photo in a square frame still fills it exactly, so today's tiles do not change or flash.

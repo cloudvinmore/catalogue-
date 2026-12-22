@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Grid3x3, Loader2, Move } from 'lucide-react';
-import { focalPosition, heroShowsWhole, heroStageHeight, type HeroBreakpoint } from '@/lib/catalogue-shared';
+import { focalPosition, heroStageHeight, type HeroBreakpoint } from '@/lib/catalogue-shared';
+import { bannerShowsWhole, getPhotoFrameMode } from '@/lib/images/framing';
 import { cn } from '@/lib/utils';
 import type { BannerSlideItem } from './banner-manager';
 import { OFFLINE_ERROR } from '@/lib/net-action';
@@ -115,7 +116,20 @@ export function BannerPreview({
     timer.current = window.setTimeout(() => void flush(), SAVE_DELAY_MS);
   }
 
-  const whole = heroShowsWhole(slide);
+  const listFmt = new Intl.ListFormat('en-GB', { style: 'long', type: 'conjunction' });
+  const bps: HeroBreakpoint[] = ['phone', 'tablet', 'desktop'];
+  const wholeLabels = bps
+    .filter((bp) => bannerShowsWhole(slide, SCREENS[bp].width / heroStageHeight(bp, SCREENS[bp].width, SCREENS[bp].viewportH)))
+    .map((bp) => SCREENS[bp].label.toLowerCase());
+  const cropLabels = bps
+    .filter((bp) => !bannerShowsWhole(slide, SCREENS[bp].width / heroStageHeight(bp, SCREENS[bp].width, SCREENS[bp].viewportH)))
+    .map((bp) => SCREENS[bp].label.toLowerCase());
+  const pinHint =
+    cropLabels.length === 0
+      ? 'Shown whole at every size so nothing is cut.'
+      : wholeLabels.length === 0
+        ? 'Drag the pin, or tap the photo, to choose what stays in view.'
+        : `${listFmt.format(wholeLabels).replace(/^./, (c) => c.toUpperCase())} ${wholeLabels.length === 1 ? 'shows' : 'show'} this banner whole. Drag the pin to frame ${listFmt.format(cropLabels)}.`;
   const frame = (bp: HeroBreakpoint) => <Framer key={bp} slide={slide} name={name} index={index} total={total} bp={bp} pos={pos} guides={guides} onPlace={place} onRelease={schedule} />;
 
   return (
@@ -149,7 +163,7 @@ export function BannerPreview({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p className="min-w-0 text-[13px] text-ink-2">{whole ? 'Phones and tablets show this banner whole. Move the pin on the desktop.' : 'Drag the pin, or tap the photo, to choose what stays in view.'}</p>
+        <p className="min-w-0 text-[13px] text-ink-2">{pinHint}</p>
         <div className="flex items-center gap-2">
           <p role="status" className={cn('inline-flex min-w-16 items-center justify-end gap-1.5 text-xs font-semibold', status.state === 'error' ? 'text-danger' : status.state === 'saved' ? 'text-ok' : 'text-muted')}>
             {status.state === 'saving' ? (
@@ -221,8 +235,21 @@ function Framer({
   const stageRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
 
-  // As on Home: below 1280px a wide banner is shown whole, so there is nothing to frame on that size.
-  const whole = !desktop && heroShowsWhole(slide);
+  // Same shared 75% visibility rule as HomeHero across phone, tablet, and desktop.
+  const whole = bannerShowsWhole(slide, screen.width / height);
+  const exposeAxis = whole ? getPhotoFrameMode(slide.w, slide.h, screen.width / height, 1).exposeAxis : null;
+  const joinMask: React.CSSProperties | undefined =
+    exposeAxis === 'x'
+      ? {
+          WebkitMaskImage: 'linear-gradient(to right, transparent 0%, #000 3%, #000 97%, transparent 100%)',
+          maskImage: 'linear-gradient(to right, transparent 0%, #000 3%, #000 97%, transparent 100%)',
+        }
+      : exposeAxis === 'y'
+        ? {
+            WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, #000 3%, #000 97%, transparent 100%)',
+            maskImage: 'linear-gradient(to bottom, transparent 0%, #000 3%, #000 97%, transparent 100%)',
+          }
+        : undefined;
 
   function pointTo(e: React.PointerEvent<HTMLDivElement>) {
     const r = stageRef.current?.getBoundingClientRect();
@@ -231,8 +258,8 @@ function Framer({
   }
 
   const url = slide.kind === 'video' ? slide.posterUrl : slide.url;
-  const media = cn('pointer-events-none relative size-full', whole ? cn('object-contain', bp === 'phone' && 'object-top') : 'object-cover');
-  const position = whole ? undefined : { objectPosition: focalPosition(pos) };
+  const media = cn('pointer-events-none relative size-full', whole ? 'object-contain object-center' : 'object-cover');
+  const position = whole ? joinMask : { objectPosition: focalPosition(pos) };
 
   const pinProps = whole
     ? { 'aria-hidden': true as const }
@@ -288,7 +315,7 @@ function Framer({
           style={{ aspectRatio: `${screen.width} / ${height}` }}
           className={cn('relative w-full overflow-hidden bg-tint select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary', !whole && 'cursor-crosshair touch-none')}
         >
-          {whole && url ? <img src={url} alt="" aria-hidden draggable={false} className="pointer-events-none absolute inset-0 size-full scale-110 object-cover opacity-60 blur-2xl" /> : null}
+          {whole && url ? <img src={url} alt="" aria-hidden draggable={false} className="pointer-events-none absolute inset-0 size-full scale-[1.18] object-cover opacity-60 blur-2xl saturate-[1.08] select-none" /> : null}
           {url ? (
             <img src={url} alt="" width={slide.w} height={slide.h} draggable={false} className={media} style={position} />
           ) : (

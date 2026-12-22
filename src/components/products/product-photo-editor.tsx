@@ -24,6 +24,7 @@ import {
   defaultEdit,
   drawEdit,
   hasAdjustments,
+  initialEditForPhoto,
   isBannerAspect,
   mismatchNote,
   panEdit,
@@ -257,10 +258,11 @@ function Studio({
   onCancel: () => void;
   onBusyChange: (busy: boolean) => void;
 }) {
+  const defaultAspect = aspects[0];
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const loaded = useRef<Loaded | null>(null);
-  const editRef = useRef<PhotoEdit>(defaultEdit(aspects[0]));
+  const editRef = useRef<PhotoEdit>(defaultEdit(defaultAspect));
   const [showGuides, setShowGuides] = useState(guides);
   const pointers = useRef(new Map<number, Point>());
   const gesture = useRef<{ edit: PhotoEdit; pts: Point[] } | null>(null);
@@ -299,7 +301,7 @@ function Studio({
         if (!alive) return l.release();
         mine = l;
         loaded.current = l;
-        const first = clampEdit(editRef.current, l.dims);
+        const first = initialEditForPhoto(l.dims, defaultAspect);
         editRef.current = first;
         setEdit(first);
         setLoad({ status: 'ready', ...l });
@@ -311,7 +313,7 @@ function Studio({
       loaded.current = null;
       mine?.release();
     };
-  }, [file]);
+  }, [file, defaultAspect]);
 
   const ready = load.status === 'ready';
   const dims = ready ? load.dims : null;
@@ -512,8 +514,9 @@ function Studio({
   const last = position === total;
   const multi = total > 1;
   const set = (patch: Partial<PhotoEdit>) => update((v, d) => clampEdit({ ...v, ...patch }, d));
-  const resetAll = () => commit(defaultEdit(aspects[0]));
-  const touched = ready && JSON.stringify(edit) !== JSON.stringify(defaultEdit(aspects[0]));
+  const baseEdit = dims ? initialEditForPhoto(dims, defaultAspect) : defaultEdit(defaultAspect);
+  const resetAll = () => commit(baseEdit);
+  const touched = ready && JSON.stringify(edit) !== JSON.stringify(baseEdit);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -715,6 +718,7 @@ function Studio({
                   </>
                 ) : null}
                 <Thirds show={(dragging || showGuides) && !compareOriginal} />
+                {!compareOriginal && ready && !isBannerAspect(edit.aspect) ? <FloorLineGuide active={dragging} /> : null}
                 {showGuides && !compareOriginal && ready ? <BannerGuides aspect={edit.aspect} /> : null}
                 {compareOriginal ? <span className="glass-scrim pointer-events-none absolute top-2 left-2 rounded-tag px-2 py-1 text-xs font-semibold text-on-scrim">Original</span> : null}
               </div>
@@ -886,13 +890,35 @@ function Thirds({ show }: { show: boolean }) {
   );
 }
 
-/** Shape of the desktop Home stage (the 1440 x 900 screen: 1344 x 594), the only size that crops a banner (below 1280px it is shown whole). */
+/**
+ * Subtle on-screen-only floor-line guide for product frames (85% down the frame).
+ * Rendered in DOM/SVG over the preview container and NEVER drawn onto the export canvas.
+ */
+function FloorLineGuide({ active }: { active: boolean }) {
+  return (
+    <span
+      aria-hidden
+      data-guide="floor-line"
+      className={cn(
+        'pointer-events-none absolute inset-x-0 top-[85%] z-[5] transition-opacity duration-150 motion-reduce:transition-none',
+        active ? 'opacity-95' : 'opacity-65',
+      )}
+    >
+      <span className="block h-px w-full border-t border-dashed border-on-scrim/80 shadow-[0_-1px_0_rgb(0_0_0/0.35),0_1px_0_rgb(0_0_0/0.25)]" />
+      <span className="glass-scrim absolute bottom-1.5 left-2 rounded-tag px-1.5 py-0.5 text-[10px] leading-none font-semibold text-on-scrim">
+        Floor
+      </span>
+    </span>
+  );
+}
+
+/** Shape of the desktop Home stage (the 1440 x 900 screen: 1344 x 594). */
 const DESKTOP_STAGE = 1344 / 594;
 
 /**
  * Banner guides, over the stage only (never exported): on a 16:9 banner the band the desktop stage keeps when the focal point is in
- * the middle (it can be moved afterwards with the pin); phones and tablets show the whole banner, with their dots and bar
- * outside the picture. A cinema banner is the desktop stage's own shape, so nothing is cut there.
+ * the middle (it can be moved afterwards with the pin); banners below 75% visibility show whole over blur on that screen instead.
+ * A cinema banner is the desktop stage's own shape, so nothing is cut there.
  */
 function BannerGuides({ aspect }: { aspect: Aspect }) {
   if (!isBannerAspect(aspect)) return null;

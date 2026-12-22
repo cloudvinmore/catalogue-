@@ -3,6 +3,7 @@ import { ImageOff } from 'lucide-react';
 import { ColourAvailability } from '@/components/colour-availability';
 import { RefTag } from '@/components/dealer/ref-tag';
 import { OutOfStockCardOverlay } from '@/components/out-of-stock-mark';
+import { ProductPhoto } from '@/components/product-photo';
 import { ShortlistToggle } from '@/components/shortlist';
 import { PhotoMark } from '@/components/staff/photo-mark';
 import { BrandMark } from '@/components/ui/badge';
@@ -12,11 +13,11 @@ import { isOutOfStock } from '@/lib/specs';
 import { cn } from '@/lib/utils';
 
 /**
- * Gallery tile: a square photo cropped low (brochure shots carry their headline at the top, so the crop keeps the furniture and
- * drops the title), a neutral 10% photo outline, then the footer: the brand name in its own typeface when browsing all brands,
- * the product name (two lines at most), the price and the finish dots. The top-left of the photo stays completely clean. On hover
- * the tile lifts 6px, the photo zooms to 106% and its shadow blooms; on a mouse the cursor is the gloved hand. Renders ZERO price
- * markup for Warehouse (`card.price` is absent).
+ * Gallery tile: a square photo framed automatically (`ProductPhoto`: whole photo by default, square shots stay a single crisp image
+ * with no blur layer, odd shapes sit whole over a soft blurred copy so no legs or backs are cut), a neutral 10% photo outline, then
+ * the footer: the brand name in its own typeface when browsing all brands, the product name (two lines at most), the price and the
+ * finish dots. The top-left of the photo stays completely clean. On hover the tile lifts 6px, the photo zooms to 106% and its shadow
+ * blooms; on a mouse the cursor is the gloved hand. Renders ZERO price markup for Warehouse (`card.price` is absent).
  */
 export function ProductCard({
   card,
@@ -58,14 +59,15 @@ export function ProductCard({
           />
         )}
         <Link href={`/products/${card.id}`} prefetch={prefetch} data-cursor="view" className="press block">
-          <span className="relative block aspect-square overflow-hidden rounded-panel bg-tint shadow-contact transition-shadow duration-500 ease-[var(--ease-arch)] group-hover:shadow-lift after:pointer-events-none after:absolute after:inset-0 after:rounded-panel after:ring-1 after:ring-black/10 after:ring-inset after:transition-[box-shadow] after:duration-300 group-hover:after:ring-gold/45">
+          <span className="relative block aspect-square overflow-hidden rounded-panel bg-tint shadow-contact transition-shadow duration-500 ease-[var(--ease-arch)] group-hover:shadow-lift after:pointer-events-none after:absolute after:inset-0 after:z-[15] after:rounded-panel after:ring-1 after:ring-black/10 after:ring-inset after:transition-[box-shadow] after:duration-300 group-hover:after:ring-gold/45">
             {card.heroUrl ? (
-              <img
+              <ProductPhoto
                 src={card.heroUrl}
                 alt={card.name}
+                frameAspect={1}
                 loading={eager ? 'eager' : 'lazy'}
                 decoding="async"
-                className="size-full object-cover object-[50%_82%] transition-transform duration-500 ease-[var(--ease-out)] group-hover:scale-[1.06] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                imgClassName="transition-transform duration-500 ease-[var(--ease-out)] group-hover:scale-[1.06] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
               />
             ) : (
               <span className="flex size-full items-center justify-center text-muted">

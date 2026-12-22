@@ -18,6 +18,7 @@ import {
   editMatrix,
   exportSize,
   filterCss,
+  initialEditForPhoto,
   invert,
   mismatchNote,
   panEdit,
@@ -280,5 +281,27 @@ console.log(`Fill covers the frame in ${fillCases} random cases (4 quarters, +-1
 // 10. Frames.
 assert.deepEqual([FRAMES.square.w, FRAMES.square.h, FRAMES.portrait.w, FRAMES.portrait.h], [1200, 1200, 1080, 1350]);
 checks++;
+
+// 11. Upload defaults (Batch 2): square opens on Fill; non-square opens on Fit with Auto edge; banners stay Fill.
+{
+  const sq = initialEditForPhoto({ w: 1080, h: 1080 }, 'square');
+  assert.equal(sq.mode, 'fill', 'square photo opens on Fill');
+  assert.equal(sq.backdrop, 'white', 'square photo keeps white backdrop default');
+
+  const nearSq = initialEditForPhoto({ w: 1020, h: 1000 }, 'square');
+  assert.equal(nearSq.mode, 'fill', 'within-3% square photo opens on Fill');
+
+  const portrait = initialEditForPhoto({ w: 1080, h: 1350 }, 'square');
+  assert.equal(portrait.mode, 'fit', '4:5 portrait opens on Fit');
+  assert.equal(portrait.backdrop, 'edge', '4:5 portrait enables Auto edge');
+
+  const landscape = initialEditForPhoto({ w: 1920, h: 1080 }, 'square');
+  assert.equal(landscape.mode, 'fit', '16:9 landscape opens on Fit');
+  assert.equal(landscape.backdrop, 'edge', '16:9 landscape enables Auto edge');
+
+  const banner = initialEditForPhoto({ w: 1920, h: 1080 }, 'banner');
+  assert.equal(banner.mode, 'fill', '16:9 banner frame opens on Fill');
+  checks += 7;
+}
 
 console.log(`photo-edit: ${checks} checks passed.`);

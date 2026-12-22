@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { BRAND_VIEW_HERO, BRAND_VIEW_LABEL, clampBannerDelay, focalPosition, heroFrameVars, heroShowsWhole, themeForView, type BrandView } from '@/lib/catalogue-shared';
+import { BRAND_VIEW_HERO, BRAND_VIEW_LABEL, clampBannerDelay, focalPosition, heroFrame, heroFrameVars, themeForView, type BrandView } from '@/lib/catalogue-shared';
+import { bannerShowsWhole, getPhotoFrameMode } from '@/lib/images/framing';
 import type { HeroSlide } from '@/lib/catalogue';
 import { cn } from '@/lib/utils';
 import { BrandWordmark, hasWordmark } from '@/components/brand-wordmark';
@@ -101,11 +102,11 @@ export function HomeHero({ view, slides, delayMs = 4500, headroom = 0, ...text }
 /**
  * Banner carousel: images and muted looping videos, mixed per view.
  * The stage has one fixed shape per screen size (`heroFrame`: phone 4/3, tablet 16/9, desktop a cinema height tied to the screen,
- * through CSS variables), whatever the photos are, so nothing is measured in the browser and Home never shifts. Slides fill it
- * with object-fit: cover around their saved focal point; below 1280px a wide banner is instead shown whole over a blurred copy of
- * itself (phones keep it at the top, clear of the controls). There is no Explore button: an empty link covers the stage, so a tap or
- * click on the picture opens the catalogue. Phones get the dots, centred on the media; from 768px a slim bar under the stage holds
- * the brand name, with a hairline of progress along its top edge.
+ * through CSS variables), whatever the photos are, so nothing is measured until after hydration and Home never shifts. Slides use
+ * the shared 75% visibility rule (`bannerShowsWhole`): fill around their saved focal point if at least 75% stays visible, otherwise
+ * show whole centred over a softly blurred copy with a softened join. There is no Explore button: an empty link covers the stage, so
+ * a tap or click on the picture opens the catalogue. Phones get the dots, centred on the media; from 768px a slim bar under the
+ * stage holds the brand name, with a hairline of progress along its top edge.
  * From 1280px the media carries nothing at all (no copy, scrim or controls): slides dissolve, a photo settles from 1.03 to 1, and
  * the bar below also holds previous / 01 / 04 / next for mice and trackpads. Touch screens of any width swipe and never see arrows.
  * The desktop height is capped so the hero and its bar end above the floating dock.
@@ -143,7 +144,9 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
   const [brokenVideos, setBrokenVideos] = useState<Set<number>>(() => new Set());
 
   const sectionRef = useRef<HTMLElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [stageAspect, setStageAspect] = useState<number | null>(null);
   const startXRef = useRef(0);
   const startYRef = useRef(0);
   const axisRef = useRef<'x' | 'y' | null>(null);
@@ -196,6 +199,20 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
     const io = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting && entry.intersectionRatio > 0.25), { threshold: [0, 0.25, 0.5] });
     io.observe(el);
     return () => io.disconnect();
+  }, []);
+
+  // Measure the live hero stage so unusual/short/wide viewports follow the exact 75% visibility rule.
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const measure = () => {
+      if (el.clientWidth > 0 && el.clientHeight > 0) setStageAspect(el.clientWidth / el.clientHeight);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, []);
 
   const canPlay = inView && !hiddenTab && !reducedMotion;
@@ -316,6 +333,7 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
       {header}
       {/* The stage: one fixed shape per screen size (see heroFrame) */}
       <div
+        ref={stageRef}
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={endTouch}
@@ -331,16 +349,58 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
           )}
         >
           {slides.map((slide, i) => {
-            const whole = heroShowsWhole(slide);
+            const phoneWhole = bannerShowsWhole(slide, heroFrame('phone').aspect);
+            const tabletWhole = bannerShowsWhole(slide, heroFrame('tablet').aspect);
+            const desktopWhole = bannerShowsWhole(slide, heroFrame('desktop').aspect);
+            const liveWhole = stageAspect !== null ? bannerShowsWhole(slide, stageAspect) : null;
+            const showBackdrop = liveWhole !== null ? liveWhole : phoneWhole || tabletWhole || desktopWhole;
             const backdrop = slide.kind === 'video' ? slide.posterUrl : slide.url;
             const focal = { '--focal': focalPosition(slide) } as React.CSSProperties;
-            const fit = whole ? 'object-contain max-md:object-top xl:object-cover xl:[object-position:var(--focal)]' : 'object-cover [object-position:var(--focal)]';
+            const exposeAxis =
+              liveWhole && stageAspect !== null
+                ? getPhotoFrameMode(slide.w, slide.h, stageAspect, 1).exposeAxis
+                : null;
+            const joinMask: React.CSSProperties | undefined =
+              exposeAxis === 'x'
+                ? {
+                    WebkitMaskImage: 'linear-gradient(to right, transparent 0%, #000 3%, #000 97%, transparent 100%)',
+                    maskImage: 'linear-gradient(to right, transparent 0%, #000 3%, #000 97%, transparent 100%)',
+                  }
+                : exposeAxis === 'y'
+                  ? {
+                      WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, #000 3%, #000 97%, transparent 100%)',
+                      maskImage: 'linear-gradient(to bottom, transparent 0%, #000 3%, #000 97%, transparent 100%)',
+                    }
+                  : undefined;
+            const fit =
+              liveWhole !== null
+                ? liveWhole
+                  ? 'object-contain object-center animate-none!'
+                  : 'object-cover [object-position:var(--focal)]'
+                : cn(
+                    phoneWhole ? 'max-md:object-contain max-md:object-center max-md:animate-none!' : 'max-md:object-cover max-md:[object-position:var(--focal)]',
+                    tabletWhole ? 'md:max-xl:object-contain md:max-xl:object-center md:max-xl:animate-none!' : 'md:max-xl:object-cover md:max-xl:[object-position:var(--focal)]',
+                    desktopWhole ? 'xl:object-contain xl:object-center xl:animate-none!' : 'xl:object-cover xl:[object-position:var(--focal)]',
+                  );
+            const backdropVis =
+              liveWhole !== null
+                ? ''
+                : cn(phoneWhole ? 'block' : 'hidden', tabletWhole ? 'md:block' : 'md:hidden', desktopWhole ? 'xl:block' : 'xl:hidden');
             const picture = slide.kind === 'video' ? slide.posterUrl : slide.url;
             const playing = videoAt === i;
             return (
-              <div key={`${slide.url.split('?')[0]}-${i}`} data-active={i === current} className="hero-slide relative h-full w-full shrink-0 overflow-hidden">
-                {whole && backdrop ? (
-                  <img src={backdrop} alt="" aria-hidden draggable={false} loading={i === 0 ? 'eager' : 'lazy'} decoding="async" className="absolute inset-0 size-full scale-110 object-cover opacity-60 blur-2xl xl:hidden" />
+              <div key={`${slide.url.split('?')[0]}-${i}`} data-active={i === current} className="hero-slide relative h-full w-full shrink-0 overflow-hidden bg-tint">
+                {showBackdrop && backdrop ? (
+                  <img
+                    src={backdrop}
+                    alt=""
+                    aria-hidden
+                    draggable={false}
+                    loading={i === 0 ? 'eager' : 'lazy'}
+                    decoding="async"
+                    data-photo-backdrop="blur"
+                    className={cn('pointer-events-none absolute inset-0 size-full scale-[1.18] object-cover opacity-60 blur-2xl saturate-[1.08] select-none', backdropVis)}
+                  />
                 ) : null}
                 {picture ? (
                   <img
@@ -348,12 +408,12 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
                     alt={playing ? '' : alt(i)}
                     width={slide.w}
                     height={slide.h}
-                    style={focal}
+                    style={{ ...focal, ...joinMask }}
                     draggable={false}
                     loading={i === 0 ? 'eager' : 'lazy'}
                     decoding="async"
                     fetchPriority={i === 0 ? 'high' : 'auto'}
-                    className={cn('relative size-full', slide.kind !== 'video' && 'hero-settle', fit, whole && 'max-xl:animate-none!')}
+                    className={cn('relative size-full', slide.kind !== 'video' && 'hero-settle', fit)}
                   />
                 ) : playing ? null : (
                   <div className="size-full bg-tint" role="img" aria-label={alt(i)} />
@@ -377,7 +437,7 @@ function HeroCarousel({ view, slides: latest, delayMs, headroom, ctaHref, ctaLab
                     onEnded={() => onVideoEnded(i)}
                     // An expired link first gets the newest one the server sent; only then is the clip given up.
                     onError={() => (latest[i] && latest[i].url !== slide.url ? setHeld({ key: mediaKey, slides: latest }) : markBroken(i))}
-                    style={focal}
+                    style={{ ...focal, ...joinMask }}
                     className={cn('absolute inset-0 size-full', fit)}
                   />
                 ) : null}
